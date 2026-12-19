@@ -1,6 +1,6 @@
 {
   // Cloudflare Workers config for vinext. Build output is written to dist/
-  // and `pnpm start` / `pnpm deploy` use it (see package.json scripts).
+  // and `pnpm start` / `pnpm run deploy` use it (see package.json scripts).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ctp-spring-platform",
   "main": "vinext/server/fetch-handler",
@@ -16,7 +16,7 @@
 
   // Bindings planned for later steps. They are commented out because the
   // Cloudflare resources do not exist yet, and a placeholder id would make
-  // `pnpm deploy` fail. To enable one:
+  // `pnpm run deploy` fail. To enable one:
   //   1. create the resource (`wrangler kv namespace create AUTH_KV`,
   //      `wrangler r2 bucket create ctp-avatars`),
   //   2. uncomment the block and paste the real KV namespace id,

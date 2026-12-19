@@ -35,7 +35,7 @@ cp .env.example .env   # values are empty until later steps need them
 | `pnpm build`      | Production build into `dist/` (client, RSC and SSR, Worker config)  |
 | `pnpm start`      | Run the built Worker locally with `wrangler dev` (needs a build)    |
 | `pnpm preview`    | `pnpm build` then `pnpm start`                                      |
-| `pnpm deploy`     | Build and deploy to Cloudflare Workers with `vinext-cloudflare deploy` |
+| `pnpm run deploy`     | Build and deploy to Cloudflare Workers with `vinext-cloudflare deploy` |
 | `pnpm typecheck`  | `tsc --noEmit`                                                      |
 | `pnpm lint`       | `oxlint --deny-warnings .`                                          |
 | `pnpm types`      | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`        |
