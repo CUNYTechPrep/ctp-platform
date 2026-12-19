@@ -26,7 +26,7 @@ Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, plus `
 
 Assumption: mentors and alumni can use either method (the brief did not say). Roles come from staff-issued **invitations** (by email or GitHub login). Uninvited magic-link sign-ins become `GUEST`; uninvited GitHub sign-ins are refused unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`.
 
-## Steps (each = one Haiku subagent + Opus review + fix round, small commits)
+## Steps (each = one Haiku subagent, built on its own; Opus reviews but does not fix, and review notes stay outside the repo until the end)
 
 1. Scaffold: vinext app targeting Workers, TypeScript strict, Tailwind v4, pnpm, wrangler config, lint/typecheck scripts.
 2. Design system: shadcn init + core components, CTP tokens, layout shell, `/design-system` page.
