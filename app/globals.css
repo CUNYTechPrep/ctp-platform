@@ -6,8 +6,8 @@
 
 /*
  * Dark mode is class based: the `dark` class on <html> switches every token
- * below. The class is set before first paint by the inline script in
- * components/ctp/theme-script.tsx and kept in sync by components/ctp/theme-provider.tsx.
+ * below. next-themes (wrapped in components/ctp/theme-provider.tsx) sets the
+ * class before first paint with an inline script.
  */
 @custom-variant dark (&:is(.dark *));
 
