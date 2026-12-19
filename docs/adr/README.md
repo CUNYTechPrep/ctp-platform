@@ -47,3 +47,4 @@ status line to point at it. Typos and broken links can be fixed in place.
 | 0000 | [Record architecture decisions](0000-record-architecture-decisions.md) | Accepted | 2026-12-19 |
 | 0001 | [Next.js App Router API via vinext on Cloudflare Workers](0001-vinext-on-cloudflare-workers.md) | Accepted | 2026-12-19 |
 | 0002 | [shadcn/ui on Tailwind CSS v4 with components copied into the repo](0002-shadcn-ui-design-system.md) | Accepted | 2026-12-19 |
+| 0003 | [Postgres on Neon with Prisma as the ORM](0003-neon-postgres-with-prisma.md) | Accepted | 2026-12-19 |
