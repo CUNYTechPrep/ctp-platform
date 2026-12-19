@@ -10,20 +10,23 @@ App Router app that builds and runs on Cloudflare Workers.
 - **Cloudflare Workers** via `@cloudflare/vite-plugin` and `wrangler.jsonc`
 - **TypeScript** with `strict: true`; `@/*` path alias
 - **Tailwind CSS v4** via `@tailwindcss/vite`
-- **pnpm** (see `packageManager`); Node 22.19.0 or newer
+- **pnpm** (see `packageManager`); Node 22
 
 Postgres on Neon through Prisma 7 is set up: see `docs/data-model.md`.
 Sign-in (GitHub and magic links, role policy) is set up: see `docs/auth.md`.
 Profiles, the member directory, avatars (Cloudflare R2) and the staff invitation
 admin are set up: see `docs/profiles.md`.
+The page-error gate that runs in `pnpm build` is described in `docs/page-error-gate.md`.
 
 Why the framework, UI kit, database and sign-in choices were made, and the
 alternatives rejected: see the [architecture decision records](docs/adr/README.md).
 
 ## Requirements
 
-- Node 22.19.0 or newer (the locked Wrangler requires it)
+- Node 22 or newer
 - pnpm 10 (`corepack enable` or `npm i -g pnpm`)
+- Chromium for the page-error gate, which `pnpm build` runs: `pnpm exec playwright install chromium`
+  (CI uses `--with-deps`). See [docs/page-error-gate.md](docs/page-error-gate.md).
 
 ## Setup
 
@@ -40,10 +43,13 @@ The database steps (local Postgres, migrate, seed) are in
 | Command           | What it does                                                        |
 | ----------------- | ------------------------------------------------------------------- |
 | `pnpm dev`        | Vite dev server with HMR (vinext on Vite)                           |
-| `pnpm build`      | Production build into `dist/` (client, RSC and SSR, Worker config)  |
+| `pnpm build`      | Production build into `dist/`, then the page-error gate (fails the build on page errors) |
+| `pnpm build:bundle` | `vite build` only, without the gate (not for releases; see the gate doc) |
+| `pnpm verify:pages` | The page-error gate alone, on the existing `dist/`                 |
+| `pnpm verify:pages:selftest` | Checks the gate catches each failure kind (fixture pages, never shipped) |
 | `pnpm start`      | Run the built Worker locally with `wrangler dev` (needs a build)    |
 | `pnpm preview`    | `pnpm build` then `pnpm start`                                      |
-| `pnpm run deploy`     | Build and deploy to Cloudflare Workers with `vinext-cloudflare deploy` |
+| `pnpm deploy`     | `pnpm build` (with the gate), then deploy with `vinext-cloudflare deploy --skip-build` |
 | `pnpm typecheck`  | `tsc --noEmit`                                                      |
 | `pnpm lint`       | `oxlint --deny-warnings .`                                          |
 | `pnpm types`      | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`        |
