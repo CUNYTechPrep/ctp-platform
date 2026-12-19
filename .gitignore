@@ -1,0 +1,19 @@
+# dependencies
+node_modules
+
+# build output
+dist
+.vinext
+.wrangler
+.cloudflare
+next-env.d.ts
+.next
+
+# env files: commit only the example
+.env*
+!.env.example
+
+# logs and OS junk
+*.log
+.DS_Store
+*.tsbuildinfo
