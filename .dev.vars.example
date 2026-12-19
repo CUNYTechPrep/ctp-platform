@@ -1,0 +1,3 @@
+# Copy to .dev.vars (git-ignored) for `wrangler dev`. Same keys as .env.example.
+# Local Postgres (see docs/data-model.md):
+DATABASE_URL=postgresql://ctp:ctp@localhost:5432/ctp_dev
