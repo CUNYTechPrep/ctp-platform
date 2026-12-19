@@ -52,7 +52,7 @@
   --info-foreground: oklch(0.99 0 0);
 
   --border: oklch(0.91 0.01 255);
-  --input: oklch(0.91 0.01 255);
+  --input: oklch(0.65 0.01 255);
   --ring: oklch(0.5 0.15 262);
 
   /* Role colours: identical in light and dark so a role always looks the same */
@@ -110,7 +110,7 @@
   --info-foreground: oklch(0.17 0.02 262);
 
   --border: oklch(1 0 0 / 14%);
-  --input: oklch(1 0 0 / 18%);
+  --input: oklch(1 0 0 / 35%);
   --ring: oklch(0.7 0.13 250);
 
   --role-fellow: oklch(0.45 0.1 190);
