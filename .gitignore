@@ -22,3 +22,10 @@ next-env.d.ts
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# wrangler local vars: commit only the example
+.dev.vars*
+!.dev.vars.example
+
+# generated Prisma client (run pnpm db:generate)
+/generated
