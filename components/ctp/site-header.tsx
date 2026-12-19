@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/ctp/theme-toggle";
 import { cn } from "@/lib/utils";
 
@@ -43,17 +43,18 @@ export function SiteHeader({ userMenu }: { userMenu?: ReactNode }) {
             </SheetHeader>
             <nav aria-label="Mobile" className="flex flex-col gap-1 px-4 pb-4">
               {SITE_NAV.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive(pathname, item.href) ? "page" : undefined}
-                  className={cn(
-                    "rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
-                    isActive(pathname, item.href) && "bg-accent text-accent-foreground",
-                  )}
-                >
-                  {item.label}
-                </Link>
+                <SheetClose key={item.href} asChild>
+                  <Link
+                    href={item.href}
+                    aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                    className={cn(
+                      "rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
+                      isActive(pathname, item.href) && "bg-accent text-accent-foreground",
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                </SheetClose>
               ))}
             </nav>
           </SheetContent>
