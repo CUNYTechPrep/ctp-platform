@@ -1,0 +1,50 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { UserMenu } from "@/components/ctp/user-menu";
+
+const meta = {
+  title: "CTP/UserMenu",
+  component: UserMenu,
+  args: {
+    name: "Maya Okafor",
+    email: "maya.okafor@example.com",
+    image: null,
+    role: "FELLOW",
+    profileSlug: "maya-okafor",
+  },
+} satisfies Meta<typeof UserMenu>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Fellow: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: /^Account menu for .*Maya Okafor$/ }));
+    const item = await screen.findByRole("menuitem", { name: "Your account" });
+    await waitFor(() => expect(item).toBeVisible());
+    await expect(screen.getByRole("menuitem", { name: "Edit your profile" })).toBeVisible();
+    await expect(screen.getByRole("menuitem", { name: "Your public profile" })).toBeVisible();
+    await expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    // Only staff see the admin link.
+    await expect(screen.queryByRole("menuitem", { name: "Admin" })).toBeNull();
+    // Close the menu, so the page is no longer hidden behind it when the accessibility check runs.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};
+
+export const Staff: Story = {
+  args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", role: "STAFF", profileSlug: "carlos-benitez" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: /^Account menu for .*Carlos Benitez$/ }));
+    const admin = await screen.findByRole("menuitem", { name: "Admin" });
+    await waitFor(() => expect(admin).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};

@@ -1,0 +1,48 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+
+import { SiteHeader } from "@/components/ctp/site-header";
+import { UserMenu } from "@/components/ctp/user-menu";
+
+const meta = {
+  title: "CTP/SiteHeader",
+  component: SiteHeader,
+  parameters: { pathname: "/directory" },
+} satisfies Meta<typeof SiteHeader>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const SignedOut: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    // The current section is marked for assistive tech.
+    await expect(canvas.getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
+  },
+};
+
+export const SignedIn: Story = {
+  render: () => (
+    <SiteHeader
+      userMenu={
+        <UserMenu
+          name="Maya Okafor"
+          email="maya.okafor@example.com"
+          image={null}
+          role="FELLOW"
+          profileSlug="maya-okafor"
+        />
+      }
+    />
+  ),
+};
+
+// The mobile menu button is md:hidden, so at the test browser's width it is not in the
+// accessibility tree. Its Sheet is covered by the UI/Sheet story.
+export const MobileNavigationButton: Story = {
+  play: async ({ canvasElement }) => {
+    // The button is in the DOM; md:hidden keeps it out of the accessibility tree at this width.
+    await expect(canvasElement.querySelector('button[aria-label="Open navigation menu"]')).not.toBeNull();
+  },
+};
