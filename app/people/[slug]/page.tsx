@@ -12,6 +12,7 @@ import { withViewer, viewerOf } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { findProfileBySlug } from "@/lib/profiles/service";
 import { isValidSlug } from "@/lib/profiles/slug";
+import { isHttpUrl } from "@/lib/profiles/validation";
 import { canViewProfile, VISIBILITY_SHORT, type ProfileVisibility } from "@/lib/profiles/visibility";
 import { ROLE_LABELS } from "@/lib/roles";
 
@@ -40,11 +41,12 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
 
   const { row, isOwner } = found;
   const { user } = row;
+  // Values are validated on save; only http(s) links are rendered anyway.
   const links = [
     { label: "Website", href: row.websiteUrl },
     { label: "LinkedIn", href: row.linkedinUrl },
     { label: "GitHub", href: row.githubUrl },
-  ].filter((link): link is { label: string; href: string } => Boolean(link.href));
+  ].filter((link): link is { label: string; href: string } => link.href !== null && isHttpUrl(link.href));
 
   return (
     <div className="flex flex-col gap-8">
