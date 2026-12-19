@@ -69,6 +69,10 @@ Foreign keys and lookup fields are indexed.
 | `PLATFORM` (default) | Signed-in users who are not `GUEST` |
 | `PRIVATE` | The owner and staff only |
 
+Guests start `PRIVATE`. A profile the viewer may not see answers 404, not 403.
+The rule lives in `lib/profiles/visibility.ts`; see [profiles.md](profiles.md).
+A profile is created the first time its user loads a signed-in page.
+
 ## Roles and invitations
 
 Roles are defined once in `lib/roles.ts` and mirrored by the Prisma `Role` enum.
@@ -88,8 +92,9 @@ an optional `cohortId` and `organizationId`, meant to create the matching
 membership rows when accepted. Invitations can expire (`expiresAt`) and be
 revoked (`revokedAt`).
 
-The schema supports the intended flow. The sign-in step (next) and the
-invitation admin step are not built yet. The intended flow: on sign-in, an
+The sign-in grant is built (`lib/auth/hooks.ts`) and so is the staff invitation
+admin (`/admin/invitations`, see [profiles.md](profiles.md#staff-admin)). The
+grant works as follows: on sign-in, an
 unaccepted invitation matching the email or GitHub login sets `users.role`,
 sets `acceptedAt` and `acceptedById`, and writes an `audit_logs` row. Role
 changes should write `audit_logs` rows too, with `targetType = "user"` and the

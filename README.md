@@ -1,8 +1,8 @@
 # CTP Spring Platform
 
 The CUNY Tech Prep spring platform: core (sign-in, roles, profiles, shared
-schema) and the design system. This step is the foundation only: an App Router
-app that builds and runs on Cloudflare Workers.
+schema), profiles, the directory, staff invitations and the design system. An
+App Router app that builds and runs on Cloudflare Workers.
 
 ## Stack
 
@@ -14,7 +14,8 @@ app that builds and runs on Cloudflare Workers.
 
 Postgres on Neon through Prisma 7 is set up: see `docs/data-model.md`.
 Sign-in (GitHub and magic links, role policy) is set up: see `docs/auth.md`.
-Planned in later steps: Cloudflare R2 (avatars).
+Profiles, the member directory, avatars (Cloudflare R2) and the staff invitation
+admin are set up: see `docs/profiles.md`.
 
 Why the framework, UI kit, database and sign-in choices were made, and the
 alternatives rejected: see the [architecture decision records](docs/adr/README.md).
@@ -62,15 +63,16 @@ that gets deployed.
   binding (`ASSETS`).
 - `AUTH_KV` (KV namespace) is bound with a placeholder id for local use. Before
   deploying, create the namespace and paste its id (see `docs/auth.md`).
-- `AVATARS` (R2 bucket `ctp-avatars`) is declared as a comment in
-  `wrangler.jsonc`. Create the bucket, uncomment the block, and run `pnpm types`.
+- `AVATARS` (R2 bucket `ctp-avatars`) is bound in `wrangler.jsonc`. `pnpm start`
+  simulates it locally. Before the first deploy, create the bucket with
+  `wrangler r2 bucket create ctp-avatars` (see `docs/profiles.md`).
 - Deploy needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, or an
   interactive `wrangler login`.
 
 ## Layout
 
 ```
-app/            App Router: layout, home, not-found, error boundary, sign-in, /me, /admin
+app/            App Router: layout, home, not-found, error boundary, sign-in, /me, /people, /directory, /admin, api/
 proxy.ts        Redirects signed-out requests for protected pages to /sign-in
 lib/auth/       Sign-in policy, Better Auth instance, session helpers (docs/auth.md)
 vite.config.ts  vinext, Tailwind and Cloudflare plugins

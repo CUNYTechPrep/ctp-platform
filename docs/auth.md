@@ -50,9 +50,9 @@ sign-in page maps the `error` query parameter to that copy through
 
 ## Invitations
 
-Staff invitation admin arrives in the profiles step. Until then, create
-invitations in SQL (see `prisma/seed.ts` for an example row). Rules the
-database enforces:
+Staff create and revoke invitations at `/admin/invitations` (see
+[profiles.md](profiles.md#staff-admin)). The rules below hold for any
+invitation, however it was created, and the database enforces them:
 
 - At least one of `email` and `githubLogin` (CHECK constraint). Store both lowercase.
 - `expiresAt` is required. Set `revokedAt` to revoke.
@@ -138,15 +138,18 @@ on a deployed Worker in any case.
 
 ## Route protection
 
-- `proxy.ts` redirects requests to `/me`, `/admin` and `/directory` without a session cookie to `/sign-in?next=...`. This layer does not query the database.
+- `proxy.ts` redirects requests to `/me`, `/admin` and `/directory` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[slug]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role.
   - `requirePlatformUser(next)`: 403 for `GUEST`. Used by `/directory`.
+  - `withViewer(fn)`: one database client for a page that also needs the viewer.
 - `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.
 
 The header user menu (`components/ctp/user-menu.tsx`) shows the Admin link to
-`STAFF` only. Hiding a link is not a guard, and the pages do the real check.
+`STAFF` only. Hiding a link is not a guard, and the pages and route handlers do
+the real check. Admin route handlers answer 401 when signed out and 403 for
+other roles.
 
 ## Threat notes
 
