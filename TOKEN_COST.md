@@ -26,3 +26,17 @@ How the numbers are gathered:
 | 9 | Step 4 review, ADR brief and review, step 5 brief | Opus | 29 | 35,036 | 3,992,948 | 15,354 | 1.2810 | 6.1055 |
 | 10 | Step 6 build: page-error gate and CI | Haiku | 150 | 238,938 | 15,340,448 | 151,543 | 0.2591 | 6.3646 |
 | 11 | Step 5 review, step 6 brief, notes move, independent gate + self-test runs | Opus | 26 | 20,636 | 3,635,793 | 8,975 | 1.0099 | 7.3745 |
+| 12 | Step 7 build: Storybook and Vitest | Haiku | 214 | 300,621 | 25,737,399 | 165,450 | 0.3777 | 7.7522 |
+| 13 | Step 6 review, step 7 brief, step 7 verification and review, final REVIEW.md | Opus | 22 | 19,402 | 3,589,306 | 11,621 | 1.0474 | 8.7996 |
+
+## Totals
+
+| Actor | Input | Cache write | Cache read | Output | Cost (USD) | Share |
+|---|---:|---:|---:|---:|---:|---:|
+| Opus | 195 | 246,388 | 20,726,919 | 78,694 | 6.9520 | 79% |
+| Haiku | 1,192 | 1,911,830 | 112,990,250 | 957,329 | 1.8476 | 21% |
+| **Total** | | | | | **8.7996** | |
+
+Haiku did all of the building (8 subagent runs: steps 1–7 plus the ADR step). Opus planned, briefed, reviewed, re-ran checks independently and wrote PLAN.md, CLAUDE.md, REVIEW.md and this file. Opus spend is dominated by cache reads of its own growing conversation, re-read on every turn.
+
+Not included: the Opus turns after the last row (committing these files and the final summary), a few cents at most.
