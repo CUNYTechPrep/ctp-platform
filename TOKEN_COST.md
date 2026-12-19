@@ -24,3 +24,5 @@ How the numbers are gathered:
 | 7 | ADR step: decision records | Haiku | 54 | 77,708 | 2,846,253 | 23,913 | 0.0501 | 4.4948 |
 | 8 | Step 5 build: profiles, directory, admin, avatars | Haiku | 164 | 308,322 | 19,445,925 | 193,337 | 0.3297 | 4.8245 |
 | 9 | Step 4 review, ADR brief and review, step 5 brief | Opus | 29 | 35,036 | 3,992,948 | 15,354 | 1.2810 | 6.1055 |
+| 10 | Step 6 build: page-error gate and CI | Haiku | 150 | 238,938 | 15,340,448 | 151,543 | 0.2591 | 6.3646 |
+| 11 | Step 5 review, step 6 brief, notes move, independent gate + self-test runs | Opus | 26 | 20,636 | 3,635,793 | 8,975 | 1.0099 | 7.3745 |
