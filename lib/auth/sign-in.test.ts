@@ -174,6 +174,18 @@ describe("magic link: request", () => {
   });
 });
 
+describe("magic link: per-IP limit", () => {
+  it("refuses the 31st request from one client IP, across different addresses", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 31; i += 1) {
+      const response = await requestMagicLink(email(`ip-${i}`), { "cf-connecting-ip": "203.0.113.77" });
+      statuses.push(response.status);
+    }
+    expect(statuses.slice(0, 30).every((status) => status === 200)).toBe(true);
+    expect(statuses[30]).toBe(429);
+  });
+});
+
 describe("magic link: invitations", () => {
   it("an invited recruiter gets the role, the invitation is accepted, and audit rows are written", async () => {
     const address = email("recruiter");
