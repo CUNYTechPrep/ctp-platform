@@ -57,8 +57,13 @@ export async function removeAvatar(db: Db, store: AvatarStore, userId: string): 
  */
 export async function readAvatar(db: Db, store: AvatarStore, key: string, viewer: Viewer): Promise<StoredObject | null> {
   if (!isAvatarKey(key)) return null;
-  const profile = await db.profile.findFirst({ where: { avatarKey: key }, select: { userId: true, visibility: true } });
+  const profile = await db.profile.findFirst({
+    where: { avatarKey: key },
+    select: { userId: true, visibility: true, user: { select: { status: true } } },
+  });
   if (!profile || !canViewProfile(viewer, profile)) return null;
+  // Suspended owners' pictures are hidden like their profiles (staff may still see them).
+  if (profile.user.status !== "ACTIVE" && viewer?.role !== "STAFF") return null;
   return store.get(key);
 }
 
