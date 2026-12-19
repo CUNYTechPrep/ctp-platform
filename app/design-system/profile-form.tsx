@@ -124,7 +124,7 @@ export function ProfileForm() {
           render={({ field }) => (
             <FormItem className="flex flex-row items-start gap-3 rounded-lg border p-4">
               <FormControl>
-                <Checkbox checked={field.value} onCheckedChange={(checked) => field.onChange(checked === true)} />
+                <Checkbox ref={field.ref} checked={field.value} onCheckedChange={(checked) => field.onChange(checked === true)} />
               </FormControl>
               <div className="space-y-1 leading-none">
                 <FormLabel>I agree to the program code of conduct</FormLabel>
