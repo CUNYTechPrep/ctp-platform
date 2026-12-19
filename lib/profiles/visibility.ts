@@ -21,6 +21,13 @@ export const VISIBILITY_LABELS: Record<ProfileVisibility, string> = {
   PRIVATE: "Private: only you and CTP staff",
 };
 
+/** Short form for "Visible to: ..." on the owner's view. */
+export const VISIBILITY_SHORT: Record<ProfileVisibility, string> = {
+  PUBLIC: "anyone, including signed-out visitors",
+  PLATFORM: "signed-in members (not guests)",
+  PRIVATE: "only you and CTP staff",
+};
+
 /** The viewer: null for a signed-out visitor. */
 export type Viewer = { userId: string; role: Role } | null;
 
