@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { PageHeader } from "@/components/ctp/page-header";
 import { getSession } from "@/lib/auth/session";
 import { signInErrorMessage } from "@/lib/auth/messages";
 import { safeNextPath } from "@/lib/auth/redirect";
 
-import { SignInOptions } from "./sign-in-options";
+import { SignInView } from "./sign-in-view";
 
 export const metadata: Metadata = {
   title: "Sign in | CTP Spring Platform",
@@ -32,13 +31,5 @@ export default async function SignInPage({
 
   const errorMessage = signInErrorMessage(first(params.error));
 
-  return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Sign in"
-        description="Choose the option that matches your role. Your role decides which option works for you."
-      />
-      <SignInOptions next={next} errorMessage={errorMessage} />
-    </div>
-  );
+  return <SignInView next={next} errorMessage={errorMessage} />;
 }
