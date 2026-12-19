@@ -74,4 +74,4 @@ A change is done when all of these hold:
 6. A change that makes an **architecture or stack decision** (a new service, library, data-model pattern, auth rule…) adds a record in `docs/adr/` using the template there.
 7. Docs in `docs/` and this file are updated when commands, setup or conventions change.
 8. The work is in small, focused commits.
-9. A change to what the app needs to **install, build, start or seed** (new env vars, services, migrations, seed steps, ports) also updates the **CodeRabbit Verify environment**: its setup script, startup script, startup instructions and variables. Confirm that Verify can still boot the app.
+9. A change to what the app needs to **install, build, start or seed** (new env vars, services, migrations, seed steps, ports) also updates the **CodeRabbit Verify scripts** in `scripts/verify/` (setup script, startup script, and the README's startup instructions and variable names), and those scripts still boot the app from a clean checkout. The Verify environment in CodeRabbit is published from these files, so the repo copy is the source of truth.
