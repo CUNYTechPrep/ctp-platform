@@ -32,10 +32,12 @@ export function UserAvatar({
   size?: UserAvatarSize;
   className?: string;
 }) {
+  // The root is the image with the full name as its label. The image and the
+  // initials are hidden from assistive tech so the name is announced once.
   return (
-    <Avatar className={cn(sizeClasses[size], className)}>
-      {image ? <AvatarImage src={image} alt={name} /> : null}
-      <AvatarFallback className="bg-secondary font-medium text-secondary-foreground">
+    <Avatar role="img" aria-label={name} className={cn(sizeClasses[size], className)}>
+      {image ? <AvatarImage src={image} alt="" /> : null}
+      <AvatarFallback aria-hidden="true" className="bg-secondary font-medium text-secondary-foreground">
         {initialsFor(name)}
       </AvatarFallback>
     </Avatar>
