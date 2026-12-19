@@ -1,0 +1,189 @@
+# Profiles, directory and avatars
+
+Every signed-in user has one profile. It is what other members see on
+`/people/[slug]` and in `/directory`. This page covers who may see a profile,
+how profiles and avatars are stored and served, and the staff admin flows.
+Decisions behind it: [ADR 0006](adr/0006-avatars-served-through-the-worker.md)
+(avatar storage and serving) and [ADR 0007](adr/0007-profile-visibility-and-creation.md)
+(visibility, creation, 404 for hidden profiles).
+
+## Visibility
+
+One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
+
+| Viewer | `PUBLIC` | `PLATFORM` | `PRIVATE` |
+| --- | --- | --- | --- |
+| Signed out | yes | no | no |
+| `GUEST` | yes | no | no |
+| Any other role | yes | yes | no |
+| Owner | yes | yes | yes |
+| `STAFF` | yes | yes | yes |
+
+- The owner always sees their own profile, whatever its visibility.
+- Staff see every profile, including `PRIVATE`. A suspended user's profile is
+  not listed in the directory for anyone, and its page and picture are hidden
+  from everyone except staff.
+- `visibleProfilesWhere(viewer)` is the same rule as a Prisma filter. The
+  directory uses it. `lib/profiles/visibility.test.ts` checks that the two agree
+  for every viewer role, every visibility and both owner and non-owner.
+- Every read goes through one of the two: the public profile page, the
+  directory, the avatar route and the admin people list (which shows profile
+  links only, never the profile content).
+
+### Why a hidden profile answers 404, not 403
+
+`/people/[slug]` and `/api/avatars/[...key]` answer **404** when the viewer may
+not see the profile. A 403 would confirm that a private profile exists at that
+address. With 404, a hidden profile looks the same as one that does not exist.
+`/directory` and the admin pages are different: the page as a whole is for
+platform members or staff, so a guest gets the 403 page there (as before).
+
+### Defaults
+
+- New profiles are `PLATFORM`, the schema default.
+- Guests (demo-night visitors and other unaffiliated magic-link sign-ins) start
+  `PRIVATE`. A guest's details are not shown to members until the guest opens
+  the editor and chooses otherwise.
+
+## Creation
+
+`ensureProfile()` (`lib/profiles/service.ts`) creates the profile the first time
+a signed-in request loads it. `loadSession()` calls it, so every signed-in page
+and route has a profile, and so does every account, including seeded ones.
+Creating it in a sign-in hook would have covered only new sign-ins.
+
+The slug comes from the name (`slugFromName`: ASCII, lowercase, hyphens, at most
+40 characters, a fallback when nothing usable remains). A taken slug gets a
+numeric suffix: `maya-okafor`, `maya-okafor-2`. Two requests racing to create the
+same profile are resolved by the unique constraint: the loser reads the winner's row.
+
+## Editing (`/me/profile`)
+
+- Fields: headline (120), bio (1000), pronouns (40), location (80), website,
+  LinkedIn and GitHub URLs (200, `http://` or `https://` only), skills (up to 15,
+  each up to 30, case-insensitive duplicates removed), public address (slug)
+  and visibility.
+- The same zod schema (`lib/profiles/validation.ts`) runs in the browser (react-hook-form)
+  and in `PUT /api/me/profile`. The server never trusts the client.
+- Field errors come back as `fieldErrors` (HTTP 422). A slug used by another
+  profile is refused with a message on the address field, not a server error.
+- Blank optional text is stored as null.
+
+## Public profile (`/people/[slug]`)
+
+Avatar, name, role badge, headline, pronouns and location, bio, skills, links,
+and cohort and organization memberships. The owner also sees a "Visible to"
+line and an edit link. Signed-out visitors can open PUBLIC profiles.
+
+## Directory (`/directory`)
+
+Platform members (not guests) see every profile the rule allows, ordered by name,
+24 per page. Filters: name (case-insensitive substring), role and cohort. They
+are a plain GET form, so the page works without JavaScript. Parameters that do
+not parse are dropped rather than producing an error (`lib/profiles/directory-params.ts`).
+
+## Avatars
+
+**Storage.** The `AVATARS` R2 binding (bucket `ctp-avatars`, in `wrangler.jsonc`).
+Local `pnpm start` simulates the bucket with miniflare. Before the first deploy,
+create the bucket: `wrangler r2 bucket create ctp-avatars`.
+
+**Upload: `POST /api/me/avatar`** (multipart, field `file`).
+- Signed in only. Same-origin `Origin` header required (see below).
+- Size: at most 2 MB (2 097 152 bytes). A larger `Content-Length` is refused
+  before the body is read (413).
+- Type: decided by the file's magic bytes (`lib/avatars/validate.ts`), not by the
+  name or the browser's declared type. PNG (`89 50 4E 47 0D 0A 1A 0A`), JPEG
+  (`FF D8 FF`) and WebP (`RIFF....WEBP`) pass. Anything else, including SVG and
+  HTML and a text file named `.png`, is refused with 415.
+- Key: `<random UUID>.<png|jpg|webp>`, from `crypto.randomUUID()`. It is not
+  derived from the user id or the name, so it cannot be guessed.
+- Writes the object, then sets `Profile.avatarKey`, then deletes the previous
+  object. If the database update fails, the new object is removed.
+
+**Remove: `DELETE /api/me/avatar`.** Clears `avatarKey` and deletes the object.
+Idempotent.
+
+**Serve: `GET /api/avatars/[...key]`.**
+- Finds the profile by `avatarKey`, applies `canViewProfile` and the owner's
+  status (a suspended owner's picture is hidden from everyone except staff),
+  then streams the object from R2. Unknown keys, malformed keys, hidden profiles and missing
+  objects all answer 404 with `Cache-Control: private, no-store`.
+- Success: the stored content type, `X-Content-Type-Options: nosniff`,
+  `Content-Security-Policy: default-src 'none'; sandbox`, `Content-Length`, and
+  `Cache-Control: private, max-age=0, must-revalidate` with an `ETag` from R2.
+  `If-None-Match` gets 304.
+- Caching is revalidated on every use, on purpose: a profile's visibility can
+  change, and a cached copy would outlive that change. The cost is one database
+  lookup per image view.
+
+**Upload UI.** The picker accepts PNG, JPEG and WebP and checks the size in the
+browser first, for quick feedback. The server check is the one that counts. The
+preview shows before upload, and the header and public profile update after it.
+
+## Staff admin
+
+`/admin` is for `STAFF` only. Each page checks the role on the server (401 when
+signed out, 403 for other roles), and so does each route handler under
+`app/api/admin/`. The header link is a convenience, not a guard.
+
+### Invitations (`/admin/invitations`)
+
+- **List** all, or filter by status. Status is derived from the timestamps
+  (`lib/invitations/status.ts`): accepted, then revoked, then expired, else
+  pending. Paginated, 25 per page, newest first.
+- **Create** (`POST /api/admin/invitations`): email, GitHub login, or both;
+  role; optional cohort and organization; expiry in days (default 14, at most 90).
+  The form and the route use the same zod schema. Emails are stored lowercase,
+  and a leading `@` is removed from GitHub logins.
+- **Sign-in method checks** (`lib/invitations/policy.ts`, built on the sign-in
+  policy in `lib/auth/policy.ts`):
+  - Blocked (not created): no email and no GitHub login; a magic-link-only role
+    (`RECRUITER`, `EPL_PARTNER`, `GUEST`) with no email.
+  - Warned (created): a GitHub-only role (`FELLOW`, `STAFF`) with an email only,
+    which works only through a verified GitHub email that matches; a magic-link-only
+    role with a GitHub login, which is never used; an email that already has a
+    non-guest role (the invitation will not change it); a second pending
+    invitation for the same email or login.
+  - The form shows the same checks live. A blocking problem disables submit.
+- **Revoke** (`POST /api/admin/invitations/[id]/revoke`): pending invitations
+  only, after a confirmation dialog. Expired, accepted and already revoked
+  invitations answer 409.
+- **Audit.** Every create writes `invitation.created`, and every revoke writes
+  `invitation.revoked`, in the same transaction as the change. Metadata holds the
+  role, the target and the expiry. Revoke uses a conditional update, so a
+  concurrent accept or revoke makes it fail cleanly.
+
+### People (`/admin/people`)
+
+Every account, newest first (50 per page): name, email, role, status (active or
+suspended), cohort names, and a link to the public profile where one exists.
+Read only. Role changes are a later step.
+
+## Same-origin check
+
+State-changing routes (profile, avatar, admin) refuse a request whose `Origin`
+header is missing or names another origin (`lib/api/respond.ts`). `SameSite=Lax`
+already keeps the session cookie off cross-site POST, PUT and DELETE. The check
+is a second layer.
+
+## Tests
+
+| Area | File | Kind |
+| --- | --- | --- |
+| Visibility rule and its query | `lib/profiles/visibility.test.ts` | unit |
+| Slugs | `lib/profiles/slug.test.ts` | unit |
+| Profile input rules | `lib/profiles/validation.test.ts` | unit |
+| Directory parameters | `lib/profiles/directory-params.test.ts` | unit |
+| Avatar magic bytes, size, keys | `lib/avatars/validate.test.ts` | unit |
+| Invitation policy, schema, status | `lib/invitations/*.test.ts` | unit |
+| Same-origin check | `lib/api/respond.test.ts` | unit |
+| Profile save, creation, directory query | `lib/profiles/profiles.test.ts` | integration (local Postgres) |
+| Avatar upload, replace, remove, visibility | `lib/avatars/avatars.test.ts` | integration (local Postgres, in-memory store) |
+| Invitation create, revoke, audit rows | `lib/invitations/invitations.test.ts` | integration (local Postgres) |
+
+The integration tests need `DATABASE_URL` (see `.env`) and a seeded or empty
+local database. They create their fixtures with a per-run suffix and delete them
+in `afterAll`. The end-to-end checks in step 5 ran by hand against the built
+Worker (`pnpm start`) in a browser; the page-error gate (step 6) will run pages
+like these automatically.
