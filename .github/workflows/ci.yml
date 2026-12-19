@@ -80,6 +80,12 @@ jobs:
       - name: Install Chromium for the page-error gate
         run: pnpm exec playwright install --with-deps chromium
 
+      - name: Story tests (every story in light and dark, with axe and interactions)
+        run: pnpm test:stories
+
+      - name: Build Storybook (catches story build errors)
+        run: pnpm build-storybook
+
       - name: Build (includes the page-error gate)
         run: pnpm build
 
