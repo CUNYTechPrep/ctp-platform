@@ -45,3 +45,4 @@ status line to point at it. Typos and broken links can be fixed in place.
 | No. | Title | Status | Date |
 | --- | --- | --- | --- |
 | 0000 | [Record architecture decisions](0000-record-architecture-decisions.md) | Accepted | 2026-12-19 |
+| 0001 | [Next.js App Router API via vinext on Cloudflare Workers](0001-vinext-on-cloudflare-workers.md) | Accepted | 2026-12-19 |
