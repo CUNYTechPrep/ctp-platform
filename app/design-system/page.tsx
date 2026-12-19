@@ -231,10 +231,10 @@ export default function DesignSystemPage() {
             <Badge variant="secondary">Secondary</Badge>
             <Badge variant="outline">Outline</Badge>
             <Badge variant="destructive">Destructive</Badge>
-            <Badge className="bg-success text-success-foreground">Success</Badge>
-            <Badge className="bg-warning text-warning-foreground">Warning</Badge>
-            <Badge className="bg-info text-info-foreground">Info</Badge>
-            <Badge className="bg-highlight text-highlight-foreground">Highlight</Badge>
+            <Badge variant="outline" className="border-transparent shadow bg-success text-success-foreground">Success</Badge>
+            <Badge variant="outline" className="border-transparent shadow bg-warning text-warning-foreground">Warning</Badge>
+            <Badge variant="outline" className="border-transparent shadow bg-info text-info-foreground">Info</Badge>
+            <Badge variant="outline" className="border-transparent shadow bg-highlight text-highlight-foreground">Highlight</Badge>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {ROLES.map((role) => (
