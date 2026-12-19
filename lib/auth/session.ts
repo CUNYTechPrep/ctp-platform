@@ -12,6 +12,9 @@ import { forbidden, redirect } from "next/navigation";
 import { isRole, type Role } from "@/lib/roles";
 import { safeNextPath } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
+import type { AuthInstance } from "@/lib/auth/create-auth";
+import type { Db } from "@/lib/auth/store";
+import { ensureProfile, type ProfileRow } from "@/lib/profiles/service";
 
 export type SessionUser = {
   id: string;
@@ -22,7 +25,7 @@ export type SessionUser = {
   githubLogin: string | null;
 };
 
-export type CurrentSession = { id: string; user: SessionUser };
+export type CurrentSession = { id: string; user: SessionUser; profile: ProfileRow };
 
 const SESSION_COOKIES = ["better-auth.session_token", "__Secure-better-auth.session_token"];
 
@@ -41,28 +44,34 @@ export function signInHref(next: string): string {
 // Server components cannot set cookies. Fix by refreshing in a route handler or
 // the proxy, which can forward set-cookie.
 
-/** The signed-in user, or null. Suspended users and unknown roles are treated as signed out. */
+/**
+ * The session for these request headers, or null. Suspended users and unknown
+ * roles are treated as signed out. The user's profile is created here if it is
+ * missing (see ensureProfile), so every signed-in request has one.
+ */
+export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: Headers): Promise<CurrentSession | null> {
+  if (!hasSessionCookie(requestHeaders.get("cookie"))) return null;
+  const result = await auth.api.getSession({ headers: requestHeaders });
+  if (!result) return null;
+  const user = result.user as typeof result.user & { role?: unknown; githubLogin?: unknown; status?: unknown };
+  if (user.status !== "ACTIVE" || typeof user.role !== "string" || !isRole(user.role)) return null;
+  const sessionUser: SessionUser = {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    image: user.image ?? null,
+    role: user.role,
+    githubLogin: typeof user.githubLogin === "string" ? user.githubLogin : null,
+  };
+  const profile = await ensureProfile(db, sessionUser);
+  return { id: result.session.id, user: sessionUser, profile };
+}
+
+/** The signed-in user, or null. Memoised per request with cache(). */
 export const getSession = cache(async (): Promise<CurrentSession | null> => {
   const requestHeaders = await headers();
   if (!hasSessionCookie(requestHeaders.get("cookie"))) return null;
-
-  return withAuth(async (auth) => {
-    const result = await auth.api.getSession({ headers: requestHeaders });
-    if (!result) return null;
-    const user = result.user as typeof result.user & { role?: unknown; githubLogin?: unknown; status?: unknown };
-    if (user.status !== "ACTIVE" || typeof user.role !== "string" || !isRole(user.role)) return null;
-    return {
-      id: result.session.id,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        image: user.image ?? null,
-        role: user.role,
-        githubLogin: typeof user.githubLogin === "string" ? user.githubLogin : null,
-      },
-    };
-  });
+  return withAuth((auth, db) => loadSession(auth, db, requestHeaders));
 });
 
 /** Requires a session. Redirects to sign-in (returning to `next`) when there is none. */
