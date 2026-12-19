@@ -94,3 +94,17 @@ export async function requirePlatformUser(next: string): Promise<CurrentSession>
   if (session.user.role === "GUEST") forbidden();
   return session;
 }
+
+/**
+ * For pages that query the database and need the viewer: one database client
+ * for the call, the viewer (or null) and the client passed to fn.
+ */
+export async function withViewer<T>(fn: (viewer: CurrentSession | null, db: Db) => Promise<T>): Promise<T> {
+  const requestHeaders = await headers();
+  return withAuth((auth, db) => loadSession(auth, db, requestHeaders).then((session) => fn(session, db)));
+}
+
+/** The viewer as canViewProfile() takes it. */
+export function viewerOf(session: CurrentSession | null) {
+  return session ? { userId: session.user.id, role: session.user.role } : null;
+}
