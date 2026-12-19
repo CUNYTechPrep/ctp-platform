@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { MAGIC_LINK_EMAIL_RULE, consumeRateLimit, createMemoryStore, hashKeyPart } from "./rate-limit";
+
+describe("consumeRateLimit", () => {
+  it("allows the first five requests in the window and refuses the sixth", async () => {
+    const store = createMemoryStore();
+    const key = "rl:magic-link:email:test";
+    const results = [];
+    for (let i = 0; i < 6; i += 1) {
+      results.push((await consumeRateLimit(store, key, MAGIC_LINK_EMAIL_RULE)).allowed);
+    }
+    expect(results).toEqual([true, true, true, true, true, false]);
+  });
+
+  it("reports the window as the retry hint when refused", async () => {
+    const store = createMemoryStore();
+    const rule = { max: 1, windowSeconds: 900 };
+    await consumeRateLimit(store, "k", rule);
+    expect(await consumeRateLimit(store, "k", rule)).toEqual({ allowed: false, retryAfterSeconds: 900 });
+  });
+
+  it("keeps separate keys separate", async () => {
+    const store = createMemoryStore();
+    const rule = { max: 1, windowSeconds: 900 };
+    expect((await consumeRateLimit(store, "a", rule)).allowed).toBe(true);
+    expect((await consumeRateLimit(store, "b", rule)).allowed).toBe(true);
+    expect((await consumeRateLimit(store, "a", rule)).allowed).toBe(false);
+  });
+
+  it("starts a new window after the TTL expires", async () => {
+    let clock = 0;
+    const store = createMemoryStore(() => clock);
+    const rule = { max: 1, windowSeconds: 60 };
+    expect((await consumeRateLimit(store, "k", rule)).allowed).toBe(true);
+    expect((await consumeRateLimit(store, "k", rule)).allowed).toBe(false);
+    clock += 61_000;
+    expect((await consumeRateLimit(store, "k", rule)).allowed).toBe(true);
+  });
+
+  it("does not count refused requests, so abuse cannot extend the window", async () => {
+    let clock = 0;
+    const store = createMemoryStore(() => clock);
+    const rule = { max: 1, windowSeconds: 60 };
+    await consumeRateLimit(store, "k", rule);
+    clock += 30_000;
+    await consumeRateLimit(store, "k", rule); // refused, not stored
+    clock += 31_000; // 61s after the only counted request
+    expect((await consumeRateLimit(store, "k", rule)).allowed).toBe(true);
+  });
+});
+
+describe("hashKeyPart", () => {
+  it("returns a 64 character hex digest that does not contain the input", async () => {
+    const digest = await hashKeyPart("ana@example.com");
+    expect(digest).toMatch(/^[0-9a-f]{64}$/);
+    expect(digest).not.toContain("example");
+    expect(await hashKeyPart("ana@example.com")).toBe(digest);
+  });
+});
