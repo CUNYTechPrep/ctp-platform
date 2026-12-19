@@ -49,3 +49,4 @@ status line to point at it. Typos and broken links can be fixed in place.
 | 0002 | [shadcn/ui on Tailwind CSS v4 with components copied into the repo](0002-shadcn-ui-design-system.md) | Accepted | 2026-12-19 |
 | 0003 | [Postgres on Neon with Prisma as the ORM](0003-neon-postgres-with-prisma.md) | Accepted | 2026-12-19 |
 | 0004 | [GitHub and magic-link sign-in with Better Auth](0004-github-and-magic-link-sign-in.md) | Accepted | 2026-12-19 |
+| 0005 | [A fresh CTP design system on top of shadcn/ui](0005-fresh-design-system.md) | Accepted | 2026-12-19 |
