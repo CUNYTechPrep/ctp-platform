@@ -3,15 +3,27 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import { SiteFooter } from "@/components/ctp/site-footer";
 import { SiteHeader } from "@/components/ctp/site-header";
+import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { getSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "CTP Spring Platform",
   description: "CUNY Tech Prep spring platform: core and design system.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const session = await getSession();
+  const userMenu = session ? (
+    <UserMenu
+      name={session.user.name}
+      email={session.user.email}
+      image={session.user.image}
+      role={session.user.role}
+    />
+  ) : undefined;
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
@@ -23,7 +35,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
             >
               Skip to content
             </a>
-            <SiteHeader />
+            <SiteHeader userMenu={userMenu} />
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}
             </main>
