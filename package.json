@@ -13,6 +13,7 @@
     "start": "wrangler dev --config dist/server/wrangler.json",
     "preview": "pnpm run build && pnpm run start",
     "deploy": "vinext-cloudflare deploy",
+    "types": "wrangler types",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings ."
   },
