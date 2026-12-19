@@ -1,16 +1,19 @@
 # Token cost log
 
-Prices (Anthropic API list rates, per million tokens):
+Prices (Anthropic API list rates, USD per million tokens):
 
-| Model | Input | Output | Notes |
-|---|---|---|---|
-| Opus 5.5 (planner/reviewer) | $4.00 | $20.00 | cache reads $0.20 |
-| Haiku 5.5 (builders) | $0.10 | $0.50 | prompts ≤ 100K tokens; $0.50 / $2.50 above that |
+| Model | Input | Cache write | Cache read | Output |
+|---|---:|---:|---:|---:|
+| Opus 5.5 (planner / reviewer) | 4.00 | 5.00 | 0.20 | 20.00 |
+| Haiku 5.5 (builders) | 0.10 | 0.125 | 0.01 | 0.50 |
 
 How the numbers are gathered:
-- **Haiku rows**: total tokens as reported by the subagent harness for each run. The harness reports a single total, not an input/output split, so the split is estimated at 92% input / 8% output (typical for tool-heavy coding agents, where each turn re-reads the context). All Haiku input is priced at the ≤100K rate.
-- **Opus rows**: estimated from the size of the orchestrating conversation. Each Opus turn re-reads the conversation (mostly from cache), so input is the sum of context sizes across turns in that phase, priced at the cache-read rate for the cached share (assumed 90%) and full input rate for the rest.
-- These are estimates for comparing planner vs builder spend, not a billing statement.
+- **Exact token counts.** Every row is summed from the `usage` block of each API response in the session transcripts (the Opus orchestrator's transcript and each Haiku subagent's own transcript), de-duplicated by message id. "Input" is uncached input; most input is served from the prompt cache, so it is split into cache write and cache read.
+- **Opus rows** are deltas of the orchestrator's cumulative usage between checkpoints, so planning, reviewing and briefing are all counted.
+- **Cost** uses the list prices above. Opus 5.5 input, output and cache-read prices are published; its cache-write price is taken as 1.25× input. Haiku 5.5 cache prices are not in the reference I had, so they are assumed at the standard multipliers (write 1.25×, read 0.1× input). All Haiku prompts stayed under 100K tokens, so the ≤100K rate applies.
+- Subscription or plan billing may differ; this is a like-for-like comparison of planner vs builder spend.
 
-| # | Phase | Actor | Input tokens | Output tokens | Est. cost (USD) | Running total (USD) |
-|---|---|---|---:|---:|---:|---:|
+| # | Phase | Actor | Input | Cache write | Cache read | Output | Cost (USD) | Running total (USD) |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | Planning, research, step 1 brief, step 1 review, step 2 brief | Opus | 36 | 99,988 | 2,424,726 | 16,009 | 1.3052 | 1.3052 |
+| 2 | Step 1 build: scaffold | Haiku | 60 | 80,792 | 3,155,416 | 29,321 | 0.0563 | 1.3615 |
