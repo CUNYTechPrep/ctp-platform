@@ -11,13 +11,22 @@
 // - Connection URL is not in this file. Prisma 7 reads it from prisma.config.ts
 //   (migrations) and the app passes it to a driver adapter (lib/db.ts).
 
+// Two clients from one schema. Generated code is git-ignored; `pnpm db:generate`
+// (also run on install) rebuilds both.
+//
+// - client: for the Worker (app code, lib/db.ts). Its query compiler is WASM
+//   built for workerd. It loads in Node but cannot run queries there.
+// - nodeClient: for Node scripts (prisma/seed.ts). Same models and enums.
 generator client {
   provider = "prisma-client"
-  // Generated code is git-ignored. Run `pnpm db:generate` (also runs on install).
   output   = "../generated/prisma"
-  // Query compiler built for Cloudflare workerd. Node callers (seed, tests)
-  // use the same generated client; see docs/data-model.md.
   runtime  = "workerd"
+}
+
+generator nodeClient {
+  provider = "prisma-client"
+  output   = "../generated/prisma-node"
+  runtime  = "nodejs"
 }
 
 datasource db {
