@@ -57,7 +57,10 @@ export function UserMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-10 gap-2 px-2" aria-label={`Account menu for ${displayName}`}>
+        <Button variant="ghost" className="h-10 gap-2 px-2">
+          {/* The visible text (avatar initials, then the name) must be part of the accessible name, so the
+              prefix is visually hidden text rather than an aria-label that leaves the initials out. */}
+          <span className="sr-only">Account menu for </span>
           <UserAvatar name={displayName} image={image} size="sm" />
           <span className="hidden max-w-40 truncate text-sm font-medium sm:inline">{displayName}</span>
           <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
