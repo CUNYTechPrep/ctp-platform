@@ -12,6 +12,7 @@
     "build": "pnpm run build:bundle && node scripts/verify-pages.mjs",
     "build:bundle": "vite build",
     "verify:pages": "node scripts/verify-pages.mjs",
+    "verify:pages:selftest": "node scripts/page-gate/selftest.mjs",
     "start": "wrangler dev --config dist/server/wrangler.json",
     "preview": "pnpm run build && pnpm run start",
     "deploy": "pnpm run build && vinext-cloudflare deploy --skip-build",
