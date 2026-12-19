@@ -8,6 +8,15 @@
 const PROBE_ORIGIN = "http://ctp-probe.invalid";
 const MAX_LENGTH = 2048;
 
+/** Tab, newline, carriage return, other C0 controls, and DEL. */
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function safeNextPath(value: unknown, fallback = "/"): string {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_LENGTH) {
     return fallback;
@@ -15,8 +24,7 @@ export function safeNextPath(value: unknown, fallback = "/"): string {
   if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
     return fallback;
   }
-  // Tab, newline, carriage return, other C0 controls, and DEL.
-  if (/[\u0000-\u001f\u007f]/.test(value)) {
+  if (hasControlCharacter(value)) {
     return fallback;
   }
   try {
