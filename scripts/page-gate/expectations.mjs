@@ -1,0 +1,156 @@
+// Expectations for the page-error gate: what each viewer should get from each
+// route. Routes come from app/ automatically; an entry here is required for
+// every page and route handler, and the gate fails if one is missing (see
+// docs/page-error-gate.md, "Adding an expectation").
+
+import { ALL_COMBOS, UNKNOWN_URL, everyone, page, redirect, skip, status } from "./expect.mjs";
+
+const SIGNED_IN_ONLY = {
+  "signed-out": redirect("/sign-in"),
+  guest: page(),
+  fellow: page(),
+  staff: page(),
+};
+
+const PLATFORM_ONLY = {
+  "signed-out": redirect("/sign-in"),
+  guest: status(403),
+  fellow: page(),
+  staff: page(),
+};
+
+const STAFF_ONLY = {
+  "signed-out": redirect("/sign-in"),
+  guest: status(403),
+  fellow: status(403),
+  staff: page(),
+};
+
+/** Pages, keyed by route pattern. Each variant is one concrete URL. */
+export const PAGES = {
+  "/": {
+    variants: [{ name: "home", path: "/", matrix: ALL_COMBOS, expect: everyone(page()) }],
+  },
+  "/sign-in": {
+    variants: [
+      {
+        name: "sign in",
+        path: "/sign-in",
+        matrix: ["desktop-dark", "mobile-light"],
+        // A signed-in viewer is sent on to the home page.
+        expect: { "signed-out": page(), guest: redirect("/"), fellow: redirect("/"), staff: redirect("/") },
+      },
+    ],
+  },
+  "/sign-in/check-email": {
+    variants: [{ name: "check email", path: "/sign-in/check-email", expect: everyone(page()) }],
+  },
+  "/me": {
+    variants: [{ name: "my account", path: "/me", expect: SIGNED_IN_ONLY }],
+  },
+  "/me/profile": {
+    variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
+  },
+  "/people/[slug]": {
+    variants: [
+      {
+        name: "public profile",
+        path: "/people/daniel-park",
+        matrix: ["desktop-light", "mobile-dark"],
+        expect: everyone(page()),
+      },
+      {
+        // PLATFORM: hidden from guests and signed-out visitors (404, not 403).
+        name: "platform profile (owner is the fellow)",
+        path: "/people/maya-okafor",
+        expect: { "signed-out": status(404), guest: status(404), fellow: page(), staff: page() },
+      },
+      {
+        // PRIVATE: owner (the guest) and staff only.
+        name: "private profile (owner is the guest)",
+        path: "/people/guest-visitor",
+        expect: { "signed-out": status(404), guest: page(), fellow: status(404), staff: page() },
+      },
+    ],
+  },
+  "/directory": {
+    variants: [
+      { name: "directory", path: "/directory", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_ONLY },
+    ],
+  },
+  "/admin": {
+    variants: [{ name: "admin home", path: "/admin", expect: STAFF_ONLY }],
+  },
+  "/admin/invitations": {
+    variants: [{ name: "invitations", path: "/admin/invitations", matrix: ["desktop-dark"], expect: STAFF_ONLY }],
+  },
+  "/admin/people": {
+    variants: [{ name: "people", path: "/admin/people", expect: STAFF_ONLY }],
+  },
+  "/design-system": {
+    variants: [{ name: "design system", path: "/design-system", matrix: ALL_COMBOS, expect: everyone(page()) }],
+  },
+  [UNKNOWN_URL]: {
+    variants: [{ name: "not-found page", path: "/this-page-does-not-exist", expect: everyone(status(404)) }],
+  },
+};
+
+/** Route handlers, one entry per method. */
+export const APIS = [
+  { route: "/api/health", method: "GET", path: "/api/health", expect: everyone(status(200)) },
+  { route: "/api/auth/[...all]", method: "GET", path: "/api/auth/get-session", expect: everyone(status(200)) },
+  {
+    // An empty body is refused before any email is sent.
+    route: "/api/auth/[...all]",
+    method: "POST",
+    path: "/api/auth/sign-in/magic-link",
+    expect: everyone(status(400)),
+  },
+  {
+    route: "/api/dev/outbox",
+    method: "GET",
+    path: "/api/dev/outbox?email=gate-nobody%40example.com",
+    expect: everyone(status(404)),
+  },
+  {
+    route: "/api/avatars/[...key]",
+    method: "GET",
+    path: "/api/avatars/00000000-0000-4000-8000-000000000000.png",
+    expect: everyone(status(404)),
+  },
+  {
+    route: "/api/admin/invitations",
+    method: "POST",
+    path: "/api/admin/invitations",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/invitations/[id]/revoke",
+    method: "POST",
+    path: "/api/admin/invitations/gate-nobody/revoke",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(404) },
+  },
+  {
+    route: "/api/me/profile",
+    method: "PUT",
+    path: "/api/me/profile",
+    expect: { "signed-out": status(401), guest: status(422), fellow: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/me/avatar",
+    method: "POST",
+    path: "/api/me/avatar",
+    expect: { "signed-out": status(401), guest: status(400), fellow: status(400), staff: status(400) },
+  },
+  {
+    route: "/api/me/avatar",
+    method: "DELETE",
+    path: "/api/me/avatar",
+    expect: {
+      "signed-out": status(401),
+      guest: skip("would clear the seeded account's picture; the avatar tests cover this route"),
+      fellow: skip("would clear the seeded account's picture; the avatar tests cover this route"),
+      staff: skip("would clear the seeded account's picture; the avatar tests cover this route"),
+    },
+  },
+];

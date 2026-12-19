@@ -1,0 +1,150 @@
+// Runs the built Worker the same way `pnpm start` does (wrangler dev on
+// dist/server/wrangler.json), on a free port. The wrangler process starts its
+// own runtime (workerd), so it is started in its own process group and the
+// whole group is signalled on stop. Signal and exit handlers stop any group
+// this process started.
+
+import { spawn } from "node:child_process";
+import { openSync, readFileSync } from "node:fs";
+import net from "node:net";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+
+const started = new Set();
+let handlersInstalled = false;
+
+function signalGroup(child, signal) {
+  try {
+    process.kill(-child.pid, signal);
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
+}
+
+function installHandlers() {
+  if (handlersInstalled) return;
+  handlersInstalled = true;
+  // Synchronous on exit: kill anything still running, whatever ended the process.
+  process.on("exit", () => {
+    for (const child of started) signalGroup(child, "SIGKILL");
+  });
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+    process.on(signal, () => {
+      for (const child of started) signalGroup(child, "SIGKILL");
+      process.exit(code);
+    });
+  }
+}
+
+/** A free TCP port on 127.0.0.1. */
+export function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function wranglerScript(root) {
+  const require = createRequire(join(root, "package.json"));
+  const pkgPath = require.resolve("wrangler/package.json");
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+  const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin.wrangler;
+  return join(dirname(pkgPath), bin);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForExit(child, ms) {
+  if (child.exitCode !== null || child.signalCode !== null) return true;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+}
+
+/** Stops the process group: SIGTERM, then SIGKILL after 5 seconds. */
+export async function stopWorker(handle) {
+  const { child } = handle;
+  signalGroup(child, "SIGTERM");
+  if (!(await waitForExit(child, 5000))) signalGroup(child, "SIGKILL");
+  await waitForExit(child, 2000);
+  // The group leader can exit while workerd is still running: wait for the group to empty.
+  for (let i = 0; i < 20; i++) {
+    try {
+      process.kill(-child.pid, 0);
+    } catch {
+      break;
+    }
+    signalGroup(child, "SIGKILL");
+    await sleep(100);
+  }
+  started.delete(child);
+}
+
+/**
+ * Starts the built Worker and waits until /api/health answers 200 (which also
+ * proves the database is reachable). Throws, with the end of the log, when the
+ * Worker exits or does not become ready.
+ */
+export async function startWorker({ root, port, logPath, timeoutMs = 120000 }) {
+  installHandlers();
+  const origin = `http://127.0.0.1:${port}`;
+  const out = openSync(logPath, "w");
+  // --var overrides BETTER_AUTH_URL so cookies and Origin checks use this port.
+  const child = spawn(
+    process.execPath,
+    [
+      wranglerScript(root),
+      "dev",
+      "--config",
+      "dist/server/wrangler.json",
+      "--ip",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--var",
+      `BETTER_AUTH_URL:${origin}`,
+    ],
+    { cwd: root, detached: true, stdio: ["ignore", out, out], env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
+  );
+  started.add(child);
+  const handle = { child, origin, logPath, stop: () => stopWorker(handle) };
+
+  const deadline = Date.now() + timeoutMs;
+  let last = "no response yet";
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      await stopWorker(handle);
+      throw new Error(`wrangler exited before the Worker was ready (${child.exitCode ?? child.signalCode}). ${logTail(logPath)}`);
+    }
+    try {
+      const res = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(3000) });
+      if (res.status === 200) return handle;
+      last = `/api/health answered HTTP ${res.status}`;
+    } catch (error) {
+      last = error.message;
+    }
+    await sleep(500);
+  }
+  await stopWorker(handle);
+  throw new Error(`the Worker was not ready after ${Math.round(timeoutMs / 1000)} s (${last}). ${logTail(logPath)}`);
+}
+
+export function logTail(logPath, lines = 40) {
+  try {
+    const text = readFileSync(logPath, "utf8").trimEnd().split("\n");
+    return `Last lines of ${logPath}:\n${text.slice(-lines).join("\n")}`;
+  } catch {
+    return `(no log at ${logPath})`;
+  }
+}

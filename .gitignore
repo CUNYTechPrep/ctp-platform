@@ -29,3 +29,7 @@ next-env.d.ts
 
 # generated Prisma client (run pnpm db:generate)
 /generated
+
+# page-error gate: reports and the self-test copy
+page-gate-report/
+.gate-selftest/

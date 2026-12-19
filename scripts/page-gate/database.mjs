@@ -1,0 +1,93 @@
+// Test sessions for the page-error gate. The gate does not use GitHub or
+// email: for each signed-in viewer it inserts a row in the `sessions` table for
+// a seeded user and sends the cookie Better Auth would have set. The cookie is
+// the session token plus an HMAC-SHA256 signature made with BETTER_AUTH_SECRET
+// (better-call's signCookieValue). Rows are marked with GATE_USER_AGENT and
+// deleted at the end of every run.
+//
+// The gate refuses to run against a database that is not on this machine.
+
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import pg from "pg";
+
+import { GATE_USER_AGENT, SESSION_COOKIE } from "./config.mjs";
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const SESSION_LIFETIME_MS = 60 * 60 * 1000;
+
+export function assertLocalDatabase(url) {
+  let host;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    throw new Error("DATABASE_URL is not a valid URL. Copy .env.example to .env and set it to local Postgres.");
+  }
+  if (!LOCAL_HOSTS.has(host)) {
+    throw new Error(
+      `The page-error gate writes test sessions, so it only runs against a local database. DATABASE_URL points at "${host}".`,
+    );
+  }
+}
+
+/** The cookie value Better Auth would set for this token (URL-encoded token.signature). */
+export function signedSessionCookie(token, secret) {
+  const signature = createHmac("sha256", secret).update(token).digest("base64");
+  return encodeURIComponent(`${token}.${signature}`);
+}
+
+export async function connect(databaseUrl) {
+  assertLocalDatabase(databaseUrl);
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  return client;
+}
+
+/** Looks up the seeded viewer accounts and profiles. Throws with the fix when something is missing. */
+export async function checkSeed(client, viewers, requiredProfiles) {
+  const emails = viewers.filter((v) => v.email).map((v) => v.email);
+  const users = await client.query("select id, email, role, status from users where email = any($1)", [emails]);
+  const profiles = await client.query("select slug from profiles where slug = any($1)", [requiredProfiles]);
+
+  const missing = [];
+  for (const email of emails) {
+    const row = users.rows.find((u) => u.email === email);
+    if (!row) missing.push(`user ${email}`);
+    else if (row.status !== "ACTIVE") missing.push(`user ${email} is ${row.status}, not ACTIVE`);
+  }
+  for (const slug of requiredProfiles) {
+    if (!profiles.rows.some((p) => p.slug === slug)) missing.push(`profile ${slug}`);
+  }
+  if (missing.length) {
+    throw new Error(`The seed data the page-error gate needs is missing: ${missing.join(", ")}. Run pnpm db:seed.`);
+  }
+  return new Map(users.rows.map((row) => [row.email, row]));
+}
+
+/** Deletes sessions left behind by an earlier run that was killed. */
+export async function removeGateSessions(client) {
+  await client.query('delete from sessions where "userAgent" = $1', [GATE_USER_AGENT]);
+}
+
+/**
+ * Inserts one session per viewer. Returns Map viewerId -> { token, cookieValue }.
+ * `users` is the Map from checkSeed, keyed by email.
+ */
+export async function openSessions(client, viewers, users, secret) {
+  const sessions = new Map();
+  for (const viewer of viewers) {
+    if (!viewer.email) continue;
+    const user = users.get(viewer.email);
+    const token = randomBytes(32).toString("base64url");
+    await client.query(
+      'insert into sessions (id, token, "userId", "expiresAt", "userAgent", "updatedAt") values ($1, $2, $3, $4, $5, now())',
+      [randomUUID(), token, user.id, new Date(Date.now() + SESSION_LIFETIME_MS), GATE_USER_AGENT],
+    );
+    sessions.set(viewer.id, { token, cookieName: SESSION_COOKIE, cookieValue: signedSessionCookie(token, secret) });
+  }
+  return sessions;
+}
+
+export async function closeSessions(client, sessions) {
+  const tokens = [...sessions.values()].map((s) => s.token);
+  if (tokens.length) await client.query("delete from sessions where token = any($1)", [tokens]);
+}
