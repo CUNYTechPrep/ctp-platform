@@ -15,8 +15,10 @@ const roleClasses: Record<Role, string> = {
 };
 
 export function RoleBadge({ role, className }: { role: Role; className?: string }) {
+  // The outline variant has no background hover rule, so the role colour stays
+  // put on hover. `shadow` keeps the look of the default variant.
   return (
-    <Badge data-role={role} className={cn("border-transparent", roleClasses[role], className)}>
+    <Badge variant="outline" data-role={role} className={cn("border-transparent shadow", roleClasses[role], className)}>
       {ROLE_LABELS[role]}
     </Badge>
   );
