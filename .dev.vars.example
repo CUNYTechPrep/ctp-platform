@@ -1,3 +1,17 @@
 # Copy to .dev.vars (git-ignored) for `wrangler dev`. Same keys as .env.example.
 # Local Postgres (see docs/data-model.md):
 DATABASE_URL=postgresql://ctp:ctp@localhost:5432/ctp_dev
+
+# Better Auth. Use the origin the Worker runs on (pnpm start: port 8787).
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=http://localhost:8787
+
+# GitHub OAuth app for local testing. Any values work for the redirect check; real sign-in needs a real app.
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+
+# Local staff bootstrap (optional)
+BOOTSTRAP_STAFF_GITHUB_LOGINS=
+
+# Local development: sign-in links are logged and readable at /api/dev/outbox?email=...
+DEV_OUTBOX=1
