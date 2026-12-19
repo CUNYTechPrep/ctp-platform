@@ -1,0 +1,47 @@
+# Architecture decision records
+
+This folder holds the architecture and stack decisions for the CTP Spring
+Platform. Each record says what was decided, why, what it costs, and what was
+considered and rejected. A record describes one decision.
+
+## When to write one
+
+Write a record for any decision that is hard to reverse or that other code will
+depend on, for example:
+
+- a new service or Cloudflare binding (KV, R2, D1, Durable Objects, Queues)
+- a new framework, library or ORM, or a change to one of the stack choices
+- a data-model pattern (how tables relate, ids, soft deletes, audit rows)
+- an auth or access rule (who may sign in how, how roles are granted)
+- a convention that every feature must follow
+
+Small choices (a helper name, a component's props, a single library call) do not
+need a record. `CLAUDE.md` says the same: an architecture or stack decision adds
+a record here.
+
+## Numbering and names
+
+- Files are `NNNN-kebab-title.md`, numbered from `0000` in the order they are
+  written. Numbers are never reused.
+- The title says the decision, not the topic: `0003-neon-postgres-with-prisma.md`,
+  not `0003-database.md`.
+- Start from [`template.md`](template.md).
+
+## Statuses
+
+| Status | Meaning |
+| --- | --- |
+| Proposed | Written and under review. Not yet in force. |
+| Accepted | In force. The repo follows it. |
+| Superseded by NNNN | Replaced by a later record. Keep the file and link to the replacement. |
+| Deprecated | No longer applies, and nothing replaces it. Say why in the file. |
+
+Accepted records are not edited to change the decision. To change a decision,
+write a new record that supersedes the old one, and update the old record's
+status line to point at it. Typos and broken links can be fixed in place.
+
+## Index
+
+| No. | Title | Status | Date |
+| --- | --- | --- | --- |
+| 0000 | [Record architecture decisions](0000-record-architecture-decisions.md) | Accepted | 2026-12-19 |
