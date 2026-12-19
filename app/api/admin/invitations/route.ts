@@ -1,0 +1,31 @@
+import { errorResponse, fieldErrorsFrom, jsonResponse, readJson, sameOriginOrResponse } from "@/lib/api/respond";
+import { withAuth } from "@/lib/auth/runtime";
+import { loadSession } from "@/lib/auth/session";
+import { createInvitation } from "@/lib/invitations/service";
+import { invitationSchema } from "@/lib/invitations/schema";
+
+export const dynamic = "force-dynamic";
+
+// POST /api/admin/invitations: staff only. Validates with the same schema as the
+// form, then creates the invitation and its audit row.
+export async function POST(request: Request) {
+  const refused = sameOriginOrResponse(request);
+  if (refused) return refused;
+
+  return withAuth(async (auth, db) => {
+    const session = await loadSession(auth, db, request.headers);
+    if (!session) return errorResponse(401, "unauthenticated", "Sign in to continue.");
+    if (session.user.role !== "STAFF") return errorResponse(403, "forbidden", "Only CTP staff can create invitations.");
+
+    const parsed = invitationSchema.safeParse(await readJson(request));
+    if (!parsed.success) {
+      return errorResponse(422, "validation", "Check the highlighted fields.", fieldErrorsFrom(parsed.error));
+    }
+
+    const result = await createInvitation(db, { actorId: session.user.id, values: parsed.data, now: new Date() });
+    if (!result.ok) {
+      return errorResponse(result.status, "validation", result.message, result.errors ? { email: result.message } : undefined);
+    }
+    return jsonResponse({ invitation: { id: result.invitation.id, status: result.invitation.status }, warnings: result.warnings }, 201);
+  });
+}
