@@ -141,20 +141,18 @@ describe("directory query", () => {
     return { id: made.user.id, role };
   };
 
-  let mentorPublic: { id: string; role: Role };
   let fellowPlatform: { id: string; role: Role };
   let partnerPrivate: { id: string; role: Role };
   let guestPublic: { id: string; role: Role };
   let staff: { id: string; role: Role };
-  let suspended: { id: string; role: Role };
 
   beforeAll(async () => {
-    mentorPublic = await fixture("public", Role.MENTOR, "PUBLIC");
+    await fixture("public", Role.MENTOR, "PUBLIC");
     fellowPlatform = await fixture("platform", Role.FELLOW, "PLATFORM");
     partnerPrivate = await fixture("private", Role.EPL_PARTNER, "PRIVATE");
     guestPublic = await fixture("guest", Role.GUEST, "PUBLIC");
     staff = await fixture("staff", Role.STAFF, "PRIVATE");
-    suspended = await fixture("suspended", Role.FELLOW, "PUBLIC", "SUSPENDED");
+    await fixture("suspended", Role.FELLOW, "PUBLIC", "SUSPENDED");
   });
 
   const slugsFor = async (viewer: Viewer, extra: { role?: Role; page?: number } = {}) => {
