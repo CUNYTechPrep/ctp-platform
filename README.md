@@ -10,14 +10,14 @@ app that builds and runs on Cloudflare Workers.
 - **Cloudflare Workers** via `@cloudflare/vite-plugin` and `wrangler.jsonc`
 - **TypeScript** with `strict: true`; `@/*` path alias
 - **Tailwind CSS v4** via `@tailwindcss/vite`
-- **pnpm** (see `packageManager`); Node 22
+- **pnpm** (see `packageManager`); Node 22.19.0 or newer
 
 Planned in later steps: shadcn/ui (design system), Postgres on Neon with Prisma,
 Better Auth (GitHub and magic links), Cloudflare KV and R2.
 
 ## Requirements
 
-- Node 22 or newer
+- Node 22.19.0 or newer (the locked Wrangler requires it)
 - pnpm 10 (`corepack enable` or `npm i -g pnpm`)
 
 ## Setup
