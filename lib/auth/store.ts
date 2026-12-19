@@ -1,0 +1,64 @@
+// Database lookups for sign-in. Every function takes the per-request Prisma
+// client from withDb(); nothing here caches a client.
+
+import type { PrismaClient } from "../../generated/prisma/client";
+import type { Role } from "../roles";
+
+export type Db = PrismaClient;
+
+export type UserRow = {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  role: Role;
+  status: "ACTIVE" | "SUSPENDED";
+  githubLogin: string | null;
+};
+
+export type InvitationRow = {
+  id: string;
+  role: Role;
+  cohortId: string | null;
+  organizationId: string | null;
+};
+
+const USER_SELECT = {
+  id: true,
+  email: true,
+  emailVerified: true,
+  role: true,
+  status: true,
+  githubLogin: true,
+} as const;
+
+export async function findUserById(db: Db, id: string): Promise<UserRow | null> {
+  return db.user.findUnique({ where: { id }, select: USER_SELECT });
+}
+
+export async function findUserByEmail(db: Db, email: string): Promise<UserRow | null> {
+  return db.user.findUnique({ where: { email }, select: USER_SELECT });
+}
+
+/**
+ * The open invitation for this person: not accepted, not revoked, not expired,
+ * and matching the email or the GitHub login. Earliest first when several match.
+ */
+export async function findOpenInvitation(
+  db: Db,
+  input: { email: string | null; githubLogin: string | null; now: Date },
+): Promise<InvitationRow | null> {
+  const matches: Array<{ email: string } | { githubLogin: string }> = [];
+  if (input.email) matches.push({ email: input.email });
+  if (input.githubLogin) matches.push({ githubLogin: input.githubLogin });
+  if (matches.length === 0) return null;
+  return db.invitation.findFirst({
+    where: {
+      acceptedAt: null,
+      revokedAt: null,
+      expiresAt: { gt: input.now },
+      OR: matches,
+    },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, role: true, cohortId: true, organizationId: true },
+  });
+}
