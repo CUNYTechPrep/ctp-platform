@@ -37,7 +37,7 @@ export function SiteHeader({ userMenu }: { userMenu?: ReactNode }) {
             </Button>
           </SheetTrigger>
           <SheetContent side="left" className="w-72">
-            <SheetHeader>
+            <SheetHeader className="text-left">
               <SheetTitle>Menu</SheetTitle>
               <SheetDescription>Site navigation</SheetDescription>
             </SheetHeader>
