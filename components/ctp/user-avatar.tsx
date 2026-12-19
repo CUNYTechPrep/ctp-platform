@@ -1,0 +1,41 @@
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
+
+export type UserAvatarSize = "sm" | "md" | "lg" | "xl";
+
+const sizeClasses: Record<UserAvatarSize, string> = {
+  sm: "size-6 text-xs",
+  md: "size-9 text-sm",
+  lg: "size-12 text-base",
+  xl: "size-20 text-xl",
+};
+
+// First letter of the first and last word, uppercased. Falls back to "?".
+export function initialsFor(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const first = words[0]?.[0] ?? "";
+  const last = words.length > 1 ? (words[words.length - 1]?.[0] ?? "") : "";
+  return (first + last).toUpperCase();
+}
+
+export function UserAvatar({
+  name,
+  image,
+  size = "md",
+  className,
+}: {
+  name: string;
+  image?: string | null;
+  size?: UserAvatarSize;
+  className?: string;
+}) {
+  return (
+    <Avatar className={cn(sizeClasses[size], className)}>
+      {image ? <AvatarImage src={image} alt={name} /> : null}
+      <AvatarFallback className="bg-secondary font-medium text-secondary-foreground">
+        {initialsFor(name)}
+      </AvatarFallback>
+    </Avatar>
+  );
+}
