@@ -1,7 +1,47 @@
+import Link from "next/link";
+
+import { PageHeader } from "@/components/ctp/page-header";
+import { RoleBadge } from "@/components/ctp/role-badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { ROLES } from "@/lib/roles";
+
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-white p-8 text-neutral-900">
-      <h1 className="text-3xl font-semibold tracking-tight">CTP Spring Platform</h1>
-    </main>
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="CTP Spring Platform"
+        description="The CUNY Tech Prep spring platform for fellows, mentors, alumni, staff, recruiters and employer partners."
+        actions={
+          <Button asChild variant="outline">
+            <Link href="/design-system">Design system</Link>
+          </Button>
+        }
+      />
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Design system</CardTitle>
+            <CardDescription>shadcn/ui components, CTP colour tokens, dark mode and typography, all on one page.</CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button asChild variant="secondary">
+              <Link href="/design-system">Open the showcase</Link>
+            </Button>
+          </CardFooter>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Roles</CardTitle>
+            <CardDescription>Every account has one role. Each role keeps its colour across the whole platform.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            {ROLES.map((role) => (
+              <RoleBadge key={role} role={role} />
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
   );
 }
