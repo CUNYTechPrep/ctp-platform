@@ -19,12 +19,13 @@ const initial = {
 };
 
 // The editor saves with fetch (PUT /api/me/profile). The stub answers for the save.
-const save = createFetchStub(() => jsonResponse({ profile: { slug: "maya-okafor" } }));
+const updatedAt = "2026-01-15T12:00:00.000Z";
+const save = createFetchStub(() => jsonResponse({ profile: { slug: "maya-okafor", updatedAt } }));
 
 const meta = {
   title: "Pages/Profile editor",
   component: ProfileEditor,
-  args: { initial },
+  args: { initial, updatedAt },
   parameters: { pathname: "/me/profile" },
   beforeEach: save.install,
 } satisfies Meta<typeof ProfileEditor>;
@@ -65,6 +66,7 @@ export const ValidationThenSave: Story = {
       websiteUrl: "https://example.org",
       skills: ["TypeScript", "React"],
       visibility: "PLATFORM",
+      expectedUpdatedAt: updatedAt,
     });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
   },
