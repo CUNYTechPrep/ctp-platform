@@ -186,6 +186,21 @@ describe("magic link: per-IP limit", () => {
   });
 });
 
+describe("magic link: limit order", () => {
+  it("checks the source IP before the address, so a blocked IP cannot use up an address's allowance", async () => {
+    const victim = email("ip-first-victim");
+    const attackerIp = { "cf-connecting-ip": "203.0.113.78" };
+    for (let i = 0; i < 30; i += 1) {
+      await requestMagicLink(email(`ip-first-spray-${i}`), attackerIp);
+    }
+    // The IP is at its limit, so these are refused on the IP and must not debit the victim's allowance.
+    for (let i = 0; i < 5; i += 1) {
+      expect((await requestMagicLink(victim, attackerIp)).status).toBe(429);
+    }
+    expect((await requestMagicLink(victim, { "cf-connecting-ip": "203.0.113.79" })).status).toBe(200);
+  });
+});
+
 describe("magic link: invitations", () => {
   it("an invited recruiter gets the role, the invitation is accepted, and audit rows are written", async () => {
     const address = email("recruiter");

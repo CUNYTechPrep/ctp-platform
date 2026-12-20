@@ -142,15 +142,17 @@ export async function screenMagicLinkRequest(
   const email = normalizeEmail(input.email);
   if (!email) return null; // Let the endpoint's schema validation report the bad input.
 
-  const emailLimit = await consumeRateLimit(store, `rl:magic-link:email:${await hashKeyPart(email)}`, MAGIC_LINK_EMAIL_RULE);
-  if (!emailLimit.allowed) {
-    return { code: "rate_limited", message: RATE_LIMIT_MESSAGE, status: "TOO_MANY_REQUESTS" };
-  }
+  // The source IP is checked first. A client that is over its IP limit is refused
+  // before it can debit the per-address allowance of someone else's email.
   if (input.clientIp) {
     const ipLimit = await consumeRateLimit(store, `rl:magic-link:ip:${await hashKeyPart(input.clientIp)}`, MAGIC_LINK_IP_RULE);
     if (!ipLimit.allowed) {
       return { code: "rate_limited", message: RATE_LIMIT_MESSAGE, status: "TOO_MANY_REQUESTS" };
     }
+  }
+  const emailLimit = await consumeRateLimit(store, `rl:magic-link:email:${await hashKeyPart(email)}`, MAGIC_LINK_EMAIL_RULE);
+  if (!emailLimit.allowed) {
+    return { code: "rate_limited", message: RATE_LIMIT_MESSAGE, status: "TOO_MANY_REQUESTS" };
   }
   return screenMagicLinkEmail(deps, email);
 }
