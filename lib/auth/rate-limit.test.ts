@@ -57,3 +57,12 @@ describe("hashKeyPart", () => {
     expect(await hashKeyPart("ana@example.com")).toBe(digest);
   });
 });
+
+describe("consumeRateLimit under concurrency", () => {
+  it("admits exactly the allowed number when requests race on the memory store", async () => {
+    const store = createMemoryStore();
+    const rule = { max: 5, windowSeconds: 900 };
+    const results = await Promise.all(Array.from({ length: 10 }, () => consumeRateLimit(store, "race", rule)));
+    expect(results.filter((result) => result.allowed)).toHaveLength(5);
+  });
+});

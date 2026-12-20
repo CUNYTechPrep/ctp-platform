@@ -6,6 +6,11 @@
 export interface KeyValueStore {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, ttlSeconds: number): Promise<void>;
+  /**
+   * Optional atomic check-and-count. Only a store whose operations cannot
+   * interleave (the in-memory store) implements it. Other stores use get then put.
+   */
+  consume?(key: string, rule: RateRule): RateDecision;
 }
 
 export type RateRule = { max: number; windowSeconds: number };
@@ -15,18 +20,35 @@ export type RateDecision = { allowed: true } | { allowed: false; retryAfterSecon
 /** In-memory store with TTLs. Per process; used for tests and when no KV binding exists. */
 export function createMemoryStore(now: () => number = () => Date.now()): KeyValueStore {
   const entries = new Map<string, { value: string; expiresAt: number }>();
+
+  function live(key: string): string | null {
+    const entry = entries.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt <= now()) {
+      entries.delete(key);
+      return null;
+    }
+    return entry.value;
+  }
+
+  function write(key: string, value: string, ttlSeconds: number) {
+    entries.set(key, { value, expiresAt: now() + ttlSeconds * 1000 });
+  }
+
   return {
     async get(key) {
-      const entry = entries.get(key);
-      if (!entry) return null;
-      if (entry.expiresAt <= now()) {
-        entries.delete(key);
-        return null;
-      }
-      return entry.value;
+      return live(key);
     },
     async put(key, value, ttlSeconds) {
-      entries.set(key, { value, expiresAt: now() + ttlSeconds * 1000 });
+      write(key, value, ttlSeconds);
+    },
+    // No await between the read and the write, so concurrent requests cannot both
+    // see the same count and both be admitted.
+    consume(key, rule) {
+      const decision = decideCount(live(key), rule);
+      if (!decision.allowed) return refused(rule);
+      write(key, decision.next, rule.windowSeconds);
+      return { allowed: true };
     },
   };
 }
@@ -45,13 +67,22 @@ export function createKvStore(kv: KVNamespace): KeyValueStore {
  * request is not counted, so the TTL is not extended by abuse.
  */
 export async function consumeRateLimit(store: KeyValueStore, key: string, rule: RateRule): Promise<RateDecision> {
-  const raw = await store.get(key);
-  const count = raw === null ? 0 : Number.parseInt(raw, 10);
-  if (Number.isFinite(count) && count >= rule.max) {
-    return { allowed: false, retryAfterSeconds: rule.windowSeconds };
-  }
-  await store.put(key, String((Number.isFinite(count) ? count : 0) + 1), rule.windowSeconds);
+  if (store.consume) return store.consume(key, rule);
+  const decision = decideCount(await store.get(key), rule);
+  if (!decision.allowed) return refused(rule);
+  await store.put(key, decision.next, rule.windowSeconds);
   return { allowed: true };
+}
+
+function refused(rule: RateRule): RateDecision {
+  return { allowed: false, retryAfterSeconds: rule.windowSeconds };
+}
+
+/** The count decision for a stored value: refused at the limit, otherwise the next value to store. */
+function decideCount(raw: string | null, rule: RateRule): { allowed: true; next: string } | { allowed: false } {
+  const count = raw === null ? 0 : Number.parseInt(raw, 10);
+  if (Number.isFinite(count) && count >= rule.max) return { allowed: false };
+  return { allowed: true, next: String((Number.isFinite(count) ? count : 0) + 1) };
 }
 
 /** SHA-256 hex digest, so emails and IPs are not stored in KV key names. */
