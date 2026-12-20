@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// Unit tests run in plain Node. Keep them away from vite.config.ts, which loads
+// Unit tests run in plain Node (lib/ and the page-error gate in scripts/). Keep them away from vite.config.ts, which loads
 // the Cloudflare and vinext plugins for the app build.
 export default defineConfig({
   resolve: {
@@ -10,6 +10,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["lib/**/*.test.ts"],
+    include: ["lib/**/*.test.ts", "scripts/**/*.test.mjs"],
   },
 });

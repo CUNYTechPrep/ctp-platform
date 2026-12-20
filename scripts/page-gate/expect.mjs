@@ -1,0 +1,25 @@
+// Vocabulary for expectations (scripts/page-gate/expectations.mjs). Each entry
+// says what one viewer should get from one route: a page that loads, a refusal
+// with a specific HTTP status, a redirect, or a deliberate skip with a reason.
+
+export const VIEWER_IDS = ["signed-out", "guest", "fellow", "staff"];
+
+/** The page loads: HTTP 200, no redirect, no not-found page. */
+export const page = () => ({ kind: "page" });
+
+/** The first response is this status (a refusal, or a 404 for a hidden profile). */
+export const status = (code) => ({ kind: "status", code });
+
+/** The first response is a 3xx whose path is `to`, and the target then loads. */
+export const redirect = (to) => ({ kind: "redirect", to });
+
+/** Not checked for this viewer. The reason is printed in the report. */
+export const skip = (reason) => ({ kind: "skip", reason });
+
+/** The same expectation for all four viewers. */
+export const everyone = (expectation) => Object.fromEntries(VIEWER_IDS.map((id) => [id, expectation]));
+
+/** Key for expectations about URLs that match no route (the not-found page). */
+export const UNKNOWN_URL = "(unknown URL)";
+
+export const ALL_COMBOS = ["desktop-light", "desktop-dark", "mobile-light", "mobile-dark"];
