@@ -192,6 +192,11 @@ export async function validateUserInfoHook(
   return { error: decision.reason, errorDescription: REFUSAL_MESSAGES[decision.reason] };
 }
 
+// TODO(auth): the session hooks decide invitations from the stored githubLogin and
+// email, not from the identity the GitHub callback verified. If GitHub renames a
+// user, a stale stored login could match an invitation. Carry the verified
+// callback identity into the grant once Better Auth exposes it to session hooks.
+
 /** Session creation check for an existing or newly created user. */
 export async function screenSessionCreate(
   deps: HookDeps,
