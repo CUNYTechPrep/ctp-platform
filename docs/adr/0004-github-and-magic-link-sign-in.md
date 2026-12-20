@@ -36,7 +36,9 @@ or by GitHub login. The rules:
 The policy is pure functions in `lib/auth/policy.ts`. It is enforced through
 Better Auth hooks in `lib/auth/create-auth.ts` and `lib/auth/hooks.ts`, at magic-link
 request and verify, at user creation and account linking, and again at session
-creation as the last check.
+creation as the last check. A first grant (role, invitation claim, memberships)
+is applied in one transaction after the session is created. If the grant is
+refused at that point, the new session is removed and the sign-in is refused.
 
 Evidence in the repo:
 
