@@ -57,7 +57,8 @@ export async function POST(request: Request) {
       uuid: crypto.randomUUID(),
     });
     if (!result.ok) {
-      const code = result.status === 413 ? "too_large" : result.status === 415 ? "unsupported_type" : "bad_request";
+      const code =
+        result.status === 413 ? "too_large" : result.status === 415 ? "unsupported_type" : result.status === 409 ? "conflict" : "bad_request";
       return errorResponse(result.status, code, result.message);
     }
     return jsonResponse({ avatarUrl: avatarUrl(result.key) }, 201);

@@ -8,11 +8,16 @@ import { newAvatarKey, isAvatarKey } from "./keys";
 import type { AvatarStore, StoredObject } from "./store";
 import { validateAvatar, type AvatarCheck } from "./validate";
 
-export type UploadResult = { ok: true; key: string } | { ok: false; status: 400 | 413 | 415; message: string };
+export type UploadResult = { ok: true; key: string } | { ok: false; status: 400 | 409 | 413 | 415; message: string };
+
+// Attempts for a removal that keeps losing the compare-and-swap to a concurrent upload.
+const REMOVE_ATTEMPTS = 3;
 
 /**
- * Stores a new avatar for the owner. The old object is deleted after the profile
- * points at the new one. If the database update fails, the new object is removed.
+ * Stores a new avatar for the owner and makes it the profile's picture. The swap
+ * is a compare-and-swap on the key that was read: if another request changed the
+ * avatar in the meantime, this upload loses, its object is deleted and the caller
+ * gets a 409 to retry. Only the key this request displaced is deleted afterwards.
  */
 export async function uploadAvatar(
   db: Db,
@@ -30,11 +35,19 @@ export async function uploadAvatar(
   if (!profile) return { ok: false, status: 400, message: "Your profile is not ready yet. Reload the page and try again." };
 
   await store.put(key, input.bytes, check.contentType);
+  let swapped: { count: number };
   try {
-    await db.profile.update({ where: { userId: input.userId }, data: { avatarKey: key } });
+    swapped = await db.profile.updateMany({
+      where: { userId: input.userId, avatarKey: profile.avatarKey },
+      data: { avatarKey: key },
+    });
   } catch (error) {
     await store.delete(key);
     throw error;
+  }
+  if (swapped.count !== 1) {
+    await deleteQuietly(store, key);
+    return { ok: false, status: 409, message: "Your picture changed while this one was uploading. Try again." };
   }
   if (profile.avatarKey && profile.avatarKey !== key) {
     await deleteQuietly(store, profile.avatarKey);
@@ -42,12 +55,24 @@ export async function uploadAvatar(
   return { ok: true, key };
 }
 
-/** Clears the owner's avatar and deletes the object. Idempotent. */
+/**
+ * Clears the owner's avatar and deletes the object. Idempotent. The clear is a
+ * compare-and-swap on the key read: if an upload won in between, the key is read
+ * again and that newer picture is the one removed.
+ */
 export async function removeAvatar(db: Db, store: AvatarStore, userId: string): Promise<void> {
-  const profile = await db.profile.findUnique({ where: { userId }, select: { avatarKey: true } });
-  if (!profile?.avatarKey) return;
-  await db.profile.update({ where: { userId }, data: { avatarKey: null } });
-  await deleteQuietly(store, profile.avatarKey);
+  for (let attempt = 0; attempt < REMOVE_ATTEMPTS; attempt += 1) {
+    const profile = await db.profile.findUnique({ where: { userId }, select: { avatarKey: true } });
+    if (!profile?.avatarKey) return;
+    const cleared = await db.profile.updateMany({
+      where: { userId, avatarKey: profile.avatarKey },
+      data: { avatarKey: null },
+    });
+    if (cleared.count === 1) {
+      await deleteQuietly(store, profile.avatarKey);
+      return;
+    }
+  }
 }
 
 /**

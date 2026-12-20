@@ -108,6 +108,50 @@ describe("removeAvatar and readAvatar", () => {
     expect(await readAvatar(db, store, up.key, { userId: "staff-viewer", role: "STAFF" })).not.toBeNull();
   });
 
+  it("does not let a stale upload overwrite a newer avatar: it loses the swap, cleans up its own object and gets 409", async () => {
+    const { user } = await makeUser("cas-up", Role.FELLOW);
+    const current = await uploadAvatar(db, store, { userId: user.id, size: PNG.byteLength, bytes: PNG, uuid: randomUUID() });
+    if (!current.ok) throw new Error("upload failed");
+    // The racing request read the profile before `current` was stored, so it sees no avatar.
+    const before = store.keys();
+    const staleDb = staleFirstRead(db, null);
+    const result = await uploadAvatar(staleDb, store, { userId: user.id, size: JPEG.byteLength, bytes: JPEG, uuid: randomUUID() });
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(store.keys()).toContain(current.key);
+    expect(store.keys().filter((key) => !before.includes(key))).toEqual([]);
+    expect((await db.profile.findUniqueOrThrow({ where: { userId: user.id } })).avatarKey).toBe(current.key);
+  });
+});
+
+describe("removeAvatar under a concurrent upload", () => {
+  it("removes the newer avatar when the first read was stale, and deletes that object", async () => {
+    const { user } = await makeUser("cas-remove", Role.FELLOW);
+    const current = await uploadAvatar(db, store, { userId: user.id, size: PNG.byteLength, bytes: PNG, uuid: randomUUID() });
+    if (!current.ok) throw new Error("upload failed");
+    await removeAvatar(staleFirstRead(db, "stale-key-not-in-store"), store, user.id);
+    expect(store.keys()).not.toContain(current.key);
+    expect((await db.profile.findUniqueOrThrow({ where: { userId: user.id } })).avatarKey).toBeNull();
+  });
+});
+
+/** A database view whose first profile read returns a stale avatar key; later reads and writes are real. */
+function staleFirstRead(real: Db, staleKey: string | null): Db {
+  let first = true;
+  return {
+    profile: {
+      findUnique: (args: Parameters<typeof real.profile.findUnique>[0]) => {
+        if (first) {
+          first = false;
+          return Promise.resolve({ avatarKey: staleKey });
+        }
+        return real.profile.findUnique(args);
+      },
+      updateMany: (args: Parameters<typeof real.profile.updateMany>[0]) => real.profile.updateMany(args),
+    },
+  } as unknown as Db;
+}
+
+describe("readAvatar null cases", () => {
   it("returns null for a key the app would not produce, without touching the database", async () => {
     expect(await readAvatar(db, store, "../etc/passwd", null)).toBeNull();
   });
