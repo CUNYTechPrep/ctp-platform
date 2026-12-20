@@ -57,11 +57,28 @@ export function navigationReasons(expect, obs) {
   }
 }
 
+/**
+ * Document navigations after the page has loaded (after the first non-redirect
+ * response). A later navigation that answers with an HTTP error fails the visit,
+ * even when the page first loaded with 200.
+ */
+export function lateNavigationReasons(obs) {
+  const loadIndex = obs.navigations.findIndex((nav) => !isRedirect(nav.status));
+  if (loadIndex < 0) return [];
+  return obs.navigations
+    .slice(loadIndex + 1)
+    .filter((nav) => nav.status >= 400)
+    .map((nav) => `navigated during load to HTTP ${nav.status}: ${nav.url}`);
+}
+
 /** Reasons a page visit fails. `obs` comes from browse.mjs; `scheme` is light or dark. */
 export function judgePage({ expect, scheme, obs }) {
   const reasons = [];
   if (obs.error) reasons.push(`page did not load: ${obs.error}`);
-  if (!obs.error) reasons.push(...navigationReasons(expect, obs));
+  if (!obs.error) {
+    reasons.push(...navigationReasons(expect, obs));
+    reasons.push(...lateNavigationReasons(obs));
+  }
 
   for (const entry of obs.console) {
     const c = classifyConsole(entry);

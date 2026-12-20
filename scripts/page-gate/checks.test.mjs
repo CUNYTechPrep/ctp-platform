@@ -36,6 +36,26 @@ describe("judgePage", () => {
     expect(r.ok).toBe(false);
     expect(r.reasons[0]).toMatch(/got a redirect \(307\)/);
   });
+  it("fails a page that loads with 200 and then navigates to an HTTP error during the settle wait", () => {
+    const late = obs({ navigations: [{ status: 200, url: "http://x/people", location: null }, { status: 500, url: "http://x/people/late", location: null }] });
+    const r = judgePage({ expect: page(), scheme: "light", obs: late });
+    expect(r.ok).toBe(false);
+    expect(r.reasons).toEqual(["navigated during load to HTTP 500: http://x/people/late"]);
+  });
+  it("judges a later navigation that follows a redirect chain", () => {
+    const chain = obs({
+      navigations: [
+        { status: 307, url: "http://x/", location: "/people" },
+        { status: 200, url: "http://x/people", location: null },
+        { status: 503, url: "http://x/people?again", location: null },
+      ],
+    });
+    expect(judgePage({ expect: redirect("/people"), scheme: "light", obs: chain }).reasons).toEqual(["navigated during load to HTTP 503: http://x/people?again"]);
+  });
+  it("keeps an expected initial refusal and passes when later navigations succeed", () => {
+    const denied = obs({ navigations: [{ status: 403, url: "u", location: null }, { status: 200, url: "u2", location: null }], finalStatus: 403 });
+    expect(judgePage({ expect: status(403), scheme: "light", obs: denied }).ok).toBe(true);
+  });
   it("checks a refusal status exactly", () => {
     const denied = obs({ navigations: [{ status: 403, url: "u", location: null }], finalStatus: 403 });
     expect(judgePage({ expect: status(403), scheme: "light", obs: denied }).ok).toBe(true);
