@@ -485,3 +485,31 @@ describe("grant: invitation claim", () => {
     expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role).toBe("GUEST");
   });
 });
+
+describe("grant: first-grant rule", () => {
+  it("a role granted by a concurrent sign-in is not overwritten, and the invitation stays open", async () => {
+    const address = email("first-grant");
+    const invitation = await db.invitation.create({
+      data: { email: address, role: Role.RECRUITER, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+    const guest = await newUser("first-grant", Role.GUEST);
+
+    // Simulates a concurrent sign-in that commits its MENTOR grant after this grant has read the GUEST row.
+    const racingDb = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "$transaction") {
+          return async (fn: Parameters<Db["$transaction"]>[0], options?: unknown) => {
+            await target.user.update({ where: { id: guest.id }, data: { role: "MENTOR" } });
+            return (target.$transaction as (...args: unknown[]) => unknown)(fn, options);
+          };
+        }
+        return Reflect.get(target, prop);
+      },
+    }) as unknown as Db;
+
+    await applySignInGrant({ ...deps, db: racingDb }, { userId: guest.id, method: "magic-link" });
+
+    expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role).toBe("MENTOR");
+    expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedAt).toBeNull();
+  });
+});

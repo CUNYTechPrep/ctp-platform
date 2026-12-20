@@ -212,12 +212,16 @@ export async function screenSessionCreate(
   return decision.ok ? null : refusalFor(decision.reason, decision.role);
 }
 
+/** Raised inside the grant transaction when a conditional write finds the state has moved on. Rolls the transaction back. */
+class GrantConflict extends Error {}
+
 /**
  * Applies a successful sign-in's grant: sets the role when it changes, accepts
  * the invitation that granted it, creates its cohort and organization
- * memberships, and writes audit rows. Runs after the session exists. The
- * invitation is claimed with a conditional update, so two racing sign-ins
- * cannot both accept it.
+ * memberships, and writes audit rows. Runs after the session exists. Two
+ * conditional writes guard the grant, in one transaction: the invitation is
+ * claimed only while open, and the role changes only while the stored role is
+ * still GUEST (the first-grant rule). If either loses a race, nothing is written.
  */
 export async function applySignInGrant(deps: HookDeps, input: { userId: string; method: AuthMethod }): Promise<void> {
   const user = await findUserById(deps.db, input.userId);
@@ -232,63 +236,69 @@ export async function applySignInGrant(deps: HookDeps, input: { userId: string; 
   if (!decision.ok) return;
   if (!decision.changesRole && !decision.invitationId) return;
 
-  await deps.db.$transaction(async (tx) => {
-    let claimed = false;
-    if (decision.invitationId && invitation) {
-      // The clock is read here, at claim time. An invitation that expired after the
-      // screen must not be claimed on the strength of the earlier reading.
-      const claimAt = deps.now();
-      const claim = await tx.invitation.updateMany({
-        where: { id: invitation.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: claimAt } },
-        data: { acceptedAt: claimAt, acceptedById: input.userId },
-      });
-      claimed = claim.count === 1;
-      if (!claimed) return; // Someone else accepted it first. Keep the current role.
-    }
-
-    if (decision.changesRole) {
-      await tx.user.update({ where: { id: input.userId }, data: { role: decision.role } });
-      await tx.auditLog.create({
-        data: {
-          actorId: decision.roleSource === "invitation" ? input.userId : null,
-          action: "user.role_changed",
-          targetType: "user",
-          targetId: input.userId,
-          metadata: { from: user.role, to: decision.role, source: decision.roleSource, method: input.method },
-        },
-      });
-    }
-
-    if (claimed && invitation) {
-      if (invitation.cohortId) {
-        await tx.cohortMembership.upsert({
-          where: { userId_cohortId: { userId: input.userId, cohortId: invitation.cohortId } },
-          update: { role: decision.role },
-          create: { userId: input.userId, cohortId: invitation.cohortId, role: decision.role },
+  try {
+    await deps.db.$transaction(async (tx) => {
+      let claimed = false;
+      if (decision.invitationId && invitation) {
+        // The clock is read here, at claim time. An invitation that expired after the
+        // screen must not be claimed on the strength of the earlier reading.
+        const claimAt = deps.now();
+        const claim = await tx.invitation.updateMany({
+          where: { id: invitation.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: claimAt } },
+          data: { acceptedAt: claimAt, acceptedById: input.userId },
         });
+        if (claim.count !== 1) throw new GrantConflict("invitation"); // Someone else accepted it first.
+        claimed = true;
       }
-      if (invitation.organizationId) {
-        await tx.organizationMembership.upsert({
-          where: { userId_organizationId: { userId: input.userId, organizationId: invitation.organizationId } },
-          update: {},
-          create: { userId: input.userId, organizationId: invitation.organizationId },
-        });
-      }
-      await tx.auditLog.create({
-        data: {
-          actorId: input.userId,
-          action: "invitation.accepted",
-          targetType: "invitation",
-          targetId: invitation.id,
-          metadata: {
-            userId: input.userId,
-            role: decision.role,
-            method: input.method,
-            cohortId: invitation.cohortId,
-            organizationId: invitation.organizationId,
+
+      if (decision.changesRole) {
+        const updated = await tx.user.updateMany({ where: { id: user.id, role: user.role }, data: { role: decision.role } });
+        if (updated.count !== 1) throw new GrantConflict("role"); // The role was granted meanwhile.
+        await tx.auditLog.create({
+          data: {
+            actorId: decision.roleSource === "invitation" ? input.userId : null,
+            action: "user.role_changed",
+            targetType: "user",
+            targetId: input.userId,
+            metadata: { from: user.role, to: decision.role, source: decision.roleSource, method: input.method },
           },
-        },
-      });
-    }
-  });
+        });
+      }
+
+      if (claimed && invitation) {
+        if (invitation.cohortId) {
+          await tx.cohortMembership.upsert({
+            where: { userId_cohortId: { userId: input.userId, cohortId: invitation.cohortId } },
+            update: { role: decision.role },
+            create: { userId: input.userId, cohortId: invitation.cohortId, role: decision.role },
+          });
+        }
+        if (invitation.organizationId) {
+          await tx.organizationMembership.upsert({
+            where: { userId_organizationId: { userId: input.userId, organizationId: invitation.organizationId } },
+            update: {},
+            create: { userId: input.userId, organizationId: invitation.organizationId },
+          });
+        }
+        await tx.auditLog.create({
+          data: {
+            actorId: input.userId,
+            action: "invitation.accepted",
+            targetType: "invitation",
+            targetId: invitation.id,
+            metadata: {
+              userId: input.userId,
+              role: decision.role,
+              method: input.method,
+              cohortId: invitation.cohortId,
+              organizationId: invitation.organizationId,
+            },
+          },
+        });
+      }
+    });
+  } catch (error) {
+    // A lost race rolls the whole grant back, so the sign-in keeps the role it already has.
+    if (!(error instanceof GrantConflict)) throw error;
+  }
 }
