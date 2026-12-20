@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAGIC_LINK_EMAIL_RULE, consumeRateLimit, createMemoryStore, hashKeyPart } from "./rate-limit";
+import { MAGIC_LINK_EMAIL_RULE, MAGIC_LINK_IP_RULE, consumeRateLimit, createMemoryStore, hashKeyPart, type KeyValueStore } from "./rate-limit";
 
 describe("consumeRateLimit", () => {
   it("allows the first five requests in the window and refuses the sixth", async () => {
@@ -95,5 +95,31 @@ describe("createMemoryStore size bound", () => {
     let present = 0;
     for (let i = 0; i < 500; i += 1) if ((await store.get(`k${i}`)) !== null) present += 1;
     expect(present).toBe(50);
+  });
+});
+
+describe("consumeRateLimit with a failing store", () => {
+  const failingWrites: KeyValueStore = {
+    async get() {
+      return null;
+    },
+    async put() {
+      throw new Error("KV put throttled");
+    },
+  };
+
+  it("refuses with a short retry hint when the counter cannot be written, instead of throwing", async () => {
+    const decision = await consumeRateLimit(failingWrites, "k", MAGIC_LINK_IP_RULE);
+    expect(decision).toEqual({ allowed: false, retryAfterSeconds: 1 });
+  });
+
+  it("refuses when the counter cannot be read", async () => {
+    const failingReads: KeyValueStore = {
+      async get() {
+        throw new Error("KV get failed");
+      },
+      async put() {},
+    };
+    expect(await consumeRateLimit(failingReads, "k", MAGIC_LINK_IP_RULE)).toEqual({ allowed: false, retryAfterSeconds: 1 });
   });
 });

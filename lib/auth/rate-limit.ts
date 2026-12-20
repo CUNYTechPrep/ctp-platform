@@ -91,12 +91,24 @@ export function createKvStore(kv: KVNamespace): KeyValueStore {
  * the window, so the window runs from the last counted request. A refused
  * request is not counted, so the TTL is not extended by abuse.
  */
+/**
+ * Retry hint when the store fails. KV throttles writes to about one per key per
+ * second, so a short wait is enough for a legitimate retry.
+ */
+const STORE_ERROR_RETRY_SECONDS = 1;
+
 export async function consumeRateLimit(store: KeyValueStore, key: string, rule: RateRule): Promise<RateDecision> {
   if (store.consume) return store.consume(key, rule);
-  const decision = decideCount(await store.get(key), rule);
-  if (!decision.allowed) return refused(rule);
-  await store.put(key, decision.next, rule.windowSeconds);
-  return { allowed: true };
+  // If the counter cannot be read or written, the request cannot be counted, so refuse it.
+  // Admitting it would let a throttled key stop counting entirely.
+  try {
+    const decision = decideCount(await store.get(key), rule);
+    if (!decision.allowed) return refused(rule);
+    await store.put(key, decision.next, rule.windowSeconds);
+    return { allowed: true };
+  } catch {
+    return { allowed: false, retryAfterSeconds: STORE_ERROR_RETRY_SECONDS };
+  }
 }
 
 function refused(rule: RateRule): RateDecision {
