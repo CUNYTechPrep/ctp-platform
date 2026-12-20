@@ -7,6 +7,7 @@ import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { getSession } from "@/lib/auth/session";
+import { avatarSrc } from "@/lib/avatars/keys";
 
 export const metadata: Metadata = {
   title: "CTP Spring Platform",
@@ -19,8 +20,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <UserMenu
       name={session.user.name}
       email={session.user.email}
-      image={session.user.image}
+      image={avatarSrc(session.profile, session.user.image)}
       role={session.user.role}
+      profileSlug={session.profile.slug}
     />
   ) : undefined;
 

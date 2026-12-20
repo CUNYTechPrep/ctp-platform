@@ -55,3 +55,5 @@ Typos and broken links can be fixed in place.
 | 0003 | [Postgres on Neon with Prisma as the ORM](0003-neon-postgres-with-prisma.md) | Accepted | 2026-12-19 |
 | 0004 | [GitHub and magic-link sign-in with Better Auth](0004-github-and-magic-link-sign-in.md) | Accepted | 2026-12-19 |
 | 0005 | [A fresh CTP design system on top of shadcn/ui](0005-fresh-design-system.md) | Accepted | 2026-12-19 |
+| 0006 | [Avatars in R2, served through the Worker under the profile visibility rule](0006-avatars-served-through-the-worker.md) | Accepted | 2026-12-19 |
+| 0007 | [Profile visibility, profile creation and 404 for hidden profiles](0007-profile-visibility-and-creation.md) | Accepted | 2026-12-19 |

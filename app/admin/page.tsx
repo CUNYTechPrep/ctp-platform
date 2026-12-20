@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { Mail, Users } from "lucide-react";
 
-import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireRole } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
@@ -11,6 +13,21 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
+const SECTIONS = [
+  {
+    href: "/admin/invitations",
+    title: "Invitations",
+    body: "Invite people by email or GitHub login, choose their role and cohort, and revoke invitations that are still pending.",
+    icon: Mail,
+  },
+  {
+    href: "/admin/people",
+    title: "People",
+    body: "Everyone with an account: role, status and cohort, with a link to each public profile.",
+    icon: Users,
+  },
+] as const;
+
 // Staff only. Redirects when signed out and shows the 403 page for any other role.
 export default async function AdminPage() {
   await requireRole("/admin", "STAFF");
@@ -18,11 +35,25 @@ export default async function AdminPage() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title="Admin" description="Staff tools for the spring platform." />
-      <EmptyState
-        icon={<ShieldCheck aria-hidden="true" />}
-        title="Admin tools are not built yet"
-        body="Invitations and cohort administration arrive in the profiles step. This page proves the staff guard works."
-      />
+      <div className="grid gap-6 md:grid-cols-2">
+        {SECTIONS.map((section) => (
+          <Card key={section.href}>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <section.icon aria-hidden="true" className="size-5 text-primary" />
+                {section.title}
+              </CardTitle>
+              <CardDescription>{section.body}</CardDescription>
+            </CardHeader>
+            <CardContent />
+            <CardFooter>
+              <Button asChild variant="secondary">
+                <Link href={section.href}>Open {section.title.toLowerCase()}</Link>
+              </Button>
+            </CardFooter>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }
