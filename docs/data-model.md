@@ -1,0 +1,186 @@
+# Data model
+
+The shared schema for the platform: people and their roles, profiles, cohorts,
+organizations, invitations and an audit log. Later steps (Better Auth, profiles,
+invitation admin) build on these tables.
+
+Source of truth: `prisma/schema.prisma`. The initial migration is
+`prisma/migrations/20261219183519_init`.
+
+## Overview
+
+```mermaid
+erDiagram
+  users ||--o{ sessions : "signs in with"
+  users ||--o{ accounts : "linked sign-ins"
+  users ||--o| profiles : "has"
+  users ||--o{ cohort_memberships : "joins"
+  users ||--o{ organization_memberships : "works at"
+  users ||--o{ invitations : "sends (invitedBy)"
+  users ||--o{ invitations : "accepts (acceptedBy)"
+  users ||--o{ audit_logs : "acts in"
+  cohorts ||--o{ cohort_memberships : "has"
+  cohorts ||--o{ invitations : "offers seat in"
+  organizations ||--o{ organization_memberships : "has"
+  organizations ||--o{ invitations : "offers seat at"
+
+  users {
+    text id PK
+    text email UK
+    text githubLogin UK
+    enum role
+    enum status
+  }
+  sessions { text id PK text token UK text userId FK timestamp expiresAt }
+  accounts { text id PK text providerId text accountId text userId FK }
+  verifications { text id PK text identifier timestamp expiresAt }
+  profiles { text id PK text userId UK text slug UK enum visibility text[] skills }
+  cohorts { text id PK text slug UK enum season int year date startsOn date endsOn }
+  cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track }
+  organizations { text id PK text slug UK enum kind text websiteUrl }
+  organization_memberships { text id PK text userId FK text organizationId FK text title }
+  invitations { text id PK text email text githubLogin enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
+  audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata }
+```
+
+## Tables
+
+| Table | Purpose |
+| --- | --- |
+| `users` | One row per person who can sign in. `role` is the platform role. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in. |
+| `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
+| `profiles` | One per user. Public fields shown on `/people/[slug]`. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
+| `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
+| `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). |
+| `organizations` | Employers, EPL partners, universities, nonprofits. |
+| `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
+| `invitations` | How staff grant roles. See below. |
+| `audit_logs` | Append-only record of role changes and invitation events. `actorId` is null for system actions. |
+
+Conventions: ids are `cuid()` strings; table names are snake_case plurals
+(`@@map`); every table has `createdAt`, and mutable tables have `updatedAt`.
+Foreign keys and lookup fields are indexed.
+
+### Profile visibility
+
+| Value | Who can see the profile |
+| --- | --- |
+| `PUBLIC` | Anyone, including demo-night guests |
+| `PLATFORM` (default) | Signed-in users who are not `GUEST` |
+| `PRIVATE` | The owner and staff only |
+
+## Roles and invitations
+
+Roles are defined once in `lib/roles.ts` and mirrored by the Prisma `Role` enum.
+A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
+
+| Role | Who | How they get it |
+| --- | --- | --- |
+| `FELLOW`, `STAFF` | Program fellows, staff | Invitation (GitHub sign-in) |
+| `MENTOR`, `ALUMNI` | Mentors, alumni | Invitation (GitHub or magic link) |
+| `RECRUITER`, `EPL_PARTNER` | Employer and partner contacts | Invitation (magic link) |
+| `GUEST` | Demo-night visitors and other unaffiliated magic-link sign-ins | Default; no invitation |
+
+An invitation names an email, a GitHub login, or both. A DB CHECK constraint
+rejects an invitation with neither (blank strings count as empty). Emails and
+GitHub logins are stored in lowercase, and matching is exact. Invitations carry
+an optional `cohortId` and `organizationId`, meant to create the matching
+membership rows when accepted. Invitations can expire (`expiresAt`) and be
+revoked (`revokedAt`).
+
+The schema supports the intended flow. The sign-in step (next) and the
+invitation admin step are not built yet. The intended flow: on sign-in, an
+unaccepted invitation matching the email or GitHub login sets `users.role`,
+sets `acceptedAt` and `acceptedById`, and writes an `audit_logs` row. Role
+changes should write `audit_logs` rows too, with `targetType = "user"` and the
+old and new role in `metadata`.
+
+## Running locally against Postgres
+
+Requires Postgres 16 (the sandbox has it installed as cluster `16 main`).
+
+```bash
+# one-time: role and database
+sudo -u postgres psql -c "CREATE ROLE ctp LOGIN PASSWORD 'ctp' CREATEDB;"
+sudo -u postgres psql -c "CREATE DATABASE ctp_dev OWNER ctp;"
+
+cp .env.example .env            # copies an empty DATABASE_URL
+cp .dev.vars.example .dev.vars  # already has the local URL, read by wrangler
+pnpm install                    # runs prisma generate (postinstall)
+```
+
+Copying `.env.example` leaves `DATABASE_URL` empty. Set it in `.env`, which the
+Prisma CLI and the seed read (they do not read `.dev.vars`):
+
+```
+DATABASE_URL=postgresql://ctp:ctp@localhost:5432/ctp_dev
+```
+
+Check that `.dev.vars` has the same line (the example already does). Then:
+
+```bash
+pnpm db:migrate                 # prisma migrate dev: applies migrations, creates the shadow DB
+pnpm db:seed                    # idempotent: safe to run again
+pnpm dev                        # then open http://localhost:5173/api/health?check=db
+```
+
+The seed exits with `DATABASE_URL is not set` if `.env` has no value.
+
+`CREATEDB` is needed because `prisma migrate dev` creates a shadow database to
+diff migrations. Production uses `pnpm db:deploy` (`prisma migrate deploy`),
+which does not need a shadow database.
+
+`pnpm start` (built Worker, `wrangler dev`) reads `dist/server/.dev.vars`. The
+build copies the root `.dev.vars` into `dist/`, so after you change `.dev.vars`
+run `pnpm build` again.
+
+## Running against Neon
+
+Use the Neon connection string with TLS required. Use the direct (non-pooled)
+host for migrations:
+
+```
+DATABASE_URL=postgresql://USER:PASSWORD@ep-example-123456.us-east-2.aws.neon.tech/ctp?sslmode=require
+```
+
+Any host ending in `.neon.tech` (pooled or direct) uses `@prisma/adapter-neon`
+over WebSocket. Anything else uses `@prisma/adapter-pg`. The choice is made by
+`pickAdapterKind()` in `lib/db.ts`.
+
+For a deployed Worker, put `DATABASE_URL` in the Worker's secrets
+(`wrangler secret put DATABASE_URL`). Run `pnpm db:deploy` against Neon before
+deploying code that needs new tables.
+
+## Code layout
+
+| Path | What |
+| --- | --- |
+| `prisma/schema.prisma` | Models, enums and the two generator blocks |
+| `prisma/migrations/` | SQL migrations. The init migration includes the invitation CHECK constraint, which Prisma cannot express |
+| `prisma.config.ts` | Prisma CLI config: schema path, migrations path, seed command, and `DATABASE_URL` (loads `.env`) |
+| `prisma/seed.ts` | Fictional data: one cohort, two orgs, one user per role with a profile, memberships, one pending invitation |
+| `lib/db.ts` | `createPrismaClient`, `createAdapter`, `pickAdapterKind`, `withDb`, `resolveDatabaseUrl` |
+| `generated/prisma/` | Worker client (`runtime = "workerd"`). Git-ignored |
+| `generated/prisma-node/` | Node client for scripts (`runtime = "nodejs"`). Git-ignored |
+| `app/api/health/route.ts` | `GET /api/health` answers `{ ok: true }` without touching the database. `GET /api/health?check=db` runs `SELECT 1` through Prisma and returns 503 if it fails |
+
+## Why two generated clients
+
+Prisma 7's `workerd` runtime loads a WASM query compiler built for Workers. It
+loads in Node, but its first query fails there ("loaded wasm module was
+unexpectedly undefined"). The app runs in the Worker, so it uses the `workerd`
+client. The seed and other Node scripts use the `nodejs` client on the same
+adapter. Both come from one schema, so models and enums are identical.
+
+## Per-request client rule (Workers)
+
+- Never create a Prisma client or pool at module scope or cache one between requests.
+  Workers can run several requests in one isolate, and a socket opened for one
+  request may fail for another.
+- Use `withDb(async (db) => ...)` in each route handler or server action. It
+  creates a client for that call, passes it to your function, and disconnects it
+  in `finally`.
+- Make one `withDb` call per request and pass `db` down the call chain.
+- `DATABASE_URL` is read by `resolveDatabaseUrl()`. In a Worker it comes from
+  `env` in `cloudflare:workers` (bindings, `.dev.vars`, secrets). In Node it
+  comes from `process.env`, which `dotenv` fills from `.env`.

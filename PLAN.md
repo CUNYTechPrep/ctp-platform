@@ -34,3 +34,4 @@ Assumption: mentors and alumni can use either method (the brief did not say). Ro
 4. Auth: Better Auth (GitHub + magic link), sign-in policy by role, sign-in page, session helpers, route protection.
 5. Profiles: view/edit own profile, public profile pages, staff invitation admin, R2 avatar upload.
 6. Page-error build gate: Playwright verify script wired into `build`, plus CI workflow.
+7. Component tests: Storybook with its Vitest integration — stories for design-system components and pages run as browser tests, a11y checks in light and dark, play-function interaction tests (profile form, sign-in, theme toggle), wired into CI.

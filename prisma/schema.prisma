@@ -1,0 +1,317 @@
+// Shared data model for the CTP Spring Platform.
+//
+// Conventions:
+// - Tables are snake_case plurals via @@map; Prisma models are PascalCase.
+// - Ids are cuid(). Every table has createdAt; mutable tables have updatedAt.
+// - Enums here mirror lib/roles.ts (Role). The test in lib/roles.test.ts fails
+//   if they drift.
+// - Auth tables (User, Session, Account, Verification) match Better Auth 1.x
+//   core field names so its Prisma adapter works without a custom mapping.
+//   Better Auth generates its own string ids; the cuid() default is a fallback.
+// - Connection URL is not in this file. Prisma 7 reads it from prisma.config.ts
+//   (migrations) and the app passes it to a driver adapter (lib/db.ts).
+
+// Two clients from one schema. Generated code is git-ignored; `pnpm db:generate`
+// (also run on install) rebuilds both.
+//
+// - client: for the Worker (app code, lib/db.ts). Its query compiler is WASM
+//   built for workerd. It loads in Node but cannot run queries there.
+// - nodeClient: for Node scripts (prisma/seed.ts). Same models and enums.
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+  runtime  = "workerd"
+}
+
+generator nodeClient {
+  provider = "prisma-client"
+  output   = "../generated/prisma-node"
+  runtime  = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+// Must match lib/roles.ts ROLES, in the same order.
+enum Role {
+  FELLOW
+  MENTOR
+  ALUMNI
+  STAFF
+  RECRUITER
+  EPL_PARTNER
+  GUEST
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ProfileVisibility {
+  /// Anyone, including demo-night guests.
+  PUBLIC
+  /// Signed-in non-guests.
+  PLATFORM
+  /// Only the owner and staff.
+  PRIVATE
+}
+
+enum Season {
+  SPRING
+  SUMMER
+  FALL
+}
+
+enum Track {
+  WEB_DEV
+  DATA_SCIENCE
+}
+
+enum OrganizationKind {
+  EMPLOYER
+  EPL_PARTNER
+  UNIVERSITY
+  NONPROFIT
+}
+
+// ---------------------------------------------------------------------------
+// Auth tables (Better Auth 1.x core schema)
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String     @id @default(cuid())
+  name          String
+  email         String     @unique
+  emailVerified Boolean    @default(false)
+  image         String?
+  /// Platform role. Set from an accepted Invitation, GUEST by default.
+  role          Role       @default(GUEST)
+  /// GitHub login, lowercase. Filled on GitHub sign-in; matched against invitations.
+  githubLogin   String?    @unique
+  status        UserStatus @default(ACTIVE)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  sessions                Session[]
+  accounts                Account[]
+  profile                 Profile?
+  cohortMemberships       CohortMembership[]
+  organizationMemberships OrganizationMembership[]
+  invitationsSent         Invitation[]             @relation("InvitedBy")
+  invitationsAccepted     Invitation[]             @relation("AcceptedBy")
+  auditLogs               AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@index([expiresAt])
+  @@map("verifications")
+}
+
+// ---------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------
+
+model Profile {
+  id          String            @id @default(cuid())
+  userId      String            @unique
+  /// Public URL segment for /people/[slug].
+  slug        String            @unique
+  headline    String?
+  bio         String?
+  pronouns    String?
+  location    String?
+  /// R2 object key for the avatar. Null when no avatar.
+  avatarKey   String?
+  websiteUrl  String?
+  linkedinUrl String?
+  githubUrl   String?
+  skills      String[]          @default([])
+  visibility  ProfileVisibility @default(PLATFORM)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([visibility])
+  @@map("profiles")
+}
+
+// ---------------------------------------------------------------------------
+// Cohorts and organizations
+// ---------------------------------------------------------------------------
+
+model Cohort {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  season    Season
+  year      Int
+  startsOn  DateTime? @db.Date
+  endsOn    DateTime? @db.Date
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  memberships CohortMembership[]
+  invitations Invitation[]
+
+  @@map("cohorts")
+}
+
+model CohortMembership {
+  id        String   @id @default(cuid())
+  userId    String
+  cohortId  String
+  /// Role within this cohort (for example FELLOW or MENTOR).
+  role      Role
+  track     Track?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cohort Cohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cohortId])
+  @@index([cohortId])
+  @@map("cohort_memberships")
+}
+
+model Organization {
+  id         String           @id @default(cuid())
+  name       String
+  slug       String           @unique
+  kind       OrganizationKind
+  websiteUrl String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  memberships OrganizationMembership[]
+  invitations Invitation[]
+
+  @@map("organizations")
+}
+
+model OrganizationMembership {
+  id             String   @id @default(cuid())
+  userId         String
+  organizationId String
+  title          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+  @@map("organization_memberships")
+}
+
+// ---------------------------------------------------------------------------
+// Invitations and audit
+// ---------------------------------------------------------------------------
+
+/// How staff assign roles. An invitation is for an email, a GitHub login, or both.
+/// The DB CHECK constraint (added by hand in the init migration) requires at
+/// least one of email and githubLogin. Store both lowercase; matching is exact.
+model Invitation {
+  id             String    @id @default(cuid())
+  email          String?
+  githubLogin    String?
+  role           Role
+  cohortId       String?
+  organizationId String?
+  invitedById    String
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  acceptedById   String?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  cohort       Cohort?       @relation(fields: [cohortId], references: [id], onDelete: SetNull)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  invitedBy    User          @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptedBy   User?         @relation("AcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@index([githubLogin])
+  @@index([cohortId])
+  @@index([organizationId])
+  @@index([invitedById])
+  @@index([acceptedById])
+  @@map("invitations")
+}
+
+/// Role changes and invitation events. Rows are append-only: the app never updates them.
+model AuditLog {
+  id         String   @id @default(cuid())
+  /// Null for system actions or when the actor was deleted.
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
