@@ -36,9 +36,14 @@ a record here.
 | Superseded by NNNN | Replaced by a later record. Keep the file and link to the replacement. |
 | Deprecated | No longer applies, and nothing replaces it. Say why in the file. |
 
-Accepted records are not edited to change the decision. To change a decision,
-write a new record that supersedes the old one, and update the old record's
-status line to point at it. Typos and broken links can be fixed in place.
+Accepted records are not edited to change the decision. To change a decision:
+
+1. Write a new record that supersedes the old one.
+2. Update the old record's status line to point at the new record.
+3. In the index below, change the old record's status to match, and add a row
+   for the new record.
+
+Typos and broken links can be fixed in place.
 
 ## Index
 
