@@ -29,7 +29,8 @@ We build a CTP design system ourselves, on top of the shadcn/ui components:
   token and component in light and dark mode. New colours or patterns go into the
   tokens and the showcase first, not into one feature page (`CLAUDE.md`).
 - **Contrast checks.** `scripts/check-contrast.mjs` (`pnpm check:contrast`) checks
-  every text-on-surface pair in both modes against WCAG AA.
+  a fixed list of text-on-surface pairs in both modes against WCAG AA, plus
+  input borders at 3:1. Pairs not on the list are not checked.
 
 Reasons:
 

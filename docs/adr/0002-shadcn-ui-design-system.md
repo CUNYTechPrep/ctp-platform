@@ -44,8 +44,9 @@ Evidence in the repo:
 - Radix supplies the accessibility behaviour. Overlays (dialog, sheet, dropdown,
   tooltip) use Radix primitives.
 - Tokens drive every colour. Light and dark mode come from one set of variables,
-  and `pnpm check:contrast` (`scripts/check-contrast.mjs`) checks that text
-  meets WCAG AA (4.5:1) in both modes.
+  and `pnpm check:contrast` (`scripts/check-contrast.mjs`) checks that the
+  listed text pairs meet WCAG AA (4.5:1) in both modes. Pairs not on that list
+  are not checked.
 - Components are plain React and Tailwind, so they run as server components
   where they do not need state.
 
