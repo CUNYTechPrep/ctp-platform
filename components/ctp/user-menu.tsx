@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { RoleBadge } from "@/components/ctp/role-badge";
@@ -32,10 +33,23 @@ export function UserMenu({
   role: Role;
 }) {
   const displayName = name.trim() || email;
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   async function signOut() {
-    await authClient.signOut();
-    window.location.assign("/");
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      const { error } = await authClient.signOut();
+      if (!error) {
+        window.location.assign("/");
+        return;
+      }
+    } catch {
+      // A network failure rejects instead of returning an error. Fall through and show the retry message.
+    }
+    setSigningOut(false);
+    setSignOutError("We could not sign you out. Check your connection and try again.");
   }
 
   return (
@@ -65,7 +79,21 @@ export function UserMenu({
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void signOut()}>Sign out</DropdownMenuItem>
+        {signOutError ? (
+          <p role="alert" className="px-2 py-1.5 text-sm text-destructive">
+            {signOutError}
+          </p>
+        ) : null}
+        {/* Keep the menu open on failure so the error and the retry stay visible. */}
+        <DropdownMenuItem
+          disabled={signingOut}
+          onSelect={(event) => {
+            event.preventDefault();
+            void signOut();
+          }}
+        >
+          {signingOut ? "Signing out…" : "Sign out"}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
