@@ -17,8 +17,14 @@ export const LIMITS = {
   skills: 15,
 } as const;
 
-/** http or https with a host. Rejects javascript:, data:, mailto: and anything unparseable. */
+/**
+ * http or https with a host, written with an explicit "//" after the scheme.
+ * new URL() alone accepts "https:example.com", which browsers render as a relative
+ * path, so the prefix is checked on the raw text (case-insensitive) as well.
+ * Rejects javascript:, data:, mailto: and anything unparseable.
+ */
 export function isHttpUrl(value: string): boolean {
+  if (!/^https?:\/\//i.test(value)) return false;
   try {
     const url = new URL(value);
     return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.length > 0;

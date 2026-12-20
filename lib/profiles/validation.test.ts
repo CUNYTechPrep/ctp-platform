@@ -68,6 +68,12 @@ describe("isHttpUrl", () => {
     expect(isHttpUrl("https://")).toBe(false);
     expect(isHttpUrl("")).toBe(false);
   });
+  it("requires an explicit scheme prefix, whatever case", () => {
+    expect(isHttpUrl("https:example.com/profile")).toBe(false);
+    expect(isHttpUrl("http:example.com")).toBe(false);
+    expect(isHttpUrl("HTTPS://example.com/profile")).toBe(true);
+    expect(isHttpUrl("Http://example.com")).toBe(true);
+  });
 });
 
 describe("normalizeSkills and profileData", () => {
