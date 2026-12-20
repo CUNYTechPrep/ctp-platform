@@ -81,7 +81,10 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
         return;
       }
       toast.success("Invitation created", {
-        description: (body?.warnings ?? []).length > 0 ? body?.warnings?.join(" ") : "It will apply on the person's first sign-in.",
+        description:
+          (body?.warnings ?? []).length > 0
+            ? body?.warnings?.join(" ")
+            : "Sign-in uses the oldest open invitation that matches the person's email or GitHub login. This one applies on their first sign-in unless an older open invitation already matches them.",
       });
       form.reset({ ...values, email: "", githubLogin: "" });
       router.refresh();

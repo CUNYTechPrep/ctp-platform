@@ -15,6 +15,11 @@ enforced, setup for each service, and the threat notes.
 | `GUEST` | no | yes | Default: magic link with no invitation |
 
 - **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub login (GitHub only). An invitation is open until it is accepted, revoked, or expired.
+- **Which invitation applies:** `findOpenInvitation` (`lib/auth/store.ts`) takes the
+  open invitation (not accepted, not revoked, not expired) that matches the person's
+  email or GitHub login, earliest created first. A new invitation for the same person
+  on the other field does not replace an older open one, so it applies only once the
+  older one is accepted, revoked or expired. The admin form says this when it creates one.
 - **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still `GUEST`, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
 - **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
 - **Uninvited magic-link sign-in** creates a `GUEST`.
