@@ -25,9 +25,12 @@ We build a CTP design system ourselves, on top of the shadcn/ui components:
 - **CTP components** in `components/ctp/`, built from `components/ui/`: `RoleBadge`,
   `PageHeader`, `EmptyState`, `UserAvatar`, `SiteHeader`, `SiteFooter`,
   `ThemeProvider`, `ThemeToggle`, `UserMenu`.
-- **A showcase page** at `/design-system` (`app/design-system/`) that shows every
-  token and component in light and dark mode. New colours or patterns go into the
-  tokens and the showcase first, not into one feature page (`CLAUDE.md`).
+- **A showcase page** at `/design-system` (`app/design-system/`) that shows the
+  surface and accent colour tokens, the role colours, the type scale, and most
+  components in light and dark mode. It has no demo for `Popover` or
+  `Separator`, and it does not show `SiteHeader`, `SiteFooter` or `UserMenu`.
+  New colours or patterns go into the tokens and the showcase first, not into
+  one feature page (`CLAUDE.md`).
 - **Contrast checks.** `scripts/check-contrast.mjs` (`pnpm check:contrast`) checks
   a fixed list of text-on-surface pairs in both modes against WCAG AA, plus
   input borders at 3:1. Pairs not on the list are not checked.
