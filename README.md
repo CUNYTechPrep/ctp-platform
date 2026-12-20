@@ -17,6 +17,7 @@ Sign-in (GitHub and magic links, role policy) is set up: see `docs/auth.md`.
 Profiles, the member directory, avatars (Cloudflare R2) and the staff invitation
 admin are set up: see `docs/profiles.md`.
 The page-error gate that runs in `pnpm build` is described in `docs/page-error-gate.md`.
+Storybook stories (every component and the presentational parts of the pages) run as browser tests in light and dark, with accessibility checks and interaction tests: see `docs/storybook.md`.
 
 Why the framework, UI kit, database and sign-in choices were made, and the
 alternatives rejected: see the [architecture decision records](docs/adr/README.md).
@@ -57,7 +58,11 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm db:deploy`  | Prisma migrate deploy (no shadow database; use for Neon)            |
 | `pnpm db:seed`    | Load fictional seed data (idempotent)                               |
 | `pnpm db:generate` / `db:studio` | Regenerate the Prisma clients / open Prisma Studio          |
-| `pnpm test`       | Vitest unit tests                                                   |
+| `pnpm storybook`  | Storybook dev server on port 6006 (component and page stories)      |
+| `pnpm build-storybook` | Static Storybook in `storybook-static/` (fails on story build errors) |
+| `pnpm test`       | Vitest unit tests (`lib/`, `scripts/`)                              |
+| `pnpm test:stories` | Every story as a browser test, in light and dark, with axe and interactions |
+| `pnpm test:all`   | `pnpm test`, then `pnpm test:stories`                               |
 
 `vinext start` is not used: it cannot serve Cloudflare Worker builds (it fails
 on the `cloudflare:workers` import). `wrangler dev` runs the same Worker bundle
@@ -79,6 +84,8 @@ that gets deployed.
 
 ```
 app/            App Router: layout, home, not-found, error boundary, sign-in, /me, /people, /directory, /admin, api/
+stories/pages/  Storybook stories for page UI (components are stored beside them in components/)
+.storybook/     Storybook config, theme decorator, next/* and auth-client mocks (docs/storybook.md)
 proxy.ts        Redirects signed-out requests for protected pages to /sign-in
 lib/auth/       Sign-in policy, Better Auth instance, session helpers (docs/auth.md)
 vite.config.ts  vinext, Tailwind and Cloudflare plugins

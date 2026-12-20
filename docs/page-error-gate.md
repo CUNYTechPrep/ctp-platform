@@ -302,7 +302,8 @@ secret is committed.
 - The gate uses seeded data only. A page that works for the seed but fails for
   an unusual profile (empty fields, very long text) is not found by it.
 - It does not check looks: layout differences, contrast, focus order. Accessibility
-  and visual checks are step 7 (Storybook).
+  of components and pages with fixture data is checked by the story tests in both
+  themes (`docs/storybook.md`). Pixel-level visual checks are not done.
 - Route handlers are checked for status codes with fixed inputs (empty bodies,
   unknown ids). Mutating routes are not called with valid data; the tests in
   `lib/` do that.

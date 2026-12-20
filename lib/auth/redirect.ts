@@ -17,6 +17,11 @@ function hasControlCharacter(value: string): boolean {
   return false;
 }
 
+/** Path to the sign-in page that returns to `next` afterwards (same-origin only). */
+export function signInHref(next: string): string {
+  return `/sign-in?next=${encodeURIComponent(safeNextPath(next))}`;
+}
+
 export function safeNextPath(value: unknown, fallback = "/"): string {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_LENGTH) {
     return fallback;

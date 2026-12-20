@@ -33,3 +33,6 @@ next-env.d.ts
 # page-error gate: reports and the self-test copy
 page-gate-report/
 .gate-selftest/
+
+# storybook: static build output
+storybook-static
