@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { RoleBadge } from "@/components/ctp/role-badge";
-import { UserAvatar } from "@/components/ctp/user-avatar";
+import { UserAvatar, initialsFor } from "@/components/ctp/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -58,11 +58,16 @@ export function UserMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-10 gap-2 px-2">
-          {/* The visible text (avatar initials, then the name) must be part of the accessible name, so the
-              prefix is visually hidden text rather than an aria-label that leaves the initials out. */}
-          <span className="sr-only">Account menu for </span>
-          <UserAvatar name={displayName} image={image} size="sm" />
+          {/* The accessible name is "Account menu for <initials> <name>", so it contains the visible avatar
+              initials (WCAG 2.5.3) and the full name once at every width. The avatar is hidden from assistive
+              tech here because its image label would repeat the name. The name is visible text at sm and up,
+              and a visually hidden copy below sm, where the visible text is hidden. */}
+          <span className="sr-only">Account menu for {initialsFor(displayName)} </span>
+          <span aria-hidden="true">
+            <UserAvatar name={displayName} image={image} size="sm" />
+          </span>
           <span className="hidden max-w-40 truncate text-sm font-medium sm:inline">{displayName}</span>
+          <span className="sr-only sm:hidden">{displayName}</span>
           <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
