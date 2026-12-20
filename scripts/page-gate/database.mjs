@@ -106,15 +106,24 @@ export async function removeStaleGateSessions(client) {
  */
 export async function openSessions(client, viewers, users, secret, userAgent) {
   const sessions = new Map();
-  for (const viewer of viewers) {
-    if (!viewer.email) continue;
-    const user = users.get(viewer.email);
-    const token = randomBytes(32).toString("base64url");
-    await client.query(
-      'insert into sessions (id, token, "userId", "expiresAt", "userAgent", "updatedAt") values ($1, $2, $3, $4, $5, now())',
-      [randomUUID(), token, user.id, new Date(Date.now() + SESSION_LIFETIME_MS), userAgent],
-    );
-    sessions.set(viewer.id, { token, cookieName: SESSION_COOKIE, cookieValue: signedSessionCookie(token, secret) });
+  // All rows or none: if one insert fails, the caller never gets the token map, so
+  // rows already written would be left for the expiry sweep to find.
+  await client.query("BEGIN");
+  try {
+    for (const viewer of viewers) {
+      if (!viewer.email) continue;
+      const user = users.get(viewer.email);
+      const token = randomBytes(32).toString("base64url");
+      await client.query(
+        'insert into sessions (id, token, "userId", "expiresAt", "userAgent", "updatedAt") values ($1, $2, $3, $4, $5, now())',
+        [randomUUID(), token, user.id, new Date(Date.now() + SESSION_LIFETIME_MS), userAgent],
+      );
+      sessions.set(viewer.id, { token, cookieName: SESSION_COOKIE, cookieValue: signedSessionCookie(token, secret) });
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
   }
   return sessions;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertLocalDatabase } from "./database.mjs";
+import { assertLocalDatabase, openSessions } from "./database.mjs";
 
 describe("assertLocalDatabase", () => {
   it("accepts loopback URLs, including ones that name the host in the query string", () => {
@@ -29,5 +29,47 @@ describe("assertLocalDatabase", () => {
   it("refuses URLs that are not postgres URLs or are not valid", () => {
     expect(() => assertLocalDatabase("socket:/var/run/postgresql?db=db")).toThrow(/postgresql:\/\//);
     expect(() => assertLocalDatabase("not a url")).toThrow(/not a valid URL/);
+  });
+});
+
+describe("openSessions", () => {
+  const viewers = [
+    { id: "fellow", email: "fellow@example.com" },
+    { id: "staff", email: "staff@example.com" },
+    { id: "signed-out" },
+  ];
+  const users = new Map([
+    ["fellow@example.com", { id: "u1" }],
+    ["staff@example.com", { id: "u2" }],
+  ]);
+
+  /** A client that records statements and fails the insert with the given number (1-based). */
+  function fakeClient(failInsert = 0) {
+    const statements = [];
+    let inserts = 0;
+    return {
+      statements,
+      async query(text) {
+        statements.push(text.split(" ")[0]);
+        if (text.startsWith("insert")) {
+          inserts += 1;
+          if (inserts === failInsert) throw new Error("insert failed");
+        }
+        return { rows: [] };
+      },
+    };
+  }
+
+  it("runs the inserts in one transaction and commits", async () => {
+    const client = fakeClient();
+    const sessions = await openSessions(client, viewers, users, "x".repeat(40), "ctp-page-gate run=1");
+    expect(client.statements).toEqual(["BEGIN", "insert", "insert", "COMMIT"]);
+    expect([...sessions.keys()]).toEqual(["fellow", "staff"]);
+  });
+
+  it("rolls back every insert when one fails, and does not commit", async () => {
+    const client = fakeClient(2);
+    await expect(openSessions(client, viewers, users, "x".repeat(40), "ctp-page-gate run=1")).rejects.toThrow("insert failed");
+    expect(client.statements).toEqual(["BEGIN", "insert", "insert", "ROLLBACK"]);
   });
 });
