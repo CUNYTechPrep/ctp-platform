@@ -5,6 +5,7 @@
 // it started. Results are returned; the CLI (scripts/verify-pages.mjs) prints
 // and exits.
 
+import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -14,7 +15,7 @@ import { buildApiJobs, buildPageJobs, discoverRoutes, validateExpectations } fro
 import { UNKNOWN_URL } from "./expect.mjs";
 import { judgeApi, judgePage } from "./checks.mjs";
 import { launchChromium, visit } from "./browse.mjs";
-import { checkSeed, closeSessions, connect, openSessions, removeGateSessions } from "./database.mjs";
+import { checkSeed, closeSessions, connect, gateUserAgent, openSessions, removeStaleGateSessions } from "./database.mjs";
 import { writeReport } from "./report.mjs";
 import { freePort, logTail, startWorker } from "./worker.mjs";
 
@@ -99,9 +100,9 @@ export async function runGate(options) {
   let browser = null;
   const results = [];
   try {
-    await removeGateSessions(client);
+    await removeStaleGateSessions(client);
     const users = await checkSeed(client, VIEWERS, REQUIRED_PROFILES);
-    sessions = await openSessions(client, VIEWERS, users, secret);
+    sessions = await openSessions(client, VIEWERS, users, secret, gateUserAgent(randomUUID()));
 
     log("starting the built Worker");
     worker = await startWorker({ root, port: await freePort(), logPath: workerLog });

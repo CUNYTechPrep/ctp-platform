@@ -4,7 +4,7 @@
 
 export const SESSION_COOKIE = "better-auth.session_token";
 
-/** Marks the sessions the gate creates, so a later run can remove leftovers. */
+/** Prefix of the user agent that marks the sessions the gate creates (each run appends its run id). */
 export const GATE_USER_AGENT = "ctp-page-gate";
 
 /**

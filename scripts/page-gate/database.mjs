@@ -2,8 +2,10 @@
 // email: for each signed-in viewer it inserts a row in the `sessions` table for
 // a seeded user and sends the cookie Better Auth would have set. The cookie is
 // the session token plus an HMAC-SHA256 signature made with BETTER_AUTH_SECRET
-// (better-call's signCookieValue). Rows are marked with GATE_USER_AGENT and
-// deleted at the end of every run.
+// (better-call's signCookieValue). Each run marks its rows with its own user
+// agent (gateUserAgent(runId)), so overlapping runs cannot touch each other's
+// sessions. A run deletes its own rows at the end; a run that was killed leaves
+// rows that expire within the hour, and the next run removes those.
 //
 // The gate refuses to run against a database that is not on this machine.
 
@@ -87,16 +89,22 @@ export async function checkSeed(client, viewers, requiredProfiles) {
   return new Map(users.rows.map((row) => [row.email, row]));
 }
 
-/** Deletes sessions left behind by an earlier run that was killed. */
-export async function removeGateSessions(client) {
-  await client.query('delete from sessions where "userAgent" = $1', [GATE_USER_AGENT]);
+/** The user agent that marks one run's sessions. */
+export const gateUserAgent = (runId) => `${GATE_USER_AGENT} run=${runId}`;
+
+/**
+ * Deletes gate sessions that have expired. A run that is still going never
+ * has one (its rows live for an hour), so another run's live sessions are safe.
+ */
+export async function removeStaleGateSessions(client) {
+  await client.query('delete from sessions where "userAgent" like $1 and "expiresAt" < now()', [`${GATE_USER_AGENT}%`]);
 }
 
 /**
  * Inserts one session per viewer. Returns Map viewerId -> { token, cookieValue }.
- * `users` is the Map from checkSeed, keyed by email.
+ * `users` is the Map from checkSeed, keyed by email. `userAgent` marks this run's rows.
  */
-export async function openSessions(client, viewers, users, secret) {
+export async function openSessions(client, viewers, users, secret, userAgent) {
   const sessions = new Map();
   for (const viewer of viewers) {
     if (!viewer.email) continue;
@@ -104,7 +112,7 @@ export async function openSessions(client, viewers, users, secret) {
     const token = randomBytes(32).toString("base64url");
     await client.query(
       'insert into sessions (id, token, "userId", "expiresAt", "userAgent", "updatedAt") values ($1, $2, $3, $4, $5, now())',
-      [randomUUID(), token, user.id, new Date(Date.now() + SESSION_LIFETIME_MS), GATE_USER_AGENT],
+      [randomUUID(), token, user.id, new Date(Date.now() + SESSION_LIFETIME_MS), userAgent],
     );
     sessions.set(viewer.id, { token, cookieName: SESSION_COOKIE, cookieValue: signedSessionCookie(token, secret) });
   }
