@@ -42,6 +42,12 @@ see one (403 or 404).
 
 ### Negative
 
+- **Accepted risk: slug occupancy is visible.** Saving a slug that another profile
+  uses answers "That address is already taken", whatever that profile's visibility.
+  A signed-in member can therefore learn that a hidden address is occupied, but not
+  whose it is or anything else about it. The alternative (a vague message, or a
+  different answer for hidden profiles) was judged worse for the people choosing
+  addresses. Revisit if profile existence itself becomes sensitive.
 - A user who has never signed in has no profile, and so is not listed. This is
   intended, but it means the directory can lag behind the user list.
 - Every signed-in request performs a profile lookup (and, once, an insert). This
