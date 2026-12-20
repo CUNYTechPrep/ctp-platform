@@ -40,15 +40,18 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
     setGithubPending(true);
     setGithubError(null);
     // On success the client follows the redirect to github.com and this component unmounts.
-    const { error } = await authClient.signIn.social({
-      provider: "github",
-      callbackURL: next,
-      errorCallbackURL: retryPath,
-    });
-    if (error) {
-      setGithubPending(false);
-      setGithubError(GENERIC_ERROR);
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "github",
+        callbackURL: next,
+        errorCallbackURL: retryPath,
+      });
+      if (!error) return;
+    } catch {
+      // A network failure rejects instead of returning an error. Fall through and let the person retry.
     }
+    setGithubPending(false);
+    setGithubError(GENERIC_ERROR);
   }
 
   async function sendLink(event: FormEvent<HTMLFormElement>) {
@@ -61,17 +64,23 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
     }
     setEmailError(null);
     setEmailPending(true);
-    const { error } = await authClient.signIn.magicLink({
-      email: parsed.data,
-      callbackURL: next,
-      errorCallbackURL: retryPath,
-    });
-    setEmailPending(false);
-    if (error) {
-      setFormError(error.message || GENERIC_ERROR);
-      return;
+    try {
+      const { error } = await authClient.signIn.magicLink({
+        email: parsed.data,
+        callbackURL: next,
+        errorCallbackURL: retryPath,
+      });
+      if (error) {
+        setFormError(error.message || GENERIC_ERROR);
+        return;
+      }
+      router.push(`/sign-in/check-email?next=${encodeURIComponent(next)}`);
+    } catch {
+      // A network failure rejects instead of returning an error. Show the retry message.
+      setFormError(GENERIC_ERROR);
+    } finally {
+      setEmailPending(false);
     }
-    router.push(`/sign-in/check-email?next=${encodeURIComponent(next)}`);
   }
 
   return (
