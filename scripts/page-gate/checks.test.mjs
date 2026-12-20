@@ -17,6 +17,11 @@ describe("classifyConsole", () => {
     expect(classifyConsole({ type: "warning", text: "deprecated thing" })).toBeNull();
     expect(classifyConsole({ type: "log", text: "hello" })).toBeNull();
   });
+  it("applies the hydration pattern to errors and warnings only, not to info or log lines", () => {
+    expect(classifyConsole({ type: "info", text: "hydration complete" })).toBeNull();
+    expect(classifyConsole({ type: "log", text: "hydration complete" })).toBeNull();
+    expect(classifyConsole({ type: "debug", text: "Minified React error #418" })).toBeNull();
+  });
   it("ignores browser resource noise, which is reported from the request events", () => {
     expect(classifyConsole({ type: "error", text: "Failed to load resource: the server responded with a status of 404 ()" })).toBeNull();
   });

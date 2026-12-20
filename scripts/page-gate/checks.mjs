@@ -13,7 +13,8 @@ const isRedirect = (status) => status >= 300 && status < 400;
 /** One console message, or null when it does not fail the gate. */
 export function classifyConsole({ type, text }) {
   if (RESOURCE_NOISE.test(text)) return null;
-  if (HYDRATION_PATTERN.test(text)) return { kind: "hydration", text };
+  // Only errors and warnings can be hydration problems. An info or log line that mentions hydration is not a failure.
+  if ((type === "error" || type === "warning") && HYDRATION_PATTERN.test(text)) return { kind: "hydration", text };
   if (type === "error") return { kind: "console error", text };
   if (type === "warning" && text.startsWith("Warning:")) return { kind: "react warning", text };
   return null;
