@@ -59,15 +59,18 @@ Evidence in the repo:
 - The sign-in rules are tested without a browser: policy tests, hook tests
   against the local database, and the GitHub callback through Better Auth with
   GitHub's endpoints stubbed.
-- Magic links are limited to 5 per email and 30 per client IP every 15 minutes,
-  so an address cannot be flooded with mail.
+- Magic-link requests are rate limited to 5 per email address and 30 per client
+  IP every 15 minutes, which slows mail flooding. The IP check runs first, and
+  only when Cloudflare supplies the client IP. The limits are approximate: KV is
+  eventually consistent across regions. Without the `AUTH_KV` binding, each
+  isolate counts separately. A store error refuses the request.
 
 ### Negative
 
 - Two sign-in methods means two paths to test and to explain to users.
 - The sign-in page says which method a role uses. A refused magic-link request
   for a fellow-only or staff-only address therefore reveals that the account
-  exists. `docs/auth.md` accepts this and the per-email limit bounds it.
+  exists. `docs/auth.md` accepts this, and the approximate per-email limit bounds it.
 - Magic-link tokens are stored in plain text in the `verifications` table until
   used or expired (15 minutes). Better Auth's default is `storeToken: "plain"`.
 - Mail needs a provider. Production uses Resend. Without a mailer, magic-link
