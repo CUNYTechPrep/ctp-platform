@@ -1,3 +1,4 @@
+import { readBodyLimited } from "@/lib/api/body";
 import { errorResponse, jsonResponse, sameOriginOrResponse } from "@/lib/api/respond";
 import { avatarUrl } from "@/lib/avatars/keys";
 import { avatarStoreFromEnv } from "@/lib/avatars/runtime";
@@ -30,14 +31,20 @@ export async function POST(request: Request) {
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to change your picture.");
 
+    // The body is read with a byte limit before multipart parsing, so an oversized
+    // upload is refused without buffering it (Content-Length may be absent or wrong).
+    const raw = await readBodyLimited(request, AVATAR_MAX_BYTES + MULTIPART_OVERHEAD);
+    if (raw === null) return errorResponse(413, "too_large", "The image is larger than 2 MB. Choose a smaller image.");
+
     let form: FormData;
     try {
-      form = await request.formData();
+      form = await new Response(raw, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData();
     } catch {
       return errorResponse(400, "bad_request", "Send the image as a multipart form with a file field.");
     }
     const file = form.get("file");
     if (!(file instanceof File)) return errorResponse(400, "bad_request", "Choose an image to upload.");
+    // Second guard: the multipart framing can be small while the file part is large.
     if (file.size > AVATAR_MAX_BYTES) {
       return errorResponse(413, "too_large", "The image is larger than 2 MB. Choose a smaller image.");
     }
