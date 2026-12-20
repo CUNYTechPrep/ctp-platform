@@ -22,6 +22,7 @@ import {
   type HookDeps,
 } from "./hooks";
 import { normalizeLogin } from "./policy";
+import { safeNextPath } from "./redirect";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
 import { readVerificationEmail } from "./verification";
@@ -163,8 +164,9 @@ export function createAuth(options: CreateAuthOptions) {
           if (!email) return;
           const refusal = await screenMagicLinkEmail(deps, email);
           if (refusal) {
+            // Only a same-origin path is honoured. An external errorCallbackURL falls back to /sign-in.
             const query = ctx.query as { errorCallbackURL?: unknown } | undefined;
-            const target = new URL(typeof query?.errorCallbackURL === "string" ? query.errorCallbackURL : "/sign-in", ctx.context.baseURL);
+            const target = new URL(safeNextPath(query?.errorCallbackURL, "/sign-in"), ctx.context.baseURL);
             target.searchParams.set("error", refusal.code);
             throw ctx.redirect(target.toString());
           }

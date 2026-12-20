@@ -280,6 +280,38 @@ describe("magic link: verify-time check", () => {
     expect(location.searchParams.get("error")).toBe("sign_in_method_not_allowed");
     expect(verify.headers.get("set-cookie") ?? "").not.toContain("better-auth.session_token=");
   });
+
+  it("never redirects a refusal to an external errorCallbackURL", async () => {
+    const address = email("openredirect");
+    const mentor = await newUser("openredirect", Role.MENTOR);
+    expect((await requestMagicLink(address)).status).toBe(200);
+    const link = new URL(await latestLinkFor(address));
+    await db.user.update({ where: { id: mentor.id }, data: { role: "FELLOW" } });
+
+    link.searchParams.set("errorCallbackURL", "https://evil.example/phish");
+    const verify = await followLink(link.toString());
+    expect(verify.status).toBe(302);
+    const location = new URL(verify.headers.get("location") ?? "", BASE);
+    expect(location.origin).toBe(BASE);
+    expect(location.pathname).toBe("/sign-in");
+    expect(location.searchParams.get("error")).toBe("sign_in_method_not_allowed");
+  });
+
+  it("keeps a same-origin errorCallbackURL with its next parameter", async () => {
+    const address = email("retrypath");
+    const mentor = await newUser("retrypath", Role.MENTOR);
+    expect((await requestMagicLink(address)).status).toBe(200);
+    const link = new URL(await latestLinkFor(address));
+    await db.user.update({ where: { id: mentor.id }, data: { role: "FELLOW" } });
+
+    link.searchParams.set("errorCallbackURL", "/sign-in?next=%2Fdirectory");
+    const verify = await followLink(link.toString());
+    const location = new URL(verify.headers.get("location") ?? "", BASE);
+    expect(location.origin).toBe(BASE);
+    expect(location.pathname).toBe("/sign-in");
+    expect(location.searchParams.get("next")).toBe("/directory");
+    expect(location.searchParams.get("error")).toBe("sign_in_method_not_allowed");
+  });
 });
 
 describe("GitHub path (simulated profile, real database)", () => {
