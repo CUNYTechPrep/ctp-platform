@@ -52,11 +52,16 @@ async function isSlugTaken(db: Db, slug: string): Promise<boolean> {
   return found !== null;
 }
 
+// Attempts at allocating a slug and inserting the row. A second attempt is only
+// needed when another user took the slug between the lookup and the insert.
+const ENSURE_PROFILE_ATTEMPTS = 3;
+
 /**
  * The profile for a user, created if it does not exist. Slug comes from the
  * name, with a numeric suffix on collision. Visibility follows defaultVisibilityFor.
- * Two racing calls can both try to insert; the loser gets a unique-violation
- * error and reads the winner's row.
+ * Two racing calls for the same user: the loser's unique-violation reads the
+ * winner's row. Two users racing for the same free slug: the loser's insert
+ * fails, and allocation is retried (bounded) against the now-taken slug.
  */
 export async function ensureProfile(
   db: Db,
@@ -66,23 +71,30 @@ export async function ensureProfile(
   if (existing) return existing;
 
   const base = slugFromName(fallbackName(user.name, user.email));
-  const slug = await pickAvailableSlug(base, (candidate) => isSlugTaken(db, candidate));
-  try {
-    return await db.profile.create({
-      data: { userId: user.id, slug, visibility: defaultVisibilityFor(user.role) },
-      select: PROFILE_SELECT,
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) {
+  for (let attempt = 1; attempt <= ENSURE_PROFILE_ATTEMPTS; attempt += 1) {
+    const slug = await pickAvailableSlug(base, (candidate) => isSlugTaken(db, candidate));
+    try {
+      return await db.profile.create({
+        data: { userId: user.id, slug, visibility: defaultVisibilityFor(user.role) },
+        select: PROFILE_SELECT,
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
       const winner = await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT });
       if (winner) return winner;
+      // The slug went to another user. Loop to allocate again.
     }
-    throw error;
   }
+  throw new Error("could not create a profile");
 }
 
+/**
+ * True for Prisma's unique-constraint error (P2002). Matched on the code rather
+ * than the class: the app and the Node tests load separate generated clients,
+ * so an instanceof check would miss errors from the other one.
+ */
 export function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+  return error instanceof Error && (error as { code?: unknown }).code === "P2002";
 }
 
 export type SaveResult = { ok: true; profile: ProfileRow } | { ok: false; field: "slug"; message: string };

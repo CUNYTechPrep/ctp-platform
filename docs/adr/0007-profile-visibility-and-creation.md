@@ -19,8 +19,10 @@ see one (403 or 404).
   non-guests, and `PRIVATE` to nobody. The directory query is the same rule written
   as a Prisma filter (`visibleProfilesWhere`), and a test checks the two agree.
 - **Profiles are created lazily** on the first signed-in request, from
-  `loadSession()` (`ensureProfile`). A taken slug gets a numeric suffix. A race
-  is resolved by the unique constraint.
+  `loadSession()` (`ensureProfile`). A taken slug gets a numeric suffix, then a random
+  one if the numbered ones run out. A race for one user's profile is resolved by the
+  unique constraint (the loser reads the winner's row). A race between two users for the
+  same free slug is retried a bounded number of times; it is not resolved in one pass.
 - **Guests start `PRIVATE`.** Other roles start `PLATFORM`, the schema default.
 - **Hidden profiles answer 404**, on `/people/[slug]` and on the avatar route. The
   directory and admin pages answer 403 for roles they exclude, as before.

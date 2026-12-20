@@ -54,8 +54,12 @@ Creating it in a sign-in hook would have covered only new sign-ins.
 
 The slug comes from the name (`slugFromName`: ASCII, lowercase, hyphens, at most
 40 characters, a fallback when nothing usable remains). A taken slug gets a
-numeric suffix: `maya-okafor`, `maya-okafor-2`. Two requests racing to create the
-same profile are resolved by the unique constraint: the loser reads the winner's row.
+numeric suffix: `maya-okafor`, `maya-okafor-2`, up to 200. When all of those are
+taken, a random 8-character suffix is tried (`maya-okafor-3f9a1c2e`). Two requests
+racing to create the same user's profile are resolved by the unique constraint: the
+loser reads the winner's row. Two different users racing for the same free slug: the
+loser's insert fails on the unique constraint, and it allocates again (up to 3 attempts)
+before giving up.
 
 ## Editing (`/me/profile`)
 

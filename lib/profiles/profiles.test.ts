@@ -82,6 +82,34 @@ describe("ensureProfile", () => {
     expect(pb.slug).toBe(`collide-${RUN.toLowerCase()}-2`);
   });
 
+  it("retries allocation when another user takes the slug between the lookup and the insert", async () => {
+    // The loser's first slug lookup is served stale (as if the slug were free), so its
+    // insert hits the unique constraint for a different user. It must allocate again.
+    const holder = await db.user.create({ data: { name: `Racer ${RUN}`, email: email("race-holder"), role: "FELLOW" } });
+    const holderProfile = await ensureProfile(db, { id: holder.id, name: holder.name, email: holder.email, role: holder.role });
+    const loser = await db.user.create({ data: { name: `Racer ${RUN}`, email: email("race-loser"), role: "FELLOW" } });
+
+    let served = false;
+    const staleDb = {
+      profile: {
+        findUnique: (args: Parameters<typeof db.profile.findUnique>[0]) => {
+          if (!served && args.where && "slug" in args.where && args.where.slug === holderProfile.slug) {
+            served = true;
+            return Promise.resolve(null);
+          }
+          return db.profile.findUnique(args);
+        },
+        create: (args: Parameters<typeof db.profile.create>[0]) => db.profile.create(args),
+      },
+    } as unknown as Db;
+
+    const profile = await ensureProfile(staleDb, { id: loser.id, name: loser.name, email: loser.email, role: loser.role });
+    expect(served).toBe(true);
+    expect(profile.userId).toBe(loser.id);
+    expect(profile.slug).toBe(`${holderProfile.slug}-2`);
+    expect((await db.profile.findUniqueOrThrow({ where: { userId: holder.id } })).slug).toBe(holderProfile.slug);
+  });
+
   it("falls back to the email local part when the name is blank", async () => {
     const user = await db.user.create({ data: { name: "", email: email("noname"), role: "FELLOW" } });
     const profile = await ensureProfile(db, { id: user.id, name: "", email: user.email, role: user.role });
