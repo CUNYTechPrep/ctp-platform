@@ -8,31 +8,16 @@
 //
 // `pnpm build` runs this after the bundle. See docs/page-error-gate.md.
 
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadLocalEnv } from "./page-gate/env.mjs";
+import { newestSourceTime } from "./page-gate/freshness.mjs";
 import { APIS, PAGES } from "./page-gate/expectations.mjs";
 import { GateSetupError, runGate } from "./page-gate/run.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
-/** Newest modification time under the source directories the bundle is built from. */
-function newestSourceTime() {
-  let newest = 0;
-  const walk = (path) => {
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
-      const full = join(path, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else newest = Math.max(newest, statSync(full).mtimeMs);
-    }
-  };
-  for (const dir of ["app", "lib", "components"]) walk(join(root, dir));
-  newest = Math.max(newest, statSync(join(root, "proxy.ts")).mtimeMs);
-  return newest;
-}
 
 function parseArgs(argv) {
   const args = { only: "", concurrency: Number(process.env.PAGE_GATE_CONCURRENCY ?? 4) };
@@ -52,7 +37,7 @@ async function main() {
     throw new GateSetupError("dist/server/wrangler.json is missing. Build the bundle first: pnpm build:bundle");
   }
   const builtAt = statSync(join(root, "dist", "server", "wrangler.json")).mtimeMs;
-  if (newestSourceTime() > builtAt) {
+  if (newestSourceTime(root) > builtAt) {
     throw new GateSetupError("dist/ is older than the source under app/, lib/ or components/. Rebuild first: pnpm build:bundle (or pnpm build, which also runs the gate).");
   }
   const log = (line) => console.log(`[page-gate] ${line}`);
