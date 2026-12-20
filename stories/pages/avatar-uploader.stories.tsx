@@ -5,7 +5,11 @@ import { AvatarUploader } from "../../app/me/profile/avatar-uploader";
 import { AVATAR_MAX_BYTES } from "../../lib/avatars/validate";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+// A complete 1x1 PNG, so the browser can decode the preview. (The signature alone is not an image.)
+const PNG = Uint8Array.from(
+  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
+  (char) => char.charCodeAt(0),
+);
 const picture = () => new File([PNG], "ada.png", { type: "image/png" });
 
 const upload = createFetchStub(() => jsonResponse({ avatarUrl: "/api/avatars/0b1c2d3e-0000-4000-8000-000000000000.png" }));
@@ -43,6 +47,13 @@ export const PickedPreview: Story = {
     const canvas = within(canvasElement);
     await userEvent.upload(canvas.getByLabelText("Choose image"), picture());
     await expect(await canvas.findByText("Preview. Upload to save it.")).toBeVisible();
+    // The avatar renders its image only once it has loaded, so the preview <img> must decode.
+    const preview = await waitFor(() => {
+      const img = canvasElement.querySelector<HTMLImageElement>('img[src^="blob:"]');
+      if (!img) throw new Error("preview image was not rendered");
+      return img;
+    });
+    await waitFor(() => expect(preview.complete && preview.naturalWidth > 0).toBe(true));
     await expect(canvas.getByText("ada.png")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Upload" })).toBeEnabled();
     await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
