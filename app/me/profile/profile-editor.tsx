@@ -30,11 +30,18 @@ export function ProfileEditor({ initial }: { initial: ProfileEditorValues }) {
   });
 
   async function onSubmit(values: ProfileInput) {
-    const response = await fetch("/api/me/profile", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(values),
-    });
+    // A network failure keeps the entered values: the form is not reset, and the user can press Save again.
+    let response: Response;
+    try {
+      response = await fetch("/api/me/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(values),
+      });
+    } catch {
+      toast.error("The profile was not saved", { description: "Check your connection, then press Save again. Your changes are still here." });
+      return;
+    }
     const body = (await response.json().catch(() => null)) as
       | { profile?: { slug: string }; message?: string; fieldErrors?: Record<string, string> }
       | null;
