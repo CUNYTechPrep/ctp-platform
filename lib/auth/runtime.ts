@@ -7,6 +7,7 @@ import { readRuntimeEnv, type RuntimeEnv } from "../env";
 import { readAuthConfig } from "./config";
 import { createAuth, type AuthInstance } from "./create-auth";
 import { createKvStore, type KeyValueStore } from "./rate-limit";
+import type { Db } from "./store";
 
 let warnedNoKv = false;
 
@@ -23,9 +24,13 @@ export function kvFromEnv(env: RuntimeEnv): KeyValueStore | null {
   return null;
 }
 
-export async function withAuth<T>(fn: (auth: AuthInstance) => Promise<T>): Promise<T> {
+/**
+ * Runs fn with a Better Auth instance and the same database client, so a route
+ * or page makes one client per request (see lib/db.ts).
+ */
+export async function withAuth<T>(fn: (auth: AuthInstance, db: Db) => Promise<T>): Promise<T> {
   const env = await readRuntimeEnv();
   const config = readAuthConfig(env);
   const kv = kvFromEnv(env);
-  return withDb((db) => fn(createAuth({ db, config, kv })));
+  return withDb((db) => fn(createAuth({ db, config, kv }), db));
 }

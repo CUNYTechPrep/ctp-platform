@@ -21,3 +21,6 @@ How the numbers are gathered:
 | 4 | Step 3 build: shared schema | Haiku | 212 | 345,612 | 16,288,665 | 87,849 | 0.2500 | 1.7837 |
 | 5 | Step 4 build: auth and roles | Haiku | 182 | 356,798 | 19,783,733 | 220,104 | 0.3525 | 2.1362 |
 | 6 | Reviews of steps 2–3, briefs for steps 3–4, process changes, CLAUDE.md | Opus | 82 | 71,326 | 7,084,146 | 26,735 | 2.3085 | 4.4447 |
+| 7 | ADR step: decision records | Haiku | 54 | 77,708 | 2,846,253 | 23,913 | 0.0501 | 4.4948 |
+| 8 | Step 5 build: profiles, directory, admin, avatars | Haiku | 164 | 308,322 | 19,445,925 | 193,337 | 0.3297 | 4.8245 |
+| 9 | Step 4 review, ADR brief and review, step 5 brief | Opus | 29 | 35,036 | 3,992,948 | 15,354 | 1.2810 | 6.1055 |
