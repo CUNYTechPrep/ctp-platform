@@ -75,6 +75,13 @@ async function latestLinkFor(address: string): Promise<string> {
   return linkFrom(message);
 }
 
+/** Applies a grant for a fresh session, as the session-create hook does. */
+async function grant(userId: string, method: "github" | "magic-link", runDeps: HookDeps = deps) {
+  const session = await db.session.create({ data: { userId, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
+  await applySignInGrant(runDeps, { userId, method, sessionId: session.id });
+  return session;
+}
+
 async function newUser(name: string, role: Role, extra: { githubLogin?: string; status?: "ACTIVE" | "SUSPENDED"; emailVerified?: boolean } = {}) {
   return db.user.create({
     data: {
@@ -355,7 +362,7 @@ describe("GitHub path (simulated profile, real database)", () => {
       await validateUserInfoHook(deps, { user: { email: address, emailVerified: true }, source: oauth(login, "create-user") }),
     ).toBeUndefined();
     const user = await db.user.create({ data: { name: "bootstrap", email: address, emailVerified: true, githubLogin: login } });
-    await applySignInGrant(deps, { userId: user.id, method: "github" });
+    await grant(user.id, "github");
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("STAFF");
     const audit = await db.auditLog.findFirst({ where: { targetId: user.id, action: "user.role_changed" } });
     expect(audit?.metadata).toMatchObject({ from: "GUEST", to: "STAFF", source: "bootstrap", method: "github" });
@@ -372,7 +379,7 @@ describe("GitHub path (simulated profile, real database)", () => {
     ).toBeUndefined();
     const user = await db.user.create({ data: { name: "fellow-gh", email: address, emailVerified: true, githubLogin: login } });
     expect(await screenSessionCreate(deps, { userId: user.id, method: "github" })).toBeNull();
-    await applySignInGrant(deps, { userId: user.id, method: "github" });
+    await grant(user.id, "github");
 
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("FELLOW");
     expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedById).toBe(user.id);
@@ -400,7 +407,7 @@ describe("GitHub path (simulated profile, real database)", () => {
       }),
     ).toBeUndefined();
     expect(await screenSessionCreate(deps, { userId: mentor.id, method: "github" })).toBeNull();
-    await applySignInGrant(deps, { userId: mentor.id, method: "github" });
+    await grant(mentor.id, "github");
     expect((await db.user.findUniqueOrThrow({ where: { id: mentor.id } })).role).toBe("MENTOR");
   });
 
@@ -479,7 +486,7 @@ describe("grant: invitation claim", () => {
         return reads === 1 ? new Date(base) : new Date(base + 7_200_000);
       },
     };
-    await applySignInGrant(racing, { userId: guest.id, method: "magic-link" });
+    await grant(guest.id, "magic-link", racing);
 
     expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedAt).toBeNull();
     expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role).toBe("GUEST");
@@ -507,9 +514,28 @@ describe("grant: first-grant rule", () => {
       },
     }) as unknown as Db;
 
-    await applySignInGrant({ ...deps, db: racingDb }, { userId: guest.id, method: "magic-link" });
+    await grant(guest.id, "magic-link", { ...deps, db: racingDb });
 
     expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role).toBe("MENTOR");
     expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedAt).toBeNull();
+  });
+});
+
+describe("grant: sessions", () => {
+  it("a role grant retires the earlier sessions and keeps the one being created", async () => {
+    const guest = await newUser("retire-sessions", Role.GUEST);
+    const earlier = await db.session.create({
+      data: { userId: guest.id, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+    await db.invitation.create({
+      data: { email: guest.email, role: Role.MENTOR, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+
+    const created = await grant(guest.id, "magic-link");
+
+    expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role).toBe("MENTOR");
+    expect(await db.session.findUnique({ where: { id: earlier.id } })).toBeNull();
+    expect(await db.session.findUnique({ where: { id: created.id } })).not.toBeNull();
+    expect(await db.session.count({ where: { userId: guest.id } })).toBe(1);
   });
 });

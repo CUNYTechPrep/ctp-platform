@@ -223,7 +223,10 @@ class GrantConflict extends Error {}
  * claimed only while open, and the role changes only while the stored role is
  * still GUEST (the first-grant rule). If either loses a race, nothing is written.
  */
-export async function applySignInGrant(deps: HookDeps, input: { userId: string; method: AuthMethod }): Promise<void> {
+export async function applySignInGrant(
+  deps: HookDeps,
+  input: { userId: string; method: AuthMethod; sessionId: string },
+): Promise<void> {
   const user = await findUserById(deps.db, input.userId);
   if (!user) return;
   const { decision, invitation } = await evaluateSignIn(deps, {
@@ -263,6 +266,8 @@ export async function applySignInGrant(deps: HookDeps, input: { userId: string; 
             metadata: { from: user.role, to: decision.role, source: decision.roleSource, method: input.method },
           },
         });
+        // A role change retires the person's earlier sessions, so one from the old role cannot pass the new checks.
+        await tx.session.deleteMany({ where: { userId: input.userId, id: { not: input.sessionId } } });
       }
 
       if (claimed && invitation) {

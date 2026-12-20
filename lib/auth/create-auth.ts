@@ -136,7 +136,7 @@ export function createAuth(options: CreateAuthOptions) {
           after: async (session, ctx) => {
             const method = methodFromEndpoint(ctx);
             if (!method) return;
-            await applySignInGrant(deps, { userId: session.userId, method });
+            await applySignInGrant(deps, { userId: session.userId, method, sessionId: session.id });
           },
         },
       },
