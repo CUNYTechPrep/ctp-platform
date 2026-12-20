@@ -25,7 +25,7 @@ describe("parseDirectoryParams", () => {
     expect(parseDirectoryParams({ cohort: "Spring 2027; drop" }).cohort).toBeUndefined();
   });
 
-  it.each(["0", "-4", "abc", "1.5", "99999"])("treats page %s as page 1", (page) => {
+  it.each(["0", "-4", "abc", "1.5", "2.5", "3junk", "1e3", "", "99999"])("treats page %s as page 1", (page) => {
     expect(parseDirectoryParams({ page }).page).toBe(1);
   });
 

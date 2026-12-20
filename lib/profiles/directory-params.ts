@@ -19,8 +19,10 @@ export function parseDirectoryParams(raw: Record<string, string | string[] | und
   const role = isRole(roleValue) && (ROLES as readonly string[]).includes(roleValue) ? roleValue : undefined;
   const cohortValue = first(raw.cohort).trim();
   const cohort = /^[a-z0-9-]{1,64}$/.test(cohortValue) ? cohortValue : undefined;
-  const pageNumber = Number.parseInt(first(raw.page), 10);
-  const page = Number.isFinite(pageNumber) && pageNumber >= 1 && pageNumber <= 10_000 ? pageNumber : 1;
+  // The whole value must be digits: parseInt alone would read "2.5" as 2 and "3junk" as 3.
+  const pageValue = first(raw.page).trim();
+  const pageNumber = /^\d{1,6}$/.test(pageValue) ? Number(pageValue) : Number.NaN;
+  const page = pageNumber >= 1 && pageNumber <= 10_000 ? pageNumber : 1;
   return { q, role, cohort, page };
 }
 
