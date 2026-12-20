@@ -226,6 +226,16 @@ will run before the change is merged. It is not acceptable for a release, for
 script runs `pnpm build` and then deploys the result with `--skip-build`, so it
 never deploys a bundle the gate has not seen.
 
+Limitation: the gate does not pin the bundle. Nothing records a hash of `dist/`
+when the gate passes, so the check is only as strong as the order of commands.
+Between the gate and the upload, `dist/` is not locked: a second `pnpm build`
+(another worktree or terminal) or a direct `vinext-cloudflare deploy --skip-build`
+after a rebuild would ship output the gate has not seen. Deploy with
+`pnpm run deploy` only, and do not build in the same checkout while it runs.
+A recorded hash checked by the deploy script would close this gap; it was not
+added because the deploy script already builds and gates immediately before the
+upload.
+
 ## Self-test
 
 `pnpm verify:pages:selftest` proves that the gate fails for each kind of error,
