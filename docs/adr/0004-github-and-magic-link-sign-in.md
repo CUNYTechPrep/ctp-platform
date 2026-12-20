@@ -71,8 +71,10 @@ Evidence in the repo:
 - The sign-in page says which method a role uses. A refused magic-link request
   for a fellow-only or staff-only address therefore reveals that the account
   exists. `docs/auth.md` accepts this, and the approximate per-email limit bounds it.
-- Magic-link tokens are stored in plain text in the `verifications` table until
-  used or expired (15 minutes). Better Auth's default is `storeToken: "plain"`.
+- Magic-link tokens are stored in plain text in the `verifications` table.
+  They expire 15 minutes after issue, and an expired link is refused. The row
+  may stay in the table until cleanup. Better Auth's default is
+  `storeToken: "plain"`.
 - Mail needs a provider. Production uses Resend. Without a mailer, magic-link
   requests fail closed and send nothing.
 - Invitations are created in SQL until the profiles step adds an admin screen.
