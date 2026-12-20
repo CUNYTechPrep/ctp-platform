@@ -117,20 +117,28 @@ is in `wrangler.jsonc`. The app sends through it only when `EMAIL_FROM` is set.
 1. Put the account on **Workers Paid**. On Workers Free, Email Service only
    sends to verified destination addresses, so guests would get no link.
    Workers Paid includes 3,000 emails a month, then $0.35 per 1,000.
-2. Onboard the sending domain: Compute, Email Service, Email Sending, Onboard
-   Domain, then pick a domain in the account (its DNS is on Cloudflare). Review
-   the records before you select Done. Cloudflare adds MX, SPF and DKIM records
-   on `cf-bounce.<domain>`, and a DMARC record with `p=reject` on
-   `_dmarc.<domain>` **only if the domain has none**. If the domain also carries
-   staff mail (for example Google Workspace) and has no DMARC record yet, check
-   that mail passes SPF or DKIM first, or add your own DMARC record, so the new
-   `p=reject` does not block it. Wait until the domain shows as ready.
-3. Set `EMAIL_FROM` on the Worker to an address on that domain, for example
+2. Before onboarding, check the domain's DMARC record (`_dmarc.<domain>`).
+   Cloudflare adds one with `p=reject` **only if the domain has none**, and a
+   Worker rollback does not undo DNS. If the domain also carries staff mail (for
+   example Google Workspace) and has no DMARC record, either:
+   - add your own DMARC record first with `p=none` and a report address, read
+     the reports for a week or two, and confirm every sender is *aligned* (its
+     DKIM signing domain or its SPF return-path domain matches the visible From
+     domain; passing SPF or DKIM for some other domain is not enough), or
+   - send magic links from a separate subdomain (for example
+     `mail.<domain>`) so the staff domain's policy is left alone.
+3. Onboard the sending domain: Compute, Email Service, Email Sending, Onboard
+   Domain, then pick the domain (its DNS is on Cloudflare). Review the records
+   before you select Done: MX, SPF and DKIM on `cf-bounce.<domain>`, plus DMARC
+   if there was none. Wait until the domain shows as ready.
+4. Set `EMAIL_FROM` on the Worker to an address on that domain, for example
    `wrangler secret put EMAIL_FROM` with `CUNY Tech Prep <no-reply@example.org>`.
-   Remove any old `RESEND_API_KEY` secret; nothing reads it.
-4. Deploy (`pnpm run deploy`). The binding is created from `wrangler.jsonc`.
-5. Request a sign-in link for an outside mailbox (not one on the sending domain)
+5. Deploy (`pnpm run deploy`). The binding is created from `wrangler.jsonc`.
+6. Request a sign-in link for an outside mailbox (not one on the sending domain)
    and check that it arrives and is not in spam.
+7. Only after that works, delete any old `RESEND_API_KEY` secret. Nothing in
+   this version reads it, so leaving it until then keeps a rollback to the
+   Resend version possible.
 
 ### Limits and demo night
 

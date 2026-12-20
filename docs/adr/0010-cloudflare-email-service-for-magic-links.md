@@ -1,6 +1,6 @@
 # 0010. Cloudflare Email Service for magic-link email
 
-- **Status:** Accepted
+- **Status:** Accepted. Supersedes the email provider in [0004](0004-github-and-magic-link-sign-in.md).
 - **Date:** 2026-12-20
 
 ## Context
@@ -78,6 +78,9 @@ second provider a small change if one is ever needed.
 
 - Before demo night: request a higher daily sending limit, and send test links
   to a few outside mailboxes (setup steps in `docs/auth.md`).
+- Onboarding can add a DMARC `p=reject` record to the sending domain. Check
+  alignment of existing senders first, or use a separate sending subdomain
+  (`docs/auth.md`, account setup).
 - Once the sender address is final, pin it with `allowed_sender_addresses` on
   the binding in `wrangler.jsonc`.
 - Consider `remote: true` on the binding for a staging Worker that should send
