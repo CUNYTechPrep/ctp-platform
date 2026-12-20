@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isValidSlug, pickAvailableSlug, slugCandidate, slugFromName, SLUG_MAX } from "./slug";
+import { isValidSlug, pickAvailableSlug, slugCandidate, slugFromName, slugWithRandomSuffix, SLUG_MAX } from "./slug";
 
 describe("slugFromName", () => {
   it.each([
@@ -54,8 +54,30 @@ describe("slugCandidate and pickAvailableSlug", () => {
     expect(slug).toBe("maya-okafor-3");
   });
 
+  it("falls back to a random suffix when every numbered candidate is taken", async () => {
+    const taken = new Set<string>();
+    for (let n = 1; n <= 200; n += 1) taken.add(slugCandidate("member", n));
+    const slug = await pickAvailableSlug("member", async (c) => taken.has(c), 200, () => "a1b2c3d4");
+    expect(slug).toBe("member-a1b2c3d4");
+    expect(isValidSlug(slug)).toBe(true);
+  });
+
+  it("tries another random token when the first random slug is taken", async () => {
+    const taken = new Set<string>(["member", "member-a1b2c3d4"]);
+    const tokens = ["a1b2c3d4", "e5f6a7b8"];
+    const slug = await pickAvailableSlug("member", async (c) => taken.has(c), 1, () => tokens.shift() ?? "00000000");
+    expect(slug).toBe("member-e5f6a7b8");
+  });
+
   it("fails loudly instead of looping forever", async () => {
     await expect(pickAvailableSlug("x-y", async () => true, 5)).rejects.toThrow("could not find a free profile slug");
+  });
+
+  it("keeps the random-suffix slug within the maximum length", () => {
+    const slug = slugWithRandomSuffix("a".repeat(SLUG_MAX), "deadbeef");
+    expect(slug.length).toBeLessThanOrEqual(SLUG_MAX);
+    expect(slug.endsWith("-deadbeef")).toBe(true);
+    expect(isValidSlug(slug)).toBe(true);
   });
 });
 
