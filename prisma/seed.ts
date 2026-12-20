@@ -17,7 +17,7 @@ import {
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
-  throw new Error("DATABASE_URL is not set. Copy .env.example to .env first.");
+  throw new Error("DATABASE_URL is not set. Set it in .env (see docs/data-model.md).");
 }
 // Node-runtime client (generated/prisma-node) on the same adapter factory as the app.
 const db = new PrismaClient({ adapter: createAdapter(databaseUrl) });

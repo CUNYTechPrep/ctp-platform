@@ -24,8 +24,11 @@ Planned in later steps: Better Auth (GitHub and magic links), Cloudflare KV and 
 
 ```bash
 pnpm install
-cp .env.example .env   # values are empty until later steps need them
+cp .env.example .env   # then set DATABASE_URL in .env (empty in the example); other values stay empty until later steps need them
 ```
+
+The database steps (local Postgres, migrate, seed) are in
+`docs/data-model.md`, "Running locally against Postgres".
 
 ## Scripts
 
