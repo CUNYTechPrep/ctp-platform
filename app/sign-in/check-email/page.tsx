@@ -5,8 +5,7 @@ import { Mail } from "lucide-react";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
-import { safeNextPath } from "@/lib/auth/redirect";
-import { signInHref } from "@/lib/auth/session";
+import { safeNextPath, signInHref } from "@/lib/auth/redirect";
 
 export const metadata: Metadata = {
   title: "Check your email | CTP Spring Platform",
