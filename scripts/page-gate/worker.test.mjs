@@ -14,9 +14,11 @@ describe("writeOverrideFile", () => {
     try {
       expect(statSync(overrides.file).mode & 0o777).toBe(0o600);
       expect(statSync(dirname(overrides.file)).mode & 0o777).toBe(0o700);
-      // dotenv reads back exactly what was written, including # and $ in the URL.
+      // The file holds each value in backticks with every $ written as \$ (wrangler
+      // expands the file, and \$ is its escape). dotenv keeps the \$ as written, so
+      // this checks the file text; worker-env.test.mjs checks what wrangler delivers.
       expect(parse(readFileSync(overrides.file))).toEqual({
-        DATABASE_URL,
+        DATABASE_URL: DATABASE_URL.replace(/\$/g, "\\$"),
         BETTER_AUTH_SECRET: SECRET,
         BETTER_AUTH_URL: "http://127.0.0.1:9",
       });
@@ -26,9 +28,20 @@ describe("writeOverrideFile", () => {
     expect(existsSync(dirname(overrides.file))).toBe(false);
   });
 
-  it("refuses a value that cannot be written as a single-quoted dotenv value, and leaves nothing behind", () => {
-    expect(() => writeOverrideFile({ BETTER_AUTH_SECRET: "has'quote" })).toThrow(/BETTER_AUTH_SECRET has a quote or line break/);
+  it("accepts apostrophes and double quotes in a value", () => {
+    const value = `it's "quoted" too`;
+    const overrides = writeOverrideFile({ BETTER_AUTH_SECRET: value });
+    try {
+      expect(parse(readFileSync(overrides.file)).BETTER_AUTH_SECRET).toBe(value);
+    } finally {
+      overrides.remove();
+    }
+  });
+
+  it("refuses a value with a backtick or a line break, and leaves nothing behind", () => {
+    expect(() => writeOverrideFile({ BETTER_AUTH_SECRET: "has`tick" })).toThrow(/BETTER_AUTH_SECRET has a backtick or line break/);
     expect(() => writeOverrideFile({ DATABASE_URL: "postgresql://a\nb" })).toThrow(/DATABASE_URL/);
+    expect(() => writeOverrideFile({ DATABASE_URL: "postgresql://a\rb" })).toThrow(/DATABASE_URL/);
   });
 });
 

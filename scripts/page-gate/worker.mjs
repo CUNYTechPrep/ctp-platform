@@ -37,6 +37,16 @@ function installHandlers() {
   }
 }
 
+/**
+ * The environment for a wrangler process started by the gate. Wrangler copies
+ * process.env into the env-file values when CLOUDFLARE_INCLUDE_PROCESS_ENV is
+ * true, so a shell value with the same name would replace the value the gate
+ * signed with. The gate turns that off.
+ */
+export function wranglerChildEnv(base = process.env) {
+  return { ...base, WRANGLER_SEND_METRICS: "false", CLOUDFLARE_INCLUDE_PROCESS_ENV: "false" };
+}
+
 /** A free TCP port on 127.0.0.1. */
 export function freePort() {
   return new Promise((resolve, reject) => {
@@ -50,7 +60,7 @@ export function freePort() {
   });
 }
 
-function wranglerScript(root) {
+export function wranglerScript(root) {
   const require = createRequire(join(root, "package.json"));
   const pkgPath = require.resolve("wrangler/package.json");
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
@@ -93,17 +103,28 @@ export async function stopWorker(handle) {
 }
 
 /**
+ * One dotenv line value that wrangler reads back exactly. Wrangler's dotenv
+ * parser keeps the text inside backticks as written (no escape sequences, so
+ * ', " and \ are literal), and then runs variable expansion on every value,
+ * where a `$` starts a reference and `\$` is the only escape. Each `$` is
+ * therefore written as `\$`, which expansion turns back into `$`. A backtick
+ * cannot appear inside a backtick-quoted value, and a line break ends the line.
+ */
+export function dotenvLiteral(key, value) {
+  if (/[`\r\n]/.test(value)) {
+    throw new Error(`${key} has a backtick or line break and cannot be passed to the Worker`);
+  }
+  return `\`${value.replace(/\$/g, "\\$")}\``;
+}
+
+/**
  * Writes the values the Worker must see that differ from dist/server/.dev.vars
  * to a new file: mode 0600, in a new directory (mkdtemp, mode 0700). Values go
  * to wrangler through this file, not on its command line, so they do not show
  * in the process list. The caller removes the directory with `remove()`.
  */
 export function writeOverrideFile(values) {
-  const lines = Object.entries(values).map(([key, value]) => {
-    // Single-quoted dotenv values cannot hold a quote or a line break.
-    if (/['\r\n]/.test(value)) throw new Error(`${key} has a quote or line break and cannot be passed to the Worker`);
-    return `${key}='${value}'`;
-  });
+  const lines = Object.entries(values).map(([key, value]) => `${key}=${dotenvLiteral(key, value)}`);
   const dir = mkdtempSync(join(tmpdir(), "ctp-page-gate-"));
   const file = join(dir, "overrides.env");
   try {
@@ -155,7 +176,7 @@ export async function startWorker({ root, port, logPath, databaseUrl, secret, ti
       cwd: root,
       detached: true,
       stdio: ["ignore", out, out],
-      env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+      env: wranglerChildEnv(),
     });
     started.add(child);
     const handle = { child, origin, logPath, stop: () => stopWorker(handle) };
