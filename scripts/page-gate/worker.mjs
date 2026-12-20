@@ -13,6 +13,10 @@ import { dirname, join } from "node:path";
 
 const started = new Set();
 let handlersInstalled = false;
+// Override directories not yet removed. Removed on exit too, so a signal that
+// calls process.exit before startWorker's finally block runs leaves nothing behind.
+const overrideDirs = new Set();
+let exitCleanupInstalled = false;
 
 function signalGroup(child, signal) {
   try {
@@ -35,6 +39,14 @@ function installHandlers() {
       process.exit(code);
     });
   }
+}
+
+function installExitCleanup() {
+  if (exitCleanupInstalled) return;
+  exitCleanupInstalled = true;
+  process.on("exit", () => {
+    for (const dir of overrideDirs) rmSync(dir, { recursive: true, force: true });
+  });
 }
 
 /**
@@ -126,14 +138,20 @@ export function dotenvLiteral(key, value) {
 export function writeOverrideFile(values) {
   const lines = Object.entries(values).map(([key, value]) => `${key}=${dotenvLiteral(key, value)}`);
   const dir = mkdtempSync(join(tmpdir(), "ctp-page-gate-"));
+  const remove = () => {
+    overrideDirs.delete(dir);
+    rmSync(dir, { recursive: true, force: true });
+  };
+  installExitCleanup();
+  overrideDirs.add(dir);
   const file = join(dir, "overrides.env");
   try {
     writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o600 });
   } catch (error) {
-    rmSync(dir, { recursive: true, force: true });
+    remove();
     throw error;
   }
-  return { file, remove: () => rmSync(dir, { recursive: true, force: true }) };
+  return { file, remove };
 }
 
 /**

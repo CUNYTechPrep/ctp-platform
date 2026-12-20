@@ -4,15 +4,16 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, openSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { freePort, startWorker, wranglerChildEnv, wranglerDevArgs, wranglerScript, writeOverrideFile } from "./worker.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const WORKER_MJS = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 const READY_MS = 120000;
 
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -162,6 +163,43 @@ describe("wrangler env-file loading (real wrangler dev)", () => {
       } finally {
         await handle.stop();
         rmSync(root, { recursive: true, force: true });
+      }
+    },
+    READY_MS + 30000,
+  );
+
+  it(
+    "removes the override directory when a signal ends the gate while the Worker is starting",
+    async () => {
+      const root = scratchRoot("export default { fetch() { return new Response('starting', { status: 503 }); } };\n");
+      const tmp = mkdtempSync(join(tmpdir(), "ctp-page-gate-tmp-"));
+      const port = await freePort();
+      const script = `
+import { startWorker } from ${JSON.stringify(pathToFileURL(WORKER_MJS).href)};
+startWorker({ root: ${JSON.stringify(root)}, port: ${port}, logPath: ${JSON.stringify(join(tmp, "wrangler.log"))},
+  databaseUrl: "postgresql://ctp@localhost:5432/ctp_dev", secret: "x".repeat(40), timeoutMs: ${READY_MS} }).catch(() => {});
+console.log("starting");
+`;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+        env: { ...process.env, TMPDIR: tmp },
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      try {
+        await new Promise((resolve, reject) => {
+          child.stdout.on("data", (chunk) => {
+            if (String(chunk).includes("starting")) resolve();
+          });
+          child.on("exit", () => reject(new Error("the gate process exited before it started the Worker")));
+        });
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        child.kill("SIGINT");
+        const code = await new Promise((resolve) => child.on("exit", (exitCode) => resolve(exitCode)));
+        expect(code).toBe(130);
+        expect(readdirSync(tmp).filter((name) => name.startsWith("ctp-page-gate-"))).toEqual([]);
+      } finally {
+        child.kill("SIGKILL");
+        rmSync(root, { recursive: true, force: true });
+        rmSync(tmp, { recursive: true, force: true });
       }
     },
     READY_MS + 30000,
