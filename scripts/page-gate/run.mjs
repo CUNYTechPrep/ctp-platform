@@ -105,7 +105,7 @@ export async function runGate(options) {
     sessions = await openSessions(client, VIEWERS, users, secret, gateUserAgent(randomUUID()));
 
     log("starting the built Worker");
-    worker = await startWorker({ root, port: await freePort(), logPath: workerLog, databaseUrl });
+    worker = await startWorker({ root, port: await freePort(), logPath: workerLog, databaseUrl, secret });
 
     browser = await launchChromium(chromium, chromiumPath);
 

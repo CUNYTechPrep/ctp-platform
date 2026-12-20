@@ -5,9 +5,10 @@
 // this process started.
 
 import { spawn } from "node:child_process";
-import { openSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const started = new Set();
@@ -92,58 +93,95 @@ export async function stopWorker(handle) {
 }
 
 /**
+ * Writes the values the Worker must see that differ from dist/server/.dev.vars
+ * to a new file: mode 0600, in a new directory (mkdtemp, mode 0700). Values go
+ * to wrangler through this file, not on its command line, so they do not show
+ * in the process list. The caller removes the directory with `remove()`.
+ */
+export function writeOverrideFile(values) {
+  const lines = Object.entries(values).map(([key, value]) => {
+    // Single-quoted dotenv values cannot hold a quote or a line break.
+    if (/['\r\n]/.test(value)) throw new Error(`${key} has a quote or line break and cannot be passed to the Worker`);
+    return `${key}='${value}'`;
+  });
+  const dir = mkdtempSync(join(tmpdir(), "ctp-page-gate-"));
+  const file = join(dir, "overrides.env");
+  try {
+    writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o600 });
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+  return { file, remove: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/**
+ * Arguments for `wrangler dev`. Passing --env-file replaces wrangler's automatic
+ * .dev.vars load, so the Worker's .dev.vars is listed first and the overrides
+ * after it (later files win). Nothing secret is in these arguments.
+ */
+export function wranglerDevArgs({ port, envFiles }) {
+  return [
+    "dev",
+    "--config",
+    "dist/server/wrangler.json",
+    "--ip",
+    "127.0.0.1",
+    "--port",
+    String(port),
+    ...envFiles.flatMap((file) => ["--env-file", file]),
+  ];
+}
+
+/**
  * Starts the built Worker and waits until /api/health?check=db answers 200. That
  * route runs SELECT 1 through the Worker's database, so a 200 also proves the
  * database is reachable. Throws, with the end of the log, when the Worker exits
  * or does not become ready.
+ *
+ * The Worker gets three values from this run, overriding .dev.vars: DATABASE_URL
+ * (the database the gate verified and wrote its sessions to), BETTER_AUTH_SECRET
+ * (the secret the gate signed its cookies with) and BETTER_AUTH_URL (this port).
  */
-export async function startWorker({ root, port, logPath, databaseUrl, timeoutMs = 120000 }) {
+export async function startWorker({ root, port, logPath, databaseUrl, secret, timeoutMs = 120000 }) {
   installHandlers();
   const origin = `http://127.0.0.1:${port}`;
-  const out = openSync(logPath, "w");
-  // --var values override .dev.vars (checked with wrangler 4). BETTER_AUTH_URL makes cookies and
-  // Origin checks use this port. DATABASE_URL is the URL the gate verified as local and wrote its
-  // sessions to, so the Worker cannot read another database. The URL is visible in the process
-  // list while the gate runs; it is a local development URL.
-  const child = spawn(
-    process.execPath,
-    [
-      wranglerScript(root),
-      "dev",
-      "--config",
-      "dist/server/wrangler.json",
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--var",
-      `BETTER_AUTH_URL:${origin}`,
-      "--var",
-      `DATABASE_URL:${databaseUrl}`,
-    ],
-    { cwd: root, detached: true, stdio: ["ignore", out, out], env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
-  );
-  started.add(child);
-  const handle = { child, origin, logPath, stop: () => stopWorker(handle) };
+  const devVars = join(root, "dist", "server", ".dev.vars");
+  const overrides = writeOverrideFile({ DATABASE_URL: databaseUrl, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: origin });
+  try {
+    const envFiles = [...(existsSync(devVars) ? [devVars] : []), overrides.file];
+    const out = openSync(logPath, "w");
+    const child = spawn(process.execPath, [wranglerScript(root), ...wranglerDevArgs({ port, envFiles })], {
+      cwd: root,
+      detached: true,
+      stdio: ["ignore", out, out],
+      env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+    });
+    started.add(child);
+    const handle = { child, origin, logPath, stop: () => stopWorker(handle) };
 
-  const deadline = Date.now() + timeoutMs;
-  let last = "no response yet";
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      await stopWorker(handle);
-      throw new Error(`wrangler exited before the Worker was ready (${child.exitCode ?? child.signalCode}). ${logTail(logPath)}`);
+    const deadline = Date.now() + timeoutMs;
+    let last = "no response yet";
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        await stopWorker(handle);
+        throw new Error(`wrangler exited before the Worker was ready (${child.exitCode ?? child.signalCode}). ${logTail(logPath)}`);
+      }
+      try {
+        const res = await fetch(`${origin}/api/health?check=db`, { signal: AbortSignal.timeout(3000) });
+        if (res.status === 200) return handle;
+        last = `/api/health?check=db answered HTTP ${res.status}`;
+      } catch (error) {
+        last = error.message;
+      }
+      await sleep(500);
     }
-    try {
-      const res = await fetch(`${origin}/api/health?check=db`, { signal: AbortSignal.timeout(3000) });
-      if (res.status === 200) return handle;
-      last = `/api/health?check=db answered HTTP ${res.status}`;
-    } catch (error) {
-      last = error.message;
-    }
-    await sleep(500);
+    await stopWorker(handle);
+    throw new Error(`the Worker was not ready after ${Math.round(timeoutMs / 1000)} s (${last}). ${logTail(logPath)}`);
+  } finally {
+    // wrangler reads its env files at startup; the Worker is ready (or failed) by now.
+    overrides.remove();
   }
-  await stopWorker(handle);
-  throw new Error(`the Worker was not ready after ${Math.round(timeoutMs / 1000)} s (${last}). ${logTail(logPath)}`);
 }
 
 export function logTail(logPath, lines = 40) {

@@ -88,6 +88,9 @@ Guards:
   missing, it says so and stops before starting the Worker;
 - the secret comes from `.env`/`.dev.vars` (or the environment in CI), and is
   never printed.
+- the Worker gets the run's `DATABASE_URL` and `BETTER_AUTH_SECRET` (the values
+  the gate used) through a temporary file, mode 0600 in a new directory, that is
+  deleted once the Worker has started. They are not on the `wrangler` command line.
 
 Sign-in itself (GitHub callback, magic-link verify, the policy) is covered by the
 tests in `lib/auth/`, not by the gate.
