@@ -5,7 +5,8 @@
 // (better-call's signCookieValue). Each run marks its rows with its own user
 // agent (gateUserAgent(runId)), so overlapping runs cannot touch each other's
 // sessions. A run deletes its own rows at the end; a run that was killed leaves
-// rows that expire within the hour, and the next run removes those.
+// rows that stay until they expire (within the hour). A later run removes those
+// once they have expired, not before.
 //
 // The gate refuses to run against a database that is not on this machine.
 

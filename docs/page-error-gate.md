@@ -77,8 +77,14 @@ are rate-limited, so the gate does not use either. For each signed-in viewer it:
 2. builds the cookie Better Auth would set: the token plus an HMAC-SHA256
    signature made with `BETTER_AUTH_SECRET` (`signedSessionCookie` in
    `scripts/page-gate/database.mjs`);
-3. deletes its own sessions at the end of the run. Leftovers from a killed run
-   are deleted at the start of the next one.
+3. deletes its own sessions at the end of the run. A killed run leaves its
+   sessions in place until they expire (one hour). A later run, at its start,
+   deletes only the gate sessions that have already expired; sessions that have
+   not expired yet are left alone, since they may belong to a run still going.
+
+If the run fails during setup and the teardown delete also fails, that error is
+ignored: the rows stay until they expire, within an hour, and a later run removes
+them once they have expired. Nothing else needs cleaning up by hand.
 
 Guards:
 
