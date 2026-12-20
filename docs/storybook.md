@@ -162,7 +162,7 @@ component with fixture data:
 | Page | Presentational component | Stories |
 | --- | --- | --- |
 | `app/sign-in` | `app/sign-in/sign-in-view.tsx` | `pages/sign-in` |
-| `app/sign-in/check-email` | the page itself (no data) | `pages/check-email` |
+| `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/people/[slug]` | `app/people/[slug]/profile-view.tsx` | `pages/public-profile` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
