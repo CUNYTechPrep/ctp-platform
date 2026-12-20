@@ -15,16 +15,40 @@ import { GATE_USER_AGENT, SESSION_COOKIE } from "./config.mjs";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 const SESSION_LIFETIME_MS = 60 * 60 * 1000;
 
+/**
+ * True when a host value names this machine: a loopback name or address, or a
+ * Unix socket directory (an absolute path). An empty value is not local: pg
+ * would fall back to PGHOST for it.
+ */
+function isLocalHost(host) {
+  return host.startsWith("/") || LOCAL_HOSTS.has(host);
+}
+
+/**
+ * Checks every host pg would connect to, not only the URL's hostname. pg lets
+ * `?host=` and `?hostaddr=` in the query string override the hostname, so
+ * every value that can set the address is checked here.
+ */
 export function assertLocalDatabase(url) {
-  let host;
+  let parsed;
   try {
-    host = new URL(url).hostname;
+    parsed = new URL(url);
   } catch {
     throw new Error("DATABASE_URL is not a valid URL. Copy .env.example to .env and set it to local Postgres.");
   }
-  if (!LOCAL_HOSTS.has(host)) {
+  if (parsed.protocol !== "postgresql:" && parsed.protocol !== "postgres:") {
+    throw new Error(`The page-error gate only runs against a postgresql:// URL. DATABASE_URL uses "${parsed.protocol}".`);
+  }
+  const hosts = [parsed.hostname.replace(/^\[(.+)\]$/, "$1")];
+  for (const name of ["host", "hostaddr"]) {
+    if (parsed.searchParams.has(name)) hosts.push(parsed.searchParams.get(name));
+  }
+  const remote = hosts.filter((host) => !isLocalHost(host));
+  if (remote.length) {
+    const shown = remote.map((host) => `"${host}"`).join(", ");
     throw new Error(
-      `The page-error gate writes test sessions, so it only runs against a local database. DATABASE_URL points at "${host}".`,
+      `The page-error gate writes test sessions, so it only runs against a local database. DATABASE_URL would connect to ${shown}. ` +
+        "Check the host in the URL and any ?host= or ?hostaddr= parameter.",
     );
   }
 }
