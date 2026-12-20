@@ -43,8 +43,10 @@ export function assertLocalDatabase(url) {
     throw new Error(`The page-error gate only runs against a postgresql:// URL. DATABASE_URL uses "${parsed.protocol}".`);
   }
   const hosts = [parsed.hostname.replace(/^\[(.+)\]$/, "$1")];
+  // A repeated parameter (?host=a&host=b) is valid for pg, and pg keeps the last
+  // value, so every value is checked, not only the first.
   for (const name of ["host", "hostaddr"]) {
-    if (parsed.searchParams.has(name)) hosts.push(parsed.searchParams.get(name));
+    hosts.push(...parsed.searchParams.getAll(name));
   }
   const remote = hosts.filter((host) => !isLocalHost(host));
   if (remote.length) {

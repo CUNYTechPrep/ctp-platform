@@ -21,6 +21,15 @@ describe("assertLocalDatabase", () => {
     expect(() => assertLocalDatabase("postgresql://u:p@localhost/db?hostaddr=203.0.113.5")).toThrow(/203\.0\.113\.5/);
   });
 
+  it("refuses a remote value when ?host= or ?hostaddr= is repeated, whichever position it is in", () => {
+    // pg keeps the last value of a repeated parameter, so a remote value must be caught in either position.
+    expect(() => assertLocalDatabase("postgresql://u:p@localhost/db?host=localhost&host=db.example.com")).toThrow(/"db\.example\.com"/);
+    expect(() => assertLocalDatabase("postgresql://u:p@localhost/db?host=db.example.com&host=localhost")).toThrow(/"db\.example\.com"/);
+    expect(() => assertLocalDatabase("postgresql://u:p@localhost/db?hostaddr=127.0.0.1&hostaddr=203.0.113.5")).toThrow(/203\.0\.113\.5/);
+    expect(() => assertLocalDatabase("postgresql://u:p@localhost/db?hostaddr=203.0.113.5&hostaddr=127.0.0.1")).toThrow(/203\.0\.113\.5/);
+    expect(() => assertLocalDatabase("postgresql://u:p@localhost/db?host=localhost&host=localhost")).not.toThrow();
+  });
+
   it("refuses a remote hostname, and an empty one (pg would fall back to PGHOST)", () => {
     expect(() => assertLocalDatabase("postgresql://u:p@db.example.com:5432/db")).toThrow(/db\.example\.com/);
     expect(() => assertLocalDatabase("postgresql:///db")).toThrow(/local database/);
