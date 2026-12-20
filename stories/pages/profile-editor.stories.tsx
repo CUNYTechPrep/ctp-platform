@@ -77,7 +77,7 @@ export const ServerRejectsAddress: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     save.spy.mockImplementation(async () =>
-      jsonResponse({ message: "Some details need changing.", fieldErrors: { slug: "That public address is already taken." } }, 409),
+      jsonResponse({ message: "Some details need changing.", fieldErrors: { slug: "That public address is already taken." } }, 422),
     );
     await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
     await expect(await canvas.findByText("That public address is already taken.")).toBeVisible();
