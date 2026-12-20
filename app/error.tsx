@@ -14,11 +14,11 @@ export default function ErrorBoundary({
   }, [error]);
 
   return (
-    <main data-error-boundary>
+    <div data-error-boundary>
       <h1>Something went wrong</h1>
       <button type="button" onClick={() => reset()}>
         Try again
       </button>
-    </main>
+    </div>
   );
 }

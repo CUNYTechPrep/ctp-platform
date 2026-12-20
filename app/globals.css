@@ -1,1 +1,200 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+/* Fonts are bundled from npm (no request to Google Fonts or any CDN). */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
+
+/*
+ * Dark mode is class based: the `dark` class on <html> switches every token
+ * below. next-themes (wrapped in components/ctp/theme-provider.tsx) sets the
+ * class before first paint with an inline script.
+ */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * CTP palette, expressed as shadcn/ui CSS variables in oklch.
+ * Contrast of every text/background pair is checked by
+ * scripts/check-contrast.mjs and listed in docs/design-system.md.
+ */
+:root {
+  color-scheme: light;
+
+  --background: oklch(0.99 0.003 255);
+  --foreground: oklch(0.2 0.03 262);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.03 262);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.03 262);
+
+  /* Confident deep blue */
+  --primary: oklch(0.38 0.14 262);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.955 0.015 255);
+  --secondary-foreground: oklch(0.25 0.04 262);
+  --muted: oklch(0.96 0.008 255);
+  --muted-foreground: oklch(0.45 0.02 255);
+
+  /* Warm accent: hover and tint surfaces */
+  --accent: oklch(0.96 0.03 75);
+  --accent-foreground: oklch(0.3 0.06 55);
+  /* Warm accent: solid highlight (amber) for badges, callouts, marks */
+  --highlight: oklch(0.8 0.16 72);
+  --highlight-foreground: oklch(0.22 0.04 55);
+
+  --destructive: oklch(0.5 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
+  --success: oklch(0.45 0.12 152);
+  --success-foreground: oklch(0.99 0 0);
+  --warning: oklch(0.82 0.15 85);
+  --warning-foreground: oklch(0.25 0.04 60);
+  --info: oklch(0.5 0.13 240);
+  --info-foreground: oklch(0.99 0 0);
+
+  --border: oklch(0.91 0.01 255);
+  --input: oklch(0.65 0.01 255);
+  --ring: oklch(0.5 0.15 262);
+
+  /* Role colours: identical in light and dark so a role always looks the same */
+  --role-fellow: oklch(0.45 0.1 190);
+  --role-fellow-foreground: oklch(0.99 0 0);
+  --role-mentor: oklch(0.42 0.17 300);
+  --role-mentor-foreground: oklch(0.99 0 0);
+  --role-alumni: oklch(0.42 0.11 150);
+  --role-alumni-foreground: oklch(0.99 0 0);
+  --role-staff: oklch(0.28 0.05 262);
+  --role-staff-foreground: oklch(0.99 0 0);
+  --role-recruiter: oklch(0.45 0.14 50);
+  --role-recruiter-foreground: oklch(0.99 0 0);
+  --role-epl-partner: oklch(0.43 0.17 15);
+  --role-epl-partner-foreground: oklch(0.99 0 0);
+  --role-guest: oklch(0.4 0.02 255);
+  --role-guest-foreground: oklch(0.99 0 0);
+
+  --font-sans-stack: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading-stack: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --radius: 0.625rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: oklch(0.16 0.02 262);
+  --foreground: oklch(0.96 0.005 255);
+  --card: oklch(0.21 0.025 262);
+  --card-foreground: oklch(0.96 0.005 255);
+  --popover: oklch(0.21 0.025 262);
+  --popover-foreground: oklch(0.96 0.005 255);
+
+  --primary: oklch(0.72 0.13 250);
+  --primary-foreground: oklch(0.17 0.03 262);
+
+  --secondary: oklch(0.27 0.03 262);
+  --secondary-foreground: oklch(0.96 0.005 255);
+  --muted: oklch(0.25 0.02 262);
+  --muted-foreground: oklch(0.76 0.02 255);
+
+  --accent: oklch(0.32 0.06 60);
+  --accent-foreground: oklch(0.95 0.03 80);
+  --highlight: oklch(0.8 0.16 72);
+  --highlight-foreground: oklch(0.22 0.04 55);
+
+  --destructive: oklch(0.65 0.19 25);
+  --destructive-foreground: oklch(0.17 0.02 262);
+  --success: oklch(0.72 0.14 152);
+  --success-foreground: oklch(0.17 0.02 262);
+  --warning: oklch(0.82 0.15 85);
+  --warning-foreground: oklch(0.25 0.04 60);
+  --info: oklch(0.72 0.12 240);
+  --info-foreground: oklch(0.17 0.02 262);
+
+  --border: oklch(1 0 0 / 14%);
+  --input: oklch(1 0 0 / 35%);
+  --ring: oklch(0.7 0.13 250);
+
+  --role-fellow: oklch(0.45 0.1 190);
+  --role-fellow-foreground: oklch(0.99 0 0);
+  --role-mentor: oklch(0.42 0.17 300);
+  --role-mentor-foreground: oklch(0.99 0 0);
+  --role-alumni: oklch(0.42 0.11 150);
+  --role-alumni-foreground: oklch(0.99 0 0);
+  --role-staff: oklch(0.28 0.05 262);
+  --role-staff-foreground: oklch(0.99 0 0);
+  --role-recruiter: oklch(0.45 0.14 50);
+  --role-recruiter-foreground: oklch(0.99 0 0);
+  --role-epl-partner: oklch(0.43 0.17 15);
+  --role-epl-partner-foreground: oklch(0.99 0 0);
+  --role-guest: oklch(0.4 0.02 255);
+  --role-guest-foreground: oklch(0.99 0 0);
+}
+
+@theme inline {
+  --font-sans: var(--font-sans-stack);
+  --font-heading: var(--font-heading-stack);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-role-fellow: var(--role-fellow);
+  --color-role-fellow-foreground: var(--role-fellow-foreground);
+  --color-role-mentor: var(--role-mentor);
+  --color-role-mentor-foreground: var(--role-mentor-foreground);
+  --color-role-alumni: var(--role-alumni);
+  --color-role-alumni-foreground: var(--role-alumni-foreground);
+  --color-role-staff: var(--role-staff);
+  --color-role-staff-foreground: var(--role-staff-foreground);
+  --color-role-recruiter: var(--role-recruiter);
+  --color-role-recruiter-foreground: var(--role-recruiter-foreground);
+  --color-role-epl-partner: var(--role-epl-partner);
+  --color-role-epl-partner-foreground: var(--role-epl-partner-foreground);
+  --color-role-guest: var(--role-guest);
+  --color-role-guest-foreground: var(--role-guest-foreground);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading tracking-tight;
+  }
+}

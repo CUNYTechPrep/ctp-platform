@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { SiteFooter } from "@/components/ctp/site-footer";
+import { SiteHeader } from "@/components/ctp/site-header";
+import { ThemeProvider } from "@/components/ctp/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
 
 export const metadata: Metadata = {
   title: "CTP Spring Platform",
@@ -9,8 +13,25 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <ThemeProvider>
+          <div className="flex min-h-screen flex-col">
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow-lg"
+            >
+              Skip to content
+            </a>
+            <SiteHeader />
+            <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
+              {children}
+            </main>
+            <SiteFooter />
+          </div>
+          <Toaster />
+        </ThemeProvider>
+      </body>
     </html>
   );
 }

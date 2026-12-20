@@ -1,0 +1,97 @@
+"use client";
+
+import { Menu } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { ThemeToggle } from "@/components/ctp/theme-toggle";
+import { cn } from "@/lib/utils";
+
+export const SITE_NAV = [
+  { href: "/", label: "Home" },
+  { href: "/directory", label: "Directory" },
+  { href: "/design-system", label: "Design System" },
+] as const;
+
+function isActive(pathname: string | null, href: string) {
+  if (!pathname) return false;
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+// Client component: the mobile navigation is a Sheet. `userMenu` is the right
+// side slot for the signed-in user menu (a server component passed in); until
+// sign-in exists it defaults to a "Sign in" button.
+export function SiteHeader({ userMenu }: { userMenu?: ReactNode }) {
+  const pathname = usePathname();
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <div className="container mx-auto flex h-16 items-center gap-4 px-4 sm:px-6 lg:px-8">
+        <Sheet>
+          <SheetTrigger asChild>
+            <Button type="button" variant="ghost" size="icon" className="md:hidden" aria-label="Open navigation menu">
+              <Menu aria-hidden="true" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-72">
+            <SheetHeader className="text-left">
+              <SheetTitle>Menu</SheetTitle>
+              <SheetDescription>Site navigation</SheetDescription>
+            </SheetHeader>
+            <nav aria-label="Mobile" className="flex flex-col gap-1 px-4 pb-4">
+              {SITE_NAV.map((item) => (
+                <SheetClose key={item.href} asChild>
+                  <Link
+                    href={item.href}
+                    aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                    className={cn(
+                      "rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
+                      isActive(pathname, item.href) && "bg-accent text-accent-foreground",
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                </SheetClose>
+              ))}
+            </nav>
+          </SheetContent>
+        </Sheet>
+
+        <Link href="/" className="flex items-center gap-2 font-heading text-lg font-bold tracking-tight">
+          <span className="flex size-8 items-center justify-center rounded-md bg-primary text-sm text-primary-foreground" aria-hidden="true">
+            C
+          </span>
+          <span>CTP</span>
+        </Link>
+
+        <nav aria-label="Main" className="ml-6 hidden items-center gap-1 md:flex">
+          {SITE_NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive(pathname, item.href) ? "page" : undefined}
+              className={cn(
+                "rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                isActive(pathname, item.href) && "text-foreground",
+              )}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
+          {userMenu ?? (
+            <Button asChild size="sm">
+              <Link href="/sign-in">Sign in</Link>
+            </Button>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
