@@ -13,5 +13,9 @@ GITHUB_CLIENT_SECRET=
 # Local staff bootstrap (optional)
 BOOTSTRAP_STAFF_GITHUB_LOGINS=
 
+# Magic-link sender for Cloudflare Email Service. Leave empty locally: DEV_OUTBOX
+# cannot be used with it. See docs/auth.md to send real email from wrangler dev.
+EMAIL_FROM=
+
 # Local development: sign-in links are logged and readable at /api/dev/outbox?email=...
 DEV_OUTBOX=1
