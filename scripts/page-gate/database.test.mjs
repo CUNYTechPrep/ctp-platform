@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertLocalDatabase, openSessions } from "./database.mjs";
+import { assertLocalDatabase, closeSessions, openSessions } from "./database.mjs";
 
 describe("assertLocalDatabase", () => {
   it("accepts loopback URLs, including ones that name the host in the query string", () => {
@@ -80,5 +80,48 @@ describe("openSessions", () => {
     const client = fakeClient(2);
     await expect(openSessions(client, viewers, users, "x".repeat(40), "ctp-page-gate run=1")).rejects.toThrow("insert failed");
     expect(client.statements).toEqual(["BEGIN", "insert", "insert", "ROLLBACK"]);
+  });
+});
+
+describe("closeSessions", () => {
+  const sessions = new Map([
+    ["fellow", { token: "tok-fellow-0123456789" }],
+    ["staff", { token: "tok-staff-9876543210" }],
+    ["guest", { token: "tok-guest-abcdefghij" }],
+  ]);
+
+  /** A client that records each delete's token and fails the delete for the given token. */
+  function fakeClient(failToken) {
+    const deleted = [];
+    return {
+      deleted,
+      async query(text, params) {
+        deleted.push(params[0]);
+        if (params[0] === failToken) {
+          const error = new Error(`terminating connection (${params[0]})`);
+          error.code = "57P01";
+          throw error;
+        }
+        return { rows: [] };
+      },
+    };
+  }
+
+  it("deletes every session row", async () => {
+    const client = fakeClient();
+    await closeSessions(client, sessions);
+    expect(client.deleted).toEqual(["tok-fellow-0123456789", "tok-staff-9876543210", "tok-guest-abcdefghij"]);
+  });
+
+  it("still tries every row after one delete fails, then throws once, without any token", async () => {
+    const client = fakeClient("tok-staff-9876543210");
+    const error = await closeSessions(client, sessions).then(
+      () => null,
+      (e) => e,
+    );
+    expect(client.deleted).toEqual(["tok-fellow-0123456789", "tok-staff-9876543210", "tok-guest-abcdefghij"]);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toMatch(/1 of 3 gate test session row\(s\) could not be deleted \(database error: 57P01\)/);
+    for (const { token } of sessions.values()) expect(error.message).not.toContain(token);
   });
 });

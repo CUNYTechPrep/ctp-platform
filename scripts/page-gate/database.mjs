@@ -131,7 +131,25 @@ export async function openSessions(client, viewers, users, secret, userAgent) {
   return sessions;
 }
 
+/**
+ * Deletes this run's session rows. Every row is tried, even after one delete
+ * fails. If any fails, throws one error with the count and the database error
+ * codes. It never includes a token.
+ */
 export async function closeSessions(client, sessions) {
-  const tokens = [...sessions.values()].map((s) => s.token);
-  if (tokens.length) await client.query("delete from sessions where token = any($1)", [tokens]);
+  const failures = [];
+  for (const { token } of sessions.values()) {
+    try {
+      await client.query("delete from sessions where token = $1", [token]);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) {
+    const codes = [...new Set(failures.map((error) => error.code || "unknown"))].join(", ");
+    throw new Error(
+      `${failures.length} of ${sessions.size} gate test session row(s) could not be deleted (database error: ${codes}). ` +
+        "The rows expire within an hour, and a later run removes them once they have expired.",
+    );
+  }
 }

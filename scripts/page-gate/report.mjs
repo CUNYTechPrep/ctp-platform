@@ -64,7 +64,11 @@ export function formatReport(results, meta) {
     out.push("", "FAILURES");
     for (const r of failures) {
       const where =
-        r.kind === "page" ? `${r.route} [${r.name}] viewer=${r.viewer} ${r.combo} ${r.path}` : `${r.method} ${r.path} viewer=${r.viewer}`;
+        r.kind === "page"
+          ? `${r.route} [${r.name}] viewer=${r.viewer} ${r.combo} ${r.path}`
+          : r.kind === "cleanup"
+            ? "gate test sessions (cleanup)"
+            : `${r.method} ${r.path} viewer=${r.viewer}`;
       out.push(`  FAIL ${where}`);
       for (const reason of r.reasons) out.push(`       - ${reason}`);
       if (r.screenshot) out.push(`       screenshot: ${r.screenshot}`);
@@ -77,9 +81,11 @@ export function formatReport(results, meta) {
   }
   out.push(
     "",
-    failures.length
-      ? `PAGE GATE FAILED: ${failures.length} failing check(s). Fix the pages above or update their expectations.`
-      : "PAGE GATE PASSED.",
+    !failures.length
+      ? "PAGE GATE PASSED."
+      : failures.every((r) => r.kind === "cleanup")
+        ? "PAGE GATE FAILED: the gate could not delete its test sessions (see FAILURES)."
+        : `PAGE GATE FAILED: ${failures.length} failing check(s). Fix the pages above or update their expectations.`,
   );
   return out.join("\n");
 }

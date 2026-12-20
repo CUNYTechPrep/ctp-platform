@@ -82,9 +82,12 @@ are rate-limited, so the gate does not use either. For each signed-in viewer it:
    deletes only the gate sessions that have already expired; sessions that have
    not expired yet are left alone, since they may belong to a run still going.
 
-If the run fails during setup and the teardown delete also fails, that error is
-ignored: the rows stay until they expire, within an hour, and a later run removes
-them once they have expired.
+If the teardown delete fails, the gate fails: the report has a cleanup entry
+with the number of rows that were not deleted (never a token), and the verdict
+is `PAGE GATE FAILED`, even when every page passed. Every row is tried first.
+If the run also failed during setup, the setup error is reported with the
+cleanup message added. The rows stay until they expire, within an hour, and a
+later run removes them once they have expired.
 
 Guards:
 

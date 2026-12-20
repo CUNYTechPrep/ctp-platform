@@ -99,6 +99,8 @@ export async function runGate(options) {
   let worker = null;
   let browser = null;
   const results = [];
+  let runError = null;
+  let cleanupError = null;
   try {
     await removeStaleGateSessions(client);
     const users = await checkSeed(client, VIEWERS, REQUIRED_PROFILES);
@@ -203,13 +205,20 @@ export async function runGate(options) {
     await runPool(tasks, concurrency);
   } catch (error) {
     if (worker) error.message += `\n${logTail(workerLog, 20)}`;
-    throw error;
+    runError = error;
   } finally {
     if (browser) await browser.close().catch(() => {});
     if (worker) await worker.stop();
-    if (sessions) await closeSessions(client, sessions).catch(() => {});
+    // Every session row is tried; a failure is kept and reported below, not thrown from here.
+    if (sessions) cleanupError = await closeSessions(client, sessions).then(() => null, (error) => error);
     await client.end().catch(() => {});
   }
+  if (runError) {
+    if (cleanupError) runError.message += `\n${cleanupError.message}`;
+    throw runError;
+  }
+  // A failed cleanup fails the gate even when every page passed.
+  if (cleanupError) results.push({ kind: "cleanup", ok: false, reasons: [cleanupError.message] });
 
   results.sort((a, b) => `${a.kind}${a.route}${a.name ?? ""}${a.viewer}${a.combo ?? ""}`.localeCompare(`${b.kind}${b.route}${b.name ?? ""}${b.viewer}${b.combo ?? ""}`));
   const meta = {
