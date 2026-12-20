@@ -23,5 +23,11 @@
   // AVATARS: profile avatar objects (lib/avatars/). `pnpm start` simulates the
   // bucket locally with miniflare. Before `pnpm deploy`, create the bucket with
   // `wrangler r2 bucket create ctp-avatars` (see docs/profiles.md).
-  "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars" }]
+  "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars" }],
+
+  // EMAIL: Cloudflare Email Service, which sends magic-link email (lib/email.ts).
+  // `wrangler dev` simulates the binding: it logs messages and delivers nothing.
+  // The app only sends through it when EMAIL_FROM is set. Production needs
+  // Workers Paid and an onboarded sending domain (see docs/auth.md).
+  "send_email": [{ "name": "EMAIL" }]
 }
