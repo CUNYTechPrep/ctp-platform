@@ -232,13 +232,15 @@ export async function applySignInGrant(deps: HookDeps, input: { userId: string; 
   if (!decision.ok) return;
   if (!decision.changesRole && !decision.invitationId) return;
 
-  const now = deps.now();
   await deps.db.$transaction(async (tx) => {
     let claimed = false;
     if (decision.invitationId && invitation) {
+      // The clock is read here, at claim time. An invitation that expired after the
+      // screen must not be claimed on the strength of the earlier reading.
+      const claimAt = deps.now();
       const claim = await tx.invitation.updateMany({
-        where: { id: invitation.id, acceptedAt: null, revokedAt: null },
-        data: { acceptedAt: now, acceptedById: input.userId },
+        where: { id: invitation.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: claimAt } },
+        data: { acceptedAt: claimAt, acceptedById: input.userId },
       });
       claimed = claim.count === 1;
       if (!claimed) return; // Someone else accepted it first. Keep the current role.

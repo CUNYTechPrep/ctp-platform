@@ -459,3 +459,29 @@ describe("GitHub path (simulated profile, real database)", () => {
     expect(user.id).toBeTruthy();
   });
 });
+
+describe("grant: invitation claim", () => {
+  it("does not claim an invitation that expires between the screen and the claim", async () => {
+    const address = email("expires-mid-grant");
+    const base = Date.now();
+    const invitation = await db.invitation.create({
+      data: { email: address, role: Role.RECRUITER, invitedById: staffId, expiresAt: new Date(base + 3_600_000) },
+    });
+    const guest = await newUser("expires-mid-grant", Role.GUEST);
+
+    // applySignInGrant reads the clock once for the screen (findOpenInvitation) and once for the claim.
+    // The second reading is past the invitation's expiry, so the claim must refuse it.
+    let reads = 0;
+    const racing: HookDeps = {
+      ...deps,
+      now: () => {
+        reads += 1;
+        return reads === 1 ? new Date(base) : new Date(base + 7_200_000);
+      },
+    };
+    await applySignInGrant(racing, { userId: guest.id, method: "magic-link" });
+
+    expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedAt).toBeNull();
+    expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role).toBe("GUEST");
+  });
+});
