@@ -36,6 +36,11 @@ export function signInHref(next: string): string {
   return `/sign-in?next=${encodeURIComponent(safeNextPath(next))}`;
 }
 
+// TODO(auth): getSession() is called without returnHeaders, so a renewed session
+// cookie is never set and users are signed out at the original cookie expiry.
+// Server components cannot set cookies. Fix by refreshing in a route handler or
+// the proxy, which can forward set-cookie.
+
 /** The signed-in user, or null. Suspended users and unknown roles are treated as signed out. */
 export const getSession = cache(async (): Promise<CurrentSession | null> => {
   const requestHeaders = await headers();
