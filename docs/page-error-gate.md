@@ -84,7 +84,7 @@ are rate-limited, so the gate does not use either. For each signed-in viewer it:
 
 If the run fails during setup and the teardown delete also fails, that error is
 ignored: the rows stay until they expire, within an hour, and a later run removes
-them once they have expired. Nothing else needs cleaning up by hand.
+them once they have expired.
 
 Guards:
 
