@@ -8,31 +8,20 @@
 //   pnpm verify:pages:selftest
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parse } from "dotenv";
-
 import { COPY_SKIP } from "./config.mjs";
 import { CASES, FIXTURE_APIS, FIXTURE_PAGES } from "./fixtures/cases.mjs";
+import { loadLocalEnv } from "./env.mjs";
 import { GateSetupError, runGate } from "./run.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
 const work = join(root, ".gate-selftest");
 const repo = join(work, "repo");
-
-function loadLocalEnv() {
-  for (const name of [".env", ".dev.vars"]) {
-    const file = join(root, name);
-    if (!existsSync(file)) continue;
-    for (const [key, value] of Object.entries(parse(readFileSync(file)))) {
-      if (process.env[key] === undefined) process.env[key] = value;
-    }
-  }
-}
 
 function copyTree(from, to) {
   mkdirSync(to, { recursive: true });
@@ -87,7 +76,7 @@ function verdict(run) {
 }
 
 async function main() {
-  loadLocalEnv();
+  loadLocalEnv(root);
   copyRepo();
   buildCopy();
   const run = await runGate({

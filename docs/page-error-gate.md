@@ -194,6 +194,12 @@ pnpm verify:pages --only /people        # checks whose route, name or path conta
 pnpm verify:pages --concurrency 2       # fewer browser contexts at once (default 4)
 ```
 
+Environment variables come from `.env` and `.dev.vars`, read by the gate
+scripts (`scripts/page-gate/env.mjs`, shared by `verify:pages` and the
+self-test). A variable already set in the shell wins. Between the two files,
+the first non-empty value wins, so an empty `BETTER_AUTH_SECRET=` in `.env` does
+not hide the value in `.dev.vars`.
+
 Environment:
 
 | Variable | Purpose |

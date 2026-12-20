@@ -8,27 +8,15 @@
 //
 // `pnpm build` runs this after the bundle. See docs/page-error-gate.md.
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parse } from "dotenv";
-
+import { loadLocalEnv } from "./page-gate/env.mjs";
 import { APIS, PAGES } from "./page-gate/expectations.mjs";
 import { GateSetupError, runGate } from "./page-gate/run.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
-/** Fills in variables that are not already set from .env and .dev.vars (the Worker reads .dev.vars itself). */
-function loadLocalEnv() {
-  for (const name of [".env", ".dev.vars"]) {
-    const file = join(root, name);
-    if (!existsSync(file)) continue;
-    for (const [key, value] of Object.entries(parse(readFileSync(file)))) {
-      if (process.env[key] === undefined) process.env[key] = value;
-    }
-  }
-}
 
 /** Newest modification time under the source directories the bundle is built from. */
 function newestSourceTime() {
@@ -58,7 +46,7 @@ function parseArgs(argv) {
 }
 
 async function main() {
-  loadLocalEnv();
+  loadLocalEnv(root);
   const args = parseArgs(process.argv.slice(2));
   if (!existsSync(join(root, "dist", "server", "wrangler.json"))) {
     throw new GateSetupError("dist/server/wrangler.json is missing. Build the bundle first: pnpm build:bundle");
