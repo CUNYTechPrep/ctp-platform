@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadge } from "@/components/ctp/role-badge";
@@ -58,6 +59,8 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
     const text = query.toString();
     return text ? `/admin/invitations?${text}` : "/admin/invitations";
   };
+  // Past the last page (for example after revoking the only row on the last page): go to the last page with rows.
+  if (list.total > 0 && list.rows.length === 0) redirect(linkFor(status, pageCount));
 
   return (
     <div className="flex flex-col gap-8">
