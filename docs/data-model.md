@@ -104,13 +104,27 @@ Requires Postgres 16 (the sandbox has it installed as cluster `16 main`).
 sudo -u postgres psql -c "CREATE ROLE ctp LOGIN PASSWORD 'ctp' CREATEDB;"
 sudo -u postgres psql -c "CREATE DATABASE ctp_dev OWNER ctp;"
 
-cp .env.example .env            # DATABASE_URL=postgresql://ctp:ctp@localhost:5432/ctp_dev
-cp .dev.vars.example .dev.vars  # same URL, read by wrangler
+cp .env.example .env            # copies an empty DATABASE_URL
+cp .dev.vars.example .dev.vars  # already has the local URL, read by wrangler
 pnpm install                    # runs prisma generate (postinstall)
+```
+
+Copying `.env.example` leaves `DATABASE_URL` empty. Set it in `.env`, which the
+Prisma CLI and the seed read (they do not read `.dev.vars`):
+
+```
+DATABASE_URL=postgresql://ctp:ctp@localhost:5432/ctp_dev
+```
+
+Check that `.dev.vars` has the same line (the example already does). Then:
+
+```bash
 pnpm db:migrate                 # prisma migrate dev: applies migrations, creates the shadow DB
 pnpm db:seed                    # idempotent: safe to run again
 pnpm dev                        # http://localhost:5173/api/health
 ```
+
+The seed exits with `DATABASE_URL is not set` if `.env` has no value.
 
 `CREATEDB` is needed because `prisma migrate dev` creates a shadow database to
 diff migrations. Production uses `pnpm db:deploy` (`prisma migrate deploy`),
