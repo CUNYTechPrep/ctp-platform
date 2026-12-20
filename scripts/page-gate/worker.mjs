@@ -97,11 +97,14 @@ export async function stopWorker(handle) {
  * database is reachable. Throws, with the end of the log, when the Worker exits
  * or does not become ready.
  */
-export async function startWorker({ root, port, logPath, timeoutMs = 120000 }) {
+export async function startWorker({ root, port, logPath, databaseUrl, timeoutMs = 120000 }) {
   installHandlers();
   const origin = `http://127.0.0.1:${port}`;
   const out = openSync(logPath, "w");
-  // --var overrides BETTER_AUTH_URL so cookies and Origin checks use this port.
+  // --var values override .dev.vars (checked with wrangler 4). BETTER_AUTH_URL makes cookies and
+  // Origin checks use this port. DATABASE_URL is the URL the gate verified as local and wrote its
+  // sessions to, so the Worker cannot read another database. The URL is visible in the process
+  // list while the gate runs; it is a local development URL.
   const child = spawn(
     process.execPath,
     [
@@ -115,6 +118,8 @@ export async function startWorker({ root, port, logPath, timeoutMs = 120000 }) {
       String(port),
       "--var",
       `BETTER_AUTH_URL:${origin}`,
+      "--var",
+      `DATABASE_URL:${databaseUrl}`,
     ],
     { cwd: root, detached: true, stdio: ["ignore", out, out], env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
   );
