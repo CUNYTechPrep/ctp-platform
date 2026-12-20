@@ -121,7 +121,7 @@ Check that `.dev.vars` has the same line (the example already does). Then:
 ```bash
 pnpm db:migrate                 # prisma migrate dev: applies migrations, creates the shadow DB
 pnpm db:seed                    # idempotent: safe to run again
-pnpm dev                        # http://localhost:5173/api/health
+pnpm dev                        # then open http://localhost:5173/api/health?check=db
 ```
 
 The seed exits with `DATABASE_URL is not set` if `.env` has no value.
@@ -162,7 +162,7 @@ deploying code that needs new tables.
 | `lib/db.ts` | `createPrismaClient`, `createAdapter`, `pickAdapterKind`, `withDb`, `resolveDatabaseUrl` |
 | `generated/prisma/` | Worker client (`runtime = "workerd"`). Git-ignored |
 | `generated/prisma-node/` | Node client for scripts (`runtime = "nodejs"`). Git-ignored |
-| `app/api/health/route.ts` | `GET /api/health`: `SELECT 1` through Prisma |
+| `app/api/health/route.ts` | `GET /api/health` answers `{ ok: true }` without touching the database. `GET /api/health?check=db` runs `SELECT 1` through Prisma and returns 503 if it fails |
 
 ## Why two generated clients
 
