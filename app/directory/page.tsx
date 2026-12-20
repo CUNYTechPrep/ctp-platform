@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Users } from "lucide-react";
 
 import { EmptyState } from "@/components/ctp/empty-state";
@@ -41,6 +42,8 @@ export default async function DirectoryPage({
   });
   const { result, cohorts } = data;
   const pageCount = Math.max(1, Math.ceil(result.total / DIRECTORY_PAGE_SIZE));
+  // Past the last page (for example after a profile was hidden): go to the last page that has rows.
+  if (result.total > 0 && result.rows.length === 0) redirect(directoryHref(params, pageCount));
   const from = result.total === 0 ? 0 : (result.page - 1) * DIRECTORY_PAGE_SIZE + 1;
   const to = Math.min(result.total, result.page * DIRECTORY_PAGE_SIZE);
   const filtered = Boolean(params.q || params.role || params.cohort);
