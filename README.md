@@ -12,8 +12,8 @@ app that builds and runs on Cloudflare Workers.
 - **Tailwind CSS v4** via `@tailwindcss/vite`
 - **pnpm** (see `packageManager`); Node 22.19.0 or newer
 
-Planned in later steps: shadcn/ui (design system), Postgres on Neon with Prisma,
-Better Auth (GitHub and magic links), Cloudflare KV and R2.
+Postgres on Neon through Prisma 7 is set up: see `docs/data-model.md`.
+Planned in later steps: Better Auth (GitHub and magic links), Cloudflare KV and R2.
 
 ## Requirements
 
@@ -24,8 +24,11 @@ Better Auth (GitHub and magic links), Cloudflare KV and R2.
 
 ```bash
 pnpm install
-cp .env.example .env   # values are empty until later steps need them
+cp .env.example .env   # then set DATABASE_URL in .env (empty in the example); other values stay empty until later steps need them
 ```
+
+The database steps (local Postgres, migrate, seed) are in
+`docs/data-model.md`, "Running locally against Postgres".
 
 ## Scripts
 
@@ -39,6 +42,11 @@ cp .env.example .env   # values are empty until later steps need them
 | `pnpm typecheck`  | `tsc --noEmit`                                                      |
 | `pnpm lint`       | `oxlint --deny-warnings .`                                          |
 | `pnpm types`      | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`        |
+| `pnpm db:migrate` | Prisma migrate dev: apply migrations to `DATABASE_URL`               |
+| `pnpm db:deploy`  | Prisma migrate deploy (no shadow database; use for Neon)            |
+| `pnpm db:seed`    | Load fictional seed data (idempotent)                               |
+| `pnpm db:generate` / `db:studio` | Regenerate the Prisma clients / open Prisma Studio          |
+| `pnpm test`       | Vitest unit tests                                                   |
 
 `vinext start` is not used: it cannot serve Cloudflare Worker builds (it fails
 on the `cloudflare:workers` import). `wrangler dev` runs the same Worker bundle
