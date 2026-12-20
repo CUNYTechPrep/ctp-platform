@@ -28,7 +28,8 @@ or by GitHub login. The rules:
   `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
 - An uninvited magic-link sign-in creates a `GUEST`.
 - A user who already holds a role other than `GUEST` keeps it. A later
-  invitation does not change it.
+  invitation does not change it. Invitations grant the first role only: a
+  `GUEST` takes the invited role. Changing an existing role is a follow-up.
 - Suspended users cannot sign in, and their existing sessions stop working on
   the next request.
 
@@ -53,7 +54,7 @@ Evidence in the repo:
 - Fellows and staff sign in with the account they already use, and their GitHub
   login is checked against invitations.
 - Partners and guests need no GitHub account and no password.
-- Role changes are made by staff through invitations, and grants are audited
+- Staff grant a first role through invitations, and each grant is audited
   (`invitation.accepted`, `user.role_changed`).
 - The sign-in rules are tested without a browser: policy tests, hook tests
   against the local database, and the GitHub callback through Better Auth with
