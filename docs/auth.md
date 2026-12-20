@@ -15,7 +15,7 @@ enforced, setup for each service, and the threat notes.
 | `GUEST` | no | yes | Default: magic link with no invitation |
 
 - **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub login (GitHub only). An invitation is open until it is accepted, revoked, or expired.
-- **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written.
+- **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still `GUEST`, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
 - **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
 - **Uninvited magic-link sign-in** creates a `GUEST`.
 - A user who already holds a role other than `GUEST` keeps it. A later invitation does not change it (role changes are a later admin step).
@@ -200,7 +200,8 @@ The header user menu (`components/ctp/user-menu.tsx`) shows the Admin link to
 - Linking GitHub also overwrites the name and avatar from GitHub, once, at link time.
 - An invitation for a person who already holds a role is not applied. Changing an
   existing role is part of the admin step.
-- If two sign-ins race to accept one invitation, one wins. The other keeps its
-  current role and the invitation stays with the winner.
+- If two sign-ins race to accept one invitation, or to grant one `GUEST`, one
+  wins. The other's grant rolls back, and the policy is decided again on the
+  current state. A role granted by the winner is kept, and the other invitation stays open.
 - A refused page (403) shows the browser's own "Failed to load resource" entry
   in the console. The app logs nothing for it.

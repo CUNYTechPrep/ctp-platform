@@ -539,3 +539,32 @@ describe("grant: sessions", () => {
     expect(await db.session.count({ where: { userId: guest.id } })).toBe(1);
   });
 });
+
+describe("grant: refusal at claim time", () => {
+  it("returns a refusal when the invitation expires mid-grant and a GitHub sign-in has no other grant", async () => {
+    const login = `expires-gh-${RUN}`;
+    const address = email("expires-gh");
+    const base = Date.now();
+    await db.invitation.create({
+      data: { githubLogin: login, role: Role.FELLOW, cohortId, invitedById: staffId, expiresAt: new Date(base + 3_600_000) },
+    });
+    const user = await db.user.create({ data: { name: "expires-gh", email: address, emailVerified: true, githubLogin: login } });
+    const session = await db.session.create({
+      data: { userId: user.id, token: randomUUID(), expiresAt: new Date(base + 86_400_000) },
+    });
+
+    // First reading: the screen sees the invitation. Later readings are past its expiry.
+    let reads = 0;
+    const racing: HookDeps = {
+      ...deps,
+      now: () => {
+        reads += 1;
+        return reads === 1 ? new Date(base) : new Date(base + 7_200_000);
+      },
+    };
+    const refusal = await applySignInGrant(racing, { userId: user.id, method: "github", sessionId: session.id });
+
+    expect(refusal).toMatchObject({ code: "sign_in_not_invited" });
+    expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("GUEST");
+  });
+});

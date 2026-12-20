@@ -136,7 +136,12 @@ export function createAuth(options: CreateAuthOptions) {
           after: async (session, ctx) => {
             const method = methodFromEndpoint(ctx);
             if (!method) return;
-            await applySignInGrant(deps, { userId: session.userId, method, sessionId: session.id });
+            const refusal = await applySignInGrant(deps, { userId: session.userId, method, sessionId: session.id });
+            if (refusal) {
+              // The provisional session must not survive a refused grant. The callback turns the error into a redirect.
+              await deps.db.session.deleteMany({ where: { id: session.id } });
+              throw new APIError("FORBIDDEN", { code: refusal.code, message: refusal.message });
+            }
           },
         },
       },

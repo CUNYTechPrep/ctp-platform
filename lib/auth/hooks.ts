@@ -215,48 +215,43 @@ export async function screenSessionCreate(
 /** Raised inside the grant transaction when a conditional write finds the state has moved on. Rolls the transaction back. */
 class GrantConflict extends Error {}
 
-/**
- * Applies a successful sign-in's grant: sets the role when it changes, accepts
- * the invitation that granted it, creates its cohort and organization
- * memberships, and writes audit rows. Runs after the session exists. Two
- * conditional writes guard the grant, in one transaction: the invitation is
- * claimed only while open, and the role changes only while the stored role is
- * still GUEST (the first-grant rule). If either loses a race, nothing is written.
- */
-export async function applySignInGrant(
-  deps: HookDeps,
-  input: { userId: string; method: AuthMethod; sessionId: string },
-): Promise<void> {
-  const user = await findUserById(deps.db, input.userId);
-  if (!user) return;
-  const { decision, invitation } = await evaluateSignIn(deps, {
-    method: input.method,
-    existing: user,
-    email: user.email,
-    emailVerified: user.emailVerified,
-    githubLogin: user.githubLogin,
-  });
-  if (!decision.ok) return;
-  if (!decision.changesRole && !decision.invitationId) return;
+type GrantAttemptInput = {
+  user: UserRow;
+  decision: Extract<SignInDecision, { ok: true }>;
+  invitation: InvitationRow | null;
+  userId: string;
+  method: AuthMethod;
+  sessionId: string;
+};
 
+/**
+ * One grant attempt, in a single transaction. Returns false when a conditional
+ * write lost a race, so the caller can re-read and decide again.
+ * - The invitation is claimed only while it is still open, and not expired at claim time.
+ * - The role changes only while the stored role is still the one the decision saw (GUEST).
+ *   This is the first-grant rule. Two sign-ins cannot each take a different invitation.
+ * - A role change retires the person's other sessions, so an earlier GUEST session
+ *   does not satisfy the new role's checks. The session being created is kept.
+ */
+async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<boolean> {
+  const { user, decision, invitation } = input;
   try {
     await deps.db.$transaction(async (tx) => {
       let claimed = false;
       if (decision.invitationId && invitation) {
-        // The clock is read here, at claim time. An invitation that expired after the
-        // screen must not be claimed on the strength of the earlier reading.
+        // The clock is read here, at claim time. An invitation that expired after the screen must not be claimed.
         const claimAt = deps.now();
         const claim = await tx.invitation.updateMany({
           where: { id: invitation.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: claimAt } },
           data: { acceptedAt: claimAt, acceptedById: input.userId },
         });
-        if (claim.count !== 1) throw new GrantConflict("invitation"); // Someone else accepted it first.
+        if (claim.count !== 1) throw new GrantConflict("invitation");
         claimed = true;
       }
 
       if (decision.changesRole) {
         const updated = await tx.user.updateMany({ where: { id: user.id, role: user.role }, data: { role: decision.role } });
-        if (updated.count !== 1) throw new GrantConflict("role"); // The role was granted meanwhile.
+        if (updated.count !== 1) throw new GrantConflict("role");
         await tx.auditLog.create({
           data: {
             actorId: decision.roleSource === "invitation" ? input.userId : null,
@@ -266,7 +261,6 @@ export async function applySignInGrant(
             metadata: { from: user.role, to: decision.role, source: decision.roleSource, method: input.method },
           },
         });
-        // A role change retires the person's earlier sessions, so one from the old role cannot pass the new checks.
         await tx.session.deleteMany({ where: { userId: input.userId, id: { not: input.sessionId } } });
       }
 
@@ -302,8 +296,41 @@ export async function applySignInGrant(
         });
       }
     });
+    return true;
   } catch (error) {
-    // A lost race rolls the whole grant back, so the sign-in keeps the role it already has.
-    if (!(error instanceof GrantConflict)) throw error;
+    if (error instanceof GrantConflict) return false;
+    throw error;
   }
+}
+
+/**
+ * Applies a successful sign-in's grant once the session exists. Returns a refusal
+ * when the sign-in must not proceed (the caller removes the provisional session),
+ * or null when it may.
+ *
+ * If a conditional write loses a race, the user and invitations are read again and
+ * the policy is decided again. A concurrent sign-in may have legitimately granted
+ * the role. Two attempts are allowed; if both lose, the sign-in is refused.
+ */
+export async function applySignInGrant(
+  deps: HookDeps,
+  input: { userId: string; method: AuthMethod; sessionId: string },
+): Promise<Refusal | null> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const user = await findUserById(deps.db, input.userId);
+    if (!user) return null;
+    const { decision, invitation } = await evaluateSignIn(deps, {
+      method: input.method,
+      existing: user,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      githubLogin: user.githubLogin,
+    });
+    if (!decision.ok) return refusalFor(decision.reason, decision.role);
+    if (!decision.changesRole && !decision.invitationId) return null;
+
+    const granted = await attemptGrant(deps, { user, decision, invitation, userId: input.userId, method: input.method, sessionId: input.sessionId });
+    if (granted) return null;
+  }
+  return refusalFor("sign_in_not_invited", null);
 }
