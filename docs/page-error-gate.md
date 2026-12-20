@@ -190,8 +190,8 @@ Prerequisites: local Postgres with the migrations applied and the seed loaded
 pnpm exec playwright install chromium   # once per Playwright version
 pnpm build                              # gate runs at the end
 pnpm verify:pages                       # gate only, on the existing dist/
-pnpm verify:pages -- --only /people     # checks whose route, name or path contain the text
-pnpm verify:pages -- --concurrency 2    # fewer browser contexts at once (default 4)
+pnpm verify:pages --only /people        # checks whose route, name or path contain the text
+pnpm verify:pages --concurrency 2       # fewer browser contexts at once (default 4)
 ```
 
 Environment:
