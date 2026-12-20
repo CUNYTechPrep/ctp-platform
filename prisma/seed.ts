@@ -262,17 +262,23 @@ async function main(): Promise<void> {
   }
 
   // One pending invitation: a new fellow, by email, for Spring 2027. Fixed id keeps it idempotent.
+  // Each run resets it to pending with an expiry 30 days out, so it stays usable as dev data.
+  const now = new Date();
+  const invitationExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const invitationData = {
+    email: "new.fellow@example.com",
+    role: Role.FELLOW,
+    cohortId: cohort.id,
+    invitedById: users.staff.id,
+    expiresAt: invitationExpiresAt,
+    acceptedAt: null,
+    acceptedById: null,
+    revokedAt: null,
+  };
   await db.invitation.upsert({
     where: { id: INVITATION_ID },
-    update: {},
-    create: {
-      id: INVITATION_ID,
-      email: "new.fellow@example.com",
-      role: Role.FELLOW,
-      cohortId: cohort.id,
-      invitedById: users.staff.id,
-      expiresAt: new Date("2027-02-15T23:59:59Z"),
-    },
+    update: invitationData,
+    create: { id: INVITATION_ID, ...invitationData },
   });
 
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
@@ -280,7 +286,9 @@ async function main(): Promise<void> {
     cohorts: 1,
     organizations: 2,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),
-    invitations: await db.invitation.count({ where: { acceptedAt: null, revokedAt: null } }),
+    pendingInvitations: await db.invitation.count({
+      where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+    }),
   });
 }
 
