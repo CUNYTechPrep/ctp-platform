@@ -1,0 +1,77 @@
+# CTP Spring Platform
+
+The CUNY Tech Prep (CTP) spring platform: one place for the program's people and their work. Fellows (college students learning software engineering in cohorts) work alongside mentors, alumni, staff, recruiters and EPL (employer) partners, and the public meets them at demo night.
+
+This repo holds the **core** (sign-in, roles, profiles, the shared data model) and the **design system**. Features are built on top of both.
+
+## Stack
+
+| Concern | Choice |
+|---|---|
+| Framework | Next.js App Router API on Vite via **vinext**, deployed to **Cloudflare Workers** |
+| UI | **shadcn/ui** on Tailwind CSS v4, CTP tokens in `app/globals.css` |
+| Database | **Postgres on Neon**, **Prisma 7** with driver adapters (Neon in production, `pg` for local Postgres) |
+| Auth | **Better Auth**: GitHub sign-in for fellows and staff, magic links for partners and guests |
+| Cloudflare services | KV, R2, D1, Durable Objects, Queues as needed. Bindings live in `wrangler.jsonc` |
+
+There is no `next` package: `next/*` imports (`next/link`, `next/navigation`, `next/headers`…) come from vinext. Don't install `next`.
+
+Why each choice was made: see `docs/adr/`.
+
+## Roles and sign-in
+
+Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST`. Fellows and staff sign in with GitHub; recruiters, EPL partners and guests (such as demo-night visitors) use magic links; mentors and alumni can use either. Roles come from staff invitations. Details: `PLAN.md` and `docs/auth.md`.
+
+## Repo layout
+
+```
+app/              routes (App Router): pages, layouts, route handlers under app/api
+components/ui/    shadcn/ui components (generated; change only when needed)
+components/ctp/   CTP components built from the ui layer (RoleBadge, PageHeader, SiteHeader…)
+lib/              shared server and client code: db, auth, roles, utils
+prisma/           schema.prisma, migrations, seed
+generated/        Prisma clients (git-ignored, rebuilt on install)
+docs/             design system, data model, auth, and docs/adr (decision records)
+scripts/          build and check scripts
+```
+
+## Commands
+
+```
+pnpm install        install (also generates the Prisma clients)
+pnpm dev            dev server
+pnpm build          production build (includes the page-error gate once it exists)
+pnpm start          run the built Worker locally (wrangler dev)
+pnpm typecheck      tsc --noEmit
+pnpm lint           oxlint
+pnpm test           vitest
+pnpm db:migrate     create and apply a migration (local Postgres)
+pnpm db:seed        seed local data (idempotent)
+pnpm run deploy     deploy to Cloudflare Workers (not `pnpm deploy`, which is pnpm's own command)
+```
+
+Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.vars` (the Worker). Copy the `.example` files. Never commit real secrets.
+
+## Conventions
+
+- **Small commits.** One focused change per commit, conventional-commit messages (`feat(auth): …`, `fix(ui): …`, `docs: …`). Don't mix refactors with features.
+- **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and `/design-system` first, not into one page.
+- **Server components by default.** Add `"use client"` only where a component needs state, effects or browser APIs.
+- **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
+- **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema.
+- **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
+- **No secrets in code, logs or responses.**
+
+## Definition of done
+
+A change is done when all of these hold:
+
+1. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
+2. `pnpm build` passes, including the **page-error gate**: every page loads in a real browser with no console errors, no uncaught page errors, no failed requests and no error-boundary output.
+3. New or changed behaviour has tests.
+4. New or changed UI has **Storybook stories** that pass as Vitest browser tests, including **accessibility checks in both light and dark themes**, and interaction tests for anything a user clicks or types into. (Applies once Storybook is set up.)
+5. UI was looked at in light and dark, at desktop and mobile widths.
+6. A change that makes an **architecture or stack decision** (a new service, library, data-model pattern, auth rule…) adds a record in `docs/adr/` using the template there.
+7. Docs in `docs/` and this file are updated when commands, setup or conventions change.
+8. The work is in small, focused commits.
+9. A change to what the app needs to **install, build, start or seed** (new env vars, services, migrations, seed steps, ports) also updates the **CodeRabbit Verify scripts** in `scripts/verify/` (setup script, startup script, and the README's startup instructions and variable names), and those scripts still boot the app from a clean checkout. The Verify environment in CodeRabbit is published from these files, so the repo copy is the source of truth.

@@ -1,0 +1,341 @@
+// Sign-in enforcement. Better Auth calls these from its hooks (see
+// create-auth.ts). Each function takes its dependencies explicitly so tests can
+// drive it with a simulated GitHub profile or a magic-link email against the
+// local database.
+//
+// Entry points and what they do:
+// - user.validateUserInfo (create-user, link-account, sign-in): refuses GitHub
+//   and magic-link provisioning before any user or account row is written.
+// - hooks.before on /sign-in/magic-link: rate limit, then refuse before any email is sent.
+// - hooks.before on /magic-link/verify: refuse before the token is consumed, with a redirect.
+// - databaseHooks.session.create.before: last check before a session exists.
+// - databaseHooks.session.create.after: applies the role, accepts the invitation,
+//   writes memberships and audit rows.
+// - databaseHooks.user.update.before: githubLogin can only be written by the
+//   OAuth callback, never by a client update.
+
+import {
+  REFUSAL_MESSAGES,
+  decideSignIn,
+  methodForProvider,
+  methodNotAllowedMessage,
+  normalizeEmail,
+  normalizeLogin,
+  type AuthMethod,
+  type RefusalReason,
+  type SignInDecision,
+} from "./policy";
+import { RATE_LIMIT_MESSAGE } from "./messages";
+import type { Role } from "../roles";
+import {
+  MAGIC_LINK_EMAIL_RULE,
+  MAGIC_LINK_IP_RULE,
+  consumeRateLimit,
+  hashKeyPart,
+  type KeyValueStore,
+} from "./rate-limit";
+import { findOpenInvitation, findUserByEmail, findUserById, type Db, type InvitationRow, type UserRow } from "./store";
+
+export type HookDeps = {
+  db: Db;
+  /** Already normalised (lowercase) by parseLoginList. */
+  bootstrapStaffLogins: readonly string[];
+  now: () => Date;
+};
+
+export type Refusal = {
+  /** Machine-readable code, used as the `error` value on redirects and as the error code in JSON responses. */
+  code: string;
+  /** Fixed, human-readable copy. Never includes account details beyond the role's method. */
+  message: string;
+  status: "FORBIDDEN" | "TOO_MANY_REQUESTS";
+};
+
+type Evaluation = {
+  decision: SignInDecision;
+  invitation: InvitationRow | null;
+};
+
+/** Context fields Better Auth gives endpoint hooks. Only what we read is typed. */
+export type EndpointContext = {
+  path?: string;
+  params?: Record<string, string | undefined>;
+} | null;
+
+/** Method for an endpoint that creates a session, or null for any other endpoint. */
+export function methodFromEndpoint(ctx: EndpointContext): AuthMethod | null {
+  const path = ctx?.path;
+  if (!path) return null;
+  if (path === "/magic-link/verify") return "magic-link";
+  if (path === "/callback/:id" || path.startsWith("/callback/")) {
+    const provider = ctx?.params?.id ?? path.slice("/callback/".length);
+    return methodForProvider(provider);
+  }
+  return null;
+}
+
+/** Only the OAuth callback may write githubLogin. */
+export function isOAuthCallback(ctx: EndpointContext): boolean {
+  return typeof ctx?.path === "string" && ctx.path.startsWith("/callback/");
+}
+
+async function evaluateSignIn(
+  deps: HookDeps,
+  input: {
+    method: AuthMethod;
+    existing: UserRow | null;
+    email: string | null;
+    emailVerified: boolean;
+    githubLogin: string | null;
+  },
+): Promise<Evaluation> {
+  // A magic link proves the email. A GitHub email only counts when GitHub says it is verified.
+  const emailTrusted = input.email !== null && (input.method === "magic-link" || input.emailVerified);
+  const githubLogin = input.method === "github" ? normalizeLogin(input.githubLogin) : null;
+  const invitation = await findOpenInvitation(deps.db, {
+    email: emailTrusted ? input.email : null,
+    githubLogin,
+    now: deps.now(),
+  });
+  const decision = decideSignIn({
+    method: input.method,
+    existing: input.existing ? { role: input.existing.role, status: input.existing.status } : null,
+    invitation: invitation ? { id: invitation.id, role: invitation.role } : null,
+    bootstrapStaff: githubLogin !== null && deps.bootstrapStaffLogins.includes(githubLogin),
+  });
+  return { decision, invitation };
+}
+
+function refusalFor(reason: RefusalReason, role: Role | null): Refusal {
+  return {
+    code: reason,
+    message: reason === "sign_in_method_not_allowed" ? methodNotAllowedMessage(role) : REFUSAL_MESSAGES[reason],
+    status: "FORBIDDEN",
+  };
+}
+
+/** Policy for a magic-link sign-in to this email. Used by the request and by the verify pre-check. */
+export async function screenMagicLinkEmail(deps: HookDeps, email: string): Promise<Refusal | null> {
+  const normal = normalizeEmail(email);
+  if (!normal) return { code: "sign_in_not_invited", message: REFUSAL_MESSAGES.sign_in_not_invited, status: "FORBIDDEN" };
+  const existing = await findUserByEmail(deps.db, normal);
+  const { decision } = await evaluateSignIn(deps, {
+    method: "magic-link",
+    existing,
+    email: normal,
+    emailVerified: true,
+    githubLogin: null,
+  });
+  if (decision.ok) return null;
+  return refusalFor(decision.reason, decision.role);
+}
+
+/**
+ * Magic-link request. Rate limits per email and (when Cloudflare supplies it) per
+ * IP, then applies the policy. A refused request sends no email.
+ */
+export async function screenMagicLinkRequest(
+  deps: HookDeps,
+  store: KeyValueStore,
+  input: { email: string; clientIp: string | null },
+): Promise<Refusal | null> {
+  const email = normalizeEmail(input.email);
+  if (!email) return null; // Let the endpoint's schema validation report the bad input.
+
+  // The source IP is checked first. A client that is over its IP limit is refused
+  // before it can debit the per-address allowance of someone else's email.
+  if (input.clientIp) {
+    const ipLimit = await consumeRateLimit(store, `rl:magic-link:ip:${await hashKeyPart(input.clientIp)}`, MAGIC_LINK_IP_RULE);
+    if (!ipLimit.allowed) {
+      return { code: "rate_limited", message: RATE_LIMIT_MESSAGE, status: "TOO_MANY_REQUESTS" };
+    }
+  }
+  const emailLimit = await consumeRateLimit(store, `rl:magic-link:email:${await hashKeyPart(email)}`, MAGIC_LINK_EMAIL_RULE);
+  if (!emailLimit.allowed) {
+    return { code: "rate_limited", message: RATE_LIMIT_MESSAGE, status: "TOO_MANY_REQUESTS" };
+  }
+  return screenMagicLinkEmail(deps, email);
+}
+
+/** Better Auth's validateUserInfo gate. Returns an error object to refuse, or nothing to allow. */
+export async function validateUserInfoHook(
+  deps: HookDeps,
+  data: {
+    user: { id?: unknown; email?: unknown; emailVerified?: unknown };
+    source: {
+      action: string;
+      method: string;
+      oauth?: { providerId: string; profile?: Record<string, unknown> | undefined } | undefined;
+    };
+  },
+): Promise<{ error: RefusalReason; errorDescription: string } | undefined> {
+  const { source } = data;
+  const method: AuthMethod | null =
+    source.method === "magic-link" ? "magic-link" : source.method === "oauth" ? methodForProvider(source.oauth?.providerId ?? "") : null;
+  if (!method) {
+    return { error: "sign_in_method_not_allowed", errorDescription: REFUSAL_MESSAGES.sign_in_method_not_allowed };
+  }
+
+  const email = normalizeEmail(data.user.email);
+  const userId = typeof data.user.id === "string" ? data.user.id : null;
+  const profileLogin = method === "github" ? source.oauth?.profile?.login : undefined;
+  const githubLogin = normalizeLogin(profileLogin);
+  const emailVerified = method === "magic-link" ? true : data.user.emailVerified === true;
+
+  const existing = userId
+    ? await findUserById(deps.db, userId)
+    : email
+      ? await findUserByEmail(deps.db, email)
+      : null;
+  const { decision } = await evaluateSignIn(deps, { method, existing, email, emailVerified, githubLogin });
+  if (decision.ok) return undefined;
+  return { error: decision.reason, errorDescription: REFUSAL_MESSAGES[decision.reason] };
+}
+
+// TODO(auth): the session hooks decide invitations from the stored githubLogin and
+// email, not from the identity the GitHub callback verified. If GitHub renames a
+// user, a stale stored login could match an invitation. Carry the verified
+// callback identity into the grant once Better Auth exposes it to session hooks.
+
+/** Session creation check for an existing or newly created user. */
+export async function screenSessionCreate(
+  deps: HookDeps,
+  input: { userId: string; method: AuthMethod },
+): Promise<Refusal | null> {
+  const user = await findUserById(deps.db, input.userId);
+  if (!user) {
+    // Fail closed: a session for a missing user is a bug, not a sign-in to allow.
+    throw new Error("session created for an unknown user");
+  }
+  const { decision } = await evaluateSignIn(deps, {
+    method: input.method,
+    existing: user,
+    email: user.email,
+    emailVerified: user.emailVerified,
+    githubLogin: user.githubLogin,
+  });
+  return decision.ok ? null : refusalFor(decision.reason, decision.role);
+}
+
+/** Raised inside the grant transaction when a conditional write finds the state has moved on. Rolls the transaction back. */
+class GrantConflict extends Error {}
+
+type GrantAttemptInput = {
+  user: UserRow;
+  decision: Extract<SignInDecision, { ok: true }>;
+  invitation: InvitationRow | null;
+  userId: string;
+  method: AuthMethod;
+  sessionId: string;
+};
+
+/**
+ * One grant attempt, in a single transaction. Returns false when a conditional
+ * write lost a race, so the caller can re-read and decide again.
+ * - The invitation is claimed only while it is still open, and not expired at claim time.
+ * - The role changes only while the stored role is still the one the decision saw (GUEST).
+ *   This is the first-grant rule. Two sign-ins cannot each take a different invitation.
+ * - A role change retires the person's other sessions, so an earlier GUEST session
+ *   does not satisfy the new role's checks. The session being created is kept.
+ */
+async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<boolean> {
+  const { user, decision, invitation } = input;
+  try {
+    await deps.db.$transaction(async (tx) => {
+      let claimed = false;
+      if (decision.invitationId && invitation) {
+        // The clock is read here, at claim time. An invitation that expired after the screen must not be claimed.
+        const claimAt = deps.now();
+        const claim = await tx.invitation.updateMany({
+          where: { id: invitation.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: claimAt } },
+          data: { acceptedAt: claimAt, acceptedById: input.userId },
+        });
+        if (claim.count !== 1) throw new GrantConflict("invitation");
+        claimed = true;
+      }
+
+      if (decision.changesRole) {
+        const updated = await tx.user.updateMany({ where: { id: user.id, role: user.role }, data: { role: decision.role } });
+        if (updated.count !== 1) throw new GrantConflict("role");
+        await tx.auditLog.create({
+          data: {
+            actorId: decision.roleSource === "invitation" ? input.userId : null,
+            action: "user.role_changed",
+            targetType: "user",
+            targetId: input.userId,
+            metadata: { from: user.role, to: decision.role, source: decision.roleSource, method: input.method },
+          },
+        });
+        await tx.session.deleteMany({ where: { userId: input.userId, id: { not: input.sessionId } } });
+      }
+
+      if (claimed && invitation) {
+        if (invitation.cohortId) {
+          await tx.cohortMembership.upsert({
+            where: { userId_cohortId: { userId: input.userId, cohortId: invitation.cohortId } },
+            update: { role: decision.role },
+            create: { userId: input.userId, cohortId: invitation.cohortId, role: decision.role },
+          });
+        }
+        if (invitation.organizationId) {
+          await tx.organizationMembership.upsert({
+            where: { userId_organizationId: { userId: input.userId, organizationId: invitation.organizationId } },
+            update: {},
+            create: { userId: input.userId, organizationId: invitation.organizationId },
+          });
+        }
+        await tx.auditLog.create({
+          data: {
+            actorId: input.userId,
+            action: "invitation.accepted",
+            targetType: "invitation",
+            targetId: invitation.id,
+            metadata: {
+              userId: input.userId,
+              role: decision.role,
+              method: input.method,
+              cohortId: invitation.cohortId,
+              organizationId: invitation.organizationId,
+            },
+          },
+        });
+      }
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof GrantConflict) return false;
+    throw error;
+  }
+}
+
+/**
+ * Applies a successful sign-in's grant once the session exists. Returns a refusal
+ * when the sign-in must not proceed (the caller removes the provisional session),
+ * or null when it may.
+ *
+ * If a conditional write loses a race, the user and invitations are read again and
+ * the policy is decided again. A concurrent sign-in may have legitimately granted
+ * the role. Two attempts are allowed; if both lose, the sign-in is refused.
+ */
+export async function applySignInGrant(
+  deps: HookDeps,
+  input: { userId: string; method: AuthMethod; sessionId: string },
+): Promise<Refusal | null> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const user = await findUserById(deps.db, input.userId);
+    if (!user) return null;
+    const { decision, invitation } = await evaluateSignIn(deps, {
+      method: input.method,
+      existing: user,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      githubLogin: user.githubLogin,
+    });
+    if (!decision.ok) return refusalFor(decision.reason, decision.role);
+    if (!decision.changesRole && !decision.invitationId) return null;
+
+    const granted = await attemptGrant(deps, { user, decision, invitation, userId: input.userId, method: input.method, sessionId: input.sessionId });
+    if (granted) return null;
+  }
+  return refusalFor("sign_in_not_invited", null);
+}

@@ -1,0 +1,186 @@
+// Better Auth instance for one request. Built per request because the Prisma
+// client is per request (lib/db.ts). Do not cache it at module scope.
+//
+// Sign-in methods: GitHub (social provider) and magic link (plugin). Policy is
+// in policy.ts and enforced in hooks.ts. This file only wires the hooks in.
+
+import { betterAuth } from "better-auth";
+import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { magicLink } from "better-auth/plugins/magic-link";
+
+import { createDevMailer, createResendMailer, createUnconfiguredMailer, magicLinkMessage, type Mailer } from "../email";
+import { type AuthConfig } from "./config";
+import {
+  applySignInGrant,
+  isOAuthCallback,
+  methodFromEndpoint,
+  screenMagicLinkEmail,
+  screenMagicLinkRequest,
+  screenSessionCreate,
+  validateUserInfoHook,
+  type HookDeps,
+} from "./hooks";
+import { normalizeLogin } from "./policy";
+import { safeNextPath } from "./redirect";
+import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
+import { type Db } from "./store";
+import { readVerificationEmail } from "./verification";
+
+export type CreateAuthOptions = {
+  db: Db;
+  config: AuthConfig;
+  /** AUTH_KV in the Worker. Null in Node, where the in-memory fallback is used. */
+  kv: KeyValueStore | null;
+  /** Overrides the mailer chosen from config. Tests use this to capture links. */
+  mailer?: Mailer;
+  now?: () => Date;
+};
+
+const MAGIC_LINK_TTL_SECONDS = 15 * 60;
+
+export function mailerFor(config: AuthConfig, kv: KeyValueStore | null): Mailer {
+  switch (config.mailer.kind) {
+    case "resend":
+      return createResendMailer({ apiKey: config.mailer.apiKey, from: config.mailer.from });
+    case "dev-outbox":
+      return createDevMailer({ store: kv });
+    case "none":
+      return createUnconfiguredMailer();
+  }
+}
+
+export function createAuth(options: CreateAuthOptions) {
+  const { db, config } = options;
+  const now = options.now ?? (() => new Date());
+  const deps: HookDeps = {
+    db,
+    bootstrapStaffLogins: config.bootstrapStaffLogins,
+    now,
+  };
+  const rateStore = options.kv ?? fallbackRateStore();
+  const mailer = options.mailer ?? mailerFor(config, options.kv);
+
+  const github = config.github
+    ? {
+        github: {
+          clientId: config.github.clientId,
+          clientSecret: config.github.clientSecret,
+          // The login is stored lowercase. Better Auth drops fields that are not
+          // input: true, so githubLogin is input: true and guarded in databaseHooks.
+          mapProfileToUser: (profile: { login?: unknown }) => ({ githubLogin: normalizeLogin(profile.login) }),
+        },
+      }
+    : {};
+
+  return betterAuth({
+    baseURL: config.baseURL,
+    secret: config.secret,
+    basePath: "/api/auth",
+    database: prismaAdapter(db, { provider: "postgresql" }),
+    socialProviders: github,
+    plugins: [
+      magicLink({
+        expiresIn: MAGIC_LINK_TTL_SECONDS,
+        sendMagicLink: async ({ email, url }) => {
+          await mailer.send(magicLinkMessage({ to: email, url }));
+        },
+      }),
+    ],
+    user: {
+      additionalFields: {
+        role: { type: "string", required: false, input: false, defaultValue: "GUEST" },
+        githubLogin: { type: "string", required: false, input: true },
+        status: { type: "string", required: false, input: false, defaultValue: "ACTIVE" },
+      },
+      validateUserInfo: (data) => validateUserInfoHook(deps, data),
+    },
+    account: {
+      accountLinking: {
+        // Linking needs a verified local email (the default) and a verified GitHub
+        // email (checked by Better Auth). Refused users are rejected by validateUserInfo.
+        enabled: true,
+        updateUserInfoOnLink: true,
+      },
+    },
+    databaseHooks: {
+      user: {
+        update: {
+          before: async (data, ctx) => {
+            if (data.githubLogin !== undefined && !isOAuthCallback(ctx)) {
+              throw new APIError("FORBIDDEN", {
+                code: "github_login_read_only",
+                message: "The GitHub login is set by GitHub sign-in and cannot be changed here.",
+              });
+            }
+            return undefined;
+          },
+        },
+      },
+      session: {
+        create: {
+          before: async (session, ctx) => {
+            const method = methodFromEndpoint(ctx);
+            if (!method) {
+              throw new APIError("FORBIDDEN", {
+                code: "sign_in_method_not_allowed",
+                message: "Sessions can only be created by an approved sign-in method.",
+              });
+            }
+            const refusal = await screenSessionCreate(deps, { userId: session.userId, method });
+            if (refusal) {
+              throw new APIError("FORBIDDEN", { code: refusal.code, message: refusal.message });
+            }
+            return undefined;
+          },
+          after: async (session, ctx) => {
+            const method = methodFromEndpoint(ctx);
+            if (!method) return;
+            const refusal = await applySignInGrant(deps, { userId: session.userId, method, sessionId: session.id });
+            if (refusal) {
+              // The provisional session must not survive a refused grant. The callback turns the error into a redirect.
+              await deps.db.session.deleteMany({ where: { id: session.id } });
+              throw new APIError("FORBIDDEN", { code: refusal.code, message: refusal.message });
+            }
+          },
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-in/magic-link") {
+          const body = ctx.body as { email?: unknown } | undefined;
+          if (typeof body?.email !== "string") return;
+          // Cloudflare sets this header and clients cannot forge it at the edge.
+          const cfIp = ctx.request?.headers.get("cf-connecting-ip")?.trim();
+          const clientIp = cfIp ? cfIp : null;
+          const refusal = await screenMagicLinkRequest(deps, rateStore, { email: body.email, clientIp });
+          if (refusal) {
+            throw new APIError(refusal.status, { code: refusal.code, message: refusal.message });
+          }
+          return;
+        }
+
+        if (ctx.path === "/magic-link/verify") {
+          // Refuse before the token is consumed. A redirect carries the reason to the sign-in page.
+          const token = (ctx.query as { token?: unknown } | undefined)?.token;
+          if (typeof token !== "string") return;
+          const email = await readVerificationEmail(ctx.context.internalAdapter, token);
+          if (!email) return;
+          const refusal = await screenMagicLinkEmail(deps, email);
+          if (refusal) {
+            // Only a same-origin path is honoured. An external errorCallbackURL falls back to /sign-in.
+            const query = ctx.query as { errorCallbackURL?: unknown } | undefined;
+            const target = new URL(safeNextPath(query?.errorCallbackURL, "/sign-in"), ctx.context.baseURL);
+            target.searchParams.set("error", refusal.code);
+            throw ctx.redirect(target.toString());
+          }
+          return;
+        }
+      }),
+    },
+    rateLimit: { enabled: false },
+  });
+}
+
+export type AuthInstance = ReturnType<typeof createAuth>;

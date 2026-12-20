@@ -17,3 +17,7 @@ How the numbers are gathered:
 |---|---|---|---:|---:|---:|---:|---:|---:|
 | 1 | Planning, research, step 1 brief, step 1 review, step 2 brief | Opus | 36 | 99,988 | 2,424,726 | 16,009 | 1.3052 | 1.3052 |
 | 2 | Step 1 build: scaffold | Haiku | 60 | 80,792 | 3,155,416 | 29,321 | 0.0563 | 1.3615 |
+| 3 | Step 2 build: design system | Haiku | 156 | 203,039 | 10,392,411 | 85,812 | 0.1722 | 1.5337 |
+| 4 | Step 3 build: shared schema | Haiku | 212 | 345,612 | 16,288,665 | 87,849 | 0.2500 | 1.7837 |
+| 5 | Step 4 build: auth and roles | Haiku | 182 | 356,798 | 19,783,733 | 220,104 | 0.3525 | 2.1362 |
+| 6 | Reviews of steps 2–3, briefs for steps 3–4, process changes, CLAUDE.md | Opus | 82 | 71,326 | 7,084,146 | 26,735 | 2.3085 | 4.4447 |

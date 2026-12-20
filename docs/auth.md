@@ -1,0 +1,207 @@
+# Auth and sign-in
+
+Sign-in uses [Better Auth](https://www.better-auth.com) 1.7.x with two methods:
+GitHub OAuth and magic links by email. Who may use which method depends on
+role, and roles come from invitations. This page covers the policy, how it is
+enforced, setup for each service, and the threat notes.
+
+## Policy
+
+| Role | GitHub | Magic link | How the role is set |
+| --- | --- | --- | --- |
+| `FELLOW`, `STAFF` | yes | no | Invitation (GitHub) or bootstrap list (STAFF) |
+| `MENTOR`, `ALUMNI` | yes | yes | Invitation |
+| `RECRUITER`, `EPL_PARTNER` | no | yes | Invitation |
+| `GUEST` | no | yes | Default: magic link with no invitation |
+
+- **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub login (GitHub only). An invitation is open until it is accepted, revoked, or expired.
+- **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still `GUEST`, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
+- **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
+- **Uninvited magic-link sign-in** creates a `GUEST`.
+- A user who already holds a role other than `GUEST` keeps it. A later invitation does not change it (role changes are a later admin step).
+- **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request.
+
+The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy.test.ts`.
+
+## Where the policy is enforced
+
+| Entry point | Hook (`lib/auth/create-auth.ts`) | What it refuses |
+| --- | --- | --- |
+| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 30 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. |
+| Magic-link verify `GET /api/auth/magic-link/verify` | `hooks.before` | Refusals that appeared after the link was sent (for example a role change). Redirects to the sign-in page with `error=<code>`. The token is not consumed. |
+| New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
+| GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
+| GitHub sign-in to a linked account | `user.validateUserInfo` (`sign-in`) | Refused with the fresh GitHub profile. |
+| Any session creation | `databaseHooks.session.create.before` | Last check: suspended users, method not allowed for the role, uninvited GitHub logins. |
+| Successful sign-in | `databaseHooks.session.create.after` | Applies the grant: sets the role, accepts the invitation, memberships, audit rows. |
+| Client writes to `githubLogin` | `databaseHooks.user.update.before` | Refused unless the write comes from the GitHub callback. |
+
+`screenMagicLinkRequest`, `validateUserInfoHook`, `screenSessionCreate` and
+`applySignInGrant` in `lib/auth/hooks.ts` hold the logic. They take their
+dependencies as arguments, so tests can call them with a simulated GitHub
+profile against the local database (`lib/auth/sign-in.test.ts`). The GitHub
+callback is also exercised end to end through Better Auth's own route, with
+GitHub's endpoints stubbed (`lib/auth/github-callback.test.ts`).
+
+Sign-in refusals are returned with fixed copy from `lib/auth/policy.ts`. The
+sign-in page maps the `error` query parameter to that copy through
+`lib/auth/messages.ts`. It never displays the raw parameter or the provider's
+`error_description`.
+
+## Invitations
+
+Staff invitation admin arrives in the profiles step. Until then, create
+invitations in SQL (see `prisma/seed.ts` for an example row). Rules the
+database enforces:
+
+- At least one of `email` and `githubLogin` (CHECK constraint). Store both lowercase.
+- `expiresAt` is required. Set `revokedAt` to revoke.
+- `cohortId` and `organizationId` are optional. They create memberships when the invitation is accepted.
+
+Accepted invitations stay in the table with `acceptedAt` and `acceptedById`.
+Audit rows: `invitation.accepted` (target `invitation`) and `user.role_changed`
+(target `user`, metadata `from`, `to`, `source`, `method`). Sign-ins are not
+audited.
+
+## Bootstrap staff
+
+`BOOTSTRAP_STAFF_GITHUB_LOGINS` is a comma-separated list of GitHub logins,
+case-insensitive. A listed login that signs in with GitHub and has no open
+invitation becomes `STAFF`. The bootstrap list is for the first staff members
+only. Remove a login from the list once an invitation or a staff account exists.
+
+## Configuration
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `BETTER_AUTH_SECRET` | yes | At least 32 characters. `openssl rand -base64 48`. |
+| `BETTER_AUTH_URL` | yes | Public origin, no path. Local: `http://localhost:8787` (`pnpm start`). |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | for GitHub | Without both, GitHub sign-in is not offered. |
+| `BOOTSTRAP_STAFF_GITHUB_LOGINS` | no | See above. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | production | `EMAIL_FROM` is required with the key. |
+| `DEV_OUTBOX` | development | `1` logs sign-in links and enables the dev outbox. Must not be set with `RESEND_API_KEY`. |
+
+The app fails with a message that names the variable (never its value) when a
+required setting is missing. Without a mailer, magic-link requests fail
+closed and send nothing.
+
+Local values go in `.dev.vars` (copied to `dist/server/.dev.vars` by
+`pnpm build`, so rebuild after changing it). `.env.example` and
+`.dev.vars.example` list every key.
+
+## GitHub OAuth app
+
+1. GitHub: Settings, Developer settings, OAuth Apps, New OAuth App.
+2. Homepage URL: `BETTER_AUTH_URL`.
+3. Authorization callback URL: `<BETTER_AUTH_URL>/api/auth/callback/github`.
+   Local: `http://localhost:8787/api/auth/callback/github`.
+4. Copy the client ID and generate a client secret into `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+
+The app asks for the `read:user` and `user:email` scopes. Only a verified
+GitHub email is used for invitation matching and account linking.
+
+## Resend (magic-link email)
+
+1. Add and verify the sending domain in Resend.
+2. Create an API key with send access. Set `RESEND_API_KEY` as a Worker secret.
+3. Set `EMAIL_FROM` to an address on the verified domain, for example `CUNY Tech Prep <no-reply@example.org>`.
+
+Email goes through `https://api.resend.com/emails` with `fetch`. Errors name
+the HTTP status only, never the response body or the key.
+
+## KV (rate limits and dev outbox)
+
+`AUTH_KV` is bound in `wrangler.jsonc` with a placeholder id, which works for
+`wrangler dev`. Before the first deploy:
+
+```bash
+wrangler kv namespace create AUTH_KV
+# paste the returned id into wrangler.jsonc ("kv_namespaces"), then:
+pnpm types
+```
+
+KV is eventually consistent. Limits are approximate across regions, which is
+acceptable for abuse control. Without the binding the limits use memory in each
+isolate, and the app logs a warning once.
+
+## Dev outbox
+
+With `DEV_OUTBOX=1` in `.dev.vars`:
+
+- Each magic link is logged to the server console (`[dev-mail] ...`).
+- The last message per address is kept in KV for one hour.
+- `GET /api/dev/outbox?email=<address>` returns it as JSON. Without the flag, the route answers 404.
+
+The outbox returns live sign-in links to anyone who can reach the route. The
+config refuses `DEV_OUTBOX=1` together with `RESEND_API_KEY`, but do not set it
+on a deployed Worker in any case.
+
+## Route protection
+
+- `proxy.ts` redirects requests to `/me`, `/admin` and `/directory` without a session cookie to `/sign-in?next=...`. This layer does not query the database.
+- `lib/auth/session.ts` checks the session again in each page:
+  - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
+  - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role.
+  - `requirePlatformUser(next)`: 403 for `GUEST`. Used by `/directory`.
+- `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.
+
+The header user menu (`components/ctp/user-menu.tsx`) shows the Admin link to
+`STAFF` only. Hiding a link is not a guard, and the pages do the real check.
+
+## Threat notes
+
+- **Open redirect.** `?next=` and callback URLs must be same-origin paths
+  (`lib/auth/redirect.ts`): one leading `/`, no `//` or `/\`, no control
+  characters. Anything else falls back to `/`. Better Auth also rejects any
+  `callbackURL` outside the trusted origins (`INVALID_CALLBACK_URL`).
+- **CSRF.** Better Auth checks the `Origin` of state-changing requests
+  (`INVALID_ORIGIN` for a cross-origin POST). The GitHub flow also uses Better
+  Auth's OAuth state.
+- **Enumeration.** A magic-link request for an address that is fellow-only,
+  staff-only, or suspended is refused with the reason, and the message says
+  which sign-in method the role uses. An address with no account, or any role
+  that allows magic links, gets the same "check your email" page. So the
+  refusal reveals that an account (or invitation) exists with a GitHub-only role
+  or is suspended. We accept that: the sign-in page must tell a fellow to use
+  GitHub, and the per-email rate limit bounds how fast an address can be probed.
+  The rate limiter counts refused requests too.
+- **Rate limits.** 5 magic-link requests per email per 15 minutes, and 30 per
+  client IP per 15 minutes. The IP limit only applies when Cloudflare sets
+  `cf-connecting-ip` (production), and it is generous because demo-night
+  visitors share one venue network. The 6th request for an address gets HTTP 429. Better Auth's built-in limiter is off, because it stores counts
+  per isolate.
+- **Magic-link tokens** are valid for 15 minutes and for one use. They are stored
+  in the `verifications` table in plain text (Better Auth's default `storeToken:
+  "plain"`), until they are used or expire. Switching to `storeToken: "hashed"`
+  is a follow-up.
+- **GitHub emails.** A GitHub email counts for invitation matching and linking
+  only when GitHub reports it as verified. Linking also needs a verified local
+  email. An existing user with an unverified email cannot be linked by GitHub
+  sign-in.
+- **Account linking.** A GitHub sign-in can link to an existing account with the
+  same verified email. The policy then applies to that account's role: a GUEST
+  cannot link GitHub without an invitation.
+- **`githubLogin` writes.** Better Auth only persists provider profile fields
+  marked `input: true`, so `githubLogin` is `input: true`. The update hook
+  refuses any write that does not come from `/callback/*`, so a client cannot
+  claim another person's login.
+- **Session cookies.** Better Auth sessions live in the database
+  (`storeSessionInDatabase` default). They are `HttpOnly`, `SameSite=Lax`, and
+  `Secure` on HTTPS. Better Auth's default lifetime applies.
+- **Secrets.** `BETTER_AUTH_SECRET` signs cookies and tokens; `DEV_OUTBOX` is
+  the only switch that shows tokens; provider and mail errors never include
+  response bodies or keys.
+
+## Known limits
+
+- `githubLogin` is written when a GitHub account is created or linked (with
+  `updateUserInfoOnLink`). Later GitHub sign-ins do not refresh it, so a changed
+  GitHub login is not picked up.
+- Linking GitHub also overwrites the name and avatar from GitHub, once, at link time.
+- An invitation for a person who already holds a role is not applied. Changing an
+  existing role is part of the admin step.
+- If two sign-ins race to accept one invitation, or to grant one `GUEST`, one
+  wins. The other's grant rolls back, and the policy is decided again on the
+  current state. A role granted by the winner is kept, and the other invitation stays open.
+- A refused page (403) shows the browser's own "Failed to load resource" entry
+  in the console. The app logs nothing for it.
