@@ -64,6 +64,8 @@ export function ProfileEditor({ initial }: { initial: ProfileEditorValues }) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-6 md:grid-cols-2" noValidate>
+        {/* Fields are locked while a save is pending, so edits typed during it cannot be lost by the reset after the save. */}
+        <fieldset disabled={form.formState.isSubmitting} className="contents">
         <FormField
           control={form.control}
           name="headline"
@@ -230,6 +232,7 @@ export function ProfileEditor({ initial }: { initial: ProfileEditorValues }) {
             <Link href={`/people/${savedSlug}`}>View public profile</Link>
           </Button>
         </div>
+        </fieldset>
       </form>
     </Form>
   );
