@@ -33,6 +33,9 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
   const [formError, setFormError] = useState<string | null>(null);
   const [emailPending, setEmailPending] = useState(false);
 
+  // A failed attempt comes back here with the same sanitized destination.
+  const retryPath = `/sign-in?next=${encodeURIComponent(next)}`;
+
   async function continueWithGitHub() {
     setGithubPending(true);
     setGithubError(null);
@@ -40,7 +43,7 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
     const { error } = await authClient.signIn.social({
       provider: "github",
       callbackURL: next,
-      errorCallbackURL: "/sign-in",
+      errorCallbackURL: retryPath,
     });
     if (error) {
       setGithubPending(false);
@@ -61,7 +64,7 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
     const { error } = await authClient.signIn.magicLink({
       email: parsed.data,
       callbackURL: next,
-      errorCallbackURL: "/sign-in",
+      errorCallbackURL: retryPath,
     });
     setEmailPending(false);
     if (error) {
