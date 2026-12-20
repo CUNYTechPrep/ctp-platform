@@ -43,8 +43,9 @@ see one (403 or 404).
   intended, but it means the directory can lag behind the user list.
 - Every signed-in request performs a profile lookup (and, once, an insert). This
   is one indexed query per request.
-- The directory and the profile page can both be reached by a guest with a PUBLIC
-  profile. This is by design: `PUBLIC` means public.
+- A guest with a PUBLIC profile can view that profile page (`/people/[slug]`), but
+  not the directory: `/directory` requires a platform (non-guest) user and refuses
+  guests. This is by design: `PUBLIC` means public.
 
 ### Follow-ups
 
