@@ -10,7 +10,7 @@ import { headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 
 import { isRole, type Role } from "@/lib/roles";
-import { safeNextPath, signInHref } from "@/lib/auth/redirect";
+import { signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
 import type { AuthInstance } from "@/lib/auth/create-auth";
 import type { Db } from "@/lib/auth/store";
