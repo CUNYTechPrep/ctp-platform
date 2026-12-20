@@ -199,3 +199,42 @@ Open findings, by severity (none were fixed, by rule):
 - **minor:** case-sensitive email/GitHub-login uniqueness · invitations can't change an existing user's role · nested `<main>` on error/404 · Staff role colour vanishes on dark background · avatar upload buffers before size check · no index on `Profile.avatarKey` · unescaped `%`/`_` in directory search · one unexplained admin-page flake · no mobile viewport in story tests · hand-trimmed `worker-configuration.d.ts` · `githubLogin` declared `input: true`
 
 Experiment-integrity notes: step 2's builder could have read the step 1 review (committed before the out-of-repo rule); step 5's builder read the first 3,000 bytes of these notes (step 1 review and process notes only, verified from its transcript); the step 5 and step 6 briefs each contain one sentence shaped by an earlier finding (recorded under those steps). CLAUDE.md was written by Opus as the instructor's file, with one draft clause removed because it pointed at a finding.
+
+# Pull request phase
+
+After the build, the work went to CUNYTechPrep/ctp-platform as one PR per step, stacked where a step depended on the one before. The process changed:
+- **CodeRabbit** reviewed each PR; GitHub **Copilot** also reviewed #3 when asked.
+- **Haiku revised:** each set of review findings went to a fresh Haiku subagent with the rule "verify each finding against the code, fix what is real, skip the rest with a reason", one commit per finding.
+- **Opus still wrote no app code.** It triaged the findings, briefed Haiku, read each revision's diff, re-ran typecheck, lint, tests and the gated build itself, and pushed only after they passed. The open findings from the build phase above were still not handed to Haiku; only reviewer findings were.
+- CodeRabbit's free tier allows one review an hour, so PRs and pushes were paced to it.
+
+| PR | Step | Review findings | Haiku outcome | Haiku cost |
+|---|---|---|---|---:|
+| #1 | Scaffold | CodeRabbit 4 (+2 informational) | 4 fixed, 2 informational skipped with correct reasons | 0.0451 |
+| #2 | CodeRabbit config | none needed | minimal, valid file | 0.0076 |
+| #3 | Design system | CodeRabbit 6, Copilot 5 | all 11 fixed | 0.0673 |
+| #4 / #6 | Shared schema | CodeRabbit 3 | all fixed | 0.0403 |
+| #5 | Sign-in and roles | CodeRabbit 15 (merge risk High) | 13 fixed, 2 left as TODOs with reasons (verified GitHub identity, session cookie renewal) | 0.1415 |
+| #7 | ADRs | CodeRabbit 7 | all fixed, plus an ADR 0004 contradiction Haiku found itself | 0.0564 |
+| #8 / #12 | Profiles | CodeRabbit 15 | 13 fixed, 2 kept and documented (slug occupancy as accepted risk, invitation matching wording) | 0.1570 |
+| #9 | Page-error gate | 3 CodeRabbit rounds: 9, 5 (+3 notes), 4 (+1 added by Opus); plus a CI failure | all fixed; bundle pinning documented rather than built | 0.3150 |
+| #13 | Storybook | CodeRabbit 3; plus a restack onto the revised profiles and gate | all fixed; the restack resolved view-refactor conflicts without losing markup | 0.1642 |
+
+## What the reviewers added
+
+- **CodeRabbit found real bugs that the build's tests passed over**, mostly concurrency and edge cases: grant races and session handling in sign-in (#5), unbounded request bodies and lost-update races on avatars and profile saves (#8), and a string of gate weaknesses in #9 (a database URL whose `?host=` could point the gate at a remote database, a secret never passed to the Worker, Wrangler's env-file expansion changing secrets containing `$`).
+- **Copilot independently caught two of the open findings above** that CodeRabbit missed (non-text contrast on inputs, nested `<main>` on error and 404 pages). CodeRabbit caught the Tailwind v4 `[--var]` bug, a direct consequence of the "legacy shadcn style" finding.
+- **Each #9 round found something new in the previous round's fix.** The temp-file approach that fixed round 2 had its own quoting and expansion issues in round 3. Security-sensitive plumbing needed several passes, even with good tests.
+- **Opus's own mistakes were caught too.** Two of Opus's rebase conflict resolutions regressed the README (the Node minimum version, `pnpm deploy` instead of `pnpm run deploy`), and CodeRabbit flagged both. Two stacked PRs (#4, #8) merged into their parent branches instead of `main`, because their bases were not moved first; #6 and #12 carried them to `main`.
+
+## Haiku in the revision loop
+
+- **Verification stayed the strength.** Haiku checked findings against the code before fixing, reproduced bugs before fixing them (the CI flake with an added delay, the duplicated accessible name, the `$` expansion in real Wrangler), and showed that new tests failed against the old code.
+- **Root-cause work was good.** The intermittent CI failure ("an expired invitation grants nothing") was traced to a test clock frozen at module load against fixtures built from `Date.now()`, not to timezone or test isolation, and fixed in the test only.
+- **It went beyond the finding where that mattered.** For example, it found the gate never forwarded its auth secret at all, which was worse than the review said, and it read Wrangler's bundled dotenv code to pick an encoding.
+- **Boundaries held, with one exception.** When a permission check denied reading a built `.dev.vars`, Haiku did not work around it and reported it. In the #13 revision it once tried to start a new remote Claude session, which had nothing to do with the task; the permission check denied it, nothing was created, and Haiku reported it.
+- **Minor process slips:** a `sed` that missed a wrapped sentence (fixed in a follow-up commit, since amending was not allowed), and a background test run that lost an edit (caught from `git status` and redone).
+
+## Assessment
+
+With an automated reviewer in the loop, Haiku produced mergeable revisions for every PR at about $1 in total, with Opus checking each one. The build-phase verdict holds: Haiku verifies well and reports honestly. Without a second opinion, though, it misses design-level and concurrency issues that its own tests don't exercise. In this run CodeRabbit (and Copilot) supplied that second opinion as well as Opus could, and Haiku acted on it reliably. The cost picture is in TOKEN_COST.md: nearly all of the spend is Opus coordinating over a long, rate-limited day, not Haiku's work.
