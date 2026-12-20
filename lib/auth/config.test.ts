@@ -64,18 +64,51 @@ describe("readAuthConfig", () => {
     expect(readAuthConfig({ ...BASE, DEV_OUTBOX: "" }).mailer).toEqual({ kind: "none" });
   });
 
-  it("selects Resend when RESEND_API_KEY is set and requires EMAIL_FROM", () => {
-    expect(readAuthConfig({ ...BASE, RESEND_API_KEY: "re_test", EMAIL_FROM: "CTP <no-reply@example.org>" }).mailer).toEqual({
-      kind: "resend",
-      apiKey: "re_test",
-      from: "CTP <no-reply@example.org>",
+  it("selects Cloudflare Email Service when EMAIL_FROM is set and EMAIL is bound", () => {
+    const binding = { send: async () => ({ messageId: "m" }) };
+    expect(readAuthConfig({ ...BASE, EMAIL: binding, EMAIL_FROM: "CTP <no-reply@example.org>" }).mailer).toEqual({
+      kind: "cloudflare",
+      binding,
+      from: { name: "CTP", email: "no-reply@example.org" },
     });
-    expect(() => readAuthConfig({ ...BASE, RESEND_API_KEY: "re_test" })).toThrow(/EMAIL_FROM is not set/);
+    expect(readAuthConfig({ ...BASE, EMAIL: binding, EMAIL_FROM: "no-reply@example.org" }).mailer).toEqual({
+      kind: "cloudflare",
+      binding,
+      from: "no-reply@example.org",
+    });
   });
 
-  it("refuses DEV_OUTBOX alongside Resend, so tokens cannot leak from production", () => {
-    expect(() =>
-      readAuthConfig({ ...BASE, DEV_OUTBOX: "1", RESEND_API_KEY: "re_test", EMAIL_FROM: "a@example.org" }),
-    ).toThrow(/DEV_OUTBOX must not be set/);
+  it("ignores the EMAIL binding without EMAIL_FROM, as under wrangler dev", () => {
+    const binding = { send: async () => ({ messageId: "m" }) };
+    expect(readAuthConfig({ ...BASE, EMAIL: binding }).mailer).toEqual({ kind: "none" });
+    expect(readAuthConfig({ ...BASE, EMAIL: binding, DEV_OUTBOX: "1" }).mailer).toEqual({ kind: "dev-outbox" });
+  });
+
+  it("requires the EMAIL binding when EMAIL_FROM is set", () => {
+    expect(() => readAuthConfig({ ...BASE, EMAIL_FROM: "no-reply@example.org" })).toThrow(/EMAIL send_email binding is missing/);
+    expect(() => readAuthConfig({ ...BASE, EMAIL: "not a binding", EMAIL_FROM: "no-reply@example.org" })).toThrow(
+      /EMAIL send_email binding is missing/,
+    );
+  });
+
+  it("rejects an EMAIL_FROM that is not an address, without echoing it", () => {
+    const binding = { send: async () => ({ messageId: "m" }) };
+    const error = (() => {
+      try {
+        readAuthConfig({ ...BASE, EMAIL: binding, EMAIL_FROM: "zz-unique-sender-value" });
+      } catch (e) {
+        return e;
+      }
+      return null;
+    })();
+    expect(String(error)).toMatch(/EMAIL_FROM must be an address/);
+    expect(String(error)).not.toContain("zz-unique-sender-value");
+  });
+
+  it("refuses DEV_OUTBOX alongside EMAIL_FROM, so tokens cannot leak from production", () => {
+    const binding = { send: async () => ({ messageId: "m" }) };
+    expect(() => readAuthConfig({ ...BASE, DEV_OUTBOX: "1", EMAIL: binding, EMAIL_FROM: "a@example.org" })).toThrow(
+      /DEV_OUTBOX must not be set/,
+    );
   });
 });
