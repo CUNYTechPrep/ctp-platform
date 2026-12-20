@@ -54,7 +54,7 @@ export const EmailInvalidThenFixed: Story = {
     await waitFor(() => expect(authClient.signIn.magicLink).toHaveBeenCalledWith({
       email: "ada@example.org",
       callbackURL: "/",
-      errorCallbackURL: "/sign-in",
+      errorCallbackURL: "/sign-in?next=%2F",
     }));
     await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/sign-in/check-email?next=%2F"));
   },
@@ -89,7 +89,7 @@ export const GitHubPending: Story = {
     await expect(authClient.signIn.social).toHaveBeenCalledWith({
       provider: "github",
       callbackURL: "/",
-      errorCallbackURL: "/sign-in",
+      errorCallbackURL: "/sign-in?next=%2F",
     });
     await expect(await canvas.findByRole("button", { name: "Redirecting to GitHub…" })).toBeDisabled();
   },
