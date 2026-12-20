@@ -49,7 +49,7 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm verify:pages:selftest` | Checks the gate catches each failure kind (fixture pages, never shipped) |
 | `pnpm start`      | Run the built Worker locally with `wrangler dev` (needs a build)    |
 | `pnpm preview`    | `pnpm build` then `pnpm start`                                      |
-| `pnpm deploy`     | `pnpm build` (with the gate), then deploy with `vinext-cloudflare deploy --skip-build` |
+| `pnpm run deploy`     | `pnpm build` (with the gate), then deploy with `vinext-cloudflare deploy --skip-build` |
 | `pnpm typecheck`  | `tsc --noEmit`                                                      |
 | `pnpm lint`       | `oxlint --deny-warnings .`                                          |
 | `pnpm types`      | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`        |

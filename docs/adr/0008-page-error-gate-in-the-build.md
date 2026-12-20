@@ -41,7 +41,7 @@ does. It only runs against a local database.
 The expectation tables must cover every route, and the gate fails when they do
 not, so a new page cannot ship unchecked.
 
-`pnpm build:bundle` keeps the bare bundle for iteration. `pnpm deploy` builds
+`pnpm build:bundle` keeps the bare bundle for iteration. `pnpm run deploy` builds
 through `pnpm build` and deploys with `vinext-cloudflare deploy --skip-build`, so
 it never deploys an unchecked bundle.
 

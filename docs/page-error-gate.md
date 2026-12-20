@@ -221,7 +221,7 @@ database, no Chromium, a Worker that does not start) print
 `pnpm build:bundle` runs `vite build` and nothing else. It is acceptable when you
 are iterating on the build itself (config, plugins, bundle layout) and the gate
 will run before the change is merged. It is not acceptable for a release, for
-`pnpm deploy`, or for a change to a page, a route or a role rule: those need
+`pnpm run deploy`, or for a change to a page, a route or a role rule: those need
 `pnpm build` (or `pnpm build:bundle` followed by `pnpm verify:pages`). The deploy
 script runs `pnpm build` and then deploys the result with `--skip-build`, so it
 never deploys a bundle the gate has not seen.
