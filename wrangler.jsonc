@@ -1,6 +1,6 @@
 {
   // Cloudflare Workers config for vinext. Build output is written to dist/
-  // and `pnpm start` / `pnpm deploy` use it (see package.json scripts).
+  // and `pnpm start` / `pnpm run deploy` use it (see package.json scripts).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ctp-spring-platform",
   "main": "vinext/server/fetch-handler",
@@ -16,7 +16,7 @@
 
   // AUTH_KV: magic-link rate limits and the dev outbox (lib/auth/rate-limit.ts).
   // The id below is a placeholder. miniflare accepts any id for `wrangler dev`.
-  // Before `pnpm deploy`, create the namespace (`wrangler kv namespace create AUTH_KV`)
+  // Before `pnpm run deploy`, create the namespace (`wrangler kv namespace create AUTH_KV`)
   // and replace the id. See docs/auth.md.
   "kv_namespaces": [{ "binding": "AUTH_KV", "id": "00000000000000000000000000000000" }]
 
