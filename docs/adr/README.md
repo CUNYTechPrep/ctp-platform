@@ -1,0 +1,57 @@
+# Architecture decision records
+
+This folder holds the architecture and stack decisions for the CTP Spring
+Platform. Each record says what was decided, why, what it costs, and what was
+considered and rejected. A record describes one decision.
+
+## When to write one
+
+Write a record for any decision that is hard to reverse or that other code will
+depend on, for example:
+
+- a new service or Cloudflare binding (KV, R2, D1, Durable Objects, Queues)
+- a new framework, library or ORM, or a change to one of the stack choices
+- a data-model pattern (how tables relate, ids, soft deletes, audit rows)
+- an auth or access rule (who may sign in how, how roles are granted)
+- a convention that every feature must follow
+
+Small choices (a helper name, a component's props, a single library call) do not
+need a record. `CLAUDE.md` says the same: an architecture or stack decision adds
+a record here.
+
+## Numbering and names
+
+- Files are `NNNN-kebab-title.md`, numbered from `0000` in the order they are
+  written. Numbers are never reused.
+- The title says the decision, not the topic: `0003-neon-postgres-with-prisma.md`,
+  not `0003-database.md`.
+- Start from [`template.md`](template.md).
+
+## Statuses
+
+| Status | Meaning |
+| --- | --- |
+| Proposed | Written and under review. Not yet in force. |
+| Accepted | In force. The repo follows it. |
+| Superseded by NNNN | Replaced by a later record. Keep the file and link to the replacement. |
+| Deprecated | No longer applies, and nothing replaces it. Say why in the file. |
+
+Accepted records are not edited to change the decision. To change a decision:
+
+1. Write a new record that supersedes the old one.
+2. Update the old record's status line to point at the new record.
+3. In the index below, change the old record's status to match, and add a row
+   for the new record.
+
+Typos and broken links can be fixed in place.
+
+## Index
+
+| No. | Title | Status | Date |
+| --- | --- | --- | --- |
+| 0000 | [Record architecture decisions](0000-record-architecture-decisions.md) | Accepted | 2026-12-19 |
+| 0001 | [Next.js App Router API via vinext on Cloudflare Workers](0001-vinext-on-cloudflare-workers.md) | Accepted | 2026-12-19 |
+| 0002 | [shadcn/ui on Tailwind CSS v4 with components copied into the repo](0002-shadcn-ui-design-system.md) | Accepted | 2026-12-19 |
+| 0003 | [Postgres on Neon with Prisma as the ORM](0003-neon-postgres-with-prisma.md) | Accepted | 2026-12-19 |
+| 0004 | [GitHub and magic-link sign-in with Better Auth](0004-github-and-magic-link-sign-in.md) | Accepted | 2026-12-19 |
+| 0005 | [A fresh CTP design system on top of shadcn/ui](0005-fresh-design-system.md) | Accepted | 2026-12-19 |

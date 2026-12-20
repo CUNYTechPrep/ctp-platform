@@ -16,6 +16,9 @@ Postgres on Neon through Prisma 7 is set up: see `docs/data-model.md`.
 Sign-in (GitHub and magic links, role policy) is set up: see `docs/auth.md`.
 Planned in later steps: Cloudflare R2 (avatars).
 
+Why the framework, UI kit, database and sign-in choices were made, and the
+alternatives rejected: see the [architecture decision records](docs/adr/README.md).
+
 ## Requirements
 
 - Node 22.19.0 or newer (the locked Wrangler requires it)
