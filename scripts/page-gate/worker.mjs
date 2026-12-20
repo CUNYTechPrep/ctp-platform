@@ -92,9 +92,10 @@ export async function stopWorker(handle) {
 }
 
 /**
- * Starts the built Worker and waits until /api/health answers 200 (which also
- * proves the database is reachable). Throws, with the end of the log, when the
- * Worker exits or does not become ready.
+ * Starts the built Worker and waits until /api/health?check=db answers 200. That
+ * route runs SELECT 1 through the Worker's database, so a 200 also proves the
+ * database is reachable. Throws, with the end of the log, when the Worker exits
+ * or does not become ready.
  */
 export async function startWorker({ root, port, logPath, timeoutMs = 120000 }) {
   installHandlers();
@@ -128,9 +129,9 @@ export async function startWorker({ root, port, logPath, timeoutMs = 120000 }) {
       throw new Error(`wrangler exited before the Worker was ready (${child.exitCode ?? child.signalCode}). ${logTail(logPath)}`);
     }
     try {
-      const res = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(3000) });
+      const res = await fetch(`${origin}/api/health?check=db`, { signal: AbortSignal.timeout(3000) });
       if (res.status === 200) return handle;
-      last = `/api/health answered HTTP ${res.status}`;
+      last = `/api/health?check=db answered HTTP ${res.status}`;
     } catch (error) {
       last = error.message;
     }
