@@ -17,9 +17,32 @@ export type RateRule = { max: number; windowSeconds: number };
 
 export type RateDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
-/** In-memory store with TTLs. Per process; used for tests and when no KV binding exists. */
-export function createMemoryStore(now: () => number = () => Date.now()): KeyValueStore {
+const DEFAULT_MAX_MEMORY_ENTRIES = 10_000;
+
+/**
+ * In-memory store with TTLs. Per process; used for tests and when no KV binding
+ * exists. Size is capped: when full, expired entries are dropped first, then the
+ * oldest, so a stream of distinct keys cannot grow the map without bound.
+ */
+export function createMemoryStore(
+  now: () => number = () => Date.now(),
+  options: { maxEntries?: number } = {},
+): KeyValueStore {
+  const maxEntries = options.maxEntries ?? DEFAULT_MAX_MEMORY_ENTRIES;
   const entries = new Map<string, { value: string; expiresAt: number }>();
+
+  function evictIfFull() {
+    if (entries.size < maxEntries) return;
+    const t = now();
+    for (const [key, entry] of entries) {
+      if (entry.expiresAt <= t) entries.delete(key);
+    }
+    while (entries.size >= maxEntries) {
+      const oldest = entries.keys().next().value;
+      if (oldest === undefined) break;
+      entries.delete(oldest);
+    }
+  }
 
   function live(key: string): string | null {
     const entry = entries.get(key);
@@ -32,6 +55,8 @@ export function createMemoryStore(now: () => number = () => Date.now()): KeyValu
   }
 
   function write(key: string, value: string, ttlSeconds: number) {
+    entries.delete(key); // re-insert so Map order reflects the latest write
+    evictIfFull();
     entries.set(key, { value, expiresAt: now() + ttlSeconds * 1000 });
   }
 

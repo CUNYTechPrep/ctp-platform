@@ -66,3 +66,34 @@ describe("consumeRateLimit under concurrency", () => {
     expect(results.filter((result) => result.allowed)).toHaveLength(5);
   });
 });
+
+describe("createMemoryStore size bound", () => {
+  it("evicts the oldest entry once the cap is reached", async () => {
+    const store = createMemoryStore(() => 0, { maxEntries: 2 });
+    await store.put("a", "1", 600);
+    await store.put("b", "1", 600);
+    await store.put("c", "1", 600);
+    expect(await store.get("a")).toBeNull();
+    expect(await store.get("b")).toBe("1");
+    expect(await store.get("c")).toBe("1");
+  });
+
+  it("drops expired entries before evicting live ones", async () => {
+    let clock = 0;
+    const store = createMemoryStore(() => clock, { maxEntries: 2 });
+    await store.put("expired", "1", 10);
+    await store.put("live", "1", 600);
+    clock += 20_000;
+    await store.put("new", "1", 600);
+    expect(await store.get("live")).toBe("1");
+    expect(await store.get("new")).toBe("1");
+  });
+
+  it("keeps the map at the cap however many keys arrive", async () => {
+    const store = createMemoryStore(() => 0, { maxEntries: 50 });
+    for (let i = 0; i < 500; i += 1) await store.put(`k${i}`, "1", 600);
+    let present = 0;
+    for (let i = 0; i < 500; i += 1) if ((await store.get(`k${i}`)) !== null) present += 1;
+    expect(present).toBe(50);
+  });
+});
