@@ -1,0 +1,70 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+
+import { PublicProfileView } from "../../app/people/[slug]/profile-view";
+
+const full = {
+  name: "Maya Okafor",
+  role: "FELLOW" as const,
+  headline: "Web development fellow",
+  pronouns: "she/her",
+  location: "Queens, NY",
+  bio: "Building accessible web apps for community groups.\nLooking for a front-end role after spring.",
+  avatarSrc: null,
+  skills: ["TypeScript", "React", "Accessibility"],
+  links: [
+    { label: "Website", href: "https://example.org" },
+    { label: "GitHub", href: "https://github.com/maya-okafor" },
+  ],
+  cohorts: [{ key: "spring-2027", name: "Spring 2027 cohort", detail: "Fellow" }],
+  organizations: [{ key: "partner-co", name: "Partner Co", detail: "Member" }],
+  isOwner: false,
+  visibilityNote: null,
+};
+
+const meta = {
+  title: "Pages/Public profile",
+  component: PublicProfileView,
+  args: full,
+  parameters: { pathname: "/people/maya-okafor" },
+} satisfies Meta<typeof PublicProfileView>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Visitor: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1, name: "Maya Okafor" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "GitHub" })).toHaveAttribute("rel", "noopener noreferrer nofollow");
+    await expect(canvas.queryByRole("link", { name: "Edit your profile" })).toBeNull();
+  },
+};
+
+export const Owner: Story = {
+  args: { isOwner: true, visibilityNote: "signed-in platform members" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Edit your profile" })).toHaveAttribute("href", "/me/profile");
+    await expect(canvas.getByText("Visible to signed-in platform members.")).toBeVisible();
+  },
+};
+
+export const MinimalProfile: Story = {
+  args: {
+    headline: null,
+    pronouns: null,
+    location: null,
+    bio: null,
+    skills: [],
+    links: [],
+    cohorts: [],
+    organizations: [],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("No bio yet.")).toBeVisible();
+    await expect(canvas.getByText("No cohort or organization on record.")).toBeVisible();
+    await expect(canvas.getByText("No pronouns or location added")).toBeVisible();
+  },
+};

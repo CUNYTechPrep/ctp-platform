@@ -42,10 +42,13 @@ const mailer: Mailer = {
   },
 };
 
-const clock = { now: new Date() };
-const deps: HookDeps = { db, bootstrapStaffLogins: config.bootstrapStaffLogins, now: () => clock.now };
+// The hooks and Better Auth read the real clock, the same clock the fixtures use for expiresAt.
+// A frozen clock taken at module load would make "expired" fixtures (Date.now() - 1000) look open
+// on a slow run, once the suite has taken more than a second.
+const now = () => new Date();
+const deps: HookDeps = { db, bootstrapStaffLogins: config.bootstrapStaffLogins, now };
 
-const auth = createAuth({ db, config, kv: createMemoryStore(), mailer, now: () => clock.now });
+const auth = createAuth({ db, config, kv: createMemoryStore(), mailer, now });
 
 const email = (name: string) => `${name}-${RUN}@${DOMAIN}`;
 

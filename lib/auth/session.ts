@@ -10,7 +10,7 @@ import { headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 
 import { isRole, type Role } from "@/lib/roles";
-import { safeNextPath } from "@/lib/auth/redirect";
+import { signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
 import type { AuthInstance } from "@/lib/auth/create-auth";
 import type { Db } from "@/lib/auth/store";
@@ -32,11 +32,6 @@ const SESSION_COOKIES = ["better-auth.session_token", "__Secure-better-auth.sess
 function hasSessionCookie(cookieHeader: string | null): boolean {
   if (!cookieHeader) return false;
   return cookieHeader.split(";").some((part) => SESSION_COOKIES.includes(part.split("=")[0]?.trim() ?? ""));
-}
-
-/** Path to the sign-in page that returns to `next` afterwards (same-origin only). */
-export function signInHref(next: string): string {
-  return `/sign-in?next=${encodeURIComponent(safeNextPath(next))}`;
 }
 
 // TODO(auth): getSession() is called without returnHeaders, so a renewed session

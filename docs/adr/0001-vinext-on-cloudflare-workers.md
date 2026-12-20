@@ -65,7 +65,7 @@ Evidence in the repo:
   Node scripts and tests. The Prisma client is created per request (see
   `docs/data-model.md`). Node-only packages need checking before they are used.
 - Deploying uses vinext's own command (`vinext-cloudflare deploy`, run by
-  `pnpm deploy`), not `wrangler deploy` alone.
+  `pnpm run deploy`), not `wrangler deploy` alone.
 
 ### Follow-ups
 

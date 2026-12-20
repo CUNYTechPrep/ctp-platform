@@ -58,6 +58,10 @@ Use `RoleBadge` for role labels. Its classes are written out in full in the
 component, because Tailwind only generates classes it can see as literal
 strings. Do not build `bg-role-${role}` from a variable.
 
+Each component has stories (`*.stories.tsx`, beside the component). The stories
+are browser tests in both themes, with accessibility checks; see
+[docs/storybook.md](storybook.md).
+
 ## Dark mode
 
 Class-based: `.dark` on `<html>`, with `@custom-variant dark (&:is(.dark *))`.

@@ -1,0 +1,106 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { SignInView } from "../../app/sign-in/sign-in-view";
+import { RATE_LIMIT_MESSAGE } from "../../lib/auth/messages";
+import { authClient } from "../../.storybook/mocks/auth-client";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
+
+const meta = {
+  title: "Pages/Sign in",
+  component: SignInView,
+  args: { next: "/", errorMessage: null },
+  parameters: { pathname: "/sign-in" },
+} satisfies Meta<typeof SignInView>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const GITHUB = { name: "Continue with GitHub" };
+const EMAIL_FIELD = "Email address";
+const SEND = { name: "Email me a sign-in link" };
+
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", GITHUB)).toBeEnabled();
+    await expect(canvas.getByLabelText(EMAIL_FIELD)).toBeVisible();
+    await expect(canvas.getByRole("button", SEND)).toBeEnabled();
+  },
+};
+
+export const WithErrorFromLink: Story = {
+  args: { errorMessage: RATE_LIMIT_MESSAGE },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("alert")).toHaveTextContent(RATE_LIMIT_MESSAGE);
+  },
+};
+
+// Email path: validation first, then a request, then the check-email page.
+export const EmailInvalidThenFixed: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByLabelText(EMAIL_FIELD);
+    await userEvent.type(input, "not-an-email");
+    await userEvent.click(canvas.getByRole("button", SEND));
+    await expect(canvas.getByText("Enter an email address, for example name@example.org.")).toBeVisible();
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(authClient.signIn.magicLink).not.toHaveBeenCalled();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "ada@example.org");
+    await userEvent.click(canvas.getByRole("button", SEND));
+    await waitFor(() => expect(authClient.signIn.magicLink).toHaveBeenCalledWith({
+      email: "ada@example.org",
+      callbackURL: "/",
+      errorCallbackURL: "/sign-in?next=%2F",
+    }));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/sign-in/check-email?next=%2F"));
+  },
+};
+
+export const EmailRequestPending: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    authClient.signIn.magicLink.mockImplementationOnce(() => new Promise(() => undefined));
+    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "guest@example.org");
+    await userEvent.click(canvas.getByRole("button", SEND));
+    const pending = await canvas.findByRole("button", { name: "Sending your link…" });
+    await expect(pending).toBeDisabled();
+  },
+};
+
+export const EmailRequestRefused: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    authClient.signIn.magicLink.mockImplementationOnce(async () => ({ error: { message: RATE_LIMIT_MESSAGE } }));
+    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "guest@example.org");
+    await userEvent.click(canvas.getByRole("button", SEND));
+    await expect(await canvas.findByText(RATE_LIMIT_MESSAGE)).toBeVisible();
+    await expect(routerMock.push).not.toHaveBeenCalled();
+  },
+};
+
+export const GitHubPending: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", GITHUB));
+    await expect(authClient.signIn.social).toHaveBeenCalledWith({
+      provider: "github",
+      callbackURL: "/",
+      errorCallbackURL: "/sign-in?next=%2F",
+    });
+    await expect(await canvas.findByRole("button", { name: "Redirecting to GitHub…" })).toBeDisabled();
+  },
+};
+
+export const GitHubFailed: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    authClient.signIn.social.mockImplementationOnce(async () => ({ error: { message: "boom" } }));
+    await userEvent.click(canvas.getByRole("button", GITHUB));
+    await expect(await canvas.findByText("We could not complete that request. Try again.")).toBeVisible();
+    await expect(canvas.getByRole("button", GITHUB)).toBeEnabled();
+  },
+};
