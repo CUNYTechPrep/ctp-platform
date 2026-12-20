@@ -107,13 +107,19 @@ export function AvatarUploader({ name, currentUrl }: { name: string; currentUrl:
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={inputId} className="inline-flex h-9 cursor-pointer items-center rounded-md border border-input bg-background px-4 text-sm font-medium shadow-xs hover:bg-accent hover:text-accent-foreground focus-within:ring-[3px] focus-within:ring-ring/50">
+        <label
+          htmlFor={inputId}
+          aria-disabled={busy !== null}
+          className={`inline-flex h-9 items-center rounded-md border border-input bg-background px-4 text-sm font-medium shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50 ${busy !== null ? "pointer-events-none opacity-50" : "cursor-pointer hover:bg-accent hover:text-accent-foreground"}`}
+        >
           Choose image
         </label>
+        {/* Disabled while an upload or removal runs: a pick made then would be dropped silently. */}
         <input
           id={inputId}
           type="file"
           accept={ACCEPT}
+          disabled={busy !== null}
           className="sr-only"
           aria-describedby={error ? errorId : undefined}
           onChange={(event) => {
