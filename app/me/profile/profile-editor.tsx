@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -20,9 +20,25 @@ export type ProfileEditorValues = ProfileInput;
 
 // The profile form. The same zod schema runs here and in PUT /api/me/profile.
 // Server field errors (for example a taken address) are shown on the field.
-export function ProfileEditor({ initial }: { initial: ProfileEditorValues }) {
+// updatedAt is the version of the profile when this page loaded. The save sends it
+// back, and the server refuses the save (409) if the profile changed since, for
+// example in another tab, so a stale form cannot revert a privacy change.
+export function ProfileEditor({ initial, updatedAt }: { initial: ProfileEditorValues; updatedAt: string }) {
   const router = useRouter();
   const [savedSlug, setSavedSlug] = useState(initial.slug);
+  const [version, setVersion] = useState(updatedAt);
+
+  // The page refreshes after a picture change, which also changes updatedAt. An untouched
+  // form takes the fresh values and version. A form with edits keeps them, so its next
+  // save is refused (409) instead of overwriting a change it has not seen.
+  useEffect(() => {
+    if (form.formState.isDirty) return;
+    form.reset(initial);
+    setSavedSlug(initial.slug);
+    setVersion(updatedAt);
+    // Only the version identifies new server state; `initial` is a fresh object on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [updatedAt]);
   const form = useForm<ProfileInput>({
     resolver: zodResolver(profileSchema),
     defaultValues: initial,
@@ -36,16 +52,21 @@ export function ProfileEditor({ initial }: { initial: ProfileEditorValues }) {
       response = await fetch("/api/me/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify({ ...values, expectedUpdatedAt: version }),
       });
     } catch {
       toast.error("The profile was not saved", { description: "Check your connection, then press Save again. Your changes are still here." });
       return;
     }
     const body = (await response.json().catch(() => null)) as
-      | { profile?: { slug: string }; message?: string; fieldErrors?: Record<string, string> }
+      | { profile?: { slug: string; updatedAt: string }; message?: string; fieldErrors?: Record<string, string> }
       | null;
 
+    if (response.status === 409) {
+      // Nothing was written. Keep the form as it is so the edits can be copied before a reload.
+      toast.error("The profile was not saved", { description: body?.message ?? "Reload the page to see the latest version." });
+      return;
+    }
     if (!response.ok || !body?.profile) {
       for (const [field, message] of Object.entries(body?.fieldErrors ?? {})) {
         if (field in initial) form.setError(field as keyof ProfileInput, { type: "server", message });
@@ -54,6 +75,7 @@ export function ProfileEditor({ initial }: { initial: ProfileEditorValues }) {
       return;
     }
     setSavedSlug(body.profile.slug);
+    setVersion(body.profile.updatedAt);
     form.reset({ ...values, slug: body.profile.slug });
     toast.success("Profile saved", { description: `Your public address is /people/${body.profile.slug}.` });
     router.refresh();

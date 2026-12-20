@@ -2,7 +2,7 @@ import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
 import { errorResponse, fieldErrorsFrom, jsonResponse, readJson, sameOriginOrResponse } from "@/lib/api/respond";
 import { saveProfile } from "@/lib/profiles/service";
-import { profileSchema } from "@/lib/profiles/validation";
+import { profileSaveSchema } from "@/lib/profiles/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -16,15 +16,21 @@ export async function PUT(request: Request) {
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to edit your profile.");
 
-    const parsed = profileSchema.safeParse(await readJson(request));
+    const parsed = profileSaveSchema.safeParse(await readJson(request));
     if (!parsed.success) {
       return errorResponse(422, "validation", "Check the highlighted fields.", fieldErrorsFrom(parsed.error));
     }
+    const { expectedUpdatedAt, ...values } = parsed.data;
 
-    const result = await saveProfile(db, { userId: session.user.id, values: parsed.data });
+    const result = await saveProfile(db, {
+      userId: session.user.id,
+      values,
+      expectedUpdatedAt: new Date(expectedUpdatedAt),
+    });
     if (!result.ok) {
+      if (result.reason === "stale") return errorResponse(409, "conflict", result.message);
       return errorResponse(422, "validation", result.message, { [result.field]: result.message });
     }
-    return jsonResponse({ profile: { slug: result.profile.slug } });
+    return jsonResponse({ profile: { slug: result.profile.slug, updatedAt: result.profile.updatedAt.toISOString() } });
   });
 }

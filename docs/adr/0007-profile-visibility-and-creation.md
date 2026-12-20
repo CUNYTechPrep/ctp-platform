@@ -26,6 +26,9 @@ see one (403 or 404).
 - **Guests start `PRIVATE`.** Other roles start `PLATFORM`, the schema default.
 - **Hidden profiles answer 404**, on `/people/[slug]` and on the avatar route. The
   directory and admin pages answer 403 for roles they exclude, as before.
+- **Saves carry the version they were loaded at.** A details save is applied only if
+  the profile's `updatedAt` is unchanged; otherwise it is refused with 409, so a stale
+  tab cannot revert a privacy change made elsewhere.
 
 ## Consequences
 
@@ -51,6 +54,8 @@ see one (403 or 404).
 
 - Visibility of a profile's links and skills separately from the profile itself,
   if the program asks for it. Not needed now.
+- Field-level merge for saves: a stale save is refused as a whole, so the user copies
+  their edits and reloads. Merging unchanged fields would need per-field versions.
 - A staff override to change a profile's visibility. Staff can see every profile
   but cannot change one. Add it with the role-change admin step.
 

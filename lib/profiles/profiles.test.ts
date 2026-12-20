@@ -151,6 +151,35 @@ describe("saveProfile", () => {
     expect(unchanged.slug).toBe(firstProfile.slug);
   });
 
+  it("refuses a save from a copy loaded before another change, and writes nothing", async () => {
+    const { user, profile: loaded } = await makeUser("stale", Role.FELLOW);
+    // Another tab saves first (no version sent), which changes the row.
+    await saveProfile(db, { userId: user.id, values: input({ slug: loaded.slug, headline: "From the other tab" }) });
+    // This tab still holds the version it loaded and tries to make the profile public.
+    const result = await saveProfile(db, {
+      userId: user.id,
+      values: input({ slug: loaded.slug, headline: "Stale", visibility: "PUBLIC" }),
+      expectedUpdatedAt: loaded.updatedAt,
+    });
+    expect(result).toMatchObject({ ok: false, reason: "stale" });
+    const row = await db.profile.findUniqueOrThrow({ where: { userId: user.id } });
+    expect(row.visibility).toBe("PLATFORM");
+    expect(row.headline).toBe("From the other tab");
+  });
+
+  it("saves when the version matches, and returns the new version", async () => {
+    const { user, profile: loaded } = await makeUser("current", Role.FELLOW);
+    const result = await saveProfile(db, {
+      userId: user.id,
+      values: input({ slug: loaded.slug, headline: "Fresh", visibility: "PUBLIC" }),
+      expectedUpdatedAt: loaded.updatedAt,
+    });
+    if (!result.ok) throw new Error("save refused");
+    expect(result.profile.visibility).toBe("PUBLIC");
+    const row = await db.profile.findUniqueOrThrow({ where: { userId: user.id } });
+    expect(result.profile.updatedAt.getTime()).toBe(row.updatedAt.getTime());
+  });
+
   it("lets an owner keep their own slug", async () => {
     const { user, profile } = await makeUser("keeper", Role.ALUMNI);
     const result = await saveProfile(db, { userId: user.id, values: input({ slug: profile.slug, headline: "Kept" }) });

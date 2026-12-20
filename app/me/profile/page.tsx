@@ -48,6 +48,7 @@ export default async function ProfileSettingsPage() {
         </CardHeader>
         <CardContent>
           <ProfileEditor
+            updatedAt={profile.updatedAt.toISOString()}
             initial={{
               slug: profile.slug,
               headline: profile.headline ?? "",

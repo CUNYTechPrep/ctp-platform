@@ -72,6 +72,13 @@ before giving up.
 - Field errors come back as `fieldErrors` (HTTP 422). A slug used by another
   profile is refused with a message on the address field, not a server error.
 - Blank optional text is stored as null.
+- **Stale saves are refused.** The editor sends the profile's `updatedAt` as it was
+  loaded (`expectedUpdatedAt`). The save is a compare-and-swap on that version: if
+  the profile changed since (another tab, or a picture change), the server answers
+  409 and writes nothing, so an old tab cannot revert a visibility change. An editor
+  with no edits takes the fresh values when the page refreshes; one with edits keeps
+  them and must reload after copying them. The check covers the details form only;
+  the picture has its own compare-and-swap on the avatar key.
 
 ## Public profile (`/people/[slug]`)
 

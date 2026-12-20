@@ -24,6 +24,7 @@ export type ProfileRow = {
   githubUrl: string | null;
   skills: string[];
   visibility: ProfileVisibility;
+  updatedAt: Date;
 };
 
 const PROFILE_SELECT = {
@@ -40,6 +41,7 @@ const PROFILE_SELECT = {
   githubUrl: true,
   skills: true,
   visibility: true,
+  updatedAt: true,
 } as const;
 
 /** Local part of an email, used for a slug when the name is blank. */
@@ -97,28 +99,46 @@ export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Error && (error as { code?: unknown }).code === "P2002";
 }
 
-export type SaveResult = { ok: true; profile: ProfileRow } | { ok: false; field: "slug"; message: string };
+const SLUG_TAKEN_MESSAGE = "That address is already taken. Try adding a word or a number.";
+const STALE_MESSAGE = "This profile changed after the page loaded, for example in another tab. Copy your edits, reload the page, and apply them again.";
+
+export type SaveResult =
+  | { ok: true; profile: ProfileRow }
+  | { ok: false; reason: "slug"; field: "slug"; message: string }
+  | { ok: false; reason: "stale"; message: string };
 
 /**
- * Saves the owner's profile. The input must already be parsed with profileSchema
- * (the route does that). A slug used by another profile is refused with a
- * message for the form, not a server error.
+ * Saves the owner's profile. The input must already be parsed (profileSaveSchema
+ * in the route). A slug used by another profile is refused with a message for the
+ * form, not a server error. With expectedUpdatedAt, the save is a compare-and-swap
+ * on the profile's version: a profile changed since the editor loaded (another tab,
+ * or a picture change) is refused with reason "stale" and nothing is written.
  */
-export async function saveProfile(db: Db, input: { userId: string; values: ProfileInput }): Promise<SaveResult> {
+export async function saveProfile(
+  db: Db,
+  input: { userId: string; values: ProfileInput; expectedUpdatedAt?: Date },
+): Promise<SaveResult> {
   const data = profileData(input.values);
   const clash = await db.profile.findFirst({
     where: { slug: data.slug, NOT: { userId: input.userId } },
     select: { id: true },
   });
-  if (clash) return { ok: false, field: "slug", message: "That address is already taken. Try adding a word or a number." };
+  if (clash) return { ok: false, reason: "slug", field: "slug", message: SLUG_TAKEN_MESSAGE };
 
   try {
+    if (input.expectedUpdatedAt) {
+      const swapped = await db.profile.updateMany({
+        where: { userId: input.userId, updatedAt: input.expectedUpdatedAt },
+        data,
+      });
+      if (swapped.count !== 1) return { ok: false, reason: "stale", message: STALE_MESSAGE };
+      const profile = await db.profile.findUniqueOrThrow({ where: { userId: input.userId }, select: PROFILE_SELECT });
+      return { ok: true, profile };
+    }
     const profile = await db.profile.update({ where: { userId: input.userId }, data, select: PROFILE_SELECT });
     return { ok: true, profile };
   } catch (error) {
-    if (isUniqueViolation(error)) {
-      return { ok: false, field: "slug", message: "That address is already taken. Try adding a word or a number." };
-    }
+    if (isUniqueViolation(error)) return { ok: false, reason: "slug", field: "slug", message: SLUG_TAKEN_MESSAGE };
     throw error;
   }
 }

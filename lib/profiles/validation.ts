@@ -89,6 +89,14 @@ export const profileSchema = z.object({
 
 export type ProfileInput = z.infer<typeof profileSchema>;
 
+/**
+ * PUT /api/me/profile body: the form values plus the updatedAt the editor loaded.
+ * The save applies only if the profile still has that version (see saveProfile).
+ */
+export const profileSaveSchema = profileSchema.extend({
+  expectedUpdatedAt: z.iso.datetime({ message: "Reload the page and try again." }),
+});
+
 /** Database values for a parsed profile: blank text becomes null, skills are normalised. */
 export function profileData(input: ProfileInput) {
   const blankToNull = (value: string) => (value === "" ? null : value);
