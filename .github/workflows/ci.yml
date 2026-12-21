@@ -66,6 +66,9 @@ jobs:
       - name: Migrate the database
         run: pnpm db:deploy
 
+      - name: Schema matches the migrations (a schema change needs a migration)
+        run: pnpm db:check
+
       - name: Seed the database
         run: pnpm db:seed
 
@@ -101,6 +104,25 @@ jobs:
           path: page-gate-report/
           if-no-files-found: ignore
           retention-days: 14
+
+  migrations:
+    name: Migration rules
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out with history (to compare with the base branch)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: No edits to applied migrations, new ones in order
+        run: node scripts/check-migrations.mjs "origin/${{ github.base_ref }}"
 
   # ---------------------------------------------------------------------------
   # Deploys (docs/deploys.md). Each job runs only after `check` passes, and
