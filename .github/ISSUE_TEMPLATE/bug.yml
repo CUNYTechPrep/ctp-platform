@@ -1,0 +1,33 @@
+name: Bug
+description: Something on the platform doesn't work as described.
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Use fake people from the dev data, never a real fellow's details.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in as the seeded fellow (maya.okafor@example.com)
+        2. Open /me/profile
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Local, PR preview, Staging, Production]
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Page or route
+      placeholder: /people/maya-okafor
