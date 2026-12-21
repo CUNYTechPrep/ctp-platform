@@ -1,8 +1,8 @@
 -- Read-only, masked views for the Data teams (docs/data-teams.md, ADR 0011).
 --
 -- The analytics schema holds views over the app tables with every personal
--- field removed: no names, emails, GitHub logins, free-text profile fields,
--- links, avatars, sessions or tokens. People appear only by their opaque user
+-- field removed: no names, emails, GitHub logins, free-text profile fields
+-- (skills included, since people type them), links, avatars, sessions or tokens. People appear only by their opaque user
 -- id (person_id), so the Data teams can join and count without seeing who is
 -- who.
 --
@@ -33,7 +33,7 @@ CREATE VIEW analytics.profiles WITH (security_barrier) AS
 SELECT
   p."userId"                                        AS person_id,
   p.visibility                                      AS visibility,
-  p.skills                                          AS skills,
+  cardinality(p.skills)                             AS skill_count,
   (coalesce(p.headline, '') <> '')                  AS has_headline,
   (coalesce(p.bio, '') <> '')                       AS has_bio,
   (p."avatarKey" IS NOT NULL)                       AS has_avatar,

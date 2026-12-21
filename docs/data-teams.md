@@ -44,8 +44,9 @@ in `.example`, `.test`, `.invalid` or `.localhost`). If there are any, it stops:
 seed failed: This database has 3 user(s) whose email is not at a reserved domain ...
 ```
 
-That keeps fake rows out of production and real people out of every dev and
-staging database. If you signed in to your own local database with your real
+This checks the people already in the database, not which database it is: an
+empty production database would pass. So never point the seed at production,
+and use the override below only on your own laptop. If you signed in to your own local database with your real
 email or GitHub account, run `SEED_ALLOW_REAL_USERS=1 pnpm db:seed`. Only do
 that on a database on your own machine.
 
@@ -56,7 +57,7 @@ The migration `20261221180000_analytics_views` creates the `analytics` schema:
 | View | What it holds | Left out |
 | --- | --- | --- |
 | `analytics.people` | `person_id`, role, status, whether the email is verified, whether a GitHub account is linked, when they joined | name, email, GitHub login, picture |
-| `analytics.profiles` | `person_id`, visibility, skills, yes/no flags for headline, bio, avatar, LinkedIn, GitHub link and website | the text of every one of those fields, pronouns, location, slug |
+| `analytics.profiles` | `person_id`, visibility, how many skills, yes/no flags for headline, bio, avatar, LinkedIn, GitHub link and website | the text of every one of those fields and of the skills (people type them), pronouns, location, slug |
 | `analytics.cohorts` | every column | nothing (no people) |
 | `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track | nothing personal |
 | `analytics.organizations` | id, slug, name, kind | nothing (companies, not people) |
@@ -88,27 +89,24 @@ It has `USAGE` on `analytics` and `SELECT` on every view there, now and in later
 migrations, and no rights on the app tables. The views run with their owner's
 rights, so the reader needs nothing else.
 
-Ryan's setup, once per Data team, in the Neon console (production branch):
+Ryan's setup, once per Data team, in the Neon SQL editor on the production
+branch, as the owner role. Create the login with SQL, **not** with **Roles →
+New role** in the console: console-made roles join `neon_superuser`, which
+can read every table, and that membership can't be removed.
 
-1. **Roles**, then **New role**, for example `data_tuesday`. Copy the password
-   Neon shows; it is shown once.
-2. In the SQL editor, as the owner role:
+```sql
+CREATE ROLE data_tuesday LOGIN PASSWORD '<a long random password>';
+GRANT ctp_data_reader TO data_tuesday;
+ALTER ROLE data_tuesday SET search_path = analytics;
 
-   ```sql
-   GRANT ctp_data_reader TO data_tuesday;
-   ALTER ROLE data_tuesday SET search_path = analytics;
-   ```
+-- Both must return false before you hand out the login:
+SELECT pg_has_role('data_tuesday', 'neon_superuser', 'MEMBER');
+SELECT has_table_privilege('data_tuesday', 'public.users', 'SELECT');
+```
 
-3. Give the team the connection string for that role, through the team's
-   private channel, never in the repo.
-
-To check it: connect as the new role and run `select count(*) from
-analytics.people;` (works) and `select count(*) from public.users;` (permission
-denied).
-
-Neon gives a new role a default grant on the `public` schema on some plans. If
-`select 1 from public.users` works for the new role, revoke it:
-`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM data_tuesday;`.
+Then give the team the connection string for that role through the team's
+private channel, never in the repo. If a Data team role was already made in
+the console, delete it there and make it again with SQL.
 
 ## Local practice
 

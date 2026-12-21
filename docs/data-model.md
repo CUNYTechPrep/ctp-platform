@@ -108,7 +108,7 @@ Requires Postgres 16 (the sandbox has it installed as cluster `16 main`).
 
 ```bash
 # one-time: role and database
-sudo -u postgres psql -c "CREATE ROLE ctp LOGIN PASSWORD 'ctp' CREATEDB;"
+sudo -u postgres psql -c "CREATE ROLE ctp LOGIN PASSWORD 'ctp' SUPERUSER;"
 sudo -u postgres psql -c "CREATE DATABASE ctp_dev OWNER ctp;"
 
 cp .env.example .env            # copies an empty DATABASE_URL
@@ -133,9 +133,10 @@ pnpm dev                        # then open http://localhost:5173/api/health?che
 
 The seed exits with `DATABASE_URL is not set` if `.env` has no value.
 
-`CREATEDB` is needed because `prisma migrate dev` creates a shadow database to
-diff migrations. Production uses `pnpm db:deploy` (`prisma migrate deploy`),
-which does not need a shadow database.
+The local role is a superuser, as in CI. `prisma migrate dev` creates a shadow
+database (`CREATEDB`), the analytics migration creates the `ctp_data_reader`
+role (`CREATEROLE`), and the analytics tests switch to that role with
+`SET ROLE`. Only do this on a database on your own machine.
 
 `pnpm start` (built Worker, `wrangler dev`) reads `dist/server/.dev.vars`. The
 build copies the root `.dev.vars` into `dist/`, so after you change `.dev.vars`

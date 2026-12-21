@@ -17,7 +17,7 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the analytics v
  * cannot carry the field's value.
  */
 const PERSONAL_COLUMN =
-  /email(?!_verified)|github_?login|^name$|full_?name|bio|headline|pronoun|location|address|phone|image|avatar_?key|url|token|password|secret|ip_?address|user_?agent|metadata/i;
+  /email|github|(?<!cohort_|organization_)name|bio|headline|pronoun|location|address|phone|image|avatar_?key|url|token|password|secret|ip_?address|user_?agent|metadata|skill(?!_count)/i;
 
 const client = new pg.Client({ connectionString: DATABASE_URL });
 
@@ -52,11 +52,14 @@ describe("analytics schema", () => {
     expect(leaks).toEqual([]);
   });
 
-  it("holds only views, so no copy of personal data is stored there", async () => {
-    const { rows } = await client.query<{ table_name: string; table_type: string }>(
-      "select table_name, table_type from information_schema.tables where table_schema = 'analytics'",
+  it("holds only plain views, so no copy of personal data is stored there", async () => {
+    // pg_class, not information_schema: information_schema leaves out materialized views.
+    const { rows } = await client.query<{ relname: string; relkind: string }>(
+      `select c.relname, c.relkind
+         from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'analytics' and c.relkind <> 'v'`,
     );
-    expect(rows.filter((row) => row.table_type !== "VIEW")).toEqual([]);
+    expect(rows).toEqual([]);
   });
 
   it("lets the reader count people by role through the views", async () => {
@@ -79,21 +82,32 @@ describe("analytics schema", () => {
       );
       return result.rows;
     });
-    expect(Array.isArray(rows)).toBe(true);
+    // The seed gives every generated fellow a profile and a membership.
+    expect(rows.length).toBeGreaterThan(0);
   });
 
-  it.each(["users", "profiles", "sessions", "accounts", "verifications", "invitations", "audit_logs"])(
-    "refuses the reader on public.%s",
-    async (table) => {
-      await expect(asReader(() => client.query(`select 1 from public.${table} limit 1`))).rejects.toThrow(
-        /permission denied/,
-      );
-    },
-  );
+  it("gives the reader no rights on any app table", async () => {
+    const { rows } = await client.query<{ tablename: string; readable: boolean }>(
+      `select tablename,
+              has_table_privilege('ctp_data_reader', format('public.%I', tablename), 'SELECT,INSERT,UPDATE,DELETE') as readable
+         from pg_tables where schemaname = 'public'`,
+    );
+    expect(rows.length).toBeGreaterThan(5);
+    expect(rows.filter((row) => row.readable).map((row) => row.tablename)).toEqual([]);
+  });
 
-  it("refuses writes through the views", async () => {
-    await expect(
-      asReader(() => client.query("update analytics.people set role = 'STAFF'")),
-    ).rejects.toThrow(/permission denied/);
+  it("refuses the reader on public.users when it tries", async () => {
+    await expect(asReader(() => client.query("select 1 from public.users limit 1"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("gives the reader no write rights on any view", async () => {
+    const { rows } = await client.query<{ viewname: string; writable: boolean }>(
+      `select viewname,
+              has_table_privilege('ctp_data_reader', format('analytics.%I', viewname), 'INSERT,UPDATE,DELETE,TRUNCATE') as writable
+         from pg_views where schemaname = 'analytics'`,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((row) => row.writable).map((row) => row.viewname)).toEqual([]);
+    await expect(asReader(() => client.query("update analytics.people set role = 'STAFF'"))).rejects.toThrow(/permission denied/);
   });
 });
