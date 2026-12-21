@@ -350,3 +350,53 @@ model Event {
   @@index([occurredAt])
   @@map("events")
 }
+
+// ---------------------------------------------------------------------------
+// Feature flags and experiments (docs/experiments.md)
+// ---------------------------------------------------------------------------
+
+/// Who an experiment assigns: a signed-in person, or a logged-out visitor
+/// identified by a random id the module keeps in a cookie.
+enum ExperimentUnit {
+  PERSON
+  VISITOR
+}
+
+/// A switch staff can turn on or off without a deploy, optionally for a share
+/// of people or for some roles only. Read with isFlagEnabled() in lib/experiments.
+model FeatureFlag {
+  id             String   @id @default(cuid())
+  /// snake_case, for example showcase_new_layout.
+  key            String   @unique
+  description    String
+  enabled        Boolean  @default(false)
+  /// 0 to 100: the share of people who get the flag when it is enabled. Stable per person.
+  rolloutPercent Int      @default(100)
+  /// Only these roles get the flag. Empty means every role.
+  roles          Role[]   @default([])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("feature_flags")
+}
+
+/// Which variant a unit got in an experiment. Experiments themselves are
+/// defined in code (lib/experiments/registry.ts); this table makes the
+/// assignment sticky even if the experiment's weights change later.
+model ExperimentAssignment {
+  id             String         @id @default(cuid())
+  /// Key from lib/experiments/registry.ts.
+  experimentKey  String
+  unitType       ExperimentUnit
+  /// A user id for PERSON experiments, the visitor id for VISITOR experiments.
+  unitId         String
+  /// A variant key from the registry, or "holdout".
+  variant        String
+  assignedAt     DateTime       @default(now())
+  /// Set the first time the unit actually saw the experiment (logExposure).
+  firstExposedAt DateTime?
+
+  @@unique([experimentKey, unitId])
+  @@index([experimentKey, variant])
+  @@map("experiment_assignments")
+}
