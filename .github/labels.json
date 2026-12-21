@@ -1,0 +1,37 @@
+{
+  "$comment": "Shared labels for every team (docs/github-workflow.md). The Labels workflow creates and updates these on main. Labels not listed here are left alone.",
+  "labels": [
+    { "name": "type: feature", "color": "1d76db", "description": "New behaviour for users" },
+    { "name": "type: bug", "color": "d73a4a", "description": "Something does not work as described" },
+    { "name": "type: chore", "color": "c5def5", "description": "Tooling, refactors, dependencies" },
+    { "name": "type: docs", "color": "0075ca", "description": "Documentation only" },
+    { "name": "type: data", "color": "5319e7", "description": "A Data team analysis or model" },
+    { "name": "type: experiment", "color": "8a63d2", "description": "A proposed or running experiment" },
+
+    { "name": "module: core", "color": "0e8a16", "description": "Sign-in, roles, profiles, shared schema" },
+    { "name": "module: admin", "color": "0e8a16", "description": "Staff dashboard" },
+    { "name": "module: showcase", "color": "0e8a16", "description": "Project pages and public profiles" },
+    { "name": "module: recruiters", "color": "0e8a16", "description": "Logged-out recruiter pages" },
+    { "name": "module: partners", "color": "0e8a16", "description": "EPL partner view" },
+    { "name": "module: github", "color": "0e8a16", "description": "GitHub App, summaries and recaps" },
+    { "name": "module: events", "color": "0e8a16", "description": "Event check-in and attendance" },
+    { "name": "module: notifications", "color": "0e8a16", "description": "Email, Slack and reminders" },
+    { "name": "module: matching", "color": "0e8a16", "description": "Mentor matching and team tracking" },
+
+    { "name": "section: tuesday", "color": "fbca04", "description": "Tuesday class" },
+    { "name": "section: friday", "color": "fbca04", "description": "Friday class" },
+
+    { "name": "priority: high", "color": "b60205", "description": "Blocks another team or a deadline" },
+    { "name": "priority: medium", "color": "e99695", "description": "This week or next" },
+    { "name": "priority: low", "color": "f9d0c4", "description": "When there is time" },
+
+    { "name": "status: blocked", "color": "000000", "description": "Waiting on another team or a decision" },
+    { "name": "status: needs stakeholder", "color": "d4c5f9", "description": "Waiting on the staff stakeholder" },
+
+    { "name": "schema change", "color": "ff7619", "description": "Touches prisma/: follow docs/migrations.md" },
+    { "name": "cross-team", "color": "ff7619", "description": "Bring it to the weekly TPM sync" },
+    { "name": "rotation: devops", "color": "bfdadc", "description": "For this week's DevOps holder" },
+    { "name": "rotation: security", "color": "bfdadc", "description": "For this week's security holder" },
+    { "name": "good first issue", "color": "7057ff", "description": "Small and well described" }
+  ]
+}
