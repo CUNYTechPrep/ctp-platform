@@ -57,6 +57,7 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm types`      | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`        |
 | `pnpm db:migrate` | Prisma migrate dev: apply migrations to `DATABASE_URL`               |
 | `pnpm db:deploy`  | Prisma migrate deploy (no shadow database; use for Neon)            |
+| `pnpm db:check`   | Fails if the database and `schema.prisma` differ ([docs/migrations.md](docs/migrations.md)) |
 | `pnpm db:seed`    | Load fictional seed data (idempotent)                               |
 | `pnpm db:generate` / `db:studio` | Regenerate the Prisma clients / open Prisma Studio          |
 | `pnpm storybook`  | Storybook dev server on port 6006 (component and page stories)      |

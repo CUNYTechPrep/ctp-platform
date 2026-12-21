@@ -47,6 +47,7 @@ pnpm lint           oxlint
 pnpm test           vitest
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
+pnpm db:check       fail if the database and schema.prisma differ
 pnpm build:staging  build for the staging Worker (CI deploys it; see docs/deploys.md)
 pnpm run deploy     deploy the top-level config by hand (not `pnpm deploy`, pnpm's own command). Staging and production deploy through CI
 ```
@@ -59,7 +60,7 @@ Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.
 - **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and `/design-system` first, not into one page.
 - **Server components by default.** Add `"use client"` only where a component needs state, effects or browser APIs.
 - **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
-- **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema.
+- **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema. Never edit an applied migration; CI checks order and drift. Shared paths need a code owner's review (`.github/CODEOWNERS`). See `docs/migrations.md`.
 - **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
 - **No secrets in code, logs or responses.**
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.

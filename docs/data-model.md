@@ -160,6 +160,8 @@ For a deployed Worker, put `DATABASE_URL` in the Worker's secrets
 (`wrangler secret put DATABASE_URL`). Run `pnpm db:deploy` against Neon before
 deploying code that needs new tables.
 
+Changing the schema: see [migrations.md](migrations.md).
+
 ## Code layout
 
 | Path | What |
