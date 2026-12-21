@@ -12,7 +12,7 @@ This repo holds the **core** (sign-in, roles, profiles, the shared data model) a
 | UI | **shadcn/ui** on Tailwind CSS v4, CTP tokens in `app/globals.css` |
 | Database | **Postgres on Neon**, **Prisma 7** with driver adapters (Neon in production, `pg` for local Postgres) |
 | Auth | **Better Auth**: GitHub sign-in for fellows and staff, magic links for partners and guests |
-| Cloudflare services | KV, R2, D1, Durable Objects, Queues as needed. Bindings live in `wrangler.jsonc` |
+| Cloudflare services | KV, R2, D1, Durable Objects, Queues as needed. Bindings live in `wrangler.jsonc`, once per environment (top level, `env.staging`, `env.production`; see `docs/deploys.md`) |
 
 There is no `next` package: `next/*` imports (`next/link`, `next/navigation`, `next/headers`…) come from vinext. Don't install `next`.
 
@@ -47,7 +47,8 @@ pnpm lint           oxlint
 pnpm test           vitest
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
-pnpm run deploy     deploy to Cloudflare Workers (not `pnpm deploy`, which is pnpm's own command)
+pnpm build:staging  build for the staging Worker (CI deploys it; see docs/deploys.md)
+pnpm run deploy     deploy the top-level config by hand (not `pnpm deploy`, pnpm's own command). Staging and production deploy through CI
 ```
 
 Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.vars` (the Worker). Copy the `.example` files. Never commit real secrets.
