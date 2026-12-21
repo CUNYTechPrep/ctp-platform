@@ -6,7 +6,8 @@
 //    fellows across web dev and data science, mentors, alumni from a past
 //    cohort, staff, recruiters and EPL partners.
 // 3. Eight weeks of sample product events for them (lib/dev-data/fake-events.ts),
-//    so the Data teams have rows to query in analytics.events.
+//    so the Data teams have rows to query in analytics.events, and a practice
+//    experiment with a known effect (lib/dev-data/fake-experiment.ts).
 //
 // All people are fictional: invented names, example.com addresses, example-
 // GitHub logins. Idempotent: every row is an upsert on a natural key, so running
@@ -27,6 +28,7 @@ import {
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
+import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
 import { countRealEmails } from "../lib/dev-data/reserved-email";
 import { PrismaClient } from "../generated/prisma-node/client";
 import {
@@ -297,11 +299,26 @@ async function seedSampleEvents(): Promise<number> {
     })),
     { end: new Date() },
   );
+  const fellows = profiles
+    .filter((p) => p.user.role === "FELLOW")
+    .map((p) => ({
+      userId: p.userId,
+      profileId: p.id,
+      visibility: p.visibility,
+      skillCount: p.skills.length,
+      hasBio: Boolean(p.bio),
+      hasLinkedin: Boolean(p.linkedinUrl),
+    }));
+  const practice = generatePracticeExperiment(fellows, { end: new Date() });
+  const all = [...rows, ...practice.events];
+
   await db.event.deleteMany({ where: { id: { startsWith: SEED_EVENT_PREFIX } } });
-  for (let i = 0; i < rows.length; i += 500) {
-    await db.event.createMany({ data: rows.slice(i, i + 500) });
+  for (let i = 0; i < all.length; i += 500) {
+    await db.event.createMany({ data: all.slice(i, i + 500) });
   }
-  return rows.length;
+  await db.experimentAssignment.deleteMany({ where: { experimentKey: PRACTICE_EXPERIMENT } });
+  await db.experimentAssignment.createMany({ data: practice.assignments });
+  return all.length;
 }
 
 async function main(): Promise<void> {
