@@ -58,6 +58,7 @@ erDiagram
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
 | `invitations` | How staff grant roles. See below. |
 | `audit_logs` | Append-only record of role changes and invitation events. `actorId` is null for system actions. |
+| `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 
 Conventions: ids are `cuid()` strings; table names are snake_case plurals
 (`@@map`); every table has `createdAt`, and mutable tables have `updatedAt`.
