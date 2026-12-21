@@ -50,7 +50,8 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm verify:pages:selftest` | Checks the gate catches each failure kind (fixture pages, never shipped) |
 | `pnpm start`      | Run the built Worker locally with `wrangler dev` (needs a build)    |
 | `pnpm preview`    | `pnpm build` then `pnpm start`                                      |
-| `pnpm run deploy`     | `pnpm build` (with the gate), then deploy with `vinext-cloudflare deploy --skip-build` |
+| `pnpm build:staging` / `build:production` | `vite build` for one deployed environment (`CLOUDFLARE_ENV`); CI uses these |
+| `pnpm run deploy`     | `pnpm build` (with the gate), then deploy the top-level config with `vinext-cloudflare deploy --skip-build`. Staging and production deploy through CI ([docs/deploys.md](docs/deploys.md)) |
 | `pnpm typecheck`  | `tsc --noEmit`                                                      |
 | `pnpm lint`       | `oxlint --deny-warnings .`                                          |
 | `pnpm types`      | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`        |
@@ -79,6 +80,10 @@ that gets deployed.
   `wrangler r2 bucket create ctp-avatars` (see `docs/profiles.md`).
 - Deploy needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, or an
   interactive `wrangler login`.
+- Staging and production are `env.staging` and `env.production` in
+  `wrangler.jsonc`, each with its own Worker, KV namespace and R2 bucket. CI
+  uploads a preview version per PR, deploys staging on every push to `main`,
+  and deploys production by hand. Setup: [docs/deploys.md](docs/deploys.md).
 
 ## Layout
 
