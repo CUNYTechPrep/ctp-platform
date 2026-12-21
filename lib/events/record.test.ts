@@ -110,7 +110,7 @@ describe("looksPersonal", () => {
       expect(looksPersonal(key)).toBe(true);
     },
   );
-  it.each(["role", "method", "skillCount", "hasBio", "hasLinkedin", "visibility", "variant", "event_name", "email_verified"])(
+  it.each(["role", "method", "skillCount", "hasBio", "hasLinkedin", "visibility", "variant", "event_name", "skill_count"])(
     "%s does not",
     (key) => {
       expect(looksPersonal(key)).toBe(false);
