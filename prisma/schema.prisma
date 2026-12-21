@@ -106,6 +106,7 @@ model User {
   invitationsSent         Invitation[]             @relation("InvitedBy")
   invitationsAccepted     Invitation[]             @relation("AcceptedBy")
   auditLogs               AuditLog[]
+  events                  Event[]
 
   @@map("users")
 }
@@ -314,4 +315,38 @@ model AuditLog {
   @@index([targetType, targetId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Product events (docs/events.md)
+// ---------------------------------------------------------------------------
+
+/// One row per thing that happened in a module, for the Data teams and the
+/// staff dashboard. Append-only: the app never updates or deletes rows.
+/// Write with recordEvent() in lib/events; every name must be in
+/// lib/events/catalog.ts. Properties never hold personal data.
+model Event {
+  id          String   @id @default(cuid())
+  /// module.object.action in snake_case, for example core.profile.updated.
+  name        String
+  /// First segment of name, kept as a column for cheap filtering.
+  module      String
+  /// Who did it. Null for logged-out visitors and system jobs.
+  actorId     String?
+  /// What it happened to, for example "profile" and the profile id.
+  subjectType String?
+  subjectId   String?
+  /// Non-personal details, checked against the event's schema in the catalog.
+  properties  Json     @default("{}")
+  occurredAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([name, occurredAt])
+  @@index([module, occurredAt])
+  @@index([actorId])
+  @@index([subjectType, subjectId])
+  @@index([occurredAt])
+  @@map("events")
 }
