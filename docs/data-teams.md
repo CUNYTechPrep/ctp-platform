@@ -62,10 +62,14 @@ The migration `20261221180000_analytics_views` creates the `analytics` schema:
 | `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track | nothing personal |
 | `analytics.organizations` | id, slug, name, kind | nothing (companies, not people) |
 | `analytics.organization_memberships` | `person_id`, `organization_id` | job title |
+| `analytics.events` | every product event: name, module, `person_id` of whoever did it, subject, properties, time. See [events.md](events.md) | nothing: properties never hold personal data |
 | `analytics.invitations` | role, cohort, organization, whether it was by email or GitHub, created, expires, accepted, revoked | the invitee's email and GitHub login, who sent it |
 
 `person_id` is the user's internal id. It lets you join the views to each other
 and count people, but it is not shown anywhere a fellow can match it to a name.
+
+`pnpm db:seed` also writes about 1,400 sample events over the last eight weeks
+for the fake people.
 
 Not in the schema at all: sessions, accounts, verifications and the audit log.
 

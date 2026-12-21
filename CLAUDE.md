@@ -61,6 +61,7 @@ Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.
 - **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema.
 - **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
 - **No secrets in code, logs or responses.**
+- **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The Data teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done
