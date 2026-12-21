@@ -23,5 +23,25 @@
   // AVATARS: profile avatar objects (lib/avatars/). `pnpm start` simulates the
   // bucket locally with miniflare. Before `pnpm deploy`, create the bucket with
   // `wrangler r2 bucket create ctp-avatars` (see docs/profiles.md).
-  "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars" }]
+  "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars" }],
+
+  // Deployed environments (docs/deploys.md). The top level above is the local
+  // and CI environment. Bindings are not inherited, so each environment lists
+  // its own. Build for one with CLOUDFLARE_ENV=staging pnpm build:bundle.
+  "env": {
+    "staging": {
+      "name": "ctp-platform-staging",
+      "workers_dev": true,
+      "preview_urls": true,
+      "kv_namespaces": [{ "binding": "AUTH_KV", "id": "00000000000000000000000000000001" }],
+      "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars-staging" }]
+    },
+    "production": {
+      "name": "ctp-platform",
+      "workers_dev": true,
+      "preview_urls": false,
+      "kv_namespaces": [{ "binding": "AUTH_KV", "id": "00000000000000000000000000000002" }],
+      "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars" }]
+    }
+  }
 }
