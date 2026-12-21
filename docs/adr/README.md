@@ -64,3 +64,4 @@ Typos and broken links can be fixed in place.
 | 0013 | [Experiments defined in code with stored assignments, feature flags in the database](0013-experiments-in-code-flags-in-the-database.md) | Proposed | 2026-12-21 |
 | 0014 | [Staging and production Wrangler environments, with a preview version per PR](0014-staging-production-and-preview-versions.md) | Proposed | 2026-12-21 |
 | 0015 | [Workers AI and Vectorize, bound only in deployed environments](0015-workers-ai-and-vectorize-in-deployed-environments.md) | Proposed | 2026-12-21 |
+| 0016 | [Code owners for shared paths, and checked rules for migrations](0016-code-owners-and-migration-rules.md) | Proposed | 2026-12-21 |
