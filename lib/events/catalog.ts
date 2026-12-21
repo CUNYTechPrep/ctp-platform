@@ -44,6 +44,19 @@ export const EVENT_CATALOG = {
     subject: "invitation",
     properties: z.object({ role }).strict(),
   },
+  "experiments.exposure.logged": {
+    description:
+      "A unit met an experiment for the first time (lib/experiments). visitorId is the random cookie id of a logged-out visitor.",
+    subject: "experiment",
+    properties: z
+      .object({
+        experiment: z.string().regex(/^[a-z][a-z0-9_]*$/),
+        variant: z.string().regex(/^[a-z][a-z0-9_]*$/),
+        unit: z.enum(["person", "visitor"]),
+        visitorId: z.string().max(64).optional(),
+      })
+      .strict(),
+  },
 } as const satisfies Record<
   string,
   { description: string; subject: string; properties: z.ZodType<Record<string, unknown>> }
