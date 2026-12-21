@@ -5,6 +5,8 @@
 // 2. A generated cohort of fake people (lib/dev-data/fake-people.ts): about 60
 //    fellows across web dev and data science, mentors, alumni from a past
 //    cohort, staff, recruiters and EPL partners.
+// 3. Eight weeks of sample product events for them (lib/dev-data/fake-events.ts),
+//    so the Data teams have rows to query in analytics.events.
 //
 // All people are fictional: invented names, example.com addresses, example-
 // GitHub logins. Idempotent: every row is an upsert on a natural key, so running
@@ -24,6 +26,7 @@ import {
   PAST_COHORT_SLUG,
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
+import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
 import { countRealEmails } from "../lib/dev-data/reserved-email";
 import { PrismaClient } from "../generated/prisma-node/client";
 import {
@@ -263,6 +266,44 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
   return people.length;
 }
 
+/**
+ * Replaces the seed's sample events (ids starting with SEED_EVENT_PREFIX) with
+ * a fresh set covering the last eight weeks. Real events are never touched.
+ */
+async function seedSampleEvents(): Promise<number> {
+  const profiles = await db.profile.findMany({
+    where: { user: { email: { endsWith: "@example.com" } } },
+    select: {
+      id: true,
+      userId: true,
+      visibility: true,
+      skills: true,
+      bio: true,
+      linkedinUrl: true,
+      user: { select: { role: true, githubLogin: true } },
+    },
+    orderBy: { slug: "asc" },
+  });
+  const rows = generateFakeEvents(
+    profiles.map((p) => ({
+      userId: p.userId,
+      profileId: p.id,
+      role: p.user.role,
+      visibility: p.visibility,
+      skillCount: p.skills.length,
+      hasBio: Boolean(p.bio),
+      hasLinkedin: Boolean(p.linkedinUrl),
+      usesGithub: p.user.githubLogin !== null,
+    })),
+    { end: new Date() },
+  );
+  await db.event.deleteMany({ where: { id: { startsWith: SEED_EVENT_PREFIX } } });
+  for (let i = 0; i < rows.length; i += 500) {
+    await db.event.createMany({ data: rows.slice(i, i + 500) });
+  }
+  return rows.length;
+}
+
 async function main(): Promise<void> {
   await assertFakePeopleOnly();
 
@@ -402,11 +443,14 @@ async function main(): Promise<void> {
 
   const fakePeople = await seedFakePeople({ [COHORT_SLUG]: cohort.id, [PAST_COHORT_SLUG]: pastCohort.id });
 
+  const sampleEvents = await seedSampleEvents();
+
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
   console.log("seed ok:", {
     cohorts: 2,
     organizations: await db.organization.count(),
     generatedPeople: fakePeople,
+    sampleEvents,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),
     pendingInvitations: await db.invitation.count({
       where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
