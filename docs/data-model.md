@@ -1,7 +1,9 @@
 # Data model
 
 The shared schema for the platform: people and their roles, profiles, cohorts,
-organizations, invitations and an audit log. Later steps (Better Auth, profiles,
+organizations, invitations and an audit log. Fake people for development and
+the masked `analytics` views for the Data teams are in
+[data-teams.md](data-teams.md). Later steps (Better Auth, profiles,
 invitation admin) build on these tables.
 
 Source of truth: `prisma/schema.prisma`. The initial migration is
@@ -163,7 +165,8 @@ deploying code that needs new tables.
 | `prisma/schema.prisma` | Models, enums and the two generator blocks |
 | `prisma/migrations/` | SQL migrations. The init migration includes the invitation CHECK constraint, which Prisma cannot express |
 | `prisma.config.ts` | Prisma CLI config: schema path, migrations path, seed command, and `DATABASE_URL` (loads `.env`) |
-| `prisma/seed.ts` | Fictional data: one cohort, two orgs, one user per role with a profile, memberships, one pending invitation |
+| `prisma/seed.ts` | Fictional data: one user per role, plus about 90 generated fake people (`lib/dev-data/fake-people.ts`) across two cohorts and four organizations. Refuses to run where real people exist. See [data-teams.md](data-teams.md) |
+| `prisma/migrations/20261221180000_analytics_views` | The `analytics` schema of masked views and the `ctp_data_reader` role. See [data-teams.md](data-teams.md) |
 | `lib/db.ts` | `createPrismaClient`, `createAdapter`, `pickAdapterKind`, `withDb`, `resolveDatabaseUrl` |
 | `generated/prisma/` | Worker client (`runtime = "workerd"`). Git-ignored |
 | `generated/prisma-node/` | Node client for scripts (`runtime = "nodejs"`). Git-ignored |

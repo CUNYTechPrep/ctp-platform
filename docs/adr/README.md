@@ -59,3 +59,4 @@ Typos and broken links can be fixed in place.
 | 0007 | [Profile visibility, profile creation and 404 for hidden profiles](0007-profile-visibility-and-creation.md) | Accepted | 2026-12-19 |
 | 0008 | [Page-error gate in the production build, with Playwright against the built Worker](0008-page-error-gate-in-the-build.md) | Accepted | 2026-12-19 |
 | 0009 | [Storybook 11 with its Vitest integration for component and page tests](0009-storybook-with-vitest-browser-mode.md) | Accepted | 2026-12-19 |
+| 0011 | [A seeded database of fake people, and masked read-only views for the Data teams](0011-fake-people-and-masked-analytics-views.md) | Proposed | 2026-12-21 |

@@ -1,0 +1,120 @@
+# Data for fellows and the Data teams
+
+Two rules keep fellows away from each other's private data:
+
+1. **Fellows build against fake people.** Every dev, preview and staging
+   database is filled by `pnpm db:seed` with invented people. No real person's
+   row is ever copied into one.
+2. **The Data teams read masked views.** When a Data team needs numbers from
+   production, it signs in to Neon with a read-only role that can only see the
+   `analytics` schema: views with every personal field removed.
+
+No fellow gets a login that can read `public.users`, `public.profiles` or any
+other app table in production, even as a developer.
+
+## The dev database of fake people
+
+`pnpm db:seed` (`prisma/seed.ts`) writes:
+
+| What | Count | Source |
+| --- | --- | --- |
+| Hand-written users, one per role (the page-error gate and Storybook sign in as these) | 7 | `prisma/seed.ts` |
+| Web dev fellows in Spring 2027 | 44 | `lib/dev-data/fake-people.ts` |
+| Data science fellows in Spring 2027 | 16 | same |
+| Mentors in Spring 2027 | 12 | same |
+| Alumni from Spring 2026, some at a seeded employer | 10 | same |
+| Staff | 3 | same |
+| Recruiters and EPL partners at four seeded organizations | 8 | same |
+
+Everyone is invented: names drawn from fixed lists, `@example.com` addresses,
+GitHub logins that start with `example-`. The generator is seeded, so every
+laptop, CI run and staging database gets the same people. Change the counts in
+`DEFAULT_COUNTS`.
+
+The seed is idempotent: running it again resets these rows and leaves anything
+else alone.
+
+### The seed refuses real people
+
+Before it writes anything, the seed counts the users whose email is not at a
+reserved domain (`example.com`, `example.org`, `example.net`, or a name ending
+in `.example`, `.test`, `.invalid` or `.localhost`). If there are any, it stops:
+
+```
+seed failed: This database has 3 user(s) whose email is not at a reserved domain ...
+```
+
+That keeps fake rows out of production and real people out of every dev and
+staging database. If you signed in to your own local database with your real
+email or GitHub account, run `SEED_ALLOW_REAL_USERS=1 pnpm db:seed`. Only do
+that on a database on your own machine.
+
+## Masked views for the Data teams
+
+The migration `20261221180000_analytics_views` creates the `analytics` schema:
+
+| View | What it holds | Left out |
+| --- | --- | --- |
+| `analytics.people` | `person_id`, role, status, whether the email is verified, whether a GitHub account is linked, when they joined | name, email, GitHub login, picture |
+| `analytics.profiles` | `person_id`, visibility, skills, yes/no flags for headline, bio, avatar, LinkedIn, GitHub link and website | the text of every one of those fields, pronouns, location, slug |
+| `analytics.cohorts` | every column | nothing (no people) |
+| `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track | nothing personal |
+| `analytics.organizations` | id, slug, name, kind | nothing (companies, not people) |
+| `analytics.organization_memberships` | `person_id`, `organization_id` | job title |
+| `analytics.invitations` | role, cohort, organization, whether it was by email or GitHub, created, expires, accepted, revoked | the invitee's email and GitHub login, who sent it |
+
+`person_id` is the user's internal id. It lets you join the views to each other
+and count people, but it is not shown anywhere a fellow can match it to a name.
+
+Not in the schema at all: sessions, accounts, verifications and the audit log.
+
+### Rules for new views
+
+- A view goes in `analytics` only through a migration.
+- No personal fields: names, emails, logins, free text people write about
+  themselves, links, addresses, IPs, user agents, tokens. A yes/no flag about a
+  field (`has_bio`) is fine.
+- `lib/analytics/views.test.ts` fails the build if any view in `analytics` has
+  a column that looks personal, if anything in it is a table rather than a view,
+  or if `ctp_data_reader` can read an app table.
+- Small groups can still point to one person (for example, the only data
+  science fellow from one campus). When you publish a result, leave out groups
+  of fewer than five people.
+
+### The read-only role
+
+The migration also creates `ctp_data_reader`, a group role that cannot sign in.
+It has `USAGE` on `analytics` and `SELECT` on every view there, now and in later
+migrations, and no rights on the app tables. The views run with their owner's
+rights, so the reader needs nothing else.
+
+Ryan's setup, once per Data team, in the Neon console (production branch):
+
+1. **Roles**, then **New role**, for example `data_tuesday`. Copy the password
+   Neon shows; it is shown once.
+2. In the SQL editor, as the owner role:
+
+   ```sql
+   GRANT ctp_data_reader TO data_tuesday;
+   ALTER ROLE data_tuesday SET search_path = analytics;
+   ```
+
+3. Give the team the connection string for that role, through the team's
+   private channel, never in the repo.
+
+To check it: connect as the new role and run `select count(*) from
+analytics.people;` (works) and `select count(*) from public.users;` (permission
+denied).
+
+Neon gives a new role a default grant on the `public` schema on some plans. If
+`select 1 from public.users` works for the new role, revoke it:
+`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM data_tuesday;`.
+
+## Local practice
+
+Data teams can practise every query on their own dev database first:
+
+```bash
+pnpm db:deploy && pnpm db:seed
+psql "$DATABASE_URL" -c "SET ROLE ctp_data_reader; SELECT track, count(*) FROM analytics.cohort_memberships GROUP BY track;"
+```
