@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { withViewer, viewerOf } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
+import { recordEventSafely } from "@/lib/events/record";
 import { findProfileBySlug } from "@/lib/profiles/service";
 import { isValidSlug } from "@/lib/profiles/slug";
 import { isHttpUrl } from "@/lib/profiles/validation";
@@ -30,7 +31,15 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
     const viewer = viewerOf(session);
     if (!canViewProfile(viewer, row)) return null;
     if (row.user.status !== "ACTIVE" && session?.user.role !== "STAFF") return null;
-    return { row, isOwner: viewer?.userId === row.userId };
+    const isOwner = viewer?.userId === row.userId;
+    if (!isOwner) {
+      await recordEventSafely(db, "core.profile.viewed", {
+        actorId: session?.user.id ?? null,
+        subjectId: row.id,
+        properties: { viewerRole: session?.user.role ?? null },
+      });
+    }
+    return { row, isOwner };
   });
   if (!found) notFound();
 

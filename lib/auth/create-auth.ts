@@ -21,6 +21,7 @@ import {
   validateUserInfoHook,
   type HookDeps,
 } from "./hooks";
+import { recordEventSafely } from "../events/record";
 import { normalizeLogin } from "./policy";
 import { safeNextPath } from "./redirect";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
@@ -141,6 +142,14 @@ export function createAuth(options: CreateAuthOptions) {
               // The provisional session must not survive a refused grant. The callback turns the error into a redirect.
               await deps.db.session.deleteMany({ where: { id: session.id } });
               throw new APIError("FORBIDDEN", { code: refusal.code, message: refusal.message });
+            }
+            const signedIn = await deps.db.user.findUnique({ where: { id: session.userId }, select: { role: true } });
+            if (signedIn) {
+              await recordEventSafely(deps.db, "core.user.signed_in", {
+                actorId: session.userId,
+                subjectId: session.userId,
+                properties: { method: method === "github" ? "github" : "magic_link", role: signedIn.role },
+              });
             }
           },
         },
