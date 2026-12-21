@@ -1,0 +1,40 @@
+name: Feature
+description: Something a user should be able to do, written by the team from the stakeholder's requirements.
+labels: ["type: feature"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options: [core, admin, showcase, recruiters, partners, github, events, notifications, matching]
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: User story
+      description: Who wants what, and why.
+      placeholder: As a fellow, I want to check in at Demo Night with my phone so that my attendance shows on my profile.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How we will know it's done. One line each.
+      placeholder: |
+        - A signed-in fellow who scans the event QR is marked present.
+        - Scanning twice doesn't create a second record.
+        - events.rsvp.checked_in is recorded.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Designs, API shape, other teams involved, schema changes, events to record.
+  - type: input
+    id: stakeholder
+    attributes:
+      label: Staff stakeholder
+      description: Who set the requirement (docs/github-workflow.md lists them).

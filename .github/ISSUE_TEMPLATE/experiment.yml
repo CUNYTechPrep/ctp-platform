@@ -1,0 +1,57 @@
+name: Experiment proposal
+description: Propose an A/B, A/B/n, parameter or holdout experiment (docs/experiments.md).
+labels: ["type: experiment"]
+body:
+  - type: input
+    id: key
+    attributes:
+      label: Experiment key
+      description: snake_case, starting with the module.
+      placeholder: events_reminder_timing
+    validations:
+      required: true
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: Hypothesis
+      description: What you expect and why.
+    validations:
+      required: true
+  - type: textarea
+    id: variants
+    attributes:
+      label: Variants and split
+      description: The control first. Weights, holdout share, traffic share, who is eligible.
+    validations:
+      required: true
+  - type: input
+    id: metric
+    attributes:
+      label: Primary metric
+      description: An event from lib/events/catalog.ts.
+    validations:
+      required: true
+  - type: textarea
+    id: size
+    attributes:
+      label: Sample size and duration
+      description: How many units you expect, how long it runs, and the smallest effect you could detect.
+    validations:
+      required: true
+  - type: input
+    id: stakeholder
+    attributes:
+      label: Staff stakeholder who approved it
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: It doesn't hold back anything a fellow needs (deadlines, required notices, grades, placement, access).
+          required: true
+        - label: It isn't based on protected characteristics and doesn't deceive anyone.
+          required: true
+        - label: It has an end date.
+          required: true

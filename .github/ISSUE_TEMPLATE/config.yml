@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How teams work on the platform
+    url: https://github.com/CUNYTechPrep/ctp-platform/blob/main/docs/github-workflow.md
+    about: The board, labels and templates, and what the TPM keeps current.
