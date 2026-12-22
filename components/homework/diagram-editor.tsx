@@ -194,7 +194,7 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
       return;
     }
     const at = nodes.length;
-    const position = { x: (at % 3) * 230, y: Math.floor(at / 3) * 190 };
+    const position = { x: (at % 3) * 280, y: Math.floor(at / 3) * 190 };
     setNodes((all) => [...all, { id: freshId(data.label, all), type: "diagram", position, data }]);
     setSaid(`Added ${data.label}.`);
     // After the new piece has been measured.
