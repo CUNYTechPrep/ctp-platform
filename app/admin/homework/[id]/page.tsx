@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Answer } from "@/components/homework/answer";
 import { AppMap } from "@/components/homework/app-map";
+import { InlineCode } from "@/components/homework/inline-code";
 import { ProblemText } from "@/components/homework/problem-text";
 import { PublishButton } from "@/components/homework/publish-button";
 import { Badge } from "@/components/ui/badge";
@@ -63,8 +64,12 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
                 {staffNotes.hints.map(({ tier, note, writtenHint }) => (
                   <li key={tier} className="grid gap-1">
                     <span className="text-sm font-semibold">Hint {tier}</span>
-                    <p>{writtenHint}</p>
-                    <p className="text-sm text-muted-foreground">Note: {note}</p>
+                    <p>
+                      <InlineCode>{writtenHint}</InlineCode>
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Note: <InlineCode>{note}</InlineCode>
+                    </p>
                   </li>
                 ))}
               </ol>
