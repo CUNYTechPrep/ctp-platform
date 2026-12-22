@@ -1,6 +1,7 @@
 // What a fellow's pages read: the weeks, and one problem with their own work.
 // Only published text comes out of here, and nothing from the staff-only tables.
 
+import type { Prisma } from "../../generated/prisma/client";
 import type { SubmissionStatus } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
@@ -90,6 +91,35 @@ export type Problem = {
   work: ProblemWork | null;
 };
 
+/** What a page shows of a version. Used by the fellow's page and the instructor's preview, so the two can't differ. */
+export const versionSelect = {
+  id: true,
+  title: true,
+  prompt: true,
+  appMap: true,
+  testParams: true,
+  starters: { select: { language: true, functionName: true, code: true } },
+  testCases: { orderBy: { position: "asc" }, select: { name: true, note: true, input: true, expected: true } },
+} as const satisfies Prisma.HomeworkVersionSelect;
+
+type VersionRow = Prisma.HomeworkVersionGetPayload<{ select: typeof versionSelect }>;
+
+export function toProblemCode(version: VersionRow, language: RunnerLanguage): Problem["code"] {
+  const starter = (wanted: RunnerLanguage) => version.starters.find((row) => toRunner(row.language) === wanted);
+  const [typescript, python] = [starter("typescript"), starter("python")];
+  if (!typescript || !python) return null;
+  type Test = RunnerTests["tests"][number];
+  return {
+    starters: { typescript: typescript.code, python: python.code },
+    tests: {
+      function: { typescript: typescript.functionName, python: python.functionName },
+      params: version.testParams,
+      tests: version.testCases.map((test) => ({ name: test.name, note: test.note || undefined, input: test.input as Test["input"], expected: (test.expected as { value: Test["expected"] }).value })),
+    },
+    language,
+  };
+}
+
 /** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. */
 export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, week: number, slug: string): Promise<Problem | null> {
   const item = await db.homeworkItem.findFirst({
@@ -109,22 +139,12 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
   const [version, classes, lastUsed] = await Promise.all([
     db.homeworkVersion.findUniqueOrThrow({
       where: { id: submission?.versionId ?? item.versions[0]!.id },
-      select: {
-        id: true,
-        title: true,
-        prompt: true,
-        appMap: true,
-        testParams: true,
-        starters: { select: { language: true, functionName: true, code: true } },
-        testCases: { orderBy: { position: "asc" }, select: { name: true, note: true, input: true, expected: true } },
-      },
+      select: versionSelect,
     }),
     classDates(db, place),
     submission?.language ? null : db.submission.findFirst({ where: { userId, language: { not: null } }, orderBy: { updatedAt: "desc" }, select: { language: true } }),
   ]);
 
-  const starter = (language: RunnerLanguage) => version.starters.find((row) => toRunner(row.language) === language);
-  const [typescript, python] = [starter("typescript"), starter("python")];
   const language = submission?.language ?? lastUsed?.language;
   return {
     itemId: item.id,
@@ -137,18 +157,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     appMap: version.appMap as Diagram | null,
     hintsOn: item.hintsOn,
     due: dueAt(classes, item.week),
-    code:
-      typescript && python
-        ? {
-            starters: { typescript: typescript.code, python: python.code },
-            tests: {
-              function: { typescript: typescript.functionName, python: python.functionName },
-              params: version.testParams,
-              tests: version.testCases.map((test) => ({ name: test.name, note: test.note || undefined, input: test.input as RunnerTests["tests"][number]["input"], expected: (test.expected as { value: RunnerTests["tests"][number]["expected"] }).value })),
-            },
-            language: language ? toRunner(language) : "typescript",
-          }
-        : null,
+    code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     work: submission && {
       status: submission.status,
       submittedAt: submission.submittedAt,
