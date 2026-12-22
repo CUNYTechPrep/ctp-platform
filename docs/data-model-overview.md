@@ -13,9 +13,9 @@ erDiagram
   accounts }o--|| users : "link GitHub to"
   audit_logs }o--o| users : "record"
   users ||--o| profiles : "has"
-  users ||--o{ invitations : "sends, accepts"
   users ||--o{ cohort_memberships : "joins"
   users ||--o{ organization_memberships : "joins"
+  users ||--o{ invitations : "sends, accepts"
   cohort_memberships }o--|| cohorts : "in"
   organization_memberships }o--|| organizations : "in"
 ```
