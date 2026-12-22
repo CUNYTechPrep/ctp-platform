@@ -3,7 +3,7 @@
 import "@xyflow/react/dist/base.css";
 import "./diagram.css";
 
-import { ReactFlow, ReactFlowProvider } from "@xyflow/react";
+import { ConnectionMode, ReactFlow, ReactFlowProvider } from "@xyflow/react";
 import { useMemo } from "react";
 
 import { diagramNodeTypes } from "@/components/homework/diagram-node";
@@ -28,6 +28,8 @@ export function AppMap({ map, className }: { map: Diagram; className?: string })
             nodes={nodes}
             edges={edges}
             nodeTypes={diagramNodeTypes}
+            // Every side of a box can start or end an arrow. Without this, arrows that end on one aren't drawn.
+            connectionMode={ConnectionMode.Loose}
             fitView
             fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
             minZoom={0.2}

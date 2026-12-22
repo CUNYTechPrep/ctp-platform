@@ -14,7 +14,9 @@ const text = `A plant app sends **one** reminder every morning.
 ["Fern", "Basil"]
 \`\`\`
 
-<script>window.ran = true</script> See [the docs](https://example.com/docs).`;
+<script>window.ran = true</script>
+
+See [the docs](https://example.com/docs).`;
 
 const meta = { title: "Homework/ProblemText", component: ProblemText, args: { children: text } } satisfies Meta<typeof ProblemText>;
 
