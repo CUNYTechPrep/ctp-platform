@@ -26,6 +26,18 @@ erDiagram
   organizations ||--o{ organization_memberships : "has"
   organizations ||--o{ invitations : "offers seat at"
 
+  cohorts ||--o{ sections : "meets as"
+  sections ||--o{ section_members : "has"
+  sections ||--o{ class_sessions : "meets on"
+  cohorts ||--o{ homework_items : "gets"
+  homework_items ||--o{ homework_versions : "says"
+  homework_versions ||--o{ test_cases : "is checked by"
+  homework_versions ||--o| homework_staff_notes : "staff only"
+  homework_items ||--o{ submissions : "answered by"
+  users ||--o{ submissions : "writes"
+  submissions ||--o{ code_drafts : "keeps"
+  submissions ||--o{ hints : "asked for"
+
   users {
     text id PK
     text email UK
@@ -59,6 +71,10 @@ erDiagram
 | `invitations` | How staff grant roles. See below. |
 | `audit_logs` | Append-only record of role changes and invitation events. `actorId` is null for system actions. |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
+| `sections`, `section_members`, `class_sessions` | A class group of a cohort, who is in it and as what (fellow, TA, instructor), and when it meets. See [homework.md](homework.md). |
+| `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. |
+| `homework_staff_notes`, `hint_notes` | Staff only: written hints, notes and the words a hint may never use. |
+| `submissions`, `code_drafts`, `hints` | One fellow's work on one item, a draft per language, and the hints they were given. |
 
 Conventions: ids are `cuid()` strings; table names are snake_case plurals
 (`@@map`); every table has `createdAt`, and mutable tables have `updatedAt`.
