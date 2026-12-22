@@ -111,7 +111,8 @@ change after that.
 **Turning in** (`lib/homework/turn-in.ts`). Work turned in after the due date is
 marked late and can't change anymore, and the page says so first, even when the due date
 passes while it's open. Late is worked
-out from the two dates and never stored.
+out from the two dates and never stored. So when a class date in the sections file
+changes, what counts as late changes with it, and late work can open up again.
 
 **Hints** (`lib/homework/hints.ts`). Four for each problem, in order. The first
 needs something written, and the next one opens once the work changes. Spaces

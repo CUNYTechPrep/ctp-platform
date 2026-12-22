@@ -10,7 +10,7 @@ import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { DraftPatch, Send } from "@/lib/homework/draft-saver";
+import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
@@ -49,6 +49,9 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, body,
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [hints, setHints] = useState(firstHints);
   const [changed, setChanged] = useState(false);
+  /** Counts changes, so an answer about older work doesn't hide a newer one. */
+  const edits = useRef(0);
+  const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
   // The first save starts the work, and the badge above comes from the server.
   const started = useRef(updatedAt !== null);
@@ -61,39 +64,48 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, body,
 
   const change = (patch: DraftPatch) => {
     draft.saver?.change(patch);
-    if (patch.code || patch.body !== undefined) setChanged(true);
+    if (patch.code || patch.body !== undefined) {
+      edits.current += 1;
+      setChanged(true);
+    }
   };
 
   async function askForHint(): Promise<HintState | null> {
     // The server reads the saved work, so save it first.
     if (draft.saver && !(await draft.saver.flush())) return null;
-    const answer = await post(`${api}/hints`);
+    const read = edits.current;
+    const answer = await post(`${api}/hints`, { openedBy: userId });
     if (answer?.status !== 200) return null;
     const next = answer.data as HintState;
     setHints(next);
-    setChanged(false);
+    if (edits.current === read) setChanged(false);
     return next;
   }
 
   async function sendIn(): Promise<string | null> {
     if (draft.saver && !(await draft.saver.flush())) return NOT_SAVED;
-    const answer = await post(`${api}/submit`, { expectedUpdatedAt: draft.saver ? draft.saver.updatedAt : updatedAt, versionId, openedBy: userId, lateIsFine: turnIn.pastDue });
-    if (!answer) return "The platform can't be reached right now. Your work is saved, so try again in a moment.";
-    const data = answer.data as { updatedAt: string; message?: string };
-    if (answer.status !== 200) {
-      // The page may be behind, for example when it just went past due.
-      router.refresh();
-      return data.message ?? "That didn't work. Try again in a moment.";
-    }
-    draft.saver?.setUpdatedAt(data.updatedAt);
+    const submit = (row: Partial<Row>) => post(`${api}/submit`, { ...row, versionId, openedBy: userId, lateIsFine: turnIn.pastDue });
+    const answer = draft.saver ? await draft.saver.inTurn(submit, (sent) => (sent?.status === 200 ? (sent.data as { updatedAt: string }).updatedAt : undefined)) : await submit({ expectedUpdatedAt: updatedAt });
+    // It may be in now even without an answer, or have just gone past due.
     router.refresh();
-    return null;
+    if (!answer) return "The platform can't be reached right now. Your work is saved, so try again in a moment.";
+    return answer.status === 200 ? null : ((answer.data as { message?: string }).message ?? "That didn't work. Try again in a moment.");
+  }
+
+  async function turnItIn(): Promise<string | null> {
+    // What they see has to be what gets turned in, so nothing can change meanwhile.
+    setTurningIn(true);
+    try {
+      return await sendIn();
+    } finally {
+      setTurningIn(false);
+    }
   }
 
   return (
     <div className="grid min-w-0 content-start gap-6">
       {!turnIn.tick && (
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-4" inert={turningIn}>
           {code ? (
             <CodeRunner
               initialDrafts={code.drafts}
@@ -116,7 +128,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, body,
         </div>
       )}
       {hints && mode !== "look" && <HintPanel state={hints} changed={changed} onAsk={askForHint} />}
-      {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={sendIn} />}
+      {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} />}
     </div>
   );
 }

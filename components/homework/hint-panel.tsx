@@ -13,7 +13,7 @@ const ABOUT = ["A question about what you wrote", "The idea to look at", "A case
 const WHY_NOT: Record<HintBlock, string> = {
   empty: "Write down what you'd try first, even if it's wrong. Then ask.",
   locked: "Give it another try first. The next hint opens once you change something.",
-  limit: "That's all the hints for today. They come back tomorrow.",
+  limit: "That's all the hints for today. They come back tomorrow, so ask again then.",
   done: "That's all four. Work the last one through on paper, then come back to your answer.",
   closed: "This is turned in, so there are no more hints on it.",
 };
@@ -63,7 +63,8 @@ export function HintPanel({ state, changed, onAsk }: { state: HintState; /** The
           </p>
         )}
         {block !== "done" && block !== "closed" && (
-          <Button variant="outline" className="w-fit" onClick={ask} disabled={block !== null || asking}>
+          <Button variant="outline" className="w-fit" onClick={ask} // The page may still be open tomorrow, so the limit leaves it on.
+            disabled={(block !== null && block !== "limit") || asking}>
             {asking ? "One moment…" : hints.length === 0 ? "Get a hint" : `Get hint ${hints.length + 1}`}
           </Button>
         )}

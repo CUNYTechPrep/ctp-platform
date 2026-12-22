@@ -51,7 +51,7 @@ const saved = async (...args: Parameters<typeof save>) => {
   return result.updatedAt.toISOString();
 };
 const hint = async (who: string, slug: string, now = BEFORE_DUE) => nextHint(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), now, ask: true });
-const submit = async (who: string, slug: string, expectedUpdatedAt: string | null, now = BEFORE_DUE, page: { versionId?: string; openedBy?: string; lateIsFine?: boolean } = {}) =>
+const submit = async (who: string, slug: string, expectedUpdatedAt: string | null, now = BEFORE_DUE, page: { saveId?: string; versionId?: string; openedBy?: string; lateIsFine?: boolean } = {}) =>
   turnIn(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), expectedUpdatedAt, versionId: await newest(slug), openedBy: people[who]!.id, lateIsFine: true, now, ...page });
 const later = (ms: number) => new Date(BEFORE_DUE.getTime() + ms);
 const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
@@ -255,6 +255,15 @@ describe("nextHint", () => {
     expect((await hint("ana", "longest-name", later(24 * 60 * 60 * 1000)))!.hints).toHaveLength(1);
   });
 
+  it("gives the last one of the day once, when two problems ask at the same moment", async () => {
+    for (const slug of ["longest-name", "thirsty-plants", "coat-check"]) await save("ana", slug, { expectedUpdatedAt: null, language: "python", code: { python: "x = 1" } });
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.ana!.id, item: { slug: "coat-check" } } });
+    await db.hint.createMany({ data: Array.from({ length: HINTS_A_DAY - 1 }, (_, index) => ({ submissionId: id, tier: index + 1, text: "t", source: "WRITTEN" as const, workHash: "h", createdAt: BEFORE_DUE })) });
+    const states = await Promise.all([hint("ana", "longest-name"), hint("ana", "thirsty-plants")]);
+    expect(states.map((state) => state!.hints.length).sort()).toEqual([0, 1]);
+    expect(states.find((state) => state!.hints.length === 0)).toEqual({ hints: [], block: "limit" });
+  });
+
   it("has nothing for another section", async () => expect(await hint("ana", "library-hold")).toBeNull());
 });
 
@@ -292,6 +301,15 @@ describe("turnIn", () => {
     expect(await submit("cy", "library-hold", null)).toEqual({ ok: false, reason: "stale" });
   });
 
+  it("knows the page's own turn-in when the answer got lost", async () => {
+    const at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    await submit("cy", "library-hold", at, BEFORE_DUE, { saveId: "page.1" });
+    expect(await submit("cy", "library-hold", at, BEFORE_DUE, { saveId: "page.2" })).toMatchObject({ ok: true });
+    expect(await submit("cy", "library-hold", at, BEFORE_DUE, { saveId: "other.1" })).toEqual({ ok: false, reason: "stale" });
+    await saved("cy", "library-hold", { expectedUpdatedAt: at, body: "two", saveId: "page.3" });
+    expect(await problem("cy", "library-hold")).toMatchObject({ work: { status: "SUBMITTED", body: "two" } });
+  });
+
   it("ticks something off on the version the page showed, and only for who opened it", async () => {
     const id = await itemId("library-hold");
     const shown = await newest("library-hold");
@@ -299,6 +317,7 @@ describe("turnIn", () => {
     await importProblems(db, [{ ...problems.find(({ slug }) => slug === "library-hold")!, kind: "TICK", title: "Read about holds" }]);
     await publishAll();
     expect(await submit("cy", "library-hold", null, BEFORE_DUE, { versionId: shown, openedBy: people.ana!.id })).toEqual({ ok: false, reason: "not-theirs" });
+    expect(await submit("cy", "library-hold", null, AFTER_DUE, { versionId: shown, lateIsFine: false })).toEqual({ ok: false, reason: "past-due" });
     expect(await submit("cy", "library-hold", null, BEFORE_DUE, { versionId: shown })).toMatchObject({ ok: true });
     expect((await problem("cy", "library-hold"))!.versionId).toBe(shown);
     await db.homeworkItem.update({ where: { id }, data: { kind: "WRITING" } });

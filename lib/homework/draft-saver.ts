@@ -8,7 +8,9 @@ export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<Runn
 export type SaveState = "idle" | "saving" | "saved" | "retrying" | "stale" | "closed" | "signed-out" | "refused";
 /** What the server said: a new date, or the status it refused with. Null when it couldn't be reached. */
 export type SaveAnswer = { updatedAt: string } | { status: number } | null;
-export type Send = (body: DraftPatch & { expectedUpdatedAt: string | null; saveId: string }) => Promise<SaveAnswer>;
+/** What a change to the row builds on, and the name it goes by. */
+export type Row = { expectedUpdatedAt: string | null; saveId: string };
+export type Send = (body: DraftPatch & Row) => Promise<SaveAnswer>;
 
 export const SAVE_AFTER_MS = 1_000;
 export const RETRY_AFTER_MS = 5_000;
@@ -45,6 +47,13 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
     if (!disposed) timer = setTimeout(() => void save(), ms);
   };
 
+  /** The server has everything up to here, so the next try starts over under a new name. */
+  const settle = (at: string) => {
+    latest = at;
+    name = newId();
+    tries = 0;
+  };
+
   async function sendOnce() {
     const sending = pending;
     pending = {};
@@ -52,9 +61,7 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
     tries += 1;
     const answer = await send({ ...sending, expectedUpdatedAt: latest, saveId: `${name}.${tries}` });
     if (answer && "updatedAt" in answer) {
-      latest = answer.updatedAt;
-      name = newId();
-      tries = 0;
+      settle(answer.updatedAt);
       if (isEmpty(pending)) show("saved");
       else later(SAVE_AFTER_MS);
       return;
@@ -105,9 +112,25 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
     get updatedAt() {
       return latest;
     },
-    /** After something else changed the row, such as turning it in. */
-    setUpdatedAt(next: string) {
-      latest = next;
+    /**
+     * For another request that changes the same row, such as turning it in. Saves
+     * wait until it's over. It goes under this page's name too, so when its answer
+     * gets lost, the next save still knows the row as ours. Flush first.
+     */
+    async inTurn<T>(request: (row: Row) => Promise<T>, dateIn: (answer: T) => string | undefined): Promise<T> {
+      let done = () => {};
+      going = new Promise<void>((resolve) => (done = resolve));
+      try {
+        tries += 1;
+        const answer = await request({ expectedUpdatedAt: latest, saveId: `${name}.${tries}` });
+        const at = dateIn(answer);
+        if (at) settle(at);
+        return answer;
+      } finally {
+        going = null;
+        done();
+        if (!isEmpty(pending) && !over) later(SAVE_AFTER_MS);
+      }
     },
     dispose() {
       disposed = true;
