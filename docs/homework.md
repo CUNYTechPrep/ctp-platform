@@ -126,6 +126,14 @@ fellow gets the hint that is written in `staff/hints.md`.
 **The app map** is drawn with React Flow ([ADR 0019](adr/0019-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
+**Design exercises** are answered with drawings and never with photos: one to
+five, each with a title and what it shows. `diagrams` in `problem.md` says which
+pieces a fellow can add (`lib/homework/design-answers.ts`). Everything in the
+editor (`components/homework/diagram-editor.tsx`) can be done with the mouse or
+with the forms under the drawing. Moving a box saves, and doesn't count as a
+change for the next hint. A drawing is turned in with something in it and
+something written under it.
+
 **The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
 columns are in the order fellows see the items, `cells` lines up with `columns`,
 and each column carries its heading in the backup sheet. Fellows who haven't

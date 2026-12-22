@@ -37,6 +37,7 @@ export const REQUIRED_PROFILES = ["daniel-park", "maya-okafor", "guest-visitor"]
 export const SEEDED_WORK = {
   maya: { problem: "longest-name", by: "maya.okafor@example.com" },
   "somebody else": { problem: "longest-name", notBy: "maya.okafor@example.com" },
+  "a drawing": { problem: "vet-office", notBy: "maya.okafor@example.com" },
 };
 
 /** Top-level directories that the self-test copy leaves out. */
