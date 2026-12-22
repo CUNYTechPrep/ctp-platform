@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
 import type { Send } from "@/lib/homework/draft-saver";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
@@ -50,6 +51,8 @@ export const Writing: Story = {
     await userEvent.type(canvas.getByLabelText("Your answer"), "The desk gets a note.");
     await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"), { timeout: 4000 });
     await expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "The desk gets a note.", expectedUpdatedAt: null }));
+    // The first save turns "Not started" into "Started" at the top of the page.
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalledTimes(1));
   },
 };
 
@@ -75,11 +78,12 @@ export const Closed: Story = {
   args: {
     mode: "closed",
     body: "The desk gets a note, and someone walks to the shelf.",
-    hints: { hints: [{ tier: 1, text: "Who else has to do something before the book is at the desk?" }], block: "closed" },
+    hints: { hints: [{ tier: 1, text: "What does `status` say while the book is still on the shelf?" }], block: "closed" },
     turnIn: { turnedIn: "Thursday, February 4 at 8:12 PM", due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false },
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByLabelText("Your answer")).toHaveAttribute("readonly");
+    await expect(within(canvasElement).getByText("status").tagName).toBe("CODE");
   },
 };
 
