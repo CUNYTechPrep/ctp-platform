@@ -27,7 +27,7 @@ const lines: ChatLine[] = [
 type ChatProps = { first: Interview; changed: boolean; withMicrophone: boolean };
 
 function Chat({ first, changed, withMicrophone }: ChatProps) {
-  const talk = useInterview({ itemId: "sample", first, post, beforeSend, onReply });
+  const talk = useInterview({ itemId: "sample", userId: "me", first, post, beforeSend, onReply });
   // Stands in for a microphone: it fills the box, and the fellow presses Send.
   const beside = withMicrophone
     ? ({ setText, disabled }: { setText: (text: string) => void; disabled: boolean }) => (
@@ -69,7 +69,7 @@ export const Asking: Story = {
     const box = canvas.getByLabelText("Your message");
     await userEvent.type(box, "What if nobody{Shift>}{Enter}{/Shift}is coming?{Enter}");
     await waitFor(() => expect(within(canvas.getByRole("log")).getByText(/nothing to do/)).toBeVisible());
-    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "message", text: "What if nobody\nis coming?" });
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "message", text: "What if nobody\nis coming?", openedBy: "me" });
     await expect(box).toHaveValue("");
     // Where a voice would read the reply out loud.
     await expect(onReply).toHaveBeenCalledWith(lines[1]);

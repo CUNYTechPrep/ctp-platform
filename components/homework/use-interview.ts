@@ -26,7 +26,7 @@ export type Talk = {
  * interviewer reads what's saved. `onReply` gets each new reply, for example to
  * read it out loud.
  */
-export function useInterview({ itemId, first, post, beforeSend, onAnswered, onReply }: { itemId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; onReply?: (reply: ChatLine) => void }): Talk {
+export function useInterview({ itemId, userId, first, post, beforeSend, onAnswered, onReply }: { itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; onReply?: (reply: ChatLine) => void }): Talk {
   const [interview, setInterview] = useState(first);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function useInterview({ itemId, first, post, beforeSend, onAnswered, onRe
         setProblem(NOT_SAVED);
         return false;
       }
-      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, what);
+      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, openedBy: userId });
       const data = (answer?.data ?? {}) as { interview?: Interview; help?: string; message?: string };
       if (data.interview) {
         setInterview(data.interview);

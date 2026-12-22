@@ -9,7 +9,7 @@ import type { HomeworkPlace } from "./access";
 import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
 import { canStillChange, visibleTo } from "./fellow";
-import { hintBlock } from "./hints";
+import { hintBlock, lockFellow } from "./hints";
 import { isTheirs, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, type Say } from "./interview-state";
 import { soundsLikeTrouble } from "./reply-rules";
 import { readStaffNotes, type StaffNotes } from "./staff-notes";
@@ -45,6 +45,9 @@ type Chat = {
 
 const versionText = { id: true, prompt: true, appMap: true, starters: { select: { language: true, code: true } } } as const satisfies Prisma.HomeworkVersionSelect;
 
+const messagesToday = (db: Pick<Db, "chatMessage">, userId: string, now: Date) =>
+  db.chatMessage.count({ where: { userId, kind: { in: ["MESSAGE", "STUCK", "DONE"] }, createdAt: { gte: startOfDayInNewYork(now) } } });
+
 async function readChat(db: Db, { place, userId, itemId, now }: Who): Promise<Chat | null> {
   const item = await db.homeworkItem.findFirst({
     where: { ...visibleTo(place), id: itemId, interviewerOn: true },
@@ -63,7 +66,7 @@ async function readChat(db: Db, { place, userId, itemId, now }: Who): Promise<Ch
   const [notes, classes, today] = await Promise.all([
     readStaffNotes(db, version.id),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
-    db.chatMessage.count({ where: { userId, kind: { in: ["MESSAGE", "STUCK", "DONE"] }, createdAt: { gte: startOfDayInNewYork(now) } } }),
+    messagesToday(db, userId, now),
   ]);
   // A version from before the interviewer was turned on has nothing for it to work from.
   if (!notes?.interview) return null;
@@ -135,8 +138,14 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null)
   // Their line goes in first. It holds the place, so a double click can't ask twice.
   const position = (last?.position ?? 0) + 1;
   const theirs = say.action === "message" ? { kind: "MESSAGE" as const, text: say.text.trim() } : say.action === "stuck" ? { kind: "STUCK" as const, text: "I'm stuck." } : { kind: "DONE" as const, text: "I'm done." };
-  const { count } = await db.chatMessage.createMany({ data: [{ itemId, userId, position, ...theirs, createdAt: now }], skipDuplicates: true });
-  if (count === 0) return { result: "busy" };
+  const placed = await db.$transaction(async (tx) => {
+    // One at a time for each fellow, so two problems at once can't go over the daily limit.
+    await lockFellow(tx, userId);
+    if (say.action === "message" && (await messagesToday(tx, userId, now)) >= MESSAGES_A_DAY) return "too-many";
+    return (await tx.chatMessage.createMany({ data: [{ itemId, userId, position, ...theirs, createdAt: now }], skipDuplicates: true })).count === 1;
+  });
+  if (placed === "too-many") return { result: "ok", interview: toInterview({ ...chat, today: MESSAGES_A_DAY }, router !== null) };
+  if (!placed) return { result: "busy" };
   const takeBack = () => db.chatMessage.deleteMany({ where: { itemId, userId, position } });
 
   // Past the limits the buttons still work, with what an instructor wrote.

@@ -193,6 +193,14 @@ describe("limits", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it("takes the last message of the day once, when two problems send at the same moment", async () => {
+    await fill("coat-check", MESSAGES_A_DAY - 1, START - 120_000);
+    const ask = router(says({ reply: "One" }), says({ reply: "Two" }));
+    const both = await Promise.all([tell("Hi", ask), tell("Hi", ask, who("ana", "coat-check"))]);
+    expect(both.map(({ result }) => result)).toEqual(["ok", "ok"]);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
   it("stops at the limit for a day, across problems, and starts again the next day", async () => {
     await fill("coat-check", MESSAGES_A_DAY, START);
     expect(await tell("Hi", router())).toMatchObject({ interview: { out: "day-limit" } });
