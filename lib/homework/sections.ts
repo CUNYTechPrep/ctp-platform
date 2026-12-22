@@ -53,6 +53,10 @@ export type SectionsInput = z.infer<typeof sectionsSchema>;
 export async function saveSections(db: Db, input: SectionsInput): Promise<{ ok: true } | { ok: false; message: string }> {
   const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
   if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
+  // Whoever has signed in already is connected now. The rest are when they first open the homework.
+  const logins = input.sections.flatMap(({ members }) => members.map(({ github }) => github));
+  const users = await db.user.findMany({ where: { githubLogin: { in: logins } }, select: { id: true, githubLogin: true } });
+  const userIds = new Map(users.map(({ id, githubLogin }) => [githubLogin, id]));
   await db.$transaction(async (tx) => {
     for (const { name, slug: sectionSlug, classes, members } of input.sections) {
       const section = await tx.section.upsert({
@@ -66,7 +70,8 @@ export async function saveSections(db: Db, input: SectionsInput): Promise<{ ok: 
       }
       await tx.sectionMember.deleteMany({ where: { sectionId: section.id, githubLogin: { notIn: members.map(({ github }) => github) } } });
       for (const { github: githubLogin, role } of members) {
-        await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: { role }, create: { sectionId: section.id, githubLogin, role } });
+        const values = { role, userId: userIds.get(githubLogin) };
+        await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: values, create: { sectionId: section.id, githubLogin, ...values } });
       }
     }
   });
