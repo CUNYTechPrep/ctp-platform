@@ -1,0 +1,86 @@
+// Text from Haiku, through CTP's classroom router (docs/ai.md). The router
+// speaks OpenAI's chat format and holds the provider's key, so this Worker only
+// has a key for the router. This file is the one place that knows its format.
+//
+// Without the three settings there's no Haiku, and every caller has something
+// written to show instead. That is how local work and CI run.
+
+import { readRuntimeEnv, stringVar, type RuntimeEnv } from "../env";
+
+export type RouterMessage = { role: "system" | "user" | "assistant"; content: string };
+export type RouterRequest = {
+  messages: RouterMessage[];
+  /** The shape of the JSON that comes back. */
+  reply: { name: string; schema: Record<string, unknown> };
+};
+export type Tokens = { tokensIn: number; tokensOut: number };
+/** "unavailable" when the router can't be used right now, "unusable" when an answer came but there's nothing in it to show. */
+export type RouterAnswer = ({ ok: true; json: unknown } | { ok: false; reason: "unavailable" | "unusable" }) & Tokens;
+export type AskRouter = (request: RouterRequest) => Promise<RouterAnswer>;
+
+/** Thinking counts too. Enough for a short answer, and it can't run away. */
+export const MAX_REPLY_TOKENS = 3_000;
+const TIMEOUT_MS = 20_000;
+const RETRY_AFTER_MS = 1_000;
+
+type Settings = { url: string; key: string; model: string };
+
+function settingsFrom(env: RuntimeEnv): Settings | null {
+  const [url, key, model] = ["CLASSROOM_ROUTER_URL", "CLASSROOM_ROUTER_KEY", "CLASSROOM_ROUTER_MODEL"].map((name) => stringVar(env, name));
+  return url && key && model ? { url: `${url.replace(/\/+$/, "")}/chat/completions`, key, model } : null;
+}
+
+const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
+
+type Completion = { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null;
+
+export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) }: { fetcher?: typeof fetch; wait?: (ms: number) => Promise<void> } = {}): AskRouter {
+  const post = async (body: string): Promise<Response | null> => {
+    try {
+      return await fetcher(settings.url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${settings.key}` }, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch {
+      return null;
+    }
+  };
+
+  return async ({ messages, reply }) => {
+    const body = JSON.stringify({
+      model: settings.model,
+      messages,
+      max_tokens: MAX_REPLY_TOKENS,
+      reasoning_effort: "low",
+      response_format: { type: "json_schema", json_schema: { name: reply.name, strict: true, schema: reply.schema } },
+    });
+    let response = await post(body);
+    // Everyone shares the platform's key, so a full second is worth one more try. A timeout isn't: they've waited long enough.
+    if (response && (response.status === 429 || response.status >= 500)) {
+      await response.body?.cancel();
+      await wait(RETRY_AFTER_MS);
+      response = await post(body);
+    }
+    if (!response?.ok) {
+      // The status only. The body could repeat what a fellow wrote.
+      console.error(`classroom router: ${response ? response.status : "no answer"}`);
+      await response?.body?.cancel();
+      return { ok: false, reason: "unavailable", tokensIn: 0, tokensOut: 0 };
+    }
+
+    const completion = (await response.json().catch(() => null)) as Completion;
+    const tokens = { tokensIn: count(completion?.usage?.prompt_tokens), tokensOut: count(completion?.usage?.completion_tokens) };
+    const choice = completion?.choices?.[0];
+    const text = choice?.message?.content;
+    // Anything but "stop" was cut off or declined.
+    if (choice?.finish_reason !== "stop" || typeof text !== "string") return { ok: false, reason: "unusable", ...tokens };
+    try {
+      return { ok: true, json: JSON.parse(text), ...tokens };
+    } catch {
+      return { ok: false, reason: "unusable", ...tokens };
+    }
+  };
+}
+
+/** Null when the router isn't set up here. */
+export async function getRouter(env?: RuntimeEnv): Promise<AskRouter | null> {
+  const settings = settingsFrom(env ?? (await readRuntimeEnv()));
+  return settings && makeAsk(settings);
+}

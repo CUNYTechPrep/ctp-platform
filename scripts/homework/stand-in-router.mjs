@@ -1,0 +1,43 @@
+// Stands in for CTP's classroom router, so hints can be worked on with no key
+// and no cost (docs/ai.md). Same format, made-up replies. Never deployed.
+
+import { createServer } from "node:http";
+
+const PORT = Number(process.env.PORT ?? 8790);
+
+/** A made-up reply for each shape the platform asks for, by the shape's name. */
+const REPLIES = {
+  hint: () => ({ hint: "This is a made-up hint. Read the first line you wrote out loud. What is it for?" }),
+};
+
+/** What to do for each model name. Any other name answers normally. */
+const TROUBLE = {
+  busy: (_reply, response) => response.writeHead(429).end('{"error":"Too many requests"}'),
+  broken: (_reply, response) => response.writeHead(502).end("<html>Bad gateway</html>"),
+  // Breaks every check: code, no question.
+  rude: (reply) => Object.fromEntries(Object.entries(reply).map(([key, value]) => [key, typeof value === "string" && value.includes(" ") ? "Here you go.\n```\nreturn answer\n```" : value])),
+  slow: (reply) => new Promise((done) => setTimeout(done, 5_000, reply)),
+};
+
+createServer(async (request, response) => {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  response.setHeader("content-type", "application/json");
+  if (request.method !== "POST" || !request.url?.endsWith("/chat/completions")) return response.writeHead(404).end("{}");
+  if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+
+  const { model, messages, response_format: format } = JSON.parse(body);
+  const { name, schema } = format.json_schema;
+  if (!REPLIES[name]) return response.writeHead(400).end(JSON.stringify({ error: `No made-up reply for ${name}. Add one in stand-in-router.mjs.` }));
+  const made = REPLIES[name]({ schema, messages });
+  const reply = Object.hasOwn(TROUBLE, model) ? await TROUBLE[model](made, response) : made;
+  if (response.writableEnded) return undefined;
+  const words = (text) => Math.round(text.length / 4);
+  const content = JSON.stringify(reply);
+  console.log(`${name}: ${content}`);
+  return response.end(
+    JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content) } }),
+  );
+}).listen(PORT, () => {
+  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\n`);
+});

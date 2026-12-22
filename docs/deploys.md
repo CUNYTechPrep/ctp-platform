@@ -87,7 +87,8 @@ Do these in order. Nothing here is in the repo.
    ```
 
    Plus the email settings from `docs/auth.md`, and `HOMEWORK_IMPORT_TOKEN` in
-   production only ([homework.md](homework.md)). Never set `DEV_OUTBOX` on a
+   production only ([homework.md](homework.md)), and the three `CLASSROOM_ROUTER_`
+   settings if hints should come from Haiku ([ai.md](ai.md#the-classroom-router)). Never set `DEV_OUTBOX` on a
    deployed Worker.
 
 ### GitHub OAuth apps

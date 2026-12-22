@@ -68,3 +68,4 @@ Typos and broken links can be fixed in place.
 | 0017 | [Homework code runs in the fellow's own browser, in a locked frame](0017-run-homework-code-in-the-browser.md) | Proposed | 2026-12-22 |
 | 0018 | [Homework lives in the database, imported from a private repo, with made-up examples here](0018-homework-imported-from-a-private-repo.md) | Proposed | 2026-12-22 |
 | 0019 | [React Flow draws the app maps and the diagrams fellows make](0019-react-flow-for-maps-and-diagrams.md) | Proposed | 2026-12-22 |
+| 0020 | [Haiku answers through the classroom router, and the platform checks every reply](0020-haiku-through-the-classroom-router.md) | Proposed | 2026-12-22 |
