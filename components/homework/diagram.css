@@ -23,3 +23,35 @@
   opacity: 0;
   pointer-events: none;
 }
+.ctp-diagram .react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--background);
+}
+.ctp-diagram .react-flow__node:focus-visible {
+  outline: none;
+}
+.ctp-diagram .react-flow__node:focus-visible > [data-slot="diagram-node"],
+.ctp-diagram .react-flow__node.selected > [data-slot="diagram-node"] {
+  border-radius: var(--radius);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ctp-diagram .react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke: var(--ring);
+  stroke-width: 3;
+}
+.ctp-diagram .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.ctp-diagram .react-flow__controls-button {
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+}
+.ctp-diagram .react-flow__controls-button svg {
+  fill: currentColor;
+}

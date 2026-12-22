@@ -10,6 +10,7 @@ import { InlineCode } from "@/components/homework/inline-code";
 import { ProblemText } from "@/components/homework/problem-text";
 import { PublishButton } from "@/components/homework/publish-button";
 import { Badge } from "@/components/ui/badge";
+import { allowedKinds } from "@/lib/homework/design-answers";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { withHomeworkReader } from "@/lib/homework/page-access";
 import { loadVersionPreview } from "@/lib/homework/publishing";
@@ -48,6 +49,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               userId=""
               updatedAt={null}
               mode="look"
+              drawing={version.diagrams === "NONE" ? null : { answers: [], kinds: allowedKinds(version.diagrams) }}
               body=""
               maxLength={MAX_ANSWER_CHARS}
               code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { AppMap } from "@/components/homework/app-map";
+import { DesignAnswerView } from "@/components/homework/design-answers";
 import { InlineCode } from "@/components/homework/inline-code";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
@@ -43,7 +44,7 @@ export default async function HomeworkSubmissionPage({ params }: { params: Promi
             <h2 id="work" className="font-heading text-xl font-semibold">
               Their work
             </h2>
-            {work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
+            {work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
           </section>
           {work.hints.length > 0 && (
             <section aria-labelledby="hints" className="grid gap-3">
