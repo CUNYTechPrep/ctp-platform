@@ -25,6 +25,7 @@ export const SignedOut: Story = {
 export const SignedIn: Story = {
   render: () => (
     <SiteHeader
+      showHomework
       userMenu={
         <UserMenu
           name="Maya Okafor"
@@ -36,6 +37,9 @@ export const SignedIn: Story = {
       }
     />
   ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toHaveAttribute("href", "/homework");
+  },
 };
 
 // The mobile menu button is md:hidden, so at the test browser's width it is not in the

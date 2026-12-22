@@ -16,6 +16,9 @@ export const SITE_NAV = [
   { href: "/design-system", label: "Design System" },
 ] as const;
 
+/** For people in the program. Whoever isn't in a section yet reads there what to do about it. */
+const HOMEWORK_NAV = { href: "/homework", label: "Homework" } as const;
+
 function isActive(pathname: string | null, href: string) {
   if (!pathname) return false;
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -24,8 +27,9 @@ function isActive(pathname: string | null, href: string) {
 // Client component: the mobile navigation is a Sheet. `userMenu` is the right
 // side slot for the signed-in user menu (a server component passed in); until
 // sign-in exists it defaults to a "Sign in" button.
-export function SiteHeader({ userMenu }: { userMenu?: ReactNode }) {
+export function SiteHeader({ userMenu, showHomework = false }: { userMenu?: ReactNode; showHomework?: boolean }) {
   const pathname = usePathname();
+  const nav = showHomework ? [SITE_NAV[0], HOMEWORK_NAV, ...SITE_NAV.slice(1)] : SITE_NAV;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -42,7 +46,7 @@ export function SiteHeader({ userMenu }: { userMenu?: ReactNode }) {
               <SheetDescription>Site navigation</SheetDescription>
             </SheetHeader>
             <nav aria-label="Mobile" className="flex flex-col gap-1 px-4 pb-4">
-              {SITE_NAV.map((item) => (
+              {nav.map((item) => (
                 <SheetClose key={item.href} asChild>
                   <Link
                     href={item.href}
@@ -68,7 +72,7 @@ export function SiteHeader({ userMenu }: { userMenu?: ReactNode }) {
         </Link>
 
         <nav aria-label="Main" className="ml-6 hidden items-center gap-1 md:flex">
-          {SITE_NAV.map((item) => (
+          {nav.map((item) => (
             <Link
               key={item.href}
               href={item.href}

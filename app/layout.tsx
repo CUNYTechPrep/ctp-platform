@@ -8,11 +8,15 @@ import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { getSession } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
+import type { Role } from "@/lib/roles";
 
 export const metadata: Metadata = {
   title: "CTP Spring Platform",
   description: "CUNY Tech Prep spring platform: core and design system.",
 };
+
+/** Who gets the Homework link. What they see there depends on their section. */
+const HOMEWORK_ROLES = new Set<Role>(["FELLOW", "STAFF", "MENTOR", "ALUMNI"]);
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
@@ -37,7 +41,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             >
               Skip to content
             </a>
-            <SiteHeader userMenu={userMenu} />
+            <SiteHeader userMenu={userMenu} showHomework={session !== null && HOMEWORK_ROLES.has(session.user.role)} />
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}
             </main>
