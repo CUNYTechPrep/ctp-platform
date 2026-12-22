@@ -11,19 +11,20 @@ export type SectionPeople = { fellows: string[]; tuesdayTa: string; fridayTa: st
 
 /** `fellows` are GitHub logins, first one to Friday, next to Tuesday, and so on. */
 export function fakeSections({ fellows, tuesdayTa, fridayTa, instructor }: SectionPeople, now: Date): SectionsInput {
-  // Week 2 has started and week 3's class is 3 (Friday) or 4 (Tuesday) days away.
-  const classes = (daysToWeek3: number, hourUtc: number) =>
-    Array.from({ length: 13 }, (_, index) => {
-      const date = new Date(now.getTime() + (daysToWeek3 + (index - 2) * 7) * DAY);
-      date.setUTCHours(hourUtc, hourUtc === 23 ? 30 : 0, 0, 0);
-      return { week: index + 1, startsAt: date.toISOString() };
-    });
+  // Week 3's class is the next Friday or Tuesday, so week 2 has started and is due then.
+  const classes = (weekday: number, hourUtc: number) => {
+    const next = new Date(now);
+    next.setUTCDate(now.getUTCDate() + ((weekday - now.getUTCDay() + 7) % 7));
+    next.setUTCHours(hourUtc, hourUtc === 23 ? 30 : 0, 0, 0);
+    if (next <= now) next.setUTCDate(next.getUTCDate() + 7);
+    return Array.from({ length: 13 }, (_, index) => ({ week: index + 1, startsAt: new Date(next.getTime() + (index - 2) * 7 * DAY).toISOString() }));
+  };
   const half = (odd: number) => fellows.filter((_, index) => index % 2 === odd).map((github) => ({ github, role: "FELLOW" as const }));
   return {
     cohort: CURRENT_COHORT_SLUG,
     sections: [
-      { name: "Friday 3:00 PM", slug: "friday", classes: classes(3, 20), members: [...half(0), { github: fridayTa, role: "TA" }, { github: instructor, role: "INSTRUCTOR" }] },
-      { name: "Tuesday 6:30 PM", slug: "tuesday", classes: classes(4, 23), members: [...half(1), { github: tuesdayTa, role: "TA" }, { github: instructor, role: "INSTRUCTOR" }] },
+      { name: "Friday 3:00 PM", slug: "friday", classes: classes(5, 20), members: [...half(0), { github: fridayTa, role: "TA" }, { github: instructor, role: "INSTRUCTOR" }] },
+      { name: "Tuesday 6:30 PM", slug: "tuesday", classes: classes(2, 23), members: [...half(1), { github: tuesdayTa, role: "TA" }, { github: instructor, role: "INSTRUCTOR" }] },
     ],
   };
 }

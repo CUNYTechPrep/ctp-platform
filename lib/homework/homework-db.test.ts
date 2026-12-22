@@ -91,6 +91,12 @@ describe("sections and access", () => {
     expect(rows.map(({ githubLogin, userId }) => [githubLogin, userId !== null])).toEqual([[login("new"), false], [login("tue"), true]]);
   });
 
+  it("connects someone who signed in before they were added", async () => {
+    const { userId } = await viewer("early");
+    await saveSections(db, sections([{ github: login("early"), role: "FELLOW" }]));
+    expect(await db.sectionMember.findFirst({ where: { githubLogin: login("early") } })).toMatchObject({ userId });
+  });
+
   it("refuses a fellow in two sections, and dates out of order", () => {
     expect(() => sections([{ github: login("fri"), role: "FELLOW" }])).toThrow(/already a fellow in tuesday/);
     const backwards = { cohort: COHORT, sections: [{ name: "T", slug: "t", members: [], classes: [{ week: 1, startsAt: "2027-02-09T18:30:00-05:00" }, { week: 2, startsAt: "2027-02-02T18:30:00-05:00" }] }] };
