@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
+import { designAnswersSchema, usesAllowedKinds } from "./design-answers";
 import { canStillChange, visibleTo } from "./fellow";
 import { toDatabase } from "./languages";
 import { dueAt } from "./weeks";
@@ -26,11 +27,13 @@ export const draftSchema = z
     language: z.enum(["typescript", "python"]).optional(),
     code: z.object({ typescript: text.optional(), python: text.optional() }).strict().optional(),
     body: text.optional(),
+    /** All of the drawings, in order. */
+    answers: designAnswersSchema.optional(),
   })
   .strict();
 
 export type DraftInput = z.infer<typeof draftSchema>;
-export type SaveResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" };
+export type SaveResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "wrong-kind" };
 
 /** Whether the last save was an earlier try of this one, whose answer got lost. A later try means that this one was overtaken. */
 export function isEarlierTry(last: string | null | undefined, now: string | undefined): boolean {
@@ -48,6 +51,7 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
     select: {
       week: true,
       kind: true,
+      diagrams: true,
       versions: { where: { id: input.versionId, publishedAt: { not: null } }, select: { id: true } },
       submissions: { where: { userId }, select: { id: true, status: true, updatedAt: true, saveId: true } },
     },
@@ -63,8 +67,11 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
     if (!canStillChange(existing.status, dueAt(classes, item.week), now)) return { ok: false, reason: "closed" };
   }
 
+  const answers = item.diagrams === "NONE" ? undefined : input.answers;
+  if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
+
   const isCode = item.kind === "CODE";
-  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, saveId: input.saveId ?? null };
+  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode || item.diagrams !== "NONE" ? undefined : input.body, saveId: input.saveId ?? null };
   const drafts = isCode ? (["typescript", "python"] as const).flatMap((language) => (input.code?.[language] === undefined ? [] : [{ language: toDatabase(language), code: input.code[language] }])) : [];
 
   const updated = nextUpdate(existing?.updatedAt, now);
@@ -80,6 +87,10 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
       }
       for (const { language, code } of drafts) {
         await tx.codeDraft.upsert({ where: { submissionId_language: { submissionId, language } }, update: { code }, create: { submissionId, language, code } });
+      }
+      if (answers) {
+        await tx.designAnswer.deleteMany({ where: { submissionId } });
+        await tx.designAnswer.createMany({ data: answers.map((answer, index) => ({ submissionId, position: index + 1, ...answer })) });
       }
       return updated;
     });

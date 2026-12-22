@@ -57,7 +57,7 @@ export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<Man
   });
 }
 
-export type VersionPreview = Pick<Problem, "title" | "prompt" | "appMap" | "code" | "kind" | "week"> & {
+export type VersionPreview = Pick<Problem, "title" | "prompt" | "appMap" | "code" | "kind" | "week" | "diagrams"> & {
   versionId: string;
   number: number;
   published: boolean;
@@ -71,7 +71,7 @@ export type VersionPreview = Pick<Problem, "title" | "prompt" | "appMap" | "code
 export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, versionId: string): Promise<VersionPreview | null> {
   const version = await db.homeworkVersion.findUnique({
     where: { id: versionId },
-    select: { ...versionSelect, number: true, publishedAt: true, item: { select: { cohortId: true, week: true, kind: true, sheetHeading: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
+    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { cohortId: true, week: true, kind: true, sheetHeading: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
   });
   if (!version || !canPublish(viewer, version.item.cohortId)) return null;
   return {
@@ -81,6 +81,7 @@ export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, version
     replaced: version.publishedAt === null && (version.item.versions[0]?.number ?? 0) > version.number,
     week: version.item.week,
     kind: version.item.kind,
+    diagrams: version.diagrams,
     sheetHeading: version.item.sheetHeading,
     title: version.title,
     prompt: version.prompt,

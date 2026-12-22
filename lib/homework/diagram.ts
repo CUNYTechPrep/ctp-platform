@@ -9,12 +9,16 @@ export const DIAGRAM_MAX_BYTES = 100_000;
 const id = z.string().min(1).max(100);
 const label = z.string().trim().min(1, "Every box needs a name.").max(80);
 
+/** Every kind of box. "store" is stored data on an app map, and nobody picks it by hand. */
+export const DIAGRAM_KINDS = ["box", "browser", "server", "database", "cache", "queue", "load-balancer", "file-storage", "outside-service", "table", "store"] as const;
+export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
+
 const nodeSchema = z.object({
   id,
   position: z.object({ x: z.number().finite(), y: z.number().finite() }),
   data: z.object({
     label,
-    kind: z.enum(["box", "store", "table"]),
+    kind: z.enum(DIAGRAM_KINDS),
     columns: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
     /** The part the fellow writes, on an app map. */
     youAreHere: z.boolean().optional(),

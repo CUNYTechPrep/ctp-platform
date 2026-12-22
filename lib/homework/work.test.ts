@@ -5,18 +5,35 @@ import { startOfDayInNewYork } from "./weeks";
 import { isUntouched, workHash } from "./work";
 
 const starters = { typescript: "function f() {\n  // Your code here\n}", python: "def f():\n    pass" };
-const work = (values: Partial<Parameters<typeof workHash>[0]> = {}) => ({ body: "", language: "typescript" as const, drafts: {}, ...values });
+const work = (values: Partial<Parameters<typeof workHash>[0]> = {}) => ({ body: "", language: "typescript" as const, drafts: {}, answers: [], ...values });
+
+const item = (kind: "CODE" | "WRITING" | "TICK", diagrams: "NONE" | "TABLES" = "NONE") => ({ kind, diagrams });
+const drawing = (x = 0, columns = ["id"], explanation = "") => ({ title: "", explanation, diagram: { nodes: [{ id: "a", position: { x, y: 0 }, data: { label: "books", kind: "table" as const, columns } }], edges: [] } });
 
 describe("isUntouched", () => {
   it("is true until they've written something of their own, in the language that's open", () => {
-    expect(isUntouched("CODE", work(), starters)).toBe(true);
-    expect(isUntouched("CODE", work({ drafts: { typescript: `${starters.typescript}\n\n` } }), starters)).toBe(true);
-    expect(isUntouched("CODE", work({ drafts: { typescript: "function f() { return 1 }" } }), starters)).toBe(false);
-    expect(isUntouched("CODE", work({ drafts: { python: "def f(): return 1" } }), starters)).toBe(true);
-    expect(isUntouched("WRITING", work({ body: " \n" }), {})).toBe(true);
-    expect(isUntouched("WRITING", work({ body: "One." }), {})).toBe(false);
-    expect(isUntouched("TICK", work(), {})).toBe(false);
+    expect(isUntouched(item("CODE"), work(), starters)).toBe(true);
+    expect(isUntouched(item("CODE"), work({ drafts: { typescript: `${starters.typescript}\n\n` } }), starters)).toBe(true);
+    expect(isUntouched(item("CODE"), work({ drafts: { typescript: "function f() { return 1 }" } }), starters)).toBe(false);
+    expect(isUntouched(item("CODE"), work({ drafts: { python: "def f(): return 1" } }), starters)).toBe(true);
+    expect(isUntouched(item("WRITING"), work({ body: " \n" }), {})).toBe(true);
+    expect(isUntouched(item("WRITING"), work({ body: "One." }), {})).toBe(false);
+    expect(isUntouched(item("TICK"), work(), {})).toBe(false);
   });
+});
+
+it("a drawing counts once it has a box or some words in it", () => {
+  const empty = { ...drawing(), diagram: { nodes: [], edges: [] } };
+  expect(isUntouched(item("WRITING", "TABLES"), work({ body: "ignored", answers: [empty] }), {})).toBe(true);
+  expect(isUntouched(item("WRITING", "TABLES"), work({ answers: [drawing()] }), {})).toBe(false);
+  expect(isUntouched(item("WRITING", "TABLES"), work({ answers: [{ ...empty, explanation: "One table." }] }), {})).toBe(false);
+});
+
+it("workHash changes with a column and not with where a box sits", () => {
+  const hash = (...answers: ReturnType<typeof drawing>[]) => workHash(work({ answers }));
+  expect(hash(drawing(0))).toBe(hash(drawing(300)));
+  expect(hash(drawing(0, ["id"]))).not.toBe(hash(drawing(0, ["id", "title"])));
+  expect(hash(drawing(0, ["id"], "a"))).not.toBe(hash(drawing(0, ["id"], "b")));
 });
 
 it("workHash changes with the words and not with the spaces", () => {

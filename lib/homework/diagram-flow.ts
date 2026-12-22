@@ -1,4 +1,4 @@
-// Between the saved diagram and what React Flow draws.
+// Between the saved diagram and what React Flow draws, both ways.
 
 import { MarkerType, type Edge } from "@xyflow/react";
 
@@ -36,4 +36,29 @@ export function toFlow(diagram: Diagram) {
     nodes: diagram.nodes.map((node) => ({ ...node, type: "diagram" as const })),
     edges: diagram.edges.map((edge) => toFlowEdge(edge, diagram.nodes)),
   };
+}
+
+type FlowNode = { id: string; position: Point; data: Diagram["nodes"][number]["data"] };
+
+/** Back to what is saved: names, places and data, with no sizes or styles. */
+export function fromFlow(nodes: FlowNode[], edges: Edge[]): Diagram {
+  return {
+    nodes: nodes.map(({ id, position, data }) => ({ id, position: { x: Math.round(position.x), y: Math.round(position.y) }, data })),
+    edges: edges.map(({ id, source, target, label, data }) => ({
+      id,
+      source,
+      target,
+      ...(data?.bothWays ? { bothWays: true } : {}),
+      ...(typeof label === "string" && label !== "" ? { label } : {}),
+    })),
+  };
+}
+
+/** An id made from a name, that nothing else has. */
+export function freshId(name: string, taken: { id: string }[]): string {
+  const base = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "piece";
+  const ids = new Set(taken.map(({ id }) => id));
+  let id = base;
+  for (let count = 2; ids.has(id); count += 1) id = `${base}-${count}`;
+  return id;
 }
