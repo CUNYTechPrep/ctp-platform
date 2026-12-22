@@ -4,12 +4,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { CodeRunner } from "@/components/homework/code-runner";
+import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import { HintPanel } from "@/components/homework/hint-panel";
 import { SaveNote } from "@/components/homework/save-note";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { DesignAnswer } from "@/lib/homework/design-answers";
+import type { DiagramKind } from "@/lib/homework/diagram";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
 import type { Runner } from "@/lib/runner/client";
@@ -20,6 +23,8 @@ export type AnswerProps = DraftOwner & {
   /** "work" saves. "look" is for staff, who can try the code box. "closed" can't change anymore. */
   mode: "work" | "look" | "closed";
   code: { drafts: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage; testsFolded: boolean } | null;
+  /** Null when the answer isn't drawn. */
+  drawing: { answers: DesignAnswer[]; kinds: DiagramKind[] } | null;
   body: string;
   maxLength: number;
   /** Null when this problem has no hints. */
@@ -44,8 +49,8 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-/** Where a fellow answers: the code box or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ itemId, versionId, userId, updatedAt, mode, code, body, maxLength, hints: firstHints, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
+/** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
+export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, hints: firstHints, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [hints, setHints] = useState(firstHints);
   const [changed, setChanged] = useState(false);
@@ -64,7 +69,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, body,
 
   const change = (patch: DraftPatch) => {
     draft.saver?.change(patch);
-    if (patch.code || patch.body !== undefined) {
+    if (patch.code || patch.answers || patch.body !== undefined) {
       edits.current += 1;
       setChanged(true);
     }
@@ -118,6 +123,12 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, body,
               onChange={(text, language) => change({ language, code: { [language]: text } })}
               onLanguageChange={(language) => change({ language })}
             />
+          ) : drawing ? (
+            mode === "closed" ? (
+              <DesignAnswerView answers={drawing.answers} />
+            ) : (
+              <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} />
+            )
           ) : (
             <div className="grid gap-2">
               <Label htmlFor="answer">Your answer</Label>

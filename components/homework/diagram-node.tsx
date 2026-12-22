@@ -4,6 +4,7 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Check } from "lucide-react";
 
 import type { Diagram } from "@/lib/homework/diagram";
+import { PIECES } from "@/lib/homework/diagram-pieces";
 import { cn } from "@/lib/utils";
 
 export type DiagramFlowNode = Node<Diagram["nodes"][number]["data"], "diagram">;
@@ -49,11 +50,12 @@ function TableNode({ label, columns = [], here, alreadyWritten }: { label: strin
   );
 }
 
-/** A table with its columns, a box, or stored data drawn as a cylinder. The last two are 152 x 48, so a map's positions fit. */
+/** A table with its columns, or a piece of a system. Pieces are 152 x 48, so an app map's positions fit. */
 export function DiagramNode({ data }: NodeProps<DiagramFlowNode>) {
   const here = Boolean(data.youAreHere);
-  if (data.kind === "table") return <TableNode label={data.label} columns={data.columns} here={here} alreadyWritten={Boolean(data.alreadyWritten)} />;
-  const cylinder = data.kind === "store";
+  const { icon: Icon, shape } = PIECES[data.kind];
+  if (shape === "table") return <TableNode label={data.label} columns={data.columns} here={here} alreadyWritten={Boolean(data.alreadyWritten)} />;
+  const cylinder = shape === "cylinder";
   return (
     <div data-slot="diagram-node" className="relative">
       <Handles />
@@ -77,7 +79,10 @@ export function DiagramNode({ data }: NodeProps<DiagramFlowNode>) {
           here ? "text-accent-foreground" : "text-card-foreground",
         )}
       >
-        <span className={cn(here && "font-semibold")}>{data.label}</span>
+        <span className={cn("flex max-w-full items-center gap-1.5", here && "font-semibold")}>
+          {data.kind !== "box" && data.kind !== "store" && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+          <span className="line-clamp-2">{data.label}</span>
+        </span>
         {here && <span className="text-xs">You write this</span>}
         {data.alreadyWritten && !here && (
           <span className="flex items-center gap-1 text-xs text-muted-foreground">

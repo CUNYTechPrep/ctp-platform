@@ -9,11 +9,13 @@ import { AppMap } from "@/components/homework/app-map";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { allowedKinds } from "@/lib/homework/design-answers";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { canStillChange, loadProblem, progressOf } from "@/lib/homework/fellow";
 import { nextHint } from "@/lib/homework/hints";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Homework | CTP Spring Platform" };
 
@@ -45,6 +47,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       userId={userId}
       updatedAt={work?.updatedAt.toISOString() ?? null}
       mode={mode}
+      drawing={problem.diagrams === "NONE" ? null : { answers: work?.answers ?? [], kinds: allowedKinds(problem.diagrams) }}
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
       hints={hints}
@@ -86,7 +89,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
           {answer}
         </div>
       ) : (
-        <div className="grid max-w-3xl gap-8">
+        <div className={cn("grid gap-8", problem.diagrams === "NONE" ? "max-w-3xl" : "max-w-5xl")}>
           {text}
           {answer}
         </div>
