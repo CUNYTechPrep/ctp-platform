@@ -59,7 +59,10 @@ export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They 
   async function send() {
     const message = text.trim();
     if (!message || sending) return;
-    if (await say({ action: "message", text: message })) setText("");
+    if (await say({ action: "message", text: message })) {
+      // They may have typed on while it was answering. That stays.
+      setText((now) => (now.startsWith(text) ? now.slice(text.length).trimStart() : now));
+    }
   }
   function onKeyDown(event: KeyboardEvent) {
     // Enter sends and Shift + Enter starts a new line. While an accent or a character is being put together, Enter belongs to that.
