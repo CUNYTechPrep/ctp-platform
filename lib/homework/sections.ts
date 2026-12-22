@@ -1,0 +1,74 @@
+// Sections, their class dates and who is in them. The real ones come from a
+// file on an instructor's own computer (scripts/homework/sections.ts), because
+// this repo is public. The seed uses the same function with fake people.
+
+import { z } from "zod";
+
+import type { Db } from "../auth/store";
+
+const slug = z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes.");
+
+export const sectionsSchema = z
+  .object({
+    cohort: slug,
+    sections: z
+      .array(
+        z.object({
+          name: z.string().min(1).max(120),
+          slug,
+          classes: z.array(z.object({ week: z.number().int().min(1).max(20), startsAt: z.iso.datetime({ offset: true, error: "Write the time with its offset, like 2027-01-29T15:00:00-05:00." }) })).min(1),
+          members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]) })),
+        }),
+      )
+      .min(1),
+  })
+  .superRefine(({ sections }, ctx) => {
+    const fellowIn = new Map<string, string>();
+    for (const section of sections) {
+      const problem = (message: string) => ctx.addIssue({ code: "custom", message: `${section.slug}: ${message}` });
+      const classes = [...section.classes].sort((a, b) => a.week - b.week);
+      classes.forEach((date, index) => {
+        const next = classes[index + 1];
+        if (next && next.week === date.week) problem(`week ${date.week} is there twice.`);
+        else if (next && Date.parse(next.startsAt) <= Date.parse(date.startsAt)) problem(`week ${next.week} isn't after week ${date.week}.`);
+      });
+      const seen = new Set<string>();
+      for (const { github, role } of section.members) {
+        if (seen.has(github)) problem(`${github} is there twice.`);
+        seen.add(github);
+        if (role !== "FELLOW") continue;
+        const other = fellowIn.get(github);
+        if (other && other !== section.slug) problem(`${github} is already a fellow in ${other}.`);
+        fellowIn.set(github, section.slug);
+      }
+    }
+  });
+
+export type SectionsInput = z.infer<typeof sectionsSchema>;
+
+/**
+ * Makes the sections in the file match the file. A person who is no longer in
+ * it loses their place in the section, and their submissions stay.
+ */
+export async function saveSections(db: Db, input: SectionsInput): Promise<{ ok: true } | { ok: false; message: string }> {
+  const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
+  if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
+  await db.$transaction(async (tx) => {
+    for (const { name, slug: sectionSlug, classes, members } of input.sections) {
+      const section = await tx.section.upsert({
+        where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } },
+        update: { name },
+        create: { cohortId: cohort.id, slug: sectionSlug, name },
+      });
+      await tx.classSession.deleteMany({ where: { sectionId: section.id, week: { notIn: classes.map(({ week }) => week) } } });
+      for (const { week, startsAt } of classes) {
+        await tx.classSession.upsert({ where: { sectionId_week: { sectionId: section.id, week } }, update: { startsAt }, create: { sectionId: section.id, week, startsAt } });
+      }
+      await tx.sectionMember.deleteMany({ where: { sectionId: section.id, githubLogin: { notIn: members.map(({ github }) => github) } } });
+      for (const { github: githubLogin, role } of members) {
+        await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: { role }, create: { sectionId: section.id, githubLogin, role } });
+      }
+    }
+  });
+  return { ok: true };
+}

@@ -1,0 +1,50 @@
+// Who may see homework, and whose work. Every homework page and route asks here.
+//
+// - A fellow sees their own work.
+// - A TA sees the work of the section they are a TA of.
+// - An instructor sees every section of the cohort, and publishes.
+//
+// Being a fellow developer, or platform STAFF, gives no access by itself.
+// Anyone else gets a 404, so the page never says that the work exists.
+
+import type { Db } from "../auth/store";
+import type { SectionRole } from "../../generated/prisma/enums";
+
+export type HomeworkPlace = { role: SectionRole; sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
+export type HomeworkViewer = { userId: string; places: HomeworkPlace[] };
+
+/**
+ * Finds the sections a signed-in person is in. Someone added by GitHub login
+ * before their first sign-in is connected to their account here.
+ */
+export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin: string | null }): Promise<HomeworkViewer> {
+  if (user.githubLogin) {
+    await db.sectionMember.updateMany({ where: { githubLogin: user.githubLogin.toLowerCase(), userId: null }, data: { userId: user.id } });
+  }
+  const rows = await db.sectionMember.findMany({
+    where: { userId: user.id },
+    select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true } } },
+    orderBy: { section: { slug: "asc" } },
+  });
+  return {
+    userId: user.id,
+    places: rows.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
+  };
+}
+
+export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => viewer.places.find(({ role }) => role === "FELLOW") ?? null;
+
+/** May read what fellows of this section turned in. */
+export function canReviewSection(viewer: HomeworkViewer, section: { id: string; cohortId: string }): boolean {
+  return viewer.places.some(({ role, sectionId, cohortId }) => (role === "TA" && sectionId === section.id) || (role === "INSTRUCTOR" && cohortId === section.cohortId));
+}
+
+/** May read this submission: its author, or someone who reviews the section its author is a fellow in. */
+export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: string; authorSections: { id: string; cohortId: string }[] }): boolean {
+  return submission.userId === viewer.userId || submission.authorSections.some((section) => canReviewSection(viewer, section));
+}
+
+/** May preview drafts and publish them. */
+export function canPublish(viewer: HomeworkViewer, cohortId: string): boolean {
+  return viewer.places.some((place) => place.role === "INSTRUCTOR" && place.cohortId === cohortId);
+}
