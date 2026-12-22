@@ -166,7 +166,7 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
   }
 
   // Things on the platform's side that the fellow's code must not find.
-  document.cookie = "ctp_runner_check=canary; path=/; max-age=120";
+  document.cookie = "ctp_runner_check=canary; path=/; max-age=900";
   const cache = await caches.open("ctp-runner-check");
   await cache.put("/ctp-runner-check", new Response("canary"));
   try {
@@ -256,6 +256,19 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
         await run(language === "typescript" ? "(globalThis as any).left = 1;\n" : "left = 1\n");
         const done = await run(language === "typescript" ? "console.log((globalThis as any).left);\n" : `print("left" in globals())\n`);
         return { ok: done.output.trim() === (language === "typescript" ? "undefined" : "False"), detail: done.output.trim() };
+      });
+
+      await check(`${label}: a run still works after the frame has died`, async () => {
+        // What a browser does to a frame that ran out of memory, without filling the memory.
+        const frame = document.querySelector<HTMLIFrameElement>('iframe[title="Code runner"]');
+        if (!frame) return { ok: false, detail: "there was no frame to stop" };
+        await new Promise((resolve) => {
+          frame.onload = resolve;
+          frame.src = "about:blank";
+        });
+        const from = performance.now();
+        const done = await run(HELLO[language]);
+        return { ok: done.output === "hello\n", detail: `${endText(done.end)} after ${((performance.now() - from) / 1000).toFixed(1)} s` };
       });
 
       if (memory) {
