@@ -114,7 +114,7 @@ export const TurningIn: Story = {
     await userEvent.type(canvas.getByLabelText("Your answer"), "Done.");
     await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
-    await expect(post).toHaveBeenLastCalledWith("/api/homework/items/sample/submit", { expectedUpdatedAt: "2027-02-01T12:00:00.000Z", versionId: "sample-1", openedBy: "me" });
+    await expect(post).toHaveBeenLastCalledWith("/api/homework/items/sample/submit", { expectedUpdatedAt: "2027-02-01T12:00:00.000Z", versionId: "sample-1", openedBy: "me", lateIsFine: false });
   },
 };
 

@@ -109,7 +109,8 @@ Turned-in work can change until it's due. Work that isn't turned in can still
 change after that.
 
 **Turning in** (`lib/homework/turn-in.ts`). Work turned in after the due date is
-marked late and can't change anymore, and the page says so first. Late is worked
+marked late and can't change anymore, and the page says so first, even when the due date
+passes while it's open. Late is worked
 out from the two dates and never stored.
 
 **Hints** (`lib/homework/hints.ts`). Four for each problem, in order. The first
