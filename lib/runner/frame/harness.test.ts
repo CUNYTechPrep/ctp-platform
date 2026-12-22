@@ -54,6 +54,20 @@ describe("harness.py", () => {
     expect(text("out")).toBe("False\n");
   });
 
+  it("puts changed modules and builtins back, and keeps them working", () => {
+    load("import math, json, builtins, fractions\nmath.pi = 3\nmath.extra = 1\njson.dumps = None\nbuiltins.len = lambda x: 7\nfractions.Fraction = None\nbuiltins.getattr = None\ndel math.tau\n");
+    expect(load(`import math, json, fractions, random\nprint(math.pi > 3, hasattr(math, "extra"), math.tau > 6, json.dumps([1]), len("ab"), fractions.Fraction(1, 2), 0 <= random.random() < 1)\n`)).toBeNull();
+    expect(text("out")).toBe("True False True [1] 2 1/2 True\n");
+    expect(call("missing", [], 1)).toMatchObject({ status: "error" });
+  });
+
+  it("does that quickly", () => {
+    load("import math\n");
+    const from = performance.now();
+    for (let i = 0; i < 10; i += 1) load("import math\nmath.pi = 3\n");
+    expect((performance.now() - from) / 10).toBeLessThan(50);
+  });
+
   it("explains input() and lets exit() end the run", () => {
     expect(load("name = input()\n")).toMatchObject({ message: expect.stringContaining("input() doesn't work on this page"), line: 1 });
     expect(load("import sys\nprint(1)\nsys.exit()\nprint(2)\n")).toBeNull();

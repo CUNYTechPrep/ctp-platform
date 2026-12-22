@@ -7,6 +7,12 @@ import io
 import json
 import sys
 
+# What interview problems use. Loaded up front, so _Clean knows them unchanged.
+import bisect, collections, copy, datetime, functools, heapq, itertools, math, operator, random, re, string  # noqa: E401, F401
+
+# Kept here, so code that sets json.dumps still gets its answer sent back.
+_loads, _dumps = json.loads, json.dumps
+
 FILE = "solution.py"
 MAX_VALUE = 2_000
 MAX_WRITE = 20_000
@@ -72,43 +78,72 @@ def _same(got, expected):
     return got == expected
 
 
+class _Clean:
+    """Puts modules back the way they were, because one Python serves many runs.
+    "math.pi = 3" in one run must not be there in the next."""
+
+    def __init__(self):
+        self._builtins = vars(builtins)
+        self._names = {name: dict(vars(module)) for name, module in sys.modules.items() if hasattr(module, "__dict__")}
+
+    def restore(self):
+        # First, and with no builtin of its own, because the lines after need them.
+        self._builtins.update(self._names["builtins"])
+        for name, before in self._names.items():
+            module = sys.modules.get(name)
+            if module is None:
+                continue
+            now = vars(module)
+            for key in [key for key in now if key not in before]:
+                del now[key]
+            for key, value in before.items():
+                if now.get(key, _Clean) is not value:
+                    now[key] = value
+        # Python modules loaded by the last run load again when they're needed.
+        for name in [name for name, module in sys.modules.items() if name not in self._names and getattr(module, "__file__", None)]:
+            del sys.modules[name]
+        random.seed()
+
+
 class Harness:
     def __init__(self, emit):
         self._emit = emit
         self._names = {}
+        builtins.input = _no_input
+        self._clean = _Clean()
 
     def load(self, source):
         """Runs the fellow's code from the top in an empty namespace."""
+        self._clean.restore()
         sys.stdout = _Output(self._emit, "out")
         sys.stderr = _Output(self._emit, "err")
-        builtins.input = _no_input
         self._names = {"__name__": "__main__", "__builtins__": builtins}
         try:
             exec(compile(source, FILE, "exec"), self._names)
         except SystemExit:
             pass
         except BaseException as error:
-            return json.dumps({"error": _describe(error)})
-        return json.dumps({"error": None})
+            return _dumps({"error": _describe(error)})
+        return _dumps({"error": None})
 
     def call(self, name, args, expected):
         """Calls the fellow's function with fresh inputs, parsed from JSON each time."""
-        expected = json.loads(expected)
+        expected = _loads(expected)
         result = {"expected": _show(expected)}
         function = self._names.get(name)
         if not callable(function):
             message = f"There's no function called {name}. Keep the name the problem gave it."
             result.update(status="error", error={"message": message, "line": None})
-            return json.dumps(result)
+            return _dumps(result)
         try:
-            got = function(*json.loads(args))
+            got = function(*_loads(args))
             result.update(status="passed" if _same(got, expected) else "failed", got=_show(got))
         except BaseException as error:
             result.update(status="error", error=_describe(error))
-        return json.dumps(result)
+        return _dumps(result)
 
     def show(self, value):
-        return _show(json.loads(value))
+        return _show(_loads(value))
 
 
 Harness

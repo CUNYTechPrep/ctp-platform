@@ -38,6 +38,8 @@ async function whileWatchingThePage<T>(work: Promise<T>): Promise<{ value: T; lo
     last = now;
   }, 20);
   const value = await work;
+  // The work may have ended by blocking the page, before the timer could see it.
+  longestPause = Math.max(longestPause, performance.now() - last);
   clearInterval(timer);
   return { value, longestPause: Math.round(longestPause) };
 }
@@ -253,9 +255,10 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
       });
 
       await check(`${label}: one run leaves nothing for the next`, async () => {
-        await run(language === "typescript" ? "(globalThis as any).left = 1;\n" : "left = 1\n");
-        const done = await run(language === "typescript" ? "console.log((globalThis as any).left);\n" : `print("left" in globals())\n`);
-        return { ok: done.output.trim() === (language === "typescript" ? "undefined" : "False"), detail: done.output.trim() };
+        // Python keeps its worker, so a changed module has to be put back too.
+        await run(language === "typescript" ? "(globalThis as any).left = (Math as any).max = 1;\n" : "import math\nleft = math.pi = 1\n");
+        const done = await run(language === "typescript" ? "console.log((globalThis as any).left, typeof Math.max);\n" : `import math\nprint("left" in globals(), math.pi > 3)\n`);
+        return { ok: done.output.trim() === (language === "typescript" ? "undefined function" : "False True"), detail: done.output.trim() };
       });
 
       await check(`${label}: a run still works after the frame has died`, async () => {

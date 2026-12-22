@@ -80,6 +80,16 @@ export function runnerAssets(): Plugin {
       return `export const runnerBase = ${JSON.stringify(runnerBase)};\nexport const pyodideBase = ${JSON.stringify(pyodideBase)};`;
     },
     configureServer(server) {
+      // The frame and its workers are bundled here and not by the dev server, so a
+      // change to them has to throw the bundle away.
+      server.watcher.on("change", (path) => {
+        if (!built || !path.startsWith(dirname(FRAME_DIR))) return;
+        built = null;
+        for (const environment of Object.values(server.environments)) {
+          const module = environment.moduleGraph.getModuleById(`\0${VIRTUAL_ID}`);
+          if (module) environment.moduleGraph.invalidateModule(module);
+        }
+      });
       server.middlewares.use((request, response, next) => {
         const path = (request.url ?? "").split("?")[0]!.slice(1);
         if (!path.startsWith(`${ROOT}/`)) return next();

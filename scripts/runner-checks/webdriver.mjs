@@ -29,17 +29,24 @@ export async function openBrowser(browser, port) {
     return value;
   }
 
-  for (let tries = 0; ; tries += 1) {
-    try {
-      await call("GET", "/status");
-      break;
-    } catch (error) {
-      if (tries > 50) throw error;
-      await sleep(200);
+  async function start() {
+    for (let tries = 0; ; tries += 1) {
+      try {
+        await call("GET", "/status");
+        break;
+      } catch (error) {
+        if (tries > 50) throw error;
+        await sleep(200);
+      }
     }
+    return call("POST", "/session", { capabilities: { alwaysMatch: { browserName: browser, ...options } } });
   }
 
-  const { sessionId, capabilities } = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: browser, ...options } } });
+  const { sessionId, capabilities } = await start().catch((error) => {
+    // Nobody gets a browser to close, so the driver has to stop here.
+    driver.kill();
+    throw error;
+  });
   const session = `/session/${sessionId}`;
   const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
   const find = async (selector) => (await call("POST", `${session}/element`, { using: "css selector", value: selector }))[ELEMENT];

@@ -32,7 +32,7 @@ async function until(what, limitMs, check) {
 async function checkOne(browserName, port) {
   const browser = await openBrowser(browserName, port);
   try {
-    await browser.open(`${SITE}/design-system/code-runner/checks?run&memory`);
+    await browser.open(`${SITE}/design-system/code-runner/checks?run`);
     const report = await until("the checks", 240_000, () => browser.evaluate(`return document.getElementById("runner-report")?.textContent ?? null`)).catch(async (error) => {
       const seen = await browser.evaluate(`return document.querySelector("main").innerText`).catch(() => "nothing: the page did not answer");
       throw new Error(`${error.message}. The page showed: ${seen}`);

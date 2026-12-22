@@ -66,7 +66,9 @@ export function createRunner({
     else queue.push(message);
   }
 
-  function replaceFrame() {
+  /** Only for the frame a run was sent to. A later run may already have a new one. */
+  function replaceFrame(broken: HTMLIFrameElement | null) {
+    if (frame !== broken) return;
     frame?.remove();
     frame = null;
     ready = false;
@@ -100,18 +102,20 @@ export function createRunner({
       let watchdog: ReturnType<typeof setTimeout>;
       // A frame that never answers is replaced once, and the new one gets the same run.
       let answered = false;
+      let owner = frame;
       const noAnswer = ready
         ? setTimeout(() => {
             if (!runs.has(id)) return;
-            replaceFrame();
+            replaceFrame(owner);
             post(message);
+            owner = frame;
           }, FRAME_ANSWER_MS)
         : undefined;
       const ended = new Promise<RunEnd>((resolve) => {
         const watch = (ms: number, end: RunEnd) => {
           clearTimeout(watchdog);
           watchdog = setTimeout(() => {
-            replaceFrame();
+            replaceFrame(owner);
             onEvent({ type: "ended", end });
             finish(end);
           }, ms);
@@ -134,6 +138,7 @@ export function createRunner({
         watch(LOAD_LIMIT_MS + FRAME_GRACE_MS, { status: "unavailable", reason: "The runner did not load" });
       });
       post(message);
+      owner = frame;
       const stop = () => {
         post({ type: "stop", id });
         const run = runs.get(id);
@@ -147,8 +152,9 @@ export function createRunner({
     },
     dispose() {
       window.removeEventListener("message", onMessage);
-      replaceFrame();
-      runs.clear();
+      replaceFrame(frame);
+      // Clears their timers too, so nothing is reported after this.
+      for (const run of Array.from(runs.values())) run.end({ status: "stopped" });
     },
   };
 }

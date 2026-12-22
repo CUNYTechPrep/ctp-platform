@@ -52,9 +52,14 @@ export function lineFromStack(stack: unknown, moduleUrl: string): number | null 
 
 /** An error thrown by the fellow's code, as one line and a line number. */
 export function describeError(thrown: unknown, moduleUrl: string, format: (value: unknown) => string): RunnerError {
-  if (thrown instanceof Error) {
-    const message = thrown.message ? `${thrown.name}: ${thrown.message}` : thrown.name;
-    return { message, line: lineFromStack(thrown.stack, moduleUrl) };
+  try {
+    if (thrown instanceof Error) {
+      const message = thrown.message ? `${thrown.name}: ${thrown.message}` : String(thrown.name);
+      return { message, line: lineFromStack(thrown.stack, moduleUrl) };
+    }
+  } catch {
+    // The error's own message or name threw when it was read.
+    return { message: "Uncaught error that could not be shown", line: null };
   }
   return { message: `Uncaught ${format(thrown)}`, line: null };
 }
