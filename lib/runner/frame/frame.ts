@@ -20,15 +20,17 @@ const pyodideBase = assets.pyodideBase!;
 
 const toPage = (message: FrameToPage) => window.parent.postMessage(message, document.documentElement.dataset.pageOrigin!);
 
-// A worker made from a blob belongs to this frame's own locked origin and keeps
-// its network rules. The text is fetched once and used for every restart.
+// A worker made from a data: address keeps this frame's network rules and has no
+// origin of its own. (A blob: address would do too, but Chrome can't start a
+// module worker from one inside a sandboxed frame.) The text is fetched once and
+// used for every restart.
 const sources = new Map<RunnerLanguage, Promise<string>>();
 function workerUrl(language: RunnerLanguage): Promise<string> {
   let url = sources.get(language);
   if (!url) {
     url = fetch(`${runnerBase}worker-${language}.js`).then(async (response) => {
       if (!response.ok) throw new Error(`The ${language} runner answered ${response.status}`);
-      return URL.createObjectURL(new Blob([await response.text()], { type: "text/javascript" }));
+      return `data:text/javascript;charset=utf-8,${encodeURIComponent(await response.text())}`;
     });
     url.catch(() => sources.delete(language));
     sources.set(language, url);
@@ -131,7 +133,7 @@ async function run(request: RunRequest) {
     if (message.type !== "event" || over) return;
     // Printing never restarts the clock. Only the start of the code and of each test does.
     if (message.event.type === "started" || message.event.type === "test-started") startClock();
-    if (message.event.type === "ended") finish(message.event.end, message.event.end.status !== "unavailable");
+    if (message.event.type === "ended") finish(message.event.end, !message.broken);
     else event(message);
   };
   const message: FrameToWorker = { type: "run", request };

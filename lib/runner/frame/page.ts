@@ -6,19 +6,19 @@ export type FrameAssets = { runnerBase: string; pyodideBase: string };
 /**
  * The frame's Content-Security-Policy. Nothing is allowed unless it is listed:
  * scripts and requests only from the runner's own files, and workers only from
- * the frame's own memory (blob:). A worker made that way keeps these rules, so
- * the fellow's code can't reach a platform address or any other site.
+ * text the frame already has (data:). A worker made that way keeps these rules,
+ * so the fellow's code can't reach a platform address or any other site.
  */
 export function framePolicy(origin: string): string {
   const files = `${origin}/_next/static/runner/`;
   return [
     "sandbox allow-scripts",
     "default-src 'none'",
-    // 'unsafe-eval' lets the fellow's code use eval, and Python compile WebAssembly.
+    // blob: is how the worker imports the fellow's code. 'unsafe-eval' lets the fellow's code use eval, and Python compile WebAssembly.
     // In here that gives nothing away: any code it could make has the same limits.
     `script-src ${files} blob: 'unsafe-eval' 'wasm-unsafe-eval'`,
     `connect-src ${files}`,
-    "worker-src blob:",
+    "worker-src data:",
     "base-uri 'none'",
     "form-action 'none'",
     `frame-ancestors ${origin}`,
