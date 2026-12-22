@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { AppMap } from "@/components/homework/app-map";
+import { InlineCode } from "@/components/homework/inline-code";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { ReadCode } from "@/components/homework/read-code";
@@ -46,7 +47,9 @@ export default async function HomeworkSubmissionPage({ params }: { params: Promi
               </h2>
               <ol className="grid list-decimal gap-2 pl-6">
                 {work.hints.map(({ tier, text }) => (
-                  <li key={tier}>{text}</li>
+                  <li key={tier}>
+                    <InlineCode>{text}</InlineCode>
+                  </li>
                 ))}
               </ol>
             </section>
