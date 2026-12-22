@@ -8,11 +8,10 @@ export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<Runn
 export type SaveState = "idle" | "saving" | "saved" | "retrying" | "stale" | "closed" | "signed-out" | "refused";
 /** What the server said: a new date, or the status it refused with. Null when it couldn't be reached. */
 export type SaveAnswer = { updatedAt: string } | { status: number } | null;
-export type Send = (body: DraftPatch & { expectedUpdatedAt: string | null; saveId: string; lost?: string[] }) => Promise<SaveAnswer>;
+export type Send = (body: DraftPatch & { expectedUpdatedAt: string | null; saveId: string }) => Promise<SaveAnswer>;
 
 export const SAVE_AFTER_MS = 1_000;
 export const RETRY_AFTER_MS = 5_000;
-export const MAX_LOST = 20;
 
 const merge = (a: DraftPatch, b: DraftPatch): DraftPatch => ({ ...a, ...b, ...(a.code || b.code ? { code: { ...a.code, ...b.code } } : {}) });
 const isEmpty = (patch: DraftPatch) => Object.keys(patch).length === 0;
@@ -21,28 +20,42 @@ const OVER: Record<number, SaveState> = { 401: "signed-out", 403: "closed", 404:
 export function createDraftSaver({ updatedAt, send, onState, newId = () => crypto.randomUUID() }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string }) {
   let pending: DraftPatch = {};
   let latest = updatedAt;
-  /** Saves that got no answer. The server may have them, and then the next one builds on ours and not on another tab's. */
-  let lost: string[] = [];
+  /**
+   * Every try since the last answer shares a name and has its own number. A try
+   * without an answer may still have been saved, and from the name the server
+   * knows that the next one builds on ours and not on another tab's.
+   */
+  let name = newId();
+  let tries = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let going: Promise<void> | null = null;
+  let state: SaveState = "idle";
   /** Set once saving can't work again without a reload. */
   let over = false;
+  /** Set once the page is done with this. What is waiting gets its last try, and no more after it. */
+  let disposed = false;
+
+  const show = (next: SaveState) => {
+    state = next;
+    onState(next);
+  };
 
   const later = (ms: number) => {
     clearTimeout(timer);
-    timer = setTimeout(() => void save(), ms);
+    if (!disposed) timer = setTimeout(() => void save(), ms);
   };
 
   async function sendOnce() {
     const sending = pending;
     pending = {};
-    onState("saving");
-    const saveId = newId();
-    const answer = await send({ ...sending, expectedUpdatedAt: latest, saveId, ...(lost.length > 0 ? { lost } : {}) });
+    show("saving");
+    tries += 1;
+    const answer = await send({ ...sending, expectedUpdatedAt: latest, saveId: `${name}.${tries}` });
     if (answer && "updatedAt" in answer) {
       latest = answer.updatedAt;
-      lost = [];
-      if (isEmpty(pending)) onState("saved");
+      name = newId();
+      tries = 0;
+      if (isEmpty(pending)) show("saved");
       else later(SAVE_AFTER_MS);
       return;
     }
@@ -51,13 +64,12 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
     const end = answer && (OVER[answer.status] ?? (answer.status < 500 && answer.status !== 429 ? "refused" : undefined));
     if (end === "refused") {
       // Too long, for example. The next change tries again.
-      onState("refused");
+      show("refused");
     } else if (end) {
       over = true;
-      onState(end);
+      show(end);
     } else {
-      lost = [...lost, saveId].slice(-MAX_LOST);
-      onState("retrying");
+      show("retrying");
       later(RETRY_AFTER_MS);
     }
   }
@@ -75,7 +87,10 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
   return {
     change(patch: DraftPatch) {
       pending = merge(pending, patch);
-      if (!over) later(SAVE_AFTER_MS);
+      if (over) return;
+      // What they just typed isn't saved yet, so don't say that it is.
+      if (state === "saved") show("idle");
+      later(SAVE_AFTER_MS);
     },
     /** Saves what is waiting now. True when everything is saved. */
     async flush(): Promise<boolean> {
@@ -95,6 +110,7 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
       latest = next;
     },
     dispose() {
+      disposed = true;
       clearTimeout(timer);
     },
   };

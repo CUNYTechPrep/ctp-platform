@@ -32,7 +32,8 @@ export function AppMap({ map, className }: { map: Diagram; className?: string })
             connectionMode={ConnectionMode.Loose}
             fitView
             fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
-            minZoom={0.2}
+            // Far enough out that a wide map still fits on a phone, since nobody can move it.
+            minZoom={0.05}
             nodesDraggable={false}
             nodesConnectable={false}
             nodesFocusable={false}

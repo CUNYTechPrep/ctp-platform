@@ -35,6 +35,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     const result = await saveDraft(db, { place, userId: session.user.id, itemId: id, input: input.data, now: new Date() });
     if (result.ok) return jsonResponse({ updatedAt: result.updatedAt.toISOString() });
+    if (result.reason === "not-theirs") return errorResponse(401, "unauthenticated", "Someone else is signed in now, so this wasn't saved. Reload the page.");
     if (result.reason === "missing") return errorResponse(404, "not_found", "There's no homework here.");
     if (result.reason === "closed") return errorResponse(403, "forbidden", "This is turned in and past due, so it can't change anymore.");
     return errorResponse(409, "conflict", "You changed this somewhere else, maybe in another tab.");

@@ -638,8 +638,8 @@ model Submission {
   body        String           @default("")
   /// For code, the language they have open, which is the one they turn in.
   language    CodeLanguage?
-  /// The page's own name for the last save. When an answer gets lost on bad wifi,
-  /// the page can tell its own save from one made in another tab.
+  /// The page's own name for the last save, and which try it was. When an answer gets
+  /// lost on bad wifi, the next try is told apart from a save made in another tab.
   saveId      String?
   submittedAt DateTime?
   createdAt   DateTime         @default(now())

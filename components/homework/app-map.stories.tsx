@@ -44,6 +44,33 @@ export const Default: Story = {
   },
 };
 
+/** Tables show their columns, and a map this wide still fits. */
+export const Tables: Story = {
+  args: {
+    map: {
+      nodes: [
+        { id: "guests", position: { x: 0, y: 0 }, data: { label: "guests", kind: "table", columns: ["id", "name"] } },
+        { id: "parties", position: { x: 1200, y: 0 }, data: { label: "parties", kind: "table", columns: ["id", "starts_at"], youAreHere: true } },
+        { id: "printer", position: { x: 2400, y: 0 }, data: { label: "Tag printer", kind: "box" } },
+      ],
+      edges: [
+        { id: "1", source: "guests", target: "parties" },
+        { id: "2", source: "parties", target: "printer" },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(2));
+    const drawing = canvasElement.querySelector(".ctp-diagram")!;
+    await expect(drawing).toHaveTextContent("starts_at");
+    const frame = drawing.getBoundingClientRect();
+    for (const box of drawing.querySelectorAll("[data-slot=diagram-node]")) {
+      const { left, right } = box.getBoundingClientRect();
+      await expect(left >= frame.left && right <= frame.right).toBe(true);
+    }
+  },
+};
+
 export const Narrow: Story = {
   decorators: [
     (Story) => (

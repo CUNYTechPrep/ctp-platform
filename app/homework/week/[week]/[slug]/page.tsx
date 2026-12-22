@@ -11,7 +11,7 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { canStillChange, loadProblem, progressOf } from "@/lib/homework/fellow";
-import { withHomeworkReader } from "@/lib/homework/page-access";
+import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
 
 export const metadata: Metadata = { title: "Homework | CTP Spring Platform" };
@@ -21,14 +21,14 @@ export const dynamic = "force-dynamic";
 /** From this week on, the tests start folded, because they answer questions a fellow should ask first. */
 const TESTS_FOLDED_FROM_WEEK = 3;
 
-export default async function HomeworkProblemPage({ params }: { params: Promise<{ week: string; slug: string }> }) {
+export default async function HomeworkProblemPage({ params, searchParams }: { params: Promise<{ week: string; slug: string }>; searchParams: Promise<Search> }) {
   const { week: weekText, slug } = await params;
   const week = weekParam(weekText);
-  if (week === null || !/^[a-z0-9-]{1,100}$/.test(slug)) notFound();
-  const { problem, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, canWork }, db) => {
+  if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
+  const { problem, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
     if (!place) notFound();
-    return { problem: (await loadProblem(db, place, session.user.id, week, slug)) ?? notFound(), canWork };
-  });
+    return { problem: (await loadProblem(db, place, session.user.id, week, slug)) ?? notFound(), userId: session.user.id, sectionName: place.sectionName, inSection, canWork };
+  }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
   const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, new Date()) ? "work" : "closed";
@@ -36,6 +36,8 @@ export default async function HomeworkProblemPage({ params }: { params: Promise<
     <Answer
       key={problem.itemId}
       itemId={problem.itemId}
+      versionId={problem.versionId}
+      userId={userId}
       updatedAt={work?.updatedAt.toISOString() ?? null}
       mode={mode}
       body={work?.body ?? ""}
@@ -44,9 +46,16 @@ export default async function HomeworkProblemPage({ params }: { params: Promise<
     />
   );
 
+  const text = (
+    <div className="grid min-w-0 content-start gap-6">
+      <ProblemText>{problem.prompt}</ProblemText>
+      {problem.appMap && <AppMap map={problem.appMap} />}
+    </div>
+  );
+
   return (
     <div>
-      <Link href={`/homework/week/${week}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+      <Link href={`/homework/week/${week}${inSection}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> Week {week}
       </Link>
       <PageHeader
@@ -56,20 +65,17 @@ export default async function HomeworkProblemPage({ params }: { params: Promise<
       />
       {!canWork && (
         <Alert className="mb-6">
-          <AlertDescription>This is what fellows see. You can try the code box, and nothing you type is saved.</AlertDescription>
+          <AlertDescription>This is what the {sectionName} section sees. You can try the code box, and nothing you type is saved.</AlertDescription>
         </Alert>
       )}
       {code ? (
         <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
-          <div className="grid min-w-0 content-start gap-6">
-            <ProblemText>{problem.prompt}</ProblemText>
-            {problem.appMap && <AppMap map={problem.appMap} />}
-          </div>
+          {text}
           {answer}
         </div>
       ) : (
         <div className="grid max-w-3xl gap-8">
-          <ProblemText>{problem.prompt}</ProblemText>
+          {text}
           {answer}
         </div>
       )}

@@ -40,7 +40,10 @@ export const diagramSchema = z
       if (ids.has(node.id)) context.addIssue({ code: "custom", message: `Two boxes share the id "${node.id}".` });
       ids.add(node.id);
     }
+    const arrows = new Set<string>();
     for (const edge of diagram.edges) {
+      if (arrows.has(edge.id)) context.addIssue({ code: "custom", message: `Two arrows share the id "${edge.id}".` });
+      arrows.add(edge.id);
       for (const end of [edge.source, edge.target]) {
         if (!ids.has(end)) context.addIssue({ code: "custom", message: `The arrow "${edge.id}" points at "${end}", which isn't a box.` });
       }
