@@ -100,7 +100,8 @@ A TA or an instructor sees the same pages with a note that nothing is saved.
 **Saving.** The page saves a second after someone stops typing, and once more
 when the tab is hidden (`lib/homework/draft-saver.ts`). Each save names the one
 it builds on, so a tab that is behind gets a 409 and a message, and never writes
-over newer work. Turned-in work can change until it's due. Work that isn't
+over newer work. When an answer gets lost on bad wifi, the next save names the
+lost one too, so the page isn't taken for another tab. Turned-in work can change until it's due. Work that isn't
 turned in can still change after that.
 
 **The app map** is drawn with React Flow ([ADR 0019](adr/0019-react-flow-for-maps-and-diagrams.md)).

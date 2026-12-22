@@ -151,6 +151,17 @@ describe("saveDraft", () => {
     expect((await problem("ana", "longest-name"))!.work!.drafts).toEqual({ python: "a" });
   });
 
+  it("knows its own save when the answer got lost, and still refuses another tab's", async () => {
+    // Saved, and the answer never got back to the page.
+    await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" }, saveId: "first" });
+    const again = await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "ab" }, saveId: "second", lost: ["never-arrived", "first"] }, new Date(BEFORE_DUE.getTime() + 1));
+    if (!again.ok) throw new Error(again.reason);
+    expect((await problem("ana", "longest-name"))!.work!.drafts).toEqual({ python: "ab" });
+
+    await save("ana", "longest-name", { expectedUpdatedAt: again.updatedAt.toISOString(), code: { python: "other tab" }, saveId: "other" }, new Date(BEFORE_DUE.getTime() + 2));
+    expect(await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "abc" }, saveId: "third", lost: ["first", "second"] })).toEqual({ ok: false, reason: "stale" });
+  });
+
   it("lets turned-in work change until it's due, and not after", async () => {
     const first = await save("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
     if (!first.ok) throw new Error(first.reason);

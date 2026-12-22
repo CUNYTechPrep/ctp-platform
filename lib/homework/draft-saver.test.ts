@@ -8,7 +8,8 @@ afterEach(() => void vi.useRealTimers());
 function setup(answers: SaveAnswer[]) {
   const states: SaveState[] = [];
   const send = vi.fn<Send>(async () => (answers.length > 0 ? answers.shift()! : { updatedAt: "end" }));
-  return { states, send, saver: createDraftSaver({ updatedAt: null, send, onState: (state) => states.push(state) }) };
+  let count = 0;
+  return { states, send, saver: createDraftSaver({ updatedAt: null, send, onState: (state) => states.push(state), newId: () => `save-${++count}` }) };
 }
 
 describe("createDraftSaver", () => {
@@ -20,14 +21,14 @@ describe("createDraftSaver", () => {
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS - 1);
     expect(send).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(send).toHaveBeenCalledExactlyOnceWith({ code: { typescript: "a", python: "b" }, language: "python", expectedUpdatedAt: null });
+    expect(send).toHaveBeenCalledExactlyOnceWith({ code: { typescript: "a", python: "b" }, language: "python", expectedUpdatedAt: null, saveId: "save-1" });
     expect(states).toEqual(["saving", "saved"]);
   });
 
   it("sends one at a time, each built on the one before", async () => {
     let finish: (answer: SaveAnswer) => void = () => {};
     const send = vi.fn<Send>().mockImplementationOnce(() => new Promise((resolve) => (finish = resolve))).mockResolvedValue({ updatedAt: "2" });
-    const saver = createDraftSaver({ updatedAt: "0", send, onState: () => {} });
+    const saver = createDraftSaver({ updatedAt: "0", send, onState: () => {}, newId: () => "save" });
     saver.change({ body: "one" });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
     saver.change({ body: "two" });
@@ -35,7 +36,7 @@ describe("createDraftSaver", () => {
     expect(send).toHaveBeenCalledTimes(1);
     finish({ updatedAt: "1" });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
-    expect(send.mock.calls.map(([body]) => body)).toEqual([{ body: "one", expectedUpdatedAt: "0" }, { body: "two", expectedUpdatedAt: "1" }]);
+    expect(send.mock.calls.map(([body]) => body)).toEqual([{ body: "one", expectedUpdatedAt: "0", saveId: "save" }, { body: "two", expectedUpdatedAt: "1", saveId: "save" }]);
   });
 
   it("tries again when the server can't be reached, with what was typed since", async () => {
@@ -44,9 +45,13 @@ describe("createDraftSaver", () => {
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
     saver.change({ code: { typescript: "b" } });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS + RETRY_AFTER_MS);
-    expect(send).toHaveBeenLastCalledWith({ code: { typescript: "b", python: "p" }, expectedUpdatedAt: null });
+    expect(send).toHaveBeenLastCalledWith({ code: { typescript: "b", python: "p" }, expectedUpdatedAt: null, saveId: "save-3", lost: ["save-1", "save-2"] });
     expect(states.at(-1)).toBe("saved");
     expect(saver.unsaved).toBe(false);
+    // Once one gets through, the lost ones don't matter anymore.
+    saver.change({ body: "c" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(send).toHaveBeenLastCalledWith({ body: "c", expectedUpdatedAt: "1", saveId: "save-4" });
   });
 
   it.each([[409, "stale"], [401, "signed-out"], [403, "closed"]] as const)("stops for good after a %s", async (status, state) => {
