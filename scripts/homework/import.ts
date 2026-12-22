@@ -37,7 +37,10 @@ console.log(`${folders.length} problems are fine: ${parsed.problems.map(({ week,
 if (args.includes("--send")) {
   const { HOMEWORK_IMPORT_URL: url, HOMEWORK_IMPORT_TOKEN: token } = process.env;
   if (!url || !token) stop({ "--send": ["Set HOMEWORK_IMPORT_URL (the platform's address) and HOMEWORK_IMPORT_TOKEN."] });
-  const response = await fetch(new URL("/api/admin/homework/import", url), {
+  const target = new URL("/api/admin/homework/import", url);
+  // The token and the hints would cross the network for anyone to read.
+  if (target.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)) stop({ [url]: ["Use an https:// address."] });
+  const response = await fetch(target, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify({ problems: folders.map(({ folder, files }) => ({ folder, files })) }),
@@ -45,5 +48,5 @@ if (args.includes("--send")) {
   const body = (await response.json().catch(() => ({}))) as { message?: string; errors?: Record<string, string[]>; problems?: { slug: string; week: number; version: number; change: string }[] };
   if (!response.ok) stop(body.errors ?? { [url]: [body.message ?? `The platform answered ${response.status}.`] });
   for (const { slug, week, version, change } of body.problems ?? []) console.log(`week ${week} ${slug}: ${change}, version ${version}`);
-  console.log("New versions are drafts. Publish them on the platform's homework admin page.");
+  console.log("New versions are drafts. Fellows see them once an instructor publishes them.");
 }

@@ -39,9 +39,9 @@ export function canReviewSection(viewer: HomeworkViewer, section: { id: string; 
   return viewer.places.some(({ role, sectionId, cohortId }) => (role === "TA" && sectionId === section.id) || (role === "INSTRUCTOR" && cohortId === section.cohortId));
 }
 
-/** May read this submission: its author, or someone who reviews the section its author is a fellow in. */
-export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: string; authorSections: { id: string; cohortId: string }[] }): boolean {
-  return submission.userId === viewer.userId || submission.authorSections.some((section) => canReviewSection(viewer, section));
+/** May read this submission: its author, or someone who reviews the section its author is a fellow in, in the cohort the homework is for. */
+export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: string; cohortId: string; authorSections: { id: string; cohortId: string }[] }): boolean {
+  return submission.userId === viewer.userId || submission.authorSections.some((section) => section.cohortId === submission.cohortId && canReviewSection(viewer, section));
 }
 
 /** May preview drafts and publish them. */

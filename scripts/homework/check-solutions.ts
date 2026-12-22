@@ -13,11 +13,14 @@ import type { FolderOnDisk } from "./read-folder";
 
 type PythonHarness = { load(source: string): string; call(name: string, args: string, expected: string): string };
 
+let loaded = 0;
+
 async function checkTypeScript(problem: ParsedProblem, source: string): Promise<string[]> {
   const compiled = compileTypeScript(source);
   if (!compiled.ok) return [`solution.ts, line ${compiled.error.line}: ${compiled.error.message}`];
   const name = problem.starters!.typescript.functionName;
-  const code = `${compiled.js}\nexport const __solution = typeof ${name} === "undefined" ? undefined : ${name};`;
+  // The number makes each address new. Node keeps a module it has seen, with whatever it remembered.
+  const code = `${compiled.js}\nexport const __solution = typeof ${name} === "undefined" ? undefined : ${name};\n// ${(loaded += 1)}`;
   const { __solution: solution } = (await import(`data:text/javascript,${encodeURIComponent(code)}`)) as { __solution?: (...args: unknown[]) => unknown };
   if (typeof solution !== "function") return [`solution.ts has no function called ${name}.`];
   const errors: string[] = [];

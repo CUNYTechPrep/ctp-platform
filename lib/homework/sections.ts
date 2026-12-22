@@ -24,6 +24,7 @@ export const sectionsSchema = z
   })
   .superRefine(({ sections }, ctx) => {
     const fellowIn = new Map<string, string>();
+    for (const [index, { slug: name }] of sections.entries()) if (sections.findIndex((other) => other.slug === name) !== index) ctx.addIssue({ code: "custom", message: `${name} is there twice.` });
     for (const section of sections) {
       const problem = (message: string) => ctx.addIssue({ code: "custom", message: `${section.slug}: ${message}` });
       const classes = [...section.classes].sort((a, b) => a.week - b.week);
@@ -53,6 +54,12 @@ export type SectionsInput = z.infer<typeof sectionsSchema>;
 export async function saveSections(db: Db, input: SectionsInput): Promise<{ ok: true } | { ok: false; message: string }> {
   const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
   if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
+  const fellows = input.sections.flatMap(({ members }) => members.filter(({ role }) => role === "FELLOW").map(({ github }) => github));
+  const elsewhere = await db.sectionMember.findFirst({
+    where: { githubLogin: { in: fellows }, role: "FELLOW", section: { cohortId: cohort.id, slug: { notIn: input.sections.map(({ slug: name }) => name) } } },
+    select: { githubLogin: true, section: { select: { slug: true } } },
+  });
+  if (elsewhere) return { ok: false, message: `${elsewhere.githubLogin} is already a fellow in ${elsewhere.section.slug}. Put that section in the file too.` };
   // Whoever has signed in already is connected now. The rest are when they first open the homework.
   const logins = input.sections.flatMap(({ members }) => members.map(({ github }) => github));
   const users = await db.user.findMany({ where: { githubLogin: { in: logins } }, select: { id: true, githubLogin: true } });

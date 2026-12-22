@@ -212,11 +212,12 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       testParams = parsed.params;
       tests = parsed.tests;
       for (const test of tests) {
-        const given = Object.keys(test.input).sort().join(", ");
-        if (given !== [...testParams].sort().join(", ")) errors.push(`tests.json: "${test.name}" gives ${given || "no inputs"}, but the function takes ${testParams.join(", ")}.`);
+        const given = Object.keys(test.input).sort();
+        // As JSON, because a name can have a comma in it.
+        if (JSON.stringify(given) !== JSON.stringify([...testParams].sort())) errors.push(`tests.json: "${test.name}" gives ${given.join(", ") || "no inputs"}, but the function takes ${testParams.join(", ")}.`);
       }
       const names = parsed.function;
-      if (files["starter.ts"] && !new RegExp(`\\b(function|const|let)\\s+${names.typescript.replace(/\$/g, "\\$")}\\b`).test(files["starter.ts"])) errors.push(`starter.ts has no function called ${names.typescript}, which the tests call.`);
+      if (files["starter.ts"] && !new RegExp(`\\b(function|const|let)\\s+${names.typescript.replace(/\$/g, "\\$")}(?![\\w$])`).test(files["starter.ts"])) errors.push(`starter.ts has no function called ${names.typescript}, which the tests call.`);
       if (files["starter.py"] && !new RegExp(`^def\\s+${names.python}\\b`, "m").test(files["starter.py"])) errors.push(`starter.py has no function called ${names.python}, which the tests call.`);
       starters = {
         typescript: { functionName: names.typescript, code: files["starter.ts"] ?? "" },
@@ -263,22 +264,27 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
 
 /** Parses every folder, and checks that no two share a spot or a name. Nothing is returned unless all of them pass. */
 export function parseProblems(folders: ProblemFolder[]): { ok: true; problems: ParsedProblem[] } | { ok: false; errors: Record<string, string[]> } {
-  const errors: Record<string, string[]> = {};
-  const problems: ParsedProblem[] = [];
-  const spots = new Map<string, string>();
-  for (const folder of folders) {
-    const result = parseProblem(folder);
+  // A Map, because a folder can have any name, "__proto__" too.
+  const errors = new Map<string, string[]>();
+  const seen: { folder: string; problem: ParsedProblem }[] = [];
+  for (const { folder, files } of folders) {
+    const result = parseProblem({ folder, files });
     if (!result.ok) {
-      errors[folder.folder] = result.errors;
+      errors.set(folder, result.errors);
       continue;
     }
     const { problem } = result;
-    problems.push(problem);
-    for (const spot of [`${problem.cohortSlug} week ${problem.week} position ${problem.position}`, `${problem.cohortSlug} name "${problem.slug}"`]) {
-      const other = spots.get(spot);
-      if (other) (errors[folder.folder] ??= []).push(`It shares ${spot} with ${other}.`);
-      else spots.set(spot, folder.folder);
-    }
+    const { cohortSlug, week, position, slug, sectionSlug } = problem;
+    const inCohort = seen.filter((other) => other.problem.cohortSlug === cohortSlug);
+    // Two sections can each have their own problem in the same spot.
+    const sameSpot = inCohort.find(({ problem: other }) => other.week === week && other.position === position && (other.sectionSlug === null || sectionSlug === null || other.sectionSlug === sectionSlug));
+    const sameName = inCohort.find(({ problem: other }) => other.slug === slug);
+    const shares = [
+      ...(sameSpot ? [`It shares ${cohortSlug} week ${week} position ${position} with ${sameSpot.folder}.`] : []),
+      ...(sameName ? [`It shares ${cohortSlug} name "${slug}" with ${sameName.folder}.`] : []),
+    ];
+    if (shares.length > 0) errors.set(folder, shares);
+    seen.push({ folder, problem });
   }
-  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, problems };
+  return errors.size > 0 ? { ok: false, errors: Object.fromEntries(errors) } : { ok: true, problems: seen.map(({ problem }) => problem) };
 }

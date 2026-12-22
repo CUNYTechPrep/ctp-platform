@@ -19,6 +19,14 @@ describe("fakeSections", () => {
     }
   });
 
+  it("keeps the class at the time in its name when the clocks change", () => {
+    const time = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+    for (const now of ["2027-02-20T12:00:00Z", "2026-10-20T12:00:00Z"]) {
+      const { sections } = fakeSections(people, new Date(now));
+      expect(sections.map(({ name, classes }) => [name, [...new Set(classes.map(({ startsAt }) => time.format(new Date(startsAt)).replace(/\u202f/g, " ")))]])).toEqual([["Friday 3:00 PM", ["3:00 PM"]], ["Tuesday 6:30 PM", ["6:30 PM"]]]);
+    }
+  });
+
   it("splits the fellows between the two sections", () => {
     const { sections } = fakeSections(people, new Date());
     expect(sections.map(({ members }) => members.map(({ github }) => github))).toEqual([["a", "c", "f", "i"], ["b", "t", "i"]]);

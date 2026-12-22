@@ -75,9 +75,11 @@ describe("sections and access", () => {
     const [tue, fri, ta, teacher, stranger] = await Promise.all(["tue", "fri", "ta", "teacher", "stranger"].map(viewer));
     const tuesday = { id: tue!.places[0]!.sectionId, cohortId };
     const friday = { id: fri!.places[0]!.sectionId, cohortId };
-    const work = { userId: tue!.userId, authorSections: [tuesday] };
+    const work = { userId: tue!.userId, cohortId, authorSections: [tuesday] };
 
     expect([tue, fri, ta, teacher, stranger].map((who) => canReadSubmission(who!, work))).toEqual([true, false, true, true, false]);
+    // The author is in this section too, and the homework is from another cohort.
+    expect(canReadSubmission(ta!, { ...work, cohortId: "another-cohort" })).toBe(false);
     expect([canReviewSection(ta!, tuesday), canReviewSection(ta!, friday)]).toEqual([true, false]);
     expect([canReviewSection(teacher!, tuesday), canReviewSection(teacher!, friday)]).toEqual([true, true]);
     expect([tue, ta, teacher, stranger].map((who) => canPublish(who!, cohortId))).toEqual([false, false, true, false]);
@@ -97,8 +99,19 @@ describe("sections and access", () => {
     expect(await db.sectionMember.findFirst({ where: { githubLogin: login("early") } })).toMatchObject({ userId });
   });
 
+  it("refuses a fellow who is already in a section the file leaves out, and lets a file move them", async () => {
+    const both = sections([{ github: login("early"), role: "FELLOW" }]);
+    const [tuesday, friday] = both.sections as [(typeof both.sections)[number], (typeof both.sections)[number]];
+    const mover = { github: login("early"), role: "FELLOW" as const };
+    expect(await saveSections(db, { ...both, sections: [{ ...friday, members: [...friday.members, mover] }] })).toEqual({ ok: false, message: expect.stringContaining("already a fellow in tuesday") });
+    expect(await saveSections(db, { ...both, sections: [{ ...tuesday, members: [] }, { ...friday, members: [...friday.members, mover] }] })).toEqual({ ok: true });
+    await saveSections(db, both);
+  });
+
   it("refuses a fellow in two sections, and dates out of order", () => {
     expect(() => sections([{ github: login("fri"), role: "FELLOW" }])).toThrow(/already a fellow in tuesday/);
+    const twice = { ...sections([]), sections: [sections([]).sections[0], sections([]).sections[0]] };
+    expect(sectionsSchema.safeParse(twice).error?.issues.map(({ message }) => message)).toEqual(["tuesday is there twice."]);
     const backwards = { cohort: COHORT, sections: [{ name: "T", slug: "t", members: [], classes: [{ week: 1, startsAt: "2027-02-09T18:30:00-05:00" }, { week: 2, startsAt: "2027-02-02T18:30:00-05:00" }] }] };
     expect(sectionsSchema.safeParse(backwards).success).toBe(false);
   });
@@ -127,6 +140,25 @@ describe("importing and publishing", () => {
     const versions = await db.homeworkVersion.findMany({ where: { itemId: first.itemId }, orderBy: { number: "asc" } });
     expect(versions.map(({ prompt, publishedAt }) => [prompt === "New words.", publishedAt !== null])).toEqual([[false, true], [true, false]]);
     expect(await db.auditLog.count({ where: { targetId: first.itemId, action: "homework.published", actorId } })).toBe(1);
+  });
+
+  it("waits for Publish before changing what fellows can use", async () => {
+    const live = () => db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug: "longest-name" }, select: { hintsOn: true, versions: { orderBy: { number: "desc" }, take: 1, select: { id: true, hintsOn: true } } } });
+    const without = problems.filter(({ slug }) => slug === "longest-name").map((problem) => ({ ...problem, hintsOn: false }));
+    const result = await importProblems(db, without);
+    if (!result.ok) throw new Error(result.errors.join());
+    expect(await live()).toMatchObject({ hintsOn: true, versions: [{ id: result.problems[0]!.versionId, hintsOn: false }] });
+    await publishVersion(db, result.problems[0]!.versionId, actorId);
+    expect(await live()).toMatchObject({ hintsOn: false });
+  });
+
+  it("lets two drafts trade places, and refuses two in one spot", async () => {
+    const drafts = problems.filter(({ slug }) => slug !== "longest-name").slice(0, 2);
+    const [one, two] = drafts as [ParsedProblem, ParsedProblem];
+    const swapped = [{ ...one, week: two.week, position: two.position }, { ...two, week: one.week, position: one.position }];
+    expect(await importProblems(db, swapped)).toMatchObject({ ok: true });
+    expect(await importProblems(db, drafts)).toMatchObject({ ok: true });
+    expect(await importProblems(db, [{ ...one, week: two.week, position: two.position }])).toEqual({ ok: false, errors: [expect.stringContaining("are both week")] });
   });
 
   it("saves nothing at all when one problem can't be saved", async () => {

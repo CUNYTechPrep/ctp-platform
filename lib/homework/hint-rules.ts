@@ -28,7 +28,7 @@ export function hintProblems(text: string, neverSay: readonly string[]): string[
   const problems: string[] = [];
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   if (words === 0) return ["It's empty."];
-  if (/```|~~~|^( {4}|\t)\S/m.test(text)) problems.push("It has a code block.");
+  if (/```|~~~|^( {4}| {0,3}\t)[ \t]*\S/m.test(text)) problems.push("It has a code block.");
   if (words > MAX_HINT_WORDS) problems.push(`It has ${words} words, and ${MAX_HINT_WORDS} is the most.`);
   if (!text.includes("?")) problems.push("It has no question in it.");
   const said = saysNever(text, neverSay);

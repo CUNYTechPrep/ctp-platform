@@ -511,7 +511,8 @@ model HomeworkItem {
   kind         HomeworkKind
   /// Column heading in the backup sheet and the CSV export.
   sheetHeading String
-  /// What fellows can draw their answer with, if they draw it.
+  /// What fellows can draw their answer with, if they draw it. This and hintsOn
+  /// are as they were last published. A draft keeps its own on the version.
   diagrams     DiagramPieces @default(NONE)
   hintsOn      Boolean       @default(true)
   createdAt    DateTime      @default(now())
@@ -541,6 +542,9 @@ model HomeworkVersion {
   appMap      Json?
   /// The order the tests pass their inputs in. Json does not keep it.
   testParams  String[]  @default([])
+  /// Both go to the item when this version is published.
+  diagrams    DiagramPieces @default(NONE)
+  hintsOn     Boolean   @default(true)
   /// Hash of the imported files, so an unchanged problem gets no new version.
   contentHash String
   /// Null until an instructor publishes it. Fellows never see an unpublished version.
