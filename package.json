@@ -31,6 +31,7 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "homework:import": "tsx scripts/homework/import.ts",
+    "homework:router": "node scripts/homework/stand-in-router.mjs",
     "homework:sections": "tsx scripts/homework/sections.ts",
     "test": "vitest run",
     "test:stories": "vitest run --config vitest.storybook.config.ts",
