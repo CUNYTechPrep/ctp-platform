@@ -1,0 +1,126 @@
+// The page's side of the runner: owns the locked frame, sends it code and hands
+// back what happened. Framework-free; components use it through useRunner.
+
+import {
+  LOAD_LIMIT_MS,
+  RUN_LIMIT_MS,
+  type FrameToPage,
+  type PageToFrame,
+  type RunEnd,
+  type RunEvent,
+  type RunnerLanguage,
+  type RunnerTests,
+} from "./protocol";
+
+export const RUNNER_FRAME_PATH = "/runner/frame";
+
+export type RunInput = { language: RunnerLanguage; code: string; tests?: RunnerTests };
+export type RunHandle = { ended: Promise<RunEnd>; stop(): void };
+
+export type Runner = {
+  /** Starts loading a language before it is needed. Python takes a few seconds the first time. */
+  warm(language: RunnerLanguage): void;
+  /** Runs the code. A run that is still going is stopped first. */
+  run(input: RunInput, onEvent: (event: RunEvent) => void): RunHandle;
+  dispose(): void;
+};
+
+/** The frame stops a run by itself. If the frame has gone quiet too, the page replaces it. */
+const FRAME_GRACE_MS = 3_000;
+
+export function createRunner({
+  framePath = RUNNER_FRAME_PATH,
+  onWarmed,
+}: { framePath?: string; onWarmed?: (language: RunnerLanguage, ms: number) => void } = {}): Runner {
+  let frame: HTMLIFrameElement | null = null;
+  let ready = false;
+  let queue: PageToFrame[] = [];
+  let nextId = 1;
+  const runs = new Map<number, { onEvent: (event: RunEvent) => void; end: (end: RunEnd) => void }>();
+
+  function openFrame() {
+    const element = document.createElement("iframe");
+    // allow-scripts without allow-same-origin: the frame gets an origin of its
+    // own, so it has none of the platform's cookies, storage or pages.
+    element.setAttribute("sandbox", "allow-scripts");
+    element.src = framePath;
+    element.title = "Code runner";
+    element.tabIndex = -1;
+    element.setAttribute("aria-hidden", "true");
+    element.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
+    ready = false;
+    frame = element;
+    document.body.appendChild(element);
+  }
+
+  function post(message: PageToFrame) {
+    if (!frame) openFrame();
+    // "*" because a sandboxed frame has no origin that can be named. It only
+    // ever gets the fellow's own code and the tests they can already see.
+    if (ready) frame!.contentWindow?.postMessage(message, "*");
+    else queue.push(message);
+  }
+
+  function replaceFrame() {
+    frame?.remove();
+    frame = null;
+    queue = [];
+  }
+
+  function onMessage({ source, data }: MessageEvent<FrameToPage>) {
+    if (!frame || source !== frame.contentWindow || typeof data !== "object" || data === null) return;
+    if (data.type === "ready") {
+      ready = true;
+      const waiting = queue;
+      queue = [];
+      for (const message of waiting) post(message);
+    } else if (data.type === "warmed") {
+      onWarmed?.(data.language, data.ms);
+    } else if (data.type === "event") {
+      const run = runs.get(data.id);
+      if (!run) return;
+      run.onEvent(data.event);
+      if (data.event.type === "ended") run.end(data.event.end);
+    }
+  }
+  window.addEventListener("message", onMessage);
+
+  return {
+    warm: (language) => post({ type: "warm", language }),
+    run(input, onEvent) {
+      const id = nextId;
+      nextId += 1;
+      let watchdog: ReturnType<typeof setTimeout>;
+      const ended = new Promise<RunEnd>((resolve) => {
+        const watch = (ms: number, end: RunEnd) => {
+          clearTimeout(watchdog);
+          watchdog = setTimeout(() => {
+            replaceFrame();
+            onEvent({ type: "ended", end });
+            finish(end);
+          }, ms);
+        };
+        const finish = (end: RunEnd) => {
+          clearTimeout(watchdog);
+          runs.delete(id);
+          resolve(end);
+        };
+        runs.set(id, {
+          end: finish,
+          onEvent: (event) => {
+            if (event.type === "started" || event.type === "test-started") watch(RUN_LIMIT_MS + FRAME_GRACE_MS, { status: "timeout" });
+            onEvent(event);
+          },
+        });
+        watch(LOAD_LIMIT_MS + FRAME_GRACE_MS, { status: "unavailable", reason: "The runner did not load" });
+      });
+      post({ type: "run", request: { id, ...input } });
+      return { ended, stop: () => post({ type: "stop", id }) };
+    },
+    dispose() {
+      window.removeEventListener("message", onMessage);
+      replaceFrame();
+      runs.clear();
+    },
+  };
+}
