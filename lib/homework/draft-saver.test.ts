@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createDraftSaver, RETRY_AFTER_MS, SAVE_AFTER_MS, type SaveAnswer, type SaveState, type Send } from "./draft-saver";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+function setup(answers: SaveAnswer[]) {
+  const states: SaveState[] = [];
+  const send = vi.fn<Send>(async () => (answers.length > 0 ? answers.shift()! : { updatedAt: "end" }));
+  return { states, send, saver: createDraftSaver({ updatedAt: null, send, onState: (state) => states.push(state) }) };
+}
+
+describe("createDraftSaver", () => {
+  it("waits for a pause, then sends everything typed so far", async () => {
+    const { saver, send, states } = setup([{ updatedAt: "1" }]);
+    saver.change({ code: { typescript: "a" } });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS - 1);
+    saver.change({ code: { python: "b" }, language: "python" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS - 1);
+    expect(send).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(send).toHaveBeenCalledExactlyOnceWith({ code: { typescript: "a", python: "b" }, language: "python", expectedUpdatedAt: null });
+    expect(states).toEqual(["saving", "saved"]);
+  });
+
+  it("sends one at a time, each built on the one before", async () => {
+    let finish: (answer: SaveAnswer) => void = () => {};
+    const send = vi.fn<Send>().mockImplementationOnce(() => new Promise((resolve) => (finish = resolve))).mockResolvedValue({ updatedAt: "2" });
+    const saver = createDraftSaver({ updatedAt: "0", send, onState: () => {} });
+    saver.change({ body: "one" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    saver.change({ body: "two" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS * 3);
+    expect(send).toHaveBeenCalledTimes(1);
+    finish({ updatedAt: "1" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(send.mock.calls.map(([body]) => body)).toEqual([{ body: "one", expectedUpdatedAt: "0" }, { body: "two", expectedUpdatedAt: "1" }]);
+  });
+
+  it("tries again when the server can't be reached, with what was typed since", async () => {
+    const { saver, send, states } = setup([null, { status: 503 }, { updatedAt: "1" }]);
+    saver.change({ code: { typescript: "a", python: "p" } });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    saver.change({ code: { typescript: "b" } });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS + RETRY_AFTER_MS);
+    expect(send).toHaveBeenLastCalledWith({ code: { typescript: "b", python: "p" }, expectedUpdatedAt: null });
+    expect(states.at(-1)).toBe("saved");
+    expect(saver.unsaved).toBe(false);
+  });
+
+  it.each([[409, "stale"], [401, "signed-out"], [403, "closed"]] as const)("stops for good after a %s", async (status, state) => {
+    const { saver, send, states } = setup([{ status }]);
+    saver.change({ body: "a" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    saver.change({ body: "ab" });
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * 2);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(states.at(-1)).toBe(state);
+    expect(saver.unsaved).toBe(true);
+    expect(await saver.flush()).toBe(false);
+  });
+
+  it("tries again after the next change when something was too long", async () => {
+    const { saver, send, states } = setup([{ status: 422 }, { updatedAt: "1" }]);
+    saver.change({ body: "long" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS + RETRY_AFTER_MS);
+    expect([send.mock.calls.length, states.at(-1)]).toEqual([1, "refused"]);
+    saver.change({ body: "short" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(states.at(-1)).toBe("saved");
+  });
+
+  it("saves right away when asked, and says whether it all got through", async () => {
+    const { saver, send } = setup([{ updatedAt: "1" }]);
+    saver.change({ body: "a" });
+    expect(await saver.flush()).toBe(true);
+    expect(saver.updatedAt).toBe("1");
+    expect(await saver.flush()).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});

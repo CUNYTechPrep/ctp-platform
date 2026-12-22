@@ -1,0 +1,159 @@
+// What a fellow's pages read: the weeks, and one problem with their own work.
+// Only published text comes out of here, and nothing from the staff-only tables.
+
+import type { SubmissionStatus } from "../../generated/prisma/enums";
+import type { Db } from "../auth/store";
+import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
+import type { HomeworkPlace } from "./access";
+import type { Diagram } from "./diagram";
+import { toRunner } from "./languages";
+import type { HomeworkKindName } from "./problem-files";
+import { currentWeek, dueAt, type ClassDate } from "./weeks";
+
+export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late";
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress };
+export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[] };
+
+export function progressOf(submission: { status: SubmissionStatus; submittedAt: Date | null } | null | undefined, due: Date | null): Progress {
+  if (!submission) return "not-started";
+  if (submission.status !== "SUBMITTED" || !submission.submittedAt) return "started";
+  return due && submission.submittedAt >= due ? "turned-in-late" : "turned-in";
+}
+
+/** Work can change until it's due. Work that isn't turned in yet can still change after that. */
+export function canStillChange(status: SubmissionStatus | null, due: Date | null, now: Date): boolean {
+  return status !== "SUBMITTED" || due === null || now < due;
+}
+
+const visibleTo = (place: HomeworkPlace) => ({
+  cohortId: place.cohortId,
+  OR: [{ sectionId: null }, { sectionId: place.sectionId }],
+  versions: { some: { publishedAt: { not: null } } },
+});
+
+const newestPublished = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } as const;
+
+async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
+  return db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
+}
+
+/** Every week that has something published, in order. */
+export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, now: Date): Promise<HomeworkWeek[]> {
+  const [items, classes] = await Promise.all([
+    db.homeworkItem.findMany({
+      where: visibleTo(place),
+      orderBy: [{ week: "asc" }, { position: "asc" }],
+      select: {
+        slug: true,
+        week: true,
+        kind: true,
+        versions: { ...newestPublished, select: { title: true } },
+        submissions: { where: { userId }, select: { status: true, submittedAt: true, version: { select: { title: true } } } },
+      },
+    }),
+    classDates(db, place),
+  ]);
+  const current = currentWeek(classes, now);
+  const weeks = new Map<number, HomeworkWeek>();
+  for (const item of items) {
+    const due = dueAt(classes, item.week);
+    const week = weeks.get(item.week) ?? { week: item.week, due, current: item.week === current, items: [] };
+    weeks.set(item.week, week);
+    const submission = item.submissions[0];
+    week.items.push({ slug: item.slug, title: submission?.version.title ?? item.versions[0]!.title, kind: item.kind, progress: progressOf(submission, due) });
+  }
+  return [...weeks.values()];
+}
+
+export type ProblemWork = {
+  status: SubmissionStatus;
+  submittedAt: Date | null;
+  updatedAt: Date;
+  body: string;
+  drafts: Partial<Record<RunnerLanguage, string>>;
+};
+
+export type Problem = {
+  itemId: string;
+  versionId: string;
+  week: number;
+  slug: string;
+  kind: HomeworkKindName;
+  title: string;
+  prompt: string;
+  appMap: Diagram | null;
+  hintsOn: boolean;
+  due: Date | null;
+  /** Null for writing. */
+  code: { starters: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage } | null;
+  work: ProblemWork | null;
+};
+
+/** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. */
+export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, week: number, slug: string): Promise<Problem | null> {
+  const item = await db.homeworkItem.findFirst({
+    where: { ...visibleTo(place), week, slug },
+    select: {
+      id: true,
+      week: true,
+      slug: true,
+      kind: true,
+      hintsOn: true,
+      versions: { ...newestPublished, select: { id: true } },
+      submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, body: true, language: true, codeDrafts: { select: { language: true, code: true } } } },
+    },
+  });
+  if (!item) return null;
+  const submission = item.submissions[0] ?? null;
+  const [version, classes, lastUsed] = await Promise.all([
+    db.homeworkVersion.findUniqueOrThrow({
+      where: { id: submission?.versionId ?? item.versions[0]!.id },
+      select: {
+        id: true,
+        title: true,
+        prompt: true,
+        appMap: true,
+        testParams: true,
+        starters: { select: { language: true, functionName: true, code: true } },
+        testCases: { orderBy: { position: "asc" }, select: { name: true, note: true, input: true, expected: true } },
+      },
+    }),
+    classDates(db, place),
+    submission?.language ? null : db.submission.findFirst({ where: { userId, language: { not: null } }, orderBy: { updatedAt: "desc" }, select: { language: true } }),
+  ]);
+
+  const starter = (language: RunnerLanguage) => version.starters.find((row) => toRunner(row.language) === language);
+  const [typescript, python] = [starter("typescript"), starter("python")];
+  const language = submission?.language ?? lastUsed?.language;
+  return {
+    itemId: item.id,
+    versionId: version.id,
+    week: item.week,
+    slug: item.slug,
+    kind: item.kind,
+    title: version.title,
+    prompt: version.prompt,
+    appMap: version.appMap as Diagram | null,
+    hintsOn: item.hintsOn,
+    due: dueAt(classes, item.week),
+    code:
+      typescript && python
+        ? {
+            starters: { typescript: typescript.code, python: python.code },
+            tests: {
+              function: { typescript: typescript.functionName, python: python.functionName },
+              params: version.testParams,
+              tests: version.testCases.map((test) => ({ name: test.name, note: test.note || undefined, input: test.input as RunnerTests["tests"][number]["input"], expected: (test.expected as { value: RunnerTests["tests"][number]["expected"] }).value })),
+            },
+            language: language ? toRunner(language) : "typescript",
+          }
+        : null,
+    work: submission && {
+      status: submission.status,
+      submittedAt: submission.submittedAt,
+      updatedAt: submission.updatedAt,
+      body: submission.body,
+      drafts: Object.fromEntries(submission.codeDrafts.map((draft) => [toRunner(draft.language), draft.code])),
+    },
+  };
+}
