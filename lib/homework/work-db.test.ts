@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import type { AskRouter } from "../ai/classroom-router";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { Db } from "../auth/store";
@@ -284,6 +285,19 @@ describe("nextHint", () => {
       at = await saved("cy", "library-hold", { expectedUpdatedAt: at, body: `try ${tier}` }, later(tier));
     }
     expect(await hint("cy", "library-hold")).toMatchObject({ block: "done" });
+  });
+
+  it("saves what Haiku wrote, with its tokens", async () => {
+    await save("ana", "vet-office", { expectedUpdatedAt: null, answers: [{ title: "", diagram: { nodes: [{ id: "a", position: { x: 0, y: 0 }, data: { label: "cards", kind: "table", columns: ["pet"] } }], edges: [] }, explanation: "" }] });
+    const asked: string[] = [];
+    const router: AskRouter = async ({ messages }) => {
+      asked.push(messages.at(-1)!.content);
+      return { ok: true, json: { hint: "Who does each card belong to?" }, tokensIn: 300, tokensOut: 20 };
+    };
+    const state = await nextHint(db, { place: people.ana!.place, userId: people.ana!.id, itemId: await itemId("vet-office"), now: BEFORE_DUE, ask: true, router });
+    expect(state).toMatchObject({ hints: [{ tier: 1, text: "Who does each card belong to?" }] });
+    expect(asked).toEqual([expect.stringContaining("Table cards: pet")]);
+    expect(await db.hint.findFirst({ where: { submission: { userId: people.ana!.id } } })).toMatchObject({ source: "HAIKU", tokensIn: 300, tokensOut: 20 });
   });
 
   it("gives one hint for two quick clicks", async () => {

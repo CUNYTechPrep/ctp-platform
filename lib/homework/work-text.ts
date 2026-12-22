@@ -1,0 +1,48 @@
+// A problem and a fellow's work in words, for Haiku to read. It never gets a
+// name, an email or a GitHub login, and it never gets the raw drawing, which is
+// mostly positions.
+
+import type { DesignAnswer } from "./design-answers";
+import type { Diagram } from "./diagram";
+import { diagramToText } from "./diagram-text";
+import type { Work } from "./work";
+
+/** Far more than any answer needs. */
+const MAX_WORK_CHARS = 12_000;
+
+const isTable = (node: Diagram["nodes"][number]) => node.data.kind === "table";
+
+/** "Boxes: ...", "- API to Cache: looks it up", "Not connected: ...", then the explanation. */
+function describeAnswer({ title, diagram, explanation }: DesignAnswer, index: number): string {
+  const { arrows } = diagramToText(diagram);
+  const boxes = diagramToText({ nodes: diagram.nodes.filter((node) => !isTable(node)), edges: [] }).parts;
+  const joined = new Set(diagram.edges.flatMap(({ source, target }) => [source, target]));
+  const alone = diagram.nodes.length > 1 ? diagram.nodes.filter(({ id }) => !joined.has(id)).map(({ data }) => data.label) : [];
+  return [
+    `Diagram ${index + 1}${title.trim() ? `: ${title.trim()}` : ""}`,
+    ...(boxes.length > 0 ? [`Boxes: ${boxes.join(", ")}`] : []),
+    ...diagram.nodes.filter(isTable).map(({ data }) => `Table ${data.label}: ${(data.columns ?? []).join(", ") || "no columns yet"}`),
+    ...arrows.map((arrow) => `- ${arrow}`),
+    ...(alone.length > 0 ? [`Not connected: ${alone.join(", ")}`] : []),
+    ...(diagram.nodes.length === 0 ? ["Nothing drawn yet."] : []),
+    `Explanation: ${explanation.trim() || "none yet"}`,
+  ].join("\n");
+}
+
+/** The work as text. Null when there isn't any. */
+export function describeWork({ body, language, drafts, answers }: Work): string | null {
+  const text = answers.length > 0 ? answers.map(describeAnswer).join("\n\n") : language ? (drafts[language] ?? "") : body;
+  if (text.trim() === "") return null;
+  return text.length > MAX_WORK_CHARS ? `${text.slice(0, MAX_WORK_CHARS)}\n[The rest is cut off here.]` : text;
+}
+
+/** An app map as one line for each part and arrow. */
+export function describeMap(map: Diagram): string {
+  const { parts, arrows, youAreHere } = diagramToText(map);
+  return [`Parts: ${parts.join(", ")}`, ...arrows.map((arrow) => `- ${arrow}`), ...(youAreHere ? [`The part they write: ${youAreHere}`] : [])].join("\n");
+}
+
+/** What a fellow wrote, between two tags. They can't close the tag early, so it always reads as theirs. */
+export function theirWords(tag: string, text: string): string {
+  return `<${tag}>\n${text.replaceAll(new RegExp(`<(\\s*/?\\s*${tag})`, "gi"), "‹$1")}\n</${tag}>`;
+}

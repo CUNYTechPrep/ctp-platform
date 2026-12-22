@@ -24,6 +24,7 @@ const meta = {
     body: "",
     maxLength: 50_000,
     hints: { hints: [], block: "empty" },
+    toClaude: false,
     turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false },
     send,
     post,
@@ -90,9 +91,11 @@ export const Closed: Story = {
 
 /** A hint needs something written first, and the next one needs a change. */
 export const AskingForHints: Story = {
+  args: { toClaude: true },
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { hints: [{ tier: 1, text: "Who else has to do something before the book is at the desk?" }], block: "locked" } });
     const canvas = within(canvasElement);
+    await expect(canvas.getByText(/without your name/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Get a hint" })).toBeDisabled();
     await userEvent.type(canvas.getByLabelText("Your answer"), "They press Hold.");
     await userEvent.click(canvas.getByRole("button", { name: "Get a hint" }));

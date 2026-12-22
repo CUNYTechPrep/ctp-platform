@@ -1,13 +1,16 @@
 // Hints: four per problem, in order, and the next one opens after a change.
 
+import type { AskRouter } from "../ai/classroom-router";
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
+import type { Diagram } from "./diagram";
 import { canStillChange, visibleTo } from "./fellow";
 import { HINT_TIERS } from "./hint-rules";
 import { readStaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
 import { byLanguage, isUntouched, toWork, workHash, workSelect } from "./work";
+import { writeHint } from "./write-hint";
 
 export const HINTS_A_DAY = 12;
 
@@ -31,7 +34,7 @@ const submissionSelect = {
   status: true,
   ...workSelect,
   hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, workHash: true } },
-  version: { select: { starters: { select: { language: true, code: true } } } },
+  version: { select: { prompt: true, appMap: true, starters: { select: { language: true, code: true } } } },
 } as const satisfies Prisma.SubmissionSelect;
 
 const hintsSince = (db: Pick<Db, "hint">, userId: string, now: Date) => db.hint.count({ where: { submission: { userId }, createdAt: { gte: startOfDayInNewYork(now) } } });
@@ -52,8 +55,8 @@ async function giveHint(db: Db, userId: string, hint: Prisma.HintUncheckedCreate
   });
 }
 
-/** Reads a fellow's hints on a problem, and gives the next one when `ask` is set and nothing blocks it. */
-export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { place: HomeworkPlace; userId: string; itemId: string; now: Date; ask: boolean }): Promise<HintState | null> {
+/** Reads a fellow's hints on a problem, and gives the next one when `ask` is set and nothing blocks it. Without a router it gives the written one. */
+export async function nextHint(db: Db, { place, userId, itemId, now, ask, router = null }: { place: HomeworkPlace; userId: string; itemId: string; now: Date; ask: boolean; router?: AskRouter | null }): Promise<HintState | null> {
   const item = await db.homeworkItem.findFirst({
     where: { ...visibleTo(place), id: itemId, hintsOn: true },
     select: { kind: true, diagrams: true, week: true, submissions: { where: { userId }, select: submissionSelect } },
@@ -81,9 +84,11 @@ export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { pl
   if (!ask || block) return { hints, block };
 
   const tier = hints.length + 1;
-  const note = (await readStaffNotes(db, submission.versionId))?.hints.find((row) => row.tier === tier);
-  if (!note) return { hints, block: "done" };
-  const saved = await giveHint(db, userId, { submissionId: submission.id, tier, text: note.writtenHint, source: "WRITTEN", workHash: hash, createdAt: now });
+  const notes = await readStaffNotes(db, submission.versionId);
+  if (!notes?.hints.some((row) => row.tier === tier)) return { hints, block: "done" };
+  const { prompt, appMap } = submission.version;
+  const hint = await writeHint(router, { tier, notes, prompt, map: appMap as Diagram | null, work, earlier: hints.map(({ text }) => text) });
+  const saved = await giveHint(db, userId, { submissionId: submission.id, tier, ...hint, workHash: hash, createdAt: now });
   if (!saved) return { hints, block: "limit" };
   return { hints: [...hints, saved], block: hintBlock({ ...state, given: tier, lastHash: hash, today: today + 1 }) };
 }

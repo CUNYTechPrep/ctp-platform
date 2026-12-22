@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { getRouter } from "@/lib/ai/classroom-router";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 import { nothingHere, withFellow } from "@/lib/homework/fellow-request";
 import { nextHint } from "@/lib/homework/hints";
@@ -16,7 +17,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const body = bodySchema.safeParse(await readJson(request));
     if (!body.success) return errorResponse(422, "validation", "Send { openedBy }.");
     if (body.data.openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
-    const state = await nextHint(db, { place, userId, itemId: id, now: new Date(), ask: true });
+    const state = await nextHint(db, { place, userId, itemId: id, now: new Date(), ask: true, router: await getRouter() });
     return state ? jsonResponse(state) : nothingHere();
   });
 }
