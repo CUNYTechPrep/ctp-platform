@@ -382,7 +382,10 @@ async function seedSubmissions(maya: string): Promise<void> {
   const others = people.filter(({ githubLogin }) => githubLogin !== maya).sort((a, b) => a.githubLogin!.localeCompare(b.githubLogin!));
 
   const write = async (id: string, userId: string, item: (typeof items)[number], state: "started" | "turned-in" | "late") => {
-    const version = item.versions[0];
+    const existing = await db.submission.findUnique({ where: { itemId_userId: { itemId: item.id, userId } }, select: { id: true, version: { include: { starters: true } } } });
+    if (existing && existing.id !== id) return;
+    // Work stays on the version it was started with, so its code has to come from there too.
+    const version = existing?.version ?? item.versions[0];
     if (!version) return;
     const python = version.starters.find(({ language }) => language === "PYTHON");
     const work = {
@@ -391,8 +394,6 @@ async function seedSubmissions(maya: string): Promise<void> {
       body: python ? "" : "The person presses Hold, and the desk gets a note. Then someone has to find the book.",
       language: python ? ("PYTHON" as const) : null,
     };
-    const existing = await db.submission.findUnique({ where: { itemId_userId: { itemId: item.id, userId } }, select: { id: true } });
-    if (existing && existing.id !== id) return;
     await db.submission.upsert({ where: { id }, update: work, create: { id, itemId: item.id, userId, versionId: version.id, ...work } });
     if (python) {
       const code = `${python.code}\n# A first try.\n`;

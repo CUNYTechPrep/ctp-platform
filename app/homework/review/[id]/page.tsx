@@ -22,11 +22,16 @@ export default async function HomeworkSubmissionPage({ params }: { params: Promi
   const work = await withHomeworkReader(`/homework/review/${encodeURIComponent(id)}`, async ({ viewer }, db) => (await loadReviewedWork(db, viewer, id)) ?? notFound());
   const when = work.submittedAt ? `Turned in ${formatClassTime(work.submittedAt)}.` : "Not turned in yet. This is their draft so far.";
 
+  // The other pages show the newest cohort, so older work has nothing to go back to.
+  const back = !work.current ? null : work.own ? { href: `/homework/week/${work.week}`, text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
+
   return (
     <div>
-      <Link href={work.own ? `/homework/week/${work.week}` : `/homework/review?section=${work.sectionSlug}&week=${work.week}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> {work.own ? `Week ${work.week}` : `Week ${work.week}, whole section`}
-      </Link>
+      {back && (
+        <Link href={back.href} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+          <ArrowLeft className="size-4" aria-hidden="true" /> {back.text}
+        </Link>
+      )}
       <PageHeader title={work.fellow} description={`${work.title}. ${when}${work.due ? ` It was due ${formatClassTime(work.due)}.` : ""}`} actions={<ProgressBadge progress={work.progress} />} />
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
         <div className="grid min-w-0 content-start gap-6">

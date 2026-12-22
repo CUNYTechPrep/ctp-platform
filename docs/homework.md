@@ -147,6 +147,10 @@ this year's TA. Links to older work still open for them.
 Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
+Homework for one section stays with that section's TA, also after a fellow moves
+to the other one. Work of someone who isn't in a section anymore leaves the grid.
+An instructor can still open it by its link.
+
 Only the fellow sees which hints they asked for, so nobody pays for asking.
 Instructors see how many each problem took, on `/admin/homework`.
 
