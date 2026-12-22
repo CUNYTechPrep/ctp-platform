@@ -29,6 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (result.reason === "not-theirs") return errorResponse(401, "unauthenticated", "Someone else is signed in now, so nothing was turned in. Reload the page.");
     if (result.reason === "missing") return nothingHere();
     if (result.reason === "empty") return errorResponse(422, "validation", "There's nothing of yours to turn in yet.");
+    if (result.reason === "unfinished") return errorResponse(422, "validation", result.message);
     if (result.reason === "closed") return errorResponse(403, "forbidden", "This is already turned in.");
     if (result.reason === "past-due") return errorResponse(409, "conflict", "It just went past due, so it'd be marked late. Press the button again if you still want to.");
     return errorResponse(409, "conflict", "You changed this somewhere else, maybe in another tab. Reload and try again.");

@@ -6,10 +6,12 @@ import type { SubmissionStatus } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
+import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
 import { toRunner } from "./languages";
-import type { HomeworkKindName } from "./problem-files";
+import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
 import { currentWeek, dueAt, type ClassDate } from "./weeks";
+import { toWork, workSelect } from "./work";
 
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late";
 export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress };
@@ -34,6 +36,11 @@ export const visibleTo = (place: HomeworkPlace) => ({
 });
 
 const newestPublished = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } as const;
+
+const pickWork = (row: Parameters<typeof toWork>[0]) => {
+  const { body, drafts, answers } = toWork(row);
+  return { body, drafts, answers };
+};
 
 async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
   return db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
@@ -73,6 +80,7 @@ export type ProblemWork = {
   updatedAt: Date;
   body: string;
   drafts: Partial<Record<RunnerLanguage, string>>;
+  answers: DesignAnswer[];
 };
 
 export type Problem = {
@@ -85,6 +93,8 @@ export type Problem = {
   prompt: string;
   appMap: Diagram | null;
   hintsOn: boolean;
+  /** What they draw their answer with. */
+  diagrams: DiagramPiecesName;
   due: Date | null;
   /** Null for writing. */
   code: { starters: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage } | null;
@@ -130,8 +140,9 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       slug: true,
       kind: true,
       hintsOn: true,
+      diagrams: true,
       versions: { ...newestPublished, select: { id: true } },
-      submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, body: true, language: true, codeDrafts: { select: { language: true, code: true } } } },
+      submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, ...workSelect } },
     },
   });
   if (!item) return null;
@@ -156,14 +167,14 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     prompt: version.prompt,
     appMap: version.appMap as Diagram | null,
     hintsOn: item.hintsOn,
+    diagrams: item.diagrams,
     due: dueAt(classes, item.week),
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     work: submission && {
       status: submission.status,
       submittedAt: submission.submittedAt,
       updatedAt: submission.updatedAt,
-      body: submission.body,
-      drafts: Object.fromEntries(submission.codeDrafts.map((draft) => [toRunner(draft.language), draft.code])),
+      ...pickWork(submission),
     },
   };
 }
