@@ -27,6 +27,11 @@ export type Runner = {
 
 /** The frame stops a run by itself. If the frame has gone quiet too, the page replaces it. */
 const FRAME_GRACE_MS = 3_000;
+/**
+ * How long a loaded frame has to say it got a run. Code that fills the memory can
+ * take the whole frame down with it, and a dead frame looks like a quiet one.
+ */
+const FRAME_ANSWER_MS = 3_000;
 
 export function createRunner({
   framePath = RUNNER_FRAME_PATH,
@@ -64,6 +69,7 @@ export function createRunner({
   function replaceFrame() {
     frame?.remove();
     frame = null;
+    ready = false;
     queue = [];
   }
 
@@ -90,7 +96,17 @@ export function createRunner({
     run(input, onEvent) {
       const id = nextId;
       nextId += 1;
+      const message: PageToFrame = { type: "run", request: { id, ...input } };
       let watchdog: ReturnType<typeof setTimeout>;
+      // A frame that never answers is replaced once, and the new one gets the same run.
+      let answered = false;
+      const noAnswer = ready
+        ? setTimeout(() => {
+            if (!runs.has(id)) return;
+            replaceFrame();
+            post(message);
+          }, FRAME_ANSWER_MS)
+        : undefined;
       const ended = new Promise<RunEnd>((resolve) => {
         const watch = (ms: number, end: RunEnd) => {
           clearTimeout(watchdog);
@@ -102,20 +118,32 @@ export function createRunner({
         };
         const finish = (end: RunEnd) => {
           clearTimeout(watchdog);
+          clearTimeout(noAnswer);
           runs.delete(id);
           resolve(end);
         };
         runs.set(id, {
           end: finish,
           onEvent: (event) => {
+            answered = true;
+            clearTimeout(noAnswer);
             if (event.type === "started" || event.type === "test-started") watch(RUN_LIMIT_MS + FRAME_GRACE_MS, { status: "timeout" });
             onEvent(event);
           },
         });
         watch(LOAD_LIMIT_MS + FRAME_GRACE_MS, { status: "unavailable", reason: "The runner did not load" });
       });
-      post({ type: "run", request: { id, ...input } });
-      return { ended, stop: () => post({ type: "stop", id }) };
+      post(message);
+      const stop = () => {
+        post({ type: "stop", id });
+        const run = runs.get(id);
+        if (!run || answered) return;
+        // The frame may not be there to answer, so the page ends the run itself.
+        const end: RunEnd = { status: "stopped" };
+        run.onEvent({ type: "ended", end });
+        run.end(end);
+      };
+      return { ended, stop };
     },
     dispose() {
       window.removeEventListener("message", onMessage);
