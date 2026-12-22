@@ -19,6 +19,11 @@
 .ctp-diagram .react-flow__edge-textbg {
   fill: var(--background);
 }
+/* Above its arrow, so a short arrow still shows. */
+.ctp-diagram .react-flow__edge-text,
+.ctp-diagram .react-flow__edge-textbg {
+  transform: translateY(-14px);
+}
 .ctp-diagram--view .react-flow__handle {
   opacity: 0;
   pointer-events: none;

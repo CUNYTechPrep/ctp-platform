@@ -370,7 +370,7 @@ async function seedHomework(): Promise<number> {
 const SEED_DRAWING = {
   nodes: [
     { id: "people", position: { x: 0, y: 0 }, data: { label: "people", kind: "table", columns: ["id", "name", "phone"] } },
-    { id: "pets", position: { x: 240, y: 0 }, data: { label: "pets", kind: "table", columns: ["id", "name", "weight"] } },
+    { id: "pets", position: { x: 280, y: 0 }, data: { label: "pets", kind: "table", columns: ["id", "name", "weight"] } },
   ],
   edges: [{ id: "pets-to-people", source: "pets", target: "people", label: "belongs to" }],
 } satisfies Diagram;
