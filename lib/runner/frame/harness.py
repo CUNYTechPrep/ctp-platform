@@ -1,0 +1,114 @@
+"""Runs a fellow's Python inside Pyodide. Loaded once per worker by
+worker-python.ts, which calls load() for each run and call() for each test.
+Everything that goes back to the page is a plain string or number, as JSON."""
+
+import builtins
+import io
+import json
+import sys
+
+FILE = "solution.py"
+MAX_VALUE = 2_000
+MAX_WRITE = 20_000
+
+
+class _Output(io.TextIOBase):
+    """Sends each write on straight away, so nothing is lost when a loop is stopped."""
+
+    def __init__(self, emit, stream):
+        self._emit = emit
+        self._stream = stream
+
+    def writable(self):
+        return True
+
+    def write(self, text):
+        if not isinstance(text, str):
+            raise TypeError(f"write() argument must be str, not {type(text).__name__}")
+        self._emit(self._stream, text if len(text) <= MAX_WRITE else text[:MAX_WRITE] + "…\n")
+        return len(text)
+
+
+def _no_input(prompt=""):
+    raise RuntimeError("input() doesn't work on this page. Put the value in your code instead.")
+
+
+def _clip(text):
+    return text if len(text) <= MAX_VALUE else f"{text[:MAX_VALUE]}… ({len(text) - MAX_VALUE} more characters)"
+
+
+def _show(value):
+    try:
+        return _clip(repr(value))
+    except Exception as error:
+        return f"[value could not be shown: {type(error).__name__}]"
+
+
+def _describe(error):
+    line = None
+    if isinstance(error, SyntaxError) and error.filename == FILE:
+        line = error.lineno
+        text = error.msg
+    else:
+        text = str(error)
+        step = error.__traceback__
+        while step is not None:
+            if step.tb_frame.f_code.co_filename == FILE:
+                line = step.tb_lineno
+            step = step.tb_next
+    name = type(error).__name__
+    return {"message": _clip(f"{name}: {text}" if text else name), "line": line}
+
+
+def _same(got, expected):
+    """One right answer, so a plain comparison. A tuple counts as a list, and
+    True is not 1."""
+    if isinstance(expected, bool) or isinstance(got, bool):
+        return got is expected
+    if isinstance(expected, list):
+        return isinstance(got, (list, tuple)) and len(got) == len(expected) and all(map(_same, got, expected))
+    if isinstance(expected, dict):
+        return isinstance(got, dict) and got.keys() == expected.keys() and all(_same(got[k], expected[k]) for k in expected)
+    return got == expected
+
+
+class Harness:
+    def __init__(self, emit):
+        self._emit = emit
+        self._names = {}
+
+    def load(self, source):
+        """Runs the fellow's code from the top in an empty namespace."""
+        sys.stdout = _Output(self._emit, "out")
+        sys.stderr = _Output(self._emit, "err")
+        builtins.input = _no_input
+        self._names = {"__name__": "__main__", "__builtins__": builtins}
+        try:
+            exec(compile(source, FILE, "exec"), self._names)
+        except SystemExit:
+            pass
+        except BaseException as error:
+            return json.dumps({"error": _describe(error)})
+        return json.dumps({"error": None})
+
+    def call(self, name, args, expected):
+        """Calls the fellow's function with fresh inputs, parsed from JSON each time."""
+        expected = json.loads(expected)
+        result = {"expected": _show(expected)}
+        function = self._names.get(name)
+        if not callable(function):
+            message = f"There's no function called {name}. Keep the name the problem gave it."
+            result.update(status="error", error={"message": message, "line": None})
+            return json.dumps(result)
+        try:
+            got = function(*json.loads(args))
+            result.update(status="passed" if _same(got, expected) else "failed", got=_show(got))
+        except BaseException as error:
+            result.update(status="error", error=_describe(error))
+        return json.dumps(result)
+
+    def show(self, value):
+        return _show(json.loads(value))
+
+
+Harness
