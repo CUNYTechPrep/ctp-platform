@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { appMapSchema, diagramSchema, diagramToText } from "./diagram";
+import { appMapSchema, diagramSchema } from "./diagram";
+import { diagramToText } from "./diagram-text";
 
 const node = (id: string, data: Record<string, unknown> = {}) => ({ id, position: { x: 0, y: 0 }, data: { label: id, kind: "box", ...data } });
 
