@@ -120,8 +120,14 @@ changes, what counts as late changes with it, and late work can open up again.
 
 **Hints** (`lib/homework/hints.ts`). Four for each problem, in order. The first
 needs something written, and the next one opens once the work changes. Spaces
-don't count as a change. Twelve a day for each fellow, New York time. For now a
-fellow gets the hint that is written in `staff/hints.md`.
+don't count as a change. Twelve a day for each fellow, New York time.
+
+Haiku writes the hint from the problem, the fellow's work and the instructor's
+note for that hint (`lib/homework/write-hint.ts`). Drawings reach it as a list of
+boxes, tables and arrows (`lib/homework/work-text.ts`). It never gets a name, or
+the solution. A hint that fails a check in `lib/homework/hint-rules.ts` is asked
+for once more, and after that the fellow gets the one in `staff/hints.md`. That
+one also shows when Haiku is down or isn't set up, so hints always work.
 
 **The app map** is drawn with React Flow ([ADR 0019](adr/0019-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.

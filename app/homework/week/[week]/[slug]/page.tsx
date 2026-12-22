@@ -9,6 +9,7 @@ import { AppMap } from "@/components/homework/app-map";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { getRouter } from "@/lib/ai/classroom-router";
 import { allowedKinds } from "@/lib/homework/design-answers";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { canStillChange, loadProblem, progressOf } from "@/lib/homework/fellow";
@@ -36,6 +37,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     return { problem, hints, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
+  const toClaude = (await getRouter()) !== null;
   const { work, code, due } = problem;
   const now = new Date();
   const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, now) ? "work" : "closed";
@@ -51,6 +53,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
       hints={hints}
+      toClaude={toClaude}
       turnIn={{
         turnedIn: work?.status === "SUBMITTED" && work.submittedAt ? formatClassTime(work.submittedAt) : null,
         due: due && formatClassTime(due),
