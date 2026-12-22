@@ -5,7 +5,7 @@ position: 1
 kind: CODE
 diagrams: false
 hints: true
-interviewer: false
+interviewer: true
 ---
 
 A theater takes coats at the door and hands out numbered tickets. At the end of the night everyone lines up at once.

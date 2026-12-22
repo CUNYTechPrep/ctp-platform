@@ -5,7 +5,7 @@ position: 1
 kind: CODE
 diagrams: false
 hints: true
-interviewer: false
+interviewer: true
 ---
 A party app prints name tags, and the printer needs to know how much room to leave.
 

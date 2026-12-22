@@ -5,7 +5,7 @@ position: 2
 kind: WRITING
 diagrams: tables
 hints: true
-interviewer: false
+interviewer: true
 ---
 A vet's office keeps everything on paper cards, and the cards are getting lost. They want to know:
 

@@ -9,12 +9,13 @@ import { z } from "zod";
 import type { RunnerTest } from "../runner/protocol";
 import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
+import { closingProblems, factProblems } from "./reply-rules";
 
 export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK"] as const;
 export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 
 /** The files an import may send. Solutions are left out on purpose: they stay in the private repo. */
-export const IMPORT_FILES = ["problem.md", "starter.ts", "starter.py", "map.json", "tests.json", "staff/hints.md"] as const;
+export const IMPORT_FILES = ["problem.md", "starter.ts", "starter.py", "map.json", "tests.json", "staff/hints.md", "staff/facts.md"] as const;
 
 export type ProblemFolder = { folder: string; files: Record<string, string> };
 
@@ -38,6 +39,17 @@ export type ParsedProblem = {
   tests: RunnerTest[];
   neverSay: string[];
   hints: { tier: number; note: string; writtenHint: string }[];
+  /** What the interviewer works from. Null when this problem has a hint button instead. */
+  interview: InterviewNotes | null;
+};
+
+export type InterviewNotes = {
+  /** What it can share. */
+  facts: { question: string; answer: string }[];
+  /** Questions that are really the exercise. */
+  theirsToDecide: string[];
+  closingNote: string;
+  closingQuestions: string[];
 };
 
 export type ParseResult = { ok: true; problem: ParsedProblem } | { ok: false; errors: string[] };
@@ -62,7 +74,7 @@ const settingsSchema = z
     /** What fellows draw their answer with: nothing, tables, or every piece. */
     diagrams: z.enum(["false", "tables", "true"], { error: "Write false, tables or true." }).transform((value) => DIAGRAMS[value]).default("NONE"),
     hints: yesNo.default(true),
-    /** From Week 3. */
+    /** A chat with the interviewer, in place of the hint button. */
     interviewer: yesNo.default(false),
     /** The column heading in the backup sheet, when the title isn't it. */
     sheet: z.string().min(1).max(120).optional(),
@@ -134,6 +146,58 @@ export function parseHints(markdown: string): { ok: true; value: Hints } | { ok:
 }
 
 // ---------------------------------------------------------------------------
+// staff/facts.md: "## Facts" and "## Theirs to decide", each a list, then
+// "## Closing" with a "**Note:**" and two written questions
+// ---------------------------------------------------------------------------
+
+/** The items of a markdown list. A line that doesn't start one goes on with the item above it. */
+function listItems(markdown = ""): string[] {
+  const items: string[] = [];
+  for (const line of markdown.split(/\r?\n/)) {
+    const start = /^-\s+(.*)$/.exec(line);
+    if (start) items.push(start[1]!.trim());
+    else if (line.trim() !== "" && items.length > 0) items[items.length - 1] += ` ${line.trim()}`;
+  }
+  return items;
+}
+
+export function parseFacts(markdown: string, neverSay: readonly string[]): { ok: true; value: InterviewNotes } | { ok: false; errors: string[] } {
+  const errors: string[] = [];
+  const parts = new Map(
+    markdown
+      .split(/^##\s+/m)
+      .slice(1)
+      .map((part) => {
+        const [title = "", ...rest] = part.split(/\r?\n/);
+        return [title.trim().toLowerCase(), rest.join("\n")];
+      }),
+  );
+
+  const facts = listItems(parts.get("facts")).flatMap((item) => {
+    const match = /^\*\*(.+?)\*\*\s*(.+)$/.exec(item);
+    if (!match) {
+      errors.push(`staff/facts.md: write a fact as "- **Question?** Answer.", not "${item}".`);
+      return [];
+    }
+    const fact = { question: match[1]!.trim(), answer: match[2]!.trim() };
+    for (const problem of factProblems(fact, neverSay)) errors.push(`staff/facts.md, "${fact.question}": ${problem}`);
+    return fact;
+  });
+  if (facts.length < 2) errors.push("staff/facts.md needs at least two facts under ## Facts.");
+
+  const theirsToDecide = listItems(parts.get("theirs to decide"));
+  if (theirsToDecide.length === 0) errors.push("staff/facts.md needs a list under ## Theirs to decide.");
+
+  const [, closingNote = "", ...closingQuestions] =
+    /\*\*Note:\*\*([\s\S]*?)\*\*Written question 1:\*\*([\s\S]*?)\*\*Written question 2:\*\*([\s\S]*)$/.exec(parts.get("closing") ?? "")?.map((text) => text.trim()) ?? [];
+  if (!closingNote) errors.push("staff/facts.md needs a note and two written questions under ## Closing.");
+  closingQuestions.forEach((question, index) => {
+    for (const problem of closingProblems(question, neverSay)) errors.push(`staff/facts.md, written question ${index + 1}: ${problem}`);
+  });
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: { facts, theirsToDecide, closingNote, closingQuestions } };
+}
+
+// ---------------------------------------------------------------------------
 // tests.json
 // ---------------------------------------------------------------------------
 
@@ -192,7 +256,8 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
     return { ok: false, errors: [...errors, ...settings.error.issues.map((issue) => `problem.md settings${issue.path.length > 0 ? ` (${issue.path.join(".")})` : ""}: ${issue.message}`)] };
   }
   const { title, week, position, kind, diagrams, hints, interviewer } = settings.data;
-  if (interviewer) errors.push("interviewer: true isn't supported yet.");
+  if (interviewer && kind === "TICK") errors.push("There's nothing to talk about on a TICK item.");
+  if (interviewer && !hints) errors.push("The interviewer gives the hints, so it needs hints: true.");
   if (diagrams !== "NONE" && kind !== "WRITING") errors.push("Only a WRITING item can have diagrams.");
   if (week !== Number(weekText)) errors.push(`problem.md says week ${week}, but the folder is week-${weekText}.`);
   if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
@@ -238,6 +303,14 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
     }
   }
 
+  let interview: InterviewNotes | null = null;
+  if (interviewer && hintsOn) {
+    const parsed = parseFacts(files["staff/facts.md"] ?? "", staff.neverSay);
+    if (parsed.ok) interview = parsed.value;
+    else errors.push(...parsed.errors);
+    if (interview && problemFile.body.includes(interview.closingNote)) errors.push("The closing note is repeated in something fellows read.");
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -258,6 +331,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       testParams,
       tests,
       ...staff,
+      interview,
     },
   };
 }
