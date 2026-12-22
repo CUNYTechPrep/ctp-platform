@@ -380,4 +380,35 @@ describe("publishing", () => {
     expect(preview!.staffNotes!.hints).toHaveLength(4);
     expect(await loadVersionPreview(db, await viewerOf("ta"), item.newest.versionId)).toBeNull();
   });
+
+  it("keeps an older draft back once a newer version is out", async () => {
+    const source = problems.find(({ slug }) => slug === "coat-check")!;
+    const versionOf = async (prompt: string) => {
+      const result = await importProblems(db, [{ ...source, prompt }]);
+      if (!result.ok) throw new Error(result.errors.join());
+      return result.problems[0]!.versionId;
+    };
+    const [older, newer] = [await versionOf("Older."), await versionOf("Newer.")];
+    const teacher = await viewerOf("teacher");
+    expect(await loadVersionPreview(db, teacher, older)).toMatchObject({ published: false, replaced: false });
+    expect(await publishVersion(db, newer, null)).toBe("published");
+    expect(await publishVersion(db, older, null)).toBe("newer");
+    expect(await loadVersionPreview(db, teacher, older)).toMatchObject({ published: false, replaced: true });
+  });
+});
+
+describe("a second cohort", () => {
+  it("shows last semester's fellow the section they're a TA of now, and keeps their old work readable", async () => {
+    const next = await db.cohort.create({ data: { name: `next-${RUN}`, slug: `next-${RUN}`, season: "FALL", year: 2099 } });
+    const { id } = await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `cy-${RUN}`, userId: people.cy!.id, role: "TA" } } } });
+    try {
+      const cy = await viewerOf("cy");
+      expect(fellowPlace(cy)).toBeNull();
+      expect((await reviewSections(db, cy)).map((section) => section.id)).toEqual([id]);
+      const old = await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python" }).then(() => db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } }));
+      expect(await loadReviewedWork(db, cy, old.id)).toMatchObject({ own: true, fellow: "cy" });
+    } finally {
+      await db.cohort.delete({ where: { id: next.id } });
+    }
+  });
 });

@@ -19,6 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const [viewer, version] = await Promise.all([loadHomeworkViewer(db, session.user), db.homeworkVersion.findUnique({ where: { id }, select: { item: { select: { cohortId: true } } } })]);
     if (!version || !canPublish(viewer, version.item.cohortId)) return nothingHere();
     const result = await publishVersion(db, id, session.user.id);
+    if (result === "newer") return errorResponse(409, "conflict", "A newer version is already out, so this one stays a draft.");
     return result === "missing" ? nothingHere() : jsonResponse({ published: true, already: result === "already" });
   });
 }

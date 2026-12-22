@@ -2,7 +2,7 @@
 // newest version, a preview, and how many hints were asked for.
 
 import type { Db } from "../auth/store";
-import { canPublish, type HomeworkViewer } from "./access";
+import { canPublish, newestPlaces, type HomeworkViewer } from "./access";
 import type { Diagram } from "./diagram";
 import { toProblemCode, versionSelect, type Problem } from "./fellow";
 import type { HomeworkKindName } from "./problem-files";
@@ -23,7 +23,7 @@ export type ManagedItem = {
   hintsGiven: number;
 };
 
-export const cohortsToPublish = (viewer: HomeworkViewer) => [...new Set(viewer.places.filter((place) => canPublish(viewer, place.cohortId)).map(({ cohortId }) => cohortId))];
+export const cohortsToPublish = (viewer: HomeworkViewer) => [...new Set(newestPlaces(viewer).filter((place) => canPublish(viewer, place.cohortId)).map(({ cohortId }) => cohortId))];
 
 export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<ManagedItem[]> {
   const items = await db.homeworkItem.findMany({
@@ -61,6 +61,8 @@ export type VersionPreview = Pick<Problem, "title" | "prompt" | "appMap" | "code
   versionId: string;
   number: number;
   published: boolean;
+  /** A newer version is out, so this draft can't go out anymore. */
+  replaced: boolean;
   sheetHeading: string;
   staffNotes: StaffNotes | null;
 };
@@ -69,13 +71,14 @@ export type VersionPreview = Pick<Problem, "title" | "prompt" | "appMap" | "code
 export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, versionId: string): Promise<VersionPreview | null> {
   const version = await db.homeworkVersion.findUnique({
     where: { id: versionId },
-    select: { ...versionSelect, number: true, publishedAt: true, item: { select: { cohortId: true, week: true, kind: true, sheetHeading: true } } },
+    select: { ...versionSelect, number: true, publishedAt: true, item: { select: { cohortId: true, week: true, kind: true, sheetHeading: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
   });
   if (!version || !canPublish(viewer, version.item.cohortId)) return null;
   return {
     versionId: version.id,
     number: version.number,
     published: version.publishedAt !== null,
+    replaced: version.publishedAt === null && (version.item.versions[0]?.number ?? 0) > version.number,
     week: version.item.week,
     kind: version.item.kind,
     sheetHeading: version.item.sheetHeading,

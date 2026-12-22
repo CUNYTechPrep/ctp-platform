@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { WeekItems, weekSummary } from "@/components/homework/week-list";
 import { Button } from "@/components/ui/button";
+import { newestPlaces } from "@/lib/homework/access";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { cohortsToPublish } from "@/lib/homework/publishing";
@@ -23,7 +24,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
     sections,
     inSection,
     canWork,
-    reviews: viewer.places.some(({ role }) => role !== "FELLOW"),
+    reviews: newestPlaces(viewer).some(({ role }) => role !== "FELLOW"),
     publishes: cohortsToPublish(viewer).length > 0,
     login: session.user.githubLogin,
     weeks: place ? await loadWeeks(db, place, session.user.id, new Date()) : [],

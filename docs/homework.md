@@ -141,6 +141,8 @@ signed in yet have a row too.
 
 A TA or an instructor who looks after more than one section picks one at the top
 of `/homework`. The address keeps it, as `?section=tuesday`.
+Someone in more than one cohort sees the newest one, so last year's fellow can be
+this year's TA. Links to older work still open for them.
 
 Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.

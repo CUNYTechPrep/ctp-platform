@@ -10,20 +10,19 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 export function PublishButton({ versionId, title }: { versionId: string; title: string }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const router = useRouter();
 
   async function publish() {
     setBusy(true);
-    setFailed(false);
+    setProblem(null);
     const response = await fetch(`/api/admin/homework/versions/${encodeURIComponent(versionId)}/publish`, { method: "POST" }).catch(() => null);
+    const answer = response && !response.ok ? ((await response.json().catch(() => null)) as { message?: string } | null) : null;
     setBusy(false);
-    if (!response?.ok) {
-      setFailed(true);
-      return;
-    }
-    setOpen(false);
+    // It may be out even without an answer, and then this button goes away.
     router.refresh();
+    if (response?.ok) setOpen(false);
+    else setProblem(response ? (answer?.message ?? "It wasn't published. Try again in a moment.") : "The platform didn't answer, so it may or may not be out. Try again in a moment. Publishing twice does no harm.");
   }
 
   return (
@@ -36,9 +35,9 @@ export function PublishButton({ versionId, title }: { versionId: string; title: 
           <DialogTitle>Publish “{title}”?</DialogTitle>
           <DialogDescription>Fellows see it right away. You can&apos;t take it back, only publish a newer version. Anyone who already started keeps the version they have.</DialogDescription>
         </DialogHeader>
-        {failed && (
+        {problem && (
           <p role="alert" className="text-sm text-destructive">
-            It wasn&apos;t published. Try again in a moment.
+            {problem}
           </p>
         )}
         <DialogFooter className="gap-2">

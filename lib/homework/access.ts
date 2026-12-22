@@ -12,6 +12,7 @@ import type { SectionRole } from "../../generated/prisma/enums";
 
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
+/** `places` starts with the newest cohort. */
 export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[] };
 
 /**
@@ -25,7 +26,7 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
   const rows = await db.sectionMember.findMany({
     where: { userId: user.id },
     select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true } } },
-    orderBy: { section: { slug: "asc" } },
+    orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { cohort: { season: "desc" } } }, { section: { slug: "asc" } }],
   });
   return {
     userId: user.id,
@@ -33,7 +34,10 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
   };
 }
 
-export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => viewer.places.find(({ role }) => role === "FELLOW") ?? null;
+/** Their places in the newest cohort they're in. The pages show that one, so last year's fellow can be this year's TA. */
+export const newestPlaces = ({ places }: HomeworkViewer) => places.filter(({ cohortId }) => cohortId === places[0]!.cohortId);
+
+export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => newestPlaces(viewer).find(({ role }) => role === "FELLOW") ?? null;
 
 /** May read what fellows of this section turned in. */
 export function canReviewSection(viewer: HomeworkViewer, section: { id: string; cohortId: string }): boolean {
@@ -42,9 +46,9 @@ export function canReviewSection(viewer: HomeworkViewer, section: { id: string; 
 
 export type ReviewSection = { id: string; name: string; slug: string; cohortId: string };
 
-/** The sections someone looks after: a TA's own, or every section of an instructor's cohort. */
+/** The sections someone looks after: a TA's own, or every section of an instructor's cohort. Only in the newest cohort. */
 export async function reviewSections(db: Db, viewer: HomeworkViewer): Promise<ReviewSection[]> {
-  const of = (wanted: SectionRole) => viewer.places.filter(({ role }) => role === wanted);
+  const of = (wanted: SectionRole) => newestPlaces(viewer).filter(({ role }) => role === wanted);
   const sections = await db.section.findMany({
     where: { OR: [{ id: { in: of("TA").map(({ sectionId }) => sectionId) } }, { cohortId: { in: of("INSTRUCTOR").map(({ cohortId }) => cohortId) } }] },
     select: { id: true, name: true, slug: true, cohortId: true },

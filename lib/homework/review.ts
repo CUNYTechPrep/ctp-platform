@@ -51,6 +51,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
 }
 
 export type ReviewedWork = {
+  /** Whether the reader wrote it. */
+  own: boolean;
   fellow: string;
   week: number;
   title: string;
@@ -91,7 +93,9 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   if (!canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, authorSections: sections })) return null;
 
   const due = sections[0] ? dueAt(sections[0].classSessions, item.week) : null;
+  const own = viewer.userId === submission.userId;
   return {
+    own,
     fellow: user.name.trim() || "No name",
     week: item.week,
     title: version.title,
@@ -107,6 +111,6 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       .map((draft) => ({ language: toRunner(draft.language), code: draft.code, first: draft.language === submission.language }))
       .sort((a, b) => Number(b.first) - Number(a.first))
       .map(({ language, code }) => ({ language, code })),
-    hints: viewer.userId === submission.userId ? submission.hints : [],
+    hints: own ? submission.hints : [],
   };
 }
