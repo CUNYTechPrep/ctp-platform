@@ -117,6 +117,7 @@ export const PAGES = {
     variants: [
       { name: "a code problem", path: "/homework/week/1/longest-name", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a writing exercise", path: "/homework/week/1/library-hold", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
   },
   "/homework/review": {
@@ -130,6 +131,7 @@ export const PAGES = {
     variants: [
       { name: "one fellow's work", path: "/homework/review/{work:maya}", matrix: ALL_COMBOS, expect: { ...REVIEWERS_ONLY, fellow: page() } },
       { name: "somebody else's work", path: "/homework/review/{work:somebody else}", expect: REVIEWERS_ONLY },
+      { name: "a drawing somebody turned in", path: "/homework/review/{work:a drawing}", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
       { name: "work that isn't there", path: "/homework/review/gate-nothing", expect: NOBODY_FINDS_IT },
     ],
   },
