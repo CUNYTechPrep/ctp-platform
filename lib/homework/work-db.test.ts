@@ -360,6 +360,8 @@ describe("reading one fellow's work", () => {
     expect(await read("ta", cys)).toMatchObject({ fellow: "cy", sectionSlug: "tuesday", progress: "started", code: [{ language: "python", code: "py" }, { language: "typescript", code: "ts" }] });
     expect(await read("teacher", anas)).toMatchObject({ fellow: "ana", sectionSlug: "friday" });
     expect(await read("cy", cys)).not.toBeNull();
+    await hint("cy", "longest-name");
+    expect([(await read("cy", cys))!.hints.length, (await read("ta", cys))!.hints.length]).toEqual([1, 0]);
     expect([await read("ta", anas), await read("bo", anas), await read("ta", "nothing")]).toEqual([null, null, null]);
   });
 });
