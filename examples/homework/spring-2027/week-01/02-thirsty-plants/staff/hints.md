@@ -15,7 +15,7 @@ neverSay:
 
 **Note:** Two numbers are on each plant, and the check only needs those two.
 
-**Written hint:** Each plant carries two numbers. What does each one tell you, and what has to be true about the two of them for the plant to be due?
+**Written hint:** Each plant carries two numbers. What does each one tell you? Which way round do you compare them to find a plant that is due?
 
 ## Hint 3
 
