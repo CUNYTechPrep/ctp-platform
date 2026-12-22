@@ -8,6 +8,7 @@ This page is the map. [data-model.md](data-model.md) is the reference: how to se
 
 ```mermaid
 erDiagram
+  direction LR
   users ||--o| profiles : "has"
   users ||--o{ cohort_memberships : "joins"
   cohorts ||--o{ cohort_memberships : "has"
@@ -27,6 +28,7 @@ The ends of the lines say how many. Two bars is exactly one, a circle and a bar 
 
 ```mermaid
 erDiagram
+  direction LR
   users ||--o| profiles : "has"
   users {
     text name
@@ -58,6 +60,7 @@ You and staff can always see it. Everyone else who isn't allowed gets a 404, the
 
 ```mermaid
 erDiagram
+  direction LR
   users ||--o{ cohort_memberships : ""
   cohorts ||--o{ cohort_memberships : ""
   users ||--o{ organization_memberships : ""
@@ -83,6 +86,7 @@ Did you spot that there are two roles? `users.role` is what you can do on the pl
 
 ```mermaid
 erDiagram
+  direction LR
   users ||--o{ invitations : "sends"
   users |o--o{ invitations : "accepts"
   cohorts |o--o{ invitations : "is for"
