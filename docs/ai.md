@@ -101,7 +101,9 @@ What each request asks of the router:
 
 - `POST {CLASSROOM_ROUTER_URL}/chat/completions` with a Bearer key
 - `response_format` with a JSON schema, because every reply is checked by its parts
-- `reasoning_effort: "low"`, so thinking stays cheap
+- `reasoning_effort: "low"`, so thinking stays cheap. A router can leave it out.
+  Then Haiku thinks more, and a reply that runs out of room is thrown away for the
+  written version
 - `max_tokens: 3000`, thinking included
 - `usage` in the answer, with thinking counted. It's saved with each hint
 
