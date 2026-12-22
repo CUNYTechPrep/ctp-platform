@@ -77,7 +77,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, body,
 
   async function sendIn(): Promise<string | null> {
     if (draft.saver && !(await draft.saver.flush())) return NOT_SAVED;
-    const answer = await post(`${api}/submit`, { expectedUpdatedAt: draft.saver ? draft.saver.updatedAt : updatedAt });
+    const answer = await post(`${api}/submit`, { expectedUpdatedAt: draft.saver ? draft.saver.updatedAt : updatedAt, versionId, openedBy: userId });
     if (!answer) return "The platform can't be reached right now. Your work is saved, so try again in a moment.";
     const data = answer.data as { updatedAt: string; message?: string };
     if (answer.status !== 200) return data.message ?? "That didn't work. Try again in a moment.";
