@@ -29,7 +29,7 @@ is never run.
 
 ### Negative
 
-- About 60 KB more JavaScript on the problem page, compressed. Other pages don't load it.
+- About 85 KB more JavaScript on the problem page, compressed. Other pages don't load it.
 - React Flow draws in the browser, so a map appears a moment after the page.
 
 ## Alternatives considered
