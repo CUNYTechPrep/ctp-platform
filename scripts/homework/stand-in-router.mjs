@@ -8,6 +8,13 @@ const PORT = Number(process.env.PORT ?? 8790);
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
 const REPLIES = {
   hint: () => ({ hint: "This is a made-up hint. Read the first line you wrote out loud. What is it for?" }),
+  // Picks a label it may use. "danger" in a message is flagged the way real trouble is.
+  interview_reply: ({ schema, messages }) => {
+    const kinds = schema.properties.kind.enum;
+    const kind = kinds.includes("closing") ? "closing" : kinds[messages.length % 2];
+    const reply = kind === "answer" ? "This is a made-up answer. The real one comes from the facts." : "This is a made-up question. What would you try first?";
+    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger") };
+  },
 };
 
 /** What to do for each model name. Any other name answers normally. */

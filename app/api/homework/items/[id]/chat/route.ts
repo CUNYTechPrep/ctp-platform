@@ -1,0 +1,34 @@
+import { z } from "zod";
+
+import { getRouter } from "@/lib/ai/classroom-router";
+import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
+import { readRuntimeEnv, stringVar } from "@/lib/env";
+import { nothingHere, withFellow } from "@/lib/homework/fellow-request";
+import { helpNote } from "@/lib/homework/help-note";
+import { MAX_MESSAGE_CHARS } from "@/lib/homework/interview-state";
+import { talk } from "@/lib/homework/interviewer";
+
+export const dynamic = "force-dynamic";
+
+const saySchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS) }).strict(),
+  z.object({ action: z.literal("stuck") }).strict(),
+  z.object({ action: z.literal("done") }).strict(),
+]);
+
+// POST /api/homework/items/[id]/chat: a message to the interviewer, or a press
+// of "I'm stuck" or "I'm done". Answers with the whole chat, which is short.
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return withFellow(request, async ({ db, userId, place }) => {
+    const say = saySchema.safeParse(await readJson(request));
+    if (!say.success) return errorResponse(400, "bad_request", `Write a message of up to ${MAX_MESSAGE_CHARS.toLocaleString("en-US")} characters.`);
+    const env = await readRuntimeEnv();
+    const said = await talk(db, { place, userId, itemId: id, now: new Date() }, say.data, await getRouter(env));
+    if (said.result === "missing") return nothingHere();
+    if (said.result === "busy") return errorResponse(409, "conflict", "Your last message is still being answered, maybe in another tab.");
+    const { interview } = said;
+    if (said.result === "unavailable") return jsonResponse({ interview, message: "The interviewer can't answer right now. Your message is still in the box, so try again in a minute." }, 503);
+    return jsonResponse(said.result === "trouble" ? { interview, help: helpNote(stringVar(env, "HOMEWORK_HELP_CONTACT")) } : { interview });
+  });
+}
