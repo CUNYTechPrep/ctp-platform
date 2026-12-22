@@ -1,0 +1,25 @@
+/* React Flow on CTP tokens. Light and dark both follow the .dark class through the token variables. */
+.ctp-diagram .react-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-dots-color: var(--border);
+  --xy-edge-stroke: var(--muted-foreground);
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-stroke-selected: var(--primary);
+  --xy-connectionline-stroke: var(--primary);
+  --xy-connectionline-stroke-width: 2;
+  --xy-handle-background-color: var(--primary);
+  --xy-handle-border-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+.ctp-diagram .react-flow__edge-text {
+  fill: var(--foreground);
+  font-size: 13px;
+}
+.ctp-diagram .react-flow__edge-textbg {
+  fill: var(--background);
+}
+.ctp-diagram--view .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
