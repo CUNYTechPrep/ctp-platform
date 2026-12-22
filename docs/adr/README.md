@@ -66,3 +66,4 @@ Typos and broken links can be fixed in place.
 | 0015 | [Workers AI and Vectorize, bound only in deployed environments](0015-workers-ai-and-vectorize-in-deployed-environments.md) | Proposed | 2026-12-21 |
 | 0016 | [Code owners for shared paths, and checked rules for migrations](0016-code-owners-and-migration-rules.md) | Proposed | 2026-12-21 |
 | 0017 | [Homework code runs in the fellow's own browser, in a locked frame](0017-run-homework-code-in-the-browser.md) | Proposed | 2026-12-22 |
+| 0018 | [Homework lives in the database, imported from a private repo, with made-up examples here](0018-homework-imported-from-a-private-repo.md) | Proposed | 2026-12-22 |
