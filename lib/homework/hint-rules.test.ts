@@ -21,6 +21,7 @@ describe("hintProblems", () => {
   it("names everything wrong", () => {
     const text = `${"word ".repeat(80)}\n\`\`\`\nlet x\n\`\`\`\nUse a loop.`;
     expect(hintProblems(text, ["loop"])).toEqual(["It has a code block.", expect.stringContaining("and 70 is the most"), "It has no question in it.", expect.stringContaining('"loop"')]);
+    for (const indent of ["    ", "        ", "\t", "  \t "]) expect(hintProblems(`What changes?\n\n${indent}print("answer")`, [])).toEqual(["It has a code block."]);
     expect(hintProblems("  ", [])).toEqual(["It's empty."]);
   });
 });

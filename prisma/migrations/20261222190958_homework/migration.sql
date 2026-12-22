@@ -80,6 +80,8 @@ CREATE TABLE "homework_versions" (
     "prompt" TEXT NOT NULL,
     "appMap" JSONB,
     "testParams" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "diagrams" "DiagramPieces" NOT NULL DEFAULT 'NONE',
+    "hintsOn" BOOLEAN NOT NULL DEFAULT true,
     "contentHash" TEXT NOT NULL,
     "publishedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

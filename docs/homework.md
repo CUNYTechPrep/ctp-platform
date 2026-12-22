@@ -30,7 +30,7 @@ One folder for each problem: `<cohort>/week-01/01-longest-name/`.
 | `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`
-or `TICK`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
+or `TICK`), `hints` (`true` or `false`), `interviewer` (always `false` for now), and `diagrams`: `false`,
 `tables` for tables only, or `true` for every piece. Two more are optional: `sheet`, the column heading in the backup sheet, and `section`,
 when only one section has it.
 
@@ -49,7 +49,8 @@ again and saves them all, or none of them. The route is off until the token is s
 
 An import only makes drafts. An instructor publishes a draft by hand. A changed
 problem gets a new version, and a fellow who has started keeps the version they
-started with. After publishing, an import can't move a problem to another week,
+started with. Turning hints on or off, or changing what fellows can draw with,
+waits for **Publish** too. After publishing, an import can't move a problem to another week,
 position, kind or section.
 
 To see another folder locally, set `HOMEWORK_DIR` in `.env` before `pnpm db:seed`.

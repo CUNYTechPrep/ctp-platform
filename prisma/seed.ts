@@ -37,6 +37,7 @@ import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-even
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
 import { fakeSections } from "../lib/dev-data/fake-sections";
 import { countRealEmails } from "../lib/dev-data/reserved-email";
+import { checkSolutions } from "../scripts/homework/check-solutions";
 import { importProblems } from "../lib/homework/import";
 import { parseProblems } from "../lib/homework/problem-files";
 import { publishVersion } from "../lib/homework/publish";
@@ -352,12 +353,14 @@ async function seedHomework(): Promise<number> {
   if (!saved.ok) throw new Error(saved.message);
 
   const folder = process.env.HOMEWORK_DIR || fileURLToPath(new URL("../examples/homework", import.meta.url));
-  const parsed = parseProblems(readProblemFolders(folder).map(({ folder: name, files }) => ({ folder: name, files })));
+  const folders = readProblemFolders(folder);
+  const parsed = parseProblems(folders);
   if (!parsed.ok) throw new Error(`The homework in ${folder} has mistakes:\n${JSON.stringify(parsed.errors, null, 2)}`);
+  const broken = await checkSolutions(parsed.problems.map((problem, index) => ({ problem, disk: folders[index]! })));
+  if (Object.keys(broken).length > 0) throw new Error(`The solutions in ${folder} don't pass their tests:\n${JSON.stringify(broken, null, 2)}`);
   const result = await importProblems(db as unknown as Db, parsed.problems);
   if (!result.ok) throw new Error(result.errors.join("\n"));
-  const drafts = await db.homeworkVersion.findMany({ where: { publishedAt: null, item: { slug: { in: result.problems.map(({ slug }) => slug) }, cohort: { slug: COHORT_SLUG } } }, select: { id: true } });
-  for (const { id } of drafts) await publishVersion(db as unknown as Db, id, null);
+  for (const { versionId } of result.problems) await publishVersion(db as unknown as Db, versionId, null);
   return result.problems.length;
 }
 
