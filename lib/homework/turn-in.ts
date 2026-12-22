@@ -6,14 +6,14 @@ import { toRunner } from "./languages";
 import { dueAt } from "./weeks";
 import { isUntouched } from "./work";
 
-export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "empty" };
+export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "empty" | "past-due" };
 
 /**
  * Turns in what is saved. Before the due date the fellow can keep changing it.
  * After it, the work is marked late and can't change anymore. Turning in twice
  * keeps the first date.
  */
-export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt, versionId, openedBy, now }: { place: HomeworkPlace; userId: string; itemId: string; expectedUpdatedAt: string | null; versionId: string; openedBy: string; now: Date }): Promise<TurnInResult> {
+export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt, versionId, openedBy, lateIsFine, now }: { place: HomeworkPlace; userId: string; itemId: string; expectedUpdatedAt: string | null; versionId: string; openedBy: string; lateIsFine: boolean; now: Date }): Promise<TurnInResult> {
   if (openedBy !== userId) return { ok: false, reason: "not-theirs" };
   const item = await db.homeworkItem.findFirst({
     where: { ...visibleTo(place), id: itemId },
@@ -39,6 +39,9 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
   const due = dueAt(classes, item.week);
   const late = due !== null && now >= due;
   if (submission?.status === "SUBMITTED") return canStillChange("SUBMITTED", due, now) ? { ok: true, updatedAt: submission.updatedAt, late: false } : { ok: false, reason: "closed" };
+
+  // The due date passed while the page was open. Late work is final, so they should hear that first.
+  if (late && !lateIsFine && item.kind !== "TICK") return { ok: false, reason: "past-due" };
 
   const updatedAt = nextUpdate(submission?.updatedAt, now);
   const turnedIn = { status: "SUBMITTED", submittedAt: now, updatedAt } as const;

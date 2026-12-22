@@ -51,8 +51,8 @@ const saved = async (...args: Parameters<typeof save>) => {
   return result.updatedAt.toISOString();
 };
 const hint = async (who: string, slug: string, now = BEFORE_DUE) => nextHint(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), now, ask: true });
-const submit = async (who: string, slug: string, expectedUpdatedAt: string | null, now = BEFORE_DUE, page: { versionId?: string; openedBy?: string } = {}) =>
-  turnIn(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), expectedUpdatedAt, versionId: await newest(slug), openedBy: people[who]!.id, now, ...page });
+const submit = async (who: string, slug: string, expectedUpdatedAt: string | null, now = BEFORE_DUE, page: { versionId?: string; openedBy?: string; lateIsFine?: boolean } = {}) =>
+  turnIn(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), expectedUpdatedAt, versionId: await newest(slug), openedBy: people[who]!.id, lateIsFine: true, now, ...page });
 const later = (ms: number) => new Date(BEFORE_DUE.getTime() + ms);
 const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
 
@@ -278,6 +278,8 @@ describe("turnIn", () => {
 
   it("takes late work, marks it, and then closes it", async () => {
     const at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    // The page was opened before the due date and never said that this would be late.
+    expect(await submit("cy", "library-hold", at, AFTER_DUE, { lateIsFine: false })).toEqual({ ok: false, reason: "past-due" });
     const result = await submit("cy", "library-hold", at, AFTER_DUE);
     if (!result.ok) throw new Error(result.reason);
     expect(result.late).toBe(true);
