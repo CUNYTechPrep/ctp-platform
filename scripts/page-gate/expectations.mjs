@@ -90,6 +90,13 @@ export const PAGES = {
   "/design-system": {
     variants: [{ name: "design system", path: "/design-system", matrix: ALL_COMBOS, expect: everyone(page()) }],
   },
+  "/design-system/code-runner": {
+    variants: [{ name: "code runner", path: "/design-system/code-runner", matrix: ALL_COMBOS, expect: everyone(page()) }],
+  },
+  "/design-system/code-runner/checks": {
+    // The checks only start when someone asks for them, so the gate sees the page at rest.
+    variants: [{ name: "code runner checks", path: "/design-system/code-runner/checks", expect: everyone(page()) }],
+  },
   [UNKNOWN_URL]: {
     variants: [{ name: "not-found page", path: "/this-page-does-not-exist", expect: everyone(status(404)) }],
   },
@@ -98,6 +105,7 @@ export const PAGES = {
 /** Route handlers, one entry per method. */
 export const APIS = [
   { route: "/api/health", method: "GET", path: "/api/health", expect: everyone(status(200)) },
+  { route: "/runner/frame", method: "GET", path: "/runner/frame", expect: everyone(status(200)) },
   { route: "/api/auth/[...all]", method: "GET", path: "/api/auth/get-session", expect: everyone(status(200)) },
   {
     // An empty body is refused before any email is sent.
