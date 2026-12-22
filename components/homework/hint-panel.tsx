@@ -3,6 +3,7 @@
 import { Lightbulb } from "lucide-react";
 import { useState } from "react";
 
+import { InlineCode } from "@/components/homework/inline-code";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { HintBlock, HintState } from "@/lib/homework/hints";
@@ -49,7 +50,9 @@ export function HintPanel({ state, changed, onAsk }: { state: HintState; /** The
               <span className="text-xs font-semibold">
                 Hint {tier} of 4: {ABOUT[tier - 1]}
               </span>
-              <p>{text}</p>
+              <p>
+                <InlineCode>{text}</InlineCode>
+              </p>
             </li>
           ))}
         </ol>
