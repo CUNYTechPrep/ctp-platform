@@ -12,12 +12,12 @@ const onReply = fn<(reply: ChatLine) => void>();
 
 const fresh: Interview = { lines: [], out: null, common: null, stuck: "empty", done: "empty", closed: false };
 const common = [
-  { question: "What if nobody is coming?", answer: "Then the printer has nothing to do. Give it null." },
+  { question: "What if nobody is coming?", answer: "Then the printer has nothing to do. Give it `null`." },
   { question: "Do spaces take up room?", answer: 'They do. "Mary Ann" is eight.' },
 ];
 const lines: ChatLine[] = [
   { position: 1, kind: "MESSAGE", text: "What if nobody is coming?", tier: null },
-  { position: 2, kind: "ANSWER", text: "Then the printer has nothing to do. Give it null.", tier: null },
+  { position: 2, kind: "ANSWER", text: "Then the printer has nothing to do. Give it `null`.", tier: null },
   { position: 3, kind: "MESSAGE", text: "OK. I'd keep the longest name so far and look at each one.", tier: null },
   { position: 4, kind: "QUESTION", text: "What are you holding before you've looked at anyone?", tier: null },
   { position: 5, kind: "STUCK", text: "I'm stuck.", tier: null },

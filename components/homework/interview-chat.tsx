@@ -4,6 +4,7 @@ import { LifeBuoy, MessagesSquare, Send } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { HINT_ABOUT, WHY_NO_HINT } from "@/components/homework/hint-panel";
+import { InlineCode } from "@/components/homework/inline-code";
 import type { Talk } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,7 +32,9 @@ function Line({ line }: { line: ChatLine }) {
   return (
     <li className={cn("grid max-w-[85%] gap-1 rounded-lg p-3", theirs ? "ml-auto bg-primary text-primary-foreground" : "mr-auto bg-accent text-accent-foreground")}>
       <span className="text-xs font-semibold">{theirs ? "You" : line.kind === "HINT" && line.tier ? `Hint ${line.tier} of 4: ${HINT_ABOUT[line.tier - 1]}` : "Interviewer"}</span>
-      <p className="whitespace-pre-wrap break-words">{line.text}</p>
+      <p className="whitespace-pre-wrap break-words">
+        <InlineCode>{line.text}</InlineCode>
+      </p>
     </li>
   );
 }
@@ -137,8 +140,12 @@ export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They 
             <dl className="grid gap-3">
               {common.map(({ question, answer }) => (
                 <div key={question}>
-                  <dt className="font-semibold">{question}</dt>
-                  <dd>{answer}</dd>
+                  <dt className="font-semibold">
+                    <InlineCode>{question}</InlineCode>
+                  </dt>
+                  <dd>
+                    <InlineCode>{answer}</InlineCode>
+                  </dd>
                 </div>
               ))}
             </dl>
