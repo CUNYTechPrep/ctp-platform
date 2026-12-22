@@ -32,9 +32,10 @@ Code runs in the browser, and nothing is sent to the platform.
   Output stops at 1,000 lines.
 - The editor is **CodeMirror 6**.
 
-The worker starts from a `data:` address. A `blob:` address works in Firefox and
-Safari, but Chrome 159 can't start a module worker from one inside a sandboxed
-frame.
+The worker starts from a `blob:` address where the browser allows it, and from a
+`data:` address otherwise. Chrome 159 can't start a module worker from `blob:`
+inside a sandboxed frame. In Safari 27.2 a worker started from `data:` can't
+import the fellow's code. The frame tries once and remembers.
 
 Passing the tests in the browser is not proof of anything, because a person can
 change what their own browser says. Passes are not saved or graded.

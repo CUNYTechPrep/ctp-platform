@@ -20,28 +20,54 @@ const pyodideBase = assets.pyodideBase!;
 
 const toPage = (message: FrameToPage) => window.parent.postMessage(message, document.documentElement.dataset.pageOrigin!);
 
-// A worker made from a data: address keeps this frame's network rules and has no
-// origin of its own. (A blob: address would do too, but Chrome can't start a
-// module worker from one inside a sandboxed frame.) The text is fetched once and
-// used for every restart.
-const sources = new Map<RunnerLanguage, Promise<string>>();
-function workerUrl(language: RunnerLanguage): Promise<string> {
-  let url = sources.get(language);
-  if (!url) {
-    url = fetch(`${runnerBase}worker-${language}.js`).then(async (response) => {
+// Browsers disagree on how a module worker can start inside a sandboxed frame.
+// Chrome 159 refuses a blob: address and takes a data: one. Safari 27 takes both,
+// but a worker from a data: address then can't import the fellow's code. So try
+// a tiny blob: worker once, and use data: where that fails. Either way the worker
+// keeps this frame's network rules and has none of the platform's origin.
+type AddressKind = "blob" | "data";
+let addressKind: Promise<AddressKind> | null = null;
+function findAddressKind(): Promise<AddressKind> {
+  addressKind ??= new Promise((resolve) => {
+    const url = toAddress("postMessage(1)", "blob");
+    const probe = new Worker(url, { type: "module" });
+    const answer = (kind: AddressKind) => {
+      probe.terminate();
+      URL.revokeObjectURL(url);
+      resolve(kind);
+    };
+    probe.onmessage = () => answer("blob");
+    probe.onerror = (event) => {
+      event.preventDefault();
+      answer("data");
+    };
+  });
+  return addressKind;
+}
+
+function toAddress(code: string, kind: AddressKind): string {
+  return kind === "blob" ? URL.createObjectURL(new Blob([code], { type: "text/javascript" })) : `data:text/javascript;charset=utf-8,${encodeURIComponent(code)}`;
+}
+
+// Each worker's text is fetched once and used for every restart.
+const addresses = new Map<RunnerLanguage, Promise<string>>();
+function workerAddress(language: RunnerLanguage): Promise<string> {
+  let address = addresses.get(language);
+  if (!address) {
+    address = Promise.all([fetch(`${runnerBase}worker-${language}.js`), findAddressKind()]).then(async ([response, kind]) => {
       if (!response.ok) throw new Error(`The ${language} runner answered ${response.status}`);
-      return `data:text/javascript;charset=utf-8,${encodeURIComponent(await response.text())}`;
+      return toAddress(await response.text(), kind);
     });
-    url.catch(() => sources.delete(language));
-    sources.set(language, url);
+    address.catch(() => addresses.delete(language));
+    addresses.set(language, address);
   }
-  return url;
+  return address;
 }
 
 type Loaded = { worker: Worker; ready: Promise<void>; handlers: { message: (message: WorkerToFrame) => void; crash: (reason: string) => void } };
 
 async function startWorker(language: RunnerLanguage): Promise<Loaded> {
-  const worker = new Worker(await workerUrl(language), { type: "module", name: `runner-${language}` });
+  const worker = new Worker(await workerAddress(language), { type: "module", name: `runner-${language}` });
   const loaded: Loaded = { worker, ready: Promise.resolve(), handlers: { message: () => {}, crash: () => {} } };
   loaded.ready = new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Loading took too long")), LOAD_LIMIT_MS);
