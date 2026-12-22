@@ -16,7 +16,7 @@ const LOUD: Partial<Record<SaveState, string>> = {
 export function SaveNote({ state }: { state: SaveState }) {
   const problem = LOUD[state];
   return (
-    <div role="status" className="text-sm">
+    <div role="status" data-testid="save-note" className="text-sm">
       {problem ? (
         <span className="flex flex-wrap items-center gap-2 text-destructive">
           <CircleAlert className="size-4 shrink-0" aria-hidden="true" />

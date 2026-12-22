@@ -1,17 +1,32 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { Answer } from "@/components/homework/answer";
+import { Answer, type AnswerProps } from "@/components/homework/answer";
 import type { Send } from "@/lib/homework/draft-saver";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 
 const send = fn<Send>();
+const post = fn<NonNullable<AnswerProps["post"]>>();
 const makeRunner = () => ({ warm: () => {}, dispose: () => {}, run: () => ({ ended: new Promise<never>(() => {}), stop: () => {} }) });
 
 const meta = {
   title: "Homework/Answer",
   component: Answer,
-  args: { itemId: "sample", versionId: "sample-1", userId: "me", updatedAt: null, mode: "work", code: null, body: "", maxLength: 50_000, send, makeRunner },
+  args: {
+    itemId: "sample",
+    versionId: "sample-1",
+    userId: "me",
+    updatedAt: null,
+    mode: "work",
+    code: null,
+    body: "",
+    maxLength: 50_000,
+    hints: { hints: [], block: "empty" },
+    turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false },
+    send,
+    post,
+    makeRunner,
+  },
   decorators: [
     (Story) => (
       <div className="max-w-3xl">
@@ -21,6 +36,7 @@ const meta = {
   ],
   beforeEach: () => {
     send.mockReset();
+    post.mockReset();
     send.mockResolvedValue({ updatedAt: "2027-02-01T12:00:00.000Z" });
   },
 } satisfies Meta<typeof Answer>;
@@ -32,7 +48,7 @@ export const Writing: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your answer"), "The desk gets a note.");
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Saved"), { timeout: 4000 });
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"), { timeout: 4000 });
     await expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "The desk gets a note.", expectedUpdatedAt: null }));
   },
 };
@@ -48,7 +64,7 @@ export const Behind: Story = {
     send.mockResolvedValue({ status: 409 });
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your answer"), "!");
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("somewhere else"), { timeout: 4000 });
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("somewhere else"), { timeout: 4000 });
     await expect(canvas.getByRole("button", { name: "Reload" })).toBeVisible();
     await expect(canvas.getByLabelText("Your answer")).toHaveValue("An older answer!");
   },
@@ -56,8 +72,60 @@ export const Behind: Story = {
 
 /** Turned in, and past due. */
 export const Closed: Story = {
-  args: { mode: "closed", body: "The desk gets a note, and someone walks to the shelf." },
+  args: {
+    mode: "closed",
+    body: "The desk gets a note, and someone walks to the shelf.",
+    hints: { hints: [{ tier: 1, text: "Who else has to do something before the book is at the desk?" }], block: "closed" },
+    turnIn: { turnedIn: "Thursday, February 4 at 8:12 PM", due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false },
+  },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByLabelText("Your answer")).toHaveAttribute("readonly");
   },
 };
+
+/** A hint needs something written first, and the next one needs a change. */
+export const AskingForHints: Story = {
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { hints: [{ tier: 1, text: "Who else has to do something before the book is at the desk?" }], block: "locked" } });
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Get a hint" })).toBeDisabled();
+    await userEvent.type(canvas.getByLabelText("Your answer"), "They press Hold.");
+    await userEvent.click(canvas.getByRole("button", { name: "Get a hint" }));
+    await waitFor(() => expect(canvas.getByText(/Who else has to do something/)).toBeVisible());
+    // The work was saved before the server was asked to read it.
+    await expect(send).toHaveBeenCalledTimes(1);
+    await expect(canvas.getByRole("button", { name: "Get hint 2" })).toBeDisabled();
+    await userEvent.type(canvas.getByLabelText("Your answer"), " A librarian looks for it.");
+    await expect(canvas.getByRole("button", { name: "Get hint 2" })).toBeEnabled();
+  },
+};
+
+export const TurningIn: Story = {
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 422, data: { message: "There's nothing of yours to turn in yet." } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("nothing of yours"));
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
+    await userEvent.type(canvas.getByLabelText("Your answer"), "Done.");
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    await expect(post).toHaveBeenLastCalledWith("/api/homework/items/sample/submit", { expectedUpdatedAt: "2027-02-01T12:00:00.000Z" });
+  },
+};
+
+/** After the due date it asks first, because late work can't change. */
+export const TurningInLate: Story = {
+  args: { body: "Finished at last.", turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false } },
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-06T12:00:00.000Z" } });
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn in" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await expect(post).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Turn it in" }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  },
+};
+
+/** Something to watch, for example, with nothing to write. */
+export const Tick: Story = { args: { hints: null, turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: true } } };
