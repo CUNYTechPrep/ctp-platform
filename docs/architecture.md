@@ -80,19 +80,27 @@ sequenceDiagram
   participant P as Postgres
 
   B->>W: Open /me
-  W-->>B: No cookie, go to /sign-in
-  B->>W: Continue with GitHub
-  W-->>B: Go ask GitHub
-  B->>G: Yes, it's me
-  G-->>B: Go back with a code
+  W-->>B: No cookie, go sign in
+  B->>G: Continue with GitHub
+  G-->>B: Take this code back
   B->>W: Here's the code
   W->>G: Who is this?
   G-->>W: Login and verified email
   W->>P: Is there an open invitation?
   P-->>W: Yes, as a fellow
   W->>P: Save user, session and role
-  W-->>B: Set the cookie, go to /me
-  B->>W: Open /me again
+  W-->>B: Here's a cookie, go to /me
+```
+
+That long trip happens once. Every page after it is short:
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant W as Worker
+  participant P as Postgres
+
+  B->>W: Open /me, with the cookie
   W->>P: Whose session is this?
   P-->>W: Sam, a fellow
   W-->>B: Sam's page
@@ -101,7 +109,7 @@ sequenceDiagram
 Now follow it in the code. Seven stops, in order:
 
 - `proxy.ts` sends Sam to sign in, and remembers where they were going in `?next=`.
-- `app/sign-in/sign-in-options.tsx` has the button.
+- `app/sign-in/sign-in-options.tsx` has the button. It asks our Worker for GitHub's address first, a small hop we left out of the picture.
 - `app/api/auth/[...all]/route.ts` is one line, because Better Auth owns everything under `/api/auth`.
 - `lib/auth/policy.ts` decides. It's a pure function with no database in it, so you can read the whole rule in one sitting.
 - `lib/auth/hooks.ts` acts on the decision. The role, the invitation and the audit rows are saved together or not at all.
