@@ -25,7 +25,7 @@ describe("the examples in this repo", () => {
     const result = parseProblem(example("01-longest-name"));
     expect(result).toMatchObject({
       ok: true,
-      problem: { cohortSlug: "spring-2027", week: 1, position: 1, slug: "longest-name", kind: "CODE", hintsOn: true, diagrams: "NONE", testParams: ["names"], starters: { python: { functionName: "longest_name" } } },
+      problem: { cohortSlug: "spring-2027", week: 1, position: 1, slug: "longest-name", kind: "CODE", hintsOn: true, diagrams: "NONE", interview: { theirsToDecide: expect.any(Array) }, testParams: ["names"], starters: { python: { functionName: "longest_name" } } },
     });
     if (result.ok) expect(result.problem.hints.map(({ tier }) => tier)).toEqual([1, 2, 3, 4]);
   });
@@ -51,9 +51,8 @@ describe("mistakes that stop an import", () => {
     expect(errorsOf({ ...example("01-longest-name"), folder: "spring-2027/week-04/02-longest-name" })).toHaveLength(2);
     expect(errorsOf({ ...example("01-longest-name"), folder: "../week-01/01-x" })).toHaveLength(1);
   });
-  it("a setting nobody knows, or one that isn't built", () => {
+  it("a setting nobody knows, or that doesn't fit", () => {
     expect(edited("01-longest-name", "problem.md", (text) => text.replace("hints: true", "hnits: true"))).toEqual([expect.stringContaining("hnits")]);
-    expect(edited("01-longest-name", "problem.md", (text) => text.replace("interviewer: false", "interviewer: true"))).toEqual(["interviewer: true isn't supported yet."]);
     expect(edited("01-longest-name", "problem.md", (text) => text.replace("diagrams: false", "diagrams: true"))).toHaveLength(1);
   });
   it("a missing file", () => {
@@ -79,6 +78,24 @@ describe("mistakes that stop an import", () => {
   it("a hint that gives it away, or is missing", () => {
     expect(edited("02-thirsty-plants", "staff/hints.md", (text) => text.replace("When exactly would", "Is it at least three? When would"))).toEqual([expect.stringContaining('"at least"')]);
     expect(edited("02-thirsty-plants", "staff/hints.md", (text) => text.replace("## Hint 3", "## Extra"))).toHaveLength(2);
+  });
+  it("an interviewer with nothing to work from, or with no hints", () => {
+    expect(edited("02-thirsty-plants", "problem.md", (text) => text.replace("interviewer: false", "interviewer: true"))).toHaveLength(3);
+    expect(edited("01-longest-name", "problem.md", (text) => text.replace("hints: true", "hints: false"))).toEqual([expect.stringContaining("needs hints: true")]);
+  });
+  it("facts that say too much, or aren't in the right shape", () => {
+    const facts = (change: (text: string) => string) => edited("01-longest-name", "staff/facts.md", change);
+    expect(facts((text) => text.replace("They do.", "Greater than you think."))).toEqual([expect.stringContaining('"greater than"')]);
+    expect(facts((text) => text.replace("They do.", "word ".repeat(41)))).toEqual([expect.stringContaining("40 is the most")]);
+    expect(facts((text) => text.replace("- **Do spaces take up room?**", "- Spaces?"))).toEqual([expect.stringContaining("write a fact as")]);
+    expect(facts((text) => text.replace("## Theirs to decide", "## Theirs"))).toHaveLength(1);
+    expect(facts((text) => text.replace("**Written question 2:**", "**Question 2:**"))).toHaveLength(1);
+  });
+  it("a fact that goes on over two lines is one fact", () => {
+    const folder = example("01-longest-name");
+    folder.files["staff/facts.md"] = folder.files["staff/facts.md"]!.replace('"Mary Ann" is eight.', '"Mary Ann"\n  is eight.');
+    const result = parseProblem(folder);
+    expect(result.ok && result.problem.interview!.facts[1]).toEqual({ question: "Do spaces take up room?", answer: 'They do. "Mary Ann" is eight.' });
   });
   it("a staff note that fellows could read", () => {
     const folder = example("03-library-hold");

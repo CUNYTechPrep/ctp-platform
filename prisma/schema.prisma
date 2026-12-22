@@ -109,6 +109,7 @@ model User {
   events                  Event[]
   sectionMemberships      SectionMember[]
   submissions             Submission[]
+  chatMessages            ChatMessage[]
 
   @@map("users")
 }
@@ -439,6 +440,17 @@ enum SubmissionStatus {
   SUBMITTED
 }
 
+/// The first three are the fellow's: a message, or a press of a button.
+enum ChatKind {
+  MESSAGE
+  STUCK
+  DONE
+  ANSWER
+  QUESTION
+  HINT
+  CLOSING
+}
+
 enum HintSource {
   HAIKU
   WRITTEN
@@ -501,27 +513,30 @@ model ClassSession {
 
 /// One thing to do in a week. What it says is in its versions.
 model HomeworkItem {
-  id           String        @id @default(cuid())
-  cohortId     String
+  id            String        @id @default(cuid())
+  cohortId      String
   /// Set when only one section has it, for example a fireside recording.
-  sectionId    String?
-  week         Int
-  position     Int
-  slug         String
-  kind         HomeworkKind
+  sectionId     String?
+  week          Int
+  position      Int
+  slug          String
+  kind          HomeworkKind
   /// Column heading in the backup sheet and the CSV export.
-  sheetHeading String
-  /// What fellows can draw their answer with, if they draw it. This and hintsOn
-  /// are as they were last published. A draft keeps its own on the version.
-  diagrams     DiagramPieces @default(NONE)
-  hintsOn      Boolean       @default(true)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  sheetHeading  String
+  /// What fellows can draw their answer with, if they draw it. This, hintsOn and
+  /// interviewerOn are as they were last published. A draft keeps its own on the version.
+  diagrams      DiagramPieces @default(NONE)
+  hintsOn       Boolean       @default(true)
+  /// A chat with the interviewer, in place of the hint button.
+  interviewerOn Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   cohort      Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   section     Section?          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   versions    HomeworkVersion[]
   submissions Submission[]
+  chat        ChatMessage[]
 
   @@unique([cohortId, slug])
   @@index([cohortId, week])
@@ -532,24 +547,25 @@ model HomeworkItem {
 /// The text of an item. An edit makes a new version and never changes an old
 /// one, so a fellow who has started keeps what they started with.
 model HomeworkVersion {
-  id          String    @id @default(cuid())
-  itemId      String
-  number      Int
-  title       String
+  id            String        @id @default(cuid())
+  itemId        String
+  number        Int
+  title         String
   /// Markdown.
-  prompt      String
+  prompt        String
   /// React Flow nodes and edges, with one box marked "You are here".
-  appMap      Json?
+  appMap        Json?
   /// The order the tests pass their inputs in. Json does not keep it.
-  testParams  String[]  @default([])
-  /// Both go to the item when this version is published.
-  diagrams    DiagramPieces @default(NONE)
-  hintsOn     Boolean   @default(true)
+  testParams    String[]      @default([])
+  /// All three go to the item when this version is published.
+  diagrams      DiagramPieces @default(NONE)
+  hintsOn       Boolean       @default(true)
+  interviewerOn Boolean       @default(false)
   /// Hash of the imported files, so an unchanged problem gets no new version.
-  contentHash String
+  contentHash   String
   /// Null until an instructor publishes it. Fellows never see an unpublished version.
-  publishedAt DateTime?
-  createdAt   DateTime  @default(now())
+  publishedAt   DateTime?
+  createdAt     DateTime      @default(now())
 
   item        HomeworkItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
   starters    StarterCode[]
@@ -597,15 +613,37 @@ model TestCase {
 /// STAFF ONLY. Never select this from code behind a fellow's page
 /// (lib/homework/staff-notes.ts is the only reader).
 model HomeworkStaffNotes {
-  id        String   @id @default(cuid())
-  versionId String   @unique
+  id               String   @id @default(cuid())
+  versionId        String   @unique
   /// Words a hint may never use.
-  neverSay  String[] @default([])
+  neverSay         String[] @default([])
+  /// Questions that are really the exercise, so the interviewer hands them back.
+  theirsToDecide   String[] @default([])
+  /// What the finished work should cost and what breaks it. Only used after "I'm done".
+  closingNote      String   @default("")
+  /// Two questions fellows get after "I'm done" when the interviewer is out.
+  closingQuestions String[] @default([])
 
   version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
   hints   HintNote[]
+  facts   InterviewFact[]
 
   @@map("homework_staff_notes")
+}
+
+/// STAFF ONLY until the interviewer is out. Then fellows see these as common questions.
+model InterviewFact {
+  id           String @id @default(cuid())
+  staffNotesId String
+  position     Int
+  /// What a fellow might ask.
+  question     String
+  answer       String
+
+  staffNotes HomeworkStaffNotes @relation(fields: [staffNotesId], references: [id], onDelete: Cascade)
+
+  @@unique([staffNotesId, position])
+  @@map("interview_facts")
 }
 
 /// STAFF ONLY. The four hints of an item, in order.
@@ -707,4 +745,33 @@ model Hint {
   @@unique([submissionId, tier])
   @@index([createdAt])
   @@map("hints")
+}
+
+/// One line of a fellow's chat with the interviewer. Only that fellow reads it.
+/// It hangs off the item and not off the submission, so nothing that loads a
+/// submission for a TA can pick it up.
+model ChatMessage {
+  id         String      @id @default(cuid())
+  itemId     String
+  userId     String
+  /// 1, 2, 3... Two tabs can't both take the same place.
+  position   Int
+  kind       ChatKind
+  text       String
+  /// For a reply: who wrote it.
+  source     HintSource?
+  /// For a hint: 1 to 4.
+  tier       Int?
+  /// The facts had no answer to what they asked, so a fact may be missing.
+  notCovered Boolean     @default(false)
+  tokensIn   Int         @default(0)
+  tokensOut  Int         @default(0)
+  createdAt  DateTime    @default(now())
+
+  item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, userId, position])
+  @@index([userId, createdAt])
+  @@map("chat_messages")
 }

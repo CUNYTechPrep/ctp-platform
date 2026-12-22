@@ -9,7 +9,7 @@ const question: HintQuestion = {
   map: null,
   work: { body: "", language: "python", drafts: { python: "longest = 0" }, answers: [] },
   earlier: ["What does longest hold?"],
-  notes: { neverSay: ["compare lengths"], hints: [1, 2, 3, 4].map((tier) => ({ tier, note: `note ${tier}`, writtenHint: `Written ${tier}?` })) },
+  notes: { neverSay: ["compare lengths"], interview: null, hints: [1, 2, 3, 4].map((tier) => ({ tier, note: `note ${tier}`, writtenHint: `Written ${tier}?` })) },
 };
 const says = (hint: unknown): RouterAnswer => ({ ok: true, json: { hint }, tokensIn: 100, tokensOut: 10 });
 const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answers.shift()!);
