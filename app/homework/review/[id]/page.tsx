@@ -24,8 +24,8 @@ export default async function HomeworkSubmissionPage({ params }: { params: Promi
 
   return (
     <div>
-      <Link href={`/homework/review?section=${work.sectionSlug}&week=${work.week}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Week {work.week}, whole section
+      <Link href={work.own ? `/homework/week/${work.week}` : `/homework/review?section=${work.sectionSlug}&week=${work.week}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+        <ArrowLeft className="size-4" aria-hidden="true" /> {work.own ? `Week ${work.week}` : `Week ${work.week}, whole section`}
       </Link>
       <PageHeader title={work.fellow} description={`${work.title}. ${when}${work.due ? ` It was due ${formatClassTime(work.due)}.` : ""}`} actions={<ProgressBadge progress={work.progress} />} />
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
