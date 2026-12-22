@@ -9,15 +9,15 @@ This page is the map. [data-model.md](data-model.md) is the reference: how to se
 ```mermaid
 erDiagram
   direction LR
+  sessions }o--|| users : "sign in"
+  accounts }o--|| users : "link GitHub to"
+  audit_logs }o--o| users : "record"
   users ||--o| profiles : "has"
+  users ||--o{ invitations : "sends, accepts"
   users ||--o{ cohort_memberships : "joins"
-  cohorts ||--o{ cohort_memberships : "has"
   users ||--o{ organization_memberships : "joins"
-  organizations ||--o{ organization_memberships : "has"
-  users ||--o{ invitations : "sends and accepts"
-  users ||--o{ sessions : "is signed in with"
-  users ||--o{ accounts : "links GitHub with"
-  users |o--o{ audit_logs : "is recorded in"
+  cohort_memberships }o--|| cohorts : "in"
+  organization_memberships }o--|| organizations : "in"
 ```
 
 The ends of the lines say how many. Two bars is exactly one, a circle and a bar is zero or one, and a circle and a crow's foot is any number. So a user has at most one profile, and can join many cohorts.
@@ -61,10 +61,10 @@ You and staff can always see it. Everyone else who isn't allowed gets a 404, the
 ```mermaid
 erDiagram
   direction LR
-  users ||--o{ cohort_memberships : ""
-  cohorts ||--o{ cohort_memberships : ""
-  users ||--o{ organization_memberships : ""
-  organizations ||--o{ organization_memberships : ""
+  users ||--o{ cohort_memberships : "joins"
+  cohorts ||--o{ cohort_memberships : "has"
+  users ||--o{ organization_memberships : "joins"
+  organizations ||--o{ organization_memberships : "has"
   cohort_memberships {
     text userId FK
     text cohortId FK
