@@ -4,6 +4,8 @@
 
 import { z } from "zod";
 
+import { MAX_ARROWS, MAX_PIECES } from "./design-limits";
+
 export const DIAGRAM_MAX_BYTES = 100_000;
 
 const id = z.string().min(1).max(100);
@@ -37,7 +39,7 @@ const edgeSchema = z.object({
 
 /** Unknown fields are dropped, so sizes and styles never reach the database. */
 export const diagramSchema = z
-  .object({ nodes: z.array(nodeSchema).max(60), edges: z.array(edgeSchema).max(120) })
+  .object({ nodes: z.array(nodeSchema).max(MAX_PIECES), edges: z.array(edgeSchema).max(MAX_ARROWS) })
   .superRefine((diagram, context) => {
     const ids = new Set<string>();
     for (const node of diagram.nodes) {

@@ -41,8 +41,8 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
           include: { versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
         });
         const published = existing?.versions.some(({ publishedAt }) => publishedAt !== null) ?? false;
-        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.sectionId !== sectionId)) {
-          throw new ImportRefused(`${problem.slug} is already published in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind or section.`);
+        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId)) {
+          throw new ImportRefused(`${problem.slug} is already published in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section or what it's drawn with.`);
         }
         const latest = existing?.versions[0];
         if (latest?.contentHash === hash) {

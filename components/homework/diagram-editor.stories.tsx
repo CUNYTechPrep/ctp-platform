@@ -66,6 +66,12 @@ export const DrawingTables: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add arrow" }));
     await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", label: "belongs to" }]));
     await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1));
+
+    // The same arrow again says why nothing happened.
+    await pick("To", "people");
+    await userEvent.click(canvas.getByRole("button", { name: "Add arrow" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("already there");
+    await expect(latest().edges).toHaveLength(1);
   },
 };
 

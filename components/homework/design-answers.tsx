@@ -39,7 +39,7 @@ export function DesignAnswerEditor({ initial, kinds, onChange }: { initial: Desi
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-heading text-xl font-semibold">{name}</h2>
               {rows.length > 1 && (
-                <Button type="button" size="sm" variant="ghost" onClick={() => update(rows.filter(({ key }) => key !== row.key))}>
+                <Button type="button" size="sm" variant="ghost" onClick={() => update(newest.current.filter(({ key }) => key !== row.key))}>
                   <Trash2 aria-hidden="true" /> Remove<span className="sr-only"> diagram {index + 1}</span>
                 </Button>
               )}
@@ -57,7 +57,7 @@ export function DesignAnswerEditor({ initial, kinds, onChange }: { initial: Desi
         );
       })}
       {rows.length < MAX_DIAGRAMS && (
-        <Button type="button" variant="outline" className="w-fit" onClick={() => update([...rows, { ...blank(), key: nextKey.current++ }])}>
+        <Button type="button" variant="outline" className="w-fit" onClick={() => update([...newest.current, { ...blank(), key: nextKey.current++ }])}>
           <Plus aria-hidden="true" /> Add another diagram
         </Button>
       )}

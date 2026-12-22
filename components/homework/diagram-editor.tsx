@@ -5,7 +5,7 @@ import "./diagram.css";
 
 import { ConnectionMode, Controls, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Edge } from "@xyflow/react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { diagramNodeTypes, type DiagramFlowNode } from "@/components/homework/diagram-node";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { MAX_ARROWS, MAX_PIECES } from "@/lib/homework/design-limits";
 import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
-import { freshId, fromFlow, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
+import { freshId, fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
 import { PIECES } from "@/lib/homework/diagram-pieces";
 
 export type DiagramEditorProps = {
@@ -26,8 +27,6 @@ export type DiagramEditorProps = {
   label: string;
   onChange: (diagram: Diagram) => void;
 };
-
-const MAX_PIECES = 60;
 
 /** One column on each line. Blank lines and repeats are dropped. */
 const toColumns = (text: string) => [...new Set(text.split("\n").map((line) => line.trim().slice(0, 80)).filter(Boolean))].slice(0, 40);
@@ -161,6 +160,12 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [said, setSaid] = useState("");
+  /** Why the last thing they tried did nothing. */
+  const [refused, setRefused] = useState("");
+  const say = (text: string) => {
+    setSaid(text);
+    setRefused("");
+  };
   const flow = useReactFlow();
   const report = useRef(onChange);
   const last = useRef(JSON.stringify(fromFlow(start.nodes, start.edges)));
@@ -179,6 +184,8 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
     report.current(diagram);
   }, [nodes, edges]);
 
+  // The nearest sides change when a box moves, by mouse or by keyboard.
+  const drawn = useMemo(() => onNearestSides(edges, nodes), [edges, nodes]);
   const editing = nodes.find((node) => node.id === editingId) ?? null;
   const nameOf = (id: string) => nodes.find((node) => node.id === id)?.data.label ?? id;
 
@@ -186,17 +193,17 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
     if (editing) {
       setNodes((all) => all.map((node) => (node.id === editing.id ? { ...node, data } : node)));
       setEditingId(null);
-      setSaid(`Changed ${data.label}.`);
+      say(`Changed ${data.label}.`);
       return;
     }
     if (nodes.length >= MAX_PIECES) {
-      setSaid(`That's the most that fits: ${MAX_PIECES} pieces.`);
+      setRefused(`That's the most that fits: ${MAX_PIECES} pieces.`);
       return;
     }
     const at = nodes.length;
     const position = { x: (at % 3) * 280, y: Math.floor(at / 3) * 190 };
     setNodes((all) => [...all, { id: freshId(data.label, all), type: "diagram", position, data }]);
-    setSaid(`Added ${data.label}.`);
+    say(`Added ${data.label}.`);
     // After the new piece has been measured.
     setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1 }), 50);
   }
@@ -204,15 +211,19 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
   function addArrow({ source, target, bothWays, label: text }: Omit<Diagram["edges"][number], "id">) {
     if (source === target) return;
     if (edges.some((edge) => edge.source === source && edge.target === target)) {
-      setSaid("That arrow is already there.");
+      setRefused("That arrow is already there.");
       return;
     }
-    setEdges((all) => [...all, toFlowEdge({ id: freshId(`${source} to ${target}`, all), source, target, bothWays, label: text }, nodes)]);
-    setSaid(`Added an arrow from ${nameOf(source)} to ${nameOf(target)}.`);
+    if (edges.length >= MAX_ARROWS) {
+      setRefused(`That's the most that fits: ${MAX_ARROWS} arrows.`);
+      return;
+    }
+    setEdges((all) => [...all, toFlowEdge({ id: freshId(`${source} to ${target}`, all), source, target, bothWays, label: text })]);
+    say(`Added an arrow from ${nameOf(source)} to ${nameOf(target)}.`);
   }
 
   function removePiece(id: string) {
-    setSaid(`Removed ${nameOf(id)}.`);
+    say(`Removed ${nameOf(id)}.`);
     setNodes((all) => all.filter((node) => node.id !== id));
     setEdges((all) => all.filter((edge) => edge.source !== id && edge.target !== id));
     if (editingId === id) setEditingId(null);
@@ -223,13 +234,12 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
       <div className="ctp-diagram h-96 overflow-hidden rounded-lg border border-border bg-background" role="group" aria-label={`${label}. Everything here can also be done with the forms below.`}>
         <ReactFlow
           nodes={nodes}
-          edges={edges}
+          edges={drawn}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={({ source, target }) => addArrow({ source, target })}
           onNodeDoubleClick={(_event, node) => setEditingId(node.id)}
-          // The nearest sides change when a box moves.
-          onNodeDragStop={() => setEdges((all) => fromFlow([], all).edges.map((edge) => toFlowEdge(edge, flow.getNodes())))}
+          onDelete={(gone) => say(`Removed ${[...gone.nodes.map(({ data }) => data.label), ...(gone.nodes.length === 0 ? gone.edges.map(({ source, target }) => `the arrow from ${nameOf(source)} to ${nameOf(target)}`) : [])].join(", ")}.`)}
           nodeTypes={diagramNodeTypes}
           connectionMode={ConnectionMode.Loose}
           deleteKeyCode={["Backspace", "Delete"]}
@@ -244,8 +254,13 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
         </ReactFlow>
       </div>
       <p className="text-sm text-muted-foreground">Drag a box to move it. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse.</p>
+      {refused && (
+        <p role="alert" className="text-sm text-destructive">
+          {refused}
+        </p>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
-        <PieceForm key={editingId ?? "new"} kinds={kinds} editing={editing} onSubmit={savePiece} onCancel={() => setEditingId(null)} />
+        <PieceForm key={editing?.id ?? "new"} kinds={kinds} editing={editing} onSubmit={savePiece} onCancel={() => setEditingId(null)} />
         <ArrowForm nodes={nodes} onAdd={addArrow} />
       </div>
       {nodes.length > 0 && (
@@ -282,7 +297,7 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
                   variant="ghost"
                   onClick={() => {
                     setEdges((all) => all.filter(({ id }) => id !== edge.id));
-                    setSaid(`Removed the arrow ${name}.`);
+                    say(`Removed the arrow ${name}.`);
                   }}
                 >
                   <Trash2 aria-hidden="true" /> Remove<span className="sr-only"> the arrow {name}</span>
