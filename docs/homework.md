@@ -145,6 +145,9 @@ of `/homework`. The address keeps it, as `?section=tuesday`.
 Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
+Only the fellow sees which hints they asked for, so nobody pays for asking.
+Instructors see how many each problem took, on `/admin/homework`.
+
 The hint notes, the written hints and the `neverSay` lists are staff only.
 `lib/homework/staff-notes.ts` is the only code that reads them, and a test fails
 if another file does. The test cases are not secret: they run in the browser.

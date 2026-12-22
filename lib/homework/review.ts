@@ -64,6 +64,7 @@ export type ReviewedWork = {
   body: string;
   /** The language they turn in first. */
   code: { language: RunnerLanguage; code: string }[];
+  /** Only for the fellow who got them. Asking for a hint costs nobody anything. */
   hints: { tier: number; text: string }[];
 };
 
@@ -106,6 +107,6 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       .map((draft) => ({ language: toRunner(draft.language), code: draft.code, first: draft.language === submission.language }))
       .sort((a, b) => Number(b.first) - Number(a.first))
       .map(({ language, code }) => ({ language, code })),
-    hints: submission.hints,
+    hints: viewer.userId === submission.userId ? submission.hints : [],
   };
 }
