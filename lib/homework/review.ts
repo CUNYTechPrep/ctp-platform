@@ -88,7 +88,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   if (!submission) return null;
   const { item, user, version } = submission;
   const sections = user.sectionMemberships.map(({ section }) => section).filter(({ cohortId }) => cohortId === item.cohortId);
-  if (!canReadSubmission(viewer, { userId: submission.userId, authorSections: sections })) return null;
+  if (!canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, authorSections: sections })) return null;
 
   const due = sections[0] ? dueAt(sections[0].classSessions, item.week) : null;
   return {
