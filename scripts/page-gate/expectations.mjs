@@ -128,8 +128,8 @@ export const PAGES = {
   "/homework/review/[id]": {
     // Seeded: Maya's work on week 1's first problem. Fellows can read their own.
     variants: [
-      { name: "one fellow's work", path: "/homework/review/seed-submission-maya-1", matrix: ALL_COMBOS, expect: { ...REVIEWERS_ONLY, fellow: page() } },
-      { name: "somebody else's work", path: "/homework/review/seed-submission-other-1", expect: REVIEWERS_ONLY },
+      { name: "one fellow's work", path: "/homework/review/{work:maya}", matrix: ALL_COMBOS, expect: { ...REVIEWERS_ONLY, fellow: page() } },
+      { name: "somebody else's work", path: "/homework/review/{work:somebody else}", expect: REVIEWERS_ONLY },
       { name: "work that isn't there", path: "/homework/review/gate-nothing", expect: NOBODY_FINDS_IT },
     ],
   },

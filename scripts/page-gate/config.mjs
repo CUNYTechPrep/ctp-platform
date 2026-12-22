@@ -29,5 +29,15 @@ export const COMBOS = {
 /** Profile slugs the expectations refer to. The gate stops early if they are missing. */
 export const REQUIRED_PROFILES = ["daniel-park", "maya-okafor", "guest-visitor"];
 
+/**
+ * Seeded homework the expectations open, as {work:maya} in a path. The gate
+ * looks its id up, because the seed leaves work alone that a developer already
+ * did by hand.
+ */
+export const SEEDED_WORK = {
+  maya: { problem: "longest-name", by: "maya.okafor@example.com" },
+  "somebody else": { problem: "longest-name", notBy: "maya.okafor@example.com" },
+};
+
 /** Top-level directories that the self-test copy leaves out. */
 export const COPY_SKIP = new Set(["node_modules", "dist", ".git", ".wrangler", ".vinext", ".next", ".cloudflare", ".gate-selftest", "page-gate-report"]);

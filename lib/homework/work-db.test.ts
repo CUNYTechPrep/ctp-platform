@@ -358,7 +358,7 @@ describe("reading one fellow's work", () => {
     const read = async (who: string, id: string) => loadReviewedWork(db, await viewerOf(who), id);
 
     expect(await read("ta", cys)).toMatchObject({ fellow: "cy", sectionSlug: "tuesday", progress: "started", code: [{ language: "python", code: "py" }, { language: "typescript", code: "ts" }] });
-    expect(await read("teacher", anas)).toMatchObject({ fellow: "ana", sectionSlug: "friday" });
+    expect(await read("teacher", anas)).toMatchObject({ fellow: "ana", sectionSlug: "friday", current: true });
     expect(await read("cy", cys)).not.toBeNull();
     await hint("cy", "longest-name");
     expect([(await read("cy", cys))!.hints.length, (await read("ta", cys))!.hints.length]).toEqual([1, 0]);
@@ -393,8 +393,23 @@ describe("publishing", () => {
     expect(await loadVersionPreview(db, teacher, older)).toMatchObject({ published: false, replaced: false });
     expect(await publishVersion(db, newer, null)).toBe("published");
     expect(await publishVersion(db, older, null)).toBe("newer");
+    // One that was out before the newer one isn't a draft, so it doesn't get that answer.
+    const first = await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug: "coat-check" }, number: 1 } });
+    expect(await publishVersion(db, first.id, null)).toBe("already");
     expect(await loadVersionPreview(db, teacher, older)).toMatchObject({ published: false, replaced: true });
   });
+});
+
+it("publishing waits for an import that is still going", async () => {
+  const result = await importProblems(db, [{ ...problems.find(({ slug }) => slug === "coat-check")!, prompt: "During an import." }]);
+  if (!result.ok) throw new Error(result.errors.join());
+  let publishing: Promise<string> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "cohorts" WHERE "id" = ${cohortId} FOR UPDATE`;
+    publishing = publishVersion(db, result.problems[0]!.versionId, null);
+    expect(await Promise.race([publishing, new Promise((resolve) => setTimeout(resolve, 150, "waiting"))])).toBe("waiting");
+  });
+  expect(await publishing).toBe("published");
 });
 
 describe("a second cohort", () => {
@@ -406,7 +421,7 @@ describe("a second cohort", () => {
       expect(fellowPlace(cy)).toBeNull();
       expect((await reviewSections(db, cy)).map((section) => section.id)).toEqual([id]);
       const old = await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python" }).then(() => db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } }));
-      expect(await loadReviewedWork(db, cy, old.id)).toMatchObject({ own: true, fellow: "cy" });
+      expect(await loadReviewedWork(db, cy, old.id)).toMatchObject({ own: true, fellow: "cy", current: false });
     } finally {
       await db.cohort.delete({ where: { id: next.id } });
     }

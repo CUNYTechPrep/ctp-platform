@@ -2,7 +2,7 @@
 
 import type { Db } from "../auth/store";
 import type { RunnerLanguage } from "../runner/protocol";
-import { canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
+import { canReadSubmission, canReviewSection, type HomeworkViewer, type ReviewSection } from "./access";
 import type { Diagram } from "./diagram";
 import { progressOf, type Progress } from "./fellow";
 import { toRunner } from "./languages";
@@ -62,7 +62,10 @@ export type ReviewedWork = {
   progress: Progress;
   submittedAt: Date | null;
   due: Date | null;
-  sectionSlug: string;
+  /** The grid it can be found in. Null when its author isn't in a section anymore. */
+  sectionSlug: string | null;
+  /** Whether it's from the cohort the other pages show this reader. */
+  current: boolean;
   body: string;
   /** The language they turn in first. */
   code: { language: RunnerLanguage; code: string }[];
@@ -83,16 +86,17 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       codeDrafts: { select: { language: true, code: true } },
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
       version: { select: { title: true, prompt: true, appMap: true } },
-      item: { select: { week: true, kind: true, cohortId: true } },
+      item: { select: { week: true, kind: true, cohortId: true, sectionId: true } },
       user: { select: { name: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, slug: true, cohortId: true, classSessions: { select: { week: true, startsAt: true } } } } } } } },
     },
   });
   if (!submission) return null;
   const { item, user, version } = submission;
   const sections = user.sectionMemberships.map(({ section }) => section).filter(({ cohortId }) => cohortId === item.cohortId);
-  if (!canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, authorSections: sections })) return null;
+  if (!canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: sections })) return null;
 
-  const due = sections[0] ? dueAt(sections[0].classSessions, item.week) : null;
+  const section = sections.find((candidate) => canReviewSection(viewer, candidate)) ?? sections[0];
+  const due = section ? dueAt(section.classSessions, item.week) : null;
   const own = viewer.userId === submission.userId;
   return {
     own,
@@ -105,7 +109,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     progress: progressOf(submission, due),
     submittedAt: submission.submittedAt,
     due,
-    sectionSlug: sections[0]?.slug ?? "",
+    sectionSlug: section?.slug ?? null,
+    current: item.cohortId === viewer.places[0]?.cohortId,
     body: submission.body,
     code: submission.codeDrafts
       .map((draft) => ({ language: toRunner(draft.language), code: draft.code, first: draft.language === submission.language }))

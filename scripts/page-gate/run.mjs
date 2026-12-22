@@ -10,12 +10,12 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-import { COMBOS, VIEWERS, REQUIRED_PROFILES } from "./config.mjs";
+import { COMBOS, SEEDED_WORK, VIEWERS, REQUIRED_PROFILES } from "./config.mjs";
 import { buildApiJobs, buildPageJobs, discoverRoutes, validateExpectations } from "./discover.mjs";
 import { UNKNOWN_URL } from "./expect.mjs";
 import { judgeApi, judgePage } from "./checks.mjs";
 import { launchChromium, visit } from "./browse.mjs";
-import { checkSeed, closeSessions, connect, gateUserAgent, openSessions, removeStaleGateSessions } from "./database.mjs";
+import { checkSeed, closeSessions, connect, fillWork, findSeededWork, gateUserAgent, openSessions, removeStaleGateSessions } from "./database.mjs";
 import { writeReport } from "./report.mjs";
 import { freePort, logTail, startWorker } from "./worker.mjs";
 
@@ -82,7 +82,7 @@ export async function runGate(options) {
   }
 
   const matches = (text) => !only || text.includes(only);
-  const pageJobs = buildPageJobs(pageTable).filter((job) => matches(`${job.route} ${job.name} ${job.path}`));
+  let pageJobs = buildPageJobs(pageTable).filter((job) => matches(`${job.route} ${job.name} ${job.path}`));
   const apiJobs = buildApiJobs(apiChecks).filter((job) => matches(`${job.method} ${job.path}`));
 
   if (pageJobs.length + apiJobs.length === 0) {
@@ -104,6 +104,7 @@ export async function runGate(options) {
   try {
     await removeStaleGateSessions(client);
     const users = await checkSeed(client, VIEWERS, REQUIRED_PROFILES);
+    pageJobs = fillWork(pageJobs, await findSeededWork(client, SEEDED_WORK));
     sessions = await openSessions(client, VIEWERS, users, secret, gateUserAgent(randomUUID()));
 
     log("starting the built Worker");

@@ -92,6 +92,32 @@ export async function checkSeed(client, viewers, requiredProfiles) {
   return new Map(users.rows.map((row) => [row.email, row]));
 }
 
+/** Finds the homework in SEEDED_WORK. Returns Map name -> submission id, without the ones that aren't there. */
+export async function findSeededWork(client, wanted) {
+  const found = new Map();
+  for (const [name, { problem, by = null, notBy = null }] of Object.entries(wanted)) {
+    const { rows } = await client.query(
+      `select s.id from submissions s join homework_items i on i.id = s."itemId" join users u on u.id = s."userId"
+       where i.slug = $1 and u.email like '%@example.com' and ($2::text is null or u.email = $2) and ($3::text is null or u.email <> $3)
+       order by u.email limit 1`,
+      [problem, by, notBy],
+    );
+    if (rows[0]) found.set(name, rows[0].id);
+  }
+  return found;
+}
+
+/** Puts the ids into the paths. Throws with the fix when a check needs work that isn't there. */
+export function fillWork(jobs, found) {
+  return jobs.map((job) => ({
+    ...job,
+    path: job.path.replace(/\{work:([^}]+)\}/g, (_match, name) => {
+      if (!found.has(name)) throw new Error(`The seeded homework the page-error gate needs is missing: ${name}. Run pnpm db:seed.`);
+      return found.get(name);
+    }),
+  }));
+}
+
 /** The user agent that marks one run's sessions. */
 export const gateUserAgent = (runId) => `${GATE_USER_AGENT} run=${runId}`;
 
