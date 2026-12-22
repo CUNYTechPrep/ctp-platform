@@ -10,10 +10,11 @@ import { talk } from "@/lib/homework/interviewer";
 
 export const dynamic = "force-dynamic";
 
+const openedBy = z.string().min(1).max(100);
 const saySchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS) }).strict(),
-  z.object({ action: z.literal("stuck") }).strict(),
-  z.object({ action: z.literal("done") }).strict(),
+  z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), openedBy }).strict(),
+  z.object({ action: z.literal("stuck"), openedBy }).strict(),
+  z.object({ action: z.literal("done"), openedBy }).strict(),
 ]);
 
 // POST /api/homework/items/[id]/chat: a message to the interviewer, or a press
@@ -23,6 +24,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   return withFellow(request, async ({ db, userId, place }) => {
     const say = saySchema.safeParse(await readJson(request));
     if (!say.success) return errorResponse(400, "bad_request", `Write a message of up to ${MAX_MESSAGE_CHARS.toLocaleString("en-US")} characters.`);
+    if (say.data.openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
     const env = await readRuntimeEnv();
     const said = await talk(db, { place, userId, itemId: id, now: new Date() }, say.data, await getRouter(env));
     if (said.result === "missing") return nothingHere();

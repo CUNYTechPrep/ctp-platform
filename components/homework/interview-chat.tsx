@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 const OUT: Record<NonNullable<Interview["out"]>, string> = {
   off: "The interviewer is out right now. The buttons still work, and here's what people usually ask.",
   "problem-limit": "That's all the messages for this problem. The buttons still work, and here's what people usually ask.",
-  "day-limit": "That's all the messages for today. They come back tomorrow. The buttons still work, and here's what people usually ask.",
+  "day-limit": "That's all the messages for today. They come back tomorrow, when you reload the page. The buttons still work, and here's what people usually ask.",
 };
 
 const WHY_NOT_DONE: Record<NonNullable<Interview["done"]>, string> = {

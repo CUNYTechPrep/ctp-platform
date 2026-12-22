@@ -54,7 +54,7 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ changed, ...chat }: { itemId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered: () => void }) {
+function InterviewBox({ changed, ...chat }: { itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const talk = useInterview(chat);
   return <InterviewChat talk={talk} changed={changed} />;
@@ -67,6 +67,8 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
   const [changed, setChanged] = useState(false);
   /** Counts changes, so an answer about older work doesn't hide a newer one. */
   const edits = useRef(0);
+  /** How many the interviewer has read. */
+  const readUpTo = useRef(0);
   const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
   // The first save starts the work, and the badge above comes from the server.
@@ -99,7 +101,11 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
   }
 
   // The interviewer reads the saved work too.
-  const save = async () => !draft.saver || (await draft.saver.flush());
+  async function saveForInterviewer(): Promise<boolean> {
+    if (draft.saver && !(await draft.saver.flush())) return false;
+    readUpTo.current = edits.current;
+    return true;
+  }
 
   async function sendIn(): Promise<string | null> {
     if (draft.saver && !(await draft.saver.flush())) return NOT_SAVED;
@@ -152,7 +158,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
           {mode === "work" && <SaveNote state={draft.state} />}
         </div>
       )}
-      {interview && mode !== "look" && <InterviewBox itemId={itemId} first={interview} changed={changed} post={post} beforeSend={save} onAnswered={() => setChanged(false)} />}
+      {interview && mode !== "look" && <InterviewBox itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} />}
     </div>
