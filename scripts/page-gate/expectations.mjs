@@ -139,6 +139,13 @@ export const APIS = [
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(404) },
   },
   {
+    // Off when HOMEWORK_IMPORT_TOKEN isn't set, as here. The route's own tests cover the rest.
+    route: "/api/admin/homework/import",
+    method: "POST",
+    path: "/api/admin/homework/import",
+    expect: everyone(status(404)),
+  },
+  {
     route: "/api/me/profile",
     method: "PUT",
     path: "/api/me/profile",

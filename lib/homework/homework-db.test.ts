@@ -1,0 +1,147 @@
+// Sections, access, import and publishing against the local Postgres. Fixtures
+// carry a per-run suffix and are removed in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import { readProblemFolders } from "../../scripts/homework/read-folder";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import { canPublish, canReadSubmission, canReviewSection, loadHomeworkViewer, type HomeworkViewer } from "./access";
+import { importProblems } from "./import";
+import { parseProblems, type ParsedProblem } from "./problem-files";
+import { publishVersion } from "./publish";
+import { saveSections, sectionsSchema } from "./sections";
+import { readStaffNotes } from "./staff-notes";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
+
+const RUN = randomUUID().slice(0, 8);
+const COHORT = `homework-${RUN}`;
+const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = prisma as unknown as Db;
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const login = (name: string) => `hw-${name}-${RUN}`;
+
+let cohortId = "";
+let actorId = "";
+let problems: ParsedProblem[] = [];
+
+const sections = (tuesday: { github: string; role: "FELLOW" | "TA" | "INSTRUCTOR" }[]) =>
+  sectionsSchema.parse({
+    cohort: COHORT,
+    sections: [
+      { name: "Tuesday", slug: "tuesday", classes: [{ week: 1, startsAt: "2027-02-02T18:30:00-05:00" }, { week: 2, startsAt: "2027-02-09T18:30:00-05:00" }], members: tuesday },
+      { name: "Friday", slug: "friday", classes: [{ week: 1, startsAt: "2027-01-29T15:00:00-05:00" }], members: [{ github: login("fri"), role: "FELLOW" }, { github: login("teacher"), role: "INSTRUCTOR" }] },
+    ],
+  });
+
+async function viewer(name: string): Promise<HomeworkViewer> {
+  const user = await db.user.upsert({
+    where: { email: `${login(name)}@ctp-test.example` },
+    update: {},
+    create: { name, email: `${login(name)}@ctp-test.example`, emailVerified: true, githubLogin: login(name) },
+  });
+  return loadHomeworkViewer(db, user);
+}
+
+beforeAll(async () => {
+  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  actorId = (await db.user.create({ data: { name: "Publisher", email: `${login("publisher")}@ctp-test.example`, emailVerified: true } })).id;
+  const folders = readProblemFolders(join(root, "examples/homework")).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files }));
+  const parsed = parseProblems(folders);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+  problems = parsed.problems;
+});
+
+afterAll(async () => {
+  const items = await db.homeworkItem.findMany({ where: { cohortId }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { targetId: { in: items.map(({ id }) => id) } } });
+  await db.submission.deleteMany({ where: { item: { cohortId } } });
+  await db.cohort.deleteMany({ where: { id: cohortId } });
+  await db.user.deleteMany({ where: { email: { endsWith: `-${RUN}@ctp-test.example` } } });
+  await prisma.$disconnect();
+});
+
+describe("sections and access", () => {
+  it("connects people to the section they were added to, and gives nobody else anything", async () => {
+    expect(await saveSections(db, sections([{ github: login("tue"), role: "FELLOW" }, { github: login("ta"), role: "TA" }]))).toEqual({ ok: true });
+    const [tue, fri, ta, teacher, stranger] = await Promise.all(["tue", "fri", "ta", "teacher", "stranger"].map(viewer));
+    const tuesday = { id: tue!.places[0]!.sectionId, cohortId };
+    const friday = { id: fri!.places[0]!.sectionId, cohortId };
+    const work = { userId: tue!.userId, authorSections: [tuesday] };
+
+    expect([tue, fri, ta, teacher, stranger].map((who) => canReadSubmission(who!, work))).toEqual([true, false, true, true, false]);
+    expect([canReviewSection(ta!, tuesday), canReviewSection(ta!, friday)]).toEqual([true, false]);
+    expect([canReviewSection(teacher!, tuesday), canReviewSection(teacher!, friday)]).toEqual([true, true]);
+    expect([tue, ta, teacher, stranger].map((who) => canPublish(who!, cohortId))).toEqual([false, false, true, false]);
+    expect(canPublish(teacher!, "another-cohort")).toBe(false);
+    expect(stranger!.places).toEqual([]);
+  });
+
+  it("makes the section match the file, and keeps the accounts that are still in it", async () => {
+    await saveSections(db, sections([{ github: login("tue"), role: "FELLOW" }, { github: login("new"), role: "TA" }]));
+    const rows = await db.sectionMember.findMany({ where: { section: { cohortId, slug: "tuesday" } }, orderBy: { githubLogin: "asc" } });
+    expect(rows.map(({ githubLogin, userId }) => [githubLogin, userId !== null])).toEqual([[login("new"), false], [login("tue"), true]]);
+  });
+
+  it("refuses a fellow in two sections, and dates out of order", () => {
+    expect(() => sections([{ github: login("fri"), role: "FELLOW" }])).toThrow(/already a fellow in tuesday/);
+    const backwards = { cohort: COHORT, sections: [{ name: "T", slug: "t", members: [], classes: [{ week: 1, startsAt: "2027-02-09T18:30:00-05:00" }, { week: 2, startsAt: "2027-02-02T18:30:00-05:00" }] }] };
+    expect(sectionsSchema.safeParse(backwards).success).toBe(false);
+  });
+});
+
+describe("importing and publishing", () => {
+  it("saves drafts, and does nothing the second time", async () => {
+    expect(await importProblems(db, problems)).toMatchObject({ ok: true, problems: problems.map(() => ({ version: 1, change: "new" })) });
+    expect(await db.homeworkVersion.count({ where: { item: { cohortId }, publishedAt: { not: null } } })).toBe(0);
+    expect(await importProblems(db, problems)).toMatchObject({ ok: true, problems: problems.map(() => ({ version: 1, change: "unchanged" })) });
+  });
+
+  it("keeps a null answer apart from no answer", async () => {
+    const test = await db.testCase.findFirst({ where: { version: { item: { cohortId, slug: "longest-name" } }, position: 3 } });
+    expect(test!.expected).toEqual({ value: null });
+  });
+
+  it("makes a new version of a changed problem, and leaves the published one alone", async () => {
+    const first = await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug: "longest-name" } } });
+    expect(await publishVersion(db, first.id, actorId)).toBe("published");
+    expect(await publishVersion(db, first.id, actorId)).toBe("already");
+    expect(await publishVersion(db, "nothing", actorId)).toBe("missing");
+
+    const changed = problems.map((problem) => (problem.slug === "longest-name" ? { ...problem, prompt: "New words." } : problem));
+    expect(await importProblems(db, changed)).toMatchObject({ ok: true, problems: expect.arrayContaining([expect.objectContaining({ slug: "longest-name", version: 2, change: "changed" })]) });
+    const versions = await db.homeworkVersion.findMany({ where: { itemId: first.itemId }, orderBy: { number: "asc" } });
+    expect(versions.map(({ prompt, publishedAt }) => [prompt === "New words.", publishedAt !== null])).toEqual([[false, true], [true, false]]);
+    expect(await db.auditLog.count({ where: { targetId: first.itemId, action: "homework.published", actorId } })).toBe(1);
+  });
+
+  it("saves nothing at all when one problem can't be saved", async () => {
+    const before = await db.homeworkVersion.count({ where: { item: { cohortId } } });
+    const moved = problems.map((problem) => ({ ...problem, prompt: `${problem.prompt} Again.`, position: problem.slug === "longest-name" ? 9 : problem.position }));
+    expect(await importProblems(db, moved)).toEqual({ ok: false, errors: [expect.stringContaining("already published")] });
+    expect(await importProblems(db, [{ ...problems[0]!, cohortSlug: "nowhere" }])).toEqual({ ok: false, errors: ["There's no cohort called nowhere."] });
+    expect(await db.homeworkVersion.count({ where: { item: { cohortId } } })).toBe(before);
+  });
+
+  it("gives the hints in order to the one reader of staff notes", async () => {
+    const version = await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug: "coat-check" } } });
+    const notes = await readStaffNotes(db, version.id);
+    expect(notes!.hints.map(({ tier }) => tier)).toEqual([1, 2, 3, 4]);
+    expect(notes!.neverSay).toContain("hash map");
+  });
+
+  it("no other code reads the staff-only tables", () => {
+    const allowed = ["lib/homework/staff-notes.ts", "lib/homework/import.ts", "lib/homework/homework-db.test.ts"];
+    const files = ["app", "lib", "components"].flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: "utf8" }).map((file) => join(dir, file)));
+    const readers = files.filter((file) => /\.tsx?$/.test(file) && /\b(staffNotes|homeworkStaffNotes|hintNote)\b/.test(readFileSync(join(root, file), "utf8")));
+    expect(readers.filter((file) => !allowed.includes(file))).toEqual([]);
+  });
+});
