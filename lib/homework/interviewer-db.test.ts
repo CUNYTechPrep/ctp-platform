@@ -49,7 +49,9 @@ const linesOf = (result: TalkResult) => chatOf(result).lines.map(({ kind, text }
 const write = async (code: string, name = "ana") => {
   const { itemId, now, place, userId } = who(name);
   const before = await db.submission.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { updatedAt: true } });
-  const result = await saveDraft(db, { place, userId, itemId, now, input: { expectedUpdatedAt: before?.updatedAt.toISOString() ?? null, language: "python", code: { python: code } } });
+  const { id: versionId } = await db.homeworkVersion.findFirstOrThrow({ where: { itemId, publishedAt: { not: null } }, orderBy: { number: "desc" }, select: { id: true } });
+  const input = { expectedUpdatedAt: before?.updatedAt.toISOString() ?? null, openedBy: userId, versionId, language: "python", code: { python: code } } as const;
+  const result = await saveDraft(db, { place, userId, itemId, now, input });
   if (!result.ok) throw new Error(result.reason);
 };
 
