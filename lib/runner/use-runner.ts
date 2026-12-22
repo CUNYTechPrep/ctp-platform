@@ -12,10 +12,12 @@ export type RunView = {
   outputLimited: boolean;
   /** By position in the problem's tests. Empty until each one finishes. */
   tests: (TestResult | undefined)[];
+  /** The test that has started and not finished. */
+  activeTest: number | null;
   end: RunEnd | null;
 };
 
-const fresh = (kind: RunView["kind"]): RunView => ({ kind, phase: "loading", output: [], outputLimited: false, tests: [], end: null });
+const fresh = (kind: RunView["kind"]): RunView => ({ kind, phase: "loading", output: [], outputLimited: false, tests: [], activeTest: null, end: null });
 
 function append(output: RunView["output"], { stream, text }: { stream: OutputStream; text: string }): RunView["output"] {
   const last = output.at(-1);
@@ -54,17 +56,19 @@ export function useRunner(makeRunner: () => Runner = createRunner): {
       let drawing = 0;
       const draw = () => {
         drawing = 0;
-        setView(state);
+        // Cleared, or a newer run started, while this was waiting to be drawn.
+        if (current.current === handle) setView(state);
       };
       const handle = getRunner().run(input, (event) => {
         if (current.current !== handle) return;
         if (event.type === "started") state = { ...state, phase: "running" };
         else if (event.type === "output") state = { ...state, output: append(state.output, event) };
         else if (event.type === "output-limit") state = { ...state, outputLimited: true };
+        else if (event.type === "test-started") state = { ...state, activeTest: event.index };
         else if (event.type === "test-finished") {
           const tests = [...state.tests];
           tests[event.index] = event.result;
-          state = { ...state, tests };
+          state = { ...state, tests, activeTest: null };
         } else if (event.type === "ended") {
           cancelAnimationFrame(drawing);
           state = { ...state, phase: "ended", end: event.end };
@@ -83,7 +87,11 @@ export function useRunner(makeRunner: () => Runner = createRunner): {
     busy: view !== null && view.phase !== "ended",
     run,
     stop: useCallback(() => current.current?.stop(), []),
-    clear: useCallback(() => setView(null), []),
+    clear: useCallback(() => {
+      // Whatever the last run still sends is no longer for this view.
+      current.current = null;
+      setView(null);
+    }, []),
     warm: useCallback((language) => getRunner().warm(language), [getRunner]),
   };
 }

@@ -5,11 +5,17 @@ import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { CheckReport, CheckResult } from "@/lib/runner/checks";
+import type { CheckReport, CheckResult, runChecks as runChecksType } from "@/lib/runner/checks";
 
-/** `?run` starts the checks by themselves and `?memory` adds the memory ones. CI uses both. */
-export function RunnerChecks() {
-  const [state, setState] = useState<"idle" | "running" | "done">("idle");
+type Run = typeof runChecksType;
+
+/**
+ * A browser driven by WebDriver, as in CI, starts by itself and also runs the
+ * check that fills the memory. A person presses the button and never gets that
+ * one, because it can crash their tab.
+ */
+export function RunnerChecks({ loadChecks = () => import("@/lib/runner/checks").then(({ runChecks }) => runChecks) }: { loadChecks?: () => Promise<Run> }) {
+  const [state, setState] = useState<"idle" | "running" | "done" | "failed">("idle");
   const [results, setResults] = useState<CheckResult[]>([]);
   const [report, setReport] = useState<CheckReport | null>(null);
   const started = useRef(false);
@@ -19,15 +25,22 @@ export function RunnerChecks() {
     started.current = true;
     setState("running");
     setResults([]);
-    const { runChecks } = await import("@/lib/runner/checks");
-    setReport(await runChecks({ memory, onResult: (result) => setResults((all) => [...all, result]) }));
-    setState("done");
-    started.current = false;
+    setReport(null);
+    try {
+      const runChecks = await loadChecks();
+      setReport(await runChecks({ memory, onResult: (result) => setResults((all) => [...all, result]) }));
+      setState("done");
+    } catch {
+      setState("failed");
+    } finally {
+      started.current = false;
+    }
   }
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.has("run")) void start(params.has("memory"));
+    if (navigator.webdriver && new URLSearchParams(window.location.search).has("run")) void start(true);
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const failed = results.filter(({ ok }) => !ok).length;
@@ -36,7 +49,9 @@ export function RunnerChecks() {
       ? "Not started"
       : state === "running"
         ? `Running: ${results.length} done so far`
-        : failed === 0
+        : state === "failed"
+          ? "The checks couldn't start. Check your connection and try again."
+          : failed === 0
           ? `All ${results.length} checks passed`
           : `${failed} of ${results.length} checks failed`;
 

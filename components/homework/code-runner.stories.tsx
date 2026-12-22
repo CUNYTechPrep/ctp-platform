@@ -121,6 +121,18 @@ export const AllTestsPass: Story = {
   },
 };
 
+// The code itself never ended, so no test ever started and none of them is to blame.
+export const OutOfTimeBeforeTheTests: Story = {
+  args: { makeRunner: playback([{ type: "started" }, { type: "ended", end: { status: "timeout" } }]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Stopped after 5 seconds"));
+    await expect(canvas.getAllByText("Not run")).toHaveLength(3);
+    await expect(canvas.queryByText("Out of time")).toBeNull();
+  },
+};
+
 // The second test never finished, so it ran out of time and the third never started.
 export const TestOutOfTime: Story = {
   args: { makeRunner: playback([{ type: "started" }, passed(0, `"Benjamin"`), { type: "test-started", index: 1 }, { type: "ended", end: { status: "timeout" } }]) },

@@ -91,8 +91,8 @@ export function RunResults({ view, tests, language, testsFolded = false, classNa
     const result = view.tests[index];
     if (result || !ended) return result;
     const expected = formatLiteral(cases[index]!.expected, language);
-    const firstMissing = view.tests.filter(Boolean).length;
-    return view.end?.status === "timeout" && index === firstMissing ? { status: "timeout", expected } : { status: "not-run", expected };
+    // The code itself can run out of time before any test starts.
+    return view.end?.status === "timeout" && index === view.activeTest ? { status: "timeout", expected } : { status: "not-run", expected };
   };
 
   return (

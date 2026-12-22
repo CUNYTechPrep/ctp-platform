@@ -55,4 +55,10 @@ describe("describeError", () => {
     expect(describeError(new RangeError("too far"), "blob:x", formatValue)).toEqual({ message: "RangeError: too far", line: null });
     expect(describeError({ code: 1 }, "blob:x", formatValue)).toEqual({ message: "Uncaught { code: 1 }", line: null });
   });
+
+  it("survives an error that throws when it's read", () => {
+    const error = new Error("fine");
+    Object.defineProperty(error, "message", { get: () => { throw new Error("no"); } });
+    expect(describeError(error, "blob:x", formatValue)).toMatchObject({ message: expect.any(String), line: null });
+  });
 });

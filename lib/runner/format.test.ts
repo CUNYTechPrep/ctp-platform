@@ -36,6 +36,15 @@ describe("formatValue", () => {
     expect(formatValue(Array.from({ length: 1e6 }, (_, i) => i)).length).toBeLessThan(2_100);
     expect(formatValue("x".repeat(1e6)).length).toBeLessThan(2_100);
   });
+
+  it("stops early on a small value that repeats itself a million million times", () => {
+    let value: unknown = {};
+    for (let i = 0; i < 6; i += 1) value = Array(100).fill(value);
+    const from = performance.now();
+    expect(formatValue(value).length).toBeLessThan(2_100);
+    expect(formatValue(new Map([[value, new Set([value])]])).length).toBeLessThan(2_100);
+    expect(performance.now() - from).toBeLessThan(500);
+  });
 });
 
 describe("formatLogArguments", () => {

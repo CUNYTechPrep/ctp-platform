@@ -8,7 +8,7 @@ on:
       - "lib/runner/**"
       - "app/runner/**"
       - "app/design-system/code-runner/**"
-      - "components/ctp/code-*"
+      - "components/homework/**"
       - "scripts/runner-assets/**"
       - "scripts/runner-checks/**"
       - ".github/workflows/runner-browsers.yml"

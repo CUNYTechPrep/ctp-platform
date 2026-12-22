@@ -50,6 +50,8 @@ function formatObject(value: object, seen: object[], budget: { left: number }): 
 
 function formatNested(value: unknown, seen: object[], budget: { left: number }): string {
   if (budget.left <= 0) return "…";
+  // Lists inside lists cost something too, or a small value that repeats itself could take forever.
+  if (typeof value === "object" && value !== null) budget.left -= 2;
   let text: string;
   if (typeof value === "string") text = JSON.stringify(clip(value));
   else if (typeof value === "bigint") text = `${value}n`;
