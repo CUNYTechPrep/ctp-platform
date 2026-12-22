@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { NotebookPen } from "lucide-react";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { WeekItems, weekSummary } from "@/components/homework/week-list";
+import { Button } from "@/components/ui/button";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
+import { cohortsToPublish } from "@/lib/homework/publishing";
 
 export const metadata: Metadata = { title: "Homework | CTP Spring Platform" };
 
@@ -15,11 +18,13 @@ export const dynamic = "force-dynamic";
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
   const picked = firstOf((await searchParams).section);
-  const { place, sections, inSection, canWork, weeks, login } = await withHomeworkReader("/homework", async ({ session, place, sections, inSection, canWork }, db) => ({
+  const { place, sections, inSection, canWork, weeks, login, reviews, publishes } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => ({
     place,
     sections,
     inSection,
     canWork,
+    reviews: viewer.places.some(({ role }) => role !== "FELLOW"),
+    publishes: cohortsToPublish(viewer).length > 0,
     login: session.user.githubLogin,
     weeks: place ? await loadWeeks(db, place, session.user.id, new Date()) : [],
   }), picked);
@@ -37,10 +42,22 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
     );
   }
 
+  const links = reviews ? (
+    <>
+      <Button asChild>
+        <Link href={`/homework/review${inSection}`}>Who turned in what</Link>
+      </Button>
+      {publishes && (
+        <Button asChild variant="outline">
+          <Link href="/admin/homework">Publish homework</Link>
+        </Button>
+      )}
+    </>
+  ) : undefined;
   const ordered = [...weeks.filter(({ current }) => current), ...weeks.filter(({ current }) => !current).reverse()];
   return (
     <div>
-      <PageHeader title="Homework" description={canWork ? `Your section meets ${place.sectionName}.` : `You're looking at what the ${place.sectionName} section sees.`} />
+      <PageHeader title="Homework" description={canWork ? `Your section meets ${place.sectionName}.` : `You're looking at what the ${place.sectionName} section sees.`} actions={links} />
       {sections.length > 1 && (
         <div className="mb-6">
           <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: `/homework?section=${slug}`, text: name, current: slug === place.sectionSlug }))} />

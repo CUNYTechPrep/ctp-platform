@@ -34,6 +34,10 @@ const SECTION_ONLY = {
   staff: page(),
 };
 
+/** Homework of a whole section: the seeded staff account is the instructor. */
+const REVIEWERS_ONLY = { "signed-out": redirect("/sign-in"), guest: status(404), fellow: status(404), staff: page() };
+const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), guest: status(404), fellow: status(404), staff: status(404) };
+
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
 export const PAGES = {
   "/": {
@@ -115,6 +119,27 @@ export const PAGES = {
       { name: "a writing exercise", path: "/homework/week/1/library-hold", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
     ],
   },
+  "/homework/review": {
+    variants: [
+      { name: "the first section, every week", path: "/homework/review", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "one section, one week", path: "/homework/review?section=tuesday&week=1", expect: REVIEWERS_ONLY },
+    ],
+  },
+  "/homework/review/[id]": {
+    // Seeded: Maya's work on week 1's first problem. Fellows can read their own.
+    variants: [
+      { name: "one fellow's work", path: "/homework/review/seed-submission-maya-1", matrix: ALL_COMBOS, expect: { ...REVIEWERS_ONLY, fellow: page() } },
+      { name: "somebody else's work", path: "/homework/review/seed-submission-other-1", expect: REVIEWERS_ONLY },
+      { name: "work that isn't there", path: "/homework/review/gate-nothing", expect: NOBODY_FINDS_IT },
+    ],
+  },
+  "/admin/homework": {
+    variants: [{ name: "publish homework", path: "/admin/homework", matrix: ["desktop-dark", "mobile-light"], expect: REVIEWERS_ONLY }],
+  },
+  "/admin/homework/[id]": {
+    // Version ids are made up by the database, so the gate only checks who gets in. The preview has database tests.
+    variants: [{ name: "a version that isn't there", path: "/admin/homework/gate-nothing", expect: NOBODY_FINDS_IT }],
+  },
   "/design-system": {
     variants: [{ name: "design system", path: "/design-system", matrix: ALL_COMBOS, expect: everyone(page()) }],
   },
@@ -191,6 +216,12 @@ export const APIS = [
     method: "POST",
     path: "/api/homework/items/gate-nothing/submit",
     expect: { "signed-out": status(401), guest: status(404), fellow: status(422), staff: status(404) },
+  },
+  {
+    route: "/api/admin/homework/versions/[id]/publish",
+    method: "POST",
+    path: "/api/admin/homework/versions/gate-nothing/publish",
+    expect: { "signed-out": status(401), guest: status(404), fellow: status(404), staff: status(404) },
   },
   {
     route: "/api/me/profile",
