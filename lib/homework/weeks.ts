@@ -22,3 +22,8 @@ const DUE = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", wee
 export function formatClassTime(date: Date): string {
   return DUE.format(date).replace(/\u202f/g, " ");
 }
+
+/** The week in an address, or null when it isn't a plain number. */
+export function weekParam(value: string): number | null {
+  return /^[1-9]\d?$/.test(value) ? Number(value) : null;
+}
