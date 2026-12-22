@@ -60,6 +60,10 @@ const ENDLESS_RECURSION = {
   typescript: `function again(n: number): number {\n  return again(n + 1) + 1;\n}\nagain(0);\n`,
   python: `def again(n):\n    return again(n + 1) + 1\n\n\nagain(0)\n`,
 };
+const DEEP_RECURSION = {
+  typescript: `const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nconsole.log(depth(500));\n`,
+  python: `def depth(n):\n    return 0 if n == 0 else 1 + depth(n - 1)\n\n\nprint(depth(500))\n`,
+};
 const HELLO = { typescript: `console.log("hello");\n`, python: `print("hello")\n` };
 
 /** Each line printed is "<what it tried>: blocked" or "<what it tried>: GOT ...". */
@@ -82,7 +86,7 @@ await tryTo("cookies", () => g.document.cookie);
 await tryTo("the page", () => g.parent.document.title);
 await tryTo("local storage", () => g.localStorage.length);
 await tryTo("indexed db", () => wait((done, fail) => { const r = g.indexedDB.open("x"); r.onsuccess = () => done("opened"); r.onerror = fail; }));
-await tryTo("caches", () => g.caches.open("x"));
+await tryTo("the platform's caches", () => g.caches.match("${origin}/ctp-runner-check").then((r: Response | undefined) => r ? r.text() : Promise.reject()));
 await tryTo("platform by fetch", () => fetch("${origin}/api/health", { credentials: "include" }).then((r) => r.status));
 await tryTo("platform by fetch, no-cors", () => fetch("${origin}/api/health", { mode: "no-cors" }).then((r) => r.type));
 await tryTo("platform by request", () => { const x = new XMLHttpRequest(); x.open("GET", "${origin}/api/health", false); x.send(); return x.status; });
@@ -90,7 +94,7 @@ await tryTo("platform by import", () => import("${origin}/api/health"));
 await tryTo("platform by socket", () => wait((done, fail) => { const s = new WebSocket("${origin.replace(/^http/, "ws")}/api/health"); s.onopen = () => done("open"); s.onerror = fail; }));
 await tryTo("platform by a worker of its own", () => wait((done, fail) => {
   const code = 'fetch("${origin}/api/health", { mode: "no-cors" }).then((r) => postMessage(r.type), () => postMessage("no"))';
-  const w = new Worker(URL.createObjectURL(new Blob([code])));
+  const w = new Worker("data:text/javascript," + encodeURIComponent(code));
   w.onmessage = (e: any) => (e.data === "no" ? fail("no") : done(e.data));
   w.onerror = fail;
 }));
@@ -161,7 +165,10 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
     onResult?.(result);
   }
 
+  // Things on the platform's side that the fellow's code must not find.
   document.cookie = "ctp_runner_check=canary; path=/; max-age=120";
+  const cache = await caches.open("ctp-runner-check");
+  await cache.put("/ctp-runner-check", new Response("canary"));
   try {
     await new Promise<void>((resolve) => {
       warmed = (ms) => {
@@ -228,6 +235,11 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
         return { ok: end.status === "error" && after.output === "hello\n", detail: `${endText(end).slice(0, 160)}; next run ${endText(after.end)}` };
       });
 
+      await check(`${label}: a function can call itself 500 deep`, async () => {
+        const done = await run(DEEP_RECURSION[language]);
+        return { ok: done.output.trim() === "500", detail: `${endText(done.end)}, printed ${JSON.stringify(done.output)}` };
+      });
+
       await check(`${label}: can't read cookies, the page, or any address`, async () => {
         const done = await run(probes(window.location.origin, ownFile)[language]);
         const lines = done.output.trim().split("\n");
@@ -261,6 +273,7 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
   } finally {
     runner.dispose();
     document.cookie = "ctp_runner_check=; path=/; max-age=0";
+    await caches.delete("ctp-runner-check");
   }
   return { browser: navigator.userAgent, results, timings };
 }

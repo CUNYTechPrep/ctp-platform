@@ -10,7 +10,7 @@ describe("the locked frame", () => {
     expect(rule("sandbox")).toBe("sandbox allow-scripts");
     expect(rule("default-src")).toBe("default-src 'none'");
     expect(rule("connect-src")).toBe(`connect-src ${origin}/_next/static/runner/`);
-    expect(rule("worker-src")).toBe("worker-src blob:");
+    expect(rule("worker-src")).toBe("worker-src data:");
     expect(rule("script-src")).not.toContain(`${origin}/ `);
   });
 

@@ -2,7 +2,7 @@
 // seconds, so one worker serves many runs. Each run gets an empty namespace.
 
 import { createOutput, type OutputWriter } from "../output";
-import type { FrameToWorker, RunEvent, RunnerError, RunRequest, TestResult, WorkerToFrame } from "../protocol";
+import type { FrameToWorker, RunEnd, RunEvent, RunnerError, RunRequest, TestResult, WorkerToFrame } from "../protocol";
 import HARNESS from "./harness.py?raw";
 import { takeMessagePort } from "./worker-port";
 
@@ -48,9 +48,15 @@ function run({ code, tests }: RunRequest) {
     }
     send({ type: "ended", end: { status: "finished" } });
   } catch (error) {
-    // Python itself crashed (out of memory, or out of stack). The frame starts a new one.
+    // Python itself crashed, so the frame has to start a new one. Safari gives a
+    // worker less room for nested calls than Python thinks it has, so code that
+    // calls itself forever can end here in place of a RecursionError.
     harness = null;
-    send({ type: "ended", end: { status: "unavailable", reason: error instanceof Error ? error.message : String(error) } });
+    const reason = error instanceof Error ? error.message : String(error);
+    const end: RunEnd = /call stack|recursion/i.test(reason)
+      ? { status: "error", error: { message: "RecursionError: a function called itself too many times", line: null } }
+      : { status: "unavailable", reason };
+    port.post({ type: "event", broken: true, event: { type: "ended", end } });
   }
 }
 

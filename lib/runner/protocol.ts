@@ -87,7 +87,11 @@ export type PageToFrame =
 export type FrameToPage = { type: "ready" } | { type: "warmed"; language: RunnerLanguage; ms: number } | { type: "event"; id: number; event: RunEvent };
 
 export type FrameToWorker = { type: "load"; assetBase: string } | { type: "run"; request: RunRequest };
-export type WorkerToFrame = { type: "loaded" } | { type: "load-failed"; reason: string } | { type: "event"; event: RunEvent };
+export type WorkerToFrame =
+  | { type: "loaded" }
+  | { type: "load-failed"; reason: string }
+  /** `broken` means that the worker can't be used again, for example because Python itself crashed. */
+  | { type: "event"; event: RunEvent; broken?: boolean };
 
 export function isRunnerLanguage(value: unknown): value is RunnerLanguage {
   return typeof value === "string" && (RUNNER_LANGUAGES as readonly string[]).includes(value);
