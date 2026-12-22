@@ -1,0 +1,9 @@
+{
+  "function": { "typescript": "longestName", "python": "longest_name" },
+  "params": ["names"],
+  "tests": [
+    { "name": "One name is longest", "input": { "names": ["Ana", "Benjamin", "Cy"] }, "expected": "Benjamin" },
+    { "name": "Two names tie", "note": "the first one stays", "input": { "names": ["Dee", "Eli", "Al"] }, "expected": "Dee" },
+    { "name": "Nobody is coming", "input": { "names": [] }, "expected": null }
+  ]
+}

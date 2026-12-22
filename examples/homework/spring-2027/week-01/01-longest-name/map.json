@@ -1,0 +1,13 @@
+{
+  "nodes": [
+    { "id": "guest-list", "position": { "x": 0, "y": 100 }, "data": { "label": "Guest list", "kind": "store" } },
+    { "id": "party-api", "position": { "x": 200, "y": 100 }, "data": { "label": "Party API", "kind": "box" } },
+    { "id": "name-picker", "position": { "x": 400, "y": 100 }, "data": { "label": "Name picker", "kind": "box", "youAreHere": true } },
+    { "id": "tag-printer", "position": { "x": 400, "y": 0 }, "data": { "label": "Tag printer", "kind": "box", "alreadyWritten": true } }
+  ],
+  "edges": [
+    { "id": "guest-list-to-party-api", "source": "guest-list", "target": "party-api" },
+    { "id": "party-api-to-name-picker", "source": "party-api", "target": "name-picker" },
+    { "id": "name-picker-to-tag-printer", "source": "name-picker", "target": "tag-printer" }
+  ]
+}
