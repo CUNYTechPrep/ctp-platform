@@ -23,6 +23,7 @@ const meta = {
     drawing: null,
     body: "",
     maxLength: 50_000,
+    interview: null,
     hints: { hints: [], block: "empty" },
     toClaude: false,
     turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false },

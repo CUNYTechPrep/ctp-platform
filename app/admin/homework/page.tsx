@@ -15,6 +15,8 @@ export const metadata: Metadata = { title: "Publish homework | CTP Spring Platfo
 
 export const dynamic = "force-dynamic";
 
+const number = (value: number) => value.toLocaleString("en-US");
+
 // Instructors only. Being platform staff is not enough.
 export default async function AdminHomeworkPage() {
   const items = await withHomeworkReader("/admin/homework", async ({ viewer }, db) => {
@@ -47,6 +49,7 @@ export default async function AdminHomeworkPage() {
                 <TableHead scope="col">Newest version</TableHead>
                 <TableHead scope="col">Turned in</TableHead>
                 <TableHead scope="col">Hints given</TableHead>
+                <TableHead scope="col">Interviewer</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -71,6 +74,15 @@ export default async function AdminHomeworkPage() {
                   </TableCell>
                   <TableCell className="tabular-nums">{item.turnedIn}</TableCell>
                   <TableCell className="tabular-nums">{item.hintsGiven}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {item.chat ? `${item.chat.messages} ${item.chat.messages === 1 ? "message" : "messages"}` : "No messages"}
+                    {item.chat && item.chat.notCovered > 0 && <span className="block text-sm text-muted-foreground">{item.chat.notCovered} not in the facts</span>}
+                    {item.chat?.tokens && (
+                      <span className="block text-sm text-muted-foreground">
+                        Tokens a reply: {number(item.chat.tokens.averageIn)} in, {number(item.chat.tokens.averageOut)} out. Most: {number(item.chat.tokens.mostIn)} in, {number(item.chat.tokens.mostOut)} out.
+                      </span>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

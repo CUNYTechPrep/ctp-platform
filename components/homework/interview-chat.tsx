@@ -1,0 +1,148 @@
+"use client";
+
+import { LifeBuoy, MessagesSquare, Send } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+
+import { HINT_ABOUT, WHY_NO_HINT } from "@/components/homework/hint-panel";
+import type { Talk } from "@/components/homework/use-interview";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
+import { cn } from "@/lib/utils";
+
+const OUT: Record<NonNullable<Interview["out"]>, string> = {
+  off: "The interviewer is out right now. The buttons still work, and here's what people usually ask.",
+  "problem-limit": "That's all the messages for this problem. The buttons still work, and here's what people usually ask.",
+  "day-limit": "That's all the messages for today. They come back tomorrow. The buttons still work, and here's what people usually ask.",
+};
+
+const WHY_NOT_DONE: Record<NonNullable<Interview["done"]>, string> = {
+  empty: "“I'm done” opens once you've written something.",
+  finished: "You've had both closing questions. Turn it in when you're ready.",
+};
+
+/** What a control beside the message box can read and change. */
+export type MessageBox = { text: string; setText: (text: string) => void; disabled: boolean };
+
+function Line({ line }: { line: ChatLine }) {
+  const theirs = isTheirs(line.kind);
+  return (
+    <li className={cn("grid max-w-[85%] gap-1 rounded-lg p-3", theirs ? "ml-auto bg-primary text-primary-foreground" : "mr-auto bg-accent text-accent-foreground")}>
+      <span className="text-xs font-semibold">{theirs ? "You" : line.kind === "HINT" && line.tier ? `Hint ${line.tier} of 4: ${HINT_ABOUT[line.tier - 1]}` : "Interviewer"}</span>
+      <p className="whitespace-pre-wrap break-words">{line.text}</p>
+    </li>
+  );
+}
+
+/**
+ * The chat with the interviewer. `beside` puts a control next to Send that can
+ * fill the message box, for example a microphone.
+ */
+export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; beside?: (box: MessageBox) => ReactNode }) {
+  const { interview, sending, problem, help, say } = talk;
+  const { lines, out, common, closed } = interview;
+  const [text, setText] = useState("");
+  const log = useRef<HTMLOListElement>(null);
+  // The server has the last word. This only opens the buttons again after a change.
+  const stuck = changed && (interview.stuck === "empty" || interview.stuck === "locked") ? null : interview.stuck;
+  const done = changed && interview.done === "empty" ? null : interview.done;
+
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [lines.length, sending, help]);
+
+  async function send() {
+    const message = text.trim();
+    if (!message || sending) return;
+    if (await say({ action: "message", text: message })) setText("");
+  }
+  function onKeyDown(event: KeyboardEvent) {
+    // Enter sends and Shift + Enter starts a new line. While an accent or a character is being put together, Enter belongs to that.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    void send();
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <MessagesSquare className="size-5 text-primary" aria-hidden="true" /> Interviewer
+        </CardTitle>
+        <CardDescription>{out === "off" ? "You don't have to talk to turn in your work." : "This goes to Claude, without your name. Your TA can't read it. You don't have to talk to turn in your work."}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <ol ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="grid max-h-112 content-start gap-3 overflow-y-auto">
+          {out !== "off" && (
+            <li className="mr-auto max-w-[85%] rounded-lg bg-accent p-3 text-accent-foreground">
+              Read the problem, then ask me about anything it leaves out. Before you build, tell me your plan.
+            </li>
+          )}
+          {lines.map((line) => (
+            <Line key={line.position} line={line} />
+          ))}
+          {sending && <li className="mr-auto rounded-lg bg-accent p-3 text-accent-foreground">One moment…</li>}
+        </ol>
+        {help && (
+          <p role="alert" className="flex gap-3 rounded-lg border-2 border-primary p-4">
+            <LifeBuoy className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+            {help}
+          </p>
+        )}
+        {problem && (
+          <p role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
+        {closed ? (
+          <p className="text-sm text-muted-foreground">This is turned in, so the chat is closed.</p>
+        ) : (
+          <>
+            {out === null && (
+              <div className="grid gap-2">
+                <Label htmlFor="message">Your message</Label>
+                <Textarea id="message" rows={2} value={text} maxLength={MAX_MESSAGE_CHARS} aria-describedby="message-keys" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" disabled={sending || !text.trim()} onClick={send}>
+                    <Send aria-hidden="true" /> Send
+                  </Button>
+                  {beside?.({ text, setText, disabled: sending })}
+                  <span id="message-keys" className="text-sm text-muted-foreground">
+                    Enter sends. Shift and Enter starts a new line.
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className="grid gap-2 border-t border-border pt-4">
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" disabled={sending || stuck !== null} onClick={() => void say({ action: "stuck" })}>
+                  I&apos;m stuck
+                </Button>
+                <Button type="button" variant="outline" size="sm" disabled={sending || done !== null} onClick={() => void say({ action: "done" })}>
+                  I&apos;m done
+                </Button>
+              </div>
+              {stuck && <p className="text-sm text-muted-foreground">{stuck === "locked" && out === null ? "Give it another try, or tell me what you tried. Then the next hint opens." : WHY_NO_HINT[stuck]}</p>}
+              {done && done !== stuck && <p className="text-sm text-muted-foreground">{WHY_NOT_DONE[done]}</p>}
+            </div>
+          </>
+        )}
+        {common && !closed && (
+          <section aria-label="What people usually ask" className="grid gap-3 rounded-lg border border-border p-4">
+            {out && <p>{OUT[out]}</p>}
+            <dl className="grid gap-3">
+              {common.map(({ question, answer }) => (
+                <div key={question}>
+                  <dt className="font-semibold">{question}</dt>
+                  <dd>{answer}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
