@@ -88,8 +88,12 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               <dl className="grid gap-3">
                 {staffNotes.interview.facts.map(({ question, answer }) => (
                   <div key={question}>
-                    <dt className="font-semibold">{question}</dt>
-                    <dd>{answer}</dd>
+                    <dt className="font-semibold">
+                      <InlineCode>{question}</InlineCode>
+                    </dt>
+                    <dd>
+                      <InlineCode>{answer}</InlineCode>
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -97,7 +101,9 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
                 <h3 className="font-semibold">It hands these back</h3>
                 <ul className="list-disc pl-6">
                   {staffNotes.interview.theirsToDecide.map((question) => (
-                    <li key={question}>{question}</li>
+                    <li key={question}>
+                      <InlineCode>{question}</InlineCode>
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -105,10 +111,14 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
                 <h3 className="font-semibold">After “I&apos;m done”</h3>
                 <ol className="list-decimal pl-6">
                   {staffNotes.interview.closingQuestions.map((question) => (
-                    <li key={question}>{question}</li>
+                    <li key={question}>
+                      <InlineCode>{question}</InlineCode>
+                    </li>
                   ))}
                 </ol>
-                <p className="text-sm text-muted-foreground">Note: {staffNotes.interview.closingNote}</p>
+                <p className="text-sm text-muted-foreground">
+                  Note: <InlineCode>{staffNotes.interview.closingNote}</InlineCode>
+                </p>
               </div>
             </section>
           )}
