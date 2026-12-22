@@ -72,7 +72,7 @@ Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.
 - **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
 - **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
 - **Haiku answers through `lib/ai/classroom-router.ts`, and only checked replies are shown.** It can be missing, so always have something written to show instead. Never add a name, an email or a login from an account. See `docs/ai.md`.
-- **Homework access goes through `lib/homework/access.ts`.** A fellow sees their own work, a TA sees their section, an instructor sees all of them. Hint notes and written hints are staff only, and `lib/homework/staff-notes.ts` is their one reader. See `docs/homework.md`.
+- **Homework access goes through `lib/homework/access.ts`.** A fellow sees their own work, a TA sees their section, an instructor sees all of them. Hint notes, written hints and the interviewer's notes are staff only, and `lib/homework/staff-notes.ts` is their one reader. See `docs/homework.md`.
 - **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The Data teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done

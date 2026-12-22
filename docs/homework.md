@@ -27,6 +27,7 @@ One folder for each problem: `<cohort>/week-01/01-longest-name/`.
 | `tests.json` | At least three test cases, the same for both languages | yes, for code problems |
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
 | `staff/hints.md` | Four hints, each with a note and the hint itself, and the words a hint may never use | yes, to the staff-only tables |
+| `staff/facts.md` | What the interviewer can share, what it hands back, and how it closes | yes, when `interviewer` is `true` |
 | `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`
@@ -36,6 +37,16 @@ when only one section has it.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`).
+
+With `interviewer: true`, `staff/facts.md` has three parts:
+
+- **`## Facts`**: a list of `- **A question a fellow might ask?** The answer.`, 40 words at most
+- **`## Theirs to decide`**: questions that are really the exercise, so it hands them back
+- **`## Closing`**: a `**Note:**` on what the work should cost and what breaks it, then
+  `**Written question 1:**` and `**Written question 2:**`, 60 words at most
+
+Fellows read the facts and the two questions when the interviewer is out, so
+nothing from the `neverSay` list can be in them.
 
 ## Checking and importing
 
@@ -130,6 +141,32 @@ and the page says so before they ask. A hint that fails a check in `lib/homework
 for once more, and after that the fellow gets the one in `staff/hints.md`. That
 one also shows when Haiku is down or isn't set up, so hints always work.
 
+**The interviewer** (`lib/homework/interviewer.ts`) is a typed chat that takes the
+hint button's place when a problem has `interviewer: true`.
+
+- The server decides what may come next, and Haiku only writes the words
+  (`lib/homework/ask-interviewer.ts`). Haiku labels each reply an answer, a
+  question or a closing question, and each label has its own checks
+  (`lib/homework/reply-rules.ts`). One more try, and then a written line.
+- **I'm stuck** gives the four hints, in order. The next one opens after a change,
+  or after they say what they tried.
+- **I'm done** brings the closing note in, and two closing questions. It doesn't
+  turn anything in.
+- 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
+  shows the facts, and the buttons give the written hints and questions.
+- When someone writes that they may be in danger, the page shows 988 and
+  `HOMEWORK_HELP_CONTACT`. Nothing they wrote is saved, and nobody is told.
+
+Only the fellow reads their chat. Its rows hang off the item and not off the
+submission, so a page that loads a submission for a TA can't pick them up.
+Instructors see totals on `/admin/homework`, with how many questions the facts
+missed and what a reply takes in tokens.
+
+`useInterview` is the chat without its looks, and `InterviewChat` draws it.
+Speaking and listening go in from outside: `onReply` hands over each new reply,
+and `beside` puts a control next to **Send** that can fill the message box. Both
+meet in `InterviewBox` in `components/homework/answer.tsx`.
+
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
@@ -172,6 +209,7 @@ An instructor can still open it by its link.
 Only the fellow sees which hints they asked for, so nobody pays for asking.
 Instructors see how many each problem took, on `/admin/homework`.
 
-The hint notes, the written hints and the `neverSay` lists are staff only.
+The hint notes, the written hints, the `neverSay` lists and the interviewer's
+notes are staff only.
 `lib/homework/staff-notes.ts` is the only code that reads them, and a test fails
 if another file does. The test cases are not secret: they run in the browser.

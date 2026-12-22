@@ -84,7 +84,7 @@ Read** to the token.
 
 ## The classroom router
 
-Homework hints ask Haiku through CTP's classroom router, which keeps the
+Homework hints and the interviewer ask Haiku through CTP's classroom router, which keeps the
 provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
 code that talks to it, in OpenAI's chat format, for Claude too.
 
@@ -106,7 +106,7 @@ What each request asks of the router:
   Then Haiku thinks more, and a reply that runs out of room is thrown away for the
   written version
 - `max_tokens: 3000`, thinking included
-- `usage` in the answer, with thinking counted. It's saved with each hint
+- `usage` in the answer, with thinking counted. It's saved with each hint and reply
 
 Everyone's requests share one key. After a 429 or a 5xx the Worker waits a second
 and tries once more. After that the fellow gets the written version.
