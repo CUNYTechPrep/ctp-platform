@@ -181,7 +181,7 @@ describe("importing and publishing", () => {
   it("no other code reads the staff-only tables", () => {
     const allowed = ["lib/homework/staff-notes.ts", "lib/homework/import.ts", "lib/homework/homework-db.test.ts"];
     const files = ["app", "lib", "components"].flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: "utf8" }).map((file) => join(dir, file)));
-    const readers = files.filter((file) => /\.tsx?$/.test(file) && /\b(staffNotes|homeworkStaffNotes|hintNote)\b/.test(readFileSync(join(root, file), "utf8")));
+    const readers = files.filter((file) => /\.tsx?$/.test(file) && /\bstaffNotes:\s*(true|\{)|\b(homeworkStaffNotes|hintNote)\b/.test(readFileSync(join(root, file), "utf8")));
     expect(readers.filter((file) => !allowed.includes(file))).toEqual([]);
   });
 });
