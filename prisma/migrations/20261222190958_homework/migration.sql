@@ -5,6 +5,9 @@ CREATE TYPE "SectionRole" AS ENUM ('FELLOW', 'TA', 'INSTRUCTOR');
 CREATE TYPE "HomeworkKind" AS ENUM ('CODE', 'WRITING', 'TICK');
 
 -- CreateEnum
+CREATE TYPE "DiagramPieces" AS ENUM ('NONE', 'TABLES', 'ALL');
+
+-- CreateEnum
 CREATE TYPE "CodeLanguage" AS ENUM ('TYPESCRIPT', 'PYTHON');
 
 -- CreateEnum
@@ -60,7 +63,7 @@ CREATE TABLE "homework_items" (
     "slug" TEXT NOT NULL,
     "kind" "HomeworkKind" NOT NULL,
     "sheetHeading" TEXT NOT NULL,
-    "diagramsOn" BOOLEAN NOT NULL DEFAULT false,
+    "diagrams" "DiagramPieces" NOT NULL DEFAULT 'NONE',
     "hintsOn" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,

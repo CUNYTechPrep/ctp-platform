@@ -29,8 +29,8 @@ export type ParsedProblem = {
   sheetHeading: string;
   /** Set when only one section has it. */
   sectionSlug: string | null;
-  /** Fellows draw their answer. */
-  diagramsOn: boolean;
+  /** What fellows can draw their answer with. */
+  diagrams: DiagramPiecesName;
   hintsOn: boolean;
   appMap: Diagram | null;
   starters: { typescript: { functionName: string; code: string }; python: { functionName: string; code: string } } | null;
@@ -48,6 +48,9 @@ const FOLDER = /^([a-z0-9-]+)\/week-(\d{2})\/(\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$
 // problem.md: settings between two --- lines, then the text fellows read
 // ---------------------------------------------------------------------------
 
+export type DiagramPiecesName = "NONE" | "TABLES" | "ALL";
+const DIAGRAMS = { false: "NONE", tables: "TABLES", true: "ALL" } as const satisfies Record<string, DiagramPiecesName>;
+
 const yesNo = z.enum(["true", "false"], { error: "Write true or false." }).transform((value) => value === "true");
 
 const settingsSchema = z
@@ -56,8 +59,8 @@ const settingsSchema = z
     week: z.coerce.number().int().min(1).max(20),
     position: z.coerce.number().int().min(1).max(20),
     kind: z.enum(HOMEWORK_KINDS),
-    /** Fellows draw their answer in the page. */
-    diagrams: yesNo.default(false),
+    /** What fellows draw their answer with: nothing, tables, or every piece. */
+    diagrams: z.enum(["false", "tables", "true"], { error: "Write false, tables or true." }).transform((value) => DIAGRAMS[value]).default("NONE"),
     hints: yesNo.default(true),
     /** From Week 3. */
     interviewer: yesNo.default(false),
@@ -190,7 +193,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   }
   const { title, week, position, kind, diagrams, hints, interviewer } = settings.data;
   if (interviewer) errors.push("interviewer: true isn't supported yet.");
-  if (diagrams && kind !== "WRITING") errors.push("Only a WRITING item can have diagrams.");
+  if (diagrams !== "NONE" && kind !== "WRITING") errors.push("Only a WRITING item can have diagrams.");
   if (week !== Number(weekText)) errors.push(`problem.md says week ${week}, but the folder is week-${weekText}.`);
   if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
   if (problemFile.body === "") errors.push("problem.md has no text for fellows to read.");
@@ -247,7 +250,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       prompt: problemFile.body,
       sheetHeading: settings.data.sheet ?? defaultSheetHeading(kind, week, position, title),
       sectionSlug: settings.data.section ?? null,
-      diagramsOn: diagrams,
+      diagrams,
       hintsOn,
       appMap,
       starters,

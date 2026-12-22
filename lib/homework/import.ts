@@ -47,7 +47,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
           continue;
         }
 
-        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, sheetHeading: problem.sheetHeading, diagramsOn: problem.diagramsOn, hintsOn: problem.hintsOn };
+        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, sheetHeading: problem.sheetHeading, diagrams: problem.diagrams, hintsOn: problem.hintsOn };
         const item = existing
           ? await tx.homeworkItem.update({ where: { id: existing.id }, data: place })
           : await tx.homeworkItem.create({ data: { cohortId: cohort.id, slug: problem.slug, ...place } });
