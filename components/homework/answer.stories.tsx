@@ -11,7 +11,7 @@ const makeRunner = () => ({ warm: () => {}, dispose: () => {}, run: () => ({ end
 const meta = {
   title: "Homework/Answer",
   component: Answer,
-  args: { itemId: "sample", updatedAt: null, mode: "work", code: null, body: "", maxLength: 50_000, send, makeRunner },
+  args: { itemId: "sample", versionId: "sample-1", userId: "me", updatedAt: null, mode: "work", code: null, body: "", maxLength: 50_000, send, makeRunner },
   decorators: [
     (Story) => (
       <div className="max-w-3xl">

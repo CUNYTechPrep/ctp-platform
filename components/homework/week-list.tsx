@@ -21,7 +21,7 @@ export function weekSummary({ due, items }: HomeworkWeek, showProgress: boolean)
 }
 
 /** The things to do in one week, each a link to its page. */
-export function WeekItems({ week, showProgress = true }: { week: HomeworkWeek; showProgress?: boolean }) {
+export function WeekItems({ week, showProgress = true, inSection = "" }: { week: HomeworkWeek; showProgress?: boolean; /** For staff, the section they picked. */ inSection?: string }) {
   return (
     <ul className="divide-y divide-border rounded-lg border border-border bg-card">
       {week.items.map((item) => {
@@ -31,7 +31,7 @@ export function WeekItems({ week, showProgress = true }: { week: HomeworkWeek; s
             <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm text-muted-foreground">{label}</p>
-              <Link href={`/homework/week/${week.week}/${item.slug}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+              <Link href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                 {item.title}
               </Link>
             </div>

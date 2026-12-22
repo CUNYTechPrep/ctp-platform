@@ -39,7 +39,10 @@ async function publishAll() {
   for (const { id } of await db.homeworkVersion.findMany({ where: { item: { cohortId }, publishedAt: null }, select: { id: true } })) await publishVersion(db, id, null);
 }
 const itemId = async (slug: string) => (await db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug } })).id;
-const save = async (who: string, slug: string, input: DraftInput, now = BEFORE_DUE) => saveDraft(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), input, now });
+const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ where: { item: { cohortId, slug }, publishedAt: { not: null } }, orderBy: { number: "desc" } }))?.id ?? "nothing published";
+/** Saves from a page this person opened just now, unless the input says otherwise. */
+const save = async (who: string, slug: string, input: Partial<DraftInput> & Pick<DraftInput, "expectedUpdatedAt">, now = BEFORE_DUE) =>
+  saveDraft(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), input: { openedBy: people[who]!.id, versionId: await newest(slug), ...input }, now });
 const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
 
 beforeAll(async () => {
@@ -151,15 +154,43 @@ describe("saveDraft", () => {
     expect((await problem("ana", "longest-name"))!.work!.drafts).toEqual({ python: "a" });
   });
 
+  it("starts the work on the version the page showed, even when a newer one came out first", async () => {
+    const shown = await newest("thirsty-plants");
+    await importProblems(db, [{ ...problems.find(({ slug }) => slug === "thirsty-plants")!, title: "Water me soon" }]);
+    const draft = await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug: "thirsty-plants" }, publishedAt: null } });
+    expect(await save("ana", "thirsty-plants", { expectedUpdatedAt: null, versionId: draft.id })).toEqual({ ok: false, reason: "missing" });
+    await publishAll();
+    expect(await save("ana", "thirsty-plants", { expectedUpdatedAt: null, versionId: await newest("longest-name") })).toEqual({ ok: false, reason: "missing" });
+    expect(await save("ana", "thirsty-plants", { expectedUpdatedAt: null, versionId: shown })).toMatchObject({ ok: true });
+    expect((await problem("ana", "thirsty-plants"))!.versionId).toBe(shown);
+  });
+
+  it("refuses a page that someone else opened", async () => {
+    expect(await save("bo", "longest-name", { expectedUpdatedAt: null, openedBy: people.ana!.id, code: { python: "ana's" } })).toEqual({ ok: false, reason: "not-theirs" });
+    expect((await problem("bo", "longest-name"))!.work).toBeNull();
+  });
+
+  it("gives every save its own date, so a tab behind by no time at all is still refused", async () => {
+    const first = await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" } });
+    if (!first.ok) throw new Error(first.reason);
+    const expectedUpdatedAt = first.updatedAt.toISOString();
+    expect(await save("ana", "longest-name", { expectedUpdatedAt, code: { python: "ab" } })).toMatchObject({ ok: true });
+    expect(await save("ana", "longest-name", { expectedUpdatedAt, code: { python: "other tab" } })).toEqual({ ok: false, reason: "stale" });
+  });
+
   it("knows its own save when the answer got lost, and still refuses another tab's", async () => {
     // Saved, and the answer never got back to the page.
-    await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" }, saveId: "first" });
-    const again = await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "ab" }, saveId: "second", lost: ["never-arrived", "first"] }, new Date(BEFORE_DUE.getTime() + 1));
+    await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" }, saveId: "page.1" });
+    const again = await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "ab" }, saveId: "page.40" });
     if (!again.ok) throw new Error(again.reason);
     expect((await problem("ana", "longest-name"))!.work!.drafts).toEqual({ python: "ab" });
 
-    await save("ana", "longest-name", { expectedUpdatedAt: again.updatedAt.toISOString(), code: { python: "other tab" }, saveId: "other" }, new Date(BEFORE_DUE.getTime() + 2));
-    expect(await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "abc" }, saveId: "third", lost: ["first", "second"] })).toEqual({ ok: false, reason: "stale" });
+    // An earlier try that took the long way round doesn't undo the later one.
+    expect(await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" }, saveId: "page.2" })).toEqual({ ok: false, reason: "stale" });
+    expect((await problem("ana", "longest-name"))!.work!.drafts).toEqual({ python: "ab" });
+
+    await save("ana", "longest-name", { expectedUpdatedAt: again.updatedAt.toISOString(), code: { python: "other tab" }, saveId: "other.1" });
+    expect(await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "abc" }, saveId: "page.41" })).toEqual({ ok: false, reason: "stale" });
   });
 
   it("lets turned-in work change until it's due, and not after", async () => {

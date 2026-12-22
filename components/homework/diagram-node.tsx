@@ -15,20 +15,49 @@ const SIDES = [
   { position: Position.Left, id: "left" },
 ] as const;
 
-/** A box, or stored data drawn as a cylinder. Always 152 x 48, so a map's positions fit. */
+/** Every side can start or end an arrow. */
+function Handles() {
+  return SIDES.map(({ id, position }) => <Handle key={id} id={id} type="source" position={position} />);
+}
+
+function HereBadge() {
+  return (
+    <span className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-3 py-0.5 text-xs font-semibold text-primary-foreground after:absolute after:left-1/2 after:top-full after:-translate-x-1/2 after:border-x-[5px] after:border-t-[6px] after:border-x-transparent after:border-t-primary after:content-['']">
+      You are here
+    </span>
+  );
+}
+
+function TableNode({ label, columns = [], here, alreadyWritten }: { label: string; columns?: string[]; here: boolean; alreadyWritten: boolean }) {
+  return (
+    <div data-slot="diagram-node" className={cn("relative w-44 rounded-lg border bg-card text-sm text-card-foreground", here ? "border-2 border-primary" : "border-muted-foreground", alreadyWritten && !here && "border-dashed")}>
+      <Handles />
+      {here && <HereBadge />}
+      <div className="truncate rounded-t-lg border-b border-muted-foreground bg-muted px-3 py-1.5 font-semibold">{label}</div>
+      <ul className="divide-y divide-border">
+        {columns.length === 0 ? (
+          <li className="px-3 py-1 text-muted-foreground">No columns yet</li>
+        ) : (
+          columns.map((column, index) => (
+            <li key={index} className="truncate px-3 py-1 font-mono text-[13px]">
+              {column}
+            </li>
+          ))
+        )}
+      </ul>
+    </div>
+  );
+}
+
+/** A table with its columns, a box, or stored data drawn as a cylinder. The last two are 152 x 48, so a map's positions fit. */
 export function DiagramNode({ data }: NodeProps<DiagramFlowNode>) {
   const here = Boolean(data.youAreHere);
+  if (data.kind === "table") return <TableNode label={data.label} columns={data.columns} here={here} alreadyWritten={Boolean(data.alreadyWritten)} />;
   const cylinder = data.kind === "store";
   return (
     <div data-slot="diagram-node" className="relative">
-      {SIDES.map(({ id, position }) => (
-        <Handle key={id} id={id} type="source" position={position} />
-      ))}
-      {here && (
-        <span className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-3 py-0.5 text-xs font-semibold text-primary-foreground after:absolute after:left-1/2 after:top-full after:-translate-x-1/2 after:border-x-[5px] after:border-t-[6px] after:border-x-transparent after:border-t-primary after:content-['']">
-          You are here
-        </span>
-      )}
+      <Handles />
+      {here && <HereBadge />}
       {cylinder && (
         <svg width="152" height="48" viewBox="0 0 152 48" aria-hidden="true" className="absolute inset-0">
           <path

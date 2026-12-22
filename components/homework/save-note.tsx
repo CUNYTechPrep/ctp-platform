@@ -8,7 +8,7 @@ const LOUD: Partial<Record<SaveState, string>> = {
   retrying: "Can't save right now. Keep this page open and it'll keep trying.",
   stale: "You changed this somewhere else, maybe in another tab. Copy anything you need from here, then reload.",
   closed: "This is turned in and past due, so it can't change anymore.",
-  "signed-out": "You're signed out, so this isn't saving. Copy your work, then reload to sign in.",
+  "signed-out": "You're signed out, or signed in as someone else, so this isn't saving. Copy your work, then reload.",
   refused: "That's too long to save. Shorten it and it'll save again.",
 };
 

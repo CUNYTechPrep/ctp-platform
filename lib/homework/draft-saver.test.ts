@@ -21,8 +21,11 @@ describe("createDraftSaver", () => {
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS - 1);
     expect(send).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(send).toHaveBeenCalledExactlyOnceWith({ code: { typescript: "a", python: "b" }, language: "python", expectedUpdatedAt: null, saveId: "save-1" });
+    expect(send).toHaveBeenCalledExactlyOnceWith({ code: { typescript: "a", python: "b" }, language: "python", expectedUpdatedAt: null, saveId: "save-1.1" });
     expect(states).toEqual(["saving", "saved"]);
+    // Typing again takes "Saved" back until the next save.
+    saver.change({ code: { typescript: "ab" } });
+    expect(states.at(-1)).toBe("idle");
   });
 
   it("sends one at a time, each built on the one before", async () => {
@@ -36,7 +39,7 @@ describe("createDraftSaver", () => {
     expect(send).toHaveBeenCalledTimes(1);
     finish({ updatedAt: "1" });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
-    expect(send.mock.calls.map(([body]) => body)).toEqual([{ body: "one", expectedUpdatedAt: "0", saveId: "save" }, { body: "two", expectedUpdatedAt: "1", saveId: "save" }]);
+    expect(send.mock.calls.map(([body]) => body)).toEqual([{ body: "one", expectedUpdatedAt: "0", saveId: "save.1" }, { body: "two", expectedUpdatedAt: "1", saveId: "save.1" }]);
   });
 
   it("tries again when the server can't be reached, with what was typed since", async () => {
@@ -45,13 +48,13 @@ describe("createDraftSaver", () => {
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
     saver.change({ code: { typescript: "b" } });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS + RETRY_AFTER_MS);
-    expect(send).toHaveBeenLastCalledWith({ code: { typescript: "b", python: "p" }, expectedUpdatedAt: null, saveId: "save-3", lost: ["save-1", "save-2"] });
+    expect(send).toHaveBeenLastCalledWith({ code: { typescript: "b", python: "p" }, expectedUpdatedAt: null, saveId: "save-1.3" });
     expect(states.at(-1)).toBe("saved");
     expect(saver.unsaved).toBe(false);
-    // Once one gets through, the lost ones don't matter anymore.
+    // Once one gets through, the count starts over under a new name.
     saver.change({ body: "c" });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
-    expect(send).toHaveBeenLastCalledWith({ body: "c", expectedUpdatedAt: "1", saveId: "save-4" });
+    expect(send).toHaveBeenLastCalledWith({ body: "c", expectedUpdatedAt: "1", saveId: "save-2.1" });
   });
 
   it.each([[409, "stale"], [401, "signed-out"], [403, "closed"]] as const)("stops for good after a %s", async (status, state) => {
@@ -83,5 +86,16 @@ describe("createDraftSaver", () => {
     expect(saver.updatedAt).toBe("1");
     expect(await saver.flush()).toBe(true);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives what is waiting its last try when the page goes away, and stops there", async () => {
+    const { saver, send } = setup([null, null, null]);
+    saver.change({ body: "a" });
+    const last = saver.flush();
+    saver.dispose();
+    expect(await last).toBe(false);
+    const tries = send.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * 5);
+    expect(send).toHaveBeenCalledTimes(tries);
   });
 });

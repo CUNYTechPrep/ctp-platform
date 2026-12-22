@@ -97,7 +97,11 @@ export const PAGES = {
   },
   "/homework": {
     // The guest isn't in a section, and reads what to do about it.
-    variants: [{ name: "homework", path: "/homework", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY }],
+    variants: [
+      { name: "homework", path: "/homework", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
+      { name: "the section staff picked", path: "/homework?section=tuesday", expect: SIGNED_IN_ONLY },
+      { name: "a section that isn't there", path: "/homework?section=gate-nothing", expect: { ...SIGNED_IN_ONLY, staff: status(404) } },
+    ],
   },
   "/homework/week/[week]": {
     variants: [
