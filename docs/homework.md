@@ -1,0 +1,102 @@
+# Homework
+
+Fellows open the week, do the problems in the page and turn them in. TAs see who
+turned in what in their section. This page covers where homework comes from, who
+can see it, and how to work on it locally.
+
+## Where the problems are
+
+- **The real ones** are in a private repo and, in production, in the database.
+  This repo is public and fellows work in it, so no real problem, hint, solution
+  or test goes in it. Not in a test, a story, a commit message or a PR.
+- **Made-up ones** are in `examples/homework/`. `pnpm db:seed` loads and
+  publishes them, so every page has something to show on your own computer, on
+  previews and on staging. Read all of it, hints and solutions included.
+
+Both are the same files and go through the same checks and the same import.
+The reasons are in [ADR 0018](adr/0018-homework-imported-from-a-private-repo.md).
+
+## The files
+
+One folder for each problem: `<cohort>/week-01/01-longest-name/`.
+
+| File | What it is | Imported |
+| --- | --- | --- |
+| `problem.md` | What fellows read, with its settings between two `---` lines | yes |
+| `starter.ts`, `starter.py` | The code they start from | yes, for code problems |
+| `tests.json` | At least three test cases, the same for both languages | yes, for code problems |
+| `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
+| `staff/hints.md` | Four hints, each with a note and the hint itself, and the words a hint may never use | yes, to the staff-only tables |
+| `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
+
+Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`
+or `TICK`), `diagrams`, `hints` and `interviewer` (`true` or `false`), and two
+optional ones: `sheet`, the column heading in the backup sheet, and `section`,
+when only one section has it.
+
+A hint is 70 words at most, asks a question, has no code block and uses nothing
+from its `neverSay` list (`lib/homework/hint-rules.ts`).
+
+## Checking and importing
+
+```bash
+pnpm homework:import examples/homework      # checks the files and runs the solutions, sends nothing
+```
+
+`--send` also posts the files to `POST /api/admin/homework/import`, with
+`HOMEWORK_IMPORT_URL` and `HOMEWORK_IMPORT_TOKEN` set. The platform checks them
+again and saves them all, or none of them. The route is off until the token is set.
+
+An import only makes drafts. An instructor publishes a draft by hand. A changed
+problem gets a new version, and a fellow who has started keeps the version they
+started with. After publishing, an import can't move a problem to another week,
+position, kind or section.
+
+To see another folder locally, set `HOMEWORK_DIR` in `.env` before `pnpm db:seed`.
+
+## Sections and dates
+
+A week's homework is due when that section's next class starts
+(`lib/homework/weeks.ts`). So the class dates are the only dates to set. They
+come, with the members, from a JSON file that stays on an instructor's computer:
+
+```json
+{
+  "cohort": "spring-2027",
+  "sections": [
+    {
+      "name": "Friday 3:00 PM",
+      "slug": "friday",
+      "classes": [{ "week": 1, "startsAt": "2027-01-29T15:00:00-05:00" }],
+      "members": [{ "github": "example-maya-okafor", "role": "FELLOW" }]
+    }
+  ]
+}
+```
+
+```bash
+pnpm homework:sections ~/sections.json           # says what it would set
+pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
+```
+
+People are added by GitHub login, so they can be added before they first sign
+in. Never commit a file with real people in it.
+
+In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair is its
+TA, and Carlos Benitez is the instructor. The class dates move with the day you
+seed, so Week 2 is always open.
+
+## Who sees what
+
+| | Their own work | Work of their section | Every section | Publish |
+| --- | --- | --- | --- | --- |
+| Fellow | yes | | | |
+| TA | | yes | | |
+| Instructor | | yes | yes | yes |
+
+Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
+the rules, and every page and route asks it.
+
+The hint notes, the written hints and the `neverSay` lists are staff only.
+`lib/homework/staff-notes.ts` is the only code that reads them, and a test fails
+if another file does. The test cases are not secret: they run in the browser.

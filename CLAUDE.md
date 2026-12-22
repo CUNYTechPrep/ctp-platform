@@ -32,6 +32,7 @@ components/homework/  the code box, results and other homework pieces
 lib/              shared server and client code: db, auth, roles, utils
 prisma/           schema.prisma, migrations, seed
 generated/        Prisma clients (git-ignored, rebuilt on install)
+examples/homework/  made-up homework problems, loaded by the seed
 docs/             design system, data model, auth, and docs/adr (decision records)
 scripts/          build and check scripts
 ```
@@ -49,6 +50,7 @@ pnpm test           vitest
 pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after pnpm build:bundle)
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
+pnpm homework:import examples/homework   check a folder of homework problems
 pnpm db:check       fail if the database and schema.prisma differ
 pnpm build:staging  build for the staging Worker (CI deploys it; see docs/deploys.md)
 pnpm run deploy     deploy the top-level config by hand (not `pnpm deploy`, pnpm's own command). Staging and production deploy through CI
@@ -69,6 +71,7 @@ Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.
 - **Workers AI and Vectorize exist only on staging, previews and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
 - **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
 - **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
+- **Homework access goes through `lib/homework/access.ts`.** A fellow sees their own work, a TA sees their section, an instructor sees all of them. Hint notes and written hints are staff only, and `lib/homework/staff-notes.ts` is their one reader. See `docs/homework.md`.
 - **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The Data teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done
