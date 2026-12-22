@@ -1,0 +1,281 @@
+// Reads one problem's folder from the private homework repo and checks it. Pure,
+// so the import route, the command that sends the files and the tests all use
+// the same rules. docs/homework.md describes the files.
+//
+// No real homework problem, hint, solution or test goes in this repo.
+
+import { z } from "zod";
+
+import type { RunnerTest } from "../runner/protocol";
+import { appMapSchema, type Diagram } from "./diagram";
+import { HINT_TIERS, hintProblems } from "./hint-rules";
+
+export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK"] as const;
+export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
+
+/** The files an import may send. Solutions are left out on purpose: they stay in the private repo. */
+export const IMPORT_FILES = ["problem.md", "starter.ts", "starter.py", "map.json", "tests.json", "staff/hints.md"] as const;
+
+export type ProblemFolder = { folder: string; files: Record<string, string> };
+
+export type ParsedProblem = {
+  cohortSlug: string;
+  week: number;
+  position: number;
+  slug: string;
+  kind: HomeworkKindName;
+  title: string;
+  prompt: string;
+  sheetHeading: string;
+  /** Set when only one section has it. */
+  sectionSlug: string | null;
+  /** Fellows draw their answer. */
+  diagramsOn: boolean;
+  hintsOn: boolean;
+  appMap: Diagram | null;
+  starters: { typescript: { functionName: string; code: string }; python: { functionName: string; code: string } } | null;
+  testParams: string[];
+  tests: RunnerTest[];
+  neverSay: string[];
+  hints: { tier: number; note: string; writtenHint: string }[];
+};
+
+export type ParseResult = { ok: true; problem: ParsedProblem } | { ok: false; errors: string[] };
+
+const FOLDER = /^([a-z0-9-]+)\/week-(\d{2})\/(\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
+// ---------------------------------------------------------------------------
+// problem.md: settings between two --- lines, then the text fellows read
+// ---------------------------------------------------------------------------
+
+const yesNo = z.enum(["true", "false"], { error: "Write true or false." }).transform((value) => value === "true");
+
+const settingsSchema = z
+  .object({
+    title: z.string().min(1).max(120),
+    week: z.coerce.number().int().min(1).max(20),
+    position: z.coerce.number().int().min(1).max(20),
+    kind: z.enum(HOMEWORK_KINDS),
+    /** Fellows draw their answer in the page. */
+    diagrams: yesNo.default(false),
+    hints: yesNo.default(true),
+    /** From Week 3. */
+    interviewer: yesNo.default(false),
+    /** The column heading in the backup sheet, when the title isn't it. */
+    sheet: z.string().min(1).max(120).optional(),
+    /** Only this section has it. */
+    section: z.string().regex(/^[a-z0-9-]+$/).optional(),
+  })
+  .strict();
+
+type Settings = Record<string, string | string[]>;
+
+function unquote(text: string): string {
+  if (/^".*"$/.test(text)) {
+    try {
+      return JSON.parse(text) as string;
+    } catch {
+      return text.slice(1, -1);
+    }
+  }
+  return /^'.*'$/.test(text) ? text.slice(1, -1) : text;
+}
+
+/** The settings are plain "name: value" lines. A name with nothing after it can have a list of "- value" lines under it. */
+export function splitSettings(markdown: string): { settings: Settings; body: string } | null {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(markdown);
+  if (!match) return null;
+  const settings: Settings = {};
+  let list: string[] | null = null;
+  for (const line of match[1]!.split(/\r?\n/)) {
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    const entry = /^\s*-\s+(.+?)\s*$/.exec(line);
+    if (entry && list) {
+      list.push(unquote(entry[1]!));
+      continue;
+    }
+    const pair = /^([A-Za-z]\w*):(.*)$/.exec(line);
+    if (!pair) return null;
+    const [, name, rest] = pair as unknown as [string, string, string];
+    if (rest.trim() === "") settings[name] = list = [];
+    else {
+      settings[name] = unquote(rest.trim());
+      list = null;
+    }
+  }
+  return { settings, body: match[2]!.trim() };
+}
+
+// ---------------------------------------------------------------------------
+// staff/hints.md: a neverSay list between two --- lines, then "## Hint 1" to
+// "## Hint 4", each with a "**Note:**" and a "**Written hint:**"
+// ---------------------------------------------------------------------------
+
+type Hints = { hints: ParsedProblem["hints"]; neverSay: string[] };
+
+export function parseHints(markdown: string): { ok: true; value: Hints } | { ok: false; errors: string[] } {
+  const file = splitSettings(markdown);
+  if (!file) return { ok: false, errors: ["staff/hints.md needs its neverSay list between two --- lines at the top."] };
+  const errors: string[] = [];
+  const neverSay = Array.isArray(file.settings.neverSay) ? file.settings.neverSay : [];
+  if (neverSay.length === 0) errors.push("staff/hints.md has no neverSay list.");
+
+  const parts = new Map(file.body.split(/^##\s+Hint\s+/m).slice(1).map((part) => [Number.parseInt(part, 10), part]));
+  const hints = HINT_TIERS.map((tier) => {
+    const [, note = "", writtenHint = ""] = /\*\*Note:\*\*([\s\S]*?)\*\*Written hint:\*\*([\s\S]*)$/.exec(parts.get(tier) ?? "")?.map((text) => text.trim()) ?? [];
+    if (!note) errors.push(`Hint ${tier} has no note.`);
+    for (const problem of hintProblems(writtenHint, neverSay)) errors.push(`Written hint ${tier}: ${problem}`);
+    return { tier, note, writtenHint };
+  });
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: { hints, neverSay } };
+}
+
+// ---------------------------------------------------------------------------
+// tests.json
+// ---------------------------------------------------------------------------
+
+const testsSchema = z.object({
+  function: z.object({ typescript: z.string().regex(/^[A-Za-z_$][\w$]*$/), python: z.string().regex(/^[A-Za-z_]\w*$/) }),
+  params: z.array(z.string().min(1)).max(10),
+  tests: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(120),
+        note: z.string().max(300).optional(),
+        input: z.record(z.string(), z.json(), { error: "It needs an input. Tests that build a big input aren't supported yet." }),
+        expected: z.json({ error: "It needs an expected answer. Tests that only check the time aren't supported yet." }),
+      }),
+    )
+    .min(3, "A code problem needs at least three tests."),
+});
+
+function parseJson<T>(name: string, text: string, schema: z.ZodType<T>, errors: string[]): T | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    errors.push(`${name} isn't valid JSON: ${(error as Error).message}`);
+    return null;
+  }
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  for (const issue of result.error.issues) errors.push(`${name}${issue.path.length > 0 ? ` (${issue.path.join(".")})` : ""}: ${issue.message}`);
+  return null;
+}
+
+/** Default column heading: "W1 Problem 1: The longest name on the list". */
+function defaultSheetHeading(kind: HomeworkKindName, week: number, position: number, title: string): string {
+  return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;
+}
+
+// ---------------------------------------------------------------------------
+// The whole folder
+// ---------------------------------------------------------------------------
+
+export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
+  const errors: string[] = [];
+  const place = FOLDER.exec(folder);
+  if (!place) return { ok: false, errors: [`"${folder}" should look like spring-2027/week-01/01-longest-name.`] };
+  const [, cohortSlug, weekText, positionText, slug] = place as unknown as [string, string, string, string, string];
+
+  for (const name of Object.keys(files)) {
+    if (!(IMPORT_FILES as readonly string[]).includes(name)) errors.push(`${name} can't be imported.${name.startsWith("staff/solution") ? " Solutions stay in the private repo." : ""}`);
+  }
+
+  const problemFile = splitSettings(files["problem.md"] ?? "");
+  if (!problemFile) return { ok: false, errors: [...errors, "problem.md needs its settings between two --- lines at the top."] };
+  const settings = settingsSchema.safeParse(problemFile.settings);
+  if (!settings.success) {
+    return { ok: false, errors: [...errors, ...settings.error.issues.map((issue) => `problem.md settings${issue.path.length > 0 ? ` (${issue.path.join(".")})` : ""}: ${issue.message}`)] };
+  }
+  const { title, week, position, kind, diagrams, hints, interviewer } = settings.data;
+  if (interviewer) errors.push("interviewer: true isn't supported yet.");
+  if (diagrams && kind !== "WRITING") errors.push("Only a WRITING item can have diagrams.");
+  if (week !== Number(weekText)) errors.push(`problem.md says week ${week}, but the folder is week-${weekText}.`);
+  if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
+  if (problemFile.body === "") errors.push("problem.md has no text for fellows to read.");
+
+  let starters: ParsedProblem["starters"] = null;
+  let testParams: string[] = [];
+  let tests: RunnerTest[] = [];
+  let appMap: Diagram | null = null;
+
+  if (files["map.json"] !== undefined) appMap = parseJson("map.json", files["map.json"], appMapSchema, errors);
+
+  if (kind === "CODE") {
+    for (const name of ["starter.ts", "starter.py", "tests.json", "map.json"] as const) if (!files[name]?.trim()) errors.push(`A code problem needs ${name}.`);
+    const parsed = files["tests.json"] ? parseJson("tests.json", files["tests.json"], testsSchema, errors) : null;
+    if (parsed) {
+      testParams = parsed.params;
+      tests = parsed.tests;
+      for (const test of tests) {
+        const given = Object.keys(test.input).sort().join(", ");
+        if (given !== [...testParams].sort().join(", ")) errors.push(`tests.json: "${test.name}" gives ${given || "no inputs"}, but the function takes ${testParams.join(", ")}.`);
+      }
+      const names = parsed.function;
+      if (files["starter.ts"] && !new RegExp(`\\b(function|const|let)\\s+${names.typescript.replace(/\$/g, "\\$")}\\b`).test(files["starter.ts"])) errors.push(`starter.ts has no function called ${names.typescript}, which the tests call.`);
+      if (files["starter.py"] && !new RegExp(`^def\\s+${names.python}\\b`, "m").test(files["starter.py"])) errors.push(`starter.py has no function called ${names.python}, which the tests call.`);
+      starters = {
+        typescript: { functionName: names.typescript, code: files["starter.ts"] ?? "" },
+        python: { functionName: names.python, code: files["starter.py"] ?? "" },
+      };
+    }
+  }
+
+  const hintsOn = hints && kind !== "TICK";
+  let staff: Hints = { hints: [], neverSay: [] };
+  if (hintsOn) {
+    const parsed = parseHints(files["staff/hints.md"] ?? "");
+    if (parsed.ok) staff = parsed.value;
+    else errors.push(...parsed.errors);
+    const seen = [problemFile.body, files["starter.ts"] ?? "", files["starter.py"] ?? ""].join("\n");
+    for (const hint of staff.hints) {
+      if (seen.includes(hint.note) || seen.includes(hint.writtenHint)) errors.push(`Hint ${hint.tier} is repeated in something fellows read.`);
+    }
+  }
+
+  if (errors.length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    problem: {
+      cohortSlug,
+      week,
+      position,
+      slug,
+      kind,
+      title,
+      prompt: problemFile.body,
+      sheetHeading: settings.data.sheet ?? defaultSheetHeading(kind, week, position, title),
+      sectionSlug: settings.data.section ?? null,
+      diagramsOn: diagrams,
+      hintsOn,
+      appMap,
+      starters,
+      testParams,
+      tests,
+      ...staff,
+    },
+  };
+}
+
+/** Parses every folder, and checks that no two share a spot or a name. Nothing is returned unless all of them pass. */
+export function parseProblems(folders: ProblemFolder[]): { ok: true; problems: ParsedProblem[] } | { ok: false; errors: Record<string, string[]> } {
+  const errors: Record<string, string[]> = {};
+  const problems: ParsedProblem[] = [];
+  const spots = new Map<string, string>();
+  for (const folder of folders) {
+    const result = parseProblem(folder);
+    if (!result.ok) {
+      errors[folder.folder] = result.errors;
+      continue;
+    }
+    const { problem } = result;
+    problems.push(problem);
+    for (const spot of [`${problem.cohortSlug} week ${problem.week} position ${problem.position}`, `${problem.cohortSlug} name "${problem.slug}"`]) {
+      const other = spots.get(spot);
+      if (other) (errors[folder.folder] ??= []).push(`It shares ${spot} with ${other}.`);
+      else spots.set(spot, folder.folder);
+    }
+  }
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, problems };
+}
