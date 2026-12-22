@@ -423,6 +423,12 @@ enum HomeworkKind {
   TICK
 }
 
+enum DiagramPieces {
+  NONE
+  TABLES
+  ALL
+}
+
 enum CodeLanguage {
   TYPESCRIPT
   PYTHON
@@ -495,7 +501,7 @@ model ClassSession {
 
 /// One thing to do in a week. What it says is in its versions.
 model HomeworkItem {
-  id           String       @id @default(cuid())
+  id           String        @id @default(cuid())
   cohortId     String
   /// Set when only one section has it, for example a fireside recording.
   sectionId    String?
@@ -505,11 +511,11 @@ model HomeworkItem {
   kind         HomeworkKind
   /// Column heading in the backup sheet and the CSV export.
   sheetHeading String
-  /// The answer is drawn in the page, with a title and an explanation.
-  diagramsOn   Boolean      @default(false)
-  hintsOn      Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  /// What fellows can draw their answer with, if they draw it.
+  diagrams     DiagramPieces @default(NONE)
+  hintsOn      Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
   cohort      Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   section     Section?          @relation(fields: [sectionId], references: [id], onDelete: Cascade)

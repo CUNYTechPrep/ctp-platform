@@ -30,8 +30,8 @@ One folder for each problem: `<cohort>/week-01/01-longest-name/`.
 | `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`
-or `TICK`), `diagrams`, `hints` and `interviewer` (`true` or `false`), and two
-optional ones: `sheet`, the column heading in the backup sheet, and `section`,
+or `TICK`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
+`tables` for tables only, or `true` for every piece. Two more are optional: `sheet`, the column heading in the backup sheet, and `section`,
 when only one section has it.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing

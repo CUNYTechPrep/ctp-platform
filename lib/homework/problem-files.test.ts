@@ -25,7 +25,7 @@ describe("the examples in this repo", () => {
     const result = parseProblem(example("01-longest-name"));
     expect(result).toMatchObject({
       ok: true,
-      problem: { cohortSlug: "spring-2027", week: 1, position: 1, slug: "longest-name", kind: "CODE", hintsOn: true, diagramsOn: false, testParams: ["names"], starters: { python: { functionName: "longest_name" } } },
+      problem: { cohortSlug: "spring-2027", week: 1, position: 1, slug: "longest-name", kind: "CODE", hintsOn: true, diagrams: "NONE", testParams: ["names"], starters: { python: { functionName: "longest_name" } } },
     });
     if (result.ok) expect(result.problem.hints.map(({ tier }) => tier)).toEqual([1, 2, 3, 4]);
   });
