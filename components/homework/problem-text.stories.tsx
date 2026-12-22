@@ -25,6 +25,8 @@ export default meta;
 export const Default: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "the docs" })).toHaveAttribute("href", "https://example.com/docs");
-    await expect(canvasElement.querySelector("script")).toBeNull();
+    // HTML shows as the text it is.
+    await expect(within(canvasElement).getByText("<script>window.ran = true</script>")).toBeVisible();
+    await expect(window).not.toHaveProperty("ran");
   },
 };
