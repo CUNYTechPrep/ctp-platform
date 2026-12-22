@@ -76,6 +76,20 @@ export const Asking: Story = {
   },
 };
 
+/** What they type while it answers is still there after. */
+export const TypingOn: Story = {
+  play: async ({ canvasElement }) => {
+    let answer: (value: { status: number; data: unknown }) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const box = within(canvasElement).getByLabelText("Your message");
+    await userEvent.type(box, "First.{Enter}");
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    await userEvent.type(box, " Second.");
+    answer({ status: 200, data: { interview: { ...fresh, lines: lines.slice(0, 2) } } });
+    await waitFor(() => expect(box).toHaveValue("Second."));
+  },
+};
+
 export const Going: Story = { args: { first: { ...fresh, lines, stuck: "locked", done: null } } };
 
 /** What they typed stays in the box when it couldn't be sent. */
