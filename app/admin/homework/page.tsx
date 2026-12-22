@@ -1,0 +1,82 @@
+import type { Metadata } from "next";
+import { NotebookPen } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { EmptyState } from "@/components/ctp/empty-state";
+import { PageHeader } from "@/components/ctp/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { withHomeworkReader } from "@/lib/homework/page-access";
+import { cohortsToPublish, loadManagedItems } from "@/lib/homework/publishing";
+
+export const metadata: Metadata = { title: "Publish homework | CTP Spring Platform" };
+
+export const dynamic = "force-dynamic";
+
+// Instructors only. Being platform staff is not enough.
+export default async function AdminHomeworkPage() {
+  const items = await withHomeworkReader("/admin/homework", async ({ viewer }, db) => {
+    const cohorts = cohortsToPublish(viewer);
+    if (cohorts.length === 0) notFound();
+    return loadManagedItems(db, cohorts);
+  });
+  const drafts = items.filter(({ newest }) => !newest.published).length;
+
+  return (
+    <div>
+      <PageHeader
+        title="Publish homework"
+        description={drafts === 0 ? "Everything that was imported is out." : `${drafts} ${drafts === 1 ? "draft is" : "drafts are"} waiting. Fellows can't see a draft.`}
+        actions={
+          <Button asChild variant="outline">
+            <Link href="/homework/review">Who turned in what</Link>
+          </Button>
+        }
+      />
+      {items.length === 0 ? (
+        <EmptyState icon={<NotebookPen aria-hidden="true" />} title="Nothing imported yet" body="Problems show up here as drafts after an import." />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Homework items" tabIndex={0}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Week</TableHead>
+                <TableHead scope="col">Item</TableHead>
+                <TableHead scope="col">Newest version</TableHead>
+                <TableHead scope="col">Turned in</TableHead>
+                <TableHead scope="col">Hints given</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((item) => (
+                <TableRow key={item.itemId}>
+                  <TableCell className="tabular-nums">{item.week}</TableCell>
+                  <TableCell>
+                    <Link href={`/admin/homework/${item.newest.versionId}`} className="font-medium text-primary hover:underline hover:underline-offset-4">
+                      {item.title}
+                    </Link>
+                    <span className="block text-sm text-muted-foreground">
+                      {item.sheetHeading}
+                      {item.section && `, only ${item.section}`}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={item.newest.published ? "outline" : "default"}>{item.newest.published ? "Published" : "Draft"}</Badge>
+                    <span className="block text-sm text-muted-foreground">
+                      Version {item.newest.number}
+                      {item.live !== null && `, fellows see ${item.live}`}
+                    </span>
+                  </TableCell>
+                  <TableCell className="tabular-nums">{item.turnedIn}</TableCell>
+                  <TableCell className="tabular-nums">{item.hintsGiven}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}

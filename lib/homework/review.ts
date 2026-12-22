@@ -2,29 +2,12 @@
 
 import type { Db } from "../auth/store";
 import type { RunnerLanguage } from "../runner/protocol";
-import { canReadSubmission, canReviewSection, type HomeworkViewer } from "./access";
+import { canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
 import type { Diagram } from "./diagram";
 import { progressOf, type Progress } from "./fellow";
 import { toRunner } from "./languages";
 import type { HomeworkKindName } from "./problem-files";
 import { dueAt } from "./weeks";
-
-export type ReviewSection = { id: string; name: string; slug: string };
-
-/** The sections someone looks after: a TA's own, or every section of an instructor's cohort. */
-export async function reviewSections(db: Db, viewer: HomeworkViewer): Promise<ReviewSection[]> {
-  const sections = await db.section.findMany({
-    where: {
-      OR: [
-        { id: { in: viewer.places.filter(({ role }) => role === "TA").map(({ sectionId }) => sectionId) } },
-        { cohortId: { in: viewer.places.filter(({ role }) => role === "INSTRUCTOR").map(({ cohortId }) => cohortId) } },
-      ],
-    },
-    select: { id: true, name: true, slug: true, cohortId: true },
-    orderBy: { slug: "asc" },
-  });
-  return sections.filter((section) => canReviewSection(viewer, section)).map(({ id, name, slug }) => ({ id, name, slug }));
-}
 
 export type GridColumn = { itemId: string; week: number; title: string; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null };
 export type GridCell = { progress: Progress; submissionId: string | null; submittedAt: Date | null };

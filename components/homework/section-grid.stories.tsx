@@ -12,7 +12,7 @@ const meta = {
   component: SectionGrid,
   args: {
     grid: {
-      section: { id: "s", name: "Friday 3:00 PM", slug: "friday" },
+      section: { id: "s", name: "Friday 3:00 PM", slug: "friday", cohortId: "c" },
       weeks: [1],
       columns: [
         { itemId: "a", week: 1, title: "The longest name on the list", sheetHeading: "W1 Problem 1: longest name", due },

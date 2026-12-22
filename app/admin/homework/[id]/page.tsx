@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { PageHeader } from "@/components/ctp/page-header";
+import { Answer } from "@/components/homework/answer";
+import { AppMap } from "@/components/homework/app-map";
+import { ProblemText } from "@/components/homework/problem-text";
+import { PublishButton } from "@/components/homework/publish-button";
+import { Badge } from "@/components/ui/badge";
+import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
+import { withHomeworkReader } from "@/lib/homework/page-access";
+import { loadVersionPreview } from "@/lib/homework/publishing";
+
+export const metadata: Metadata = { title: "Homework preview | CTP Spring Platform" };
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminHomeworkPreviewPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const version = await withHomeworkReader(`/admin/homework/${encodeURIComponent(id)}`, async ({ viewer }, db) => (await loadVersionPreview(db, viewer, id)) ?? notFound());
+  const { code, staffNotes } = version;
+
+  return (
+    <div>
+      <Link href="/admin/homework" className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+        <ArrowLeft className="size-4" aria-hidden="true" /> All homework
+      </Link>
+      <PageHeader
+        title={version.title}
+        description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.`}
+        actions={version.published ? <Badge variant="outline">Published</Badge> : <PublishButton versionId={version.versionId} title={version.title} />}
+      />
+      <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
+        <div className="grid min-w-0 content-start gap-6">
+          <ProblemText>{version.prompt}</ProblemText>
+          {version.appMap && <AppMap map={version.appMap} />}
+        </div>
+        <div className="grid min-w-0 content-start gap-8">
+          {version.kind !== "TICK" && (
+            <Answer
+              key={version.versionId}
+              // Nothing is saved from here, so it doesn't matter whose page this is.
+              itemId={version.versionId}
+              versionId={version.versionId}
+              userId=""
+              updatedAt={null}
+              mode="look"
+              body=""
+              maxLength={MAX_ANSWER_CHARS}
+              code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}
+              hints={null}
+              turnIn={{ turnedIn: null, due: null, pastDue: false, tick: false }}
+            />
+          )}
+          {staffNotes && (
+            <section aria-labelledby="staff-hints" className="grid gap-3 rounded-lg border border-border bg-muted/40 p-4">
+              <h2 id="staff-hints" className="font-heading text-xl font-semibold">
+                Hints, only you see these here
+              </h2>
+              <ol className="grid gap-4">
+                {staffNotes.hints.map(({ tier, note, writtenHint }) => (
+                  <li key={tier} className="grid gap-1">
+                    <span className="text-sm font-semibold">Hint {tier}</span>
+                    <p>{writtenHint}</p>
+                    <p className="text-sm text-muted-foreground">Note: {note}</p>
+                  </li>
+                ))}
+              </ol>
+              <p className="text-sm text-muted-foreground">Never say: {staffNotes.neverSay.join(", ")}</p>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

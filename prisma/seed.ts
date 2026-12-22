@@ -361,7 +361,55 @@ async function seedHomework(): Promise<number> {
   const result = await importProblems(db as unknown as Db, parsed.problems);
   if (!result.ok) throw new Error(result.errors.join("\n"));
   for (const { versionId } of result.problems) await publishVersion(db as unknown as Db, versionId, null);
+
+  await seedSubmissions(maya);
   return result.problems.length;
+}
+
+/**
+ * Some made-up work, so the section grid has something in it: every fellow in
+ * the Friday section gets a different mix. Work someone did by hand on the same
+ * item is left alone.
+ */
+async function seedSubmissions(maya: string): Promise<void> {
+  const [items, members] = await Promise.all([
+    db.homeworkItem.findMany({ where: { cohort: { slug: COHORT_SLUG }, week: 1, slug: { in: ["longest-name", "thirsty-plants", "library-hold"] } }, orderBy: { position: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, include: { starters: true } } } }),
+    db.sectionMember.findMany({ where: { role: "FELLOW", section: { slug: "friday", cohort: { slug: COHORT_SLUG } } }, orderBy: { githubLogin: "asc" } }),
+  ]);
+  const people = await db.user.findMany({ where: { githubLogin: { in: members.map(({ githubLogin }) => githubLogin) } }, select: { id: true, githubLogin: true } });
+  const due = await db.classSession.findFirstOrThrow({ where: { week: 2, section: { slug: "friday", cohort: { slug: COHORT_SLUG } } } });
+  const day = 24 * 60 * 60 * 1000;
+  const others = people.filter(({ githubLogin }) => githubLogin !== maya).sort((a, b) => a.githubLogin!.localeCompare(b.githubLogin!));
+
+  const write = async (id: string, userId: string, item: (typeof items)[number], state: "started" | "turned-in" | "late") => {
+    const version = item.versions[0];
+    if (!version) return;
+    const python = version.starters.find(({ language }) => language === "PYTHON");
+    const work = {
+      status: state === "started" ? ("DRAFT" as const) : ("SUBMITTED" as const),
+      submittedAt: state === "started" ? null : new Date(due.startsAt.getTime() + (state === "late" ? 0.5 : -1) * day),
+      body: python ? "" : "The person presses Hold, and the desk gets a note. Then someone has to find the book.",
+      language: python ? ("PYTHON" as const) : null,
+    };
+    const existing = await db.submission.findUnique({ where: { itemId_userId: { itemId: item.id, userId } }, select: { id: true } });
+    if (existing && existing.id !== id) return;
+    await db.submission.upsert({ where: { id }, update: work, create: { id, itemId: item.id, userId, versionId: version.id, ...work } });
+    if (python) {
+      const code = `${python.code}\n# A first try.\n`;
+      await db.codeDraft.upsert({ where: { submissionId_language: { submissionId: id, language: "PYTHON" } }, update: { code }, create: { submissionId: id, language: "PYTHON", code } });
+    }
+  };
+
+  const mayaId = people.find(({ githubLogin }) => githubLogin === maya)?.id;
+  if (mayaId && items[0]) await write("seed-submission-maya-1", mayaId, items[0], "started");
+  if (others[0] && items[0]) await write("seed-submission-other-1", others[0].id, items[0], "turned-in");
+  const states = ["turned-in", "started", null, "turned-in", "late", "turned-in", null] as const;
+  for (const [row, person] of others.slice(1).entries()) {
+    for (const [column, item] of items.entries()) {
+      const state = states[(row * 3 + column) % states.length];
+      if (state) await write(`seed-submission-${row + 2}-${column + 1}`, person.id, item, state);
+    }
+  }
 }
 
 async function main(): Promise<void> {

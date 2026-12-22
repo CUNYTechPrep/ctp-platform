@@ -94,8 +94,12 @@ seed, so Week 2 is always open.
 | `/homework` | Every week that is out, the current one first |
 | `/homework/week/[week]` | One week |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
+| `/homework/review` | A section's grid: a row for each fellow, a column for each item |
+| `/homework/review/[id]` | One fellow's work, to read |
+| `/admin/homework` | Every item, with its drafts, for an instructor |
+| `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish** |
 
-A TA or an instructor sees the same pages with a note that nothing is saved.
+A TA or an instructor sees the fellows' pages with a note that nothing is saved.
 
 **Saving.** The page saves a second after someone stops typing, and once more
 when the tab is hidden (`lib/homework/draft-saver.ts`). Each save names the one
@@ -121,6 +125,11 @@ fellow gets the hint that is written in `staff/hints.md`.
 
 **The app map** is drawn with React Flow ([ADR 0019](adr/0019-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
+
+**The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
+columns are in the order fellows see the items, `cells` lines up with `columns`,
+and each column carries its heading in the backup sheet. Fellows who haven't
+signed in yet have a row too.
 
 ## Who sees what
 

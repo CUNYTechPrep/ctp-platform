@@ -6,24 +6,23 @@ import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { SectionGrid } from "@/components/homework/section-grid";
-import { withHomeworkReader } from "@/lib/homework/page-access";
-import { loadSectionGrid, reviewSections } from "@/lib/homework/review";
+import { reviewSections } from "@/lib/homework/access";
+import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
+import { loadSectionGrid } from "@/lib/homework/review";
 import { weekParam } from "@/lib/homework/weeks";
 
 export const metadata: Metadata = { title: "Who turned in what | CTP Spring Platform" };
 
 export const dynamic = "force-dynamic";
 
-type Search = Record<string, string | string[] | undefined>;
-const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 const link = (section: string, week: number | null) => `/homework/review?section=${section}${week === null ? "" : `&week=${week}`}`;
 
 export default async function HomeworkReviewPage({ searchParams }: { searchParams: Promise<Search> }) {
   const search = await searchParams;
-  const week = weekParam(first(search.week) ?? "");
+  const week = weekParam(firstOf(search.week) ?? "");
   const { sections, grid } = await withHomeworkReader("/homework/review", async ({ viewer }, db) => {
     const sections = await reviewSections(db, viewer);
-    const wanted = first(search.section);
+    const wanted = firstOf(search.section);
     const section = wanted === undefined ? sections[0] : sections.find(({ slug }) => slug === wanted);
     if (!section) notFound();
     return { sections, grid: await loadSectionGrid(db, section, week) };
