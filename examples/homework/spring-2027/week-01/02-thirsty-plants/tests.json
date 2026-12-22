@@ -1,0 +1,18 @@
+{
+  "function": { "typescript": "thirstyPlants", "python": "thirsty_plants" },
+  "params": ["plants"],
+  "tests": [
+    {
+      "name": "One is late, one is fine",
+      "input": { "plants": [{ "name": "Fern", "everyDays": 3, "daysSince": 4 }, { "name": "Cactus", "everyDays": 21, "daysSince": 4 }] },
+      "expected": ["Fern"]
+    },
+    {
+      "name": "Due today counts",
+      "note": "the day the number is reached is the day to water",
+      "input": { "plants": [{ "name": "Basil", "everyDays": 2, "daysSince": 2 }] },
+      "expected": ["Basil"]
+    },
+    { "name": "No plants yet", "input": { "plants": [] }, "expected": [] }
+  ]
+}
