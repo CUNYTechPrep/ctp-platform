@@ -8,6 +8,9 @@
 // 3. Eight weeks of sample product events for them (lib/dev-data/fake-events.ts),
 //    so the Data teams have rows to query in analytics.events, and a practice
 //    experiment with a known effect (lib/dev-data/fake-experiment.ts).
+// 4. Two sections with class dates around today, and the made-up homework in
+//    examples/homework, loaded the same way the real homework is. Set
+//    HOMEWORK_DIR to load another folder on your own computer instead.
 //
 // All people are fictional: invented names, example.com addresses, example-
 // GitHub logins. Idempotent: every row is an upsert on a natural key, so running
@@ -20,6 +23,9 @@
 //
 // Run with `pnpm db:seed` (prisma.config.ts sets the command). Needs DATABASE_URL.
 import "dotenv/config";
+import { fileURLToPath } from "node:url";
+
+import type { Db } from "../lib/auth/store";
 import { createAdapter } from "../lib/db";
 import {
   CURRENT_COHORT_SLUG,
@@ -29,7 +35,13 @@ import {
 } from "../lib/dev-data/fake-people";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
+import { fakeSections } from "../lib/dev-data/fake-sections";
 import { countRealEmails } from "../lib/dev-data/reserved-email";
+import { importProblems } from "../lib/homework/import";
+import { parseProblems } from "../lib/homework/problem-files";
+import { publishVersion } from "../lib/homework/publish";
+import { saveSections } from "../lib/homework/sections";
+import { readProblemFolders } from "../scripts/homework/read-folder";
 import { PrismaClient } from "../generated/prisma-node/client";
 import {
   OrganizationKind,
@@ -321,6 +333,34 @@ async function seedSampleEvents(): Promise<number> {
   return all.length;
 }
 
+/**
+ * Two sections of fake people, and the example homework, published. It goes
+ * through the same checks and import as the real homework, so a broken example
+ * stops the seed. An instructor still publishes the real one by hand.
+ */
+async function seedHomework(): Promise<number> {
+  const people = await db.user.findMany({
+    where: { email: { endsWith: "@example.com" }, githubLogin: { not: null } },
+    select: { role: true, githubLogin: true, cohortMemberships: { select: { track: true, cohort: { select: { slug: true } } } } },
+    orderBy: { email: "asc" },
+  });
+  const isWebDevFellow = (person: (typeof people)[number]) => person.role === "FELLOW" && person.cohortMemberships.some(({ track, cohort }) => track === "WEB_DEV" && cohort.slug === COHORT_SLUG);
+  const maya = "example-maya-okafor";
+  const fellows = people.filter(isWebDevFellow).map(({ githubLogin }) => githubLogin!).filter((login) => login !== maya);
+  const sections = fakeSections({ fellows: [maya, ...fellows], fridayTa: "example-priya-nair", tuesdayTa: "example-daniel-park", instructor: "example-carlos-benitez" }, new Date());
+  const saved = await saveSections(db as unknown as Db, sections);
+  if (!saved.ok) throw new Error(saved.message);
+
+  const folder = process.env.HOMEWORK_DIR || fileURLToPath(new URL("../examples/homework", import.meta.url));
+  const parsed = parseProblems(readProblemFolders(folder).map(({ folder: name, files }) => ({ folder: name, files })));
+  if (!parsed.ok) throw new Error(`The homework in ${folder} has mistakes:\n${JSON.stringify(parsed.errors, null, 2)}`);
+  const result = await importProblems(db as unknown as Db, parsed.problems);
+  if (!result.ok) throw new Error(result.errors.join("\n"));
+  const drafts = await db.homeworkVersion.findMany({ where: { publishedAt: null, item: { slug: { in: result.problems.map(({ slug }) => slug) }, cohort: { slug: COHORT_SLUG } } }, select: { id: true } });
+  for (const { id } of drafts) await publishVersion(db as unknown as Db, id, null);
+  return result.problems.length;
+}
+
 async function main(): Promise<void> {
   await assertFakePeopleOnly();
 
@@ -461,6 +501,7 @@ async function main(): Promise<void> {
   const fakePeople = await seedFakePeople({ [COHORT_SLUG]: cohort.id, [PAST_COHORT_SLUG]: pastCohort.id });
 
   const sampleEvents = await seedSampleEvents();
+  const homework = await seedHomework();
 
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
   console.log("seed ok:", {
@@ -468,6 +509,7 @@ async function main(): Promise<void> {
     organizations: await db.organization.count(),
     generatedPeople: fakePeople,
     sampleEvents,
+    homework,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),
     pendingInvitations: await db.invitation.count({
       where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
