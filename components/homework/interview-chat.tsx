@@ -44,7 +44,7 @@ export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They 
   const { interview, sending, problem, help, say } = talk;
   const { lines, out, common, closed } = interview;
   const [text, setText] = useState("");
-  const log = useRef<HTMLOListElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   // The server has the last word. This only opens the buttons again after a change.
   const stuck = changed && (interview.stuck === "empty" || interview.stuck === "locked") ? null : interview.stuck;
   const done = changed && interview.done === "empty" ? null : interview.done;
@@ -74,17 +74,19 @@ export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They 
         <CardDescription>{out === "off" ? "You don't have to talk to turn in your work." : "This goes to Claude, without your name. Your TA can't read it. You don't have to talk to turn in your work."}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <ol ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="grid max-h-112 content-start gap-3 overflow-y-auto">
-          {out !== "off" && (
-            <li className="mr-auto max-w-[85%] rounded-lg bg-accent p-3 text-accent-foreground">
-              Read the problem, then ask me about anything it leaves out. Before you build, tell me your plan.
-            </li>
-          )}
-          {lines.map((line) => (
-            <Line key={line.position} line={line} />
-          ))}
-          {sending && <li className="mr-auto rounded-lg bg-accent p-3 text-accent-foreground">One moment…</li>}
-        </ol>
+        <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="max-h-112 overflow-y-auto">
+          <ol className="grid gap-3">
+            {out !== "off" && (
+              <li className="mr-auto max-w-[85%] rounded-lg bg-accent p-3 text-accent-foreground">
+                Read the problem, then ask me about anything it leaves out. Before you build, tell me your plan.
+              </li>
+            )}
+            {lines.map((line) => (
+              <Line key={line.position} line={line} />
+            ))}
+            {sending && <li className="mr-auto rounded-lg bg-accent p-3 text-accent-foreground">One moment…</li>}
+          </ol>
+        </div>
         {help && (
           <p role="alert" className="flex gap-3 rounded-lg border-2 border-primary p-4">
             <LifeBuoy className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
