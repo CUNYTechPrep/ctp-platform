@@ -73,7 +73,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
                   </li>
                 ))}
               </ol>
-              <p className="text-sm text-muted-foreground">Never say: {staffNotes.neverSay.join(", ")}</p>
+              {staffNotes.neverSay.length > 0 && <p className="text-sm text-muted-foreground">Never say: {staffNotes.neverSay.join(", ")}</p>}
             </section>
           )}
         </div>
