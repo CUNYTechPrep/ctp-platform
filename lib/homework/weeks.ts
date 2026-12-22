@@ -27,3 +27,11 @@ export function formatClassTime(date: Date): string {
 export function weekParam(value: string): number | null {
   return /^[1-9]\d?$/.test(value) ? Number(value) : null;
 }
+
+const NEW_YORK = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" });
+
+/** The last midnight in New York. Right on every day but the two when the clocks change, when it can be an hour off. */
+export function startOfDayInNewYork(now: Date): Date {
+  const part = (type: string) => Number(NEW_YORK.formatToParts(now).find((item) => item.type === type)!.value);
+  return new Date(now.getTime() - ((part("hour") * 60 + part("minute")) * 60 + part("second")) * 1000 - now.getMilliseconds());
+}
