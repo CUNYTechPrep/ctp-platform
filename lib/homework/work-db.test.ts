@@ -51,7 +51,8 @@ const saved = async (...args: Parameters<typeof save>) => {
   return result.updatedAt.toISOString();
 };
 const hint = async (who: string, slug: string, now = BEFORE_DUE) => nextHint(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), now, ask: true });
-const submit = async (who: string, slug: string, expectedUpdatedAt: string | null, now = BEFORE_DUE) => turnIn(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), expectedUpdatedAt, now });
+const submit = async (who: string, slug: string, expectedUpdatedAt: string | null, now = BEFORE_DUE, page: { versionId?: string; openedBy?: string } = {}) =>
+  turnIn(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), expectedUpdatedAt, versionId: await newest(slug), openedBy: people[who]!.id, now, ...page });
 const later = (ms: number) => new Date(BEFORE_DUE.getTime() + ms);
 const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
 
@@ -287,5 +288,17 @@ describe("turnIn", () => {
   it("refuses a tab that is behind", async () => {
     await save("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
     expect(await submit("cy", "library-hold", null)).toEqual({ ok: false, reason: "stale" });
+  });
+
+  it("ticks something off on the version the page showed, and only for who opened it", async () => {
+    const id = await itemId("library-hold");
+    const shown = await newest("library-hold");
+    await db.homeworkItem.update({ where: { id }, data: { kind: "TICK" } });
+    await importProblems(db, [{ ...problems.find(({ slug }) => slug === "library-hold")!, kind: "TICK", title: "Read about holds" }]);
+    await publishAll();
+    expect(await submit("cy", "library-hold", null, BEFORE_DUE, { versionId: shown, openedBy: people.ana!.id })).toEqual({ ok: false, reason: "not-theirs" });
+    expect(await submit("cy", "library-hold", null, BEFORE_DUE, { versionId: shown })).toMatchObject({ ok: true });
+    expect((await problem("cy", "library-hold"))!.versionId).toBe(shown);
+    await db.homeworkItem.update({ where: { id }, data: { kind: "WRITING" } });
   });
 });
