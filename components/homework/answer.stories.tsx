@@ -33,7 +33,7 @@ export const Writing: Story = {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your answer"), "The desk gets a note.");
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Saved"), { timeout: 4000 });
-    await expect(send).toHaveBeenLastCalledWith({ body: "The desk gets a note.", expectedUpdatedAt: null });
+    await expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "The desk gets a note.", expectedUpdatedAt: null }));
   },
 };
 

@@ -8,18 +8,21 @@ export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<Runn
 export type SaveState = "idle" | "saving" | "saved" | "retrying" | "stale" | "closed" | "signed-out" | "refused";
 /** What the server said: a new date, or the status it refused with. Null when it couldn't be reached. */
 export type SaveAnswer = { updatedAt: string } | { status: number } | null;
-export type Send = (body: DraftPatch & { expectedUpdatedAt: string | null }) => Promise<SaveAnswer>;
+export type Send = (body: DraftPatch & { expectedUpdatedAt: string | null; saveId: string; lost?: string[] }) => Promise<SaveAnswer>;
 
 export const SAVE_AFTER_MS = 1_000;
 export const RETRY_AFTER_MS = 5_000;
+export const MAX_LOST = 20;
 
 const merge = (a: DraftPatch, b: DraftPatch): DraftPatch => ({ ...a, ...b, ...(a.code || b.code ? { code: { ...a.code, ...b.code } } : {}) });
 const isEmpty = (patch: DraftPatch) => Object.keys(patch).length === 0;
 const OVER: Record<number, SaveState> = { 401: "signed-out", 403: "closed", 404: "closed", 409: "stale" };
 
-export function createDraftSaver({ updatedAt, send, onState }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void }) {
+export function createDraftSaver({ updatedAt, send, onState, newId = () => crypto.randomUUID() }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string }) {
   let pending: DraftPatch = {};
   let latest = updatedAt;
+  /** Saves that got no answer. The server may have them, and then the next one builds on ours and not on another tab's. */
+  let lost: string[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let going: Promise<void> | null = null;
   /** Set once saving can't work again without a reload. */
@@ -34,9 +37,11 @@ export function createDraftSaver({ updatedAt, send, onState }: { updatedAt: stri
     const sending = pending;
     pending = {};
     onState("saving");
-    const answer = await send({ ...sending, expectedUpdatedAt: latest });
+    const saveId = newId();
+    const answer = await send({ ...sending, expectedUpdatedAt: latest, saveId, ...(lost.length > 0 ? { lost } : {}) });
     if (answer && "updatedAt" in answer) {
       latest = answer.updatedAt;
+      lost = [];
       if (isEmpty(pending)) onState("saved");
       else later(SAVE_AFTER_MS);
       return;
@@ -51,6 +56,7 @@ export function createDraftSaver({ updatedAt, send, onState }: { updatedAt: stri
       over = true;
       onState(end);
     } else {
+      lost = [...lost, saveId].slice(-MAX_LOST);
       onState("retrying");
       later(RETRY_AFTER_MS);
     }

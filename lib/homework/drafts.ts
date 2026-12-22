@@ -4,17 +4,22 @@ import { z } from "zod";
 
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
+import { MAX_LOST } from "./draft-saver";
 import { canStillChange } from "./fellow";
 import { toDatabase } from "./languages";
 import { dueAt } from "./weeks";
 
 export const MAX_ANSWER_CHARS = 50_000;
 const text = z.string().max(MAX_ANSWER_CHARS, "That's longer than the 50,000 characters that fit.");
+const saveId = z.string().min(1).max(40);
 
 export const draftSchema = z
   .object({
     /** The save this one builds on. Null for the first. */
     expectedUpdatedAt: z.iso.datetime().nullable(),
+    saveId: saveId.optional(),
+    /** Earlier saves from this page that never got an answer. One of them may have been saved. */
+    lost: z.array(saveId).max(MAX_LOST).optional(),
     language: z.enum(["typescript", "python"]).optional(),
     code: z.object({ typescript: text.optional(), python: text.optional() }).strict().optional(),
     body: text.optional(),
@@ -31,20 +36,21 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
       week: true,
       kind: true,
       versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } },
-      submissions: { where: { userId }, select: { id: true, status: true, updatedAt: true } },
+      submissions: { where: { userId }, select: { id: true, status: true, updatedAt: true, saveId: true } },
     },
   });
   if (!item) return { ok: false, reason: "missing" };
 
   const existing = item.submissions[0] ?? null;
-  if ((existing?.updatedAt.toISOString() ?? null) !== input.expectedUpdatedAt) return { ok: false, reason: "stale" };
+  const theirOwn = Boolean(existing?.saveId && input.lost?.includes(existing.saveId));
+  if ((existing?.updatedAt.toISOString() ?? null) !== input.expectedUpdatedAt && !theirOwn) return { ok: false, reason: "stale" };
   if (existing?.status === "SUBMITTED") {
     const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
     if (!canStillChange(existing.status, dueAt(classes, item.week), now)) return { ok: false, reason: "closed" };
   }
 
   const isCode = item.kind === "CODE";
-  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body };
+  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, saveId: input.saveId ?? null };
   const drafts = isCode ? (["typescript", "python"] as const).flatMap((language) => (input.code?.[language] === undefined ? [] : [{ language: toDatabase(language), code: input.code[language] }])) : [];
 
   try {
