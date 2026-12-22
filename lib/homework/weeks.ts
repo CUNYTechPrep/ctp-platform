@@ -28,10 +28,11 @@ export function weekParam(value: string): number | null {
   return /^[1-9]\d?$/.test(value) ? Number(value) : null;
 }
 
-const NEW_YORK = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" });
+const NEW_YORK = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric" });
 
-/** The last midnight in New York. Right on every day but the two when the clocks change, when it can be an hour off. */
+/** The last midnight in New York. The clocks change at 2 AM, so midnight can be on the other side of that. */
 export function startOfDayInNewYork(now: Date): Date {
-  const part = (type: string) => Number(NEW_YORK.formatToParts(now).find((item) => item.type === type)!.value);
-  return new Date(now.getTime() - ((part("hour") * 60 + part("minute")) * 60 + part("second")) * 1000 - now.getMilliseconds());
+  const part = (date: Date, type: string) => Number(NEW_YORK.formatToParts(date).find((item) => item.type === type)!.value);
+  const winter = new Date(Date.UTC(part(now, "year"), part(now, "month") - 1, part(now, "day"), 5));
+  return part(winter, "hour") === 0 ? winter : new Date(winter.getTime() - 60 * 60 * 1000);
 }

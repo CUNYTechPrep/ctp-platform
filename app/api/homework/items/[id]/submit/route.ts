@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
+import { saveIdSchema } from "@/lib/homework/drafts";
 import { nothingHere, withFellow } from "@/lib/homework/fellow-request";
 import { turnIn } from "@/lib/homework/turn-in";
 
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 const bodySchema = z
   .object({
     expectedUpdatedAt: z.iso.datetime().nullable(),
+    saveId: saveIdSchema,
     versionId: z.string().min(1).max(100),
     openedBy: z.string().min(1).max(100),
     /** Whether the page said that it'd be late. */
@@ -28,7 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (result.reason === "missing") return nothingHere();
     if (result.reason === "empty") return errorResponse(422, "validation", "There's nothing of yours to turn in yet.");
     if (result.reason === "closed") return errorResponse(403, "forbidden", "This is already turned in.");
-    if (result.reason === "past-due") return errorResponse(409, "conflict", "It just went past due, so it'd be marked late and couldn't change after this. Turn it in again if you still want to.");
+    if (result.reason === "past-due") return errorResponse(409, "conflict", "It just went past due, so it'd be marked late. Press the button again if you still want to.");
     return errorResponse(409, "conflict", "You changed this somewhere else, maybe in another tab. Reload and try again.");
   });
 }

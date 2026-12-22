@@ -38,4 +38,7 @@ it("hintBlock says the first thing that is in the way", () => {
 it("the day starts at midnight in New York, winter and summer", () => {
   expect(startOfDayInNewYork(new Date("2027-02-02T04:30:15.250Z"))).toEqual(new Date("2027-02-01T05:00:00Z"));
   expect(startOfDayInNewYork(new Date("2027-04-02T04:30:00Z"))).toEqual(new Date("2027-04-02T04:00:00Z"));
+  // The two days when the clocks change after midnight.
+  expect(startOfDayInNewYork(new Date("2027-03-14T07:30:00Z"))).toEqual(new Date("2027-03-14T05:00:00Z"));
+  expect(startOfDayInNewYork(new Date("2027-11-07T07:30:00Z"))).toEqual(new Date("2027-11-07T04:00:00Z"));
 });

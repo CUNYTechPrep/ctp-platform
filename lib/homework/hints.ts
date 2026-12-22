@@ -37,6 +37,24 @@ const submissionSelect = {
   version: { select: { starters: { select: { language: true, code: true } } } },
 } as const satisfies Prisma.SubmissionSelect;
 
+const hintsSince = (db: Pick<Db, "hint">, userId: string, now: Date) => db.hint.count({ where: { submission: { userId }, createdAt: { gte: startOfDayInNewYork(now) } } });
+
+/**
+ * One hint at a time for each fellow. Two quick clicks both get here, and the
+ * second finds the first one's hint. Two problems at once can't go over the
+ * daily limit, and then this gives null.
+ */
+async function giveHint(db: Db, userId: string, hint: Prisma.HintUncheckedCreateInput & { createdAt: Date }): Promise<GivenHint | null> {
+  const { submissionId, tier } = hint;
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+    const select = { tier: true, text: true } as const;
+    const there = await tx.hint.findUnique({ where: { submissionId_tier: { submissionId, tier } }, select });
+    if (there) return there;
+    return (await hintsSince(tx, userId, hint.createdAt)) >= HINTS_A_DAY ? null : tx.hint.create({ data: hint, select });
+  });
+}
+
 /** Reads a fellow's hints on a problem, and gives the next one when `ask` is set and nothing blocks it. */
 export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { place: HomeworkPlace; userId: string; itemId: string; now: Date; ask: boolean }): Promise<HintState | null> {
   const item = await db.homeworkItem.findFirst({
@@ -48,7 +66,7 @@ export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { pl
   if (!submission) return { hints: [], block: "empty" };
 
   const [today, classes] = await Promise.all([
-    db.hint.count({ where: { submission: { userId }, createdAt: { gte: startOfDayInNewYork(now) } } }),
+    hintsSince(db, userId, now),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
   ]);
   const byLanguage = (rows: { language: "TYPESCRIPT" | "PYTHON"; code: string }[]) => Object.fromEntries(rows.map(({ language, code }) => [toRunner(language), code]));
@@ -69,8 +87,7 @@ export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { pl
   const tier = hints.length + 1;
   const note = (await readStaffNotes(db, submission.versionId))?.hints.find((row) => row.tier === tier);
   if (!note) return { hints, block: "done" };
-  // Two quick clicks both get here. The second insert finds the row taken, and both show the same hint.
-  await db.hint.createMany({ data: [{ submissionId: submission.id, tier, text: note.writtenHint, source: "WRITTEN", workHash: hash, createdAt: now }], skipDuplicates: true });
-  const saved = await db.hint.findUniqueOrThrow({ where: { submissionId_tier: { submissionId: submission.id, tier } }, select: { tier: true, text: true } });
+  const saved = await giveHint(db, userId, { submissionId: submission.id, tier, text: note.writtenHint, source: "WRITTEN", workHash: hash, createdAt: now });
+  if (!saved) return { hints, block: "limit" };
   return { hints: [...hints, saved], block: hintBlock({ ...state, given: tier, lastHash: hash, today: today + 1 }) };
 }

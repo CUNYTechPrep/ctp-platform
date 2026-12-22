@@ -114,7 +114,24 @@ export const TurningIn: Story = {
     await userEvent.type(canvas.getByLabelText("Your answer"), "Done.");
     await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
-    await expect(post).toHaveBeenLastCalledWith("/api/homework/items/sample/submit", { expectedUpdatedAt: "2027-02-01T12:00:00.000Z", versionId: "sample-1", openedBy: "me", lateIsFine: false });
+    await expect(post).toHaveBeenLastCalledWith("/api/homework/items/sample/submit", expect.objectContaining({ expectedUpdatedAt: "2027-02-01T12:00:00.000Z", versionId: "sample-1", openedBy: "me", lateIsFine: false }));
+  },
+};
+
+/** Nothing can change while it's on its way, and typing works again after. */
+export const TurnedInSlowly: Story = {
+  play: async ({ canvasElement }) => {
+    let answer: (value: { status: number; data: unknown }) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const canvas = within(canvasElement);
+    const box = canvas.getByLabelText("Your answer");
+    await userEvent.type(box, "Done.");
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await waitFor(() => expect(box.closest("[inert]")).not.toBeNull());
+    answer({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
+    await waitFor(() => expect(box.closest("[inert]")).toBeNull());
+    await userEvent.type(box, " One more thing.");
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ expectedUpdatedAt: "2027-02-01T12:00:01.000Z" })), { timeout: 4000 });
   },
 };
 
