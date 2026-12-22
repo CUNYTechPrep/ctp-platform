@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { HintBlock, HintState } from "@/lib/homework/hints";
 
-const ABOUT = ["A question about what you wrote", "The idea to look at", "A case your work doesn't handle yet", "A small example to work by hand"];
+export const HINT_ABOUT = ["A question about what you wrote", "The idea to look at", "A case your work doesn't handle yet", "A small example to work by hand"];
 
-const WHY_NOT: Record<HintBlock, string> = {
+export const WHY_NO_HINT: Record<HintBlock, string> = {
   empty: "Write down what you'd try first, even if it's wrong. Then ask.",
   locked: "Give it another try first. The next hint opens once you change something.",
   limit: "That's all the hints for today. They come back tomorrow, so ask again then.",
@@ -48,7 +48,7 @@ export function HintPanel({ state, toClaude, changed, onAsk }: { state: HintStat
           {hints.map(({ tier, text }) => (
             <li key={tier} className="grid gap-1 rounded-md bg-accent p-3 text-accent-foreground">
               <span className="text-xs font-semibold">
-                Hint {tier} of 4: {ABOUT[tier - 1]}
+                Hint {tier} of 4: {HINT_ABOUT[tier - 1]}
               </span>
               <p>
                 <InlineCode>{text}</InlineCode>
@@ -56,7 +56,7 @@ export function HintPanel({ state, toClaude, changed, onAsk }: { state: HintStat
             </li>
           ))}
         </ol>
-        {block && <p className="text-sm text-muted-foreground">{WHY_NOT[block]}</p>}
+        {block && <p className="text-sm text-muted-foreground">{WHY_NO_HINT[block]}</p>}
         {failed && (
           <p role="alert" className="text-sm text-destructive">
             That didn&apos;t work. Check that your work is saved, then ask again.

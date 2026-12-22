@@ -14,6 +14,7 @@ import { allowedKinds } from "@/lib/homework/design-answers";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { canStillChange, loadProblem, progressOf } from "@/lib/homework/fellow";
 import { nextHint } from "@/lib/homework/hints";
+import { loadInterview } from "@/lib/homework/interviewer";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
@@ -29,15 +30,17 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const { week: weekText, slug } = await params;
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
-  const { problem, hints, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
+  const router = await getRouter();
+  const { problem, interview, hints, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug)) ?? notFound();
-    const hints = canWork && problem.hintsOn ? await nextHint(db, { place, userId, itemId: problem.itemId, now: new Date(), ask: false }) : null;
-    return { problem, hints, userId, sectionName: place.sectionName, inSection, canWork };
+    const who = { place, userId, itemId: problem.itemId, now: new Date() };
+    const interview = canWork ? await loadInterview(db, who, router !== null) : null;
+    const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
+    return { problem, interview, hints, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
-  const toClaude = (await getRouter()) !== null;
   const { work, code, due } = problem;
   const now = new Date();
   const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, now) ? "work" : "closed";
@@ -52,8 +55,9 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       drawing={problem.diagrams === "NONE" ? null : { answers: work?.answers ?? [], kinds: allowedKinds(problem.diagrams) }}
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
+      interview={interview}
       hints={hints}
-      toClaude={toClaude}
+      toClaude={router !== null}
       turnIn={{
         turnedIn: work?.status === "SUBMITTED" && work.submittedAt ? formatClassTime(work.submittedAt) : null,
         due: due && formatClassTime(due),
