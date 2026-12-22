@@ -15,3 +15,7 @@ BOOTSTRAP_STAFF_GITHUB_LOGINS=
 
 # Local development: sign-in links are logged and readable at /api/dev/outbox?email=...
 DEV_OUTBOX=1
+
+# Homework import (docs/homework.md). Lets the private homework repo send problems here. Off when empty.
+# Local work doesn't need it: pnpm db:seed loads the examples.
+HOMEWORK_IMPORT_TOKEN=
