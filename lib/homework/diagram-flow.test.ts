@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { freshId, fromFlow, sidesFor, toFlow } from "./diagram-flow";
+import { freshId, fromFlow, onNearestSides, sidesFor, toFlow } from "./diagram-flow";
 
 describe("sidesFor", () => {
   it.each([
@@ -15,6 +15,14 @@ it("puts an arrowhead on both ends only when the arrow goes both ways", () => {
   const node = (id: string, x: number) => ({ id, position: { x, y: 0 }, data: { label: id, kind: "box" as const } });
   const { edges } = toFlow({ nodes: [node("a", 0), node("b", 200)], edges: [{ id: "1", source: "a", target: "b", bothWays: true }, { id: "2", source: "a", target: "b" }] });
   expect(edges.map((edge) => [Boolean(edge.markerStart), Boolean(edge.markerEnd)])).toEqual([[true, true], [false, true]]);
+});
+
+it("moves an arrow to the nearest sides when a box moves", () => {
+  const { edges } = toFlow({ nodes: [], edges: [{ id: "1", source: "a", target: "b" }, { id: "2", source: "a", target: "gone" }] });
+  const at = (x: number, y: number) => [{ id: "a", position: { x: 0, y: 0 } }, { id: "b", position: { x, y } }];
+  expect(onNearestSides(edges, at(200, 0))[0]).toMatchObject({ sourceHandle: "right", targetHandle: "left" });
+  expect(onNearestSides(edges, at(0, 200))[0]).toMatchObject({ sourceHandle: "bottom", targetHandle: "top" });
+  expect(onNearestSides(edges, at(0, 200))[1]).toBe(edges[1]);
 });
 
 it("comes back the same after a trip through React Flow", () => {

@@ -14,15 +14,22 @@ export function sidesFor(from: Point, to: Point): [string, string] {
   return dy >= 0 ? ["bottom", "top"] : ["top", "bottom"];
 }
 
-export function toFlowEdge(edge: Diagram["edges"][number], nodes: { id: string; position: Point }[]): Edge {
-  const at = (id: string) => nodes.find((node) => node.id === id)?.position ?? { x: 0, y: 0 };
-  const [sourceHandle, targetHandle] = sidesFor(at(edge.source), at(edge.target));
+/** The same arrows, on the nearest sides of where the boxes are now. */
+export function onNearestSides(edges: Edge[], nodes: { id: string; position: Point }[]): Edge[] {
+  const places = new Map(nodes.map(({ id, position }) => [id, position]));
+  return edges.map((edge) => {
+    const [from, to] = [places.get(edge.source), places.get(edge.target)];
+    if (!from || !to) return edge;
+    const [sourceHandle, targetHandle] = sidesFor(from, to);
+    return { ...edge, sourceHandle, targetHandle };
+  });
+}
+
+export function toFlowEdge(edge: Diagram["edges"][number]): Edge {
   return {
     id: edge.id,
     source: edge.source,
     target: edge.target,
-    sourceHandle,
-    targetHandle,
     label: edge.label,
     type: "smoothstep",
     markerEnd: ARROW,
@@ -34,7 +41,7 @@ export function toFlowEdge(edge: Diagram["edges"][number], nodes: { id: string; 
 export function toFlow(diagram: Diagram) {
   return {
     nodes: diagram.nodes.map((node) => ({ ...node, type: "diagram" as const })),
-    edges: diagram.edges.map((edge) => toFlowEdge(edge, diagram.nodes)),
+    edges: onNearestSides(diagram.edges.map(toFlowEdge), diagram.nodes),
   };
 }
 
