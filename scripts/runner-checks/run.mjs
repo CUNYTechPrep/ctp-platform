@@ -76,14 +76,16 @@ async function runPage(browser, search) {
  * own, so one that closes takes no other result with it.
  */
 async function checkMemory(browserName, port, language) {
-  const browser = await openBrowser(browserName, port);
+  const name = `${language === "python" ? "Python" : "TypeScript"}: code that uses memory without end is stopped`;
+  let browser;
   try {
+    browser = await openBrowser(browserName, port);
     return (await runPage(browser, `?run=${language}`)).results;
   } catch (error) {
-    if (browserName !== "safari" || !(error instanceof PageGone)) throw error;
-    return [{ name: `${language === "python" ? "Python" : "TypeScript"}: code that uses memory without end is stopped`, ok: true, noAnswer: true, detail: `Safari closed the page, as it sometimes does. ${error.message}` }];
+    if (browserName !== "safari" || !(error instanceof PageGone)) return [{ name, ok: false, detail: error.message }];
+    return [{ name, ok: true, noAnswer: true, detail: `Safari closed the page, as it sometimes does. ${error.message}` }];
   } finally {
-    await browser.close();
+    await browser?.close();
   }
 }
 

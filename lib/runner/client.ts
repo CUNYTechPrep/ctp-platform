@@ -183,7 +183,9 @@ export function createRunner({
       owner = frame;
       const stop = () => {
         stopping = true;
-        post({ type: "stop", id });
+        // One that is still waiting for the frame to open never has to start.
+        if (ready) post({ type: "stop", id });
+        else queue = queue.filter((waiting) => waiting !== message);
         // The frame may not be there to answer, so the page ends the run itself.
         if (!answered) endHere({ status: "stopped" });
       };
