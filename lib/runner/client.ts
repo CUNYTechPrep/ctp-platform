@@ -28,8 +28,9 @@ export type Runner = {
 /** The frame stops a run by itself. If the frame has gone quiet too, the page replaces it. */
 const FRAME_GRACE_MS = 3_000;
 /**
- * How long a loaded frame has to say it got a run. Code that fills the memory can
- * take the whole frame down with it, and a dead frame looks like a quiet one.
+ * How long a loaded frame has to answer while a run waits to start. Code that
+ * fills the memory can take the whole frame down with it, sometimes only after
+ * the next run was let in, and a dead frame looks like one that is loading.
  */
 const FRAME_ANSWER_MS = 3_000;
 /**
@@ -40,7 +41,7 @@ const FRAME_ANSWER_MS = 3_000;
 const FRAME_OPEN_MS = 10_000;
 
 /** One frame for the runs, also when it had to be put on the page again. */
-type Frame = { element: HTMLIFrameElement; opening: ReturnType<typeof setTimeout> };
+type Frame = { element: HTMLIFrameElement; opening: ReturnType<typeof setTimeout>; heard: number };
 
 export function createRunner({
   framePath = RUNNER_FRAME_PATH,
@@ -68,7 +69,7 @@ export function createRunner({
 
   function openFrame() {
     ready = false;
-    const opened: Frame = { element: putOnPage(), opening: setTimeout(() => tryAgain(FRAME_OPEN_MS), FRAME_OPEN_MS) };
+    const opened: Frame = { element: putOnPage(), opening: setTimeout(() => tryAgain(FRAME_OPEN_MS), FRAME_OPEN_MS), heard: 0 };
     // What's waiting in the queue goes to whichever try opens first.
     const tryAgain = (waited: number) => {
       opened.element.remove();
@@ -98,6 +99,7 @@ export function createRunner({
 
   function onMessage({ source, data }: MessageEvent<FrameToPage>) {
     if (!frame || source !== frame.element.contentWindow || typeof data !== "object" || data === null) return;
+    frame.heard += 1;
     if (data.type === "ready") {
       clearTimeout(frame.opening);
       ready = true;
@@ -122,17 +124,34 @@ export function createRunner({
       nextId += 1;
       const message: PageToFrame = { type: "run", request: { id, ...input } };
       let watchdog: ReturnType<typeof setTimeout>;
-      // A frame that never answers is replaced once, and the new one gets the same run.
       let answered = false;
+      let stopping = false;
       let owner = frame;
-      const noAnswer = ready
-        ? setTimeout(() => {
-            if (!runs.has(id)) return;
-            replaceFrame(owner);
-            post(message);
-            owner = frame;
-          }, FRAME_ANSWER_MS)
-        : undefined;
+      const endHere = (end: RunEnd) => {
+        const run = runs.get(id);
+        run?.onEvent({ type: "ended", end });
+        run?.end(end);
+      };
+      // Until the code starts, the frame is asked every few seconds if it is still
+      // there. If not, a new one gets the same run: nothing of it has happened yet.
+      let heard = 0;
+      const checkFrame = () => {
+        const isLast = id === nextId - 1;
+        if (frame === owner) {
+          if (!ready) return;
+          if (frame!.heard !== heard) {
+            heard = frame!.heard;
+            post({ type: "ping" });
+            return;
+          }
+          replaceFrame(owner);
+        }
+        if (stopping || !isLast) return endHere({ status: "stopped" });
+        post(message);
+        owner = frame;
+        heard = 0;
+      };
+      const checking = setInterval(checkFrame, FRAME_ANSWER_MS);
       const ended = new Promise<RunEnd>((resolve) => {
         const watch = (ms: number, end: RunEnd) => {
           clearTimeout(watchdog);
@@ -144,7 +163,7 @@ export function createRunner({
         };
         const finish = (end: RunEnd) => {
           clearTimeout(watchdog);
-          clearTimeout(noAnswer);
+          clearInterval(checking);
           runs.delete(id);
           resolve(end);
         };
@@ -152,23 +171,21 @@ export function createRunner({
           end: finish,
           onEvent: (event) => {
             answered = true;
-            clearTimeout(noAnswer);
+            if (event.type !== "loading") clearInterval(checking);
             if (event.type === "started" || event.type === "test-started") watch(RUN_LIMIT_MS + FRAME_GRACE_MS, { status: "timeout" });
             onEvent(event);
           },
         });
         watch(LOAD_LIMIT_MS + FRAME_GRACE_MS, { status: "unavailable", reason: "The runner did not load" });
       });
+      heard = ready ? frame!.heard : 0;
       post(message);
       owner = frame;
       const stop = () => {
+        stopping = true;
         post({ type: "stop", id });
-        const run = runs.get(id);
-        if (!run || answered) return;
         // The frame may not be there to answer, so the page ends the run itself.
-        const end: RunEnd = { status: "stopped" };
-        run.onEvent({ type: "ended", end });
-        run.end(end);
+        if (!answered) endHere({ status: "stopped" });
       };
       return { ended, stop };
     },

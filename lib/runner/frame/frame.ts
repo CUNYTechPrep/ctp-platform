@@ -168,7 +168,8 @@ async function run(request: RunRequest) {
 
 window.addEventListener("message", ({ source, data }: MessageEvent<PageToFrame>) => {
   if (source !== window.parent) return;
-  if (data.type === "run") void run(data.request);
+  if (data.type === "ping") toPage({ type: "pong" });
+  else if (data.type === "run") void run(data.request);
   else if (data.type === "stop" && current?.id === data.id) current.stop({ status: "stopped" });
   else if (data.type === "warm" && data.language === "python") {
     const from = performance.now();

@@ -63,14 +63,57 @@ describe("a frame that doesn't open", () => {
 });
 
 describe("a frame that stopped answering", () => {
-  it("is replaced once, and the new one gets the same run", () => {
+  const run = { type: "run", request: { id: 1, ...hello } };
+  const loading = { type: "event", id: 1, event: { type: "loading" } };
+  const opened = () => {
     const runner = createRunner();
     runner.warm("typescript");
     say(frames[0]!, { type: "ready" });
-    runner.run(hello, () => {});
+    return runner;
+  };
+
+  it("is replaced, and the new one gets the same run", () => {
+    opened().run(hello, () => {});
     vi.advanceTimersByTime(3_000);
     expect(onPage()).toEqual([frames[1]]);
     say(frames[1]!, { type: "ready" });
-    expect(frames[1]!.got).toEqual([{ type: "run", request: { id: 1, ...hello } }]);
+    expect(frames[1]!.got).toEqual([run]);
+  });
+
+  it("is replaced when it died after it took the run, before the code started", () => {
+    opened().run(hello, () => {});
+    say(frames[0]!, loading);
+    vi.advanceTimersByTime(6_000);
+    expect(onPage()).toEqual([frames[1]]);
+    say(frames[1]!, { type: "ready" });
+    expect(frames[1]!.got).toEqual([run]);
+  });
+
+  it("is kept while it answers, however long the loading takes", () => {
+    opened().run(hello, () => {});
+    say(frames[0]!, loading);
+    for (let seconds = 0; seconds < 60; seconds += 3) {
+      vi.advanceTimersByTime(3_000);
+      expect(frames[0]!.got.at(-1)).toEqual({ type: "ping" });
+      say(frames[0]!, { type: "pong" });
+    }
+    expect(frames).toHaveLength(1);
+  });
+
+  it("doesn't bring back a run that was stopped, or one that a newer run took over from", async () => {
+    const runner = opened();
+    const first = runner.run(hello, () => {});
+    say(frames[0]!, loading);
+    vi.advanceTimersByTime(1_000);
+    const second = runner.run({ ...hello, code: "second" }, () => {});
+    vi.advanceTimersByTime(5_000);
+    expect(await first.ended).toEqual({ status: "stopped" });
+    say(frames[1]!, { type: "ready" });
+    expect(frames[1]!.got).toEqual([{ type: "run", request: { id: 2, ...hello, code: "second" } }]);
+    say(frames[1]!, { type: "event", id: 2, event: { type: "loading" } });
+    second.stop();
+    vi.advanceTimersByTime(6_000);
+    expect(await second.ended).toEqual({ status: "stopped" });
+    expect(onPage()).toEqual([]);
   });
 });
