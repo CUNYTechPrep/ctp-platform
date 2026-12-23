@@ -211,9 +211,10 @@ A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
 
 **The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
-claim for each dimension (Technical, Ownership and Collaboration), with a sentence or
-two on why it's strong and a link that shows it. Where a fellow isn't going for a move,
-they say what they did and what's next, and the link is up to them. It has no hints and
+claim for each dimension (Technical, Ownership and Collaboration), with the level it
+shows (FE2, FE3 or FE4), a sentence or two on why it's strong and a link. Where a fellow
+isn't going for a move, there's no level, they say what they did and what's next, and the
+link is up to them. The platform counts nothing and promotes nobody. It has no hints and
 no interviewer, so it's one `problem.md` a week with `hints: false`. It's turned in like
 everything else, as one item with all three there. Nobody grades it. A
 fellow and whoever reviews them see the entries from other weeks under each one, so

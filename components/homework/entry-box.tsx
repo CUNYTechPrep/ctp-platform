@@ -5,8 +5,9 @@ import { useId } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_LINK_CHARS, safeLink, type Claim, type Claims, type Entry } from "@/lib/homework/entry";
+import { DIMENSIONS, isLevel, LEVELS, MAX_CLAIM_CHARS, MAX_LINK_CHARS, safeLink, type Claim, type Claims, type Entry } from "@/lib/homework/entry";
 
 /** An address someone typed. Only a real web address becomes a link. */
 function ClaimLink({ link }: { link: string }) {
@@ -28,7 +29,7 @@ export function ClaimList({ claims }: { claims: Claims }) {
         <div key={id} className="grid gap-1">
           <dt className="font-medium">
             {name}
-            {!claims[id].claiming && <span className="font-normal text-muted-foreground"> (not going for a move)</span>}
+            <span className="font-normal text-muted-foreground">{claims[id].claiming ? claims[id].level && `, shows ${claims[id].level}` : ", not going for a move"}</span>
           </dt>
           <dd className="grid gap-1">
             <p className="whitespace-pre-wrap break-words">{claims[id].text || "Nothing written yet."}</p>
@@ -58,15 +59,32 @@ export function EntryList({ title, entries }: { title: string; entries: Entry[] 
   );
 }
 
-function ClaimBox({ name, claim: { text, link, claiming }, readOnly, onChange }: { name: string; claim: Claim; readOnly: boolean; onChange: (patch: Partial<Claim>) => void }) {
+function ClaimBox({ name, claim: { level, text, link, claiming }, readOnly, onChange }: { name: string; claim: Claim; readOnly: boolean; onChange: (patch: Partial<Claim>) => void }) {
   const id = useId();
   return (
     <fieldset className="grid gap-4 rounded-lg border border-border bg-card p-4">
       <legend className="px-1 font-heading text-lg font-semibold">{name}</legend>
       <div className="flex items-center gap-2">
-        <Checkbox id={`${id}-not`} checked={!claiming} disabled={readOnly} onCheckedChange={(checked) => onChange({ claiming: checked !== true })} />
+        <Checkbox id={`${id}-not`} checked={!claiming} disabled={readOnly} onCheckedChange={(checked) => onChange(checked === true ? { claiming: false, level: null } : { claiming: true })} />
         <Label htmlFor={`${id}-not`}>I&apos;m not going for a move here</Label>
       </div>
+      {claiming && (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-level`}>The level this shows</Label>
+          <Select value={level ?? ""} disabled={readOnly} onValueChange={(value) => isLevel(value) && onChange({ level: value })}>
+            <SelectTrigger id={`${id}-level`} className="w-40">
+              <SelectValue placeholder="Pick a level" />
+            </SelectTrigger>
+            <SelectContent>
+              {LEVELS.map((name) => (
+                <SelectItem key={name} value={name}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <div className="grid gap-2">
         <Label htmlFor={`${id}-text`}>{claiming ? "What you did, and why it's strong" : "What you did, and what's next"}</Label>
         <Textarea id={`${id}-text`} rows={3} value={text} maxLength={MAX_CLAIM_CHARS} readOnly={readOnly} onChange={(event) => onChange({ text: event.target.value })} />
@@ -82,7 +100,7 @@ function ClaimBox({ name, claim: { text, link, claiming }, readOnly, onChange }:
   );
 }
 
-/** One claim for each dimension: a sentence or two, and a link that shows it. */
+/** One claim for each dimension: the level it shows, a sentence or two, and a link. */
 export function EntryBox({ claims, readOnly, onChange }: { claims: Claims; readOnly: boolean; onChange: (claims: Claims) => void }) {
   return (
     <div className="grid gap-4">

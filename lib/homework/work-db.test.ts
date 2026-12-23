@@ -13,7 +13,7 @@ import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "./access";
 import { saveDraft, type DraftInput } from "./drafts";
-import { NO_CLAIMS, type Claims } from "./entry";
+import { NO_CLAIMS, type Claim, type Claims } from "./entry";
 import { loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
@@ -50,7 +50,7 @@ const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ whe
 /** Saves from a page this person opened just now, unless the input says otherwise. */
 /** An entry with everything it needs. */
 const claimsOf = (text: string): Claims => {
-  const claim = { text, link: "https://example.com/pull/7", claiming: true };
+  const claim: Claim = { level: "FE2", text, link: "https://example.com/pull/7", claiming: true };
   return { technical: claim, ownership: claim, collaboration: claim };
 };
 const save = async (who: string, slug: string, input: Partial<DraftInput> & Pick<DraftInput, "expectedUpdatedAt">, now = BEFORE_DUE) =>
