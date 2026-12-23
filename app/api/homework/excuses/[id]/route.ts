@@ -9,7 +9,8 @@ import { nothingHere } from "@/lib/homework/fellow-request";
 
 export const dynamic = "force-dynamic";
 
-const bodySchema = z.object({ approve: z.boolean() }).strict();
+/** `askedAt` says which request they read, because a fellow can ask again with another reason. */
+const bodySchema = z.object({ approve: z.boolean(), askedAt: z.iso.datetime() }).strict();
 
 // POST /api/homework/excuses/[id]: a TA or an instructor says yes or no to a request.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -22,7 +23,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const viewer = await loadHomeworkViewer(db, session.user);
     if (viewer.places.every(({ role }) => role === "FELLOW")) return nothingHere();
     const body = bodySchema.safeParse(await readJson(request));
-    if (!body.success) return errorResponse(422, "validation", "Send { approve }.");
-    return (await answerExcuse(db, viewer, id, body.data.approve, new Date())) ? jsonResponse({ approved: body.data.approve }) : nothingHere();
+    if (!body.success) return errorResponse(422, "validation", "Send { approve, askedAt }.");
+    const { approve, askedAt } = body.data;
+    const result = await answerExcuse(db, viewer, id, { approve, askedAt: new Date(askedAt) }, new Date());
+    if (result === "changed") return errorResponse(409, "conflict", "They asked again since you opened this. Read the new reason first.");
+    return result === "answered" ? jsonResponse({ approved: approve }) : nothingHere();
   });
 }

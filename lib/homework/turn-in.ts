@@ -2,7 +2,7 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { unfinishedDiagram } from "./design-answers";
 import { isEarlierTry, nextUpdate } from "./drafts";
-import { takeBackExcuse } from "./excuses";
+import { oneAtATime, takeBackExcuse } from "./excuses";
 import { canStillChange, visibleTo } from "./fellow";
 import { dueAt } from "./weeks";
 import { byLanguage, isUntouched, toWork, workSelect } from "./work";
@@ -48,17 +48,19 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
 
   const updatedAt = nextUpdate(submission?.updatedAt, now);
   const turnedIn = { status: "SUBMITTED", submittedAt: now, updatedAt, saveId: saveId ?? null } as const;
+  // The work goes in and the request goes away together, or neither does.
+  const save = (write: (tx: Pick<Db, "submission">) => Promise<{ count: number }>) =>
+    db.$transaction(async (tx): Promise<TurnInResult> => {
+      await oneAtATime(tx, userId);
+      if ((await write(tx)).count === 0) return { ok: false, reason: "stale" };
+      await takeBackExcuse(tx, { userId, itemId });
+      return { ok: true, updatedAt, late };
+    });
   if (!submission) {
     const version = item.versions[0];
     if (!version) return { ok: false, reason: "missing" };
     // Only something to tick off has nothing saved by now.
-    const { count } = await db.submission.createMany({ data: [{ itemId, userId, versionId: version.id, ...turnedIn }], skipDuplicates: true });
-    if (count === 0) return { ok: false, reason: "stale" };
-    await takeBackExcuse(db, { userId, itemId });
-    return { ok: true, updatedAt, late };
+    return save((tx) => tx.submission.createMany({ data: [{ itemId, userId, versionId: version.id, ...turnedIn }], skipDuplicates: true }));
   }
-  const { count } = await db.submission.updateMany({ where: { id: submission.id, updatedAt: submission.updatedAt }, data: turnedIn });
-  if (count === 0) return { ok: false, reason: "stale" };
-  await takeBackExcuse(db, { userId, itemId });
-  return { ok: true, updatedAt, late };
+  return save((tx) => tx.submission.updateMany({ where: { id: submission.id, updatedAt: submission.updatedAt }, data: turnedIn }));
 }

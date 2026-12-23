@@ -190,6 +190,7 @@ export const NotApproved: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/wasn't approved/)).toBeVisible();
     await expect(within(canvasElement).getByRole("button", { name: "Ask again" })).toBeEnabled();
+    await expect(within(canvasElement).getByRole("button", { name: "Take back my request" })).toBeEnabled();
     await expect(within(canvasElement).getByRole("button", { name: "Turn in" })).toBeEnabled();
   },
 };

@@ -217,7 +217,9 @@ their answer.
 
 - Everything has to be turned in or excused in the end. Late work counts. What's
   past due with neither shows as **Past due**.
-- After a no, the fellow can ask again or turn the work in late.
+- After a no, the fellow can ask again, take the request back or turn the work in late.
+- An answer is for the reason it was given to. When the fellow asked again since, the
+  answer isn't saved and the page shows the new reason.
 - Turning the work in takes the request away, also one that was approved. So does
   taking it back. The reason goes with it.
 - A reason can be private. Only the fellow, their section's TA and the instructors
