@@ -86,7 +86,7 @@ Read** to the token.
 
 Homework hints ask Haiku through CTP's classroom router, which keeps the
 provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
-code that talks to it, in OpenAI's chat format.
+code that talks to it, in OpenAI's chat format, for Claude too.
 
 | Setting | What it is |
 | --- | --- |
@@ -100,7 +100,8 @@ instructor wrote. That is how CI runs, and a fresh clone.
 What each request asks of the router:
 
 - `POST {CLASSROOM_ROUTER_URL}/chat/completions` with a Bearer key
-- `response_format` with a JSON schema, because every reply is checked by its parts
+- `response_format` with a JSON schema, because every reply is checked by its parts. The
+  same shape is in the instructions, for a router that can't pass this on to Claude
 - `reasoning_effort: "low"`, so thinking stays cheap. A router can leave it out.
   Then Haiku thinks more, and a reply that runs out of room is thrown away for the
   written version

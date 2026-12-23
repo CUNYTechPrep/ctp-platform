@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getRouter, makeAsk, MAX_REPLY_TOKENS } from "./classroom-router";
 
-const request = { messages: [{ role: "user" as const, content: "Hello" }], reply: { name: "hint", schema: { type: "object" } } };
+const request = { messages: [{ role: "system" as const, content: "Be short." }, { role: "user" as const, content: "Hello" }], reply: { name: "hint", schema: { type: "object" } } };
 const completion = (content: unknown, finish_reason = "stop") => Response.json({ choices: [{ message: { content }, finish_reason }], usage: { prompt_tokens: 40, completion_tokens: 9 } });
 
 function ask(...answers: (Response | Error)[]) {
@@ -26,11 +26,16 @@ describe("the classroom router", () => {
     expect(init!.headers).toMatchObject({ authorization: "Bearer k" });
     expect(JSON.parse(init!.body as string)).toEqual({
       model: "haiku",
-      messages: request.messages,
+      // The shape is in words too, for a router that can't pass response_format on to Claude.
+      messages: [{ role: "system", content: 'Be short.\n\nAnswer with one JSON object in this shape, and nothing around it:\n{"type":"object"}' }, request.messages[1]],
       max_tokens: MAX_REPLY_TOKENS,
       reasoning_effort: "low",
       response_format: { type: "json_schema", json_schema: { name: "hint", strict: true, schema: { type: "object" } } },
     });
+  });
+
+  it("reads JSON that came in a code block", async () => {
+    expect(await ask(completion('```json\n{"text":"Hi"}\n```')).asked).toMatchObject({ ok: true, json: { text: "Hi" } });
   });
 
   it("tries once more when the router is busy, and not after that", async () => {
