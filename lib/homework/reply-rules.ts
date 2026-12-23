@@ -49,5 +49,11 @@ export const closingProblems = (text: string, neverSay: readonly string[]) => re
 export const stillUnsaid = (neverSay: readonly string[], theirWords: string) => neverSay.filter((phrase) => saysNever(theirWords, [phrase]) === null);
 
 // Checked before anything is saved or sent. Wide on purpose: a wrong guess costs a kind sentence.
-const TROUBLE = /\b(kill(ing)? my ?self|end(ing)? my (own )?life|suicid\w*|want(ed)? to die|hurt(ing)? my ?self|self[- ]?harm\w*|do(n['’]?t| not) want to (live|be alive|be here any ?more)|better off dead)\b/i;
-export const soundsLikeTrouble = (text: string) => TROUBLE.test(text);
+const TROUBLE = [
+  /\b(kill(ing)? my ?self|end(ing)? my (own )?life|suicid\w*|want(ed)? to die|hurt(ing)? my ?self|self[- ]?harm\w*|do(n['’]?t| not) want to (live|be alive|be here any ?more)|better off dead)\b/i,
+  // "In danger of going out of bounds" is about their code.
+  /\b(i['’]?m|i am|we['’]?re|we are) (\w+ )?in (\w+ )?danger\b(?! of\b)/i,
+  /\b(i['’]?m not|i am not|i do(n['’]?t| not) feel) safe\b/i,
+  /\b(someone|somebody|he|she|they)(['’]s|['’]re| is| are) ((going|trying) to (hurt|kill)|hurting|threatening) (me|us)\b/i,
+];
+export const soundsLikeTrouble = (text: string) => TROUBLE.some((pattern) => pattern.test(text));

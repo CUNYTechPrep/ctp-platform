@@ -27,7 +27,9 @@ export type Talk = {
  * read it out loud.
  */
 export function useInterview({ itemId, userId, first, post, beforeSend, onAnswered, onReply }: { itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; onReply?: (reply: ChatLine) => void }): Talk {
-  const [interview, setInterview] = useState(first);
+  const [talked, setInterview] = useState(first);
+  // `first` is new when the page reads the server again, so it can close a chat that was open.
+  const interview = first.closed && !talked.closed ? { ...talked, closed: true } : talked;
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [help, setHelp] = useState<string | null>(null);

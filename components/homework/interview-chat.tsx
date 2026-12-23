@@ -104,6 +104,12 @@ export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They 
             {problem}
           </p>
         )}
+        {(closed || out !== null) && text.trim() && (
+          <div className="grid gap-1 rounded-lg border border-border p-4">
+            <p className="text-sm font-semibold">You wrote this, and it wasn&apos;t sent:</p>
+            <p className="whitespace-pre-wrap break-words">{text}</p>
+          </div>
+        )}
         {closed ? (
           <p className="text-sm text-muted-foreground">This is turned in, so the chat is closed.</p>
         ) : (

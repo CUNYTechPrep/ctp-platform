@@ -35,7 +35,8 @@ type Chat = {
   work: Work;
   hash: string;
   submissionId: string | null;
-  given: { tier: number; text: string; workHash: string }[];
+  given: { tier: number; text: string; source: "HAIKU" | "WRITTEN"; workHash: string }[];
+  /** With the empty ones too: a message whose answer never came. */
   lines: (ChatLine & { createdAt: Date })[];
   untouched: boolean;
   closed: boolean;
@@ -55,7 +56,7 @@ async function readChat(db: Db, { place, userId, itemId, now }: Who): Promise<Ch
       diagrams: true,
       week: true,
       versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: versionText },
-      submissions: { where: { userId }, select: { id: true, status: true, ...workSelect, hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, workHash: true } }, version: { select: versionText } } },
+      submissions: { where: { userId }, select: { id: true, status: true, ...workSelect, hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, source: true, workHash: true } }, version: { select: versionText } } },
       chat: { where: { userId }, orderBy: { position: "asc" }, select: { position: true, kind: true, text: true, tier: true, createdAt: true } },
     },
   });
@@ -86,7 +87,12 @@ async function readChat(db: Db, { place, userId, itemId, now }: Who): Promise<Ch
   };
 }
 
+/** A hint they were given that isn't in the chat, because the reply was lost on its way. It comes before any new one. */
+const lostHint = ({ given, lines }: Chat) => given.find(({ tier }) => !lines.some((line) => line.kind === "HINT" && line.tier === tier)) ?? null;
+
 const saysSomething = (text: string) => text.trim().split(/\s+/).length >= WORDS_THAT_SAY_SOMETHING;
+
+const shown = ({ lines }: Chat): ChatLine[] => lines.filter(({ text }) => text !== "").map(({ position, kind, text, tier }) => ({ position, kind, text, tier }));
 
 function toInterview(chat: Chat, canAsk: boolean): Interview {
   const { lines, given, notes, untouched, closed } = chat;
@@ -95,10 +101,10 @@ function toInterview(chat: Chat, canAsk: boolean): Interview {
   const lastHint = lines.map(({ kind }) => kind).lastIndexOf("HINT");
   const toldUs = lines.slice(lastHint + 1).some(({ kind, text }) => kind === "MESSAGE" && saysSomething(text));
   return {
-    lines: lines.map(({ position, kind, text, tier }) => ({ position, kind, text, tier })),
+    lines: shown(chat),
     out,
     common: out ? notes.interview!.facts : null,
-    stuck: hintBlock({ given: given.length, lastHash: toldUs ? null : (given.at(-1)?.workHash ?? null), hash: chat.hash, untouched, today: 0, closed }),
+    stuck: !closed && lostHint(chat) ? null : hintBlock({ given: given.length, lastHash: toldUs ? null : (given.at(-1)?.workHash ?? null), hash: chat.hash, untouched, today: 0, closed }),
     done: untouched ? "empty" : lines.filter(({ kind }) => kind === "CLOSING").length >= CLOSING_QUESTIONS ? "finished" : null,
     closed,
   };
@@ -112,6 +118,8 @@ export async function loadInterview(db: Db, who: Who, canAsk: boolean): Promise<
 
 export type TalkResult =
   | { result: "ok"; interview: Interview }
+  /** The chat is closed or a limit is reached, maybe from another tab. Their message wasn't saved. */
+  | { result: "not-taken"; interview: Interview }
   /** They may be in danger. Nothing was saved, and the page shows where to get help. */
   | { result: "trouble"; interview: Interview }
   /** Haiku couldn't answer. Their message wasn't saved, so they can send it again, and read the common questions meanwhile. */
@@ -128,30 +136,36 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null)
   const interview = toInterview(chat, router !== null);
   const nothingNew = interview.closed || (say.action === "message" ? interview.out : say.action === "stuck" ? interview.stuck : interview.done) !== null;
   if (say.action === "message" && soundsLikeTrouble(say.text)) return { result: "trouble", interview };
-  if (nothingNew) return { result: "ok", interview };
+  if (nothingNew) return { result: say.action === "message" ? "not-taken" : "ok", interview };
 
   const { itemId, userId, now } = who;
   const last = chat.lines.at(-1);
   if (last && isTheirs(last.kind) && now.getTime() - last.createdAt.getTime() < REPLY_WITHIN_MS) return { result: "busy" };
 
   // Their line goes in first. It holds the place, so a double click can't ask twice.
+  // A message goes in empty, and gets its words together with the reply. So words
+  // that Haiku finds worrying are never saved, not even for a moment.
   const position = (last?.position ?? 0) + 1;
   const theirs = say.action === "message" ? { kind: "MESSAGE" as const, text: say.text.trim() } : say.action === "stuck" ? { kind: "STUCK" as const, text: "I'm stuck." } : { kind: "DONE" as const, text: "I'm done." };
-  const placed = await db.$transaction(async (tx) => {
+  const { placed, spent } = await db.$transaction(async (tx) => {
     // One at a time for each fellow, so two problems at once can't go over the daily limit.
     await lockFellow(tx, userId);
-    if (say.action === "message" && (await messagesToday(tx, userId, now)) >= MESSAGES_A_DAY) return "too-many";
-    return (await tx.chatMessage.createMany({ data: [{ itemId, userId, position, ...theirs, createdAt: now }], skipDuplicates: true })).count === 1;
+    const spent = (await messagesToday(tx, userId, now)) >= MESSAGES_A_DAY;
+    if (spent && say.action === "message") return { placed: false, spent };
+    const line = { itemId, userId, position, ...theirs, text: say.action === "message" ? "" : theirs.text, createdAt: now };
+    return { placed: (await tx.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 1, spent };
   });
-  if (placed === "too-many") return { result: "ok", interview: toInterview({ ...chat, today: MESSAGES_A_DAY }, router !== null) };
+  if (spent && say.action === "message") return { result: "not-taken", interview: toInterview({ ...chat, today: MESSAGES_A_DAY }, router !== null) };
   if (!placed) return { result: "busy" };
   const takeBack = () => db.chatMessage.deleteMany({ where: { itemId, userId, position } });
 
   // Past the limits the buttons still work, with what an instructor wrote.
-  const usable = interview.out === null ? router : null;
+  const usable = interview.out === null && !spent ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
     reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs);
+    // Another tab went on after waiting a minute, so there's no place left for this reply. A hint comes back the next time they ask.
+    if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, position, text: theirs.text, now }, reply))) reply = "unavailable";
   } catch (error) {
     await takeBack();
     throw error;
@@ -160,11 +174,21 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null)
     await takeBack();
     return { result: reply, interview: reply === "unavailable" ? { ...interview, common: chat.notes.interview!.facts } : interview };
   }
-  await db.chatMessage.createMany({ data: [{ itemId, userId, position: position + 1, ...reply, createdAt: new Date(Math.max(Date.now(), now.getTime())) }], skipDuplicates: true });
   return { result: "ok", interview: (await loadInterview(db, who, router !== null))! };
 }
 
+/** Their words and the reply, both or neither. False when another tab has taken the reply's place. */
+const saveReply = (db: Db, { itemId, userId, position, text, now }: { itemId: string; userId: string; position: number; text: string; now: Date }, reply: Reply): Promise<boolean> =>
+  db.$transaction(async (tx) => {
+    const line = { itemId, userId, position: position + 1, ...reply, createdAt: new Date(Math.max(Date.now(), now.getTime())) };
+    if ((await tx.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 0) return false;
+    await tx.chatMessage.update({ where: { itemId_userId_position: { itemId, userId, position } }, data: { text } });
+    return true;
+  });
+
 async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId, now }: Who): Promise<Reply> {
+  const lost = lostHint(chat);
+  if (lost) return { kind: "HINT", tier: lost.tier, text: lost.text, source: lost.source };
   const { prompt, map, notes, work, hash, given } = chat;
   const question = { tier: given.length + 1, notes, prompt, map, work, earlier: given.map(({ text }) => text) };
   // A hint button in another tab may have given the same one. No daily limit here, so it can't be null.
@@ -184,6 +208,7 @@ async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MES
   const closing = now.kind === "DONE" || chat.lines.some(({ kind }) => kind === "DONE");
   const answer = await askInterviewer(router, {
     ...chat,
+    lines: shown(chat),
     now,
     closing,
     allowed: now.kind === "DONE" ? ["CLOSING"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],

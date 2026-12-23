@@ -757,6 +757,7 @@ model ChatMessage {
   /// 1, 2, 3... Two tabs can't both take the same place.
   position   Int
   kind       ChatKind
+  /// Empty for a message that has no reply yet. Its words are saved with the reply.
   text       String
   /// For a reply: who wrote it.
   source     HintSource?
