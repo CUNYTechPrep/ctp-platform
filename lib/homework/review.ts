@@ -111,7 +111,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   if (!submission) return null;
   const { item, user, version } = submission;
   const sections = user.sectionMemberships.map(({ section }) => section).filter(({ cohortId }) => cohortId === item.cohortId);
-  if (!canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: sections })) return null;
+  const mayRead = (sectionId: string | null) => canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, sectionId, authorSections: sections });
+  if (!mayRead(item.sectionId)) return null;
 
   const work = toWork(submission);
   const section = sections.find((candidate) => canReviewSection(viewer, candidate)) ?? sections[0];
@@ -133,7 +134,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     drawn: item.diagrams !== "NONE",
     body: work.body,
     link: work.link,
-    entries: item.kind === "ENTRY" ? (await loadEntries(db, item.cohortId, submission.userId)).filter(({ week }) => week !== item.week) : [],
+    entries: item.kind === "ENTRY" ? (await loadEntries(db, item.cohortId, submission.userId, mayRead)).filter(({ week }) => week !== item.week) : [],
     answers: work.answers,
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
