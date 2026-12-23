@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HomeworkSubmissionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const work = await withHomeworkReader(`/homework/review/${encodeURIComponent(id)}`, async ({ viewer }, db) => (await loadReviewedWork(db, viewer, id)) ?? notFound());
+  const work = await withHomeworkReader(`/homework/review/${encodeURIComponent(id)}`, async ({ viewer }, db) => (await loadReviewedWork(db, viewer, id, new Date())) ?? notFound());
   const when = work.submittedAt ? `Turned in ${formatClassTime(work.submittedAt)}.` : "Not turned in yet. This is their draft so far.";
 
   // The other pages show the newest cohort, so older work has nothing to go back to.

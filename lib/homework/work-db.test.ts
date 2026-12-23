@@ -15,6 +15,7 @@ import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } f
 import { saveDraft, type DraftInput } from "./drafts";
 import { loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, nextHint } from "./hints";
+import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
 import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { loadReviewedWork, loadSectionGrid } from "./review";
@@ -86,6 +87,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await db.excuseRequest.deleteMany({ where: { item: { cohortId } } });
   await db.submission.deleteMany({ where: { item: { cohortId } } });
 });
 
@@ -268,7 +270,7 @@ describe("a design answer", () => {
     at = await saved("cy", "vet-office", { expectedUpdatedAt: at, answers: [drawn()] }, later(2));
     expect(await submit("cy", "vet-office", at)).toMatchObject({ ok: true });
     const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } });
-    expect(await loadReviewedWork(db, await viewerOf("ta"), id)).toMatchObject({ drawn: true, answers: [drawn()] });
+    expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ drawn: true, answers: [drawn()] });
   });
 });
 
@@ -414,15 +416,70 @@ describe("the section grid", () => {
     await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python" });
     const [tuesday] = await reviewSections(db, await viewerOf("ta"));
 
-    const grid = await loadSectionGrid(db, tuesday!, 1);
+    const grid = await loadSectionGrid(db, tuesday!, 1, BEFORE_DUE);
     expect(grid.weeks).toEqual([1, 2]);
     expect(grid.columns.map(({ sheetHeading }) => sheetHeading)).toEqual(["W1 Problem 1: The longest name on the list", expect.stringContaining("W1 Problem 2"), "W1 Exercise: Holding a library book"]);
     expect(grid.columns[0]!.due).toEqual(WEEK_2);
-    expect(grid.rows.map(({ name, signedIn, turnedIn, cells }) => [name, signedIn, turnedIn, cells.map(({ progress }) => progress)])).toEqual([
+    expect(grid.rows.map(({ name, signedIn, settled, cells }) => [name, signedIn, settled, cells.map(({ progress }) => progress)])).toEqual([
       ["cy", true, 1, ["started", "not-started", "turned-in"]],
       [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started"]],
     ]);
-    expect((await loadSectionGrid(db, tuesday!, null)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 2, 2]);
+    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 2, 2]);
+  });
+});
+
+describe("asking to be excused", () => {
+  const REASON = "I was away for a family thing.";
+  const ask = async (who: string, slug: string, reason = REASON, now = BEFORE_DUE) => askToBeExcused(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug) }, reason, now);
+  const gridFor = async (who: string, now = BEFORE_DUE) => loadSectionGrid(db, (await reviewSections(db, await viewerOf(who)))[0]!, 1, now);
+  const cellOf = async (now = BEFORE_DUE) => (await gridFor("ta", now)).rows.find(({ name }) => name === "cy")!.cells[0]!.progress;
+  const answer = async (who: string, approve: boolean) => answerExcuse(db, await viewerOf(who), (await db.excuseRequest.findFirstOrThrow({ where: { item: { cohortId } } })).id, approve, BEFORE_DUE);
+
+  it("shows the TA the request and its reason, and one answer settles it", async () => {
+    expect(await ask("cy", "longest-name")).toBe("asked");
+    const grid = await gridFor("ta");
+    expect(grid.excuses).toMatchObject([{ fellow: "cy", week: 1, title: "The longest name on the list", reason: REASON, status: "ASKED" }]);
+    expect(grid.rows.find(({ name }) => name === "cy")).toMatchObject({ settled: 0, pastDue: 0 });
+    expect(await cellOf()).toBe("excuse-asked");
+
+    expect(await answer("ta", true)).toBe(true);
+    expect((await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")).toMatchObject({ settled: 1, pastDue: 2 });
+    expect(await cellOf(AFTER_DUE)).toBe("excused");
+    expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: REASON });
+    // Asking again doesn't undo a yes.
+    await ask("cy", "longest-name", "Another reason");
+    expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: REASON });
+  });
+
+  it("leaves the item past due after a no, and they can ask again or turn it in late", async () => {
+    await ask("cy", "longest-name");
+    expect(await answer("teacher", false)).toBe(true);
+    expect([await cellOf(), await cellOf(AFTER_DUE)]).toEqual(["not-started", "past-due"]);
+    await ask("cy", "longest-name", "There's more to it.", AFTER_DUE);
+    expect(await cellOf(AFTER_DUE)).toBe("excuse-asked");
+    expect((await gridFor("ta")).excuses).toMatchObject([{ status: "ASKED", reason: "There's more to it." }]);
+  });
+
+  it("goes away with its reason when they take it back or turn the work in", async () => {
+    await ask("cy", "library-hold");
+    await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") });
+    expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
+
+    await ask("cy", "library-hold");
+    await answer("ta", true);
+    const at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" }, AFTER_DUE);
+    expect(await submit("cy", "library-hold", at, AFTER_DUE)).toMatchObject({ ok: true });
+    expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
+    expect(await ask("cy", "library-hold")).toBe("turned-in");
+  });
+
+  it("is only for their own homework, and only their TA or an instructor can answer", async () => {
+    expect(await ask("ana", "library-hold")).toBe("missing");
+    await ask("ana", "longest-name");
+    expect([await answer("ana", true), await answer("bo", true), await answer("ta", true)]).toEqual([false, false, false]);
+    expect((await gridFor("ta")).excuses).toEqual([]);
+    expect(await answer("teacher", true)).toBe(true);
+    expect(await answerExcuse(db, await viewerOf("teacher"), "nothing", true, BEFORE_DUE)).toBe(false);
   });
 });
 
@@ -432,7 +489,7 @@ describe("reading one fellow's work", () => {
     await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python", code: { python: "ana's" } });
     const idOf = async (who: string) => (await db.submission.findFirstOrThrow({ where: { userId: people[who]!.id } })).id;
     const [cys, anas] = [await idOf("cy"), await idOf("ana")];
-    const read = async (who: string, id: string) => loadReviewedWork(db, await viewerOf(who), id);
+    const read = async (who: string, id: string) => loadReviewedWork(db, await viewerOf(who), id, BEFORE_DUE);
 
     expect(await read("ta", cys)).toMatchObject({ fellow: "cy", sectionSlug: "tuesday", progress: "started", code: [{ language: "python", code: "py" }, { language: "typescript", code: "ts" }] });
     expect(await read("teacher", anas)).toMatchObject({ fellow: "ana", sectionSlug: "friday", current: true });
@@ -507,7 +564,7 @@ describe("a second cohort", () => {
       expect(fellowPlace(cy)).toBeNull();
       expect((await reviewSections(db, cy)).map((section) => section.id)).toEqual([id]);
       const old = await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python" }).then(() => db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } }));
-      expect(await loadReviewedWork(db, cy, old.id)).toMatchObject({ own: true, fellow: "cy", current: false });
+      expect(await loadReviewedWork(db, cy, old.id, BEFORE_DUE)).toMatchObject({ own: true, fellow: "cy", current: false });
     } finally {
       await db.cohort.delete({ where: { id: next.id } });
     }

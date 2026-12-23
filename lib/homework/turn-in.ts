@@ -2,6 +2,7 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { unfinishedDiagram } from "./design-answers";
 import { isEarlierTry, nextUpdate } from "./drafts";
+import { takeBackExcuse } from "./excuses";
 import { canStillChange, visibleTo } from "./fellow";
 import { dueAt } from "./weeks";
 import { byLanguage, isUntouched, toWork, workSelect } from "./work";
@@ -11,7 +12,7 @@ export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: 
 /**
  * Turns in what is saved. Before the due date the fellow can keep changing it.
  * After it, the work is marked late and can't change anymore. Turning in twice
- * keeps the first date.
+ * keeps the first date. A request to be excused goes away, and its reason with it.
  */
 export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt, saveId, versionId, openedBy, lateIsFine, now }: { place: HomeworkPlace; userId: string; itemId: string; expectedUpdatedAt: string | null; saveId?: string; versionId: string; openedBy: string; lateIsFine: boolean; now: Date }): Promise<TurnInResult> {
   if (openedBy !== userId) return { ok: false, reason: "not-theirs" };
@@ -52,8 +53,12 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
     if (!version) return { ok: false, reason: "missing" };
     // Only something to tick off has nothing saved by now.
     const { count } = await db.submission.createMany({ data: [{ itemId, userId, versionId: version.id, ...turnedIn }], skipDuplicates: true });
-    return count === 1 ? { ok: true, updatedAt, late } : { ok: false, reason: "stale" };
+    if (count === 0) return { ok: false, reason: "stale" };
+    await takeBackExcuse(db, { userId, itemId });
+    return { ok: true, updatedAt, late };
   }
   const { count } = await db.submission.updateMany({ where: { id: submission.id, updatedAt: submission.updatedAt }, data: turnedIn });
-  return count === 1 ? { ok: true, updatedAt, late } : { ok: false, reason: "stale" };
+  if (count === 0) return { ok: false, reason: "stale" };
+  await takeBackExcuse(db, { userId, itemId });
+  return { ok: true, updatedAt, late };
 }

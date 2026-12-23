@@ -20,9 +20,11 @@ const meta = {
         { itemId: "c", week: 1, title: "Holding a library book", sheetHeading: "W1 Exercise: library holds", due },
       ],
       rows: [
-        { memberId: "1", name: "Maya Okafor", signedIn: true, turnedIn: 2, cells: [cell("turned-in", "1a"), cell("turned-in-late", "1b"), cell("started", "1c")] },
-        { memberId: "2", name: "example-new-fellow", signedIn: false, turnedIn: 0, cells: [cell("not-started"), cell("not-started"), cell("not-started")] },
+        { memberId: "1", name: "Maya Okafor", signedIn: true, settled: 2, pastDue: 0, cells: [cell("turned-in", "1a"), cell("turned-in-late", "1b"), cell("started", "1c")] },
+        { memberId: "2", name: "example-new-fellow", signedIn: false, settled: 0, pastDue: 0, cells: [cell("not-started"), cell("not-started"), cell("not-started")] },
+        { memberId: "3", name: "Theo Brandt", signedIn: true, settled: 1, pastDue: 1, cells: [cell("excused"), cell("excuse-asked"), cell("past-due")] },
       ],
+      excuses: [],
     },
   },
 } satisfies Meta<typeof SectionGrid>;
@@ -36,5 +38,6 @@ export const Default: StoryObj<typeof meta> = {
     // Nothing to open where nothing was started.
     await expect(canvas.getAllByRole("link")).toHaveLength(3);
     await expect(canvas.getByText("2 of 3")).toBeVisible();
+    await expect(canvas.getByText("1 past due")).toBeVisible();
   },
 };
