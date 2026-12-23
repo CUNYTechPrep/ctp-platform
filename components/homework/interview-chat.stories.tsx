@@ -40,7 +40,7 @@ function Chat({ itemId, first, changed, withMicrophone }: ChatProps) {
         </Button>
       )
     : undefined;
-  return <InterviewChat talk={talk} changed={changed} beside={beside} />;
+  return <InterviewChat title="The longest name" talk={talk} changed={changed} beside={beside} />;
 }
 
 const meta = {
@@ -71,6 +71,8 @@ export const Asking: Story = {
     post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 1 }, said: lines.slice(0, 2) } });
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "I'm stuck" })).toBeDisabled();
+    // Nothing to download yet.
+    await expect(canvas.queryByRole("button", { name: "Download this chat" })).toBeNull();
     const box = canvas.getByLabelText("Your message");
     await userEvent.type(box, "What if nobody{Shift>}{Enter}{/Shift}is coming?{Enter}");
     await waitFor(() => expect(within(canvas.getByRole("log")).getByText(/nothing to do/)).toBeVisible());
@@ -176,6 +178,22 @@ export const NothingKept: Story = {
     await userEvent.type(canvas.getByLabelText("Your message"), "What if nobody is coming?{Enter}");
     await waitFor(() => expect(canvas.getByText(/didn't keep this chat/)).toBeVisible());
     await expect(within(canvas.getByRole("log")).getByText(/nothing to do/)).toBeVisible();
+  },
+};
+
+/** The file is made in the browser, from the lines on the page. */
+export const Downloading: Story = {
+  args: { first: { ...fresh, sent: 2, closed: true, stuck: "closed" } },
+  beforeEach: keep(lines),
+  play: async ({ canvasElement }) => {
+    const made = spyOn(URL, "createObjectURL");
+    const clicked = spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Download this chat" }));
+    const link = clicked.mock.contexts[0] as HTMLAnchorElement;
+    await expect(link.download).toMatch(/^interview-the-longest-name-\d{4}-\d\d-\d\d\.txt$/);
+    const text = await (made.mock.calls[0]![0] as Blob).text();
+    for (const line of lines) await expect(text).toContain(line.text);
+    await expect(post).not.toHaveBeenCalled();
   },
 };
 

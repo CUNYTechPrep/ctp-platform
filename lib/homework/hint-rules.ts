@@ -1,6 +1,9 @@
 // What every hint has to pass before a fellow sees it, whoever wrote it.
 
 export const HINT_TIERS = [1, 2, 3, 4] as const;
+
+/** What each of the four hints is, as the fellow reads it. */
+export const HINT_ABOUT = ["A question about what you wrote", "The idea to look at", "A case your work doesn't handle yet", "A small example to work by hand"];
 export const MAX_HINT_WORDS = 70;
 
 // "Look-up" and "look up" are the same phrase, and so are extra spaces.

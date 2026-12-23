@@ -47,6 +47,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const answer = (
     <Answer
       key={problem.itemId}
+      title={problem.title}
       itemId={problem.itemId}
       versionId={problem.versionId}
       userId={userId}

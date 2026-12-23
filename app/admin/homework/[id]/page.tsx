@@ -43,6 +43,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
           {version.kind !== "TICK" && (
             <Answer
               key={version.versionId}
+              title={version.title}
               // Nothing is saved from here, so it doesn't matter whose page this is.
               itemId={version.versionId}
               versionId={version.versionId}
