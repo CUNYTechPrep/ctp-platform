@@ -3,7 +3,7 @@
 
 import type { AskRouter, RouterMessage, Tokens } from "../ai/classroom-router";
 import type { Diagram } from "./diagram";
-import { hintProblems, MAX_HINT_WORDS } from "./hint-rules";
+import { hintProblems, looksLikeCode, MAX_HINT_WORDS } from "./hint-rules";
 import type { StaffNotes } from "./staff-notes";
 import { describeMap, describeWork, theirWords } from "./work-text";
 import type { Work } from "./work";
@@ -67,7 +67,8 @@ export async function writeHint(ask: AskRouter | null, question: HintQuestion): 
     }
     const hint = (answer.json as { hint?: unknown } | null)?.hint;
     const text = typeof hint === "string" ? hint.trim() : "";
-    const problems = hintProblems(text, question.notes.neverSay);
+    // Stricter than for a hint an instructor wrote, who can judge a line of code.
+    const problems = [...new Set([...hintProblems(text, question.notes.neverSay), ...(looksLikeCode(text) ? ["It has code in it."] : [])])];
     if (problems.length === 0) return { text, source: "HAIKU", ...tokens };
     messages.push({ role: "assistant", content: JSON.stringify({ hint: text }) }, { role: "user", content: `That hint can't be shown. ${problems.join(" ")} Write another one, ${MAX_HINT_WORDS} words at most, with a question in it.` });
   }
