@@ -54,7 +54,7 @@ function ClearChat({ onClear, disabled }: { onClear: () => void; disabled: boole
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Clear this chat?</DialogTitle>
-          <DialogDescription>There&apos;s no other copy, so download it first if you want to keep it. Hints you&apos;ve had stay, and the messages you sent still count.</DialogDescription>
+          <DialogDescription>There&apos;s no other copy, so download it first if you want to keep it. A file you download stays on this computer until you delete it. Hints you&apos;ve had stay, and the messages you sent still count.</DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => setOpen(false)}>
