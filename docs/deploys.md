@@ -102,7 +102,7 @@ In the repo's **Settings → Environments**:
 
 | Environment | Secrets | Protection |
 | --- | --- | --- |
-| `preview` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | **Required reviewers** (you, or each week's TPMs) |
+| `preview` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | **Required reviewers** (you, or each sprint's TPMs) |
 | `staging` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (staging) | Deployment branches: `main` only |
 | `production` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (production) | **Required reviewers** (you); deployment branches: `main` only |
 

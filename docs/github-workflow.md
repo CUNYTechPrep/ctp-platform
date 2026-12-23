@@ -1,7 +1,7 @@
 # How teams use GitHub
 
 Each team plans in issues, ships in PRs, and keeps its column of the shared
-Projects board current. The TPM for the week owns that.
+Projects board current. The TPM for the sprint owns that.
 
 ## Issues
 

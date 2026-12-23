@@ -5,7 +5,7 @@
 
 ## Context
 
-A different fellow is TPM each week, and needs to know before standup what the
+A different fellow is TPM each sprint, and needs to know before standup what the
 team's plan says is done, late and next, and which pull requests are stuck on a
 review. Teams keep that plan as GitHub issues
 with a milestone per class week. GitHub shows a milestone's progress for the
