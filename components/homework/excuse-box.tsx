@@ -40,11 +40,7 @@ export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: Ask
   return (
     <div className="grid justify-items-start gap-2">
       {excuse && <p role="status">{STANDS[excuse.status]}</p>}
-      {excuse && excuse.status !== "DECLINED" ? (
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => void send(null)}>
-          Take back my request
-        </Button>
-      ) : (
+      {(!excuse || excuse.status === "DECLINED") && (
         <Dialog
           open={open}
           onOpenChange={(next) => {
@@ -75,6 +71,11 @@ export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: Ask
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      )}
+      {excuse && (
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void send(null)}>
+          Take back my request
+        </Button>
       )}
       {!open && wentWrong}
     </div>

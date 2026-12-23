@@ -4,7 +4,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { ExcuseRequests } from "@/components/homework/excuse-requests";
 import type { ExcuseToRead } from "@/lib/homework/excuse-state";
 
-const onAnswer = fn<(id: string, approve: boolean) => Promise<string | null>>();
+const onAnswer = fn<(request: Pick<ExcuseToRead, "id" | "askedAt">, approve: boolean) => Promise<string | null>>();
 const request = (id: string, status: ExcuseToRead["status"], fellow: string, reason: string): ExcuseToRead => ({ id, status, fellow, reason, week: 1, title: "Which plants are thirsty?", askedAt: "2027-02-04T12:00:00.000Z" });
 
 const meta = {
@@ -28,11 +28,11 @@ export const OneClick: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("I was away for a family thing.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Approve Maya Okafor, Which plants are thirsty?" }));
-    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith("a", true));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ id: "a", askedAt: "2027-02-04T12:00:00.000Z" }), true));
     // An answer can still change.
     await userEvent.click(canvas.getByText("Answered (2)"));
     await userEvent.click(canvas.getByRole("button", { name: "Don't approve Theo Brandt, Which plants are thirsty?" }));
-    await waitFor(() => expect(onAnswer).toHaveBeenLastCalledWith("b", false));
+    await waitFor(() => expect(onAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ id: "b" }), false));
   },
 };
 
@@ -41,7 +41,7 @@ export const NotSaved: Story = {
     onAnswer.mockResolvedValue("Your answer wasn't saved. Try again in a moment.");
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Approve Maya Okafor, Which plants are thirsty?" }));
-    await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("wasn't saved"));
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("Maya Okafor, Which plants are thirsty?: Your answer wasn't saved"));
   },
 };
 

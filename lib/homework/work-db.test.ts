@@ -15,7 +15,7 @@ import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } f
 import { saveDraft, type DraftInput } from "./drafts";
 import { loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, nextHint } from "./hints";
-import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
+import { answerExcuse, askToBeExcused, oneAtATime, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
 import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { loadReviewedWork, loadSectionGrid } from "./review";
@@ -433,7 +433,11 @@ describe("asking to be excused", () => {
   const ask = async (who: string, slug: string, reason = REASON, now = BEFORE_DUE) => askToBeExcused(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug) }, reason, now);
   const gridFor = async (who: string, now = BEFORE_DUE) => loadSectionGrid(db, (await reviewSections(db, await viewerOf(who)))[0]!, 1, now);
   const cellOf = async (now = BEFORE_DUE) => (await gridFor("ta", now)).rows.find(({ name }) => name === "cy")!.cells[0]!.progress;
-  const answer = async (who: string, approve: boolean) => answerExcuse(db, await viewerOf(who), (await db.excuseRequest.findFirstOrThrow({ where: { item: { cohortId } } })).id, approve, BEFORE_DUE);
+  const request = async () => db.excuseRequest.findFirstOrThrow({ where: { item: { cohortId } } });
+  const answer = async (who: string, approve: boolean, read?: { id: string; askedAt: Date }) => {
+    const { id, askedAt } = read ?? (await request());
+    return answerExcuse(db, await viewerOf(who), id, { approve, askedAt }, BEFORE_DUE);
+  };
 
   it("shows the TA the request and its reason, and one answer settles it", async () => {
     expect(await ask("cy", "longest-name")).toBe("asked");
@@ -442,7 +446,7 @@ describe("asking to be excused", () => {
     expect(grid.rows.find(({ name }) => name === "cy")).toMatchObject({ settled: 0, pastDue: 0 });
     expect(await cellOf()).toBe("excuse-asked");
 
-    expect(await answer("ta", true)).toBe(true);
+    expect(await answer("ta", true)).toBe("answered");
     expect((await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")).toMatchObject({ settled: 1, pastDue: 2 });
     expect(await cellOf(AFTER_DUE)).toBe("excused");
     expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: REASON });
@@ -453,7 +457,7 @@ describe("asking to be excused", () => {
 
   it("leaves the item past due after a no, and they can ask again or turn it in late", async () => {
     await ask("cy", "longest-name");
-    expect(await answer("teacher", false)).toBe(true);
+    expect(await answer("teacher", false)).toBe("answered");
     expect([await cellOf(), await cellOf(AFTER_DUE)]).toEqual(["not-started", "past-due"]);
     await ask("cy", "longest-name", "There's more to it.", AFTER_DUE);
     expect(await cellOf(AFTER_DUE)).toBe("excuse-asked");
@@ -476,10 +480,34 @@ describe("asking to be excused", () => {
   it("is only for their own homework, and only their TA or an instructor can answer", async () => {
     expect(await ask("ana", "library-hold")).toBe("missing");
     await ask("ana", "longest-name");
-    expect([await answer("ana", true), await answer("bo", true), await answer("ta", true)]).toEqual([false, false, false]);
+    expect([await answer("ana", true), await answer("bo", true), await answer("ta", true)]).toEqual(["missing", "missing", "missing"]);
     expect((await gridFor("ta")).excuses).toEqual([]);
-    expect(await answer("teacher", true)).toBe(true);
-    expect(await answerExcuse(db, await viewerOf("teacher"), "nothing", true, BEFORE_DUE)).toBe(false);
+    expect(await answer("teacher", true)).toBe("answered");
+    expect(await answer("teacher", true, { id: "nothing", askedAt: BEFORE_DUE })).toBe("missing");
+  });
+
+  it("doesn't answer a reason the TA hasn't read", async () => {
+    await ask("cy", "longest-name");
+    const read = await request();
+    await answer("ta", false, read);
+    await ask("cy", "longest-name", "Something else.", later(1000));
+    expect(await answer("ta", true, read)).toBe("changed");
+    expect(await request()).toMatchObject({ status: "ASKED", reason: "Something else." });
+    expect(await answer("ta", true)).toBe("answered");
+  });
+
+  it("waits for a turn-in that's under way, so no reason is left on work that's in", async () => {
+    const userId = people.cy!.id;
+    await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    let asking: ReturnType<typeof ask> | null = null;
+    await db.$transaction(async (tx) => {
+      await oneAtATime(tx, userId);
+      asking = ask("cy", "library-hold");
+      await new Promise((done) => setTimeout(done, 200));
+      await tx.submission.updateMany({ where: { userId }, data: { status: "SUBMITTED", submittedAt: BEFORE_DUE } });
+    });
+    expect(await asking).toBe("turned-in");
+    expect(await db.excuseRequest.count({ where: { userId } })).toBe(0);
   });
 });
 

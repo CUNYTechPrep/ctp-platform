@@ -7,23 +7,24 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ExcuseToRead } from "@/lib/homework/excuse-state";
 
-async function send(id: string, approve: boolean): Promise<string | null> {
-  const response = await fetch(`/api/homework/excuses/${encodeURIComponent(id)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approve }) }).catch(() => null);
+type Read = Pick<ExcuseToRead, "id" | "askedAt">;
+
+async function send({ id, askedAt }: Read, approve: boolean): Promise<string | null> {
+  const response = await fetch(`/api/homework/excuses/${encodeURIComponent(id)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approve, askedAt }) }).catch(() => null);
   if (response?.ok) return null;
-  return response?.status === 404 ? "This request isn't there anymore. They may have taken it back or turned the work in." : "Your answer wasn't saved. Try again in a moment.";
+  if (response?.status === 404) return "This request isn't there anymore. They may have taken it back or turned the work in.";
+  if (response?.status === 409) return "They asked again, so your answer wasn't saved. Read the new reason first.";
+  return "Your answer wasn't saved. Try again in a moment.";
 }
 
-function Request({ request, onAnswer }: { request: ExcuseToRead; onAnswer: typeof send }) {
-  const { id, fellow, week, title, reason, status } = request;
+function Request({ request, onAnswer }: { request: ExcuseToRead; onAnswer: (request: ExcuseToRead, approve: boolean) => Promise<void> }) {
+  const { fellow, week, title, reason, status } = request;
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const router = useRouter();
 
   async function answer(approve: boolean) {
     setBusy(true);
-    setProblem(await onAnswer(id, approve));
+    await onAnswer(request, approve);
     setBusy(false);
-    router.refresh();
   }
 
   return (
@@ -47,24 +48,27 @@ function Request({ request, onAnswer }: { request: ExcuseToRead; onAnswer: typeo
           </Button>
         )}
       </div>
-      {problem && (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      )}
     </li>
   );
 }
 
 /** Who asked to be excused, and why. The ones that wait for an answer come first, and answered ones are folded. */
 export function ExcuseRequests({ requests, onAnswer = send }: { requests: ExcuseToRead[]; /** Stories pass their own. */ onAnswer?: typeof send }) {
-  if (requests.length === 0) return null;
+  // Kept here and not with the request, because a request that's gone takes its row with it.
+  const [problem, setProblem] = useState<string | null>(null);
+  const router = useRouter();
+  async function answer(request: ExcuseToRead, approve: boolean) {
+    const wrong = await onAnswer(request, approve);
+    setProblem(wrong && `${request.fellow}, ${request.title}: ${wrong}`);
+    router.refresh();
+  }
+  if (requests.length === 0 && !problem) return null;
   const waiting = requests.filter(({ status }) => status === "ASKED");
   const answered = requests.filter(({ status }) => status !== "ASKED");
   const list = (shown: ExcuseToRead[]) => (
     <ul className="divide-y divide-border rounded-lg border border-border bg-card">
       {shown.map((request) => (
-        <Request key={request.id} request={request} onAnswer={onAnswer} />
+        <Request key={request.id} request={request} onAnswer={answer} />
       ))}
     </ul>
   );
@@ -76,6 +80,11 @@ export function ExcuseRequests({ requests, onAnswer = send }: { requests: Excuse
         </h2>
         <p className="text-sm text-muted-foreground">Only this section&apos;s TA and the instructor can read the reasons.</p>
       </div>
+      {problem && (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      )}
       {waiting.length > 0 ? list(waiting) : <p>Nobody is waiting for an answer.</p>}
       {answered.length > 0 && (
         <details className="grid gap-3">
