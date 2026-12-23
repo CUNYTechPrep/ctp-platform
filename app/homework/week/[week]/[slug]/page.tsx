@@ -56,6 +56,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       drawing={problem.diagrams === "NONE" ? null : { answers: work?.answers ?? [], kinds: allowedKinds(problem.diagrams) }}
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
+      entry={problem.kind === "ENTRY" ? { link: work?.link ?? "", before: problem.entries } : null}
       interview={interview}
       hints={hints}
       toClaude={router !== null}

@@ -30,8 +30,8 @@ One folder for each problem: `<cohort>/week-01/01-longest-name/`.
 | `staff/facts.md` | What the interviewer can share, what it hands back, and how it closes | yes, when `interviewer` is `true` |
 | `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
 
-Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`
-or `TICK`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
+Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
+`TICK` or `ENTRY`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
 `tables` for tables only, or `true` for every piece. Two more are optional: `sheet`, the column heading in the backup sheet, and `section`,
 when only one section has it.
 
@@ -209,6 +209,13 @@ something written under it. After that it's like any other work: it can change
 until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
+
+**The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: two or
+three lines about something the fellow did, and one link that shows it. It has no
+hints and no interviewer, so it's one `problem.md` a week with `hints: false`. It's
+turned in like everything else, with both parts there. Nobody grades it week to week.
+A fellow and whoever reviews them see the entries from other weeks under each one, to
+pick from in Weeks 7, 11 and 13.
 
 **Asking to be excused** (`lib/homework/excuses.ts`) is the other choice for every
 item, before or after it's due. The fellow writes a reason, and the section's TA or

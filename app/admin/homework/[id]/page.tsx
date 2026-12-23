@@ -53,6 +53,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               drawing={version.diagrams === "NONE" ? null : { answers: [], kinds: allowedKinds(version.diagrams) }}
               body=""
               maxLength={MAX_ANSWER_CHARS}
+              entry={version.kind === "ENTRY" ? { link: "", before: [] } : null}
               code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}
               interview={null}
               hints={null}
