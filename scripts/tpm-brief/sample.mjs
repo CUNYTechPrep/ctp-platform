@@ -37,3 +37,43 @@ export const SAMPLE_EVENTS = [
   change(111, "demilestoned", 6, "2027-03-08T18:00:00Z"),
   change(108, "milestoned", 7, "2027-02-12T01:30:00Z"),
 ];
+
+const names = (labels) => ({ nodes: labels.map((name) => ({ name })) });
+const byPerson = { __typename: "User", login: "someone" };
+const byRabbit = { __typename: "Bot", login: "coderabbitai" };
+const rabbitComment = (level, headline) => ({ isResolved: false, comments: { nodes: [{ author: byRabbit, body: `**<picture></picture> ${level}** · **Quick win**\n\n**${headline}**\n\nMore about it.` }] } });
+
+/** A pull request the way GitHub's GraphQL API gives it. */
+export const samplePullRequest = (number, title, extra = {}) => ({
+  number,
+  title,
+  url: `https://github.com/CUNYTechPrep/ctp-platform/pull/${number}`,
+  isDraft: false,
+  headRefOid: "new",
+  reviewDecision: null,
+  author: { login: "the-author" },
+  labels: names([]),
+  closingIssuesReferences: { nodes: [] },
+  reviews: { nodes: [] },
+  reviewThreads: { nodes: [] },
+  comments: { nodes: [] },
+  commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
+  ...extra,
+});
+
+export const SAMPLE_PULL_REQUESTS = [
+  samplePullRequest(131, "Add the check-in table and its API", {
+    // The issue is a task under #111, and the module label is on the feature.
+    closingIssuesReferences: { nodes: [{ labels: names(["type: chore"]), parent: { labels: names(["type: feature", "module: events"]) } }] },
+    reviews: { nodes: [{ state: "COMMENTED", author: { login: "coderabbitai" }, commit: { oid: "old" } }] },
+    reviewThreads: {
+      nodes: [
+        rabbitComment("Major", "Check the role before writing attendance."),
+        rabbitComment("Minor", "Handle an event with no end time."),
+        { isResolved: true, comments: { nodes: [{ author: byRabbit, body: "" }] } },
+        { isResolved: false, comments: { nodes: [{ author: byPerson, body: "Could this be one query?" }] } },
+      ],
+    },
+  }),
+  samplePullRequest(132, "Search people by campus", { labels: names(["module: recruiters"]) }),
+];

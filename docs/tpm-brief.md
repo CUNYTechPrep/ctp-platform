@@ -1,8 +1,8 @@
 # The TPM brief
 
 Twice a week, each platform team gets a short Slack message about its plan:
-what's done, what's late, what's next, what moved, and how much is left. It ends
-with one question for standup. The TPM still runs the standup, and the team still
+what's done, what's late, what's next, what moved, how much is left, and what its
+open pull requests are waiting on. It ends with one question for standup. The TPM still runs the standup, and the team still
 owns the plan.
 
 It reads the team's planned features on GitHub, where the milestone is the week
@@ -29,11 +29,17 @@ off. The briefs show up in the run, and nothing is posted.
 | Moved | Open, and due in a different week than at the last brief |
 | Needs a due week | Open, with no "Week N" milestone |
 | Burndown | Features left, next to classes left |
+| Open pull requests | What each one waits on: open CodeRabbit comments and how many are major or critical, open review comments and new comments from people, a first review, another look after new commits, failing checks |
 | Ask at standup | One question about whatever matters most |
 
 A planned feature is an issue labeled `type: feature` with one of the team's
 module labels. Issues closed as not planned or as a duplicate don't count. Teams
 and their labels are in `scripts/tpm-brief/teams.mjs`.
+
+A pull request is the team's when it carries one of their module labels, or when it
+closes an issue that does, or a task under a feature that does. GitHub only links
+`Closes #n` on pull requests into `main`, so put the label on stacked ones.
+"Open" means nobody has pressed Resolve yet.
 
 It goes out on Tuesday and Friday mornings, from each section's Week 2 class to
 its last one, with spring break off. For each team, one of those is class day and
@@ -74,8 +80,9 @@ digits after `p`, and put a dot before the last six.
 ## What Haiku does
 
 Code does the counting. Haiku only writes one sentence and the question, through
-the classroom router. It gets counts, feature titles, issue numbers and weeks. It
-doesn't get names, logins or the text of an issue.
+the classroom router. It gets counts, titles, numbers, weeks, and the headline of
+each open CodeRabbit comment. It doesn't get names, logins, or anything a person
+wrote in an issue or a comment.
 
 Code checks the answer before it's posted: length, no links or mentions, no
 number that isn't in the facts, and a question that is one. When the router isn't
@@ -89,7 +96,8 @@ set up, doesn't answer, or fails a check, the brief goes out in plain words.
 - Issues in other orgs. Enterprise Labs teams are organized by their partners,
   and solo and group projects have their own orgs, so none of them get a brief.
 
-It never says who opened, closed or worked on something, and it has no part in
+It counts people's comments and never says who wrote them, or who opened, closed
+or worked on something, and it has no part in
 the ladder or in anyone's evaluation.
 
 ## When something goes wrong

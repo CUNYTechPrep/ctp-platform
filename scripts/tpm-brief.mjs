@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The TPM brief: what each platform team's plan says is done, late and next
-// (docs/tpm-brief.md). It prints the briefs, and posts them to Slack only with --post.
+// The TPM brief: what each platform team's plan says is done, late and next,
+// and what its pull requests wait on (docs/tpm-brief.md). It prints the briefs, and posts them to Slack only with --post.
 //
 //   node scripts/tpm-brief.mjs --sample --today 2027-03-09    made-up issues, nothing to set up
 //   GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/tpm-brief.mjs [--today YYYY-MM-DD] [--post]
@@ -12,7 +12,8 @@ import { teamFacts, toFeatures, toMoves } from "./tpm-brief/facts.mjs";
 import { githubReader } from "./tpm-brief/github.mjs";
 import { askHaiku, routerSettings } from "./tpm-brief/haiku.mjs";
 import { slackMessage } from "./tpm-brief/message.mjs";
-import { SAMPLE_EVENTS, SAMPLE_ISSUES } from "./tpm-brief/sample.mjs";
+import { toPullRequests } from "./tpm-brief/pull-requests.mjs";
+import { SAMPLE_EVENTS, SAMPLE_ISSUES, SAMPLE_PULL_REQUESTS } from "./tpm-brief/sample.mjs";
 import { postToSlack, threadsFrom, webhookFrom } from "./tpm-brief/slack.mjs";
 import { TEAMS } from "./tpm-brief/teams.mjs";
 
@@ -42,21 +43,27 @@ try {
   stop(error.message);
 }
 
+// The plan matters more than the reviews, so a brief can go out without them.
+const pullRequestsFrom = (github) =>
+  github.openPullRequests().catch((error) => {
+    console.warn(`No pull requests in these briefs. ${error.message}.`);
+    return [];
+  });
 const read = async () => {
-  if (values.sample) return [SAMPLE_ISSUES, SAMPLE_EVENTS];
-  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_API_URL: base } = process.env;
+  if (values.sample) return [SAMPLE_ISSUES, SAMPLE_EVENTS, SAMPLE_PULL_REQUESTS];
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_API_URL: base, GITHUB_GRAPHQL_URL: graphql } = process.env;
   if (!token || !repo) stop("Set GITHUB_TOKEN and GITHUB_REPOSITORY (owner/repo), or use --sample.");
-  const github = githubReader({ repo, token, base });
+  const github = githubReader({ repo, token, base, graphql });
   const oldest = teams.map((team) => previousBrief(team.section, today)).filter(Boolean).sort()[0];
-  return [await github.featureIssues(), oldest ? await github.eventsSince(oldest) : []];
+  return [await github.featureIssues(), oldest ? await github.eventsSince(oldest) : [], await pullRequestsFrom(github)];
 };
-const [issues, events] = await read();
-const [features, moves] = [toFeatures(issues), toMoves(events)];
+const [issues, events, pulls] = await read();
+const [features, moves, pullRequests] = [toFeatures(issues), toMoves(events), toPullRequests(pulls)];
 
 if (!router) console.log("Haiku isn't set up, so these are in plain words.");
 let failed = 0;
 for (const team of teams) {
-  const facts = teamFacts(team, { today, features, moves });
+  const facts = teamFacts(team, { today, features, moves, pullRequests });
   // An empty board has nothing for Haiku to sum up.
   const answer = router && facts.total > 0 ? await askHaiku(facts, router) : null;
   if (answer?.problem) console.log(`${team.name}: plain words, because ${answer.problem}.`);
@@ -74,7 +81,7 @@ for (const team of teams) {
   }
 }
 
-const strays = features.filter((feature) => !feature.labels.some((label) => label.startsWith("module: ")));
-if (strays.length > 0) console.log(`No module label, so in no team's brief: ${strays.map((feature) => `#${feature.number}`).join(", ")}`);
+const strays = [...features, ...pullRequests].filter((item) => !item.labels.some((label) => label.startsWith("module: ")));
+if (strays.length > 0) console.log(`No module label, so in no team's brief: ${strays.map((item) => `#${item.number}`).join(", ")}`);
 if (!values.post) console.log("Nothing was posted.");
 process.exit(failed > 0 ? 1 : 0);

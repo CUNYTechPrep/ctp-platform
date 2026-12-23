@@ -4,13 +4,13 @@ import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SAMPLE_EVENTS, SAMPLE_ISSUES } from "./sample.mjs";
+import { SAMPLE_EVENTS, SAMPLE_ISSUES, SAMPLE_PULL_REQUESTS } from "./sample.mjs";
 
 const script = fileURLToPath(new URL("../tpm-brief.mjs", import.meta.url));
-let server, base, posts, asked, words, refuse;
+let server, base, posts, asked, words, refuse, pullsWork;
 
 beforeEach(async () => {
-  [posts, asked, refuse] = [[], 0, false];
+  [posts, asked, refuse, pullsWork] = [[], 0, false, true];
   words = { summary: "The plan is on pace.", question: "What could slow you down?" };
   server = createServer(async (request, response) => {
     let body = "";
@@ -18,6 +18,12 @@ beforeEach(async () => {
     const send = (value) => response.end(JSON.stringify(value));
     if (request.url.startsWith("/repos/owner/repo/issues/events")) return send(SAMPLE_EVENTS);
     if (request.url.startsWith("/repos/owner/repo/issues")) return send(SAMPLE_ISSUES);
+    if (request.url === "/graphql") {
+      if (!pullsWork) return send({ errors: [{ message: "Resource not accessible" }] });
+      // Two pages, one pull request each.
+      const second = JSON.parse(body).variables.after === "1";
+      return send({ data: { repository: { pullRequests: { pageInfo: { hasNextPage: !second, endCursor: "1" }, nodes: [SAMPLE_PULL_REQUESTS[second ? 1 : 0]] } } } });
+    }
     if (request.url === "/v1/chat/completions") {
       asked += 1;
       return send({ choices: [{ message: { content: JSON.stringify(words) } }] });
@@ -37,7 +43,7 @@ const run = (args, env = {}, clock = "") =>
   new Promise((done) => {
     execFile(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(clock)}`, script, ...args], { env: { PATH: process.env.PATH, ...env } }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr }));
   });
-const github = () => ({ GITHUB_TOKEN: "made-up", GITHUB_REPOSITORY: "owner/repo", GITHUB_API_URL: base });
+const github = () => ({ GITHUB_TOKEN: "made-up", GITHUB_REPOSITORY: "owner/repo", GITHUB_API_URL: base, GITHUB_GRAPHQL_URL: `${base}/graphql` });
 const router = () => ({ CLASSROOM_ROUTER_URL: `${base}/v1`, CLASSROOM_ROUTER_KEY: "made-up-key", CLASSROOM_ROUTER_MODEL: "haiku" });
 
 describe("tpm-brief.mjs", () => {
@@ -57,11 +63,22 @@ describe("tpm-brief.mjs", () => {
     expect(posts).toEqual([]);
   });
 
+  it("shows open pull requests, and goes out without them when GitHub won't say", async () => {
+    const withThem = await run(["--today", "2027-03-09"], github());
+    expect(withThem.stdout).toContain("2 open CodeRabbit comments (1 major or critical), 1 open review comment from people, new commits since its last review");
+    expect(withThem.stdout).toContain("#132 Search people by campus>: no review yet");
+    pullsWork = false;
+    const without = await run(["--today", "2027-03-09"], github());
+    expect(without.code).toBe(0);
+    expect(without.stderr).toContain("No pull requests in these briefs.");
+    expect(without.stdout).toContain("Can you show #112 working in the app on Friday?");
+  });
+
   it("falls back to plain words when Haiku makes up a number", async () => {
     words = { summary: "You have 88 features left.", question: "Ready?" };
     const { stdout } = await run(["--today", "2027-03-09"], { ...github(), ...router() });
     expect(stdout.includes("88 features")).toBe(false);
-    expect(stdout).toContain("Can you show #112 working in the app on Friday?");
+    expect(stdout).toContain("What's left to answer or fix on #131?");
     expect(stdout.includes("made-up-key")).toBe(false);
   });
 

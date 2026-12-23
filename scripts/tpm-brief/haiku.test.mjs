@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { teamFacts, toFeatures } from "./facts.mjs";
 import { askHaiku, forHaiku, problemWith, routerSettings } from "./haiku.mjs";
-import { SAMPLE_ISSUES } from "./sample.mjs";
+import { toPullRequests } from "./pull-requests.mjs";
+import { SAMPLE_ISSUES, SAMPLE_PULL_REQUESTS } from "./sample.mjs";
 import { TEAMS } from "./teams.mjs";
 
 const facts = teamFacts(
   TEAMS.find((team) => team.id === "events"),
-  { today: "2027-03-09", features: toFeatures(SAMPLE_ISSUES), moves: [] },
+  { today: "2027-03-09", features: toFeatures(SAMPLE_ISSUES), moves: [], pullRequests: toPullRequests(SAMPLE_PULL_REQUESTS) },
 );
 const good = { summary: "Two features are left, and #112 is due this week.", question: "What's left on #112?" };
 const settings = { url: "https://router.example/v1/chat/completions", key: "made-up", model: "haiku" };
@@ -21,6 +22,15 @@ describe("routerSettings", () => {
   });
   it("won't send the key over plain http", () => {
     expect(() => routerSettings({ ...env, CLASSROOM_ROUTER_URL: "http://router.example/v1" })).toThrow(/https/);
+  });
+});
+
+describe("forHaiku", () => {
+  it("passes on CodeRabbit's headlines, and nothing from a person", () => {
+    const [pull] = forHaiku(facts).openPullRequests;
+    expect(pull.codeRabbitSays.length).toBe(2);
+    expect(pull.openCommentsFromPeople).toBe(1);
+    for (const word of ["someone", "the-author", "one query"]) expect(JSON.stringify(forHaiku(facts)).includes(word)).toBe(false);
   });
 });
 

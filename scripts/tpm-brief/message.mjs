@@ -27,6 +27,20 @@ function list(features, note = () => "") {
   return shown.join(", ") + (rest > 0 ? `, and ${rest} more` : "");
 }
 
+/** What a pull request is waiting on, in a few words. */
+export function waitingOn(pull) {
+  const parts = [];
+  if (pull.draft) parts.push("draft");
+  if (pull.fromCodeRabbit > 0) parts.push(`${plural(pull.fromCodeRabbit, "open CodeRabbit comment")}${pull.serious > 0 ? ` (${pull.serious} major or critical)` : ""}`);
+  if (pull.fromPeople > 0) parts.push(`${plural(pull.fromPeople, "open review comment")} from people`);
+  if (pull.newComments > 0) parts.push(`${plural(pull.newComments, "new comment")} in the conversation`);
+  if (!pull.reviewed && !pull.draft) parts.push("no review yet");
+  if (pull.revised) parts.push("new commits since its last review");
+  if (pull.failing) parts.push("checks failing");
+  if (pull.approved) parts.push("approved");
+  return parts.length > 0 ? parts.join(", ") : "review comments all resolved";
+}
+
 const dueWeek = (feature) => ` (Week ${feature.week})`;
 const numbers = (features) => features.slice(0, 2).map((feature) => `#${feature.number}`).join(" and ");
 
@@ -59,6 +73,13 @@ export function plainWords(facts) {
     return {
       summary: `Nothing is late, but ${plural(facts.noWeek.length, "feature has", "features have")} no due week.`,
       question: `Which week is ${numbers(facts.noWeek)} due?`,
+    };
+  }
+  const commented = facts.pullRequests.find((pull) => !pull.draft && pull.fromCodeRabbit + pull.fromPeople > 0);
+  if (commented) {
+    return {
+      summary: `Nothing is late, and #${commented.number} has review comments to work through.`,
+      question: `What's left to answer or fix on #${commented.number}?`,
     };
   }
   if (facts.dueNow.length > 0) {
@@ -96,6 +117,11 @@ export function slackMessage(facts, words = plainWords(facts)) {
     }
     if (facts.noWeek.length > 0) lines.push(`• *Needs a due week:* ${list(facts.noWeek)}`);
     lines.push(`• *Burndown:* ${plural(facts.left, "feature")} left, ${plural(facts.classesLeft, "class", "classes")} left`);
+  }
+  if (facts.pullRequests.length > 0) {
+    lines.push(`• *Open pull requests:* ${facts.pullRequests.length}`);
+    for (const pull of facts.pullRequests.slice(0, MOST_LISTED)) lines.push(`    ◦ ${link(pull)}: ${waitingOn(pull)}`);
+    if (facts.pullRequests.length > MOST_LISTED) lines.push(`    ◦ and ${facts.pullRequests.length - MOST_LISTED} more`);
   }
   lines.push(`*Ask at standup:* ${escapeSlack(words.question)}`);
   return lines.join("\n");
