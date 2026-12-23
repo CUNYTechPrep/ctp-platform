@@ -10,6 +10,10 @@ import sys
 # What interview problems use. Loaded up front, so _Clean knows them unchanged.
 import bisect, collections, copy, datetime, functools, heapq, itertools, math, operator, random, re, string  # noqa: E401, F401
 
+# Lists, dicts and sets in these are put back item by item. Pyodide keeps its own
+# state in others, and that has to stay.
+_WITH_ITEMS = (sys, builtins, bisect, collections, copy, datetime, functools, heapq, itertools, json, math, operator, random, re, string)
+
 # Kept here, so code that sets json.dumps still gets its answer sent back.
 _loads, _dumps = json.loads, json.dumps
 
@@ -56,7 +60,10 @@ def _describe(error):
         line = error.lineno
         text = error.msg
     else:
-        text = str(error)
+        try:
+            text = str(error)
+        except BaseException:
+            text = ""  # Their own exception, with a __str__ that crashes.
         step = error.__traceback__
         while step is not None:
             if step.tb_frame.f_code.co_filename == FILE:
@@ -80,28 +87,39 @@ def _same(got, expected):
 
 class _Clean:
     """Puts modules back the way they were, because one Python serves many runs.
-    "math.pi = 3" in one run must not be there in the next."""
+    "math.pi = 3" in one run must not be there in the next. A change inside a
+    class of a module is the exception: it stays until Python starts again."""
 
     def __init__(self):
         self._builtins = vars(builtins)
-        self._names = {name: dict(vars(module)) for name, module in sys.modules.items() if hasattr(module, "__dict__")}
+        self._loaded = sys.modules
+        self._modules = {name: module for name, module in sys.modules.items() if hasattr(module, "__dict__")}
+        self._names = {name: dict(vars(module)) for name, module in self._modules.items()}
+        self._items = [
+            (value, value.copy())
+            for module in _WITH_ITEMS
+            for value in vars(module).values()
+            if type(value) in (list, dict, set) and value is not sys.modules
+        ]
 
     def restore(self):
         # First, and with no builtin of its own, because the lines after need them.
         self._builtins.update(self._names["builtins"])
         for name, before in self._names.items():
-            module = sys.modules.get(name)
-            if module is None:
-                continue
+            module = self._loaded[name] = self._modules[name]
             now = vars(module)
             for key in [key for key in now if key not in before]:
                 del now[key]
             for key, value in before.items():
                 if now.get(key, _Clean) is not value:
                     now[key] = value
+        for value, before in self._items:
+            if value != before:
+                value.clear()
+                value.extend(before) if type(value) is list else value.update(before)
         # Python modules loaded by the last run load again when they're needed.
-        for name in [name for name, module in sys.modules.items() if name not in self._names and getattr(module, "__file__", None)]:
-            del sys.modules[name]
+        for name in [name for name, module in self._loaded.items() if name not in self._names and (module is None or getattr(module, "__file__", None))]:
+            del self._loaded[name]
         random.seed()
 
 

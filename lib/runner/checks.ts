@@ -139,12 +139,12 @@ function endText(end: RunEnd): string {
 }
 
 export type CheckOptions = {
-  /** Only run code that uses memory without end. It has a page of its own, because Safari can close the page over it. */
-  memory?: boolean;
+  /** Only run code in this language that uses memory without end. It has a page of its own, because Safari can close the page over it. */
+  memory?: RunnerLanguage;
   onResult?: (result: CheckResult) => void;
 };
 
-export async function runChecks({ memory = false, onResult }: CheckOptions = {}): Promise<CheckReport> {
+export async function runChecks({ memory, onResult }: CheckOptions = {}): Promise<CheckReport> {
   const results: CheckResult[] = [];
   const timings: Timing[] = [];
   const time = (name: string, ms: number) => timings.push({ name, ms: Math.round(ms) });
@@ -182,7 +182,7 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
       runner.warm("python");
     });
 
-    for (const language of RUNNER_LANGUAGES) {
+    for (const language of memory ? [memory] : RUNNER_LANGUAGES) {
       const label = RUNNER_LANGUAGE_LABELS[language];
       const run = (code: string) => runOnce(runner, { language, code });
       const test = (code: string) => runOnce(runner, { language, code, tests: SAMPLE_TESTS });

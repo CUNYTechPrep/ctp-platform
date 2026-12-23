@@ -6,13 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { CheckReport, CheckResult, runChecks as runChecksType } from "@/lib/runner/checks";
+import { isRunnerLanguage, type RunnerLanguage } from "@/lib/runner/protocol";
 
 type Run = typeof runChecksType;
 
 /**
  * A browser driven by WebDriver, as in CI, starts by itself with ?run. With
- * ?run=memory it runs the checks that fill the memory instead. A person presses
- * the button and never gets those, because they can crash their tab.
+ * ?run=python or ?run=typescript it fills the memory in that language instead. A
+ * person presses the button and never gets that, because it can crash their tab.
  */
 export function RunnerChecks({ loadChecks = () => import("@/lib/runner/checks").then(({ runChecks }) => runChecks) }: { loadChecks?: () => Promise<Run> }) {
   const [state, setState] = useState<"idle" | "running" | "done" | "failed">("idle");
@@ -20,7 +21,7 @@ export function RunnerChecks({ loadChecks = () => import("@/lib/runner/checks").
   const [report, setReport] = useState<CheckReport | null>(null);
   const started = useRef(false);
 
-  async function start(memory: boolean) {
+  async function start(memory?: RunnerLanguage) {
     if (started.current) return;
     started.current = true;
     setState("running");
@@ -39,7 +40,7 @@ export function RunnerChecks({ loadChecks = () => import("@/lib/runner/checks").
 
   useEffect(() => {
     const run = new URLSearchParams(window.location.search).get("run");
-    if (navigator.webdriver && run !== null) void start(run === "memory");
+    if (navigator.webdriver && run !== null) void start(isRunnerLanguage(run) ? run : undefined);
     // Once, when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -59,7 +60,7 @@ export function RunnerChecks({ loadChecks = () => import("@/lib/runner/checks").
   return (
     <section className="flex flex-col gap-6" data-state={state} data-testid="runner-checks">
       <div className="flex flex-wrap items-center gap-4">
-        <Button onClick={() => void start(false)} disabled={state === "running"}>
+        <Button onClick={() => void start()} disabled={state === "running"}>
           Run the checks
         </Button>
         <p role="status">{summary}</p>

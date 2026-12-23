@@ -44,7 +44,7 @@ export const Running: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Run the checks" }));
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Running: 1 done so far"));
     await expect(canvas.getByRole("button", { name: "Run the checks" })).toBeDisabled();
-    await expect(runChecks).toHaveBeenCalledWith(expect.objectContaining({ memory: false }));
+    await expect(runChecks).toHaveBeenCalledWith(expect.objectContaining({ memory: undefined }));
     finish(report([results[0]!]));
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("All 1 checks passed"));
   },
