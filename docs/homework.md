@@ -132,7 +132,10 @@ pieces a fellow can add (`lib/homework/design-answers.ts`). Everything in the
 editor (`components/homework/diagram-editor.tsx`) can be done with the mouse or
 with the forms under the drawing. Moving a box saves, and doesn't count as a
 change for the next hint. A drawing is turned in with something in it and
-something written under it.
+something written under it. After that it's like any other work: it can change
+until the due date, and a TA reads what was saved last.
+A published exercise keeps what it's drawn with. For another way to answer,
+import a new one.
 
 **The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
 columns are in the order fellows see the items, `cells` lines up with `columns`,

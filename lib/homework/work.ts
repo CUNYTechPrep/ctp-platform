@@ -46,10 +46,13 @@ export function isUntouched({ kind, diagrams }: { kind: HomeworkKindName; diagra
 }
 
 /** What a drawing says, without where its boxes sit. */
-const shapeOf = ({ nodes, edges }: Diagram) => [nodes.map(({ id, data }) => [id, data]), edges.map(({ source, target, bothWays, label }) => [source, target, Boolean(bothWays), label ?? ""])];
+const shapeOf = ({ nodes, edges }: Diagram) => [
+  nodes.map(({ id, data }) => [id, data.kind, squeeze(data.label), (data.columns ?? []).map(squeeze)]),
+  edges.map(({ source, target, bothWays, label }) => [source, target, Boolean(bothWays), squeeze(label ?? "")]),
+];
 
 /** Changes when the work does. Spaces, and dragging a box somewhere else, don't count, so they don't open the next hint. */
 export function workHash({ body, drafts, answers }: Work): string {
   const drawn = answers.map(({ title, diagram, explanation }) => [squeeze(title), shapeOf(diagram), squeeze(explanation)]);
-  return createHash("sha256").update(JSON.stringify([squeeze(body), squeeze(drafts.typescript ?? ""), squeeze(drafts.python ?? ""), drawn])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([squeeze(body), squeeze(drafts.typescript ?? ""), squeeze(drafts.python ?? ""), ...(drawn.length > 0 ? [drawn] : [])])).digest("hex");
 }

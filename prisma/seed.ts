@@ -411,7 +411,7 @@ async function seedSubmissions(maya: string): Promise<void> {
   };
 
   const writeDrawing = async (id: string, userId: string, submittedAt: Date) => {
-    const item = await db.homeworkItem.findFirst({ where: { cohort: { slug: COHORT_SLUG }, slug: "vet-office" }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
+    const item = await db.homeworkItem.findFirst({ where: { cohort: { slug: COHORT_SLUG }, slug: "vet-office", diagrams: { not: "NONE" } }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
     if (!item?.versions[0] || (await db.submission.findFirst({ where: { itemId: item.id, userId, id: { not: id } } }))) return;
     const work = { status: "SUBMITTED" as const, submittedAt };
     await db.submission.upsert({ where: { id }, update: work, create: { id, itemId: item.id, userId, versionId: item.versions[0].id, ...work } });

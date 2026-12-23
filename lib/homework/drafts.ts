@@ -68,10 +68,12 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
   }
 
   const answers = item.diagrams === "NONE" ? undefined : input.answers;
+  // Words for a drawn exercise come from a page that is out of date. Saying "saved" would lose them.
+  if (item.diagrams !== "NONE" && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
   if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
 
   const isCode = item.kind === "CODE";
-  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode || item.diagrams !== "NONE" ? undefined : input.body, saveId: input.saveId ?? null };
+  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, saveId: input.saveId ?? null };
   const drafts = isCode ? (["typescript", "python"] as const).flatMap((language) => (input.code?.[language] === undefined ? [] : [{ language: toDatabase(language), code: input.code[language] }])) : [];
 
   const updated = nextUpdate(existing?.updatedAt, now);

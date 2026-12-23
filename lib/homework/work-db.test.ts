@@ -244,6 +244,8 @@ describe("a design answer", () => {
     const box = { id: "a", position: { x: 0, y: 0 }, data: { label: "a", kind: "server" as const } };
     const answers = [{ ...drawn(), diagram: { nodes: [box], edges: [] } }];
     expect(await save("ana", "vet-office", { expectedUpdatedAt: null, answers })).toEqual({ ok: false, reason: "wrong-kind" });
+    // A page from before this exercise was drawn.
+    expect(await save("ana", "vet-office", { expectedUpdatedAt: null, body: "words" })).toEqual({ ok: false, reason: "wrong-kind" });
     await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "words", answers: [drawn()] });
     expect((await problem("cy", "library-hold"))!.work!.answers).toEqual([]);
   });
@@ -438,6 +440,15 @@ describe("publishing", () => {
     expect(await publishVersion(db, first.id, null)).toBe("already");
     expect(await loadVersionPreview(db, teacher, older)).toMatchObject({ published: false, replaced: true });
   });
+});
+
+it("doesn't publish a draft that is drawn another way than what is out", async () => {
+  const source = { ...problems.find(({ slug }) => slug === "vet-office")!, slug: "drawn-first", position: 9 };
+  const first = await importProblems(db, [source]);
+  const second = await importProblems(db, [{ ...source, diagrams: "NONE" }]);
+  if (!first.ok || !second.ok) throw new Error("import");
+  expect(await publishVersion(db, first.problems[0]!.versionId, null)).toBe("published");
+  expect(await publishVersion(db, second.problems[0]!.versionId, null)).toBe("drawn-differently");
 });
 
 it("publishing waits for an import that is still going", async () => {
