@@ -1,0 +1,206 @@
+"use client";
+
+import { EyeOff, ScanSearch } from "lucide-react";
+import { useState, type ChangeEvent } from "react";
+
+import type { Post } from "@/components/homework/use-interview";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { hiddenIn, hideSecrets, LOOK_FOR, MAX_FILE_BYTES, MAX_LOG_CHARS, MIN_LOG_CHARS, prepareLog, type LogAdvice } from "@/lib/homework/ai-log";
+import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
+
+/** Puts a quote in the claim for one dimension. False when there's no room. */
+export type OnUse = (quote: string, dimension: Dimension) => boolean;
+
+const NO_ANSWER = "The platform can't be reached right now. Try again in a moment.";
+
+function LookYourself() {
+  return (
+    <div className="grid gap-2">
+      <p>Look through your log for a moment like one of these:</p>
+      <ul className="grid list-disc gap-1 pl-5">
+        {LOOK_FOR.map((moment) => (
+          <li key={moment}>{moment}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAdvice; onUse: OnUse }) {
+  /** Which claim each quote went into, by the quote. */
+  const [used, setUsed] = useState<Record<string, string>>({});
+  const [noRoom, setNoRoom] = useState<string | null>(null);
+  if (written) return <LookYourself />;
+  return (
+    <div className="grid gap-4">
+      {moments.length === 0 ? (
+        <p>Nothing in this part stood out. That happens when the agent did most of the work. Try another session.</p>
+      ) : (
+        <ul className="grid gap-3">
+          {moments.map(({ quote, why }) => (
+            <li key={quote} className="grid gap-2 rounded-lg border border-border p-4">
+              <blockquote className="border-l-2 border-primary pl-3 break-words">{quote}</blockquote>
+              <p>{why}</p>
+              {used[quote] ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Added to {used[quote]}.
+                </p>
+              ) : (
+                <div role="group" aria-label="Add to your entry" className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm">Add to:</span>
+                  {DIMENSIONS.map(({ id, name }) => (
+                    <Button
+                      key={id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const added = onUse(quote, id);
+                        setNoRoom(added ? null : quote);
+                        if (added) setUsed((now) => ({ ...now, [quote]: name }));
+                      }}
+                    >
+                      {name}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {noRoom === quote && (
+                <p role="alert" className="text-sm text-destructive">
+                  There&apos;s no room for this one there. Make that claim shorter, and add it again.
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>
+        <span className="font-semibold">Next time:</span> {advice}
+      </p>
+      <p className="text-sm text-muted-foreground">This page doesn&apos;t keep these. Add what you want to use, then say in your own words why it was good work.</p>
+    </div>
+  );
+}
+
+/** Paste a log, see what would be sent, cut what's private, and get suggestions for the weekly entry. */
+export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: string; userId: string; /** False when Haiku isn't set up. */ toClaude: boolean; post: Post; onUse: OnUse }) {
+  const [raw, setRaw] = useState("");
+  const [ready, setReady] = useState<{ text: string; shortened: boolean } | null>(null);
+  const [advice, setAdvice] = useState<LogAdvice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [out, setOut] = useState(false);
+
+  const hidden = ready ? hiddenIn(ready.text) : 0;
+
+  function prepare(text: string) {
+    const next = prepareLog(text);
+    setAdvice(null);
+    if (next.text.length < MIN_LOG_CHARS) {
+      setProblem("There's too little to read here. Copy more of the session and paste it.");
+      return;
+    }
+    setProblem(null);
+    setReady(next);
+    setRaw("");
+  }
+
+  async function pick(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_FILE_BYTES) {
+      setProblem("That file is too big. Copy the part you want to talk about, and paste it.");
+      return;
+    }
+    prepare(await file.text());
+  }
+
+  async function send() {
+    if (!ready) return;
+    setBusy(true);
+    setProblem(null);
+    setOut(false);
+    // Once more, because they may have typed or pasted something here.
+    const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/log`, { openedBy: userId, log: hideSecrets(ready.text).trim().slice(0, MAX_LOG_CHARS) });
+    setBusy(false);
+    const data = (answer?.data ?? {}) as { advice?: LogAdvice; message?: string };
+    if (answer?.status === 200 && data.advice) {
+      setAdvice(data.advice);
+      setReady(null);
+    } else {
+      setProblem(data.message ?? NO_ANSWER);
+      setOut(!answer || answer.status >= 500);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <ScanSearch className="size-5 text-primary" aria-hidden="true" /> What&apos;s worth turning in from your AI log?
+        </CardTitle>
+        <CardDescription>
+          {toClaude && "Paste a session with your coding agent, and get suggestions for what to turn in. You choose. "}You aren&apos;t graded by AI, and what it says has no bearing on the FE ladder.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {!toClaude ? (
+          <LookYourself />
+        ) : ready ? (
+          <div className="grid gap-2">
+            <Label htmlFor="log-ready">This is what goes to Claude</Label>
+            <Textarea id="log-ready" rows={12} className="font-mono text-sm" value={ready.text} readOnly={busy} maxLength={MAX_LOG_CHARS} aria-describedby="log-ready-note" onChange={(event) => setReady({ ...ready, text: event.target.value })} />
+            <p id="log-ready-note" className="text-sm text-muted-foreground">
+              Keys, passwords and email addresses that we recognize are hidden. We can&apos;t know them all, so read it and cut anything private.{ready.shortened && " It was long, so only the last part is here."} CTP doesn&apos;t save it.
+            </p>
+            {hidden > 0 && (
+              <p className="flex items-center gap-2 text-sm">
+                <EyeOff className="size-4 shrink-0" aria-hidden="true" />
+                <span>{hidden === 1 ? "1 thing that looks like a key or password is hidden." : `${hidden} things that look like keys or passwords are hidden.`} If a real key was in your log, replace it with a new one.</span>
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" disabled={busy || ready.text.trim().length < MIN_LOG_CHARS} onClick={() => void send()}>
+                {busy ? "Reading…" : "Send it and get suggestions"}
+              </Button>
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setReady(null)}>
+                Start over
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="log-raw">Your log</Label>
+              <Textarea id="log-raw" rows={4} className="max-h-64 font-mono text-sm" value={raw} aria-describedby="log-raw-note" onChange={(event) => setRaw(event.target.value)} />
+              <p id="log-raw-note" className="text-sm text-muted-foreground">
+                Nothing is sent yet. First you see what would go, and you can cut it down.
+              </p>
+              <Button type="button" size="sm" className="w-fit" disabled={!raw.trim()} onClick={() => prepare(raw)}>
+                Look it over
+              </Button>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="log-file">Or pick the session&apos;s file</Label>
+              <Input id="log-file" type="file" accept=".jsonl,.json,.txt,.md,.log" onChange={(event) => void pick(event)} />
+            </div>
+          </div>
+        )}
+        {problem && (
+          <p role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
+        {out && ready && <LookYourself />}
+        <div aria-live="polite" className="empty:hidden">
+          {advice && <Advice advice={advice} onUse={onUse} />}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

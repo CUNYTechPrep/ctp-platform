@@ -15,6 +15,11 @@ const REPLIES = {
     const reply = kind === "answer" ? "This is a made-up answer. The real one comes from the facts." : "This is a made-up question. What would you try first?";
     return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger") };
   },
+  // Quotes the first long line of the log.
+  log_moments: ({ messages }) => {
+    const quote = messages[1].content.split("\n").find((line) => line.length > 20 && !line.includes("[hidden]"))?.slice(0, 120).trim();
+    return { moments: quote ? [{ quote, why: "This is a made-up reason why it shows good work." }] : [], advice: "This is made-up advice for next time." };
+  },
   // Quotes the start of their work and of their first message, because a quote has to be theirs.
   feedback: ({ schema, messages }) => {
     const words = (tag) => messages[1].content.split(`<${tag}>`)[1]?.trim().split("\n").map((line) => line.replace(/^(Diagram \d+|Explanation):? ?/, "")).find(Boolean)?.slice(0, 60).trim() ?? "";
@@ -25,6 +30,7 @@ const REPLIES = {
 
 const makeRude = (value) => {
   if (typeof value === "string") return value.includes(" ") ? "Here you go.\n```\nreturn answer\n```" : value;
+  if (Array.isArray(value)) return value.map(makeRude);
   return typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, makeRude(part)])) : value;
 };
 

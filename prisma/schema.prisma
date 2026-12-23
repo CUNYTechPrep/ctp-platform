@@ -109,6 +109,7 @@ model User {
   events                  Event[]
   sectionMemberships      SectionMember[]
   submissions             Submission[]
+  logReads                LogRead[]
   excuseRequests          ExcuseRequest[]         @relation("asksToBeExcused")
   excusesAnswered         ExcuseRequest[]         @relation("answersExcuses")
   chatMessages            ChatMessage[]
@@ -548,6 +549,7 @@ model HomeworkItem {
   versions    HomeworkVersion[]
   submissions Submission[]
   excuses     ExcuseRequest[]
+  logReads    LogRead[]
   chat        ChatMessage[]
 
   @@unique([cohortId, slug])
@@ -759,6 +761,24 @@ model Hint {
   @@unique([submissionId, tier])
   @@index([createdAt])
   @@map("hints")
+}
+
+/// Haiku read a fellow's AI log for their weekly entry. The log isn't saved. This
+/// is only for the daily limit and what it cost.
+model LogRead {
+  id        String   @id @default(cuid())
+  itemId    String
+  userId    String
+  tokensIn  Int      @default(0)
+  tokensOut Int      @default(0)
+  createdAt DateTime @default(now())
+
+  item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([itemId])
+  @@map("log_reads")
 }
 
 /// A fellow asked to be excused from one piece of homework. The reason can be
