@@ -5,21 +5,22 @@ import type { RunnerLanguage } from "../runner/protocol";
 import { canReadSubmission, canReviewSection, type HomeworkViewer, type ReviewSection } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
-import { progressOf, type Progress } from "./fellow";
+import type { ExcuseToRead } from "./excuse-state";
+import { isSettled, progressOf, type Progress } from "./fellow";
 import type { HomeworkKindName } from "./problem-files";
 import { dueAt } from "./weeks";
 import { toWork, workSelect } from "./work";
 
 export type GridColumn = { itemId: string; week: number; title: string; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null };
 export type GridCell = { progress: Progress; submissionId: string | null; submittedAt: Date | null };
-export type GridRow = { memberId: string; name: string; signedIn: boolean; cells: GridCell[]; turnedIn: number };
-export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: GridColumn[]; rows: GridRow[] };
+export type GridRow = { memberId: string; name: string; signedIn: boolean; cells: GridCell[]; /** Turned in or excused. */ settled: number; pastDue: number };
+export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now. */ excuses: ExcuseToRead[] };
 
 /**
  * One row per fellow and one column per published item, in the order fellows
  * see them. `cells` lines up with `columns`. With `week`, only that week's items.
  */
-export async function loadSectionGrid(db: Db, section: ReviewSection, week: number | null): Promise<SectionGrid> {
+export async function loadSectionGrid(db: Db, section: ReviewSection, week: number | null, now: Date): Promise<SectionGrid> {
   const [items, classes, members] = await Promise.all([
     db.homeworkItem.findMany({
       where: { cohort: { sections: { some: { id: section.id } } }, OR: [{ sectionId: null }, { sectionId: section.id }], versions: { some: { publishedAt: { not: null } } } },
@@ -34,21 +35,32 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
     .map((item) => ({ itemId: item.id, week: item.week, title: item.versions[0]!.title, sheetHeading: item.sheetHeading, due: dueAt(classes, item.week) }));
 
   const userIds = members.flatMap(({ userId }) => (userId ? [userId] : []));
-  const submissions = await db.submission.findMany({
-    where: { itemId: { in: columns.map(({ itemId }) => itemId) }, userId: { in: userIds } },
-    select: { id: true, itemId: true, userId: true, status: true, submittedAt: true },
-  });
-  const byCell = new Map(submissions.map((submission) => [`${submission.userId} ${submission.itemId}`, submission]));
+  const inGrid = { itemId: { in: columns.map(({ itemId }) => itemId) }, userId: { in: userIds } };
+  const [submissions, excuses] = await Promise.all([
+    db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true } }),
+    db.excuseRequest.findMany({ where: inGrid, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
+  ]);
+  const cellOf = ({ userId, itemId }: { userId: string | null; itemId: string }) => `${userId} ${itemId}`;
+  const byCell = new Map(submissions.map((submission) => [cellOf(submission), submission]));
+  const excuseByCell = new Map(excuses.map((excuse) => [cellOf(excuse), excuse]));
+  const nameOf = ({ user, githubLogin }: (typeof members)[number]) => user?.name.trim() || githubLogin;
 
-  const rows = members.map(({ id, githubLogin, userId, user }) => {
+  const rows = members.map((member) => {
+    const { id, userId } = member;
     const cells = columns.map(({ itemId, due }): GridCell => {
-      const submission = byCell.get(`${userId} ${itemId}`);
-      return { progress: progressOf(submission, due), submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null };
+      const submission = byCell.get(cellOf({ userId, itemId }));
+      return { progress: progressOf({ submission, excuse: excuseByCell.get(cellOf({ userId, itemId })), due, now }), submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null };
     });
-    return { memberId: id, name: user?.name.trim() || githubLogin, signedIn: userId !== null, cells, turnedIn: cells.filter(({ progress }) => progress.startsWith("turned-in")).length };
+    return { memberId: id, name: nameOf(member), signedIn: userId !== null, cells, settled: cells.filter(({ progress }) => isSettled(progress)).length, pastDue: cells.filter(({ progress }) => progress === "past-due").length };
   });
+  const toRead = excuses
+    .filter((excuse) => byCell.get(cellOf(excuse))?.status !== "SUBMITTED")
+    .map(({ id, itemId, userId, status, reason, askedAt }) => {
+      const { week, title } = columns.find((column) => column.itemId === itemId)!;
+      return { id, status, reason, askedAt: askedAt.toISOString(), week, title, fellow: nameOf(members.find((member) => member.userId === userId)!) };
+    });
   rows.sort((a, b) => a.name.localeCompare(b.name, "en"));
-  return { section, weeks: [...new Set(items.map((item) => item.week))], columns, rows };
+  return { section, weeks: [...new Set(items.map((item) => item.week))], columns, rows, excuses: toRead };
 }
 
 export type ReviewedWork = {
@@ -78,7 +90,7 @@ export type ReviewedWork = {
 };
 
 /** One fellow's work, or null when it isn't there or isn't this person's to read. */
-export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissionId: string): Promise<ReviewedWork | null> {
+export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissionId: string, now: Date): Promise<ReviewedWork | null> {
   const submission = await db.submission.findUnique({
     where: { id: submissionId },
     select: {
@@ -88,7 +100,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       ...workSelect,
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
       version: { select: { title: true, prompt: true, appMap: true } },
-      item: { select: { week: true, kind: true, diagrams: true, cohortId: true, sectionId: true } },
+      item: { select: { week: true, kind: true, diagrams: true, cohortId: true, sectionId: true, excuses: { select: { userId: true, status: true } } } },
       user: { select: { name: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, slug: true, cohortId: true, classSessions: { select: { week: true, startsAt: true } } } } } } } },
     },
   });
@@ -109,7 +121,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     prompt: version.prompt,
     kind: item.kind,
     appMap: version.appMap as Diagram | null,
-    progress: progressOf(submission, due),
+    progress: progressOf({ submission, excuse: item.excuses.find(({ userId }) => userId === submission.userId), due, now }),
     submittedAt: submission.submittedAt,
     due,
     sectionSlug: section?.slug ?? null,

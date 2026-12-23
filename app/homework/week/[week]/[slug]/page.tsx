@@ -64,6 +64,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         due: due && formatClassTime(due),
         pastDue: due !== null && now >= due,
         tick: problem.kind === "TICK",
+        excuse: problem.excuse,
       }}
       code={code && { drafts: { ...code.starters, ...work?.drafts }, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}
     />
@@ -84,7 +85,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       <PageHeader
         title={problem.title}
         description={due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
-        actions={canWork ? <ProgressBadge progress={progressOf(work, due)} /> : undefined}
+        actions={canWork ? <ProgressBadge progress={progressOf({ submission: work, excuse: problem.excuse, due, now })} /> : undefined}
       />
       {!canWork && (
         <Alert className="mb-6">

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
+import { ExcuseRequests } from "@/components/homework/excuse-requests";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { SectionGrid } from "@/components/homework/section-grid";
 import { reviewSections } from "@/lib/homework/access";
@@ -25,9 +26,9 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
     const wanted = firstOf(search.section);
     const section = wanted === undefined ? sections[0] : sections.find(({ slug }) => slug === wanted);
     if (!section) notFound();
-    return { sections, grid: await loadSectionGrid(db, section, week) };
+    return { sections, grid: await loadSectionGrid(db, section, week, new Date()) };
   });
-  const { section, weeks, columns, rows } = grid;
+  const { section, weeks, columns, rows, excuses } = grid;
 
   return (
     <div>
@@ -39,7 +40,10 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
       {rows.length === 0 || columns.length === 0 ? (
         <EmptyState icon={<Users aria-hidden="true" />} title={rows.length === 0 ? "Nobody is in this section yet" : "Nothing is out for this week"} body={rows.length === 0 ? "Fellows show up here once they're added to the section." : "Homework shows up here once it's published."} />
       ) : (
-        <SectionGrid grid={grid} />
+        <>
+          <ExcuseRequests requests={excuses} />
+          <SectionGrid grid={grid} />
+        </>
       )}
     </div>
   );

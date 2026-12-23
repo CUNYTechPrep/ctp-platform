@@ -2,26 +2,35 @@
 // Only published text comes out of here, and nothing from the staff-only tables.
 
 import type { Prisma } from "../../generated/prisma/client";
-import type { SubmissionStatus } from "../../generated/prisma/enums";
+import type { ExcuseStatus, SubmissionStatus } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
+import type { Excuse } from "./excuse-state";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
 import { currentWeek, dueAt, type ClassDate } from "./weeks";
 import { toWork, workSelect } from "./work";
 
-export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late";
+/** "past-due" is not turned in and not excused. */
+export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
 export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[] };
 
-export function progressOf(submission: { status: SubmissionStatus; submittedAt: Date | null } | null | undefined, due: Date | null): Progress {
-  if (!submission) return "not-started";
-  if (submission.status !== "SUBMITTED" || !submission.submittedAt) return "started";
-  return due && submission.submittedAt >= due ? "turned-in-late" : "turned-in";
+type Standing = { submission: { status: SubmissionStatus; submittedAt: Date | null } | null | undefined; excuse: { status: ExcuseStatus } | null | undefined; due: Date | null; now: Date };
+
+export function progressOf({ submission, excuse, due, now }: Standing): Progress {
+  if (submission?.status === "SUBMITTED" && submission.submittedAt) return due && submission.submittedAt >= due ? "turned-in-late" : "turned-in";
+  if (excuse?.status === "APPROVED") return "excused";
+  if (excuse?.status === "ASKED") return "excuse-asked";
+  if (due && now >= due) return "past-due";
+  return submission ? "started" : "not-started";
 }
+
+/** Late work counts, and so does being excused. */
+export const isSettled = (progress: Progress) => progress === "turned-in" || progress === "turned-in-late" || progress === "excused";
 
 /** Work can change until it's due. Work that isn't turned in yet can still change after that. */
 export function canStillChange(status: SubmissionStatus | null, due: Date | null, now: Date): boolean {
@@ -58,6 +67,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
         kind: true,
         versions: { ...newestPublished, select: { title: true } },
         submissions: { where: { userId }, select: { status: true, submittedAt: true, version: { select: { title: true } } } },
+        excuses: { where: { userId }, select: { status: true } },
       },
     }),
     classDates(db, place),
@@ -69,7 +79,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
     const week = weeks.get(item.week) ?? { week: item.week, due, current: item.week === current, items: [] };
     weeks.set(item.week, week);
     const submission = item.submissions[0];
-    week.items.push({ slug: item.slug, title: submission?.version.title ?? item.versions[0]!.title, kind: item.kind, progress: progressOf(submission, due) });
+    week.items.push({ slug: item.slug, title: submission?.version.title ?? item.versions[0]!.title, kind: item.kind, progress: progressOf({ submission, excuse: item.excuses[0], due, now }) });
   }
   return [...weeks.values()];
 }
@@ -99,6 +109,7 @@ export type Problem = {
   /** Null for writing. */
   code: { starters: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage } | null;
   work: ProblemWork | null;
+  excuse: Excuse | null;
 };
 
 /** What a page shows of a version. Used by the fellow's page and the instructor's preview, so the two can't differ. */
@@ -143,6 +154,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       diagrams: true,
       versions: { ...newestPublished, select: { id: true } },
       submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, ...workSelect } },
+      excuses: { where: { userId }, select: { status: true, reason: true } },
     },
   });
   if (!item) return null;
@@ -170,6 +182,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     diagrams: item.diagrams,
     due: dueAt(classes, item.week),
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
+    excuse: item.excuses[0] ?? null,
     work: submission && {
       status: submission.status,
       submittedAt: submission.submittedAt,

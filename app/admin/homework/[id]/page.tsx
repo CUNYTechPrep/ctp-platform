@@ -57,7 +57,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               interview={null}
               hints={null}
               toClaude={false}
-              turnIn={{ turnedIn: null, due: null, pastDue: false, tick: false }}
+              turnIn={{ turnedIn: null, due: null, pastDue: false, tick: false, excuse: null }}
             />
           )}
           {staffNotes && (

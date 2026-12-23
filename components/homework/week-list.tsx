@@ -2,7 +2,7 @@ import { Braces, ListChecks, PenLine } from "lucide-react";
 import Link from "next/link";
 
 import { ProgressBadge } from "@/components/homework/progress-badge";
-import type { HomeworkWeek, WeekItem } from "@/lib/homework/fellow";
+import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
 import type { HomeworkKindName } from "@/lib/homework/problem-files";
 import { formatClassTime } from "@/lib/homework/weeks";
 
@@ -12,12 +12,12 @@ const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces }> = {
   TICK: { label: "To do", icon: ListChecks },
 };
 
-export const isTurnedIn = ({ progress }: WeekItem) => progress === "turned-in" || progress === "turned-in-late";
+const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];
 
-/** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in." */
+/** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in or excused." */
 export function weekSummary({ due, items }: HomeworkWeek, showProgress: boolean): string {
   const when = due ? `Due ${formatClassTime(due)}.` : "No due date yet.";
-  return showProgress ? `${when} ${items.filter(isTurnedIn).length} of ${items.length} turned in.` : when;
+  return showProgress ? `${when} ${items.filter(({ progress }) => SETTLED.includes(progress)).length} of ${items.length} turned in or excused.` : when;
 }
 
 /** The things to do in one week, each a link to its page. */

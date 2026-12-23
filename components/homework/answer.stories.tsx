@@ -27,7 +27,7 @@ const meta = {
     interview: null,
     hints: { hints: [], block: "empty" },
     toClaude: false,
-    turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false },
+    turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false, excuse: null },
     send,
     post,
     makeRunner,
@@ -83,7 +83,7 @@ export const Closed: Story = {
     mode: "closed",
     body: "The desk gets a note, and someone walks to the shelf.",
     hints: { hints: [{ tier: 1, text: "What does `status` say while the book is still on the shelf?" }], block: "closed" },
-    turnIn: { turnedIn: "Thursday, February 4 at 8:12 PM", due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false },
+    turnIn: { turnedIn: "Thursday, February 4 at 8:12 PM", due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false, excuse: null },
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByLabelText("Your answer")).toHaveAttribute("readonly");
@@ -145,7 +145,7 @@ export const TurnedInSlowly: Story = {
 
 /** After the due date it asks first, because late work can't change. */
 export const TurningInLate: Story = {
-  args: { body: "Finished at last.", turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false } },
+  args: { body: "Finished at last.", turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false, excuse: null } },
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-06T12:00:00.000Z" } });
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn in" }));
@@ -157,4 +157,39 @@ export const TurningInLate: Story = {
 };
 
 /** Something to watch, for example, with nothing to write. */
-export const Tick: Story = { args: { hints: null, turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: true } } };
+export const Tick: Story = { args: { hints: null, turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: true, excuse: null } } };
+
+/** The other choice: asking to be excused, with a reason. */
+export const AskingToBeExcused: Story = {
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { asked: true } });
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Ask to be excused" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await expect(dialog.getByRole("button", { name: "Send my request" })).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText("Your reason"), "I was away for a family thing.");
+    await userEvent.click(dialog.getByRole("button", { name: "Send my request" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringMatching(/\/excuse$/), expect.objectContaining({ reason: "I was away for a family thing." })));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+const pastDue = { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false };
+const reason = "I was away for a family thing.";
+
+export const WaitingForAnAnswer: Story = {
+  args: { turnIn: { ...pastDue, pastDue: false, excuse: { status: "ASKED", reason } } },
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { asked: false } });
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Take back my request" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringMatching(/\/excuse$/), expect.objectContaining({ reason: null })));
+  },
+};
+export const Excused: Story = { args: { turnIn: { ...pastDue, excuse: { status: "APPROVED", reason } } } };
+export const NotApproved: Story = {
+  args: { turnIn: { ...pastDue, excuse: { status: "DECLINED", reason } } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/wasn't approved/)).toBeVisible();
+    await expect(within(canvasElement).getByRole("button", { name: "Ask again" })).toBeEnabled();
+    await expect(within(canvasElement).getByRole("button", { name: "Turn in" })).toBeEnabled();
+  },
+};

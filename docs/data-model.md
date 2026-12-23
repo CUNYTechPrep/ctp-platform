@@ -37,6 +37,8 @@ erDiagram
   users ||--o{ submissions : "writes"
   submissions ||--o{ code_drafts : "keeps"
   submissions ||--o{ hints : "asked for"
+  homework_items ||--o{ excuse_requests : "asked to skip"
+  users ||--o{ excuse_requests : "asks"
 
   users {
     text id PK
@@ -75,6 +77,7 @@ erDiagram
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. |
 | `homework_staff_notes`, `hint_notes` | Staff only: written hints, notes and the words a hint may never use. |
 | `submissions`, `code_drafts`, `hints` | One fellow's work on one item, a draft per language, and the hints they were given. |
+| `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
 
 Conventions: ids are `cuid()` strings; table names are snake_case plurals
 (`@@map`); every table has `createdAt`, and mutable tables have `updatedAt`.
