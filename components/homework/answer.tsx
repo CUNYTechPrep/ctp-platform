@@ -7,6 +7,7 @@ import { CodeRunner } from "@/components/homework/code-runner";
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import { EntryBox, EntryList } from "@/components/homework/entry-box";
 import { HintPanel } from "@/components/homework/hint-panel";
+import { LogHelper } from "@/components/homework/log-helper";
 import { SaveNote } from "@/components/homework/save-note";
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
@@ -16,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { DiagramKind } from "@/lib/homework/diagram";
-import { NO_CLAIMS, type Claims, type Entry } from "@/lib/homework/entry";
+import { MAX_CLAIM_CHARS, NO_CLAIMS, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
@@ -95,6 +96,20 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   };
 
+  function saveClaims(next: Claims) {
+    setClaims(next);
+    change({ claims: next });
+  }
+
+  /** False when there's no room for all of it. */
+  function addQuote(quote: string, dimension: Dimension): boolean {
+    const claim = claims[dimension];
+    const text = `${claim.text.trimEnd()}${claim.text.trim() ? "\n\n" : ""}“${quote}”`;
+    if (text.length > MAX_CLAIM_CHARS) return false;
+    saveClaims({ ...claims, [dimension]: { ...claim, text } });
+    return true;
+  }
+
   async function askForHint(): Promise<HintState | null> {
     // The server reads the saved work, so save it first.
     if (draft.saver && !(await draft.saver.flush())) return null;
@@ -165,14 +180,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} />
             )
           ) : entry ? (
-            <EntryBox
-              claims={claims}
-              readOnly={mode === "closed"}
-              onChange={(next) => {
-                setClaims(next);
-                change({ claims: next });
-              }}
-            />
+            <EntryBox claims={claims} readOnly={mode === "closed"} onChange={saveClaims} />
           ) : (
             <div className="grid gap-2">
               <Label htmlFor="answer">Your answer</Label>
@@ -180,6 +188,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
             </div>
           )}
           {mode === "work" && <SaveNote state={draft.state} />}
+        </div>
+      )}
+      {entry && mode === "work" && (
+        <div inert={turningIn}>
+          <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addQuote} />
         </div>
       )}
       {interview && mode !== "look" && <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}

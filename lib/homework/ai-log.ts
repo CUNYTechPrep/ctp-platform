@@ -1,0 +1,96 @@
+// A log of a fellow's session with a coding agent, made ready in their browser:
+// only what was said, without passwords and keys, and short enough to read. The
+// fellow sees the result and can cut more before any of it is sent. The server
+// hides secrets once more. No server code, so the page can use it.
+
+export const MAX_LOG_CHARS = 40_000;
+/** Fewer than this and there's nothing to look for. */
+export const MIN_LOG_CHARS = 200;
+const MAX_FELLOW_TURN = 2_000;
+const MAX_AGENT_TURN = 600;
+/** Bigger files are more than a page should read. */
+export const MAX_FILE_BYTES = 30_000_000;
+
+const HIDDEN = "[hidden]";
+
+// Wide on purpose. A name hidden by mistake costs nothing, and a key that gets through can.
+const SECRETS: [RegExp, string][] = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN],
+  // Keys that start in a way everyone knows, and signed tokens.
+  [/\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|npm_\w{30,}|hf_\w{20,}|whsec_\w{16,}|[rs]k_(?:live|test)_\w{10,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g, HIDDEN],
+  // postgres://name:password@host
+  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]*:[^\s/@]+@/gi, `$1${HIDDEN}@`],
+  [/\b(Bearer|Basic)\s+[\w.~+/=-]{12,}/g, `$1 ${HIDDEN}`],
+  // Lines of an .env file.
+  [/^(\s*(?:export\s+)?[A-Z][A-Z0-9_]{2,}\s*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
+  [/((?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)(["']?\s*(?:[:=]|\bis\b)\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1$2${HIDDEN}`],
+  // Anything long with letters and numbers mixed.
+  [/\b(?=\w*\d)(?=\w*[a-zA-Z])\w{32,}/g, HIDDEN],
+  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
+  // Their name is often in the path of their home folder.
+  [/(\/(?:Users|home)\/|\\Users\\)[^/\\\s]+/g, "$1me"],
+];
+
+/** Hides what looks like a key, a password or an email address. It can't know them all, so the page says to check. */
+export const hideSecrets = (text: string) => SECRETS.reduce((left, [pattern, shown]) => left.replace(pattern, shown), text);
+
+/** How many keys and passwords are hidden in a text. */
+export const hiddenIn = (text: string) => text.split(HIDDEN).length - 1;
+
+type Turn = { theirs: boolean; text: string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** What someone said in one line of a session file. Files that a tool read, and what commands printed, stay out. */
+function readTurn(line: string): Turn | null {
+  let entry: unknown;
+  try {
+    entry = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!isRecord(entry) || entry.isMeta === true || entry.isSidechain === true) return null;
+  // Claude Code puts it under "message" and Codex under "payload".
+  const said = [entry.message, entry.payload, entry].find((part): part is Record<string, unknown> => isRecord(part) && (part.role === "user" || part.role === "assistant"));
+  if (!said) return null;
+  const parts = typeof said.content === "string" ? [{ type: "text", text: said.content }] : Array.isArray(said.content) ? said.content : [];
+  const text = parts
+    .flatMap((part: unknown) => (isRecord(part) && (part.type === "text" || part.type === "input_text" || part.type === "output_text") && typeof part.text === "string" ? [part.text] : []))
+    .join("\n")
+    // What the tool adds around their words.
+    .replace(/<(system-reminder|command-[\w-]+|local-command-[\w-]+)>[\s\S]*?<\/\1>/g, "")
+    .trim();
+  return text ? { theirs: said.role === "user", text } : null;
+}
+
+const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+/** Only the end when it's too long, from the start of a line. */
+function lastPart(text: string): string {
+  if (text.length <= MAX_LOG_CHARS) return text;
+  const end = text.slice(-MAX_LOG_CHARS);
+  return end.slice(end.indexOf("\n") + 1);
+}
+
+/** What would be sent. `shortened` says that the start is left out. */
+export function prepareLog(raw: string): { text: string; shortened: boolean } {
+  const turns = raw.split(/\r?\n/).flatMap((line) => (line.trimStart().startsWith("{") ? (readTurn(line) ?? []) : []));
+  const said = turns.length > 0 ? turns.map(({ theirs, text }) => `${theirs ? "You" : "Agent"}: ${cut(text, theirs ? MAX_FELLOW_TURN : MAX_AGENT_TURN)}`).join("\n\n") : /^\s*\{"/.test(raw) ? "" : raw.trim();
+  // A session file where nothing was said, or a kind we can't read, gives nothing. It could be all tool output.
+  // Secrets first, so a cut can't leave half of one behind.
+  const hidden = hideSecrets(said);
+  return { text: lastPart(hidden).trim(), shortened: hidden.length > MAX_LOG_CHARS };
+}
+
+export type Moment = { quote: string; why: string };
+/** `moments` is empty when nothing stood out, and `advice` is there either way. */
+export type LogAdvice = { moments: Moment[]; advice: string; written: boolean };
+
+/** Shown when Haiku is out, and good to know anyway. */
+export const LOOK_FOR = [
+  "You noticed something wrong before it went out.",
+  "You asked again, and said exactly what you wanted and how you'd check it.",
+  "You said no to a change that nobody needed.",
+  "You checked that a test fails when the feature breaks.",
+  "You wrote it yourself, because that was faster or clearer.",
+];

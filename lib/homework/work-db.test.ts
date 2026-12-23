@@ -4,9 +4,9 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AskRouter } from "../ai/classroom-router";
+import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { Db } from "../auth/store";
@@ -19,6 +19,7 @@ import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
 import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
+import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
@@ -469,6 +470,51 @@ describe("the weekly entry", () => {
     } finally {
       await db.homeworkItem.update({ where: first, data: { sectionId: null } });
     }
+  });
+});
+
+describe("the AI log helper", () => {
+  const LOG = `You: ${"Add a search box. ".repeat(12)}\n\nAgent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.`;
+  const says = (json: object): RouterAnswer => ({ ok: true, json, tokensIn: 900, tokensOut: 90 });
+  const good = { moments: [{ quote: "No, only touch the search file.", why: "You kept the change small, so it's easy to review." }], advice: "Say which files it may touch before it starts." };
+  const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answers.shift()!);
+  const read = async (ask: AskRouter, text = LOG, slug = "self-advocacy-1", now = BEFORE_DUE) => readLog(db, { place: people.cy!.place, userId: people.cy!.id, itemId: await itemId(slug), now }, text, ask);
+
+  beforeEach(async () => {
+    await db.logRead.deleteMany({ where: { item: { cohortId } } });
+  });
+
+  it("suggests moments with their words, hides secrets again, and saves only that one was read", async () => {
+    const ask = router(says(good));
+    expect(await read(ask, `${LOG}\nmy password is hunter22`)).toEqual({ result: "ok", advice: { ...good, written: false } });
+    expect(ask.mock.calls[0]![0].messages[1]!.content).not.toContain("hunter22");
+    const [row, ...more] = await db.logRead.findMany({ where: { item: { cohortId } } });
+    expect(more).toEqual([]);
+    expect(row).toMatchObject({ tokensIn: 900, tokensOut: 90 });
+    expect(JSON.stringify(row)).not.toContain("search");
+  });
+
+  it("drops what isn't in the log or grades them, and tries once more when nothing is left", async () => {
+    const [moment] = good.moments;
+    const mixed = says({ ...good, moments: [{ quote: "I never said this", why: "You kept it small." }, { ...moment, why: "This is FE3 work." }, { ...moment!, quote: `You: ${moment!.quote}` }, moment] });
+    expect(await read(router(mixed))).toMatchObject({ advice: { moments: good.moments } });
+    const none = says({ ...good, moments: [{ quote: "I never said this", why: "You kept it small." }] });
+    expect(await read(router(none, says(good)))).toMatchObject({ advice: { moments: good.moments } });
+    expect(await read(router(none, none))).toMatchObject({ result: "ok", advice: { written: true, moments: [] } });
+    expect(await read(router(says({ ...good, moments: [] })))).toMatchObject({ advice: { written: false, moments: [] } });
+  });
+
+  it("reads five a day, and one that Haiku couldn't answer doesn't count", async () => {
+    expect(await read(router({ ok: false, reason: "unavailable", tokensIn: 0, tokensOut: 0 }))).toEqual({ result: "unavailable" });
+    for (let count = 0; count < LOGS_A_DAY; count += 1) expect((await read(router(says(good)))).result).toBe("ok");
+    const ask = router(says(good));
+    expect(await read(ask)).toEqual({ result: "limit" });
+    expect(ask).not.toHaveBeenCalled();
+    expect((await read(ask, LOG, "self-advocacy-1", AFTER_DUE)).result).toBe("ok");
+  });
+
+  it("is only there for a weekly entry", async () => {
+    expect(await read(router(), LOG, "library-hold")).toEqual({ result: "missing" });
   });
 });
 

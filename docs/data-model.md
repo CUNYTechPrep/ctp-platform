@@ -77,6 +77,7 @@ erDiagram
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. |
 | `homework_staff_notes`, `hint_notes` | Staff only: written hints, notes and the words a hint may never use. |
 | `submissions`, `code_drafts`, `hints` | One fellow's work on one item, a draft per language, and the hints they were given. |
+| `log_reads` | That Haiku read an AI log for a fellow's weekly entry, and its tokens. The log isn't saved. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
 
 Conventions: ids are `cuid()` strings; table names are snake_case plurals
