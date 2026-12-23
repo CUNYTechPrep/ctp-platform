@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { InterviewChat } from "@/components/homework/interview-chat";
@@ -101,6 +102,39 @@ export const CantAnswer: Story = {
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("can't answer right now"));
     await expect(canvas.getByLabelText("Your message")).toHaveValue("Hello?");
     await expect(canvas.getByText("Do spaces take up room?")).toBeVisible();
+  },
+};
+
+/** The limit was reached in another tab. The box goes, and what they typed is still there to copy. */
+export const LimitWhileTyping: Story = {
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 409, data: { interview: { ...fresh, out: "day-limit", common }, message: "Your message wasn't sent." } });
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your message"), "One more thing{Enter}");
+    await waitFor(() => expect(canvas.queryByLabelText("Your message")).toBeNull());
+    await expect(canvas.getByText("One more thing")).toBeVisible();
+  },
+};
+
+/** The due date passed, and the page read the server again while the chat was open. */
+export const ClosesWhileOpen: Story = {
+  render: (args) => {
+    const [closed, setClosed] = useState(false);
+    return (
+      <div className="grid gap-3">
+        <Button type="button" variant="outline" onClick={() => setClosed(true)}>
+          Read the page again
+        </Button>
+        <Chat {...args} first={{ ...args.first, closed }} />
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your message"), "Half a thought");
+    await userEvent.click(canvas.getByRole("button", { name: "Read the page again" }));
+    await expect(canvas.getByText("This is turned in, so the chat is closed.")).toBeVisible();
+    await expect(canvas.getByText("Half a thought")).toBeVisible();
   },
 };
 

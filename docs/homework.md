@@ -155,7 +155,11 @@ hint button's place when a problem has `interviewer: true`.
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions.
 - When someone writes that they may be in danger, the page shows 988 and
-  `HOMEWORK_HELP_CONTACT`. Nothing they wrote is saved, and nobody is told.
+  `HOMEWORK_HELP_CONTACT`. Nothing they wrote is saved, and nobody is told. We
+  notice the plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also
+  with no Haiku. Haiku notices more, so that message has gone to Claude.
+- A message is saved together with its reply. Until then an empty row holds its
+  place. A hint whose reply was lost comes back the next time they press the button.
 
 Only the fellow reads their chat. Its rows hang off the item and not off the
 submission, so a page that loads a submission for a TA can't pick them up.

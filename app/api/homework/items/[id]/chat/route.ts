@@ -32,7 +32,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (said.result === "missing") return nothingHere();
     if (said.result === "busy") return errorResponse(409, "conflict", "Your last message is still being answered, maybe in another tab.");
     const { interview } = said;
-    if (said.result === "unavailable") return jsonResponse({ interview, message: "The interviewer can't answer right now. Your message is still in the box, so try again in a minute." }, 503);
+    if (said.result === "not-taken") return jsonResponse({ interview, message: "Your message wasn't sent." }, 409);
+    if (said.result === "unavailable") {
+      const again = say.data.action === "message" ? "Your message is still in the box, so try again in a minute." : "Try again in a minute.";
+      return jsonResponse({ interview, message: `The interviewer can't answer right now. ${again}` }, 503);
+    }
     return jsonResponse(said.result === "trouble" ? { interview, help: helpNote(stringVar(env, "HOMEWORK_HELP_CONTACT")) } : { interview });
   });
 }

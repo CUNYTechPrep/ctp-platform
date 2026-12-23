@@ -13,6 +13,7 @@ import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, type HomeworkPlace } from "./access";
 import { saveDraft } from "./drafts";
+import { lockFellow } from "./hints";
 import { importProblems } from "./import";
 import { MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type Say } from "./interview-state";
 import { loadInterview, talk, type TalkResult } from "./interviewer";
@@ -46,8 +47,8 @@ const chatOf = (result: TalkResult) => {
   return result.interview;
 };
 const linesOf = (result: TalkResult) => chatOf(result).lines.map(({ kind, text }) => [kind, text]);
-const write = async (code: string, name = "ana") => {
-  const { itemId, now, place, userId } = who(name);
+const write = async (code: string, name = "ana", slug = "longest-name") => {
+  const { itemId, now, place, userId } = who(name, slug);
   const before = await db.submission.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { updatedAt: true } });
   const { id: versionId } = await db.homeworkVersion.findFirstOrThrow({ where: { itemId, publishedAt: { not: null } }, orderBy: { number: "desc" }, select: { id: true } });
   const input = { expectedUpdatedAt: before?.updatedAt.toISOString() ?? null, openedBy: userId, versionId, language: "python", code: { python: code } } as const;
@@ -116,6 +117,31 @@ describe("a message", () => {
     expect(ask).not.toHaveBeenCalled();
     expect(await tell("everything is too much and I took all my pills", ask)).toMatchObject({ result: "trouble" });
     expect(await db.chatMessage.count({ where: { itemId: items["longest-name"] } })).toBe(0);
+    // With no Haiku at all, we notice on our own.
+    expect(await tell("I am in immediate danger", router(down))).toMatchObject({ result: "trouble" });
+  });
+
+  it("saves their words only together with the reply", async () => {
+    let answer: (value: RouterAnswer) => void = () => {};
+    const slow: AskRouter = () => new Promise((resolve) => (answer = resolve));
+    const waiting = tell("Everything is too much", slow);
+    await vi.waitFor(async () => expect(await db.chatMessage.findFirst({ where: { itemId: items["longest-name"] } })).toMatchObject({ kind: "MESSAGE", text: "" }));
+    expect((await loadInterview(db, who(), true))!.lines).toEqual([]);
+    answer(says({ reply: "Oh.", in_trouble: true }));
+    expect(await waiting).toMatchObject({ result: "trouble" });
+    expect(await db.chatMessage.count({ where: { itemId: items["longest-name"] } })).toBe(0);
+  });
+
+  it("says so when another tab went on before the reply came", async () => {
+    let answer: (value: RouterAnswer) => void = () => {};
+    const slow: AskRouter = () => new Promise((resolve) => (answer = resolve));
+    const waiting = tell("One", slow);
+    await vi.waitFor(async () => expect(await db.chatMessage.count({ where: { itemId: items["longest-name"] } })).toBe(1));
+    clock += 61_000;
+    expect(await tell("Two", router(says({ reply: "Second." })))).toMatchObject({ result: "ok" });
+    answer(says({ reply: "First." }));
+    expect(await waiting).toMatchObject({ result: "unavailable" });
+    expect((await loadInterview(db, who(), true))!.lines.map(({ text }) => text)).toEqual(["Two", "Second."]);
   });
 
   it("asks once for a double click, and lets them go on when a reply was lost", async () => {
@@ -157,6 +183,17 @@ describe("I'm stuck", () => {
     expect(chatOf(await tell({ action: "stuck" })).lines.at(-1)).toMatchObject({ tier: 3, text: source.hints[2]!.writtenHint });
     expect(await db.hint.count({ where: { submission: { userId: people.ana!.id } } })).toBe(3);
   });
+
+  it("gives a hint again when it never reached the chat, before any new one", async () => {
+    await write("longest = names[0]");
+    await tell({ action: "stuck" }, router(says({ hint: "What does longest hold first?" })));
+    await db.chatMessage.deleteMany({ where: { itemId: items["longest-name"] } });
+    expect((await loadInterview(db, who(), true))!.stuck).toBeNull();
+    const ask = router();
+    expect(chatOf(await tell({ action: "stuck" }, ask))).toMatchObject({ lines: [{ kind: "STUCK" }, { kind: "HINT", tier: 1, text: "What does longest hold first?" }], stuck: "locked" });
+    expect(ask).not.toHaveBeenCalled();
+    expect(await db.hint.count({ where: { submission: { userId: people.ana!.id } } })).toBe(1);
+  });
 });
 
 describe("I'm done", () => {
@@ -181,6 +218,17 @@ describe("I'm done", () => {
 });
 
 describe("limits", () => {
+  // Holds the fellow's lock until both have read the chat, so neither has seen the other's line.
+  const atOnce = async (...asks: (() => Promise<TalkResult>)[]) => {
+    const both = await db.$transaction(async (tx) => {
+      await lockFellow(tx, people.ana!.id);
+      const running = asks.map((ask) => ask());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { running };
+    });
+    return Promise.all(both.running);
+  };
+
   const fill = (slug: string, count: number, at: number) =>
     db.chatMessage.createMany({ data: Array.from({ length: count }, (_, index) => ({ itemId: items[slug]!, userId: people.ana!.id, position: 100 + index * 2, kind: "MESSAGE" as const, text: "one two three four", createdAt: new Date(at) })) });
 
@@ -188,16 +236,28 @@ describe("limits", () => {
     await write("longest = names[0]");
     await fill("longest-name", MESSAGES_A_PROBLEM, START - 120_000);
     const ask = router();
-    expect(await tell("More?", ask)).toMatchObject({ result: "ok", interview: { out: "problem-limit", common: expect.any(Array) } });
+    expect(await tell("More?", ask)).toMatchObject({ result: "not-taken", interview: { out: "problem-limit", common: expect.any(Array) } });
     expect(chatOf(await tell({ action: "stuck" }, ask)).lines.at(-1)).toMatchObject({ kind: "HINT", text: source.hints[0]!.writtenHint });
     expect(ask).not.toHaveBeenCalled();
   });
 
   it("takes the last message of the day once, when two problems send at the same moment", async () => {
-    await fill("coat-check", MESSAGES_A_DAY - 1, START - 120_000);
+    // On a third problem, so the limit for one problem doesn't get there first.
+    await fill("thirsty-plants", MESSAGES_A_DAY - 1, START - 120_000);
     const ask = router(says({ reply: "One" }), says({ reply: "Two" }));
-    const both = await Promise.all([tell("Hi", ask), tell("Hi", ask, who("ana", "coat-check"))]);
-    expect(both.map(({ result }) => result)).toEqual(["ok", "ok"]);
+    const both = await atOnce(() => tell("Hi", ask), () => tell("Hi", ask, who("ana", "coat-check")));
+    expect(both.map(({ result }) => result).sort()).toEqual(["not-taken", "ok"]);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the second of two buttons written words when only one ask is left today", async () => {
+    await write("longest = names[0]");
+    await write("rack = {}", "ana", "coat-check");
+    await fill("thirsty-plants", MESSAGES_A_DAY - 1, START - 120_000);
+    const closing = says({ kind: "closing", reply: "What does it cost?" });
+    const ask = router(closing, closing);
+    const both = await atOnce(() => tell({ action: "done" }, ask), () => tell({ action: "done" }, ask, who("ana", "coat-check")));
+    expect(both.map((result) => linesOf(result).at(-1)![0])).toEqual(["CLOSING", "CLOSING"]);
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
@@ -214,6 +274,7 @@ it("closes once the work is turned in and past due", async () => {
   await db.submission.updateMany({ where: { userId: people.ana!.id }, data: { status: "SUBMITTED", submittedAt: new Date(START) } });
   clock = DUE.getTime();
   const ask = router();
+  expect((await tell("Hi there", ask)).result).toBe("not-taken");
   for (const say of ["Hi there", { action: "stuck" }, { action: "done" }] as const) expect(await tell(say, ask)).toMatchObject({ interview: { closed: true, lines: [] } });
   expect(ask).not.toHaveBeenCalled();
 });

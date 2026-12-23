@@ -36,7 +36,7 @@ export type ChatTotals = {
 async function loadChatTotals(db: Db, cohortIds: string[]): Promise<Map<string, ChatTotals>> {
   const item = { cohortId: { in: cohortIds } };
   const [messages, notCovered, tokens] = await Promise.all([
-    db.chatMessage.groupBy({ by: ["itemId"], where: { item, kind: "MESSAGE" }, _count: { _all: true } }),
+    db.chatMessage.groupBy({ by: ["itemId"], where: { item, kind: "MESSAGE", text: { not: "" } }, _count: { _all: true } }),
     db.chatMessage.groupBy({ by: ["itemId"], where: { item, notCovered: true }, _count: { _all: true } }),
     db.chatMessage.groupBy({ by: ["itemId"], where: { item, tokensOut: { gt: 0 } }, _avg: { tokensIn: true, tokensOut: true }, _max: { tokensIn: true, tokensOut: true } }),
   ]);
