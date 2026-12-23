@@ -213,9 +213,9 @@ import a new one.
 **The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: two or
 three lines about something the fellow did, and one link that shows it. It has no
 hints and no interviewer, so it's one `problem.md` a week with `hints: false`. It's
-turned in like everything else, with both parts there. Nobody grades it week to week.
-A fellow and whoever reviews them see the entries from other weeks under each one, to
-pick from in Weeks 5, 9 and 13.
+turned in like everything else, with both parts there. Nobody grades it. A
+fellow and whoever reviews them see the entries from other weeks under each one, so
+they're all in one place at the end of each sprint, when promotions are decided.
 
 **Asking to be excused** (`lib/homework/excuses.ts`) is the other choice for every
 item, before or after it's due. The fellow writes a reason, and the section's TA or
