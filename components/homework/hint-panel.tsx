@@ -6,9 +6,8 @@ import { useState } from "react";
 import { InlineCode } from "@/components/homework/inline-code";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { HINT_ABOUT } from "@/lib/homework/hint-rules";
 import type { HintBlock, HintState } from "@/lib/homework/hints";
-
-export const HINT_ABOUT = ["A question about what you wrote", "The idea to look at", "A case your work doesn't handle yet", "A small example to work by hand"];
 
 export const WHY_NO_HINT: Record<HintBlock, string> = {
   empty: "Write down what you'd try first, even if it's wrong. Then ask.",

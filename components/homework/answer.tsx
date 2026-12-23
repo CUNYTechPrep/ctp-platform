@@ -22,6 +22,7 @@ import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 
 export type AnswerProps = DraftOwner & {
+  title: string;
   updatedAt: string | null;
   /** "work" saves. "look" is for staff, who can try the code box. "closed" can't change anymore. */
   mode: "work" | "look" | "closed";
@@ -54,14 +55,14 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ changed, ...chat }: { itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
+function InterviewBox({ title, changed, ...chat }: { title: string; itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const talk = useInterview(chat);
-  return <InterviewChat talk={talk} changed={changed} />;
+  return <InterviewChat title={title} talk={talk} changed={changed} />;
 }
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [hints, setHints] = useState(firstHints);
   const [changed, setChanged] = useState(false);
@@ -158,7 +159,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
           {mode === "work" && <SaveNote state={draft.state} />}
         </div>
       )}
-      {interview && mode !== "look" && <InterviewBox itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
+      {interview && mode !== "look" && <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} />}
     </div>
