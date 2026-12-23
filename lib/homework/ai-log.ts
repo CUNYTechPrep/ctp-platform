@@ -14,19 +14,20 @@ export const MAX_FILE_BYTES = 30_000_000;
 const HIDDEN = "[hidden]";
 
 // Wide on purpose. A name hidden by mistake costs nothing, and a key that gets through can.
+// Each one reads a long word once, not again from every letter, because a file can be big.
 const SECRETS: [RegExp, string][] = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN],
   // Keys that start in a way everyone knows, and signed tokens.
   [/\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|npm_\w{30,}|hf_\w{20,}|whsec_\w{16,}|[rs]k_(?:live|test)_\w{10,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g, HIDDEN],
   // postgres://name:password@host
-  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]*:[^\s/@]+@/gi, `$1${HIDDEN}@`],
+  [/(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]*:[^\s/@]+@/gi, `$1${HIDDEN}@`],
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{12,}/g, `$1 ${HIDDEN}`],
   // Lines of an .env file.
-  [/^(\s*(?:export\s+)?[A-Z][A-Z0-9_]{2,}\s*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
+  [/^([ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]{2,}\s*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
   [/((?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)(["']?\s*(?:[:=]|\bis\b)\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1$2${HIDDEN}`],
   // Anything long with letters and numbers mixed.
   [/\b(?=\w*\d)(?=\w*[a-zA-Z])\w{32,}/g, HIDDEN],
-  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
+  [/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
   // Their name is often in the path of their home folder.
   [/(\/(?:Users|home)\/|\\Users\\)[^/\\\s]+/g, "$1me"],
 ];
@@ -41,14 +42,27 @@ type Turn = { theirs: boolean; text: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-/** What someone said in one line of a session file. Files that a tool read, and what commands printed, stay out. */
-function readTurn(line: string): Turn | null {
-  let entry: unknown;
+function parse(text: string): unknown {
   try {
-    entry = JSON.parse(line);
+    return JSON.parse(text);
   } catch {
     return null;
   }
+}
+
+/** The entries of a session file: one on each line, or all of them in one list. */
+function entriesOf(raw: string): unknown[] {
+  const whole = parse(raw);
+  if (Array.isArray(whole)) return whole;
+  if (isRecord(whole) && Array.isArray(whole.messages)) return whole.messages;
+  return raw.split(/\r?\n/).flatMap((line) => (line.trimStart().startsWith("{") ? [parse(line)] : []));
+}
+
+/** A file made for programs, however it's spaced. */
+const LOOKS_LIKE_JSON = /^\s*(?:\{\s*["}]|\[\s*[[{"\]])/;
+
+/** What someone said in one entry of a session file. Files that a tool read, and what commands printed, stay out. */
+function readTurn(entry: unknown): Turn | null {
   if (!isRecord(entry) || entry.isMeta === true || entry.isSidechain === true) return null;
   // Claude Code puts it under "message" and Codex under "payload".
   const said = [entry.message, entry.payload, entry].find((part): part is Record<string, unknown> => isRecord(part) && (part.role === "user" || part.role === "assistant"));
@@ -74,9 +88,9 @@ function lastPart(text: string): string {
 
 /** What would be sent. `shortened` says that the start is left out. */
 export function prepareLog(raw: string): { text: string; shortened: boolean } {
-  const turns = raw.split(/\r?\n/).flatMap((line) => (line.trimStart().startsWith("{") ? (readTurn(line) ?? []) : []));
+  const turns = entriesOf(raw).flatMap((entry) => readTurn(entry) ?? []);
   // Secrets first, so a cut can't leave half of one behind.
-  const said = turns.length > 0 ? turns.map(({ theirs, text }) => `${theirs ? "You" : "Agent"}: ${cut(hideSecrets(text), theirs ? MAX_FELLOW_TURN : MAX_AGENT_TURN)}`).join("\n\n") : /^\s*\{"/.test(raw) ? "" : raw.trim();
+  const said = turns.length > 0 ? turns.map(({ theirs, text }) => `${theirs ? "You" : "Agent"}: ${cut(hideSecrets(text), theirs ? MAX_FELLOW_TURN : MAX_AGENT_TURN)}`).join("\n\n") : LOOKS_LIKE_JSON.test(raw) ? "" : raw.trim();
   // A session file where nothing was said, or a kind we can't read, gives nothing. It could be all tool output.
   const hidden = hideSecrets(said);
   return { text: lastPart(hidden).trim(), shortened: hidden.length > MAX_LOG_CHARS };

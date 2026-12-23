@@ -85,6 +85,8 @@ describe("writeFeedback", () => {
 it.each([
   ["a grade", "That's a strong 8/10 for this one."],
   ["a grade", "I'd grade this well."],
+  ["a letter grade", "I would give you an A+ for this."],
+  ["a letter grade without a sign", "This would earn an A in class."],
   ["a verdict", "Your solution is correct."],
   ["how they sound", "You sound nervous when you explain."],
   ["how they sound", "Watch your grammar here."],
