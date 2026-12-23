@@ -210,10 +210,12 @@ until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
 
-**The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: two or
-three lines about something the fellow did, and one link that shows it. It has no
-hints and no interviewer, so it's one `problem.md` a week with `hints: false`. It's
-turned in like everything else, with both parts there. Nobody grades it. A
+**The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
+claim for each dimension (Technical, Ownership and Collaboration), with a sentence or
+two on why it's strong and a link that shows it. Where a fellow isn't going for a move,
+they say what they did and what's next, and the link is up to them. It has no hints and
+no interviewer, so it's one `problem.md` a week with `hints: false`. It's turned in like
+everything else, as one item with all three there. Nobody grades it. A
 fellow and whoever reviews them see the entries from other weeks under each one, so
 they're all in one place at the end of each sprint, when promotions are decided.
 

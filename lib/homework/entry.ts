@@ -1,11 +1,33 @@
-// The weekly self-advocacy entry: a few lines and one link. No server code, so
-// the page can use it.
+// The weekly self-advocacy entry: one claim for each dimension, each with a link
+// that shows it. No server code, so the page can use it.
 
-export const MAX_ENTRY_CHARS = 1_000;
+import { z } from "zod";
+
+export const DIMENSIONS = [
+  { id: "technical", name: "Technical" },
+  { id: "ownership", name: "Ownership" },
+  { id: "collaboration", name: "Collaboration" },
+] as const;
+export type Dimension = (typeof DIMENSIONS)[number]["id"];
+
+export const MAX_CLAIM_CHARS = 1_000;
 export const MAX_LINK_CHARS = 500;
 
+/** `claiming` is false when they aren't going for a move there. The link is as they typed it, so it may not be an address. */
+const claimSchema = z.object({ text: z.string().max(MAX_CLAIM_CHARS), link: z.string().max(MAX_LINK_CHARS), claiming: z.boolean() }).strict();
+/** All three, because it saves while they type. */
+export const claimsSchema = z.object({ technical: claimSchema, ownership: claimSchema, collaboration: claimSchema }).strict();
+export type Claim = z.infer<typeof claimSchema>;
+export type Claims = Record<Dimension, Claim>;
+
+const EMPTY: Claim = { text: "", link: "", claiming: true };
+export const NO_CLAIMS: Claims = { technical: EMPTY, ownership: EMPTY, collaboration: EMPTY };
+
+/** What a submission has saved. Null before the first save, and for other kinds of homework. */
+export const toClaims = (saved: unknown): Claims => claimsSchema.safeParse(saved).data ?? NO_CLAIMS;
+
 /** One that is turned in. */
-export type Entry = { submissionId: string; week: number; body: string; link: string };
+export type Entry = { submissionId: string; week: number; claims: Claims };
 
 /** The link as an address that is safe to put on a page, or null. */
 export function safeLink(text: string): string | null {
@@ -18,7 +40,11 @@ export function safeLink(text: string): string | null {
 }
 
 /** What is missing before an entry can be turned in, or null. */
-export function unfinishedEntry({ body, link }: { body: string; link: string }): string | null {
-  if (body.trim() === "") return "Write your two or three lines first.";
-  return safeLink(link) ? null : "Add a link that shows it. It starts with https://.";
+export function unfinishedEntry(claims: Claims): string | null {
+  for (const { id, name } of DIMENSIONS) {
+    const { text, link, claiming } = claims[id];
+    if (text.trim() === "") return `${name} is still empty. Write a sentence or two there first.`;
+    if ((claiming || link.trim() !== "") && !safeLink(link)) return `${name} needs a link that shows it. It starts with https://.`;
+  }
+  return null;
 }

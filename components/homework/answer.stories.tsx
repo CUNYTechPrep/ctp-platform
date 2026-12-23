@@ -4,6 +4,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
 import type { Send } from "@/lib/homework/draft-saver";
+import { NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 
 const send = fn<Send>();
@@ -205,20 +206,32 @@ export const NotApproved: Story = {
   },
 };
 
-const entry = { link: "https://example.com/pull/7", before: [{ submissionId: "e1", week: 2, body: "I turned “add search” into four issues before anyone wrote code, so nobody waited.", link: "https://example.com/issues/12" }] };
+const claim = (text: string, link = "", claiming = true): Claim => ({ text, link, claiming });
+const before: Claims = {
+  technical: claim("I found a bug before it went out.", "https://example.com/pull/7"),
+  ownership: claim("I turned “add search” into four issues before anyone wrote code, so nobody waited.", "https://example.com/issues/12"),
+  collaboration: claim("I paired twice this week. Next I want to lead a review.", "", false),
+};
+const entry = { claims: NO_CLAIMS, before: [{ submissionId: "e1", week: 2, claims: before }] };
 
-/** The weekly entry: a few lines, a link, and the ones from other weeks. */
+/** The weekly entry: a claim for each dimension, and the entries from other weeks. */
 export const WeeklyEntry: Story = {
-  args: { hints: null, entry: { ...entry, link: "" } },
+  args: { hints: null, entry },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.type(canvas.getByLabelText("Your two or three lines"), "I found a bug before it went out.");
-    await userEvent.type(canvas.getByLabelText("A link that shows it"), "example");
-    await expect(canvas.getByText(/isn't a whole web address yet/)).toBeVisible();
-    await userEvent.clear(canvas.getByLabelText("A link that shows it"));
-    await userEvent.type(canvas.getByLabelText("A link that shows it"), "https://example.com/pull/7");
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ link: "https://example.com/pull/7" })), { timeout: 3_000 });
+    const technical = within(canvas.getByRole("group", { name: "Technical" }));
+    await userEvent.type(technical.getByLabelText("What you did, and why it's strong"), "I found a bug before it went out.");
+    await userEvent.type(technical.getByLabelText("A link that shows it"), "example");
+    await expect(technical.getByText(/isn't a whole web address yet/)).toBeVisible();
+    await userEvent.clear(technical.getByLabelText("A link that shows it"));
+    await userEvent.type(technical.getByLabelText("A link that shows it"), "https://example.com/pull/7");
+    const collaboration = within(canvas.getByRole("group", { name: "Collaboration" }));
+    await userEvent.click(collaboration.getByLabelText("I'm not going for a move here"));
+    await userEvent.type(collaboration.getByLabelText("What you did, and what's next"), "I paired twice.");
+    await expect(collaboration.getByLabelText("A link, if you have one")).toBeVisible();
+    const claims = { technical: claim("I found a bug before it went out.", "https://example.com/pull/7"), ownership: claim(""), collaboration: claim("I paired twice.", "", false) };
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims })), { timeout: 3_000 });
     await expect(canvas.getByRole("link", { name: "https://example.com/issues/12" })).toHaveAttribute("rel", "noopener noreferrer");
   },
 };
-export const WeeklyEntryClosed: Story = { args: { mode: "closed", hints: null, body: "I found a bug before it went out.", entry, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } } };
+export const WeeklyEntryClosed: Story = { args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } } };

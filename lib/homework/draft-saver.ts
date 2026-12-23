@@ -3,9 +3,10 @@
 // the page uses it through components/homework/use-draft.ts.
 
 import type { DesignAnswer } from "./design-answers";
+import type { Claims } from "./entry";
 import type { RunnerLanguage } from "../runner/protocol";
 
-export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<RunnerLanguage, string>>; body?: string; link?: string; answers?: DesignAnswer[] };
+export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<RunnerLanguage, string>>; body?: string; claims?: Claims; answers?: DesignAnswer[] };
 export type SaveState = "idle" | "saving" | "saved" | "retrying" | "stale" | "closed" | "signed-out" | "refused";
 /** What the server said: a new date, or the status it refused with. Null when it couldn't be reached. */
 export type SaveAnswer = { updatedAt: string } | { status: number } | null;

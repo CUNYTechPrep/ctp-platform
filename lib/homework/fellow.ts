@@ -8,7 +8,7 @@ import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
-import type { Entry } from "./entry";
+import { toClaims, type Claims, type Entry } from "./entry";
 import type { Excuse } from "./excuse-state";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
@@ -48,8 +48,8 @@ export const visibleTo = (place: HomeworkPlace) => ({
 const newestPublished = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } as const;
 
 const pickWork = (row: Parameters<typeof toWork>[0]) => {
-  const { body, link, drafts, answers } = toWork(row);
-  return { body, link, drafts, answers };
+  const { body, claims, drafts, answers } = toWork(row);
+  return { body, claims, drafts, answers };
 };
 
 async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
@@ -90,7 +90,7 @@ export type ProblemWork = {
   submittedAt: Date | null;
   updatedAt: Date;
   body: string;
-  link: string;
+  claims: Claims;
   drafts: Partial<Record<RunnerLanguage, string>>;
   answers: DesignAnswer[];
 };
@@ -150,9 +150,9 @@ export async function loadEntries(db: Db, cohortId: string, userId: string, mayR
   const rows = await db.submission.findMany({
     where: { userId, status: "SUBMITTED", item: { cohortId, kind: "ENTRY" } },
     orderBy: { item: { week: "desc" } },
-    select: { id: true, body: true, link: true, item: { select: { week: true, sectionId: true } } },
+    select: { id: true, claims: true, item: { select: { week: true, sectionId: true } } },
   });
-  return rows.filter(({ item }) => mayRead(item.sectionId)).map(({ id, body, link, item }) => ({ submissionId: id, week: item.week, body, link }));
+  return rows.filter(({ item }) => mayRead(item.sectionId)).map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) }));
 }
 
 /** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. */

@@ -424,7 +424,7 @@ enum HomeworkKind {
   CODE
   WRITING
   TICK
-  /// The weekly self-advocacy entry: a few lines and one link.
+  /// The weekly self-advocacy entry: a claim and a link for each dimension.
   ENTRY
 }
 
@@ -684,10 +684,10 @@ model Submission {
   versionId   String
   userId      String
   status      SubmissionStatus @default(DRAFT)
-  /// The writing, for WRITING, TICK and ENTRY items.
+  /// The writing, for WRITING and TICK items.
   body        String           @default("")
-  /// For ENTRY items, what shows it. As they typed it, so it may not be an address.
-  link        String           @default("")
+  /// For ENTRY items, one claim for each dimension (lib/homework/entry.ts).
+  claims      Json?
   /// For code, the language they have open, which is the one they turn in.
   language    CodeLanguage?
   /// The page's own name for the last save, and which try it was. When an answer gets
