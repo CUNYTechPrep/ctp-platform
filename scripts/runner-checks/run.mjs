@@ -33,9 +33,18 @@ async function checkOne(browserName, port) {
   const browser = await openBrowser(browserName, port);
   try {
     await browser.open(`${SITE}/design-system/code-runner/checks?run`);
-    const report = await until("the checks", 240_000, () => browser.evaluate(`return document.getElementById("runner-report")?.textContent ?? null`)).catch(async (error) => {
-      const seen = await browser.evaluate(`return document.querySelector("main").innerText`).catch(() => "nothing: the page did not answer");
-      throw new Error(`${error.message}. The page showed: ${seen}`);
+    // A page that crashes can't say how far it got, so keep what it last showed.
+    let seen = "nothing";
+    let problem = "none";
+    const report = await until("the checks", 240_000, async () => {
+      const page = await browser.evaluate(`return [document.getElementById("runner-report")?.textContent ?? null, document.querySelector("main").innerText]`).catch((error) => {
+        problem = error.message;
+        throw error;
+      });
+      seen = page[1];
+      return page[0];
+    }).catch((error) => {
+      throw new Error(`${error.message}. The page last showed: ${seen}. The browser's last error: ${problem}`);
     });
     const { results, timings } = JSON.parse(report);
     const shot = (name) => browser.screenshot().then((image) => writeFile(`${REPORT_DIR}/${browserName}-${name}.png`, image));

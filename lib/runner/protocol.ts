@@ -82,9 +82,11 @@ export type RunEvent =
 export type PageToFrame =
   | { type: "warm"; language: RunnerLanguage }
   | { type: "run"; request: RunRequest }
-  | { type: "stop"; id: number };
+  | { type: "stop"; id: number }
+  /** Asks if the frame is still there. */
+  | { type: "ping" };
 
-export type FrameToPage = { type: "ready" } | { type: "warmed"; language: RunnerLanguage; ms: number } | { type: "event"; id: number; event: RunEvent };
+export type FrameToPage = { type: "ready" } | { type: "pong" } | { type: "warmed"; language: RunnerLanguage; ms: number } | { type: "event"; id: number; event: RunEvent };
 
 export type FrameToWorker = { type: "load"; assetBase: string } | { type: "run"; request: RunRequest };
 export type WorkerToFrame =

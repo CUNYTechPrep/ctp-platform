@@ -36,7 +36,9 @@ page (components/homework)
 3. Prints, errors and test results come back as plain text. The page never
    renders them as HTML.
 4. If the clock runs out, the frame ends the worker. Python starts again right away.
-5. If the frame goes quiet too, the page replaces the frame.
+5. If the frame goes quiet too, the page replaces the frame. While a run waits to
+   start, the page asks the frame every 3 seconds if it is still there, and gives
+   the run to a new frame if it isn't.
 
 A run is over when the code has finished and no timer it set is still waiting.
 
