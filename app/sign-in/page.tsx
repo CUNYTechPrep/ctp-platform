@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { localSignInOn } from "@/lib/auth/local-sign-in";
 import { getSession } from "@/lib/auth/session";
 import { signInErrorMessage } from "@/lib/auth/messages";
 import { safeNextPath } from "@/lib/auth/redirect";
+import { SAMPLE_PEOPLE } from "@/lib/auth/sample-people";
+import { readRuntimeEnv } from "@/lib/env";
 
 import { SignInView } from "./sign-in-view";
 
@@ -31,5 +34,7 @@ export default async function SignInPage({
 
   const errorMessage = signInErrorMessage(first(params.error));
 
-  return <SignInView next={next} errorMessage={errorMessage} />;
+  const samples = localSignInOn(await readRuntimeEnv()) ? SAMPLE_PEOPLE : undefined;
+
+  return <SignInView next={next} errorMessage={errorMessage} samples={samples} />;
 }

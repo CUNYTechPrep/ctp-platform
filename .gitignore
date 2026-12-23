@@ -39,3 +39,6 @@ storybook-static
 
 # code runner checks: reports and screenshots
 runner-report/
+
+# pnpm local: its database and logs
+.local/
