@@ -17,7 +17,7 @@ import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { DiagramKind } from "@/lib/homework/diagram";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
-import type { Interview } from "@/lib/homework/interview-state";
+import type { Interview, TestsRun } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 
@@ -55,7 +55,7 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ title, changed, ...chat }: { title: string; itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
+function InterviewBox({ title, changed, ...chat }: { title: string; itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const talk = useInterview(chat);
   return <InterviewChat title={title} talk={talk} changed={changed} />;
@@ -70,6 +70,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const edits = useRef(0);
   /** How many the interviewer has read. */
   const readUpTo = useRef(0);
+  const testsRun = useRef<TestsRun | null>(null);
   const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
   // The first save starts the work, and the badge above comes from the server.
@@ -143,6 +144,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               makeRunner={makeRunner}
               onChange={(text, language) => change({ language, code: { [language]: text } })}
               onLanguageChange={(language) => change({ language })}
+              onTests={(run) => (testsRun.current = run)}
             />
           ) : drawing ? (
             mode === "closed" ? (
@@ -159,7 +161,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
           {mode === "work" && <SaveNote state={draft.state} />}
         </div>
       )}
-      {interview && mode !== "look" && <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
+      {interview && mode !== "look" && <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} />}
     </div>

@@ -12,7 +12,7 @@ const post = fn<Post>();
 const beforeSend = fn<() => Promise<boolean>>();
 const onReply = fn<(reply: ChatLine) => void>();
 
-const fresh: Interview = { hints: [], sent: 0, out: null, common: null, stuck: "empty", done: "empty", closed: false };
+const fresh: Interview = { hints: [], sent: 0, out: null, common: null, stuck: "empty", done: "empty", next: "question", closed: false };
 const common = [
   { question: "What if nobody is coming?", answer: "Then the printer has nothing to do. Give it `null`." },
   { question: "Do spaces take up room?", answer: 'They do. "Mary Ann" is eight.' },
@@ -25,13 +25,32 @@ const lines: ChatLine[] = [
   { position: 5, kind: "STUCK", text: "I'm stuck.", tier: null },
   { position: 6, kind: "HINT", text: "You're holding one name in your hand and one on the table. What do you need to know about the two of them before you swap?", tier: 2 },
 ];
+const finished: ChatLine[] = [
+  ...lines,
+  { position: 7, kind: "DONE", text: "I'm done.", tier: null },
+  { position: 8, kind: "CLOSING", text: "What does your code hold on to while it goes through the list?", tier: null },
+  { position: 9, kind: "MESSAGE", text: "Only one name, so it stays small however long the list is.", tier: null },
+  { position: 10, kind: "CLOSING", text: "What would make it give back the wrong name?", tier: null },
+];
+const feedback: ChatLine[] = [
+  { position: 11, kind: "DONE", text: "How did I do?", tier: null },
+  {
+    position: 12,
+    kind: "FEEDBACK",
+    text: [
+      "Your work\n4 of 5 tests pass.\nKeep: “for name in names:”\nYou look at each name once, so a longer guest list only takes a little longer.\nLook again at: “longest = names[0]”\nThis takes the first name before you know there is one. What does it do with an empty list?",
+      "How you talked it through\nKeep: “Only one name, so it stays small”\nYou give the reason right after the claim. That lets the other person check it with you.\nNext time: “I'd keep the longest name so far”\nThat's a clear plan. Try it out loud on three names before you build, so you both see the odd cases early.",
+    ].join("\n\n"),
+    tier: null,
+  },
+];
 /** What this browser kept from before. */
 const keep = (chat: ChatLine[]) => () => localStorage.setItem(chatKey("me", "sample"), JSON.stringify(chat));
 
 type ChatProps = { itemId: string; first: Interview; changed: boolean; withMicrophone: boolean };
 
 function Chat({ itemId, first, changed, withMicrophone }: ChatProps) {
-  const talk = useInterview({ itemId, userId: "me", first, post, beforeSend, onReply });
+  const talk = useInterview({ itemId, userId: "me", first, post, beforeSend, tests: () => ({ passed: 4, total: 5 }), onReply });
   // Stands in for a microphone: it fills the box, and the fellow presses Send.
   const beside = withMicrophone
     ? ({ setText, disabled }: { setText: (text: string) => void; disabled: boolean }) => (
@@ -267,7 +286,22 @@ export const Out: Story = {
   },
 };
 
-export const LimitReached: Story = { args: { first: { ...fresh, sent: 2, out: "problem-limit", common, stuck: "done", done: "finished" } }, beforeEach: keep(lines) };
+/** After both closing questions, the button gives feedback. It says that it isn't a grade. */
+export const GettingFeedback: Story = {
+  args: { first: { ...fresh, sent: 3, stuck: "locked", done: null, next: "feedback" } },
+  beforeEach: keep(finished),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 3, stuck: "locked", done: null, next: "feedback" }, said: feedback } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Get my feedback" }));
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "How you talked it through" })).toBeVisible());
+    await expect(within(canvas.getByRole("log")).getByText(/has any bearing on the FE ladder/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Get feedback again" })).toBeEnabled();
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", expect.objectContaining({ action: "done", tests: { passed: 4, total: 5 } }));
+  },
+};
+
+export const LimitReached: Story = { args: { first: { ...fresh, sent: 2, out: "problem-limit", common, stuck: "done", done: "finished", next: "feedback" } }, beforeEach: keep(lines) };
 export const Closed: Story = { args: { first: { ...fresh, sent: 2, closed: true, stuck: "closed" } }, beforeEach: keep(lines) };
 
 /** What they wrote isn't kept, and the way to get help stays on the page. */

@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { chatFile, whoSaid } from "@/lib/homework/chat-file";
-import { isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
+import { FEEDBACK_NOTE, isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
 import { cn } from "@/lib/utils";
 
 const OUT: Record<NonNullable<Interview["out"]>, string> = {
@@ -23,14 +23,44 @@ const OUT: Record<NonNullable<Interview["out"]>, string> = {
 
 const WHY_NOT_DONE: Record<NonNullable<Interview["done"]>, string> = {
   empty: "“I'm done” opens once you've written something.",
-  finished: "You've had both closing questions. Turn it in when you're ready.",
+  finished: "That's all the feedback for this problem. Turn it in when you're ready.",
 };
 
 /** What a control beside the message box can read and change. */
 export type MessageBox = { text: string; setText: (text: string) => void; disabled: boolean };
 
+const FEEDBACK_POINT = /^(Keep|Look again at|Next time): “/;
+
+/** Each part is a heading or a point on its own line, and what's said about it under that. */
+function Feedback({ text }: { text: string }) {
+  return (
+    <div className="mr-auto grid w-full gap-4 rounded-lg border-2 border-primary p-4">
+      {text.split("\n\n").map((part) => {
+        const [title, ...rest] = part.split("\n");
+        return (
+          <section key={title} aria-label={title} className="grid gap-2">
+            <h3 className="font-semibold">{title}</h3>
+            {rest.map((line, index) => (
+              <p key={index} className={cn("break-words", FEEDBACK_POINT.test(line) && "text-sm font-semibold")}>
+                <InlineCode>{line}</InlineCode>
+              </p>
+            ))}
+          </section>
+        );
+      })}
+      <p className="border-t border-border pt-3 text-sm text-muted-foreground">{FEEDBACK_NOTE}</p>
+    </div>
+  );
+}
+
 function Line({ line }: { line: ChatLine }) {
   const theirs = isTheirs(line.kind);
+  if (line.kind === "FEEDBACK")
+    return (
+      <li>
+        <Feedback text={line.text} />
+      </li>
+    );
   return (
     <li className={cn("grid max-w-[85%] gap-1 rounded-lg p-3", theirs ? "ml-auto bg-primary text-primary-foreground" : "mr-auto bg-accent text-accent-foreground")}>
       <span className="text-xs font-semibold">{whoSaid(line)}</span>
@@ -125,7 +155,7 @@ export function InterviewChat({ title, talk, changed, beside }: { /** The proble
         <CardTitle className="flex items-center gap-2 text-lg">
           <MessagesSquare className="size-5 text-primary" aria-hidden="true" /> Interviewer
         </CardTitle>
-        <CardDescription>{out === "off" ? "You don't have to talk to turn in your work." : "What you write here and your work go to Claude the way you wrote them. Your account isn't sent. Your TA can't read it. You don't have to talk to turn in your work."}</CardDescription>
+        <CardDescription>{out === "off" ? "You don't have to talk to turn in your work." : "This is practice. You aren't graded by AI, and nothing you say here has any bearing on the FE ladder. What you write here and your work go to Claude the way you wrote them. Your account isn't sent. Your TA can't read it. You don't have to talk to turn in your work."}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="max-h-112 overflow-y-auto">
@@ -201,10 +231,11 @@ export function InterviewChat({ title, talk, changed, beside }: { /** The proble
                   I&apos;m stuck
                 </Button>
                 <Button type="button" variant="outline" size="sm" disabled={sending || done !== null} onClick={() => void say({ action: "done" })}>
-                  I&apos;m done
+                  {interview.next === "question" ? <>I&apos;m done</> : lines.some(({ kind }) => kind === "FEEDBACK") ? "Get feedback again" : "Get my feedback"}
                 </Button>
               </div>
               {stuck && <p className="text-sm text-muted-foreground">{stuck === "locked" && out === null ? "Give it another try, or tell me what you tried. Then the next hint opens." : WHY_NO_HINT[stuck]}</p>}
+              {interview.next === "feedback" && !done && <p className="text-sm text-muted-foreground">Feedback is on your work and on how you talked it through. If you change your work, you can ask again.</p>}
               {done && done !== stuck && <p className="text-sm text-muted-foreground">{WHY_NOT_DONE[done]}</p>}
             </div>
           </>

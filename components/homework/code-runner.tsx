@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { CodeEditor, type CodeDrafts } from "@/components/homework/code-editor";
 import { RunResults } from "@/components/homework/run-results";
 import { Button } from "@/components/ui/button";
+import type { TestsRun } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { useRunner } from "@/lib/runner/use-runner";
@@ -21,13 +22,15 @@ export type CodeRunnerProps = {
   label?: string;
   onChange?: (code: string, language: RunnerLanguage) => void;
   onLanguageChange?: (language: RunnerLanguage) => void;
+  /** How the tests went for the code in the box now, or null when they haven't run on it. */
+  onTests?: (run: TestsRun | null) => void;
   /** Stories pass a made-up runner, because Storybook has no /runner/frame. */
   makeRunner?: () => Runner;
   className?: string;
 };
 
 /** A code box with Run and Run tests. The code runs in this browser, and nothing is sent to the platform. */
-export function CodeRunner({ initialDrafts, initialLanguage = "typescript", tests, testsFolded, readOnly, label, onChange, onLanguageChange, makeRunner, className }: CodeRunnerProps) {
+export function CodeRunner({ initialDrafts, initialLanguage = "typescript", tests, testsFolded, readOnly, label, onChange, onLanguageChange, onTests, makeRunner, className }: CodeRunnerProps) {
   const [language, setLanguage] = useState(initialLanguage);
   const drafts = useRef<CodeDrafts>({ ...initialDrafts });
   const { view, busy, run, stop, clear, warm } = useRunner(makeRunner);
@@ -37,7 +40,22 @@ export function CodeRunner({ initialDrafts, initialLanguage = "typescript", test
     if (language === "python") warm("python");
   }, [language, warm]);
 
-  const start = (withTests: boolean) => run({ language, code: drafts.current[language], tests: withTests ? tests : undefined });
+  const tested = useRef<string | null>(null);
+  const tellTests = useRef(onTests);
+  useEffect(() => {
+    tellTests.current = onTests;
+  });
+  useEffect(() => {
+    const over = view?.kind === "tests" && (view.end?.status === "finished" || view.end?.status === "error" || view.end?.status === "timeout");
+    // They may have typed on while the tests ran.
+    if (!tests || !view || !over || tested.current !== drafts.current[language]) return;
+    tellTests.current?.({ passed: view.tests.filter((result) => result?.status === "passed").length, total: tests.tests.length });
+  }, [view, tests, language]);
+
+  const start = (withTests: boolean) => {
+    tested.current = withTests ? drafts.current[language] : null;
+    run({ language, code: drafts.current[language], tests: withTests ? tests : undefined });
+  };
 
   return (
     <div className={cn("grid min-w-0 gap-4", className)}>
@@ -49,6 +67,7 @@ export function CodeRunner({ initialDrafts, initialLanguage = "typescript", test
         onChange={(code, changedLanguage) => {
           drafts.current[changedLanguage] = code;
           onChange?.(code, changedLanguage);
+          onTests?.(null);
         }}
         onLanguageChange={(next) => {
           if (next === language) return;
@@ -56,6 +75,7 @@ export function CodeRunner({ initialDrafts, initialLanguage = "typescript", test
           clear();
           setLanguage(next);
           onLanguageChange?.(next);
+          onTests?.(null);
         }}
       />
       <div className="flex flex-wrap gap-2">

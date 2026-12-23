@@ -66,7 +66,7 @@ export function interviewMessages({ prompt, map, notes, work, lines, now, allowe
     `Facts:\n${list(facts.map(({ question, answer }) => `${question} ${answer}`))}`,
     `Theirs to decide:\n${list(theirsToDecide)}`,
     ...(neverSay.length > 0 ? [`Never say: ${neverSay.join("; ")}`] : []),
-    ...(closing ? [`They pressed "I'm done". Closing note, for you only: ${closingNote}\nIn all, ask one closing question about what it costs and one about what breaks it. After both, tell them to turn it in when they're ready.`] : []),
+    ...(closing ? [`They pressed "I'm done". Closing note, for you only: ${closingNote}\nIn all, ask one closing question about what it costs and one about what breaks it. After both, tell them to press "Get my feedback".`] : []),
     `Label your reply with one of these:\n${list(allowed.map((kind) => LABELS[kind]))}`,
   ].join("\n\n");
 

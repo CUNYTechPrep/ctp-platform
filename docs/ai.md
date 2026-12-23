@@ -84,7 +84,7 @@ Read** to the token.
 
 ## The classroom router
 
-Homework hints and the interviewer ask Haiku through CTP's classroom router, which keeps the
+Homework hints, the interviewer and its feedback ask Haiku through CTP's classroom router, which keeps the
 provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
 code that talks to it, in OpenAI's chat format, for Claude too.
 
