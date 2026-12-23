@@ -31,7 +31,7 @@ export type DiagramEditorProps = {
 /** One column on each line. Blank lines and repeats are dropped. */
 const toColumns = (text: string) => [...new Set(text.split("\n").map((line) => line.trim().slice(0, 80)).filter(Boolean))].slice(0, 40);
 
-function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[]; editing: DiagramFlowNode | null; onSubmit: (piece: DiagramFlowNode["data"]) => void; onCancel: () => void }) {
+function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[]; editing: DiagramFlowNode | null; onSubmit: (piece: DiagramFlowNode["data"]) => boolean; onCancel: () => void }) {
   const id = useId();
   const [kind, setKind] = useState<DiagramKind>(editing?.data.kind ?? kinds[0]!);
   const [name, setName] = useState(editing?.data.label ?? "");
@@ -45,8 +45,8 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
     event.preventDefault();
     const label = name.trim();
     if (!label) return;
-    onSubmit({ label, kind, ...(kind === "table" ? { columns: toColumns(columns) } : {}) });
-    if (editing) return;
+    const added = onSubmit({ label, kind, ...(kind === "table" ? { columns: toColumns(columns) } : {}) });
+    if (editing || !added) return;
     setName("");
     setColumns("");
     nameBox.current?.focus();
@@ -96,7 +96,7 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
   );
 }
 
-function ArrowForm({ nodes, onAdd }: { nodes: DiagramFlowNode[]; onAdd: (arrow: Omit<Diagram["edges"][number], "id">) => void }) {
+function ArrowForm({ nodes, onAdd }: { nodes: DiagramFlowNode[]; onAdd: (arrow: Omit<Diagram["edges"][number], "id">) => boolean }) {
   const id = useId();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -108,7 +108,7 @@ function ArrowForm({ nodes, onAdd }: { nodes: DiagramFlowNode[]; onAdd: (arrow: 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!ready) return;
-    onAdd({ source: from, target: to, bothWays, label: label.trim() || undefined });
+    if (!onAdd({ source: from, target: to, bothWays, label: label.trim() || undefined })) return;
     setTo("");
     setLabel("");
     setBothWays(false);
@@ -189,16 +189,17 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
   const editing = nodes.find((node) => node.id === editingId) ?? null;
   const nameOf = (id: string) => nodes.find((node) => node.id === id)?.data.label ?? id;
 
-  function savePiece(data: DiagramFlowNode["data"]) {
+  // These two say whether it worked, so a form only empties when it did.
+  function savePiece(data: DiagramFlowNode["data"]): boolean {
     if (editing) {
       setNodes((all) => all.map((node) => (node.id === editing.id ? { ...node, data } : node)));
       setEditingId(null);
       say(`Changed ${data.label}.`);
-      return;
+      return true;
     }
     if (nodes.length >= MAX_PIECES) {
       setRefused(`That's the most that fits: ${MAX_PIECES} pieces.`);
-      return;
+      return false;
     }
     const at = nodes.length;
     const position = { x: (at % 3) * 280, y: Math.floor(at / 3) * 190 };
@@ -206,20 +207,22 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
     say(`Added ${data.label}.`);
     // After the new piece has been measured.
     setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1 }), 50);
+    return true;
   }
 
-  function addArrow({ source, target, bothWays, label: text }: Omit<Diagram["edges"][number], "id">) {
-    if (source === target) return;
+  function addArrow({ source, target, bothWays, label: text }: Omit<Diagram["edges"][number], "id">): boolean {
+    if (source === target) return false;
     if (edges.some((edge) => edge.source === source && edge.target === target)) {
       setRefused("That arrow is already there.");
-      return;
+      return false;
     }
     if (edges.length >= MAX_ARROWS) {
       setRefused(`That's the most that fits: ${MAX_ARROWS} arrows.`);
-      return;
+      return false;
     }
     setEdges((all) => [...all, toFlowEdge({ id: freshId(`${source} to ${target}`, all), source, target, bothWays, label: text })]);
     say(`Added an arrow from ${nameOf(source)} to ${nameOf(target)}.`);
+    return true;
   }
 
   function removePiece(id: string) {

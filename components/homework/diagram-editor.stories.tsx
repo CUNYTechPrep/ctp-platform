@@ -71,6 +71,8 @@ export const DrawingTables: Story = {
     await pick("To", "people");
     await userEvent.click(canvas.getByRole("button", { name: "Add arrow" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("already there");
+    // And what they picked is still there.
+    await expect(canvas.getByRole("combobox", { name: "To" })).toHaveTextContent("people");
     await expect(latest().edges).toHaveLength(1);
   },
 };

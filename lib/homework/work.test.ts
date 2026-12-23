@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
 import { hintBlock, HINTS_A_DAY } from "./hints";
@@ -37,6 +39,11 @@ it("workHash changes with a column and not with where a box sits", () => {
 });
 
 it("workHash changes with the words and not with the spaces", () => {
+  const named = (label: string, column: string) => workHash(work({ answers: [{ title: "", explanation: "", diagram: { nodes: [{ id: "a", position: { x: 0, y: 0 }, data: { label, kind: "table", columns: [column] } }], edges: [] } }] }));
+  expect(named("pet table", "pet id")).toBe(named("pet  table", "pet  id"));
+  expect(named("pet table", "pet id")).not.toBe(named("pet table", "id"));
+  // The same as before there were drawings, so a hint given then still counts.
+  expect(workHash(work({ body: "a" }))).toBe(createHash("sha256").update(JSON.stringify(["a", "", ""])).digest("hex"));
   expect(workHash(work({ body: "a b" }))).toBe(workHash(work({ body: "a\n\n  b " })));
   expect(workHash(work({ body: "a b" }))).not.toBe(workHash(work({ body: "a c" })));
   expect(workHash(work({ drafts: { typescript: "x" } }))).not.toBe(workHash(work({ drafts: { python: "x" } })));

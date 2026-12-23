@@ -27,7 +27,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (result.ok) return jsonResponse({ updatedAt: result.updatedAt.toISOString() });
     if (result.reason === "not-theirs") return errorResponse(401, "unauthenticated", "Someone else is signed in now, so this wasn't saved. Reload the page.");
     if (result.reason === "missing") return nothingHere();
-    if (result.reason === "wrong-kind") return errorResponse(422, "validation", "This exercise can't use one of those pieces.");
+    if (result.reason === "wrong-kind") return errorResponse(422, "validation", "This exercise can't be answered that way. Copy your work and reload the page.");
     if (result.reason === "closed") return errorResponse(403, "forbidden", "This is turned in and past due, so it can't change anymore.");
     return errorResponse(409, "conflict", "You changed this somewhere else, maybe in another tab.");
   });
