@@ -9,7 +9,8 @@ import { LOGS_A_DAY, readLog } from "@/lib/homework/read-log";
 
 export const dynamic = "force-dynamic";
 
-const MAX_BYTES = 200_000;
+/** JSON can take six bytes for one character. */
+const MAX_BYTES = MAX_LOG_CHARS * 6 + 1_000;
 const bodySchema = z.object({ openedBy: z.string().min(1).max(100), log: z.string().trim().min(MIN_LOG_CHARS).max(MAX_LOG_CHARS) }).strict();
 const OUT = "The helper can't answer right now. Try again in a minute.";
 

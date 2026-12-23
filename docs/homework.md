@@ -225,7 +225,8 @@ coding agent, or picks its file, and Haiku suggests up to three moments and one 
 to try next time. They choose what goes in their entry.
 
 - `lib/homework/ai-log.ts` gets the log ready in the browser. From a session file it
-  takes only what was said, without files that were read or what commands printed. It
+  takes only what was said, without files that were read or what commands printed.
+  Pasted text and plain text files stay whole, so the fellow has to look those over. It
   hides keys, passwords and email addresses it recognizes, cuts long turns, and keeps
   the last 40,000 characters. It can't recognize every secret, so the fellow sees
   what would go and can cut more before they send it.

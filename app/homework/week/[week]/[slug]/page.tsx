@@ -47,7 +47,8 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, now) ? "work" : "closed";
   const answer = (
     <Answer
-      key={problem.itemId}
+      // Nothing typed here stays on the page when someone else signs in.
+      key={`${userId} ${problem.itemId}`}
       title={problem.title}
       itemId={problem.itemId}
       versionId={problem.versionId}

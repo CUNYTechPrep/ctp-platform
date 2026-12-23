@@ -31,6 +31,14 @@ describe("hideSecrets", () => {
     expect(hideSecrets("maya@example.com ran /Users/maya/app and /home/maya/x and C:\\Users\\maya\\x")).toBe("[email] ran /Users/me/app and /home/me/x and C:\\Users\\me\\x");
   });
 
+  it("reads a big file in one go", () => {
+    const long = 200_000;
+    const start = performance.now();
+    for (const text of ["a".repeat(long), "a.".repeat(long / 2), "\n".repeat(long), "a-".repeat(long / 2), "A1".repeat(long / 2)]) hideSecrets(text);
+    // Going over it again from every letter would take minutes.
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
   it("leaves talk about code alone", () => {
     for (const text of ["The keyboard shortcut is broken.", "Add an index on user_id, then run the 12 tests.", "for (const item of items) total += item.price;", "See https://example.com/docs/a-very-long-page-name-that-goes-on-and-on"]) expect(hideSecrets(text)).toBe(text);
   });
@@ -53,7 +61,17 @@ describe("prepareLog", () => {
   });
 
   it("gives nothing for a file it can't read, since that could be all tool output", () => {
-    expect(prepareLog(line({ type: "tool", output: "SECRET FILE" })).text).toBe("");
+    const tool = { type: "tool", output: "SECRET FILE" };
+    for (const file of [line(tool), JSON.stringify(tool, null, 2), JSON.stringify([tool]), JSON.stringify([tool], null, 2), `{ "type": "tool", "output": "SECRET`]) expect(prepareLog(file).text).toBe("");
+  });
+
+  it("reads a file with everything in one list", () => {
+    const said = [{ role: "user", content: "Add search." }, { type: "tool", output: "SECRET FILE" }, { role: "assistant", content: "Done." }];
+    for (const file of [said, { messages: said }]) expect(prepareLog(JSON.stringify(file, null, 2)).text).toBe("You: Add search.\n\nAgent: Done.");
+  });
+
+  it("keeps plain text that starts with a bracket", () => {
+    expect(prepareLog("[12:01] me: only the title").text).toBe("[12:01] me: only the title");
   });
 
   it("keeps plain text the way it is, without secrets", () => {
