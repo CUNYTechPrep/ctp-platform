@@ -29,6 +29,3 @@ HOMEWORK_IMPORT_TOKEN=
 CLASSROOM_ROUTER_URL=
 CLASSROOM_ROUTER_KEY=
 CLASSROOM_ROUTER_MODEL=
-
-# A person at CTP for a fellow who writes that they may be in danger, next to 988. For example: Sam Lee, sam@example.org
-HOMEWORK_HELP_CONTACT=
