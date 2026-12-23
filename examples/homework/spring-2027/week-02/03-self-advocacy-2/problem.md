@@ -5,6 +5,6 @@ position: 3
 kind: ENTRY
 hints: false
 ---
-Pick one thing you did this week, and make the case for it in two or three lines. Link something that shows it: a pull request, a review comment or a message in Slack.
+Make a claim for each of the three: Technical, Ownership and Collaboration. Pick something you did this week, and say in a sentence or two why it's strong. Link something that shows it: a pull request, a review comment or a message in Slack.
 
-Don't only say what you did. Say why it was good work.
+Not going for a move on one of them? Say what you did there and what's next.

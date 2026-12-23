@@ -38,7 +38,7 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
 
   const work = toWork(submission);
   if (isUntouched(item, work, byLanguage(submission?.version.starters ?? []))) return { ok: false, reason: "empty" };
-  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
+  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work.claims) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
   if (unfinished) return { ok: false, reason: "unfinished", message: unfinished };
 
   const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });

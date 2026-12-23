@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { DiagramKind } from "@/lib/homework/diagram";
-import type { Entry } from "@/lib/homework/entry";
+import { NO_CLAIMS, type Claims, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
@@ -34,7 +34,7 @@ export type AnswerProps = DraftOwner & {
   body: string;
   maxLength: number;
   /** The weekly self-advocacy entry. Null for everything else. */
-  entry: { link: string; before: Entry[] } | null;
+  entry: { claims: Claims; before: Entry[] } | null;
   /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
   interview: Interview | null;
   /** Null when this problem has no hint button. */
@@ -74,6 +74,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const edits = useRef(0);
   /** How many the interviewer has read. */
   const readUpTo = useRef(0);
+  const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
   const testsRun = useRef<TestsRun | null>(null);
   const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
@@ -164,7 +165,14 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} />
             )
           ) : entry ? (
-            <EntryBox body={body} link={entry.link} readOnly={mode === "closed"} onChange={change} />
+            <EntryBox
+              claims={claims}
+              readOnly={mode === "closed"}
+              onChange={(next) => {
+                setClaims(next);
+                change({ claims: next });
+              }}
+            />
           ) : (
             <div className="grid gap-2">
               <Label htmlFor="answer">Your answer</Label>

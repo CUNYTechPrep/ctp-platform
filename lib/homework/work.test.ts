@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
+import { NO_CLAIMS } from "./entry";
 import { hintBlock, HINTS_A_DAY } from "./hints";
 import { startOfDayInNewYork } from "./weeks";
 import { isUntouched, workHash } from "./work";
 
 const starters = { typescript: "function f() {\n  // Your code here\n}", python: "def f():\n    pass" };
-const work = (values: Partial<Parameters<typeof workHash>[0]> = {}) => ({ body: "", link: "", language: "typescript" as const, drafts: {}, answers: [], ...values });
+const work = (values: Partial<Parameters<typeof workHash>[0]> = {}) => ({ body: "", claims: NO_CLAIMS, language: "typescript" as const, drafts: {}, answers: [], ...values });
 
 const item = (kind: "CODE" | "WRITING" | "TICK", diagrams: "NONE" | "TABLES" = "NONE") => ({ kind, diagrams });
 const drawing = (x = 0, columns = ["id"], explanation = "") => ({ title: "", explanation, diagram: { nodes: [{ id: "a", position: { x, y: 0 }, data: { label: "books", kind: "table" as const, columns } }], edges: [] } });

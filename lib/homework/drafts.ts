@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { designAnswersSchema, usesAllowedKinds } from "./design-answers";
-import { MAX_LINK_CHARS } from "./entry";
+import { claimsSchema } from "./entry";
 import { canStillChange, visibleTo } from "./fellow";
 import { toDatabase } from "./languages";
 import { dueAt } from "./weeks";
@@ -28,8 +28,8 @@ export const draftSchema = z
     language: z.enum(["typescript", "python"]).optional(),
     code: z.object({ typescript: text.optional(), python: text.optional() }).strict().optional(),
     body: text.optional(),
-    /** For the weekly entry. Any text, because it saves while they type. */
-    link: z.string().max(MAX_LINK_CHARS).optional(),
+    /** For the weekly entry. */
+    claims: claimsSchema.optional(),
     /** All of the drawings, in order. */
     answers: designAnswersSchema.optional(),
   })
@@ -71,12 +71,12 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
   }
 
   const answers = item.diagrams === "NONE" ? undefined : input.answers;
-  // Words for a drawn exercise come from a page that is out of date. Saying "saved" would lose them.
-  if (item.diagrams !== "NONE" && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
+  // Words for a drawn exercise or an entry come from a page that is out of date. Saying "saved" would lose them.
+  if ((item.diagrams !== "NONE" || item.kind === "ENTRY") && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
   if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
 
   const isCode = item.kind === "CODE";
-  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, link: item.kind === "ENTRY" ? input.link : undefined, saveId: input.saveId ?? null };
+  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, claims: item.kind === "ENTRY" ? input.claims : undefined, saveId: input.saveId ?? null };
   const drafts = isCode ? (["typescript", "python"] as const).flatMap((language) => (input.code?.[language] === undefined ? [] : [{ language: toDatabase(language), code: input.code[language] }])) : [];
 
   const updated = nextUpdate(existing?.updatedAt, now);
