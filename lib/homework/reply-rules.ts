@@ -1,25 +1,13 @@
 // What everything the interviewer says has to pass, whoever wrote it. The model
 // labels each reply, and each label has its own rules.
 
-import { saysNever } from "./hint-rules";
+import { looksLikeCode, saysNever } from "./hint-rules";
 
 export const MAX_ANSWER_WORDS = 40;
 export const MAX_QUESTION_WORDS = 60;
 
 const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 
-// Not every way to write code. The ones a chat reply falls into.
-const CODE = [
-  /```|~~~/,
-  /^( {4}| {0,3}\t)[ \t]*\S/m,
-  /\b(def|function|class)\s+\w+\s*[({:]/,
-  /\bcreate\s+table\b/i,
-  /=>|;\s*$|\+\+|\+=/m,
-  /\b(for|while|if)\s*\(.*\)\s*\{?/,
-  /\b(for\s+\w+\s+in\s+\w+|while\s+[^.?!\n]+|if\s+[^.?!\n]+|else)\s*:\s*$/m,
-  /\breturn\s+\w+[[(.]/,
-  /\w+\s*=\s*[\w[{("']/,
-];
 // A drawing made of characters, or a list of columns.
 const DIAGRAM = [/--+>|<--+|\+--+/, /^\s*\|.*\|\s*$/m, /\b\w+\s*\(\s*\w+(\s*,\s*\w+){2,}\s*\)/];
 
@@ -29,7 +17,7 @@ function common(text: string, neverSay: readonly string[], max: number): string[
   const said = saysNever(text, neverSay);
   return [
     ...(words > max ? [`It has ${words} words, and ${max} is the most.`] : []),
-    ...(CODE.some((pattern) => pattern.test(text)) ? ["It has code in it."] : []),
+    ...(looksLikeCode(text) ? ["It has code in it."] : []),
     ...(DIAGRAM.some((pattern) => pattern.test(text)) ? ["It has a diagram or a table in it."] : []),
     ...(said ? [`It says "${said}", which is on the never-say list.`] : []),
   ];
