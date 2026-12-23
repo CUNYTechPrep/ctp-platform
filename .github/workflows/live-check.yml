@@ -1,0 +1,21 @@
+name: Live check
+on:
+  push:
+    branches: [scratch/tpm-brief-live-check]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/tpm-brief.mjs --today 2027-03-09
+      - run: node live-check.mjs
