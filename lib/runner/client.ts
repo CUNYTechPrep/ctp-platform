@@ -32,18 +32,27 @@ const FRAME_GRACE_MS = 3_000;
  * take the whole frame down with it, and a dead frame looks like a quiet one.
  */
 const FRAME_ANSWER_MS = 3_000;
+/**
+ * How long a new frame has to open. When code filled the memory, the browser can
+ * still be ending the old frame, and take the new one down with it. Each next try
+ * gets twice as long, so a slow connection gets there too.
+ */
+const FRAME_OPEN_MS = 10_000;
+
+/** One frame for the runs, also when it had to be put on the page again. */
+type Frame = { element: HTMLIFrameElement; opening: ReturnType<typeof setTimeout> };
 
 export function createRunner({
   framePath = RUNNER_FRAME_PATH,
   onWarmed,
 }: { framePath?: string; onWarmed?: (language: RunnerLanguage, ms: number) => void } = {}): Runner {
-  let frame: HTMLIFrameElement | null = null;
+  let frame: Frame | null = null;
   let ready = false;
   let queue: PageToFrame[] = [];
   let nextId = 1;
   const runs = new Map<number, { onEvent: (event: RunEvent) => void; end: (end: RunEnd) => void }>();
 
-  function openFrame() {
+  function putOnPage(): HTMLIFrameElement {
     const element = document.createElement("iframe");
     // allow-scripts without allow-same-origin: the frame gets an origin of its
     // own, so it has none of the platform's cookies, storage or pages.
@@ -53,31 +62,44 @@ export function createRunner({
     element.tabIndex = -1;
     element.setAttribute("aria-hidden", "true");
     element.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
-    ready = false;
-    frame = element;
     document.body.appendChild(element);
+    return element;
+  }
+
+  function openFrame() {
+    ready = false;
+    const opened: Frame = { element: putOnPage(), opening: setTimeout(() => tryAgain(FRAME_OPEN_MS), FRAME_OPEN_MS) };
+    // What's waiting in the queue goes to whichever try opens first.
+    const tryAgain = (waited: number) => {
+      opened.element.remove();
+      opened.element = putOnPage();
+      opened.opening = setTimeout(() => tryAgain(waited * 2), waited * 2);
+    };
+    frame = opened;
   }
 
   function post(message: PageToFrame) {
     if (!frame) openFrame();
     // "*" because a sandboxed frame has no origin that can be named. It only
     // ever gets the fellow's own code and the tests they can already see.
-    if (ready) frame!.contentWindow?.postMessage(message, "*");
+    if (ready) frame!.element.contentWindow?.postMessage(message, "*");
     else queue.push(message);
   }
 
   /** Only for the frame a run was sent to. A later run may already have a new one. */
-  function replaceFrame(broken: HTMLIFrameElement | null) {
-    if (frame !== broken) return;
-    frame?.remove();
+  function replaceFrame(broken: Frame | null) {
+    if (!frame || frame !== broken) return;
+    clearTimeout(frame.opening);
+    frame.element.remove();
     frame = null;
     ready = false;
     queue = [];
   }
 
   function onMessage({ source, data }: MessageEvent<FrameToPage>) {
-    if (!frame || source !== frame.contentWindow || typeof data !== "object" || data === null) return;
+    if (!frame || source !== frame.element.contentWindow || typeof data !== "object" || data === null) return;
     if (data.type === "ready") {
+      clearTimeout(frame.opening);
       ready = true;
       const waiting = queue;
       queue = [];
