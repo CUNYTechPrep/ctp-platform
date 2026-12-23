@@ -1,6 +1,7 @@
 // Text from Haiku, through CTP's classroom router (docs/ai.md). The router
-// speaks OpenAI's chat format and holds the provider's key, so this Worker only
-// has a key for the router. This file is the one place that knows its format.
+// speaks OpenAI's chat format, for Claude too, and holds the provider's key, so
+// this Worker only has a key for the router. This file is the one place that
+// knows its format.
 //
 // Without the three settings there's no Haiku, and every caller has something
 // written to show instead. That is how local work and CI run.
@@ -41,6 +42,13 @@ const count = (value: unknown) => (typeof value === "number" && Number.isFinite(
 /** Lets go of an answer nobody reads. A connection that already broke is no reason to stop. */
 const drop = (response: Response | null) => response?.body?.cancel().catch(() => {});
 
+/** The same shape in words. A router that turns this into another format for Claude may leave `response_format` out. */
+const inThisShape = (schema: Record<string, unknown>) => `Answer with one JSON object in this shape, and nothing around it:\n${JSON.stringify(schema)}`;
+const withShape = ([first, ...rest]: RouterMessage[], schema: Record<string, unknown>): RouterMessage[] =>
+  first?.role === "system" ? [{ role: "system", content: `${first.content}\n\n${inThisShape(schema)}` }, ...rest] : [{ role: "system", content: inThisShape(schema) }, ...(first ? [first, ...rest] : [])];
+/** Without `response_format`, Claude can put its JSON in a code block. */
+const unwrap = (text: string) => /^\s*```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/.exec(text)?.[1] ?? text;
+
 type Completion = { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null;
 
 export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) }: { fetcher?: typeof fetch; wait?: (ms: number) => Promise<void> } = {}): AskRouter {
@@ -55,7 +63,7 @@ export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: numbe
   return async ({ messages, reply }) => {
     const body = JSON.stringify({
       model: settings.model,
-      messages,
+      messages: withShape(messages, reply.schema),
       max_tokens: MAX_REPLY_TOKENS,
       reasoning_effort: "low",
       response_format: { type: "json_schema", json_schema: { name: reply.name, strict: true, schema: reply.schema } },
@@ -81,7 +89,7 @@ export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: numbe
     // Anything but "stop" was cut off or declined.
     if (choice?.finish_reason !== "stop" || typeof text !== "string") return { ok: false, reason: "unusable", ...tokens };
     try {
-      return { ok: true, json: JSON.parse(text), ...tokens };
+      return { ok: true, json: JSON.parse(unwrap(text)), ...tokens };
     } catch {
       return { ok: false, reason: "unusable", ...tokens };
     }
