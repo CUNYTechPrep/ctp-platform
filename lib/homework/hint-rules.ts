@@ -33,6 +33,7 @@ const CODE = [
   /\b(for|while|if)\s*\(.*\)\s*\{?/,
   /\b(for\s+\w+\s+in\s+\w+|while\s+[^.?!\n]+|if\s+[^.?!\n]+|else)\s*:\s*$/m,
   /\breturn\s+\w+[[(.]/,
+  /^\s*return(\s+(-?\d\S*|["'`[{(].*|\w+))?\s*;?\s*$/im,
   /\w+\s*=\s*[\w[{("']/,
 ];
 export const looksLikeCode = (text: string) => CODE.some((pattern) => pattern.test(text));

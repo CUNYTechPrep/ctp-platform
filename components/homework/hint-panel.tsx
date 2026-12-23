@@ -41,7 +41,7 @@ export function HintPanel({ state, toClaude, changed, onAsk }: { state: HintStat
         <CardTitle className="flex items-center gap-2 text-lg">
           <Lightbulb className="size-5 text-primary" aria-hidden="true" /> Hints
         </CardTitle>
-        <CardDescription>There are four, one at a time. Try the problem again after each one.{toClaude && " Hints send your work to Claude, without your name."}</CardDescription>
+        <CardDescription>There are four, one at a time. Try the problem again after each one.{toClaude && " Hints send your work to Claude the way you wrote it. Your account isn't sent."}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <ol className="grid gap-3 empty:hidden" aria-live="polite" aria-label="Hints so far">

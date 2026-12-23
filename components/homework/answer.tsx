@@ -81,7 +81,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
     // The server reads the saved work, so save it first.
     if (draft.saver && !(await draft.saver.flush())) return null;
     const read = edits.current;
-    const answer = await post(`${api}/hints`, { openedBy: userId });
+    const answer = await post(`${api}/hints`, { openedBy: userId, toClaude });
     if (answer?.status !== 200) return null;
     const next = answer.data as HintState;
     setHints(next);

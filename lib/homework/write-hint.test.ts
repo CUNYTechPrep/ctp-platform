@@ -27,12 +27,17 @@ describe("writeHint", () => {
     expect(await writeHint(router(says(" What is it called? ")), question)).toEqual({ text: "What is it called?", source: "HAIKU", tokensIn: 100, tokensOut: 10 });
   });
 
-  it.each([["a never-say phrase", "Could you Compare Lengths?"], ["code", "Try?\n```\nx\n```"], ["a line of code", "What if longest = names[0] came first?"], ["no question", "Look again."], ["nothing", null]])("asks once more after %s, and says why", async (_name, bad) => {
+  it.each([["a never-say phrase", "Could you Compare Lengths?"], ["code", "Try?\n```\nx\n```"], ["a line of code", "What if longest = names[0] came first?"], ["a return", "What happens for an empty list?\nreturn 0"], ["no question", "Look again."], ["nothing", null]])("asks once more after %s, and says why", async (_name, bad) => {
     const ask = router(says(bad), says("Which name is first?"));
     expect(await writeHint(ask, question)).toEqual({ text: "Which name is first?", source: "HAIKU", tokensIn: 200, tokensOut: 20 });
     expect(ask.mock.calls[1]![0].messages.at(-1)!.content).toContain("can't be shown");
     expect(await writeHint(router(says(bad), says(bad)), question)).toMatchObject({ text: "Written 2?", source: "WRITTEN", tokensIn: 200 });
   });
+});
+
+it("lets a hint talk about what is returned", async () => {
+  const text = "What would it return for one name?\nReturn to your first line and read it out loud.";
+  expect(await writeHint(router(says(text)), question)).toMatchObject({ text, source: "HAIKU" });
 });
 
 it("tells Haiku about this hint only, and keeps the work out of the rules", () => {

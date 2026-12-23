@@ -54,6 +54,11 @@ describe("the classroom router", () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain("fellow");
   });
 
+  it("tries again after an answer whose connection broke", async () => {
+    const broken = new Response(new ReadableStream({ start: (controller) => controller.error(new Error("gone")) }), { status: 502 });
+    expect(await ask(broken, completion("{}")).asked).toMatchObject({ ok: true });
+  });
+
   it.each([
     ["cut off", completion('{"text":"Hi"}', "length")],
     ["declined", completion(null, "content_filter")],
@@ -66,5 +71,13 @@ describe("the classroom router", () => {
     const env = { CLASSROOM_ROUTER_URL: "https://router.example/v1/", CLASSROOM_ROUTER_KEY: "k", CLASSROOM_ROUTER_MODEL: "haiku" };
     expect(await getRouter(env)).toBeTypeOf("function");
     for (const name of Object.keys(env)) expect(await getRouter({ ...env, [name]: " " })).toBeNull();
+  });
+
+  it("only sends the key over https, or to this computer", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const at = (url: string) => getRouter({ CLASSROOM_ROUTER_URL: url, CLASSROOM_ROUTER_KEY: "k", CLASSROOM_ROUTER_MODEL: "haiku" });
+    expect(await at("http://localhost:8790/v1")).toBeTypeOf("function");
+    for (const url of ["http://router.example/v1", "http://localhost.example/v1"]) expect(await at(url)).toBeNull();
+    expect(log).toHaveBeenCalledTimes(2);
   });
 });

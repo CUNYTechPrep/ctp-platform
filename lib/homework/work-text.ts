@@ -1,6 +1,6 @@
-// A problem and a fellow's work in words, for Haiku to read. It never gets a
-// name, an email or a GitHub login, and it never gets the raw drawing, which is
-// mostly positions.
+// A problem and a fellow's work in words, for Haiku to read. Nothing from their
+// account goes along: no name, email or GitHub login. What they typed goes as it
+// is. A drawing goes as a list, because the raw one is mostly positions.
 
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
