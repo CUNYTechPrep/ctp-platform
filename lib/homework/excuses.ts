@@ -27,9 +27,19 @@ export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, rea
   });
 }
 
-/** Takes a request back, and its reason goes with it. Turning the work in does this too. */
+/** Takes a request back, and its reason goes with it. */
 export async function takeBackExcuse(db: Pick<Db, "excuseRequest">, { userId, itemId }: { userId: string; itemId: string }): Promise<void> {
   await db.excuseRequest.deleteMany({ where: { itemId, userId } });
+}
+
+/**
+ * What turning the work in does to a request. The reason goes away. An approved
+ * excuse stays without it, so the work never counts as late. True when there is one.
+ */
+export async function settleExcuse(tx: Pick<Db, "excuseRequest">, { userId, itemId }: { userId: string; itemId: string }): Promise<boolean> {
+  await tx.excuseRequest.deleteMany({ where: { itemId, userId, status: { not: "APPROVED" } } });
+  const { count } = await tx.excuseRequest.updateMany({ where: { itemId, userId }, data: { reason: "" } });
+  return count > 0;
 }
 
 /**

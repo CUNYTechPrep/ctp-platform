@@ -220,8 +220,9 @@ their answer.
 - After a no, the fellow can ask again, take the request back or turn the work in late.
 - An answer is for the reason it was given to. When the fellow asked again since, the
   answer isn't saved and the page shows the new reason.
-- Turning the work in takes the request away, also one that was approved. So does
-  taking it back. The reason goes with it.
+- Excused work is never late. When a fellow turns it in anyway, the excuse stays and
+  only its reason goes away. Without a yes, turning the work in takes the request away.
+- Taking a request back takes its reason away too.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.

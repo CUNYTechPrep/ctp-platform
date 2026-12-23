@@ -2,7 +2,7 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { unfinishedDiagram } from "./design-answers";
 import { isEarlierTry, nextUpdate } from "./drafts";
-import { takeBackExcuse } from "./excuses";
+import { settleExcuse } from "./excuses";
 import { canStillChange, visibleTo } from "./fellow";
 import { lockFellow } from "./hints";
 import { dueAt } from "./weeks";
@@ -13,7 +13,8 @@ export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: 
 /**
  * Turns in what is saved. Before the due date the fellow can keep changing it.
  * After it, the work is marked late and can't change anymore. Turning in twice
- * keeps the first date. A request to be excused goes away, and its reason with it.
+ * keeps the first date. A request to be excused goes away with its reason, and
+ * with an approved one the work isn't late.
  */
 export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt, saveId, versionId, openedBy, lateIsFine, now }: { place: HomeworkPlace; userId: string; itemId: string; expectedUpdatedAt: string | null; saveId?: string; versionId: string; openedBy: string; lateIsFine: boolean; now: Date }): Promise<TurnInResult> {
   if (openedBy !== userId) return { ok: false, reason: "not-theirs" };
@@ -49,13 +50,13 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
 
   const updatedAt = nextUpdate(submission?.updatedAt, now);
   const turnedIn = { status: "SUBMITTED", submittedAt: now, updatedAt, saveId: saveId ?? null } as const;
-  // The work goes in and the request goes away together, or neither does.
+  // The work goes in and the reason goes away together, or neither does.
   const save = (write: (tx: Pick<Db, "submission">) => Promise<{ count: number }>) =>
     db.$transaction(async (tx): Promise<TurnInResult> => {
       await lockFellow(tx, userId);
       if ((await write(tx)).count === 0) return { ok: false, reason: "stale" };
-      await takeBackExcuse(tx, { userId, itemId });
-      return { ok: true, updatedAt, late };
+      const excused = await settleExcuse(tx, { userId, itemId });
+      return { ok: true, updatedAt, late: late && !excused };
     });
   if (!submission) {
     const version = item.versions[0];
