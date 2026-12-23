@@ -2,8 +2,9 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { unfinishedDiagram } from "./design-answers";
 import { isEarlierTry, nextUpdate } from "./drafts";
-import { oneAtATime, takeBackExcuse } from "./excuses";
+import { takeBackExcuse } from "./excuses";
 import { canStillChange, visibleTo } from "./fellow";
+import { lockFellow } from "./hints";
 import { dueAt } from "./weeks";
 import { byLanguage, isUntouched, toWork, workSelect } from "./work";
 
@@ -51,7 +52,7 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
   // The work goes in and the request goes away together, or neither does.
   const save = (write: (tx: Pick<Db, "submission">) => Promise<{ count: number }>) =>
     db.$transaction(async (tx): Promise<TurnInResult> => {
-      await oneAtATime(tx, userId);
+      await lockFellow(tx, userId);
       if ((await write(tx)).count === 0) return { ok: false, reason: "stale" };
       await takeBackExcuse(tx, { userId, itemId });
       return { ok: true, updatedAt, late };

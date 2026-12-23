@@ -5,14 +5,7 @@
 import type { Db } from "../auth/store";
 import { canReadSubmission, type HomeworkPlace, type HomeworkViewer } from "./access";
 import { visibleTo } from "./fellow";
-
-/**
- * One thing at a time for this fellow, until the transaction ends. Asking and
- * turning in both go through here, so a reason can't be left on work that's in.
- */
-export async function oneAtATime(tx: Pick<Db, "$executeRaw">, userId: string): Promise<void> {
-  await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
-}
+import { lockFellow } from "./hints";
 
 type Who = { place: HomeworkPlace; userId: string; itemId: string };
 
@@ -22,7 +15,8 @@ type Who = { place: HomeworkPlace; userId: string; itemId: string };
  */
 export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, reason: string, now: Date): Promise<"asked" | "turned-in" | "missing"> {
   return db.$transaction(async (tx) => {
-    await oneAtATime(tx, userId);
+    // Turning in takes the same lock, so a reason can't be left on work that's in.
+    await lockFellow(tx, userId);
     const item = await tx.homeworkItem.findFirst({ where: { ...visibleTo(place), id: itemId }, select: { submissions: { where: { userId }, select: { status: true } } } });
     if (!item) return "missing";
     if (item.submissions[0]?.status === "SUBMITTED") return "turned-in";

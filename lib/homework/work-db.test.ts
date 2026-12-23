@@ -14,8 +14,8 @@ import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "./access";
 import { saveDraft, type DraftInput } from "./drafts";
 import { loadProblem, loadWeeks } from "./fellow";
-import { HINTS_A_DAY, nextHint } from "./hints";
-import { answerExcuse, askToBeExcused, oneAtATime, takeBackExcuse } from "./excuses";
+import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
+import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
 import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { loadReviewedWork, loadSectionGrid } from "./review";
@@ -501,7 +501,7 @@ describe("asking to be excused", () => {
     await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
     let asking: ReturnType<typeof ask> | null = null;
     await db.$transaction(async (tx) => {
-      await oneAtATime(tx, userId);
+      await lockFellow(tx, userId);
       asking = ask("cy", "library-hold");
       await new Promise((done) => setTimeout(done, 200));
       await tx.submission.updateMany({ where: { userId }, data: { status: "SUBMITTED", submittedAt: BEFORE_DUE } });
