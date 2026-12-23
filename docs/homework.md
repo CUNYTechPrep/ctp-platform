@@ -215,7 +215,7 @@ three lines about something the fellow did, and one link that shows it. It has n
 hints and no interviewer, so it's one `problem.md` a week with `hints: false`. It's
 turned in like everything else, with both parts there. Nobody grades it week to week.
 A fellow and whoever reviews them see the entries from other weeks under each one, to
-pick from in Weeks 7, 11 and 13.
+pick from in Weeks 5, 9 and 13.
 
 **Asking to be excused** (`lib/homework/excuses.ts`) is the other choice for every
 item, before or after it's due. The fellow writes a reason, and the section's TA or
