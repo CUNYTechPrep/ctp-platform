@@ -155,14 +155,28 @@ hint button's place when a problem has `interviewer: true`.
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions.
 - When someone writes that they may be in danger, the page shows 988 and
-  `HOMEWORK_HELP_CONTACT`. Nothing they wrote is saved, and nobody is told. We
+  `HOMEWORK_HELP_CONTACT`. That message isn't saved on the platform or in their
+  browser, and nobody is told. We
   notice the plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also
   with no Haiku. Haiku notices more, so that message has gone to Claude.
-- A message is saved together with its reply. Until then an empty row holds its
-  place. A hint whose reply was lost comes back the next time they press the button.
+- A hint whose reply was lost comes back the next time they press the button.
 
-Only the fellow reads their chat. Its rows hang off the item and not off the
-submission, so a page that loads a submission for a TA can't pick them up.
+**What was said stays in the fellow's browser** (`lib/homework/kept-chat.ts`),
+and the platform doesn't save it. So nobody on staff can read a chat. A fellow
+who changes computers or clears their browser doesn't have it anymore.
+
+- `chat_messages` has a row for each line without its words: what kind it was,
+  when, what it cost in tokens, whether a message can open the next hint, and a
+  fingerprint of each reply. The limits, the hints and the closing questions go
+  by those rows, so clearing the browser resets nothing.
+- With each message the browser sends the chat so far, because Haiku reads it.
+  A fellow can change what's in their browser. So the rows decide which lines
+  there were, and a reply only counts when it matches its fingerprint.
+- The chat is kept for each account and problem, so someone else who signs in on
+  the same computer doesn't see it on the page. It stays in that browser until
+  someone presses **Clear this chat** or clears the browser.
+- Hints are saved in `hints` like any others, so they're there in every browser.
+
 Instructors see totals on `/admin/homework`, with how many questions the facts
 missed and what a reply takes in tokens.
 
