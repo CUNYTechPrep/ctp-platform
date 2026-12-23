@@ -176,6 +176,13 @@ export const APIS = [
     expect: everyone(status(404)),
   },
   {
+    // Off unless `pnpm local` runs the platform.
+    route: "/api/dev/sign-in",
+    method: "POST",
+    path: "/api/dev/sign-in",
+    expect: everyone(status(404)),
+  },
+  {
     route: "/api/avatars/[...key]",
     method: "GET",
     path: "/api/avatars/00000000-0000-4000-8000-000000000000.png",

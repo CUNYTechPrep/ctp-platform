@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite dev",
+    "local": "node scripts/local/run.mjs",
     "build": "pnpm run build:bundle && node scripts/verify-pages.mjs",
     "build:bundle": "vite build",
     "build:staging": "CLOUDFLARE_ENV=staging vite build",
@@ -105,6 +106,7 @@
     "@vitest/browser": "5.1.2",
     "@vitest/browser-playwright": "5.1.2",
     "dotenv": "18.0.10",
+    "embedded-postgres": "16.16.0-beta.19",
     "oxlint": "^1.98.0",
     "playwright": "1.63.0",
     "prisma": "7.10.1",

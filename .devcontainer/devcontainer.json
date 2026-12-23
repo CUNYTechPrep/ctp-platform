@@ -1,0 +1,16 @@
+{
+  // A GitHub Codespace that runs the platform by itself, with made-up people
+  // (docs/local.md). The port stays private, so only you can open it.
+  "name": "CTP platform",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22-bookworm",
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "onCreateCommand": "npm install --global pnpm@10.28.0 && pnpm install --frozen-lockfile",
+  // It keeps running after this command is over, and its output goes to a file.
+  "postStartCommand": "mkdir -p .local && (setsid nohup pnpm local > .local/platform.log 2>&1 < /dev/null &)",
+  "postAttachCommand": "tail -n +1 -F .local/platform.log",
+  "forwardPorts": [8787],
+  "portsAttributes": {
+    "8787": { "label": "CTP platform", "onAutoForward": "openBrowserOnce" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" }
+}

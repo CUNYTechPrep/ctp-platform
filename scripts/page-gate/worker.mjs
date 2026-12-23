@@ -192,6 +192,8 @@ export async function startWorker({ root, port, logPath, databaseUrl, secret, ti
     BETTER_AUTH_URL: origin,
     // The gate expects the import to be off, whatever this computer has in .dev.vars.
     HOMEWORK_IMPORT_TOKEN: "",
+    // Signing in as a made-up person has to be off anywhere but under pnpm local.
+    LOCAL_SIGN_IN: "",
     // And it never asks Haiku.
     CLASSROOM_ROUTER_KEY: "",
   });

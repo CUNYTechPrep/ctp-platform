@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { SignInView } from "../../app/sign-in/sign-in-view";
+import { SAMPLE_PEOPLE } from "../../lib/auth/sample-people";
 import { RATE_LIMIT_MESSAGE } from "../../lib/auth/messages";
 import { authClient } from "../../.storybook/mocks/auth-client";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -34,6 +35,17 @@ export const WithErrorFromLink: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("alert")).toHaveTextContent(RATE_LIMIT_MESSAGE);
+  },
+};
+
+/** What someone who runs the platform themselves sees on top. */
+export const OnYourOwnComputer: Story = {
+  args: { next: "/homework", samples: SAMPLE_PEOPLE },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const fellow = canvas.getByRole("button", { name: /Maya Okafor/ });
+    await expect(fellow).toHaveAttribute("value", "maya.okafor@example.com");
+    await expect(fellow.closest("form")).toHaveFormValues({ next: "/homework" });
   },
 };
 
