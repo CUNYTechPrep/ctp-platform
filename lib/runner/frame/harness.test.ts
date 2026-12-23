@@ -45,6 +45,7 @@ describe("harness.py", () => {
   it("names the line of a typo and of a crash", () => {
     expect(load("total = 1\nif total == 1\n    print(total)\n")).toEqual({ message: "SyntaxError: expected ':'", line: 2 });
     expect(load("def f(items):\n    return items[0]\n\nprint(f([]))\n")).toEqual({ message: "IndexError: list index out of range", line: 2 });
+    expect(load("class Broken(Exception):\n    def __str__(self):\n        return 1 / 0\n\nraise Broken()\n")).toEqual({ message: "Broken", line: 5 });
     expect(load("def f():\n    return f()\nf()\n")).toMatchObject({ message: expect.stringContaining("RecursionError"), line: 2 });
   });
 
@@ -59,6 +60,14 @@ describe("harness.py", () => {
     expect(load(`import math, json, fractions, random\nprint(math.pi > 3, hasattr(math, "extra"), math.tau > 6, json.dumps([1]), len("ab"), fractions.Fraction(1, 2), 0 <= random.random() < 1)\n`)).toBeNull();
     expect(text("out")).toBe("True False True [1] 2 1/2 True\n");
     expect(call("missing", [], 1)).toMatchObject({ status: "error" });
+  });
+
+  it("puts changed lists and the list of modules back", () => {
+    load(`import sys, string\nsys.path.append("/left")\nsys.modules["math"] = None\nsys.modules["fractions"] = None\ndel sys.modules["json"]\nsys.modules["string"] = sys\n`);
+    expect(load(`import sys, math, json, fractions, string\nprint("/left" in sys.path, math.floor(1.5), json.dumps([1]), fractions.Fraction(1, 2), string.digits)\n`)).toBeNull();
+    expect(text("out")).toBe("False 1 [1] 1/2 0123456789\n");
+    load("import sys\nsys.modules.clear()\n");
+    expect(load("import math\nprint(math.floor(2.5))\n")).toBeNull();
   });
 
   it("does that quickly", () => {

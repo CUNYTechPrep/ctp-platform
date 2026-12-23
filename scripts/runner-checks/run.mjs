@@ -37,8 +37,6 @@ async function checkOne(browserName, port) {
     await shot("checks");
     results.push(await checkCodeBox(browser));
     await shot("code-box");
-    // Last, because the session can end with it.
-    results.push(...(await checkMemory(browser, browserName)));
     return { name: browser.name, results, timings };
   } finally {
     await browser.close();
@@ -74,14 +72,18 @@ async function runPage(browser, search) {
  * fills the memory faster than the clock runs out, Safari sometimes ends that
  * process, and the page and this session with it. No page can prevent that, so
  * it's written down here and in docs/code-runner.md, and isn't a failure. In
- * Chrome and Firefox the page has to stay.
+ * Chrome and Firefox the page has to stay. Each language gets a browser of its
+ * own, so one that closes takes no other result with it.
  */
-async function checkMemory(browser, browserName) {
+async function checkMemory(browserName, port, language) {
+  const browser = await openBrowser(browserName, port);
   try {
-    return (await runPage(browser, "?run=memory")).results;
+    return (await runPage(browser, `?run=${language}`)).results;
   } catch (error) {
     if (browserName !== "safari" || !(error instanceof PageGone)) throw error;
-    return [{ name: "Code that uses memory without end", ok: true, detail: `Safari closed the page, as it sometimes does. ${error.message}` }];
+    return [{ name: `${language === "python" ? "Python" : "TypeScript"}: code that uses memory without end is stopped`, ok: true, noAnswer: true, detail: `Safari closed the page, as it sometimes does. ${error.message}` }];
+  } finally {
+    await browser.close();
   }
 }
 
@@ -122,7 +124,7 @@ function toMarkdown({ name, results, timings }) {
     "",
     "| | Check | What happened |",
     "| --- | --- | --- |",
-    ...results.map((r) => `| ${r.ok ? "✅" : "❌"} | ${cell(r.name)} | ${cell(r.detail)} |`),
+    ...results.map((r) => `| ${r.noAnswer ? "⚠️" : r.ok ? "✅" : "❌"} | ${cell(r.name)} | ${cell(r.detail)} |`),
     "",
     "| Timing | ms |",
     "| --- | --- |",
@@ -140,7 +142,9 @@ try {
   for (const [index, browserName] of browsers.entries()) {
     let text;
     try {
-      const report = await checkOne(browserName, 9515 + index);
+      const port = 9515 + index * 10;
+      const report = await checkOne(browserName, port);
+      for (const [next, language] of ["typescript", "python"].entries()) report.results.push(...(await checkMemory(browserName, port + 1 + next, language)));
       await writeFile(`${REPORT_DIR}/${browserName}.json`, JSON.stringify(report, null, 2));
       if (report.results.some((result) => !result.ok)) failed = true;
       text = toMarkdown(report);
