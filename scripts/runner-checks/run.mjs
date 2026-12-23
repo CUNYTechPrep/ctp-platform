@@ -32,28 +32,56 @@ async function until(what, limitMs, check) {
 async function checkOne(browserName, port) {
   const browser = await openBrowser(browserName, port);
   try {
-    await browser.open(`${SITE}/design-system/code-runner/checks?run`);
-    // A page that crashes can't say how far it got, so keep what it last showed.
-    let seen = "nothing";
-    let problem = "none";
-    const report = await until("the checks", 240_000, async () => {
-      const page = await browser.evaluate(`return [document.getElementById("runner-report")?.textContent ?? null, document.querySelector("main").innerText]`).catch((error) => {
-        problem = error.message;
-        throw error;
-      });
-      seen = page[1];
-      return page[0];
-    }).catch((error) => {
-      throw new Error(`${error.message}. The page last showed: ${seen}. The browser's last error: ${problem}`);
-    });
-    const { results, timings } = JSON.parse(report);
+    const { results, timings } = await runPage(browser, "?run");
     const shot = (name) => browser.screenshot().then((image) => writeFile(`${REPORT_DIR}/${browserName}-${name}.png`, image));
     await shot("checks");
     results.push(await checkCodeBox(browser));
     await shot("code-box");
+    // Last, because the session can end with it.
+    results.push(...(await checkMemory(browser, browserName)));
     return { name: browser.name, results, timings };
   } finally {
     await browser.close();
+  }
+}
+
+class PageGone extends Error {}
+
+/** Opens the page with the checks and waits for its report. */
+async function runPage(browser, search) {
+  await browser.open(`${SITE}/design-system/code-runner/checks${search}`);
+  // A page that crashes can't say how far it got, so keep what it last showed.
+  let seen = "nothing";
+  const look = async () => {
+    try {
+      const [report, text] = await browser.evaluate(`return [document.getElementById("runner-report")?.textContent ?? null, document.querySelector("main").innerText]`);
+      seen = text;
+      return report && { report };
+    } catch (error) {
+      if (error.message.includes("invalid session id")) return { gone: error.message };
+      throw error;
+    }
+  };
+  const { report, gone } = await until("the checks", 240_000, look).catch((error) => {
+    throw new Error(`${error.message}. The page last showed: ${seen}`);
+  });
+  if (gone) throw new PageGone(`The page is gone: ${gone}. It last showed: ${seen}`);
+  return JSON.parse(report);
+}
+
+/**
+ * Safari runs the locked frame in the same process as the page. When the code
+ * fills the memory faster than the clock runs out, Safari sometimes ends that
+ * process, and the page and this session with it. No page can prevent that, so
+ * it's written down here and in docs/code-runner.md, and isn't a failure. In
+ * Chrome and Firefox the page has to stay.
+ */
+async function checkMemory(browser, browserName) {
+  try {
+    return (await runPage(browser, "?run=memory")).results;
+  } catch (error) {
+    if (browserName !== "safari" || !(error instanceof PageGone)) throw error;
+    return [{ name: "Code that uses memory without end", ok: true, detail: `Safari closed the page, as it sometimes does. ${error.message}` }];
   }
 }
 

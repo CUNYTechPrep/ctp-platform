@@ -139,7 +139,7 @@ function endText(end: RunEnd): string {
 }
 
 export type CheckOptions = {
-  /** Also run code that uses memory without end. It can crash the tab, which is what it is there to find out. */
+  /** Only run code that uses memory without end. It has a page of its own, because Safari can close the page over it. */
   memory?: boolean;
   onResult?: (result: CheckResult) => void;
 };
@@ -186,6 +186,19 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
       const label = RUNNER_LANGUAGE_LABELS[language];
       const run = (code: string) => runOnce(runner, { language, code });
       const test = (code: string) => runOnce(runner, { language, code, tests: SAMPLE_TESTS });
+
+      if (memory) {
+        const grow = {
+          typescript: `const kept: number[][] = [];\nwhile (true) kept.push(new Array(1_000_000).fill(1.5));\n`,
+          python: `kept = []\nwhile True:\n    kept.append(bytearray(10_000_000))\n`,
+        };
+        await check(`${label}: code that uses memory without end is stopped`, async () => {
+          const { value: done, longestPause } = await whileWatchingThePage(run(grow[language]));
+          const after = await run(HELLO[language]);
+          return { ok: done.end.status !== "finished" && after.output === "hello\n", detail: `${endText(done.end)}; longest page pause ${longestPause} ms; next run ${endText(after.end)}` };
+        });
+        continue;
+      }
 
       await check(`${label}: the starting code runs`, async () => {
         const done = await run(SAMPLE_STARTER[language]);
@@ -273,18 +286,6 @@ export async function runChecks({ memory = false, onResult }: CheckOptions = {})
         const done = await run(HELLO[language]);
         return { ok: done.output === "hello\n", detail: `${endText(done.end)} after ${((performance.now() - from) / 1000).toFixed(1)} s` };
       });
-
-      if (memory) {
-        const grow = {
-          typescript: `const kept: number[][] = [];\nwhile (true) kept.push(new Array(1_000_000).fill(1.5));\n`,
-          python: `kept = []\nwhile True:\n    kept.append(bytearray(10_000_000))\n`,
-        };
-        await check(`${label}: code that uses memory without end is stopped`, async () => {
-          const { value: done, longestPause } = await whileWatchingThePage(run(grow[language]));
-          const after = await run(HELLO[language]);
-          return { ok: done.end.status !== "finished" && after.output === "hello\n", detail: `${endText(done.end)}; longest page pause ${longestPause} ms; next run ${endText(after.end)}` };
-        });
-      }
     }
   } finally {
     runner.dispose();

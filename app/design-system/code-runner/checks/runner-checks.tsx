@@ -10,9 +10,9 @@ import type { CheckReport, CheckResult, runChecks as runChecksType } from "@/lib
 type Run = typeof runChecksType;
 
 /**
- * A browser driven by WebDriver, as in CI, starts by itself and also runs the
- * check that fills the memory. A person presses the button and never gets that
- * one, because it can crash their tab.
+ * A browser driven by WebDriver, as in CI, starts by itself with ?run. With
+ * ?run=memory it runs the checks that fill the memory instead. A person presses
+ * the button and never gets those, because they can crash their tab.
  */
 export function RunnerChecks({ loadChecks = () => import("@/lib/runner/checks").then(({ runChecks }) => runChecks) }: { loadChecks?: () => Promise<Run> }) {
   const [state, setState] = useState<"idle" | "running" | "done" | "failed">("idle");
@@ -38,7 +38,8 @@ export function RunnerChecks({ loadChecks = () => import("@/lib/runner/checks").
   }
 
   useEffect(() => {
-    if (navigator.webdriver && new URLSearchParams(window.location.search).has("run")) void start(true);
+    const run = new URLSearchParams(window.location.search).get("run");
+    if (navigator.webdriver && run !== null) void start(run === "memory");
     // Once, when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

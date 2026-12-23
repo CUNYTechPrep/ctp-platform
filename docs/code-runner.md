@@ -49,6 +49,11 @@ A run is over when the code has finished and no timer it set is still waiting.
 | Cookies, storage, the page | The frame is sandboxed without `allow-same-origin`, so it has an origin of its own |
 | Platform addresses, other sites | The frame's Content-Security-Policy only allows `/_next/static/runner/`, and workers inherit it |
 | Looping or printing forever | The frame's clock, and the output limit in `lib/runner/output.ts` |
+| Filling the memory | The frame's clock. If the browser ends the frame first, the page puts up a new one |
+
+Safari runs the frame in the same process as the page. When code fills the memory
+before the clock runs out, Safari sometimes closes the page and opens it again.
+A fellow's saved draft is still there. The browser checks report it when it happens.
 
 This protects the platform from the code. It does not stop a person from faking a
 result on their own computer, so passing tests are never saved or graded.
