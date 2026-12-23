@@ -206,11 +206,11 @@ export const NotApproved: Story = {
   },
 };
 
-const claim = (text: string, link = "", claiming = true): Claim => ({ text, link, claiming });
+const claim = (text: string, link = "", level: Claim["level"] = null, claiming = true): Claim => ({ level, text, link, claiming });
 const before: Claims = {
-  technical: claim("I found a bug before it went out.", "https://example.com/pull/7"),
-  ownership: claim("I turned “add search” into four issues before anyone wrote code, so nobody waited.", "https://example.com/issues/12"),
-  collaboration: claim("I paired twice this week. Next I want to lead a review.", "", false),
+  technical: claim("I found a bug before it went out.", "https://example.com/pull/7", "FE2"),
+  ownership: claim("I turned “add search” into four issues before anyone wrote code, so nobody waited.", "https://example.com/issues/12", "FE3"),
+  collaboration: claim("I paired twice this week. Next I want to lead a review.", "", null, false),
 };
 const entry = { claims: NO_CLAIMS, before: [{ submissionId: "e1", week: 2, claims: before }] };
 
@@ -220,6 +220,9 @@ export const WeeklyEntry: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const technical = within(canvas.getByRole("group", { name: "Technical" }));
+    await userEvent.click(technical.getByRole("combobox", { name: "The level this shows" }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: "FE2" }));
+    await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
     await userEvent.type(technical.getByLabelText("What you did, and why it's strong"), "I found a bug before it went out.");
     await userEvent.type(technical.getByLabelText("A link that shows it"), "example");
     await expect(technical.getByText(/isn't a whole web address yet/)).toBeVisible();
@@ -227,11 +230,13 @@ export const WeeklyEntry: Story = {
     await userEvent.type(technical.getByLabelText("A link that shows it"), "https://example.com/pull/7");
     const collaboration = within(canvas.getByRole("group", { name: "Collaboration" }));
     await userEvent.click(collaboration.getByLabelText("I'm not going for a move here"));
+    await expect(collaboration.queryByRole("combobox")).toBeNull();
     await userEvent.type(collaboration.getByLabelText("What you did, and what's next"), "I paired twice.");
     await expect(collaboration.getByLabelText("A link, if you have one")).toBeVisible();
-    const claims = { technical: claim("I found a bug before it went out.", "https://example.com/pull/7"), ownership: claim(""), collaboration: claim("I paired twice.", "", false) };
+    const claims = { technical: claim("I found a bug before it went out.", "https://example.com/pull/7", "FE2"), ownership: claim(""), collaboration: claim("I paired twice.", "", null, false) };
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims })), { timeout: 3_000 });
     await expect(canvas.getByRole("link", { name: "https://example.com/issues/12" })).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(canvas.getByText(", shows FE3")).toBeVisible();
   },
 };
 export const WeeklyEntryClosed: Story = { args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } } };
