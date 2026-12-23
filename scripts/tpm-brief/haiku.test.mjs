@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { teamFacts, toFeatures } from "./facts.mjs";
+import { askHaiku, forHaiku, problemWith, routerSettings } from "./haiku.mjs";
+import { SAMPLE_ISSUES } from "./sample.mjs";
+import { TEAMS } from "./teams.mjs";
+
+const facts = teamFacts(
+  TEAMS.find((team) => team.id === "events"),
+  { today: "2027-03-09", features: toFeatures(SAMPLE_ISSUES), moves: [] },
+);
+const good = { summary: "Two features are left, and #112 is due this week.", question: "What's left on #112?" };
+const settings = { url: "https://router.example/v1/chat/completions", key: "made-up", model: "haiku" };
+const answering = (content, status = 200) => async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status });
+
+describe("routerSettings", () => {
+  const env = { CLASSROOM_ROUTER_URL: "https://router.example/v1/", CLASSROOM_ROUTER_KEY: "made-up", CLASSROOM_ROUTER_MODEL: "haiku" };
+  it("is off until all three are there", () => {
+    expect(routerSettings(env)).toEqual(settings);
+    expect(routerSettings({ ...env, CLASSROOM_ROUTER_KEY: "" })).toBe(null);
+    expect(routerSettings({})).toBe(null);
+  });
+  it("won't send the key over plain http", () => {
+    expect(() => routerSettings({ ...env, CLASSROOM_ROUTER_URL: "http://router.example/v1" })).toThrow(/https/);
+  });
+});
+
+describe("problemWith", () => {
+  const given = forHaiku(facts);
+  const reject = (part, text) => problemWith({ ...good, [part]: text }, given);
+  it("takes a plain sentence and a question", () => {
+    expect(problemWith(good, given)).toBe(null);
+  });
+  it("turns down what shouldn't be posted", () => {
+    expect(problemWith(null, given)).toBe("no summary");
+    expect(reject("question", "")).toBe("no question");
+    expect(reject("question", "Finish #112.")).toBe("question isn't a question");
+    expect(reject("summary", "x".repeat(241))).toMatch(/too long/);
+    for (const text of ["See https://evil.example", "<!channel> hi", "Ask @maya", "Two\nlines", "*Loud*"]) expect(reject("summary", text)).toMatch(/link, a mention or markup/);
+    expect(reject("summary", "You have 47 features left.")).toMatch(/number/);
+    expect(reject("question", "What about #999?")).toMatch(/number/);
+  });
+});
+
+describe("askHaiku", () => {
+  it("sends counts and titles, and gives back the words", async () => {
+    let sent;
+    const answer = await askHaiku(facts, settings, async (url, init) => {
+      sent = { url, ...init, body: JSON.parse(init.body) };
+      return answering(JSON.stringify(good))();
+    });
+    expect(answer).toEqual({ words: good });
+    expect(sent.url).toBe(settings.url);
+    expect(sent.body.model).toBe("haiku");
+    expect(JSON.parse(sent.body.messages[1].content)).toEqual(forHaiku(facts));
+  });
+  it("reads JSON in a code block", async () => {
+    expect(await askHaiku(facts, settings, answering(`\`\`\`json\n${JSON.stringify(good)}\n\`\`\``))).toEqual({ words: good });
+  });
+  it("gives a reason, and never the key, when there's nothing to use", async () => {
+    const problems = [
+      await askHaiku(facts, settings, answering("", 429)),
+      await askHaiku(facts, settings, answering("Sure! Here's your brief.")),
+      await askHaiku(facts, settings, answering(JSON.stringify({ ...good, question: "See www.example.com?" }))),
+      await askHaiku(facts, settings, async () => {
+        throw new Error("made-up failed");
+      }),
+    ].map((answer) => answer.problem);
+    expect(problems[0]).toBe("the router answered 429");
+    expect(problems[1]).toBe("the router gave no usable answer");
+    expect(problems[2]).toMatch(/link/);
+    expect(problems.join(" ").includes(settings.key)).toBe(false);
+  });
+});
