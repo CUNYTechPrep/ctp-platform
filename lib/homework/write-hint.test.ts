@@ -27,7 +27,7 @@ describe("writeHint", () => {
     expect(await writeHint(router(says(" What is it called? ")), question)).toEqual({ text: "What is it called?", source: "HAIKU", tokensIn: 100, tokensOut: 10 });
   });
 
-  it.each([["a never-say phrase", "Could you Compare Lengths?"], ["code", "Try?\n```\nx\n```"], ["no question", "Look again."], ["nothing", null]])("asks once more after %s, and says why", async (_name, bad) => {
+  it.each([["a never-say phrase", "Could you Compare Lengths?"], ["code", "Try?\n```\nx\n```"], ["a line of code", "What if longest = names[0] came first?"], ["no question", "Look again."], ["nothing", null]])("asks once more after %s, and says why", async (_name, bad) => {
     const ask = router(says(bad), says("Which name is first?"));
     expect(await writeHint(ask, question)).toEqual({ text: "Which name is first?", source: "HAIKU", tokensIn: 200, tokensOut: 20 });
     expect(ask.mock.calls[1]![0].messages.at(-1)!.content).toContain("can't be shown");
