@@ -124,8 +124,9 @@ don't count as a change. Twelve a day for each fellow, New York time.
 
 Haiku writes the hint from the problem, the fellow's work and the instructor's
 note for that hint (`lib/homework/write-hint.ts`). Drawings reach it as a list of
-boxes, tables and arrows (`lib/homework/work-text.ts`). It never gets a name, or
-the solution. A hint that fails a check in `lib/homework/hint-rules.ts` is asked
+boxes, tables and arrows (`lib/homework/work-text.ts`). It never gets the
+solution or anything from the fellow's account. What they typed goes as it is,
+and the page says so before they ask. A hint that fails a check in `lib/homework/hint-rules.ts` is asked
 for once more, and after that the fellow gets the one in `staff/hints.md`. That
 one also shows when Haiku is down or isn't set up, so hints always work.
 

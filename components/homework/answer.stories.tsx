@@ -95,13 +95,15 @@ export const AskingForHints: Story = {
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { hints: [{ tier: 1, text: "Who else has to do something before the book is at the desk?" }], block: "locked" } });
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/without your name/)).toBeVisible();
+    await expect(canvas.getByText(/Your account isn't sent/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Get a hint" })).toBeDisabled();
     await userEvent.type(canvas.getByLabelText("Your answer"), "They press Hold.");
     await userEvent.click(canvas.getByRole("button", { name: "Get a hint" }));
     await waitFor(() => expect(canvas.getByText(/Who else has to do something/)).toBeVisible());
     // The work was saved before the server was asked to read it.
     await expect(send).toHaveBeenCalledTimes(1);
+    // The server only asks Claude for a page that said so.
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/hints", { openedBy: "me", toClaude: true });
     await expect(canvas.getByRole("button", { name: "Get hint 2" })).toBeDisabled();
     await userEvent.type(canvas.getByLabelText("Your answer"), " A librarian looks for it.");
     await expect(canvas.getByRole("button", { name: "Get hint 2" })).toBeEnabled();

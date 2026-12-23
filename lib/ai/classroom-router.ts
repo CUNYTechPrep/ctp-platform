@@ -27,10 +27,19 @@ type Settings = { url: string; key: string; model: string };
 
 function settingsFrom(env: RuntimeEnv): Settings | null {
   const [url, key, model] = ["CLASSROOM_ROUTER_URL", "CLASSROOM_ROUTER_KEY", "CLASSROOM_ROUTER_MODEL"].map((name) => stringVar(env, name));
-  return url && key && model ? { url: `${url.replace(/\/+$/, "")}/chat/completions`, key, model } : null;
+  if (!url || !key || !model) return null;
+  // The key and what a fellow wrote go to this address.
+  if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(url)) {
+    console.error("classroom router: CLASSROOM_ROUTER_URL has to start with https://, so it's off");
+    return null;
+  }
+  return { url: `${url.replace(/\/+$/, "")}/chat/completions`, key, model };
 }
 
 const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
+
+/** Lets go of an answer nobody reads. A connection that already broke is no reason to stop. */
+const drop = (response: Response | null) => response?.body?.cancel().catch(() => {});
 
 type Completion = { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null;
 
@@ -54,14 +63,14 @@ export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: numbe
     let response = await post(body);
     // Everyone shares the platform's key, so a full second is worth one more try. A timeout isn't: they've waited long enough.
     if (response && (response.status === 429 || response.status >= 500)) {
-      await response.body?.cancel();
+      await drop(response);
       await wait(RETRY_AFTER_MS);
       response = await post(body);
     }
     if (!response?.ok) {
       // The status only. The body could repeat what a fellow wrote.
       console.error(`classroom router: ${response ? response.status : "no answer"}`);
-      await response?.body?.cancel();
+      await drop(response);
       return { ok: false, reason: "unavailable", tokensIn: 0, tokensOut: 0 };
     }
 

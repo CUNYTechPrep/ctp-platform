@@ -17,8 +17,11 @@ spending cap, and students' projects use it.
 The platform asks Haiku through the router and has no provider key of its own.
 One file knows the router's format (`lib/ai/classroom-router.ts`).
 
-- **Haiku never gets the solution.** It gets the problem, the fellow's work and
-  the instructor's note for one hint. No name, email or GitHub login.
+- **Haiku never gets the solution.** For a hint it gets the problem, the fellow's
+  work as they typed it, the hints they already got, the instructor's note for
+  this one and the problem's `neverSay` list. Nothing from the fellow's account
+  goes along: no name, email or GitHub login. The page says that their work goes
+  to Claude, and a page that didn't say so gets the written hint.
 - **Every reply is checked by code** before anyone sees it: length, a question
   in it, no code, nothing from the problem's `neverSay` list. One more try, and
   then the written version.
@@ -32,7 +35,8 @@ One file knows the router's format (`lib/ai/classroom-router.ts`).
 
 - Homework works with no AI at all. That is also how CI and a fresh clone run.
 - One place to change if the router's format does.
-- Tokens are saved with each reply, so the real cost can be read from the database.
+- Tokens are saved with each reply, so the database shows roughly what it costs.
+  An answer that got lost on the way isn't in there. The router's own count is.
 
 ### Negative
 
