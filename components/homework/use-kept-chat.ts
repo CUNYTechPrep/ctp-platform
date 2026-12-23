@@ -30,13 +30,19 @@ function write(key: string, chat: string) {
   for (const listener of listeners) listener();
 }
 
+/** Another tab wrote something. If it cleared a chat, the copy here goes too. */
+function onStorage({ key, newValue }: StorageEvent) {
+  if (key === null) refused.clear();
+  else if (newValue === null) refused.delete(key);
+  for (const listener of listeners) listener();
+}
+
 function subscribe(listener: () => void) {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(listener);
-  // Another tab wrote something.
-  window.addEventListener("storage", listener);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", listener);
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -46,7 +52,8 @@ export type KeptChat = {
   ready: boolean;
   /** False when the browser refused, so the chat goes when the page closes. */
   stays: boolean;
-  add: (said: ChatLine[]) => void;
+  /** `hadChat` says whether there was one when they asked. If it's gone by now, they cleared it in another tab, and it stays cleared. */
+  add: (said: ChatLine[], hadChat: boolean) => void;
   clear: () => void;
 };
 
@@ -60,7 +67,10 @@ export function useKeptChat(userId: string, itemId: string): KeptChat {
     ready: stored !== null,
     stays: !refused.has(key),
     // Read again, because another tab may have added to it.
-    add: (said) => write(key, JSON.stringify(mergeChat(readChat(read(key)), said))),
+    add: (said, hadChat) => {
+      const now = read(key);
+      if (now || !hadChat) write(key, JSON.stringify(mergeChat(readChat(now), said)));
+    },
     clear: () => write(key, ""),
   };
 }
