@@ -2,9 +2,8 @@ import { z } from "zod";
 
 import { getRouter } from "@/lib/ai/classroom-router";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
-import { readRuntimeEnv, stringVar } from "@/lib/env";
 import { nothingHere, withFellow } from "@/lib/homework/fellow-request";
-import { helpNote } from "@/lib/homework/help-note";
+import { HELP_NOTE } from "@/lib/homework/help-note";
 import { MAX_KEPT_CHARS, MAX_KEPT_LINES, MAX_MESSAGE_CHARS } from "@/lib/homework/interview-state";
 import { talk } from "@/lib/homework/interviewer";
 
@@ -31,9 +30,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const say = saySchema.safeParse(await readJson(request));
     if (!say.success) return errorResponse(400, "bad_request", `Write a message of up to ${MAX_MESSAGE_CHARS.toLocaleString("en-US")} characters.`);
     if (say.data.openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
-    const env = await readRuntimeEnv();
     // A page that showed the interviewer as out never said that anything goes to Claude.
-    const router = say.data.toClaude ? await getRouter(env) : null;
+    const router = say.data.toClaude ? await getRouter() : null;
     const said = await talk(db, { place, userId, itemId: id, now: new Date() }, say.data, router, say.data.kept);
     if (said.result === "missing") return nothingHere();
     if (said.result === "busy") return errorResponse(409, "conflict", "Your last message is still being answered, maybe in another tab.");
@@ -43,6 +41,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const again = say.data.action === "message" ? "Your message is still in the box, so try again in a minute." : "Try again in a minute.";
       return jsonResponse({ interview, message: `The interviewer can't answer right now. ${again}` }, 503);
     }
-    return jsonResponse(said.result === "trouble" ? { interview, help: helpNote(stringVar(env, "HOMEWORK_HELP_CONTACT")) } : { interview, said: said.said });
+    return jsonResponse(said.result === "trouble" ? { interview, help: HELP_NOTE } : { interview, said: said.said });
   });
 }

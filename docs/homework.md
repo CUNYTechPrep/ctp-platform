@@ -154,11 +154,9 @@ hint button's place when a problem has `interviewer: true`.
   turn anything in.
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions.
-- When someone writes that they may be in danger, the page shows 988 and
-  `HOMEWORK_HELP_CONTACT`. That message isn't saved on the platform or in their
-  browser, and nobody is told. We
-  notice the plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also
-  with no Haiku. Haiku notices more, so that message has gone to Claude.
+- When someone writes that they may be in danger, the page shows 988. That message
+  isn't saved on the platform or in their browser, and nobody is told. We notice the
+  plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also with no Haiku. Haiku notices more, so that message has gone to Claude.
 - A hint whose reply was lost comes back the next time they press the button.
 
 **What was said stays in the fellow's browser** (`lib/homework/kept-chat.ts`),
