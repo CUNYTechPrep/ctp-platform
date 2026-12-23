@@ -141,6 +141,25 @@ export const Clearing: Story = {
   },
 };
 
+/** They clear the chat in another tab while this one waits for a reply. It stays cleared. */
+export const ClearedMeanwhile: Story = {
+  args: { first: { ...fresh, sent: 1 } },
+  beforeEach: keep(lines.slice(0, 2)),
+  play: async ({ canvasElement }) => {
+    let answer: (value: { status: number; data: unknown }) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your message"), "And spaces?{Enter}");
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    localStorage.removeItem(chatKey("me", "sample"));
+    window.dispatchEvent(new StorageEvent("storage", { key: chatKey("me", "sample"), newValue: null }));
+    await waitFor(() => expect(canvas.queryByText("What if nobody is coming?")).toBeNull());
+    answer({ status: 200, data: { interview: { ...fresh, sent: 2 }, said: lines.slice(2, 4) } });
+    await waitFor(() => expect(canvas.getByText("2 messages you sent aren't in this browser.")).toBeVisible());
+    await expect(localStorage.getItem(chatKey("me", "sample"))).toBeNull();
+  },
+};
+
 /** The browser has no room, or keeps nothing. The chat goes on until the page closes. */
 export const NothingKept: Story = {
   // Its own chat, because the page holds on to it until it closes.

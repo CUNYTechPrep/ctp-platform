@@ -177,7 +177,8 @@ describe("a message", () => {
     clock += 61_000;
     expect(await tell("Two", router(says({ reply: "Second." })))).toMatchObject({ result: "ok" });
     answer(says({ reply: "First." }));
-    expect(await waiting).toMatchObject({ result: "unavailable" });
+    // With where the chat stands by now.
+    expect(await waiting).toMatchObject({ result: "unavailable", interview: { sent: 1 } });
     expect(kept().map(({ text }) => text)).toEqual(["Two", "Second."]);
     expect(await loadInterview(db, who(), true)).toMatchObject({ sent: 1 });
   });
@@ -232,6 +233,13 @@ describe("I'm stuck", () => {
     const ask = router(says({ reply: "Yes." }));
     await tell("Hello again", ask);
     expect(ask.mock.calls[0]![0].messages.map(({ content }) => content).slice(1, -1)).toEqual([expect.stringContaining("I'm stuck."), "What does longest hold first?"]);
+  });
+
+  it("still shows a hint whose press got lost", async () => {
+    await write("longest = names[0]");
+    const [, hint] = saidIn(await tell({ action: "stuck" }, router(says({ hint: "What does longest hold first?" }))));
+    await db.chatMessage.deleteMany({ where: { itemId: items["longest-name"], kind: "STUCK" } });
+    expect(await loadInterview(db, who(), true)).toMatchObject({ hints: [hint], stuck: "locked" });
   });
 
   it("gives a hint again when it never reached the chat, before any new one", async () => {

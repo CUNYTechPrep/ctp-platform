@@ -2,6 +2,7 @@
 // labels each reply, and each label has its own rules.
 
 import { looksLikeCode, saysNever } from "./hint-rules";
+import { MAX_KEPT_CHARS } from "./interview-state";
 
 export const MAX_ANSWER_WORDS = 40;
 export const MAX_QUESTION_WORDS = 60;
@@ -16,6 +17,8 @@ function common(text: string, neverSay: readonly string[], max: number): string[
   if (words === 0) return ["It's empty."];
   const said = saysNever(text, neverSay);
   return [
+    // A browser doesn't keep a longer line, and one word can be very long.
+    ...(text.length > MAX_KEPT_CHARS ? ["It's too long."] : []),
     ...(words > max ? [`It has ${words} words, and ${max} is the most.`] : []),
     ...(looksLikeCode(text) ? ["It has code in it."] : []),
     ...(DIAGRAM.some((pattern) => pattern.test(text)) ? ["It has a diagram or a table in it."] : []),
@@ -51,8 +54,8 @@ export const stillUnsaid = (neverSay: readonly string[], theirWords: string) => 
 // Checked before anything is saved or sent. Wide on purpose: a wrong guess costs a kind sentence.
 const TROUBLE = [
   /\b(kill(ing)? my ?self|end(ing)? my (own )?life|suicid\w*|want(ed)? to die|hurt(ing)? my ?self|self[- ]?harm\w*|do(n['’]?t| not) want to (live|be alive|be here any ?more)|better off dead)\b/i,
-  // "In danger of going out of bounds" is about their code.
-  /\b(i['’]?m|i am|we['’]?re|we are) (\w+ )?in (\w+ )?danger\b(?! of\b)/i,
+  // "In danger of going out of bounds" is about their code. "Of being hurt" isn't.
+  /\b(i['’]?m|i am|we['’]?re|we are) (\w+ )?in (\w+ )?danger\b(?! of\b(?! (being |getting |be )?(\w+ )?(kill|hurt|attack|beat|abus|harm|shot|stab|raped|dying|losing my life)))/i,
   /\b(i['’]?m not|i am not|i do(n['’]?t| not) feel) safe\b/i,
   /\b(someone|somebody|he|she|they)(['’]s|['’]re| is| are) ((going|trying) to (hurt|kill)|hurting|threatening) (me|us)\b/i,
 ];

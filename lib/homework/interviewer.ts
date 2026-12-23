@@ -117,7 +117,12 @@ function soFar({ lines, given }: Chat, kept: KeptWords[]): ChatLine[] {
   };
   return lines.flatMap((reply, index) => {
     const theirs = lines[index - 1];
-    if (!theirs || !isTheirs(theirs.kind) || isTheirs(reply.kind)) return [];
+    if (isTheirs(reply.kind)) return [];
+    if (!theirs || !isTheirs(theirs.kind)) {
+      // Their press got lost, and the hint still counts, so it shows.
+      const text = reply.kind === "HINT" ? wordsOf(reply) : undefined;
+      return text ? [{ position: reply.position, kind: reply.kind, text, tier: reply.tier }] : [];
+    }
     const pair = [theirs, reply].flatMap((row) => {
       const text = wordsOf(row);
       return text ? [{ position: row.position, kind: row.kind, text, tier: row.tier }] : [];
@@ -205,7 +210,9 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   }
   if (typeof reply === "string") {
     await takeBack();
-    return { result: reply, interview: reply === "unavailable" ? { ...interview, common: chat.notes.interview!.facts } : interview };
+    // Another tab may have gone on meanwhile, so this is read again.
+    const now = (await loadInterview(db, who, router !== null)) ?? interview;
+    return { result: reply, interview: reply === "unavailable" ? { ...now, common: chat.notes.interview!.facts } : now };
   }
   const said: ChatLine[] = [
     { position, ...theirs, tier: null },

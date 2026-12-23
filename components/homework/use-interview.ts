@@ -54,6 +54,7 @@ export function useInterview({ itemId, userId, first, post, beforeSend, onAnswer
       const toClaude = interview.out !== "off";
       // Haiku reads what was said so far, and only this browser has it. A hint doesn't need it.
       const soFar = toClaude && what.action !== "stuck" ? kept.lines.map(({ position, text }) => ({ position, text })) : [];
+      const hadChat = kept.lines.length > 0;
       const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, openedBy: userId, toClaude, kept: soFar });
       const data = (answer?.data ?? {}) as { interview?: Interview; said?: ChatLine[]; help?: string; message?: string };
       if (data.interview) {
@@ -65,7 +66,7 @@ export function useInterview({ itemId, userId, first, post, beforeSend, onAnswer
         return false;
       }
       setHelp(data.help ?? null);
-      if (data.said?.length) kept.add(data.said);
+      if (data.said?.length) kept.add(data.said, hadChat);
       const reply = data.said?.at(-1);
       if (reply) onReply?.(reply);
       return true;
