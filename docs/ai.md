@@ -136,6 +136,7 @@ CLASSROOM_ROUTER_MODEL=claude-haiku-5-5
 
 In a GitHub Codespace, make three
 [Codespaces secrets](https://github.com/settings/codespaces) with those names instead, and give them to this repository.
+A key in `.dev.vars` wins, and then all three settings come from that file.
 
 - It's for trying things out. Anthropic says that
   [this format](https://platform.claude.com/docs/en/api/openai-sdk) isn't meant for production.

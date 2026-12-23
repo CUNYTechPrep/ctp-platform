@@ -49,8 +49,25 @@ describe("prepareEnv", () => {
     expect(readFileSync(join(root, ".dev.vars"), "utf8")).toBe(vars);
   });
 
-  it("takes the router's settings from a Codespace's secrets, and writes them nowhere", () => {
-    expect(prepareEnv(root, { CLASSROOM_ROUTER_KEY: "made-up" }).CLASSROOM_ROUTER_KEY).toBe("made-up");
-    expect(readFileSync(join(root, ".dev.vars"), "utf8")).not.toContain("made-up");
+  describe("the router's settings", () => {
+    const codespace = { CLASSROOM_ROUTER_URL: "https://codespace.example.com", CLASSROOM_ROUTER_KEY: "made-up", CLASSROOM_ROUTER_MODEL: "theirs" };
+
+    it("come from a Codespace's secrets, and are written nowhere", () => {
+      expect(prepareEnv(root, codespace)).toMatchObject(codespace);
+      expect(readFileSync(join(root, ".dev.vars"), "utf8")).not.toContain("made-up");
+    });
+
+    it("never mix, so a key only goes to the address it came with", () => {
+      writeFileSync(join(root, ".dev.vars"), "CLASSROOM_ROUTER_URL=https://older.example.com\nCLASSROOM_ROUTER_MODEL=older\n");
+      expect(prepareEnv(root, codespace)).toMatchObject(codespace);
+      expect(prepareEnv(root, { CLASSROOM_ROUTER_KEY: "made-up" }).CLASSROOM_ROUTER_URL).toBe("");
+      writeFileSync(join(root, ".dev.vars"), "CLASSROOM_ROUTER_URL=https://mine.example.com\nCLASSROOM_ROUTER_KEY=also-made-up\n");
+      expect(prepareEnv(root, codespace)).toMatchObject({ CLASSROOM_ROUTER_URL: "https://mine.example.com", CLASSROOM_ROUTER_KEY: "also-made-up", CLASSROOM_ROUTER_MODEL: "" });
+    });
+  });
+
+  it("sends no mail and shows no sign-in links, whatever the files say", () => {
+    writeFileSync(join(root, ".dev.vars"), "DEV_OUTBOX=1\nRESEND_API_KEY=made-up\n");
+    expect(prepareEnv(root, {})).toMatchObject({ DEV_OUTBOX: "", RESEND_API_KEY: "" });
   });
 });

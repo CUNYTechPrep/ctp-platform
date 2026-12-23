@@ -36,7 +36,7 @@ async function findBinaries(root) {
 export async function openPostgres(root, { fresh = false } = {}) {
   const bin = await findBinaries(root);
   const home = join(root, ".local");
-  const [data, done, log] = [join(home, "postgres"), join(home, "postgres-ready"), join(home, "postgres.log")];
+  const [data, done, seeded, log] = [join(home, "postgres"), join(home, "postgres-ready"), join(home, "postgres-seeded"), join(home, "postgres.log")];
   const pgCtl = (...args) => spawnSync(join(bin, "pg_ctl"), [...args, "-D", data], { stdio: "ignore", windowsHide: true }).status === 0;
   const isUp = () => existsSync(data) && pgCtl("status");
   const stop = () => isUp() && pgCtl("stop", "-m", "fast", "-w");
@@ -45,7 +45,7 @@ export async function openPostgres(root, { fresh = false } = {}) {
   // Without the note that it's done, an earlier try stopped halfway.
   if (fresh || !existsSync(done)) {
     stop();
-    rmSync(done, { force: true });
+    for (const note of [done, seeded]) rmSync(note, { force: true });
     rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     const password = join(home, "postgres-password");
     writeFileSync(password, "ctp\n", { mode: 0o600 });
@@ -65,12 +65,15 @@ export async function openPostgres(root, { fresh = false } = {}) {
   }
 
   const client = new pg.Client({ connectionString: DATABASE_URL.replace(/\/ctp_dev$/, "/postgres") });
-  await client.connect();
   try {
+    await client.connect();
     const { rowCount } = await client.query("select 1 from pg_database where datname = 'ctp_dev'");
     if (!rowCount) await client.query("create database ctp_dev");
+  } catch (error) {
+    stop();
+    throw error;
   } finally {
-    await client.end();
+    await client.end().catch(() => {});
   }
-  return { stop };
+  return { stop, seeded: () => existsSync(seeded), markSeeded: () => writeFileSync(seeded, "") };
 }

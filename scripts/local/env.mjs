@@ -47,14 +47,18 @@ export function prepareEnv(root, env = process.env) {
   save(".dev.vars", devVars, filled);
 
   const values = parse(filled);
+  // All three from the place that has the key, so a key never goes to another provider's address.
+  // A Codespace has its secrets in the environment.
+  const router = !values.CLASSROOM_ROUTER_KEY && env.CLASSROOM_ROUTER_KEY ? env : values;
   return {
     BETTER_AUTH_SECRET: values.BETTER_AUTH_SECRET,
     // For this run only, whatever the files say.
     DATABASE_URL,
     BETTER_AUTH_URL: publicOrigin(env),
     LOCAL_SIGN_IN: "1",
+    // No mail, and no page that shows sign-in links to whoever opens it.
     RESEND_API_KEY: "",
-    // A Codespace has its secrets in the environment.
-    ...Object.fromEntries(ROUTER.filter((name) => !values[name] && env[name]).map((name) => [name, env[name]])),
+    DEV_OUTBOX: "",
+    ...Object.fromEntries(ROUTER.map((name) => [name, router[name] ?? ""])),
   };
 }
