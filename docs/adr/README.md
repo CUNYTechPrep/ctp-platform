@@ -65,3 +65,4 @@ Typos and broken links can be fixed in place.
 | 0014 | [Staging and production Wrangler environments, with a preview version per PR](0014-staging-production-and-preview-versions.md) | Proposed | 2026-12-21 |
 | 0015 | [Workers AI and Vectorize, bound only in deployed environments](0015-workers-ai-and-vectorize-in-deployed-environments.md) | Proposed | 2026-12-21 |
 | 0016 | [Code owners for shared paths, and checked rules for migrations](0016-code-owners-and-migration-rules.md) | Proposed | 2026-12-21 |
+| 0021 | [A scheduled GitHub Actions script writes the TPM brief](0021-tpm-brief-from-github-actions.md) | Proposed | 2026-12-23 |

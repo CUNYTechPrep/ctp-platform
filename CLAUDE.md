@@ -16,7 +16,7 @@ This repo holds the **core** (sign-in, roles, profiles, the shared data model) a
 
 There is no `next` package: `next/*` imports (`next/link`, `next/navigation`, `next/headers`…) come from vinext. Don't install `next`.
 
-Why each choice was made: see `docs/adr/`. How teams use issues, labels, PRs and the Projects board: `docs/github-workflow.md`.
+Why each choice was made: see `docs/adr/`. How teams use issues, labels, PRs and the Projects board: `docs/github-workflow.md`. The twice-weekly brief for TPMs: `docs/tpm-brief.md`.
 
 ## Roles and sign-in
 
