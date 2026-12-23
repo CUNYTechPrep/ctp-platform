@@ -6,7 +6,8 @@
 ## Context
 
 A different fellow is TPM each week, and needs to know before standup what the
-team's plan says is done, late and next. Teams keep that plan as GitHub issues
+team's plan says is done, late and next, and which pull requests are stuck on a
+review. Teams keep that plan as GitHub issues
 with a milestone per class week. GitHub shows a milestone's progress for the
 whole repo, not per team, and its burn up chart doesn't show what was due.
 
@@ -16,15 +17,16 @@ Week 10.
 ## Decision
 
 A script in `scripts/tpm-brief/` runs on a schedule in GitHub Actions, reads
-issues with the workflow's own read-only token, and posts one message per team
+issues, pull requests and reviews with the workflow's own read-only token, and posts one message per team
 through a Slack incoming webhook.
 
 - **The due week is the milestone,** not a field on the Projects board. The
   workflow's token can read milestones. It can't read an organization's Projects.
 - **Code counts, Haiku words.** Haiku writes one sentence and one question from
-  counts and titles, through the classroom router. Code checks both, and the
+  counts, titles and CodeRabbit's headlines, through the classroom router. Code checks both, and the
   brief is complete without them.
-- **Teams, never people.** Nothing about who did what is read into the facts.
+- **Teams, never people.** Nothing about who did what is read into the facts, and people's comments are
+  counted, not quoted.
 - **Off until a repository variable is on.** Merging this posts nothing.
 
 ## Consequences

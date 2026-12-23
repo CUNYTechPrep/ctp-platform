@@ -1,7 +1,7 @@
 name: TPM brief
 
 # Twice a week, tells each platform team what its plan says is done, late and
-# next (docs/tpm-brief.md). The schedule does nothing until the repository
+# next, and what its pull requests wait on (docs/tpm-brief.md). The schedule does nothing until the repository
 # variable TPM_BRIEF is "on". A run by hand only prints, unless "post" is ticked.
 on:
   schedule:
@@ -21,6 +21,7 @@ on:
 permissions:
   contents: read
   issues: read
+  pull-requests: read
 
 concurrency:
   group: tpm-brief

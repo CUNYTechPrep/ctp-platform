@@ -1,11 +1,12 @@
-// Reads issues and milestone changes from GitHub. Read only.
+// Reads issues, milestone changes and open pull requests from GitHub. Read only.
 
+import { PULL_REQUESTS_QUERY } from "./pull-requests.mjs";
 import { FEATURE_LABEL } from "./teams.mjs";
 
 const MOST_EVENT_PAGES = 30;
 
-/** @param {{ repo: string, token: string, base?: string }} settings */
-export function githubReader({ repo, token, base = "https://api.github.com" }, fetcher = fetch) {
+/** @param {{ repo: string, token: string, base?: string, graphql?: string }} settings */
+export function githubReader({ repo, token, base = "https://api.github.com", graphql = "https://api.github.com/graphql" }, fetcher = fetch) {
   const page = async (path, number) => {
     const response = await fetcher(`${base}/repos/${repo}${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${number}`, {
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28" },
@@ -15,6 +16,25 @@ export function githubReader({ repo, token, base = "https://api.github.com" }, f
   };
 
   return {
+    /** Every open pull request with its reviews. GraphQL, because REST doesn't say which comments are resolved. */
+    async openPullRequests() {
+      const [owner, name] = repo.split("/");
+      const nodes = [];
+      for (let after = null; ; ) {
+        const response = await fetcher(graphql, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify({ query: PULL_REQUESTS_QUERY, variables: { owner, name, after } }),
+        });
+        if (!response.ok) throw new Error(`GitHub answered ${response.status} for pull requests`);
+        const { data, errors } = await response.json();
+        if (errors?.length || !data?.repository) throw new Error(`GitHub couldn't read pull requests: ${errors?.[0]?.message ?? "no answer"}`);
+        const { pageInfo, nodes: batch } = data.repository.pullRequests;
+        nodes.push(...batch);
+        if (!pageInfo.hasNextPage) return nodes;
+        after = pageInfo.endCursor;
+      }
+    },
     /** Every planned feature, open and closed. */
     async featureIssues() {
       const issues = [];

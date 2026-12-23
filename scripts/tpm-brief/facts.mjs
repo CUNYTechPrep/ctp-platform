@@ -1,8 +1,9 @@
-// Counts a team's planned features against the class calendar. Pure, so it is
-// unit tested. It never looks at who opened, closed or was assigned an issue:
-// the brief is about a team's plan, not about a person.
+// Counts a team's planned features against the class calendar, and adds its open
+// pull requests. Pure, so it is unit tested. It never looks at who opened, closed
+// or was assigned an issue: the brief is about a team's plan, not about a person.
 
 import { LAST_WEEK, nextClass, previousBrief } from "./calendar.mjs";
+import { teamPullRequests } from "./pull-requests.mjs";
 import { FEATURE_LABEL } from "./teams.mjs";
 
 /**
@@ -56,9 +57,9 @@ function weekBefore(moves) {
 
 /**
  * @param {{ section: "tuesday" | "friday", name: string, labels: string[] }} team
- * @param {{ today: string, features: Feature[], moves: Move[] }} input
+ * @param {{ today: string, features: Feature[], moves: Move[], pullRequests?: import("./pull-requests.mjs").PullRequest[] }} input
  */
-export function teamFacts(team, { today, features, moves }) {
+export function teamFacts(team, { today, features, moves, pullRequests = [] }) {
   const next = nextClass(team.section, today);
   if (!next) return null;
   const since = previousBrief(team.section, today);
@@ -86,6 +87,7 @@ export function teamFacts(team, { today, features, moves }) {
     dueNext: open.filter((feature) => feature.week === next.week + 1),
     noWeek: open.filter((feature) => feature.week === null),
     moved,
+    pullRequests: teamPullRequests(team, pullRequests, since),
     left: open.length,
     classesLeft: LAST_WEEK - next.week + 1,
   };
