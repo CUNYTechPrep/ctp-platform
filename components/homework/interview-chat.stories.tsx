@@ -28,10 +28,10 @@ const lines: ChatLine[] = [
 /** What this browser kept from before. */
 const keep = (chat: ChatLine[]) => () => localStorage.setItem(chatKey("me", "sample"), JSON.stringify(chat));
 
-type ChatProps = { first: Interview; changed: boolean; withMicrophone: boolean };
+type ChatProps = { itemId: string; first: Interview; changed: boolean; withMicrophone: boolean };
 
-function Chat({ first, changed, withMicrophone }: ChatProps) {
-  const talk = useInterview({ itemId: "sample", userId: "me", first, post, beforeSend, onReply });
+function Chat({ itemId, first, changed, withMicrophone }: ChatProps) {
+  const talk = useInterview({ itemId, userId: "me", first, post, beforeSend, onReply });
   // Stands in for a microphone: it fills the box, and the fellow presses Send.
   const beside = withMicrophone
     ? ({ setText, disabled }: { setText: (text: string) => void; disabled: boolean }) => (
@@ -46,7 +46,7 @@ function Chat({ first, changed, withMicrophone }: ChatProps) {
 const meta = {
   title: "Homework/InterviewChat",
   component: Chat,
-  args: { first: fresh, changed: false, withMicrophone: false },
+  args: { itemId: "sample", first: fresh, changed: false, withMicrophone: false },
   decorators: [
     (Story) => (
       <div className="max-w-2xl">
@@ -143,6 +143,8 @@ export const Clearing: Story = {
 
 /** The browser has no room, or keeps nothing. The chat goes on until the page closes. */
 export const NothingKept: Story = {
+  // Its own chat, because the page holds on to it until it closes.
+  args: { itemId: "no-room" },
   beforeEach: () => {
     const full = spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Full", "QuotaExceededError");
