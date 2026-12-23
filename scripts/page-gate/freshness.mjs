@@ -13,7 +13,7 @@ export const SOURCE_FILES = ["proxy.ts"];
  * entries: removing a file changes its directory's mtime but not the file's, so
  * a deletion after the build would otherwise go unnoticed.
  */
-export function newestSourceTime(root) {
+export function newestSourceTime(root, dirs = SOURCE_DIRS, files = SOURCE_FILES) {
   let newest = 0;
   const walk = (path) => {
     newest = Math.max(newest, statSync(path).mtimeMs);
@@ -24,7 +24,7 @@ export function newestSourceTime(root) {
       else newest = Math.max(newest, statSync(full).mtimeMs);
     }
   };
-  for (const dir of SOURCE_DIRS) walk(join(root, dir));
-  for (const file of SOURCE_FILES) newest = Math.max(newest, statSync(join(root, file)).mtimeMs);
+  for (const dir of dirs) walk(join(root, dir));
+  for (const file of files) newest = Math.max(newest, statSync(join(root, file)).mtimeMs);
   return newest;
 }

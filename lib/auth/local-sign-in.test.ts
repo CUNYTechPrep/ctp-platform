@@ -51,21 +51,26 @@ describe("the session", () => {
   const db = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) }) as unknown as Db;
   const email = "daniel.park@example.com";
   let userId: string;
+  const tokens: string[] = [];
+  const signIn = async (env: RuntimeEnv) => {
+    const cookie = (await signInAsSample(db, env, email))!;
+    tokens.push(/session_token=([\w-]+)\./.exec(cookie)![1]!);
+    return cookie;
+  };
 
   beforeAll(async () => {
     userId = (await db.user.findUniqueOrThrow({ where: { email }, select: { id: true } })).id;
   });
   afterAll(async () => {
-    await db.session.deleteMany({ where: { userId, userAgent: "local sign-in" } });
+    await db.session.deleteMany({ where: { token: { in: tokens } } });
     await db.$disconnect();
   });
 
   it("is for that person, with the cookie the address needs", async () => {
-    const cookie = await signInAsSample(db, LOCAL, email);
-    const token = /^better-auth\.session_token=([\w-]+)\./.exec(cookie!)![1]!;
-    expect(await db.session.findUniqueOrThrow({ where: { token }, select: { userId: true } })).toEqual({ userId });
-    expect(cookie).toMatch(/; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800$/);
-    expect(await signInAsSample(db, CODESPACE, email)).toMatch(/^__Secure-better-auth\.session_token=.*; Secure$/);
+    const cookie = await signIn(LOCAL);
+    expect(await db.session.findUniqueOrThrow({ where: { token: tokens[0]! }, select: { userId: true } })).toEqual({ userId });
+    expect(cookie).toMatch(/^better-auth\.session_token=.*; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800$/);
+    expect(await signIn(CODESPACE)).toMatch(/^__Secure-better-auth\.session_token=.*; Secure$/);
   });
 
   it("is never for someone who isn't on the list", async () => {
