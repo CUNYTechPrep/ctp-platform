@@ -39,11 +39,15 @@ const isUp = () => fetch(HEALTH, { signal: AbortSignal.timeout(3_000) }).then(({
 const ready = () => console.log(`\nThe platform is ready: ${origin}\nSign in at ${origin}/sign-in as one of the made-up people.\nCtrl+C stops it.\n`);
 
 async function main() {
-  if (await isUp()) return ready();
+  const fresh = process.argv.includes("--fresh");
+  if (await isUp()) {
+    if (fresh) throw new Error("The platform is already running. Stop it with Ctrl+C where you started it, and try again.");
+    return ready();
+  }
 
   const values = prepareEnv(root);
   console.log("Starting Postgres");
-  const postgres = await openPostgres(root, { fresh: process.argv.includes("--fresh") });
+  const postgres = await openPostgres(root, { fresh });
 
   let worker = null;
   let over = false;
