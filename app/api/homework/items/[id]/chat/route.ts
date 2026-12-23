@@ -10,11 +10,11 @@ import { talk } from "@/lib/homework/interviewer";
 
 export const dynamic = "force-dynamic";
 
-const openedBy = z.string().min(1).max(100);
+const page = { openedBy: z.string().min(1).max(100), toClaude: z.boolean() };
 const saySchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), openedBy }).strict(),
-  z.object({ action: z.literal("stuck"), openedBy }).strict(),
-  z.object({ action: z.literal("done"), openedBy }).strict(),
+  z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), ...page }).strict(),
+  z.object({ action: z.literal("stuck"), ...page }).strict(),
+  z.object({ action: z.literal("done"), ...page }).strict(),
 ]);
 
 // POST /api/homework/items/[id]/chat: a message to the interviewer, or a press
@@ -26,7 +26,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!say.success) return errorResponse(400, "bad_request", `Write a message of up to ${MAX_MESSAGE_CHARS.toLocaleString("en-US")} characters.`);
     if (say.data.openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
     const env = await readRuntimeEnv();
-    const said = await talk(db, { place, userId, itemId: id, now: new Date() }, say.data, await getRouter(env));
+    // A page that showed the interviewer as out never said that anything goes to Claude.
+    const router = say.data.toClaude ? await getRouter(env) : null;
+    const said = await talk(db, { place, userId, itemId: id, now: new Date() }, say.data, router);
     if (said.result === "missing") return nothingHere();
     if (said.result === "busy") return errorResponse(409, "conflict", "Your last message is still being answered, maybe in another tab.");
     const { interview } = said;

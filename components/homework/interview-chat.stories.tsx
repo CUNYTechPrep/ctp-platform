@@ -69,7 +69,7 @@ export const Asking: Story = {
     const box = canvas.getByLabelText("Your message");
     await userEvent.type(box, "What if nobody{Shift>}{Enter}{/Shift}is coming?{Enter}");
     await waitFor(() => expect(within(canvas.getByRole("log")).getByText(/nothing to do/)).toBeVisible());
-    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "message", text: "What if nobody\nis coming?", openedBy: "me" });
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "message", text: "What if nobody\nis coming?", openedBy: "me", toClaude: true });
     await expect(box).toHaveValue("");
     // Where a voice would read the reply out loud.
     await expect(onReply).toHaveBeenCalledWith(lines[1]);
@@ -124,6 +124,8 @@ export const Out: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "I'm stuck" }));
     await waitFor(() => expect(canvas.getByText(/Hint 2 of 4/)).toBeVisible());
     await expect(canvas.getByRole("button", { name: "I'm stuck" })).toBeDisabled();
+    // This page never said that anything goes to Claude, so nothing does.
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "stuck", openedBy: "me", toClaude: false });
   },
 };
 
