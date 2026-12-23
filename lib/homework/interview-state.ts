@@ -5,8 +5,14 @@ import type { HintBlock } from "./hints";
 
 export type ChatLine = { position: number; kind: ChatKind; text: string; /** For a hint: 1 to 4. */ tier: number | null };
 
+/** The words of one line, sent back by the browser. The platform doesn't keep them. */
+export type KeptWords = Pick<ChatLine, "position" | "text">;
+
 export type Interview = {
-  lines: ChatLine[];
+  /** The hints they've had here, each with their press of the button. The rest of the chat is only in their browser. */
+  hints: ChatLine[];
+  /** How many messages they've sent on this problem, from any browser. */
+  sent: number;
   /** Why they can't type a message now. The buttons still work, with what an instructor wrote. */
   out: "off" | "problem-limit" | "day-limit" | null;
   /** Shown when the interviewer is out. */
@@ -22,6 +28,9 @@ export type Interview = {
 export const MAX_MESSAGE_CHARS = 1_000;
 export const MESSAGES_A_PROBLEM = 30;
 export const MESSAGES_A_DAY = 60;
+/** More lines than a chat can have, and longer than any reply. */
+export const MAX_KEPT_LINES = 200;
+export const MAX_KEPT_CHARS = 4_000;
 
 export const isTheirs = (kind: ChatKind) => kind === "MESSAGE" || kind === "STUCK" || kind === "DONE";
 

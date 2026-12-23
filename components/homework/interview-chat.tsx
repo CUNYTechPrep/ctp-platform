@@ -8,6 +8,7 @@ import { InlineCode } from "@/components/homework/inline-code";
 import type { Talk } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
@@ -39,13 +40,47 @@ function Line({ line }: { line: ChatLine }) {
   );
 }
 
+/** There's no other copy, so it asks first. */
+function ClearChat({ onClear, disabled }: { onClear: () => void; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm" disabled={disabled}>
+          Clear this chat
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Clear this chat?</DialogTitle>
+          <DialogDescription>There&apos;s no other copy, so you can&apos;t get it back. Hints you&apos;ve had stay, and the messages you sent still count.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Keep it
+          </Button>
+          <Button
+            onClick={() => {
+              setOpen(false);
+              onClear();
+            }}
+          >
+            Clear it
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /**
  * The chat with the interviewer. `beside` puts a control next to Send that can
  * fill the message box, for example a microphone.
  */
 export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; beside?: (box: MessageBox) => ReactNode }) {
-  const { interview, sending, problem, help, say } = talk;
-  const { lines, out, common, closed } = interview;
+  const { interview, lines, kept, sending, problem, help, say } = talk;
+  const { out, common, closed } = interview;
+  const elsewhere = kept.ready ? interview.sent - lines.filter(({ kind }) => kind === "MESSAGE").length : 0;
   const [text, setText] = useState("");
   const log = useRef<HTMLDivElement>(null);
   // The server has the last word. This only opens the buttons again after a change.
@@ -87,11 +122,22 @@ export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They 
                 Read the problem, then ask me about anything it leaves out. Before you build, tell me your plan.
               </li>
             )}
+            {elsewhere > 0 && (
+              <li className="text-sm text-muted-foreground">
+                {elsewhere === 1 ? "1 message you sent isn't" : `${elsewhere} messages you sent aren't`} in this browser.
+              </li>
+            )}
             {lines.map((line) => (
               <Line key={line.position} line={line} />
             ))}
             {sending && <li className="mr-auto rounded-lg bg-accent p-3 text-accent-foreground">One moment…</li>}
           </ol>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
+            {kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."} CTP counts your messages, and doesn&apos;t save what they say.
+          </p>
+          {kept.lines.length > 0 && <ClearChat onClear={kept.clear} disabled={sending} />}
         </div>
         {help && (
           <p role="alert" className="flex gap-3 rounded-lg border-2 border-primary p-4">

@@ -1,17 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
 import type { ChatLine, Interview } from "@/lib/homework/interview-state";
+import { chatKey } from "@/lib/homework/kept-chat";
 
 const post = fn<Post>();
 const beforeSend = fn<() => Promise<boolean>>();
 const onReply = fn<(reply: ChatLine) => void>();
 
-const fresh: Interview = { lines: [], out: null, common: null, stuck: "empty", done: "empty", closed: false };
+const fresh: Interview = { hints: [], sent: 0, out: null, common: null, stuck: "empty", done: "empty", closed: false };
 const common = [
   { question: "What if nobody is coming?", answer: "Then the printer has nothing to do. Give it `null`." },
   { question: "Do spaces take up room?", answer: 'They do. "Mary Ann" is eight.' },
@@ -24,6 +25,8 @@ const lines: ChatLine[] = [
   { position: 5, kind: "STUCK", text: "I'm stuck.", tier: null },
   { position: 6, kind: "HINT", text: "You're holding one name in your hand and one on the table. What do you need to know about the two of them before you swap?", tier: 2 },
 ];
+/** What this browser kept from before. */
+const keep = (chat: ChatLine[]) => () => localStorage.setItem(chatKey("me", "sample"), JSON.stringify(chat));
 
 type ChatProps = { first: Interview; changed: boolean; withMicrophone: boolean };
 
@@ -52,6 +55,7 @@ const meta = {
     ),
   ],
   beforeEach: () => {
+    localStorage.removeItem(chatKey("me", "sample"));
     post.mockReset();
     onReply.mockReset();
     beforeSend.mockReset();
@@ -64,16 +68,19 @@ type Story = StoryObj<typeof meta>;
 
 export const Asking: Story = {
   play: async ({ canvasElement }) => {
-    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, lines: lines.slice(0, 2) } } });
+    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 1 }, said: lines.slice(0, 2) } });
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "I'm stuck" })).toBeDisabled();
     const box = canvas.getByLabelText("Your message");
     await userEvent.type(box, "What if nobody{Shift>}{Enter}{/Shift}is coming?{Enter}");
     await waitFor(() => expect(within(canvas.getByRole("log")).getByText(/nothing to do/)).toBeVisible());
-    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "message", text: "What if nobody\nis coming?", openedBy: "me", toClaude: true });
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "message", text: "What if nobody\nis coming?", openedBy: "me", toClaude: true, kept: [] });
     await expect(box).toHaveValue("");
     // Where a voice would read the reply out loud.
     await expect(onReply).toHaveBeenCalledWith(lines[1]);
+    // The next one takes along what was said, because only this browser has it.
+    await userEvent.type(box, "And spaces?{Enter}");
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/homework/items/sample/chat", expect.objectContaining({ kept: lines.slice(0, 2).map(({ position, text }) => ({ position, text })) })));
   },
 };
 
@@ -86,12 +93,70 @@ export const TypingOn: Story = {
     await userEvent.type(box, "First.{Enter}");
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     await userEvent.type(box, " Second.");
-    answer({ status: 200, data: { interview: { ...fresh, lines: lines.slice(0, 2) } } });
+    answer({ status: 200, data: { interview: { ...fresh, sent: 1 }, said: lines.slice(0, 2) } });
     await waitFor(() => expect(box).toHaveValue("Second."));
   },
 };
 
-export const Going: Story = { args: { first: { ...fresh, lines, stuck: "locked", done: null } } };
+export const Going: Story = { args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } }, beforeEach: keep(lines) };
+
+/** Someone else used this browser before. */
+export const NotTheirs: Story = {
+  beforeEach: () => {
+    const other = chatKey("someone-else", "sample");
+    localStorage.setItem(other, JSON.stringify(lines));
+    return () => localStorage.removeItem(other);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/only in this browser/)).toBeVisible();
+    await expect(canvas.queryByText("What if nobody is coming?")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Clear this chat" })).toBeNull();
+  },
+};
+
+/** They wrote on another computer. The hints are there, and what was said isn't. */
+export const AnotherBrowser: Story = {
+  args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("2 messages you sent aren't in this browser.")).toBeVisible();
+    await expect(canvas.getByText(/Hint 2 of 4/)).toBeVisible();
+  },
+};
+
+export const Clearing: Story = {
+  args: Going.args,
+  beforeEach: keep(lines),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Clear this chat" }));
+    await userEvent.click(await page.findByRole("button", { name: "Clear it" }));
+    await waitFor(() => expect(canvas.queryByText("What if nobody is coming?")).toBeNull());
+    await expect(localStorage.getItem(chatKey("me", "sample"))).toBeNull();
+    // The platform has the hints, so they stay.
+    await expect(canvas.getByText(/Hint 2 of 4/)).toBeVisible();
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** The browser has no room, or keeps nothing. The chat goes on until the page closes. */
+export const NothingKept: Story = {
+  beforeEach: () => {
+    const full = spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Full", "QuotaExceededError");
+    });
+    return () => full.mockRestore();
+  },
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 1 }, said: lines.slice(0, 2) } });
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your message"), "What if nobody is coming?{Enter}");
+    await waitFor(() => expect(canvas.getByText(/didn't keep this chat/)).toBeVisible());
+    await expect(within(canvas.getByRole("log")).getByText(/nothing to do/)).toBeVisible();
+  },
+};
 
 /** What they typed stays in the box when it couldn't be sent. */
 export const CantAnswer: Story = {
@@ -152,19 +217,19 @@ export const NotSavedYet: Story = {
 export const Out: Story = {
   args: { first: { ...fresh, out: "off", common, stuck: null, done: null } },
   play: async ({ canvasElement }) => {
-    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "locked", done: null, lines: lines.slice(4) } } });
+    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "locked", done: null, hints: lines.slice(4) }, said: lines.slice(4) } });
     const canvas = within(canvasElement);
     await expect(canvas.queryByLabelText("Your message")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "I'm stuck" }));
     await waitFor(() => expect(canvas.getByText(/Hint 2 of 4/)).toBeVisible());
     await expect(canvas.getByRole("button", { name: "I'm stuck" })).toBeDisabled();
     // This page never said that anything goes to Claude, so nothing does.
-    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "stuck", openedBy: "me", toClaude: false });
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", { action: "stuck", openedBy: "me", toClaude: false, kept: [] });
   },
 };
 
-export const LimitReached: Story = { args: { first: { ...fresh, lines, out: "problem-limit", common, stuck: "done", done: "finished" } } };
-export const Closed: Story = { args: { first: { ...fresh, lines, closed: true, stuck: "closed" } } };
+export const LimitReached: Story = { args: { first: { ...fresh, sent: 2, out: "problem-limit", common, stuck: "done", done: "finished" } }, beforeEach: keep(lines) };
+export const Closed: Story = { args: { first: { ...fresh, sent: 2, closed: true, stuck: "closed" } }, beforeEach: keep(lines) };
 
 /** What they wrote isn't kept, and the way to get help stays on the page. */
 export const GettingHelp: Story = {
@@ -174,6 +239,8 @@ export const GettingHelp: Story = {
     await userEvent.type(canvas.getByLabelText("Your message"), "It's all too much{Enter}");
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("988"));
     await expect(onReply).not.toHaveBeenCalled();
+    // Not in this browser either.
+    await expect(localStorage.getItem(chatKey("me", "sample"))).toBeNull();
   },
 };
 

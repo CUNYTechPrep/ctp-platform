@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { useKeptChat, type KeptChat } from "@/components/homework/use-kept-chat";
 import type { ChatLine, Interview, Say } from "@/lib/homework/interview-state";
+import { mergeChat } from "@/lib/homework/kept-chat";
 
 /** What the server answered, or null when it couldn't be reached. */
 export type Post = (path: string, body?: unknown) => Promise<{ status: number; data: unknown } | null>;
@@ -12,6 +14,10 @@ const NOT_SAVED = "Your work isn't saved yet, and the interviewer reads what's s
 
 export type Talk = {
   interview: Interview;
+  /** What this browser has kept, with their hints from the platform. */
+  lines: ChatLine[];
+  /** The copy in this browser, which is the only one. */
+  kept: KeptChat;
   sending: boolean;
   /** Why the last try didn't work. */
   problem: string | null;
@@ -30,6 +36,8 @@ export function useInterview({ itemId, userId, first, post, beforeSend, onAnswer
   const [talked, setInterview] = useState(first);
   // `first` is new when the page reads the server again, so it can close a chat that was open.
   const interview = first.closed && !talked.closed ? { ...talked, closed: true } : talked;
+  const kept = useKeptChat(userId, itemId);
+  const lines = useMemo(() => mergeChat(kept.lines, interview.hints), [kept.lines, interview.hints]);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [help, setHelp] = useState<string | null>(null);
@@ -43,8 +51,11 @@ export function useInterview({ itemId, userId, first, post, beforeSend, onAnswer
         setProblem(NOT_SAVED);
         return false;
       }
-      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, openedBy: userId, toClaude: interview.out !== "off" });
-      const data = (answer?.data ?? {}) as { interview?: Interview; help?: string; message?: string };
+      const toClaude = interview.out !== "off";
+      // Haiku reads what was said so far, and only this browser has it. A hint doesn't need it.
+      const soFar = toClaude && what.action !== "stuck" ? kept.lines.map(({ position, text }) => ({ position, text })) : [];
+      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, openedBy: userId, toClaude, kept: soFar });
+      const data = (answer?.data ?? {}) as { interview?: Interview; said?: ChatLine[]; help?: string; message?: string };
       if (data.interview) {
         setInterview(data.interview);
         onAnswered?.();
@@ -54,13 +65,14 @@ export function useInterview({ itemId, userId, first, post, beforeSend, onAnswer
         return false;
       }
       setHelp(data.help ?? null);
-      const reply = data.interview.lines.at(-1);
-      if (reply && reply.position > (interview.lines.at(-1)?.position ?? 0)) onReply?.(reply);
+      if (data.said?.length) kept.add(data.said);
+      const reply = data.said?.at(-1);
+      if (reply) onReply?.(reply);
       return true;
     } finally {
       setSending(false);
     }
   }
 
-  return { interview, sending, problem, help, say };
+  return { interview, lines, kept, sending, problem, help, say };
 }

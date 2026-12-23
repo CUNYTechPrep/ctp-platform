@@ -5,12 +5,17 @@ import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 import { readRuntimeEnv, stringVar } from "@/lib/env";
 import { nothingHere, withFellow } from "@/lib/homework/fellow-request";
 import { helpNote } from "@/lib/homework/help-note";
-import { MAX_MESSAGE_CHARS } from "@/lib/homework/interview-state";
+import { MAX_KEPT_CHARS, MAX_KEPT_LINES, MAX_MESSAGE_CHARS } from "@/lib/homework/interview-state";
 import { talk } from "@/lib/homework/interviewer";
 
 export const dynamic = "force-dynamic";
 
-const page = { openedBy: z.string().min(1).max(100), toClaude: z.boolean() };
+const page = {
+  openedBy: z.string().min(1).max(100),
+  toClaude: z.boolean(),
+  /** What was said so far. Only their browser has it. */
+  kept: z.array(z.object({ position: z.number().int().positive(), text: z.string().max(MAX_KEPT_CHARS) }).strict()).max(MAX_KEPT_LINES),
+};
 const saySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), ...page }).strict(),
   z.object({ action: z.literal("stuck"), ...page }).strict(),
@@ -18,7 +23,8 @@ const saySchema = z.discriminatedUnion("action", [
 ]);
 
 // POST /api/homework/items/[id]/chat: a message to the interviewer, or a press
-// of "I'm stuck" or "I'm done". Answers with the whole chat, which is short.
+// of "I'm stuck" or "I'm done". Answers with where the chat stands, and what was
+// just said for the browser to keep.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return withFellow(request, async ({ db, userId, place }) => {
@@ -28,7 +34,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const env = await readRuntimeEnv();
     // A page that showed the interviewer as out never said that anything goes to Claude.
     const router = say.data.toClaude ? await getRouter(env) : null;
-    const said = await talk(db, { place, userId, itemId: id, now: new Date() }, say.data, router);
+    const said = await talk(db, { place, userId, itemId: id, now: new Date() }, say.data, router, say.data.kept);
     if (said.result === "missing") return nothingHere();
     if (said.result === "busy") return errorResponse(409, "conflict", "Your last message is still being answered, maybe in another tab.");
     const { interview } = said;
@@ -37,6 +43,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const again = say.data.action === "message" ? "Your message is still in the box, so try again in a minute." : "Try again in a minute.";
       return jsonResponse({ interview, message: `The interviewer can't answer right now. ${again}` }, 503);
     }
-    return jsonResponse(said.result === "trouble" ? { interview, help: helpNote(stringVar(env, "HOMEWORK_HELP_CONTACT")) } : { interview });
+    return jsonResponse(said.result === "trouble" ? { interview, help: helpNote(stringVar(env, "HOMEWORK_HELP_CONTACT")) } : { interview, said: said.said });
   });
 }
