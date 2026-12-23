@@ -6,7 +6,7 @@ import { describeMap, describeWork, theirWords } from "./work-text";
 import type { Work } from "./work";
 
 const node = (id: string, data: Partial<Diagram["nodes"][number]["data"]> = {}) => ({ id, position: { x: 120, y: 40 }, data: { label: id, kind: "server" as const, ...data } });
-const work = (values: Partial<Work>): Work => ({ body: "", language: null, drafts: {}, answers: [], ...values });
+const work = (values: Partial<Work>): Work => ({ body: "", link: "", language: null, drafts: {}, answers: [], ...values });
 const answers: DesignAnswer[] = [
   {
     title: "Following a short link",

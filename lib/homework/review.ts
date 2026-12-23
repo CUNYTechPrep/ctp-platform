@@ -6,7 +6,8 @@ import { canReadSubmission, canReviewSection, type HomeworkViewer, type ReviewSe
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
 import type { ExcuseToRead } from "./excuse-state";
-import { isSettled, progressOf, type Progress } from "./fellow";
+import type { Entry } from "./entry";
+import { isSettled, loadEntries, progressOf, type Progress } from "./fellow";
 import type { HomeworkKindName } from "./problem-files";
 import { dueAt } from "./weeks";
 import { toWork, workSelect } from "./work";
@@ -82,6 +83,9 @@ export type ReviewedWork = {
   /** Whether this one is answered with drawings. */
   drawn: boolean;
   body: string;
+  link: string;
+  /** For the weekly entry, the ones from other weeks, so a review can start from any of them. */
+  entries: Entry[];
   answers: DesignAnswer[];
   /** The language they turn in first. */
   code: { language: RunnerLanguage; code: string }[];
@@ -128,6 +132,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     current: item.cohortId === viewer.places[0]?.cohortId,
     drawn: item.diagrams !== "NONE",
     body: work.body,
+    link: work.link,
+    entries: item.kind === "ENTRY" ? (await loadEntries(db, item.cohortId, submission.userId)).filter(({ week }) => week !== item.week) : [],
     answers: work.answers,
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))

@@ -10,12 +10,13 @@ import type { Diagram } from "./diagram";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
 
-export type Work = { body: string; language: RunnerLanguage | null; drafts: Partial<Record<RunnerLanguage, string>>; answers: DesignAnswer[] };
+export type Work = { body: string; link: string; language: RunnerLanguage | null; drafts: Partial<Record<RunnerLanguage, string>>; answers: DesignAnswer[] };
 export type Starters = Partial<Record<RunnerLanguage, string>>;
 
 /** The columns of a submission that make up its work. */
 export const workSelect = {
   body: true,
+  link: true,
   language: true,
   codeDrafts: { select: { language: true, code: true } },
   designAnswers: { orderBy: { position: "asc" }, select: { title: true, diagram: true, explanation: true } },
@@ -28,6 +29,7 @@ export const byLanguage = (rows: { language: CodeLanguage; code: string }[]): St
 export function toWork(row: WorkRow | null | undefined): Work {
   return {
     body: row?.body ?? "",
+    link: row?.link ?? "",
     language: row?.language ? toRunner(row.language) : null,
     drafts: byLanguage(row?.codeDrafts ?? []),
     answers: (row?.designAnswers ?? []).map(({ title, diagram, explanation }) => ({ title, diagram: diagram as Diagram, explanation })),
@@ -40,6 +42,7 @@ const squeeze = (text: string) => text.replace(/\s+/g, "");
 export function isUntouched({ kind, diagrams }: { kind: HomeworkKindName; diagrams: DiagramPiecesName }, work: Work, starters: Starters): boolean {
   if (kind === "TICK") return false;
   if (diagrams !== "NONE") return work.answers.every(({ diagram, explanation }) => diagram.nodes.length === 0 && squeeze(explanation) === "");
+  if (kind === "ENTRY") return squeeze(work.body) === "" && squeeze(work.link) === "";
   if (kind === "WRITING") return squeeze(work.body) === "";
   const code = squeeze((work.language && work.drafts[work.language]) || "");
   return code === "" || code === squeeze((work.language && starters[work.language]) || "");

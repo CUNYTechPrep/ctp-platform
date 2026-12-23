@@ -7,7 +7,7 @@ const question: HintQuestion = {
   tier: 2,
   prompt: "Find the longest name.",
   map: null,
-  work: { body: "", language: "python", drafts: { python: "longest = 0" }, answers: [] },
+  work: { body: "", link: "", language: "python", drafts: { python: "longest = 0" }, answers: [] },
   earlier: ["What does longest hold?"],
   notes: { neverSay: ["compare lengths"], interview: null, hints: [1, 2, 3, 4].map((tier) => ({ tier, note: `note ${tier}`, writtenHint: `Written ${tier}?` })) },
 };

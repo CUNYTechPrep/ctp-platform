@@ -2,6 +2,7 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { unfinishedDiagram } from "./design-answers";
 import { isEarlierTry, nextUpdate } from "./drafts";
+import { unfinishedEntry } from "./entry";
 import { settleExcuse } from "./excuses";
 import { canStillChange, visibleTo } from "./fellow";
 import { lockFellow } from "./hints";
@@ -37,7 +38,7 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
 
   const work = toWork(submission);
   if (isUntouched(item, work, byLanguage(submission?.version.starters ?? []))) return { ok: false, reason: "empty" };
-  const unfinished = item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
+  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
   if (unfinished) return { ok: false, reason: "unfinished", message: unfinished };
 
   const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });

@@ -105,11 +105,11 @@ describe("loadWeeks", () => {
     await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python" });
     const [first, second] = await loadWeeks(db, people.ana!.place, people.ana!.id, BEFORE_DUE);
     expect(first).toMatchObject({ week: 1, due: WEEK_2, current: true });
-    expect(first!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "started"], ["thirsty-plants", "not-started"]]);
+    expect(first!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "started"], ["thirsty-plants", "not-started"], ["self-advocacy-1", "not-started"]]);
     expect(second).toMatchObject({ week: 2, due: null, current: false });
 
     const [tuesday] = await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE);
-    expect(tuesday!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "not-started"], ["thirsty-plants", "not-started"], ["library-hold", "not-started"]]);
+    expect(tuesday!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "not-started"], ["thirsty-plants", "not-started"], ["library-hold", "not-started"], ["self-advocacy-1", "not-started"]]);
   });
 
   it("marks work that was turned in after it was due", async () => {
@@ -418,13 +418,36 @@ describe("the section grid", () => {
 
     const grid = await loadSectionGrid(db, tuesday!, 1, BEFORE_DUE);
     expect(grid.weeks).toEqual([1, 2]);
-    expect(grid.columns.map(({ sheetHeading }) => sheetHeading)).toEqual(["W1 Problem 1: The longest name on the list", expect.stringContaining("W1 Problem 2"), "W1 Exercise: Holding a library book"]);
+    expect(grid.columns.map(({ sheetHeading }) => sheetHeading)).toEqual(["W1 Problem 1: The longest name on the list", expect.stringContaining("W1 Problem 2"), "W1 Exercise: Holding a library book", "W1 Self-advocacy"]);
     expect(grid.columns[0]!.due).toEqual(WEEK_2);
     expect(grid.rows.map(({ name, signedIn, settled, cells }) => [name, signedIn, settled, cells.map(({ progress }) => progress)])).toEqual([
-      ["cy", true, 1, ["started", "not-started", "turned-in"]],
-      [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started"]],
+      ["cy", true, 1, ["started", "not-started", "turned-in", "not-started"]],
+      [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started", "not-started"]],
     ]);
-    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 2, 2]);
+    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 2, 2, 2]);
+  });
+});
+
+describe("the weekly entry", () => {
+  const LINK = "https://example.com/pull/7";
+
+  it("is turned in with its lines and a link, and nothing less", async () => {
+    let at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: null, body: "I found a bug before it went out." });
+    expect(await submit("cy", "self-advocacy-1", at)).toMatchObject({ ok: false, reason: "unfinished", message: expect.stringContaining("link") });
+    at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: at, link: "javascript:alert(1)" });
+    expect(await submit("cy", "self-advocacy-1", at)).toMatchObject({ ok: false, reason: "unfinished" });
+    at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: at, link: LINK });
+    expect(await submit("cy", "self-advocacy-1", at)).toMatchObject({ ok: true });
+    expect((await problem("cy", "self-advocacy-1"))!.work).toMatchObject({ body: "I found a bug before it went out.", link: LINK });
+  });
+
+  it("shows the ones from other weeks to the fellow and at a review", async () => {
+    for (const week of [1, 2]) await submit("cy", `self-advocacy-${week}`, await saved("cy", `self-advocacy-${week}`, { expectedUpdatedAt: null, body: `Week ${week} went well.`, link: LINK }));
+    await saved("ana", "self-advocacy-1", { expectedUpdatedAt: null, body: "Not ready yet." });
+    expect((await problem("cy", "self-advocacy-1"))!.entries).toMatchObject([{ week: 2, body: "Week 2 went well.", link: LINK }]);
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, item: { slug: "self-advocacy-2" } } });
+    expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ link: LINK, entries: [{ week: 1, body: "Week 1 went well." }] });
+    expect((await problem("ana", "self-advocacy-2", 2))!.entries).toEqual([]);
   });
 });
 
@@ -447,7 +470,7 @@ describe("asking to be excused", () => {
     expect(await cellOf()).toBe("excuse-asked");
 
     expect(await answer("ta", true)).toBe("answered");
-    expect((await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")).toMatchObject({ settled: 1, pastDue: 2 });
+    expect((await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")).toMatchObject({ settled: 1, pastDue: 3 });
     expect(await cellOf(AFTER_DUE)).toBe("excused");
     expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: REASON });
     // Asking again doesn't undo a yes.

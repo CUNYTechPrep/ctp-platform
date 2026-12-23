@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { CodeRunner } from "@/components/homework/code-runner";
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
+import { EntryBox, EntryList } from "@/components/homework/entry-box";
 import { HintPanel } from "@/components/homework/hint-panel";
 import { SaveNote } from "@/components/homework/save-note";
 import { InterviewChat } from "@/components/homework/interview-chat";
@@ -15,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { DiagramKind } from "@/lib/homework/diagram";
+import type { Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
@@ -31,6 +33,8 @@ export type AnswerProps = DraftOwner & {
   drawing: { answers: DesignAnswer[]; kinds: DiagramKind[] } | null;
   body: string;
   maxLength: number;
+  /** The weekly self-advocacy entry. Null for everything else. */
+  entry: { link: string; before: Entry[] } | null;
   /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
   interview: Interview | null;
   /** Null when this problem has no hint button. */
@@ -62,7 +66,7 @@ function InterviewBox({ title, changed, ...chat }: { title: string; itemId: stri
 }
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, entry, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [hints, setHints] = useState(firstHints);
   const [changed, setChanged] = useState(false);
@@ -159,6 +163,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
             ) : (
               <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} />
             )
+          ) : entry ? (
+            <EntryBox body={body} link={entry.link} readOnly={mode === "closed"} onChange={change} />
           ) : (
             <div className="grid gap-2">
               <Label htmlFor="answer">Your answer</Label>
@@ -171,6 +177,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
       {interview && mode !== "look" && <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
+      {entry && <EntryList title="Your entries from other weeks" entries={entry.before} />}
     </div>
   );
 }

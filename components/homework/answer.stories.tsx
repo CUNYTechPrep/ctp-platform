@@ -24,6 +24,7 @@ const meta = {
     drawing: null,
     body: "",
     maxLength: 50_000,
+    entry: null,
     interview: null,
     hints: { hints: [], block: "empty" },
     toClaude: false,
@@ -203,3 +204,21 @@ export const NotApproved: Story = {
     await expect(within(canvasElement).getByRole("button", { name: "Turn in" })).toBeEnabled();
   },
 };
+
+const entry = { link: "https://example.com/pull/7", before: [{ submissionId: "e1", week: 2, body: "I turned “add search” into four issues before anyone wrote code, so nobody waited.", link: "https://example.com/issues/12" }] };
+
+/** The weekly entry: a few lines, a link, and the ones from other weeks. */
+export const WeeklyEntry: Story = {
+  args: { hints: null, entry: { ...entry, link: "" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your two or three lines"), "I found a bug before it went out.");
+    await userEvent.type(canvas.getByLabelText("A link that shows it"), "example");
+    await expect(canvas.getByText(/isn't a whole web address yet/)).toBeVisible();
+    await userEvent.clear(canvas.getByLabelText("A link that shows it"));
+    await userEvent.type(canvas.getByLabelText("A link that shows it"), "https://example.com/pull/7");
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ link: "https://example.com/pull/7" })), { timeout: 3_000 });
+    await expect(canvas.getByRole("link", { name: "https://example.com/issues/12" })).toHaveAttribute("rel", "noopener noreferrer");
+  },
+};
+export const WeeklyEntryClosed: Story = { args: { mode: "closed", hints: null, body: "I found a bug before it went out.", entry, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } } };
