@@ -1,0 +1,34 @@
+name: Milestones
+
+# Creates the "Week 3" to "Week 13" milestones from the class calendar, and fixes
+# their dates when a class moves (docs/tpm-brief.md). Only runs by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only list what would change.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sync:
+    name: Sync milestones
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create and update milestones (never deletes)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          args=()
+          if [ "$DRY_RUN" != "false" ]; then args+=(--dry-run); fi
+          node scripts/sync-milestones.mjs "${args[@]}"
