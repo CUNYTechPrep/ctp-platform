@@ -449,6 +449,21 @@ describe("the weekly entry", () => {
     expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ link: LINK, entries: [{ week: 1, body: "Week 1 went well." }] });
     expect((await problem("ana", "self-advocacy-2", 2))!.entries).toEqual([]);
   });
+
+  it("shows a TA only the entries they could open themselves", async () => {
+    for (const week of [1, 2]) await submit("cy", `self-advocacy-${week}`, await saved("cy", `self-advocacy-${week}`, { expectedUpdatedAt: null, body: `Week ${week} went well.`, link: LINK }));
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, item: { slug: "self-advocacy-2" } } });
+    const other = await db.section.findFirstOrThrow({ where: { cohortId, slug: "friday" } });
+    const first = { id: await itemId("self-advocacy-1") };
+    // As if cy turned it in while they were in the Friday section, and moved to Tuesday since.
+    await db.homeworkItem.update({ where: first, data: { sectionId: other.id } });
+    try {
+      const entriesFor = async (who: string) => (await loadReviewedWork(db, await viewerOf(who), id, BEFORE_DUE))!.entries.map(({ week }) => week);
+      expect([await entriesFor("ta"), await entriesFor("teacher"), await entriesFor("cy")]).toEqual([[], [1], [1]]);
+    } finally {
+      await db.homeworkItem.update({ where: first, data: { sectionId: null } });
+    }
+  });
 });
 
 describe("asking to be excused", () => {
@@ -508,12 +523,12 @@ describe("asking to be excused", () => {
       const result = await submit("cy", slug, at, AFTER_DUE);
       return [result.ok && result.late, (await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")!.cells.map(({ progress }) => progress)];
     };
-    expect(await lateFor("longest-name", true)).toEqual([false, ["turned-in", "past-due", "past-due"]]);
+    expect(await lateFor("longest-name", true)).toEqual([false, ["turned-in", "past-due", "past-due", "past-due"]]);
     // The reason is gone all the same, and the TA has nothing left to answer.
     expect(await db.excuseRequest.findMany({ where: { item: { cohortId } }, select: { status: true, reason: true } })).toEqual([{ status: "APPROVED", reason: "" }]);
     expect((await gridFor("ta")).excuses).toEqual([]);
     expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: "" });
-    expect(await lateFor("thirsty-plants", false)).toEqual([true, ["turned-in-late", "turned-in-late", "past-due"]]);
+    expect(await lateFor("thirsty-plants", false)).toEqual([true, ["turned-in-late", "turned-in-late", "past-due", "past-due"]]);
   });
 
   it("is only for their own homework, and only their TA or an instructor can answer", async () => {

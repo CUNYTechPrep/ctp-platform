@@ -145,14 +145,14 @@ export function toProblemCode(version: VersionRow, language: RunnerLanguage): Pr
   };
 }
 
-/** The weekly entries someone turned in, newest first. */
-export async function loadEntries(db: Db, cohortId: string, userId: string): Promise<Entry[]> {
+/** The weekly entries someone turned in, newest first. When somebody else reads them, `mayRead` is asked about each one, by the section its item is for. */
+export async function loadEntries(db: Db, cohortId: string, userId: string, mayRead: (sectionId: string | null) => boolean = () => true): Promise<Entry[]> {
   const rows = await db.submission.findMany({
     where: { userId, status: "SUBMITTED", item: { cohortId, kind: "ENTRY" } },
     orderBy: { item: { week: "desc" } },
-    select: { id: true, body: true, link: true, item: { select: { week: true } } },
+    select: { id: true, body: true, link: true, item: { select: { week: true, sectionId: true } } },
   });
-  return rows.map(({ id, body, link, item }) => ({ submissionId: id, week: item.week, body, link }));
+  return rows.filter(({ item }) => mayRead(item.sectionId)).map(({ id, body, link, item }) => ({ submissionId: id, week: item.week, body, link }));
 }
 
 /** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. */
