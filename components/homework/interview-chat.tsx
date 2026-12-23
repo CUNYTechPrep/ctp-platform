@@ -77,7 +77,7 @@ export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They 
         <CardTitle className="flex items-center gap-2 text-lg">
           <MessagesSquare className="size-5 text-primary" aria-hidden="true" /> Interviewer
         </CardTitle>
-        <CardDescription>{out === "off" ? "You don't have to talk to turn in your work." : "This goes to Claude, without your name. Your TA can't read it. You don't have to talk to turn in your work."}</CardDescription>
+        <CardDescription>{out === "off" ? "You don't have to talk to turn in your work." : "What you write here and your work go to Claude the way you wrote them. Your account isn't sent. Your TA can't read it. You don't have to talk to turn in your work."}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="max-h-112 overflow-y-auto">

@@ -41,7 +41,7 @@ export function useInterview({ itemId, userId, first, post, beforeSend, onAnswer
         setProblem(NOT_SAVED);
         return false;
       }
-      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, openedBy: userId });
+      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, openedBy: userId, toClaude: interview.out !== "off" });
       const data = (answer?.data ?? {}) as { interview?: Interview; help?: string; message?: string };
       if (data.interview) {
         setInterview(data.interview);

@@ -9,13 +9,12 @@ import type { HomeworkPlace } from "./access";
 import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
 import { canStillChange, visibleTo } from "./fellow";
-import { hintBlock, lockFellow } from "./hints";
+import { giveHint, hintBlock, lockFellow } from "./hints";
 import { isTheirs, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, type Say } from "./interview-state";
 import { soundsLikeTrouble } from "./reply-rules";
 import { readStaffNotes, type StaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
 import { byLanguage, isUntouched, toWork, workHash, workSelect, type Work } from "./work";
-import { writeHint } from "./write-hint";
 
 type Who = { place: HomeworkPlace; userId: string; itemId: string; now: Date };
 
@@ -152,7 +151,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null)
   const usable = interview.out === null ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
-    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, now) : await chatReply(chat, usable, theirs);
+    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs);
   } catch (error) {
     await takeBack();
     throw error;
@@ -165,15 +164,12 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null)
   return { result: "ok", interview: (await loadInterview(db, who, router !== null))! };
 }
 
-async function hintReply(db: Db, chat: Chat, router: AskRouter | null, now: Date): Promise<Reply> {
-  const tier = chat.given.length + 1;
-  const { prompt, map, notes, work, hash } = chat;
-  const hint = await writeHint(router, { tier, notes, prompt, map, work, earlier: chat.given.map(({ text }) => text) });
-  // A hint button in another tab may have given the same one.
-  const submissionId = chat.submissionId!;
-  await db.hint.createMany({ data: [{ submissionId, tier, ...hint, workHash: hash, createdAt: now }], skipDuplicates: true });
-  const { text, source } = await db.hint.findUniqueOrThrow({ where: { submissionId_tier: { submissionId, tier } }, select: { text: true, source: true } });
-  return { kind: "HINT", tier, text, source, tokensIn: hint.tokensIn, tokensOut: hint.tokensOut };
+async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId, now }: Who): Promise<Reply> {
+  const { prompt, map, notes, work, hash, given } = chat;
+  const question = { tier: given.length + 1, notes, prompt, map, work, earlier: given.map(({ text }) => text) };
+  // A hint button in another tab may have given the same one. No daily limit here, so it can't be null.
+  const { tier, text, source, tokensIn, tokensOut } = (await giveHint(db, router, question, { userId, submissionId: chat.submissionId!, workHash: hash, now, dailyLimit: false }))!;
+  return { kind: "HINT", tier, text, source, tokensIn, tokensOut };
 }
 
 async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }): Promise<Reply | "trouble" | "unavailable"> {
