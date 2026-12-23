@@ -1,0 +1,53 @@
+name: TPM brief
+
+# Twice a week, tells each platform team what its plan says is done, late and
+# next (docs/tpm-brief.md). The schedule does nothing until the repository
+# variable TPM_BRIEF is "on". A run by hand only prints, unless "post" is ticked.
+on:
+  schedule:
+    # Tuesday and Friday, 9:17 AM in New York in winter and 10:17 AM in summer.
+    # Keep the time the same as RUN_TIME_UTC in scripts/tpm-brief/calendar.mjs.
+    - cron: "17 14 * * 2,5"
+  workflow_dispatch:
+    inputs:
+      post:
+        description: Post to Slack. Leave it off to only see the briefs in this run.
+        type: boolean
+        default: false
+      today:
+        description: Pretend it's this day, for example 2027-03-09. Only works with post off.
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: tpm-brief
+
+jobs:
+  brief:
+    name: Write the briefs
+    if: github.event_name == 'workflow_dispatch' || vars.TPM_BRIEF == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Write the briefs, and post them when asked
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TPM_BRIEF_SLACK_WEBHOOK: ${{ secrets.TPM_BRIEF_SLACK_WEBHOOK }}
+          TPM_BRIEF_THREADS: ${{ vars.TPM_BRIEF_THREADS }}
+          CLASSROOM_ROUTER_URL: ${{ vars.CLASSROOM_ROUTER_URL }}
+          CLASSROOM_ROUTER_MODEL: ${{ vars.CLASSROOM_ROUTER_MODEL }}
+          CLASSROOM_ROUTER_KEY: ${{ secrets.CLASSROOM_ROUTER_KEY }}
+          POST: ${{ github.event_name == 'schedule' || inputs.post }}
+          TODAY: ${{ inputs.today }}
+        run: |
+          args=()
+          if [ "$POST" = "true" ]; then args+=(--post); fi
+          if [ -n "$TODAY" ]; then args+=(--today "$TODAY"); fi
+          node scripts/tpm-brief.mjs "${args[@]}"
