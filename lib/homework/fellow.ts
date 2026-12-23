@@ -12,12 +12,13 @@ import { toClaims, type Claims, type Entry } from "./entry";
 import type { Excuse } from "./excuse-state";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
+import { reviewOf, type SharedAnswer } from "./share-state";
 import { currentWeek, dueAt, type ClassDate } from "./weeks";
 import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress; /** Flagged to share in class. */ shared: boolean };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[] };
 
 type Standing = { submission: { status: SubmissionStatus; submittedAt: Date | null } | null | undefined; excuse: { status: ExcuseStatus } | null | undefined; due: Date | null; now: Date };
@@ -67,7 +68,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
         week: true,
         kind: true,
         versions: { ...newestPublished, select: { title: true } },
-        submissions: { where: { userId }, select: { status: true, submittedAt: true, version: { select: { title: true } } } },
+        submissions: { where: { userId }, select: { status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { id: true } } } },
         excuses: { where: { userId }, select: { status: true } },
       },
     }),
@@ -80,7 +81,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
     const week = weeks.get(item.week) ?? { week: item.week, due, current: item.week === current, items: [] };
     weeks.set(item.week, week);
     const submission = item.submissions[0];
-    week.items.push({ slug: item.slug, title: submission?.version.title ?? item.versions[0]!.title, kind: item.kind, progress: progressOf({ submission, excuse: item.excuses[0], due, now }) });
+    week.items.push({ slug: item.slug, title: submission?.version.title ?? item.versions[0]!.title, kind: item.kind, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag) });
   }
   return [...weeks.values()];
 }
@@ -112,6 +113,8 @@ export type Problem = {
   code: { starters: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage } | null;
   work: ProblemWork | null;
   excuse: Excuse | null;
+  /** Set when their answer was flagged to share in class. */
+  shared: SharedAnswer | null;
   /** For the weekly entry, the ones from other weeks. */
   entries: Entry[];
 };
@@ -167,7 +170,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       hintsOn: true,
       diagrams: true,
       versions: { ...newestPublished, select: { id: true } },
-      submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, ...workSelect } },
+      submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, ...workSelect, shareFlag: { select: { note: true } } } },
       excuses: { where: { userId }, select: { status: true, reason: true } },
     },
   });
@@ -183,6 +186,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
   ]);
 
   const language = submission?.language ?? lastUsed?.language;
+  const review = reviewOf(item.kind, item.week);
   return {
     itemId: item.id,
     versionId: version.id,
@@ -197,6 +201,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     due: dueAt(classes, item.week),
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
+    shared: submission?.shareFlag ? { note: submission.shareFlag.note, review: review && { week: review.week, at: classes.find(({ week }) => week === review.week)?.startsAt ?? null } } : null,
     entries: item.kind === "ENTRY" ? (await loadEntries(db, place.cohortId, userId)).filter((entry) => entry.week !== item.week) : [],
     work: submission && {
       status: submission.status,

@@ -424,9 +424,17 @@ async function seedSubmissions(maya: string): Promise<void> {
     await db.excuseRequest.upsert({ where: { id }, update: {}, create: { id, itemId: item.id, userId, reason, status } });
   };
 
+  /** Flags work of the seed's own to share in class. A flag that's already there stays as it is. */
+  const share = async (submissionId: string, note: string) => {
+    if (await db.submission.findUnique({ where: { id: submissionId } })) await db.shareFlag.upsert({ where: { submissionId }, update: {}, create: { submissionId, note } });
+  };
+
   const mayaId = people.find(({ githubLogin }) => githubLogin === maya)?.id;
   if (mayaId && items[0]) await write("seed-submission-maya-1", mayaId, items[0], "started");
+  if (mayaId && items[1]) await write("seed-submission-maya-2", mayaId, items[1], "turned-in");
   if (others[0] && items[0]) await write("seed-submission-other-1", others[0].id, items[0], "turned-in");
+  await share("seed-submission-maya-2", "Show us how you picked what to loop over.");
+  await share("seed-submission-other-1", "");
   if (others[0]) await writeDrawing("seed-submission-other-drawing", others[0].id, new Date(due.startsAt.getTime() + day));
   const states = ["turned-in", "started", null, "turned-in", "late", "turned-in", null] as const;
   for (const [row, person] of others.slice(1).entries()) {
