@@ -24,6 +24,17 @@ describe("githubReader", () => {
     expect((await github.eventsSince("2027-03-05T14:17:00Z")).length).toBe(100);
     expect(asked.length).toBe(2);
   });
+  it("gives up on a request that hangs", async () => {
+    const signals = [];
+    const page = { pageInfo: { hasNextPage: false }, nodes: [] };
+    const github = githubReader({ repo: "owner/repo", token: "made-up" }, async (url, { signal }) => {
+      signals.push(signal);
+      return new Response(JSON.stringify(url.endsWith("/graphql") ? { data: { repository: { pullRequests: page } } } : []));
+    });
+    await github.featureIssues();
+    await github.openPullRequests();
+    expect(signals.map((signal) => signal instanceof AbortSignal)).toEqual([true, true]);
+  });
   it("says what failed, without the token", async () => {
     const { github } = reader(() => ({ status: 403, body: {} }));
     const error = await github.featureIssues().catch((caught) => caught);

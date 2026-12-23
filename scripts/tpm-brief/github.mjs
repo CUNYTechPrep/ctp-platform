@@ -4,12 +4,15 @@ import { PULL_REQUESTS_QUERY } from "./pull-requests.mjs";
 import { FEATURE_LABEL } from "./teams.mjs";
 
 const MOST_EVENT_PAGES = 30;
+// A request that hangs would hold up every team's brief.
+const TIMEOUT_MS = 20_000;
 
 /** @param {{ repo: string, token: string, base?: string, graphql?: string }} settings */
 export function githubReader({ repo, token, base = "https://api.github.com", graphql = "https://api.github.com/graphql" }, fetcher = fetch) {
   const page = async (path, number) => {
     const response = await fetcher(`${base}/repos/${repo}${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${number}`, {
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${path.split("?")[0]}`);
     return response.json();
@@ -25,6 +28,7 @@ export function githubReader({ repo, token, base = "https://api.github.com", gra
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
           body: JSON.stringify({ query: PULL_REQUESTS_QUERY, variables: { owner, name, after } }),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
         });
         if (!response.ok) throw new Error(`GitHub answered ${response.status} for pull requests`);
         const { data, errors } = await response.json();

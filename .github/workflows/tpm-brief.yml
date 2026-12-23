@@ -45,7 +45,8 @@ jobs:
           CLASSROOM_ROUTER_URL: ${{ vars.CLASSROOM_ROUTER_URL }}
           CLASSROOM_ROUTER_MODEL: ${{ vars.CLASSROOM_ROUTER_MODEL }}
           CLASSROOM_ROUTER_KEY: ${{ secrets.CLASSROOM_ROUTER_KEY }}
-          POST: ${{ github.event_name == 'schedule' || inputs.post }}
+          # Re-running a run only prints, or teams that already got their brief would get it twice.
+          POST: ${{ github.run_attempt == 1 && (github.event_name == 'schedule' || inputs.post) }}
           TODAY: ${{ inputs.today }}
         run: |
           args=()

@@ -106,7 +106,8 @@ the ladder or in anyone's evaluation.
   scheduled run late, and turns schedules off after 60 days with no activity in
   a public repo.
 - **One team is missing:** the run says which one Slack turned down. Slack isn't
-  tried twice, so nobody gets a brief twice.
+  tried twice, and re-running the run only prints, so nobody gets a brief
+  twice. Paste that team's brief from the run into Slack yourself.
 - **A feature is missing:** it needs `type: feature` and a module label. The run
   lists features with no module label.
 
