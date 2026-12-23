@@ -15,6 +15,17 @@ const REPLIES = {
     const reply = kind === "answer" ? "This is a made-up answer. The real one comes from the facts." : "This is a made-up question. What would you try first?";
     return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger") };
   },
+  // Quotes the start of their work and of their first message, because a quote has to be theirs.
+  feedback: ({ schema, messages }) => {
+    const words = (tag) => messages[1].content.split(`<${tag}>`)[1]?.trim().split("\n")[0].slice(0, 60).trim() ?? "";
+    const part = (quote) => ({ keep: { quote, note: "This is a made-up note about something to keep." }, next: { quote, note: "This is a made-up note about something to look at again." } });
+    return { work: part(words("work")), ...(schema.properties.communication ? { communication: part(words("message")) } : {}) };
+  },
+};
+
+const makeRude = (value) => {
+  if (typeof value === "string") return value.includes(" ") ? "Here you go.\n```\nreturn answer\n```" : value;
+  return typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, makeRude(part)])) : value;
 };
 
 /** What to do for each model name. Any other name answers normally. */
@@ -22,7 +33,7 @@ const TROUBLE = {
   busy: (_reply, response) => response.writeHead(429).end('{"error":"Too many requests"}'),
   broken: (_reply, response) => response.writeHead(502).end("<html>Bad gateway</html>"),
   // Breaks every check: code, no question.
-  rude: (reply) => Object.fromEntries(Object.entries(reply).map(([key, value]) => [key, typeof value === "string" && value.includes(" ") ? "Here you go.\n```\nreturn answer\n```" : value])),
+  rude: (reply) => makeRude(reply),
   slow: (reply) => new Promise((done) => setTimeout(done, 5_000, reply)),
 };
 

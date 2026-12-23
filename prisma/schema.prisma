@@ -449,6 +449,7 @@ enum ChatKind {
   QUESTION
   HINT
   CLOSING
+  FEEDBACK
 }
 
 enum HintSource {

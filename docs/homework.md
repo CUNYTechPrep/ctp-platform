@@ -152,6 +152,15 @@ hint button's place when a problem has `interviewer: true`.
   or after they say what they tried.
 - **I'm done** brings the closing note in, and two closing questions. It doesn't
   turn anything in.
+- After both, the button gives **feedback** (`lib/homework/write-feedback.ts`), up
+  to three times: one thing to keep and one to look at again, for their work and for
+  how they talked it through. Each quotes the fellow, and the quote has to be there
+  word for word. It can't grade, say if the whole solution is right, or say anything
+  about their language or how sure they sound. How many tests pass comes from their
+  last run in the browser. With fewer than two real messages it says there's too
+  little to go by. When Haiku is out, they get questions to ask themselves.
+- The page says that nobody is graded by AI, and that none of this has any bearing
+  on the FE ladder.
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions.
 - When someone writes that they may be in danger, the page shows 988. That message
@@ -174,7 +183,7 @@ who changes computers or clears their browser doesn't have it anymore.
   the same computer doesn't see it on the page. It stays in that browser until
   someone presses **Clear this chat** or clears the browser.
 - Hints are saved in `hints` like any others, so they're there in every browser.
-- **Download this chat** saves what's on the page as a text file. The page makes it
+- **Download this chat** saves what's on the page as a text file, feedback too. The page makes it
   (`lib/homework/chat-file.ts`), so there's no route for it, and nobody can ask
   for someone else's. A message that wasn't kept isn't in the file.
 

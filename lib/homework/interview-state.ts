@@ -21,12 +21,17 @@ export type Interview = {
   stuck: HintBlock | null;
   /** Why "I'm done" has nothing new right now. */
   done: "empty" | "finished" | null;
+  /** What "I'm done" gives next: two closing questions, and then feedback. */
+  next: "question" | "feedback";
   /** Turned in and past due. */
   closed: boolean;
 };
 
 export const MAX_MESSAGE_CHARS = 1_000;
 export const MESSAGES_A_PROBLEM = 30;
+export const CLOSING_QUESTIONS = 2;
+/** They can change their work after the first, and ask again. */
+export const FEEDBACK_A_PROBLEM = 3;
 export const MESSAGES_A_DAY = 60;
 /** More lines than a chat can have, and longer than any reply. */
 export const MAX_KEPT_LINES = 200;
@@ -34,5 +39,11 @@ export const MAX_KEPT_CHARS = 4_000;
 
 export const isTheirs = (kind: ChatKind) => kind === "MESSAGE" || kind === "STUCK" || kind === "DONE";
 
+/** Goes with every feedback, on the page and in the file they download. */
+export const FEEDBACK_NOTE = "This is practice. You aren't graded by AI, and nothing said here has any bearing on the FE ladder. What counts there is that you turn in your homework. Your TA can't see this.";
+
+/** The last time they ran the tests on the code they have now. The tests run in their browser, so it comes from there. */
+export type TestsRun = { passed: number; total: number };
+
 /** What the fellow can do. */
-export type Say = { action: "message"; text: string } | { action: "stuck" } | { action: "done" };
+export type Say = { action: "message"; text: string } | { action: "stuck" } | { action: "done"; tests: TestsRun | null };
