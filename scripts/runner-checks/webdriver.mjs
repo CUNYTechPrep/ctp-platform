@@ -13,7 +13,20 @@ const DRIVERS = {
 
 export const BROWSERS = Object.keys(DRIVERS);
 
+/** Starts the browser. A driver can drop its first request while the last browser is still closing, so it gets three tries. */
 export async function openBrowser(browser, port) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await openOnce(browser, port);
+    } catch (error) {
+      if (tries === 3) throw error;
+      console.log(`${browser} didn't start: ${error.message}. Trying again.`);
+      await sleep(2_000);
+    }
+  }
+}
+
+async function openOnce(browser, port) {
   const { command, dir, args, options } = DRIVERS[browser];
   const driver = spawn(dir ? `${dir}/${command}` : command, args(port), { stdio: "inherit" });
   const base = `http://127.0.0.1:${port}`;
@@ -23,6 +36,8 @@ export async function openBrowser(browser, port) {
       method,
       headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch((error) => {
+      throw new Error(`${browser}: ${method} ${path}: the driver dropped the connection (${error.cause?.code ?? error.message})`);
     });
     const { value } = await response.json();
     if (!response.ok) throw new Error(`${browser}: ${method} ${path}: ${value?.error}: ${value?.message}`);

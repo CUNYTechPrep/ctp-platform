@@ -62,6 +62,16 @@ describe("a frame that doesn't open", () => {
   });
 });
 
+it("never starts a run that was stopped before the frame opened", async () => {
+  const runner = createRunner();
+  const { ended, stop } = runner.run(hello, () => {});
+  stop();
+  expect(await ended).toEqual({ status: "stopped" });
+  say(frames[0]!, { type: "ready" });
+  expect(frames[0]!.got).toEqual([]);
+  runner.dispose();
+});
+
 describe("a frame that stopped answering", () => {
   const run = { type: "run", request: { id: 1, ...hello } };
   const loading = { type: "event", id: 1, event: { type: "loading" } };
