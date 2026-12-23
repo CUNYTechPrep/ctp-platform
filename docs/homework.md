@@ -162,7 +162,8 @@ hint button's place when a problem has `interviewer: true`.
 - The page says that nobody is graded by AI, and that none of this has any bearing
   on the FE ladder.
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
-  shows the facts, and the buttons give the written hints and questions.
+  shows the facts, and the buttons give the written hints and questions. Feedback has a
+  limit of its own, three for a problem, so Haiku still writes it past the other two.
 - When someone writes that they may be in danger, the page shows 988. That message
   isn't saved on the platform or in their browser, and nobody is told. We notice the
   plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also with no Haiku. Haiku notices more, so that message has gone to Claude.

@@ -61,19 +61,32 @@ const VERDICT = /\byour (solution|answer|code|work|design|query)( \w+)? (is|are|
 // Fluent speakers write "sorry" too. It says nothing about how well someone explains.
 const HOW_THEY_SOUND = /\b(gramma\w*|spell\w*|typos?|accent|pronunciation|english|fluen\w*|confiden\w*|nervous\w*|hesita\w*|apolog\w*|polite\w*|tone|native)\b/i;
 
-const squeeze = (text: string) => text.replace(/\s+/g, " ").trim();
+// The page counts the tests. Haiku could get it wrong.
+const TEST_RESULT = /\btests?\b[^.?!]{0,20}\b(pass|fail)(es|ed|ing)?\b|\b(pass|fail)(es|ed|ing)?\b[^.?!]{0,20}\btests?\b/i;
+
+/** The quote as they wrote it, spaces and all, or null when it isn't theirs. Only a new line becomes a space. */
+export function findQuote(quote: string, theirs: readonly string[]): string | null {
+  if (quote.trim().length < 2) return null;
+  const words = quote.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const pattern = new RegExp(words.join("\\s+"));
+  for (const text of theirs) {
+    const found = pattern.exec(text)?.[0];
+    if (found) return found.replace(/\s*\n\s*/g, " ");
+  }
+  return null;
+}
 
 /** Checks what Haiku says about one part. `theirs` is what the fellow wrote, and each quote has to be in it. */
 export function feedbackProblems(part: { keep: { quote: string; note: string }; next: { quote: string; note: string } }, theirs: readonly string[], neverSay: readonly string[]): string[] {
-  const wrote = theirs.map(squeeze);
   return [part.keep, part.next].flatMap(({ quote, note }) => [
-    ...(quote.length < 2 || !wrote.some((text) => text.includes(quote)) ? ["A quote isn't what they wrote, word for word."] : []),
+    ...(findQuote(quote, theirs) === null ? ["A quote isn't what they wrote, word for word."] : []),
     ...(quote.length > MAX_QUOTE_CHARS ? [`A quote is longer than ${MAX_QUOTE_CHARS} characters.`] : []),
     ...common(note, neverSay, MAX_NOTE_WORDS),
     ...(note.length > MAX_NOTE_CHARS ? ["A note is too long."] : []),
     ...(GRADE.test(note) ? ["It grades them."] : []),
     ...(VERDICT.test(note) ? ["It says if the whole solution is right or wrong."] : []),
     ...(HOW_THEY_SOUND.test(note) ? ["It's about their language or how sure they sound."] : []),
+    ...(TEST_RESULT.test(note) ? ["It says how the tests went."] : []),
   ]);
 }
 

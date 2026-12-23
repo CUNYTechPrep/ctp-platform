@@ -17,7 +17,7 @@ const REPLIES = {
   },
   // Quotes the start of their work and of their first message, because a quote has to be theirs.
   feedback: ({ schema, messages }) => {
-    const words = (tag) => messages[1].content.split(`<${tag}>`)[1]?.trim().split("\n")[0].slice(0, 60).trim() ?? "";
+    const words = (tag) => messages[1].content.split(`<${tag}>`)[1]?.trim().split("\n").map((line) => line.replace(/^(Diagram \d+|Explanation):? ?/, "")).find(Boolean)?.slice(0, 60).trim() ?? "";
     const part = (quote) => ({ keep: { quote, note: "This is a made-up note about something to keep." }, next: { quote, note: "This is a made-up note about something to look at again." } });
     return { work: part(words("work")), ...(schema.properties.communication ? { communication: part(words("message")) } : {}) };
   },

@@ -5,9 +5,9 @@
 import type { AskRouter, RouterMessage, Tokens } from "../ai/classroom-router";
 import type { Diagram } from "./diagram";
 import type { ChatLine, TestsRun } from "./interview-state";
-import { feedbackProblems, saysSomething, stillUnsaid } from "./reply-rules";
+import { feedbackProblems, findQuote, saysSomething, stillUnsaid } from "./reply-rules";
 import type { StaffNotes } from "./staff-notes";
-import { describeMap, describeWork, theirWords } from "./work-text";
+import { describeMap, describeWork, theirWords, wordsIn } from "./work-text";
 import type { Work } from "./work";
 
 const RULES = `You gave a coding fellow a practice interview on one problem, in a chat. It's over. Give them feedback, so the next one goes better.
@@ -23,7 +23,7 @@ Each part has a "keep", something worth doing again, and a "next", something to 
 Rules:
 - Say something about this fellow's own words. General praise doesn't help them.
 - Never give the answer, code, a table definition or a diagram. They can still change their work, so point at what to look at again.
-- Never say if the whole solution is right or wrong. The tests say that.
+- Never say if the whole solution is right or wrong, or how the tests went. The page shows how many pass.
 - If nothing needs another look, ask something that pushes the work further. Never make up a mistake.
 - No score, grade or level, and nothing about getting a job.
 - Never mention grammar, spelling, accent, language, or how polite or sure they sound. Many of them interview in a second language.
@@ -77,13 +77,13 @@ function feedbackMessages({ prompt, map, notes, work, lines, tests }: FeedbackQu
 function readPart(value: unknown): Part | null {
   const point = (name: string): Point | null => {
     const { quote, note } = ((value as Record<string, unknown> | null)?.[name] ?? {}) as Partial<Record<keyof Point, unknown>>;
-    return typeof quote === "string" && typeof note === "string" ? { quote: quote.replace(/\s+/g, " ").trim().replace(/^["“'‘`]+|["”'’`]+$/g, ""), note: note.trim() } : null;
+    return typeof quote === "string" && typeof note === "string" ? { quote: quote.trim().replace(/^["“'‘`]+|["”'’`]+$/g, ""), note: note.replace(/\s+/g, " ").trim() } : null;
   };
   const [keep, next] = [point("keep"), point("next")];
   return keep && next ? { keep, next } : null;
 }
 
-const inWords = ({ keep, next }: Part, again: string) => [`Keep: “${keep.quote}”\n${keep.note}`, `${again}: “${next.quote}”\n${next.note}`];
+const inWords = ({ keep, next }: Part, again: string, theirs: string[]) => [["Keep", keep] as const, [again, next] as const].map(([title, { quote, note }]) => `${title}: “${findQuote(quote, theirs)}”\n${note}`);
 const put = (question: FeedbackQuestion, work: string[], communication: string[]) => [["Your work", ...testLine(question), ...work].join("\n"), ["How you talked it through", ...communication].join("\n")].join("\n\n");
 
 export async function writeFeedback(ask: AskRouter | null, question: FeedbackQuestion): Promise<WrittenFeedback> {
@@ -94,6 +94,7 @@ export async function writeFeedback(ask: AskRouter | null, question: FeedbackQue
   if (!ask) return written();
 
   const work = describeWork(question.work) ?? "";
+  const onPage = [...wordsIn(question.work), ...messages];
   const neverSay = stillUnsaid(question.notes.neverSay, [...messages, work].join("\n"));
   const told = feedbackMessages(question, neverSay, talked);
   const reply = { name: "feedback", schema: shape({ work: PART, ...(talked ? { communication: PART } : {}) }) };
@@ -108,8 +109,8 @@ export async function writeFeedback(ask: AskRouter | null, question: FeedbackQue
     }
     const json = answer.json as { work?: unknown; communication?: unknown } | null;
     const [onWork, onTalk] = [readPart(json?.work), talked ? readPart(json?.communication) : null];
-    const problems = !onWork || (talked && !onTalk) ? ["A part is missing."] : [...feedbackProblems(onWork, [work, ...messages], neverSay), ...(onTalk ? feedbackProblems(onTalk, messages, neverSay) : [])];
-    if (onWork && problems.length === 0) return { text: put(question, inWords(onWork, "Look again at"), onTalk ? inWords(onTalk, "Next time") : [NOTHING_TO_GO_BY]), source: "HAIKU", ...tokens };
+    const problems = !onWork || (talked && !onTalk) ? ["A part is missing."] : [...feedbackProblems(onWork, onPage, neverSay), ...(onTalk ? feedbackProblems(onTalk, messages, neverSay) : [])];
+    if (onWork && problems.length === 0) return { text: put(question, inWords(onWork, "Look again at", onPage), onTalk ? inWords(onTalk, "Next time", messages) : [NOTHING_TO_GO_BY]), source: "HAIKU", ...tokens };
     told.push({ role: "assistant", content: JSON.stringify(json) }, { role: "user", content: `The page didn't show that. ${[...new Set(problems)].join(" ")} Write all of it again.` });
   }
   return written();
