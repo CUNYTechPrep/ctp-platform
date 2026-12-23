@@ -297,7 +297,7 @@ export const GettingFeedback: Story = {
     await waitFor(() => expect(canvas.getByRole("heading", { name: "How you talked it through" })).toBeVisible());
     await expect(within(canvas.getByRole("log")).getByText(/has any bearing on the FE ladder/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Get feedback again" })).toBeEnabled();
-    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", expect.objectContaining({ action: "done", tests: { passed: 4, total: 5 } }));
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", expect.objectContaining({ action: "done", next: "feedback", tests: { passed: 4, total: 5 } }));
   },
 };
 

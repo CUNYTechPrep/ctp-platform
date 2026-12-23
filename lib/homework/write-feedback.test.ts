@@ -37,6 +37,20 @@ describe("writeFeedback", () => {
     expect(said.text).toContain("Keep: “longest = None for name in names:”");
   });
 
+  it("shows a quote the way they typed it, and a note as one piece", async () => {
+    const work = { ...question.work, drafts: { python: 'names = ["Ana  Maria"]' } };
+    const { text } = await writeFeedback(router(says({ ...good, work: { keep: point('["Ana Maria"]', "One line.\n\nAnd another one."), next: point("names") } })), { ...question, work });
+    expect(text).toContain('Keep: “["Ana  Maria"]”\nOne line. And another one.\nLook again at');
+  });
+
+  it("only takes what they wrote in a drawing as a quote, not our words around it", async () => {
+    const node = { id: "a", type: "box", position: { x: 0, y: 0 }, data: { kind: "box", label: "Pickup queue" } };
+    const work = { ...question.work, language: null, answers: [{ title: "", explanation: "It waits here.", diagram: { nodes: [node], edges: [] } }] } as unknown as FeedbackQuestion["work"];
+    const ask = router(says({ ...good, work: part("Diagram 1") }), says({ ...good, work: part("Pickup queue") }));
+    expect((await writeFeedback(ask, { ...question, work })).text).toContain("Keep: “Pickup queue”");
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
   it("only counts quotes from their messages as talk", async () => {
     const ask = router(says({ ...good, communication: part("longest = None") }), says(good));
     expect((await writeFeedback(ask, question)).source).toBe("HAIKU");
@@ -73,6 +87,8 @@ it.each([
   ["a verdict", "Your solution is correct."],
   ["how they sound", "You sound nervous when you explain."],
   ["how they sound", "Watch your grammar here."],
+  ["how the tests went", "All five tests pass now."],
+  ["how the tests went", "This passes every test."],
   ["a phrase from the list", "Next time, compare lengths."],
   ["code", "Write longest = name here."],
 ])("doesn't show %s", (_name, note) => {

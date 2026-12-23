@@ -46,4 +46,4 @@ export const FEEDBACK_NOTE = "This is practice. You aren't graded by AI, and not
 export type TestsRun = { passed: number; total: number };
 
 /** What the fellow can do. */
-export type Say = { action: "message"; text: string } | { action: "stuck" } | { action: "done"; tests: TestsRun | null };
+export type Say = { action: "message"; text: string } | { action: "stuck" } | { action: "done"; tests: TestsRun | null; /** What the button on their page said. */ next?: Interview["next"] };

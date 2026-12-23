@@ -177,6 +177,9 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   if (say.action === "message" && soundsLikeTrouble(say.text)) return { result: "trouble", interview };
   if (nothingNew) return say.action === "message" ? { result: "not-taken", interview } : { result: "ok", interview, said: [] };
 
+  // Another tab got the last question, so this press meant something else. The page shows the new button.
+  if (say.action === "done" && say.next && say.next !== interview.next) return { result: "ok", interview, said: [] };
+
   const { itemId, userId, now } = who;
   const last = chat.lines.at(-1);
   if (last && isTheirs(last.kind) && now.getTime() - last.createdAt.getTime() < REPLY_WITHIN_MS) return { result: "busy" };

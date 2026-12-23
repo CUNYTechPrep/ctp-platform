@@ -36,6 +36,12 @@ export function describeWork({ body, language, drafts, answers }: Work): string 
   return text.length > MAX_WORK_CHARS ? `${text.slice(0, MAX_WORK_CHARS)}\n[The rest is cut off here.]` : text;
 }
 
+/** Only what they wrote themselves, without the words we put around a drawing. A quote has to come from here. */
+export const wordsIn = ({ body, language, drafts, answers }: Work): string[] =>
+  answers.length > 0
+    ? answers.flatMap(({ title, explanation, diagram }) => [title, explanation, ...diagram.nodes.flatMap(({ data }) => [data.label, ...(data.columns ?? [])]), ...diagram.edges.flatMap(({ label }) => (typeof label === "string" ? [label] : []))])
+    : [language ? (drafts[language] ?? "") : body];
+
 /** An app map as one line for each part and arrow. */
 export function describeMap(map: Diagram): string {
   const { parts, arrows, youAreHere } = diagramToText(map);

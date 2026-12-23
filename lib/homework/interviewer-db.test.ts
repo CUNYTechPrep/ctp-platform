@@ -304,6 +304,14 @@ describe("feedback", () => {
     expect(JSON.stringify(await rows())).not.toContain("easy to follow");
   });
 
+  it("doesn't come from a press on a page that still shows a question", async () => {
+    await upToFeedback();
+    const ask = router();
+    const late = await tell({ ...DONE, next: "question" }, ask);
+    expect(late).toMatchObject({ result: "ok", interview: { next: "feedback", done: null }, said: [] });
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it("can be asked for again, three times at most, also past the limits for messages", async () => {
     await upToFeedback();
     await db.chatMessage.createMany({ data: Array.from({ length: MESSAGES_A_PROBLEM }, (_, index) => ({ itemId: items["longest-name"]!, userId: people.ana!.id, position: 101 + index, kind: "MESSAGE" as const, createdAt: new Date(START - 120_000) })) });
