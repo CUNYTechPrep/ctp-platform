@@ -75,9 +75,9 @@ function lastPart(text: string): string {
 /** What would be sent. `shortened` says that the start is left out. */
 export function prepareLog(raw: string): { text: string; shortened: boolean } {
   const turns = raw.split(/\r?\n/).flatMap((line) => (line.trimStart().startsWith("{") ? (readTurn(line) ?? []) : []));
-  const said = turns.length > 0 ? turns.map(({ theirs, text }) => `${theirs ? "You" : "Agent"}: ${cut(text, theirs ? MAX_FELLOW_TURN : MAX_AGENT_TURN)}`).join("\n\n") : /^\s*\{"/.test(raw) ? "" : raw.trim();
-  // A session file where nothing was said, or a kind we can't read, gives nothing. It could be all tool output.
   // Secrets first, so a cut can't leave half of one behind.
+  const said = turns.length > 0 ? turns.map(({ theirs, text }) => `${theirs ? "You" : "Agent"}: ${cut(hideSecrets(text), theirs ? MAX_FELLOW_TURN : MAX_AGENT_TURN)}`).join("\n\n") : /^\s*\{"/.test(raw) ? "" : raw.trim();
+  // A session file where nothing was said, or a kind we can't read, gives nothing. It could be all tool output.
   const hidden = hideSecrets(said);
   return { text: lastPart(hidden).trim(), shortened: hidden.length > MAX_LOG_CHARS };
 }

@@ -67,4 +67,10 @@ describe("prepareLog", () => {
     expect(text).toMatch(/^an early line\n[\s\S]*the last line$/);
     expect(prepareLog(line({ message: { role: "assistant", content: "word ".repeat(1_000) } })).text.length).toBeLessThan(700);
   });
+
+  it("hides a key before it cuts the turn it's in", () => {
+    const key = `${"sk-"}ant-${long(40)}`;
+    const { text } = prepareLog(line({ message: { role: "assistant", content: `${"x ".repeat(295)}${key} ${"y ".repeat(200)}` } }));
+    expect(text).not.toContain("sk-");
+  });
 });
