@@ -29,6 +29,8 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
   const [problem, setProblem] = useState<string | null>(null);
   const { turnedIn, due, pastDue, tick, excuse } = view;
 
+  const excused = excuse?.status === "APPROVED";
+
   async function send() {
     setSending(true);
     setProblem(await onTurnIn());
@@ -52,7 +54,7 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
         <Button className="w-fit" disabled={sending} onClick={pastDue && !tick ? () => setConfirming(true) : send}>
           {sending ? "Turning in…" : tick ? "I did this" : "Turn in"}
         </Button>
-        <p className="text-sm text-muted-foreground">{pastDue ? "It's past due, so it'll be marked late." : tick || !due ? "" : `You can keep changing it until ${due}.`}</p>
+        <p className="text-sm text-muted-foreground">{pastDue ? (excused ? "It won't be marked late, because you're excused." : "It's past due, so it'll be marked late.") : tick || !due ? "" : `You can keep changing it until ${due}.`}</p>
         {problem && (
           <p role="alert" className="text-sm text-destructive">
             {problem}
@@ -61,8 +63,8 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
         <Dialog open={confirming} onOpenChange={setConfirming}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Turn this in late?</DialogTitle>
-              <DialogDescription>It&apos;ll be marked late, and you can&apos;t change it after this.</DialogDescription>
+              <DialogTitle>{excused ? "Turn this in?" : "Turn this in late?"}</DialogTitle>
+              <DialogDescription>{excused ? "You can't change it after this." : "It'll be marked late, and you can't change it after this."}</DialogDescription>
             </DialogHeader>
             <DialogFooter className="gap-2">
               <Button variant="outline" onClick={() => setConfirming(false)}>

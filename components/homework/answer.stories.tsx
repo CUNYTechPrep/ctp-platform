@@ -184,7 +184,16 @@ export const WaitingForAnAnswer: Story = {
     await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringMatching(/\/excuse$/), expect.objectContaining({ reason: null })));
   },
 };
-export const Excused: Story = { args: { turnIn: { ...pastDue, excuse: { status: "APPROVED", reason } } } };
+export const Excused: Story = {
+  args: { turnIn: { ...pastDue, excuse: { status: "APPROVED", reason } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/won't be marked late/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "Turn this in?" });
+    await expect(within(dialog).getByText("You can't change it after this.")).toBeInTheDocument();
+  },
+};
 export const NotApproved: Story = {
   args: { turnIn: { ...pastDue, excuse: { status: "DECLINED", reason } } },
   play: async ({ canvasElement }) => {

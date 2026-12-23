@@ -14,7 +14,7 @@ import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
 import { currentWeek, dueAt, type ClassDate } from "./weeks";
 import { toWork, workSelect } from "./work";
 
-/** "past-due" is not turned in and not excused. */
+/** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
 export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[] };
@@ -22,7 +22,7 @@ export type HomeworkWeek = { week: number; due: Date | null; current: boolean; i
 type Standing = { submission: { status: SubmissionStatus; submittedAt: Date | null } | null | undefined; excuse: { status: ExcuseStatus } | null | undefined; due: Date | null; now: Date };
 
 export function progressOf({ submission, excuse, due, now }: Standing): Progress {
-  if (submission?.status === "SUBMITTED" && submission.submittedAt) return due && submission.submittedAt >= due ? "turned-in-late" : "turned-in";
+  if (submission?.status === "SUBMITTED" && submission.submittedAt) return due && submission.submittedAt >= due && excuse?.status !== "APPROVED" ? "turned-in-late" : "turned-in";
   if (excuse?.status === "APPROVED") return "excused";
   if (excuse?.status === "ASKED") return "excuse-asked";
   if (due && now >= due) return "past-due";

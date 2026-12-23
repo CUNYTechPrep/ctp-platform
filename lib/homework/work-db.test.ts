@@ -470,11 +470,27 @@ describe("asking to be excused", () => {
     expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
 
     await ask("cy", "library-hold");
-    await answer("ta", true);
     const at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" }, AFTER_DUE);
     expect(await submit("cy", "library-hold", at, AFTER_DUE)).toMatchObject({ ok: true });
     expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
     expect(await ask("cy", "library-hold")).toBe("turned-in");
+  });
+
+  it("never counts excused work as late, also when they turn it in anyway", async () => {
+    const lateFor = async (slug: string, approve: boolean) => {
+      await db.excuseRequest.deleteMany({ where: { item: { cohortId } } });
+      await ask("cy", slug);
+      await answer("ta", approve);
+      const at = await saved("cy", slug, { expectedUpdatedAt: null, body: "one", language: "python", code: { python: "mine" } }, AFTER_DUE);
+      const result = await submit("cy", slug, at, AFTER_DUE);
+      return [result.ok && result.late, (await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")!.cells.map(({ progress }) => progress)];
+    };
+    expect(await lateFor("longest-name", true)).toEqual([false, ["turned-in", "past-due", "past-due"]]);
+    // The reason is gone all the same, and the TA has nothing left to answer.
+    expect(await db.excuseRequest.findMany({ where: { item: { cohortId } }, select: { status: true, reason: true } })).toEqual([{ status: "APPROVED", reason: "" }]);
+    expect((await gridFor("ta")).excuses).toEqual([]);
+    expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: "" });
+    expect(await lateFor("thirsty-plants", false)).toEqual([true, ["turned-in-late", "turned-in-late", "past-due"]]);
   });
 
   it("is only for their own homework, and only their TA or an instructor can answer", async () => {
