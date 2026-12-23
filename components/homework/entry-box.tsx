@@ -19,7 +19,7 @@ export function EntryLink({ link }: { link: string }) {
   );
 }
 
-/** Entries that are turned in, newest first. At a review, a fellow picks their best ones from here. */
+/** Entries that are turned in, newest first. */
 export function EntryList({ title, entries }: { title: string; entries: Entry[] }) {
   if (entries.length === 0) return null;
   return (
@@ -43,7 +43,7 @@ export function EntryBox({ body, link: firstLink, readOnly, onChange }: { body: 
   const [link, setLink] = useState(firstLink);
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted-foreground">Nobody grades this week to week. Your TA and instructor can read it, and it&apos;s for your reviews in Weeks 5, 9 and 13. You pick your best ones then.</p>
+      <p className="text-sm text-muted-foreground">Turn one in every week. Nobody grades it. Your TA and instructor can read it, and your instructor goes by these entries when deciding on promotions at the end of each sprint.</p>
       <div className="grid gap-2">
         <Label htmlFor="entry">Your two or three lines</Label>
         <Textarea id="entry" rows={5} defaultValue={body} maxLength={MAX_ENTRY_CHARS} readOnly={readOnly} onChange={(event) => onChange({ body: event.target.value })} />
