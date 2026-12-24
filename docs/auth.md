@@ -202,6 +202,23 @@ The outbox returns live sign-in links to anyone who can reach the route. The
 config refuses `DEV_OUTBOX=1` together with `EMAIL_FROM`, but do not set it
 on a deployed Worker in any case.
 
+## Signing in as a made-up person
+
+Fellows, TAs and instructors sign in with GitHub, which needs an OAuth app. So
+`pnpm local` ([local.md](local.md)) shows four made-up people on the sign-in page, and
+`POST /api/dev/sign-in` signs you in as one of them.
+
+It can't be on for staging or production. `localSignInOn` in
+`lib/auth/local-sign-in.ts` needs all of these, and the route answers 404 without them:
+
+- `LOCAL_SIGN_IN` is 1. Only `pnpm local` sets it, for that run.
+- `DATABASE_URL` is on the same computer. A deployed Worker can't reach such a database.
+- `BETTER_AUTH_URL` is this computer or a Codespace.
+- There's no `RESEND_API_KEY`, and no `AI` or `VECTORIZE` binding. Staging and
+  production have those.
+
+The page-error gate checks the 404 in every build.
+
 ## Route protection
 
 - `proxy.ts` redirects requests to `/me`, `/admin` and `/directory` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[slug]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).

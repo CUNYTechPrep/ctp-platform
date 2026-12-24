@@ -117,7 +117,31 @@ and tries once more. After that the fellow gets the written version.
 pnpm homework:router     # a stand-in on port 8790, with made-up replies
 ```
 
-Put the three settings it prints in `.dev.vars`, build again, and the pages use
-it. It answers in the router's format and knows nothing about the problem. Set
+Put the three settings it prints in `.dev.vars`, start `pnpm local` again, and the
+pages use it. It answers in the router's format and knows nothing about the problem. Set
 `CLASSROOM_ROUTER_MODEL` to `busy`, `broken`, `rude` or `slow` to see what a
 fellow gets when things go wrong.
+
+### Trying it with your own Anthropic key
+
+Anthropic also answers in OpenAI's format, so you can leave the router out while you work on
+your own computer. Put these in `.dev.vars`, with a key you made in the Claude Console,
+then stop `pnpm local` and start it again:
+
+```
+CLASSROOM_ROUTER_URL=https://api.anthropic.com/v1
+CLASSROOM_ROUTER_KEY=your key
+CLASSROOM_ROUTER_MODEL=claude-haiku-5-5
+```
+
+In a GitHub Codespace, make three
+[Codespaces secrets](https://github.com/settings/codespaces) with those names instead, and give them to this repository.
+A key in `.dev.vars` wins, and then all three settings come from that file.
+
+- It's for trying things out. Anthropic says that
+  [this format](https://platform.claude.com/docs/en/api/openai-sdk) isn't meant for production.
+- It takes `response_format` only as a strict JSON schema, which is what we send. A schema can use
+  objects, lists, text, numbers, yes or no, and `enum`. Limits such as `maxItems` for a list or
+  `minimum` for a number make it answer 400, so check those in code.
+- It ignores `reasoning_effort`, so Haiku can think longer than it does through the router.
+- What you type goes to Anthropic under your key, and you pay for it. Never commit the key.

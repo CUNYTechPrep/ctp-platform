@@ -125,6 +125,9 @@ old and new role in `metadata`.
 
 ## Running locally against Postgres
 
+`pnpm local` does all of this for you, with a Postgres that comes with the platform
+([local.md](local.md)). What follows is for a Postgres you installed yourself.
+
 Requires Postgres 16 (the sandbox has it installed as cluster `16 main`).
 
 ```bash

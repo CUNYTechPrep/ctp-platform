@@ -29,6 +29,11 @@ alternatives rejected: see the [architecture decision records](docs/adr/README.m
 - Chromium for the page-error gate, which `pnpm build` runs: `pnpm exec playwright install chromium`
   (CI uses `--with-deps`). See [docs/page-error-gate.md](docs/page-error-gate.md).
 
+## Try it
+
+`pnpm install`, then `pnpm local`. That starts the platform with its own Postgres
+and made-up people, on your computer or in a GitHub Codespace: see [docs/local.md](docs/local.md).
+
 ## Setup
 
 ```bash
@@ -43,6 +48,7 @@ The database steps (local Postgres, migrate, seed) are in
 
 | Command           | What it does                                                        |
 | ----------------- | ------------------------------------------------------------------- |
+| `pnpm local`      | Everything at once: Postgres, made-up people, build and start ([docs/local.md](docs/local.md)) |
 | `pnpm dev`        | Vite dev server with HMR (vinext on Vite)                           |
 | `pnpm build`      | Production build into `dist/`, then the page-error gate (fails the build on page errors) |
 | `pnpm build:bundle` | `vite build` only, without the gate (not for releases; see the gate doc) |
