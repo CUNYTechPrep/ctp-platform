@@ -43,6 +43,7 @@ import { importProblems } from "../lib/homework/import";
 import { parseProblems } from "../lib/homework/problem-files";
 import { publishVersion } from "../lib/homework/publish";
 import { saveSections } from "../lib/homework/sections";
+import { canBeShared } from "../lib/homework/share-state";
 import { readProblemFolders } from "../scripts/homework/read-folder";
 import { PrismaClient } from "../generated/prisma-node/client";
 import {
@@ -426,7 +427,8 @@ async function seedSubmissions(maya: string): Promise<void> {
 
   /** Flags work of the seed's own to share in class. A flag that's already there stays as it is. */
   const share = async (submissionId: string, note: string) => {
-    if (await db.submission.findUnique({ where: { id: submissionId } })) await db.shareFlag.upsert({ where: { submissionId }, update: {}, create: { submissionId, note } });
+    const submission = await db.submission.findUnique({ where: { id: submissionId }, select: { item: { select: { kind: true } } } });
+    if (submission && canBeShared(submission.item.kind)) await db.shareFlag.upsert({ where: { submissionId }, update: {}, create: { submissionId, note } });
   };
 
   const mayaId = people.find(({ githubLogin }) => githubLogin === maya)?.id;

@@ -29,7 +29,9 @@ export const Default: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Which plants are thirsty?" })).toHaveAttribute("href", "/homework/week/1/thirsty-plants");
     await expect(canvas.getByText("Turned in late")).toBeVisible();
-    await expect(canvas.getAllByText("Picked to share in class")).toHaveLength(1);
+    const picked = canvas.getAllByRole("listitem").filter((item) => within(item).queryByText("Picked to share in class"));
+    await expect(picked).toHaveLength(1);
+    await expect(picked[0]).toHaveTextContent("The longest name on the list");
   },
 };
 

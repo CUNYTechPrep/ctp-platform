@@ -41,11 +41,11 @@ export function ShareFlag({ submissionId, fellow, note: saved, week, onSend = se
       </h2>
       <p role="status">
         {flagged ? "Flagged to share" : "Not flagged"}
-        {week === null ? "." : flagged ? ` in Week ${week}'s homework review.` : `. Week ${week}'s homework review covers this one.`}
+        {week === null ? `. No homework review covers this one${flagged ? ", so it's in the list under All" : ""}.` : flagged ? ` in Week ${week}'s homework review.` : `. Week ${week}'s homework review covers this one.`}
       </p>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-note`}>Note for Fellow</Label>
-        <Textarea id={`${id}-note`} aria-describedby={`${id}-who`} rows={3} value={note} maxLength={MAX_NOTE_CHARS} onChange={(event) => setNote(event.target.value)} />
+        <Textarea id={`${id}-note`} aria-describedby={`${id}-who`} rows={3} value={note} maxLength={MAX_NOTE_CHARS} readOnly={busy} onChange={(event) => setNote(event.target.value)} />
         <p id={`${id}-who`} className="text-sm text-muted-foreground">
           {fellow} sees the flag and this note. Other fellows don&apos;t. You can leave it empty.
         </p>

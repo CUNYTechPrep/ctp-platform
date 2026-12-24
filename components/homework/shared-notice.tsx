@@ -11,7 +11,10 @@ export function SharedNotice({ shared: { note, review } }: { shared: SharedAnswe
       <Flag className="size-4" aria-hidden="true" />
       <AlertTitle className="leading-snug">Your answer was picked to share in class</AlertTitle>
       <AlertDescription className="grid gap-2">
-        <p>{review ? `It's for the homework review in Week ${review.week}${review.at ? `, ${formatClassTime(review.at)}` : ""}. You'll show it on your screen and talk through it.` : "You'll show it on your screen and talk through it."}</p>
+        <p>
+          {review && `It's for the homework review in Week ${review.week}${review.at ? `, ${formatClassTime(review.at)}` : ""}. `}
+          You&apos;ll show it on your screen and talk through it.{!review?.at && " Your TA or instructor will say when."}
+        </p>
         {note && (
           <p className="whitespace-pre-wrap break-words">
             <strong className="font-medium">Note for you:</strong> {note}

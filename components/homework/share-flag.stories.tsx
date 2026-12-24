@@ -47,6 +47,30 @@ export const Flagged: Story = {
   },
 };
 
+/** No review class covers this homework, so nobody should expect it in one. */
+export const NoReviewCoversIt: Story = {
+  args: { note: "", week: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("status")).toHaveTextContent("Flagged to share. No homework review covers this one, so it's in the list under All.");
+  },
+};
+
+/** The note can't change while it's being saved, so nothing they type gets lost. */
+export const Saving: Story = {
+  play: async ({ canvasElement }) => {
+    let done = (_problem: string | null) => {};
+    onSend.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    const canvas = within(canvasElement);
+    const note = canvas.getByLabelText("Note for Fellow");
+    await userEvent.type(note, "Your loop");
+    await userEvent.click(canvas.getByRole("button", { name: "Flag to share" }));
+    await userEvent.type(note, " and more");
+    await expect(note).toHaveValue("Your loop");
+    done(null);
+    await waitFor(() => expect(note).not.toHaveAttribute("readonly"));
+  },
+};
+
 /** What they typed stays when it wasn't saved. */
 export const NotSaved: Story = {
   play: async ({ canvasElement }) => {
