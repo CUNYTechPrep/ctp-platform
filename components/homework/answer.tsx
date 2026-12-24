@@ -7,14 +7,17 @@ import { CodeRunner } from "@/components/homework/code-runner";
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import { HintPanel } from "@/components/homework/hint-panel";
 import { SaveNote } from "@/components/homework/save-note";
+import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
+import { useInterview, type Post } from "@/components/homework/use-interview";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { DiagramKind } from "@/lib/homework/diagram";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
+import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 
@@ -27,7 +30,9 @@ export type AnswerProps = DraftOwner & {
   drawing: { answers: DesignAnswer[]; kinds: DiagramKind[] } | null;
   body: string;
   maxLength: number;
-  /** Null when this problem has no hints. */
+  /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
+  interview: Interview | null;
+  /** Null when this problem has no hint button. */
   hints: HintState | null;
   /** Whether a hint sends their work to Claude. */
   toClaude: boolean;
@@ -37,8 +42,6 @@ export type AnswerProps = DraftOwner & {
   makeRunner?: () => Runner;
   post?: Post;
 };
-
-type Post = (path: string, body?: unknown) => Promise<{ status: number; data: unknown } | null>;
 
 const postJson: Post = async (path, body) => {
   try {
@@ -51,13 +54,21 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
+function InterviewBox({ changed, ...chat }: { itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
+  // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
+  const talk = useInterview(chat);
+  return <InterviewChat talk={talk} changed={changed} />;
+}
+
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [hints, setHints] = useState(firstHints);
   const [changed, setChanged] = useState(false);
   /** Counts changes, so an answer about older work doesn't hide a newer one. */
   const edits = useRef(0);
+  /** How many the interviewer has read. */
+  const readUpTo = useRef(0);
   const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
   // The first save starts the work, and the badge above comes from the server.
@@ -87,6 +98,13 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
     setHints(next);
     if (edits.current === read) setChanged(false);
     return next;
+  }
+
+  // The interviewer reads the saved work too.
+  async function saveForInterviewer(): Promise<boolean> {
+    if (draft.saver && !(await draft.saver.flush())) return false;
+    readUpTo.current = edits.current;
+    return true;
   }
 
   async function sendIn(): Promise<string | null> {
@@ -140,6 +158,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
           {mode === "work" && <SaveNote state={draft.state} />}
         </div>
       )}
+      {interview && mode !== "look" && <InterviewBox itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} />}
     </div>

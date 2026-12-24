@@ -53,6 +53,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               body=""
               maxLength={MAX_ANSWER_CHARS}
               code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}
+              interview={null}
               hints={null}
               toClaude={false}
               turnIn={{ turnedIn: null, due: null, pastDue: false, tick: false }}
@@ -77,6 +78,48 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
                 ))}
               </ol>
               {staffNotes.neverSay.length > 0 && <p className="text-sm text-muted-foreground">Never say: {staffNotes.neverSay.join(", ")}</p>}
+            </section>
+          )}
+          {staffNotes?.interview && (
+            <section aria-labelledby="staff-interview" className="grid gap-4 rounded-lg border border-border bg-muted/40 p-4">
+              <h2 id="staff-interview" className="font-heading text-xl font-semibold">
+                What the interviewer works from
+              </h2>
+              <dl className="grid gap-3">
+                {staffNotes.interview.facts.map(({ question, answer }) => (
+                  <div key={question}>
+                    <dt className="font-semibold">
+                      <InlineCode>{question}</InlineCode>
+                    </dt>
+                    <dd>
+                      <InlineCode>{answer}</InlineCode>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="grid gap-1">
+                <h3 className="font-semibold">It hands these back</h3>
+                <ul className="list-disc pl-6">
+                  {staffNotes.interview.theirsToDecide.map((question) => (
+                    <li key={question}>
+                      <InlineCode>{question}</InlineCode>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="grid gap-1">
+                <h3 className="font-semibold">After “I&apos;m done”</h3>
+                <ol className="list-decimal pl-6">
+                  {staffNotes.interview.closingQuestions.map((question) => (
+                    <li key={question}>
+                      <InlineCode>{question}</InlineCode>
+                    </li>
+                  ))}
+                </ol>
+                <p className="text-sm text-muted-foreground">
+                  Note: <InlineCode>{staffNotes.interview.closingNote}</InlineCode>
+                </p>
+              </div>
             </section>
           )}
         </div>

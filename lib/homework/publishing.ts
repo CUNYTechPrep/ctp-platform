@@ -21,7 +21,40 @@ export type ManagedItem = {
   live: number | null;
   turnedIn: number;
   hintsGiven: number;
+  chat: ChatTotals | null;
 };
+
+/** Totals only. Nobody but the fellow reads a chat. */
+export type ChatTotals = {
+  messages: number;
+  /** Questions the facts had no answer to. Many of them means a fact is missing. */
+  notCovered: number;
+  /** What a reply from Haiku takes, thinking included. Null before the first one. */
+  tokens: { averageIn: number; averageOut: number; mostIn: number; mostOut: number } | null;
+};
+
+async function loadChatTotals(db: Db, cohortIds: string[]): Promise<Map<string, ChatTotals>> {
+  const item = { cohortId: { in: cohortIds } };
+  const [messages, notCovered, tokens] = await Promise.all([
+    db.chatMessage.groupBy({ by: ["itemId"], where: { item, kind: "MESSAGE" }, _count: { _all: true } }),
+    db.chatMessage.groupBy({ by: ["itemId"], where: { item, notCovered: true }, _count: { _all: true } }),
+    db.chatMessage.groupBy({ by: ["itemId"], where: { item, tokensOut: { gt: 0 } }, _avg: { tokensIn: true, tokensOut: true }, _max: { tokensIn: true, tokensOut: true } }),
+  ]);
+  const countOf = (rows: { itemId: string; _count: { _all: number } }[], itemId: string) => rows.find((row) => row.itemId === itemId)?._count._all ?? 0;
+  return new Map(
+    [...new Set([...messages, ...tokens].map(({ itemId }) => itemId))].map((itemId) => {
+      const row = tokens.find((candidate) => candidate.itemId === itemId);
+      return [
+        itemId,
+        {
+          messages: countOf(messages, itemId),
+          notCovered: countOf(notCovered, itemId),
+          tokens: row ? { averageIn: Math.round(row._avg.tokensIn ?? 0), averageOut: Math.round(row._avg.tokensOut ?? 0), mostIn: row._max.tokensIn ?? 0, mostOut: row._max.tokensOut ?? 0 } : null,
+        },
+      ];
+    }),
+  );
+}
 
 export const cohortsToPublish = (viewer: HomeworkViewer) => [...new Set(newestPlaces(viewer).filter((place) => canPublish(viewer, place.cohortId)).map(({ cohortId }) => cohortId))];
 
@@ -40,6 +73,7 @@ export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<Man
       submissions: { select: { status: true, _count: { select: { hints: true } } } },
     },
   });
+  const chats = await loadChatTotals(db, cohortIds);
   return items.flatMap(({ versions, submissions, section, id, ...item }) => {
     const newest = versions[0];
     if (!newest) return [];
@@ -53,6 +87,7 @@ export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<Man
       live: live && live !== newest ? live.number : null,
       turnedIn: submissions.filter(({ status }) => status === "SUBMITTED").length,
       hintsGiven: submissions.reduce((sum, { _count }) => sum + _count.hints, 0),
+      chat: chats.get(id) ?? null,
     };
   });
 }

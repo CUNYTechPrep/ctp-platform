@@ -14,6 +14,12 @@ export function contentHash({ cohortSlug, sectionSlug, ...problem }: ParsedProbl
   return createHash("sha256").update(JSON.stringify([cohortSlug, sectionSlug, problem])).digest("hex");
 }
 
+function toInterviewRows(interview: ParsedProblem["interview"]) {
+  if (!interview) return {};
+  const { facts, ...rest } = interview;
+  return { ...rest, facts: { create: facts.map((fact, index) => ({ position: index + 1, ...fact })) } };
+}
+
 class ImportRefused extends Error {}
 
 export async function importProblems(db: Db, problems: ParsedProblem[]): Promise<ImportResult> {
@@ -50,7 +56,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
           continue;
         }
 
-        const settings = { diagrams: problem.diagrams, hintsOn: problem.hintsOn };
+        const settings = { diagrams: problem.diagrams, hintsOn: problem.hintsOn, interviewerOn: problem.interview !== null };
         // What fellows see now changes when an instructor publishes, and not before.
         const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, sheetHeading: problem.sheetHeading, ...(published ? {} : settings) };
         const item = existing
@@ -79,7 +85,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
               : undefined,
             // In an object, because a JSON null is a real answer and a column cannot tell it from "no value".
             testCases: { create: problem.tests.map((test, index) => ({ position: index + 1, name: test.name, note: test.note ?? "", input: test.input, expected: { value: test.expected } })) },
-            staffNotes: problem.hintsOn ? { create: { neverSay: problem.neverSay, hints: { create: problem.hints } } } : undefined,
+            staffNotes: problem.hintsOn ? { create: { neverSay: problem.neverSay, hints: { create: problem.hints }, ...toInterviewRows(problem.interview) } } : undefined,
           },
         });
         await tx.auditLog.create({ data: { action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number } } });
