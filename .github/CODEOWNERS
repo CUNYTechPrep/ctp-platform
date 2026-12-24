@@ -20,6 +20,14 @@
 /lib/experiments/registry.ts      @shiftyp
 /lib/dev-data/                    @shiftyp
 
+# Homework: who can see what, and what a fellow's code can reach
+/app/homework/                    @shiftyp
+/app/api/homework/                @shiftyp
+/app/runner/                      @shiftyp
+/lib/homework/                    @shiftyp
+/lib/runner/                      @shiftyp
+/components/homework/             @shiftyp
+
 # Design system
 /components/ui/                   @shiftyp
 /components/ctp/                  @shiftyp

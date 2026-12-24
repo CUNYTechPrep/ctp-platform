@@ -1,0 +1,193 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+
+import { CodeRunner } from "@/components/homework/code-runner";
+import type { Runner, RunInput } from "@/lib/runner/client";
+import type { RunEvent } from "@/lib/runner/protocol";
+import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
+
+// Storybook has no /runner/frame, so these stories play back what the real
+// runner sends. The real one is checked in Chrome, Firefox and Safari by
+// /design-system/code-runner/checks.
+const sent = fn<(input: RunInput) => void>();
+const warmed = fn<(language: string) => void>();
+
+function playback(events: RunEvent[]): () => Runner {
+  return () => ({
+    warm: warmed,
+    dispose: () => {},
+    run(input, onEvent) {
+      sent(input);
+      let stop = () => {};
+      const ended = new Promise<Extract<RunEvent, { type: "ended" }>["end"]>((resolve) => {
+        stop = () => {
+          onEvent({ type: "ended", end: { status: "stopped" } });
+          resolve({ status: "stopped" });
+        };
+        setTimeout(() => {
+          for (const event of events) onEvent(event);
+          const last = events.at(-1);
+          if (last?.type === "ended") resolve(last.end);
+        }, 0);
+      });
+      return { ended, stop: () => stop() };
+    },
+  });
+}
+
+const passed = (index: number, got: string): RunEvent => ({ type: "test-finished", index, result: { status: "passed", got, expected: got } });
+
+const meta = {
+  title: "Homework/CodeRunner",
+  component: CodeRunner,
+  args: { initialDrafts: SAMPLE_STARTER, tests: SAMPLE_TESTS },
+  decorators: [
+    (Story) => (
+      <div className="max-w-3xl">
+        <Story />
+      </div>
+    ),
+  ],
+  beforeEach: () => {
+    sent.mockClear();
+    warmed.mockClear();
+  },
+} satisfies Meta<typeof CodeRunner>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Fresh: Story = {
+  args: { makeRunner: playback([]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("status")).toHaveTextContent("Press Run to see what your code prints");
+    await expect(canvas.getAllByText("Not run")).toHaveLength(3);
+  },
+};
+
+// Switching languages keeps both drafts, starts Python early, and runs the draft that is showing.
+export const SwitchesLanguage: Story = {
+  args: { makeRunner: playback([{ type: "ended", end: { status: "finished" } }]), onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = () => canvas.getByRole("textbox", { name: "Your code" });
+    await waitFor(() => expect(box()).toHaveTextContent("function longestName"));
+    await userEvent.click(box());
+    await userEvent.keyboard("// mine");
+    await waitFor(() => expect(box()).toHaveTextContent("// mine"));
+
+    await userEvent.click(canvas.getByRole("button", { name: "Python" }));
+    await waitFor(() => expect(box()).toHaveTextContent("def longest_name"));
+    await expect(box()).not.toHaveTextContent("// mine");
+    await expect(warmed).toHaveBeenCalledWith("python");
+    await userEvent.click(canvas.getByRole("button", { name: "Run" }));
+    await expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ language: "python", code: SAMPLE_STARTER.python, tests: undefined }));
+
+    await userEvent.click(canvas.getByRole("button", { name: "TypeScript" }));
+    await waitFor(() => expect(box()).toHaveTextContent("// mine"));
+  },
+};
+
+export const TestsMixed: Story = {
+  args: {
+    makeRunner: playback([
+      { type: "loading" },
+      { type: "started" },
+      { type: "output", stream: "out", text: "null\n" },
+      passed(0, `"Benjamin"`),
+      { type: "test-finished", index: 1, result: { status: "failed", got: `"Eli"`, expected: `"Dee"` } },
+      { type: "test-finished", index: 2, result: { status: "error", expected: "null", error: { message: "TypeError: Cannot read properties of undefined (reading 'length')", line: 6 } } },
+      { type: "ended", end: { status: "finished" } },
+    ]),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("1 of 3 tests pass."));
+    await expect(sent).toHaveBeenCalledWith(expect.objectContaining({ tests: SAMPLE_TESTS }));
+    await expect(canvas.getByText("Got")).toBeVisible();
+    await expect(canvas.getByText(/^Line 6: TypeError/)).toBeVisible();
+    await expect(canvas.getByText("Why this one: the first one stays.")).toBeVisible();
+  },
+};
+
+export const AllTestsPass: Story = {
+  args: { makeRunner: playback([{ type: "started" }, passed(0, `"Benjamin"`), passed(1, `"Dee"`), passed(2, "null"), { type: "ended", end: { status: "finished" } }]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("3 of 3 tests pass."));
+  },
+};
+
+// The code itself never ended, so no test ever started and none of them is to blame.
+export const OutOfTimeBeforeTheTests: Story = {
+  args: { makeRunner: playback([{ type: "started" }, { type: "ended", end: { status: "timeout" } }]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Stopped after 5 seconds"));
+    await expect(canvas.getAllByText("Not run")).toHaveLength(3);
+    await expect(canvas.queryByText("Out of time")).toBeNull();
+  },
+};
+
+// The second test never finished, so it ran out of time and the third never started.
+export const TestOutOfTime: Story = {
+  args: { makeRunner: playback([{ type: "started" }, passed(0, `"Benjamin"`), { type: "test-started", index: 1 }, { type: "ended", end: { status: "timeout" } }]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
+    await waitFor(() => expect(canvas.getByText("Out of time")).toBeVisible());
+    await expect(canvas.getByText("Not run")).toBeVisible();
+  },
+};
+
+export const EndlessPrinting: Story = {
+  args: {
+    tests: undefined,
+    makeRunner: playback([
+      { type: "started" },
+      { type: "output", stream: "out", text: Array.from({ length: 1_000 }, (_, i) => `line ${i}\n`).join("") },
+      { type: "output-limit" },
+      { type: "ended", end: { status: "timeout" } },
+    ]),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Stopped after 5 seconds"));
+    await expect(canvas.getByText(/Only the first 1,000 lines are shown/)).toBeVisible();
+  },
+};
+
+export const StopWhileRunning: Story = {
+  args: { makeRunner: playback([{ type: "started" }, { type: "output", stream: "err", text: "careful\n" }]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Running."));
+    await expect(canvas.getByRole("button", { name: "Run" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Stopped."));
+    await expect(canvas.getByRole("button", { name: "Run" })).toBeEnabled();
+  },
+};
+
+export const RunnerUnavailable: Story = {
+  args: { makeRunner: playback([{ type: "loading" }, { type: "ended", end: { status: "unavailable", reason: "Loading took too long" } }]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Your code is still here"));
+  },
+};
+
+export const TestsFolded: Story = {
+  args: { testsFolded: true, makeRunner: playback([]) },
+};
+
+export const ReadOnlyForStaff: Story = {
+  args: { readOnly: true, label: "Maya's code", makeRunner: playback([]) },
+};

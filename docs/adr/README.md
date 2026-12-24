@@ -65,3 +65,4 @@ Typos and broken links can be fixed in place.
 | 0014 | [Staging and production Wrangler environments, with a preview version per PR](0014-staging-production-and-preview-versions.md) | Proposed | 2026-12-21 |
 | 0015 | [Workers AI and Vectorize, bound only in deployed environments](0015-workers-ai-and-vectorize-in-deployed-environments.md) | Proposed | 2026-12-21 |
 | 0016 | [Code owners for shared paths, and checked rules for migrations](0016-code-owners-and-migration-rules.md) | Proposed | 2026-12-21 |
+| 0017 | [Homework code runs in the fellow's own browser, in a locked frame](0017-run-homework-code-in-the-browser.md) | Proposed | 2026-12-22 |

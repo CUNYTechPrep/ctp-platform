@@ -28,6 +28,7 @@ Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST
 app/              routes (App Router): pages, layouts, route handlers under app/api
 components/ui/    shadcn/ui components (generated; change only when needed)
 components/ctp/   CTP components built from the ui layer (RoleBadge, PageHeader, SiteHeader…)
+components/homework/  the code box, results and other homework pieces
 lib/              shared server and client code: db, auth, roles, utils
 prisma/           schema.prisma, migrations, seed
 generated/        Prisma clients (git-ignored, rebuilt on install)
@@ -45,6 +46,7 @@ pnpm start          run the built Worker locally (wrangler dev)
 pnpm typecheck      tsc --noEmit
 pnpm lint           oxlint
 pnpm test           vitest
+pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after pnpm build:bundle)
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
 pnpm db:check       fail if the database and schema.prisma differ
@@ -66,6 +68,7 @@ Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging, previews and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
 - **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
+- **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
 - **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The Data teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done

@@ -36,3 +36,6 @@ page-gate-report/
 
 # storybook: static build output
 storybook-static
+
+# code runner checks: reports and screenshots
+runner-report/
