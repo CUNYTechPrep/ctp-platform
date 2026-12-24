@@ -86,7 +86,8 @@ Do these in order. Nothing here is in the repo.
    pnpm exec wrangler secret put BOOTSTRAP_STAFF_GITHUB_LOGINS --env staging
    ```
 
-   Plus the email settings from `docs/auth.md`. Never set `DEV_OUTBOX` on a
+   Plus the email settings from `docs/auth.md`, and `HOMEWORK_IMPORT_TOKEN` in
+   production only ([homework.md](homework.md)). Never set `DEV_OUTBOX` on a
    deployed Worker.
 
 ### GitHub OAuth apps

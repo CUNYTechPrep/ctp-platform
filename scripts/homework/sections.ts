@@ -1,0 +1,41 @@
+// Sets the sections, class dates and members of a cohort from a JSON file that
+// stays on your computer. This repo is public: never commit a file with real people.
+//
+//   pnpm homework:sections ~/sections.json            says what it would set
+//   pnpm homework:sections ~/sections.json --save     saves it to DATABASE_URL
+//
+// The file's shape is in docs/homework.md.
+
+import "dotenv/config";
+import { readFileSync } from "node:fs";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import type { Db } from "../../lib/auth/store";
+import { createAdapter } from "../../lib/db";
+import { saveSections, sectionsSchema } from "../../lib/homework/sections";
+import { formatClassTime } from "../../lib/homework/weeks";
+
+const args = process.argv.slice(2);
+const file = args.find((arg) => !arg.startsWith("--"));
+if (!file) throw new Error("Say which file to read, for example: pnpm homework:sections ~/sections.json");
+
+const parsed = sectionsSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+if (!parsed.success) {
+  for (const issue of parsed.error.issues) console.error(`- ${issue.path.join(".")} ${issue.message}`);
+  process.exit(1);
+}
+for (const { name, classes, members } of parsed.data.sections) {
+  const count = (role: string) => members.filter((member) => member.role === role).length;
+  console.log(`${name}: ${count("FELLOW")} fellows, ${count("TA")} TAs, ${count("INSTRUCTOR")} instructors`);
+  for (const { week, startsAt } of classes) console.log(`  week ${week}: ${formatClassTime(new Date(startsAt))}`);
+}
+
+if (!args.includes("--save")) console.log("Nothing saved. Add --save to save it.");
+else {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error("DATABASE_URL is not set.");
+  const db = new PrismaClient({ adapter: createAdapter(databaseUrl) });
+  const result = await saveSections(db as unknown as Db, parsed.data).finally(() => db.$disconnect());
+  if (!result.ok) throw new Error(result.message);
+  console.log("Saved.");
+}

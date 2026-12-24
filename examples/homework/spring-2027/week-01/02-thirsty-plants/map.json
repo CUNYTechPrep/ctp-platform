@@ -1,0 +1,13 @@
+{
+  "nodes": [
+    { "id": "plants", "position": { "x": 0, "y": 0 }, "data": { "label": "Plants", "kind": "store" } },
+    { "id": "morning-job", "position": { "x": 200, "y": 0 }, "data": { "label": "Morning job", "kind": "box", "alreadyWritten": true } },
+    { "id": "due-check", "position": { "x": 200, "y": 110 }, "data": { "label": "Due check", "kind": "box", "youAreHere": true } },
+    { "id": "reminder", "position": { "x": 400, "y": 0 }, "data": { "label": "Reminder", "kind": "box" } }
+  ],
+  "edges": [
+    { "id": "plants-to-morning-job", "source": "plants", "target": "morning-job" },
+    { "id": "morning-job-to-due-check", "source": "morning-job", "target": "due-check", "bothWays": true },
+    { "id": "morning-job-to-reminder", "source": "morning-job", "target": "reminder" }
+  ]
+}

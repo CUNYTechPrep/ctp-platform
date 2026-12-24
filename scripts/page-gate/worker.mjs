@@ -186,7 +186,13 @@ export async function startWorker({ root, port, logPath, databaseUrl, secret, ti
   installHandlers();
   const origin = `http://127.0.0.1:${port}`;
   const devVars = join(root, "dist", "server", ".dev.vars");
-  const overrides = writeOverrideFile({ DATABASE_URL: databaseUrl, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: origin });
+  const overrides = writeOverrideFile({
+    DATABASE_URL: databaseUrl,
+    BETTER_AUTH_SECRET: secret,
+    BETTER_AUTH_URL: origin,
+    // The gate expects the import to be off, whatever this computer has in .dev.vars.
+    HOMEWORK_IMPORT_TOKEN: "",
+  });
   try {
     const envFiles = [...(existsSync(devVars) ? [devVars] : []), overrides.file];
     const out = openSync(logPath, "w");

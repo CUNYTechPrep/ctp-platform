@@ -1,0 +1,17 @@
+{
+  "function": { "typescript": "handBack", "python": "hand_back" },
+  "params": ["checked", "line"],
+  "tests": [
+    {
+      "name": "Two people, the other way around",
+      "input": { "checked": [{ "ticket": 7, "coat": "red parka" }, { "ticket": 8, "coat": "gray scarf" }], "line": [8, 7] },
+      "expected": ["gray scarf", "red parka"]
+    },
+    {
+      "name": "A ticket nobody checked in",
+      "input": { "checked": [{ "ticket": 7, "coat": "red parka" }], "line": [9, 7] },
+      "expected": [null, "red parka"]
+    },
+    { "name": "Nobody in line", "input": { "checked": [{ "ticket": 7, "coat": "red parka" }], "line": [] }, "expected": [] }
+  ]
+}

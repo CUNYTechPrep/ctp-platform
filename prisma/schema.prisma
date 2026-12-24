@@ -107,6 +107,8 @@ model User {
   invitationsAccepted     Invitation[]             @relation("AcceptedBy")
   auditLogs               AuditLog[]
   events                  Event[]
+  sectionMemberships      SectionMember[]
+  submissions             Submission[]
 
   @@map("users")
 }
@@ -207,8 +209,10 @@ model Cohort {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  memberships CohortMembership[]
-  invitations Invitation[]
+  memberships   CohortMembership[]
+  invitations   Invitation[]
+  sections      Section[]
+  homeworkItems HomeworkItem[]
 
   @@map("cohorts")
 }
@@ -399,4 +403,287 @@ model ExperimentAssignment {
   @@unique([experimentKey, unitId])
   @@index([experimentKey, variant])
   @@map("experiment_assignments")
+}
+
+// ---------------------------------------------------------------------------
+// Class sections and homework (docs/homework.md)
+// ---------------------------------------------------------------------------
+
+enum SectionRole {
+  FELLOW
+  /// Reads the submissions of this section only.
+  TA
+  /// Reads every section of the cohort and publishes homework.
+  INSTRUCTOR
+}
+
+enum HomeworkKind {
+  CODE
+  WRITING
+  TICK
+}
+
+enum DiagramPieces {
+  NONE
+  TABLES
+  ALL
+}
+
+enum CodeLanguage {
+  TYPESCRIPT
+  PYTHON
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum HintSource {
+  HAIKU
+  WRITTEN
+}
+
+/// One class group of a cohort, for example Tuesday 6:30.
+model Section {
+  id        String   @id @default(cuid())
+  cohortId  String
+  name      String
+  slug      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cohort        Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  members       SectionMember[]
+  classSessions ClassSession[]
+  homeworkItems HomeworkItem[]
+
+  @@unique([cohortId, slug])
+  @@map("sections")
+}
+
+/// Who is in a section. A person can be added by GitHub login before their
+/// first sign-in; userId is filled in when they first open the homework.
+model SectionMember {
+  id          String      @id @default(cuid())
+  sectionId   String
+  userId      String?
+  /// Lowercase, like User.githubLogin.
+  githubLogin String
+  role        SectionRole
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, githubLogin])
+  @@unique([sectionId, userId])
+  @@index([userId])
+  @@index([githubLogin])
+  @@map("section_members")
+}
+
+/// When a section meets. The homework of week N is due when week N + 1 starts.
+model ClassSession {
+  id        String   @id @default(cuid())
+  sectionId String
+  week      Int
+  startsAt  DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, week])
+  @@map("class_sessions")
+}
+
+/// One thing to do in a week. What it says is in its versions.
+model HomeworkItem {
+  id           String        @id @default(cuid())
+  cohortId     String
+  /// Set when only one section has it, for example a fireside recording.
+  sectionId    String?
+  week         Int
+  position     Int
+  slug         String
+  kind         HomeworkKind
+  /// Column heading in the backup sheet and the CSV export.
+  sheetHeading String
+  /// What fellows can draw their answer with, if they draw it. This and hintsOn
+  /// are as they were last published. A draft keeps its own on the version.
+  diagrams     DiagramPieces @default(NONE)
+  hintsOn      Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  cohort      Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  section     Section?          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  versions    HomeworkVersion[]
+  submissions Submission[]
+
+  @@unique([cohortId, slug])
+  @@index([cohortId, week])
+  @@index([sectionId])
+  @@map("homework_items")
+}
+
+/// The text of an item. An edit makes a new version and never changes an old
+/// one, so a fellow who has started keeps what they started with.
+model HomeworkVersion {
+  id          String    @id @default(cuid())
+  itemId      String
+  number      Int
+  title       String
+  /// Markdown.
+  prompt      String
+  /// React Flow nodes and edges, with one box marked "You are here".
+  appMap      Json?
+  /// The order the tests pass their inputs in. Json does not keep it.
+  testParams  String[]  @default([])
+  /// Both go to the item when this version is published.
+  diagrams    DiagramPieces @default(NONE)
+  hintsOn     Boolean   @default(true)
+  /// Hash of the imported files, so an unchanged problem gets no new version.
+  contentHash String
+  /// Null until an instructor publishes it. Fellows never see an unpublished version.
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  item        HomeworkItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  starters    StarterCode[]
+  testCases   TestCase[]
+  staffNotes  HomeworkStaffNotes?
+  submissions Submission[]
+
+  @@unique([itemId, number])
+  @@index([itemId, publishedAt])
+  @@map("homework_versions")
+}
+
+/// The partial solution, one per language.
+model StarterCode {
+  id           String       @id @default(cuid())
+  versionId    String
+  language     CodeLanguage
+  /// The function the tests call.
+  functionName String
+  code         String
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, language])
+  @@map("starter_codes")
+}
+
+/// Fellows can see these: they run in the fellow's own browser.
+model TestCase {
+  id        String @id @default(cuid())
+  versionId String
+  position  Int
+  name      String
+  note      String @default("")
+  input     Json
+  /// { "value": <the one right answer> }, because null is a real answer.
+  expected  Json
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, position])
+  @@map("test_cases")
+}
+
+/// STAFF ONLY. Never select this from code behind a fellow's page
+/// (lib/homework/staff-notes.ts is the only reader).
+model HomeworkStaffNotes {
+  id        String   @id @default(cuid())
+  versionId String   @unique
+  /// Words a hint may never use.
+  neverSay  String[] @default([])
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  hints   HintNote[]
+
+  @@map("homework_staff_notes")
+}
+
+/// STAFF ONLY. The four hints of an item, in order.
+model HintNote {
+  id           String @id @default(cuid())
+  staffNotesId String
+  /// 1 to 4.
+  tier         Int
+  /// What the hint is about, for whoever or whatever writes one.
+  note         String
+  /// The hint a fellow gets when nothing better is available.
+  writtenHint  String
+
+  staffNotes HomeworkStaffNotes @relation(fields: [staffNotesId], references: [id], onDelete: Cascade)
+
+  @@unique([staffNotesId, tier])
+  @@map("hint_notes")
+}
+
+/// One fellow's work on one item. Read by its author, that section's TA and
+/// the instructor (lib/homework/access.ts), and by nobody else.
+model Submission {
+  id          String           @id @default(cuid())
+  itemId      String
+  /// The version they saw when they started.
+  versionId   String
+  userId      String
+  status      SubmissionStatus @default(DRAFT)
+  /// The writing, for WRITING and TICK items.
+  body        String           @default("")
+  /// For code, the language they have open, which is the one they turn in.
+  language    CodeLanguage?
+  submittedAt DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  item       HomeworkItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  version    HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeDrafts CodeDraft[]
+  hints      Hint[]
+
+  @@unique([itemId, userId])
+  @@index([userId])
+  @@index([versionId])
+  @@map("submissions")
+}
+
+/// Each language keeps its own draft, so switching never erases work.
+model CodeDraft {
+  id           String       @id @default(cuid())
+  submissionId String
+  language     CodeLanguage
+  code         String
+  updatedAt    DateTime     @updatedAt
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, language])
+  @@map("code_drafts")
+}
+
+/// A hint a fellow was given. One row per tier, so two quick clicks can't get the same one twice.
+model Hint {
+  id           String     @id @default(cuid())
+  submissionId String
+  tier         Int
+  text         String
+  source       HintSource
+  /// Fingerprint of the work when the hint was given. The next hint opens when the work changes.
+  workHash     String
+  tokensIn     Int        @default(0)
+  tokensOut    Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, tier])
+  @@index([createdAt])
+  @@map("hints")
 }

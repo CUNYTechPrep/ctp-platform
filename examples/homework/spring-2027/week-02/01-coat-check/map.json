@@ -1,0 +1,13 @@
+{
+  "nodes": [
+    { "id": "front-door", "position": { "x": 0, "y": 0 }, "data": { "label": "Front door", "kind": "box" } },
+    { "id": "checked-coats", "position": { "x": 200, "y": 0 }, "data": { "label": "Checked coats", "kind": "store" } },
+    { "id": "rack", "position": { "x": 400, "y": 0 }, "data": { "label": "Rack", "kind": "box", "youAreHere": true } },
+    { "id": "line", "position": { "x": 400, "y": 110 }, "data": { "label": "The line", "kind": "box", "alreadyWritten": true } }
+  ],
+  "edges": [
+    { "id": "front-door-to-checked-coats", "source": "front-door", "target": "checked-coats" },
+    { "id": "checked-coats-to-rack", "source": "checked-coats", "target": "rack" },
+    { "id": "rack-to-line", "source": "rack", "target": "line" }
+  ]
+}
