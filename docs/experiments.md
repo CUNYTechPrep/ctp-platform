@@ -1,0 +1,122 @@
+# Experiments and feature flags
+
+The Data teams can run any experiment they design on the platform: A/B tests,
+A/B/n tests with uneven weights, parameter tests where each variant carries
+settings, holdouts, and staged ramps. Feature flags are the simpler tool: a
+switch staff can turn on or off, for everyone or a share of people, without a
+deploy.
+
+| Need | Use |
+| --- | --- |
+| Compare two or more versions and measure which works better | An experiment |
+| Turn a feature on for staff first, then 10%, then everyone | A feature flag |
+| Turn something off fast if it breaks | A feature flag |
+
+## Running an experiment
+
+1. **Write it up.** Add an entry to `EXPERIMENTS` in
+   `lib/experiments/registry.ts`:
+   - `key`: snake_case, starting with the module (`events_reminder_timing`).
+   - `owner`, `hypothesis` (what you expect and why), `primaryMetric` (an
+     event from `lib/events/catalog.ts`).
+   - `unit`: `PERSON` (signed-in people, optionally only some `roles`) or
+     `VISITOR` (logged-out visitors, by a random id your module keeps in a cookie).
+   - `variants`: the first is the control and the default for everyone not in
+     the experiment. Weights are relative. Put per-variant settings in `config`.
+   - `holdoutPercent`: a share kept out of every variant, shown the control and
+     logged as `holdout`, so you can measure the effect of the whole program.
+   - `trafficPercent`: the share of the rest who enter. Start low to check for
+     problems, then raise it.
+   - `status`: `draft` until it is approved; `running` to start; `stopped` to end.
+     `startsAt` and `endsAt` limit it to a window.
+   - `salt`: change it if you restart the experiment and want a new shuffle.
+2. **Get it approved.** Open a PR. The module's staff stakeholder and the
+   Platform rotation review it (CODEOWNERS). Say in the PR how many units you
+   expect, how long it runs, and how you will analyse it.
+3. **Use it in the module:**
+
+   ```ts
+   import { getAssignment, logExposure } from "@/lib/experiments/assign";
+
+   const assignment = await getAssignment(db, "events_reminder_timing", { personId: user.id, role: user.role });
+   // assignment.variant: "night_before" | "morning_of" | "holdout" (holdout and not-enrolled get the control)
+   // assignment.config: the variant's settings
+   await logExposure(db, assignment); // when the person actually meets the experiment
+   ```
+
+4. **Analyse.** Read `analytics.experiment_assignments` and `analytics.events`
+   (see below). Analyse by exposure (`first_exposed_at`), not assignment.
+5. **End it.** Set `status: "stopped"` (or an `endsAt`) and ship the winner
+   as plain code.
+
+### How assignment works
+
+- Three separate SHA-256 hashes of the salt and the unit id decide, in order:
+  holdout or not, inside the traffic share or not, then the variant by weight.
+  The same unit always gets the same answer, with nothing stored.
+- The first decision is stored in `experiment_assignments`. After that the
+  stored variant wins, so changing weights mid-experiment never moves someone
+  who was already assigned. Raising `trafficPercent` only adds people.
+- `logExposure` writes `experiments.exposure.logged` once per unit and sets
+  `first_exposed_at`. Later calls do nothing.
+- Units outside the window, not eligible, or outside the traffic share get the
+  control and are not stored or logged.
+
+### Rules for experiments (proposed)
+
+- Nothing that holds back something a fellow needs: deadlines, required
+  notices, grades, placement or access.
+- No experiments based on protected characteristics, and nothing deceptive.
+- Fellow-facing experiments need the staff stakeholder's approval in the PR.
+- Every experiment has an end date and a stated sample size.
+
+## Practice data
+
+`pnpm db:seed` fills a practice experiment, `practice_profile_prompt`, with a
+known effect: fellows on `prompt` got extra profile saves at a higher rate than
+`control` and `holdout`. The seed's ordinary profile saves add noise, and there
+are only about 60 fellows, so a good analysis shows a lift with a wide
+interval. Try:
+
+```sql
+SET ROLE ctp_data_reader;
+SELECT a.variant,
+       count(*) AS units,
+       avg((EXISTS (
+         SELECT 1 FROM analytics.events e
+          WHERE e.event_name = 'core.profile.updated'
+            AND e.person_id = a.unit_id
+            AND e.occurred_at > a.first_exposed_at
+            AND e.occurred_at < a.first_exposed_at + interval '14 days'
+       ))::int) AS saved_within_14_days
+  FROM analytics.experiment_assignments a
+ WHERE a.experiment_key = 'practice_profile_prompt'
+ GROUP BY a.variant;
+```
+
+## Feature flags
+
+```ts
+import { isFlagEnabled } from "@/lib/experiments/flags";
+
+if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, role: user?.role })) { ... }
+```
+
+- Flags live in the `feature_flags` table: `key` (snake_case), `description`,
+  `enabled`, `rolloutPercent` (0 to 100, stable per person, only grows as you
+  raise it), `roles` (empty means every role).
+- A flag that doesn't exist is off, so code can ship before the flag row.
+- Logged-out visitors get a flag only at 100% with no role filter.
+- Until the Admin team builds a screen for it, staff change flags in Prisma
+  Studio (`pnpm db:studio`) or with SQL on the right database.
+- `analytics.feature_flags` shows the Data teams each flag's state.
+
+## Code
+
+| Path | What |
+| --- | --- |
+| `lib/experiments/registry.ts` | Every experiment's definition, and `problemsWith()` (tested for each entry) |
+| `lib/experiments/assign.ts` | `decideVariant` (pure), `getAssignment`, `assignWith`, `logExposure` |
+| `lib/experiments/flags.ts` | `isFlagEnabled`, `flagAppliesTo` (pure) |
+| `lib/experiments/bucket.ts` | Stable hashing and weighted picks |
+| `prisma/migrations/20261221200000_experiments` | `feature_flags`, `experiment_assignments` and their analytics views |
