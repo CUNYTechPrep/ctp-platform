@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { CodeRunner } from "@/components/homework/code-runner";
+import type { TestsRun } from "@/lib/homework/interview-state";
 import type { Runner, RunInput } from "@/lib/runner/client";
 import type { RunEvent } from "@/lib/runner/protocol";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
@@ -11,6 +12,7 @@ import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 // /design-system/code-runner/checks.
 const sent = fn<(input: RunInput) => void>();
 const warmed = fn<(language: string) => void>();
+const onTests = fn<(run: TestsRun | null) => void>();
 
 function playback(events: RunEvent[]): () => Runner {
   return () => ({
@@ -40,7 +42,7 @@ const passed = (index: number, got: string): RunEvent => ({ type: "test-finished
 const meta = {
   title: "Homework/CodeRunner",
   component: CodeRunner,
-  args: { initialDrafts: SAMPLE_STARTER, tests: SAMPLE_TESTS },
+  args: { initialDrafts: SAMPLE_STARTER, tests: SAMPLE_TESTS, onTests },
   decorators: [
     (Story) => (
       <div className="max-w-3xl">
@@ -51,6 +53,7 @@ const meta = {
   beforeEach: () => {
     sent.mockClear();
     warmed.mockClear();
+    onTests.mockClear();
   },
 } satisfies Meta<typeof CodeRunner>;
 
@@ -118,6 +121,11 @@ export const AllTestsPass: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("3 of 3 tests pass."));
+    await waitFor(() => expect(onTests).toHaveBeenLastCalledWith({ passed: 3, total: 3 }));
+    // After a change it doesn't hold anymore.
+    await userEvent.click(canvas.getByRole("textbox", { name: "Your code" }));
+    await userEvent.keyboard("//");
+    await waitFor(() => expect(onTests).toHaveBeenLastCalledWith(null));
   },
 };
 
@@ -129,6 +137,7 @@ export const OutOfTimeBeforeTheTests: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Stopped after 5 seconds"));
     await expect(canvas.getAllByText("Not run")).toHaveLength(3);
+    await waitFor(() => expect(onTests).toHaveBeenLastCalledWith({ passed: 0, total: 3 }));
     await expect(canvas.queryByText("Out of time")).toBeNull();
   },
 };

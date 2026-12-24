@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { useKeptChat, type KeptChat } from "@/components/homework/use-kept-chat";
-import type { ChatLine, Interview, Say } from "@/lib/homework/interview-state";
+import type { ChatLine, Interview, Say, TestsRun } from "@/lib/homework/interview-state";
 import { mergeChat } from "@/lib/homework/kept-chat";
 
 /** What the server answered, or null when it couldn't be reached. */
@@ -11,6 +11,9 @@ export type Post = (path: string, body?: unknown) => Promise<{ status: number; d
 
 const NO_ANSWER = "The platform can't be reached right now. Try again in a moment.";
 const NOT_SAVED = "Your work isn't saved yet, and the interviewer reads what's saved. Try again in a moment.";
+
+/** What the page asks for. How the tests went is added here. */
+export type Press = Exclude<Say, { action: "done" }> | { action: "done" };
 
 export type Talk = {
   interview: Interview;
@@ -24,7 +27,7 @@ export type Talk = {
   /** Where to get help, when they wrote that they may be in danger. */
   help: string | null;
   /** True when it went through. */
-  say: (what: Say) => Promise<boolean>;
+  say: (what: Press) => Promise<boolean>;
 };
 
 /**
@@ -32,7 +35,7 @@ export type Talk = {
  * interviewer reads what's saved. `onReply` gets each new reply, for example to
  * read it out loud.
  */
-export function useInterview({ itemId, userId, first, post, beforeSend, onAnswered, onReply }: { itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; onReply?: (reply: ChatLine) => void }): Talk {
+export function useInterview({ itemId, userId, first, post, beforeSend, tests, onAnswered, onReply }: { itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; /** How the tests went for the code they have now. */ tests?: () => TestsRun | null; onAnswered?: () => void; onReply?: (reply: ChatLine) => void }): Talk {
   const [talked, setInterview] = useState(first);
   // `first` is new when the page reads the server again, so it can close a chat that was open.
   const interview = first.closed && !talked.closed ? { ...talked, closed: true } : talked;
@@ -42,7 +45,7 @@ export function useInterview({ itemId, userId, first, post, beforeSend, onAnswer
   const [problem, setProblem] = useState<string | null>(null);
   const [help, setHelp] = useState<string | null>(null);
 
-  async function say(what: Say): Promise<boolean> {
+  async function say(what: Press): Promise<boolean> {
     if (sending) return false;
     setSending(true);
     setProblem(null);
@@ -55,7 +58,7 @@ export function useInterview({ itemId, userId, first, post, beforeSend, onAnswer
       // Haiku reads what was said so far, and only this browser has it. A hint doesn't need it.
       const soFar = toClaude && what.action !== "stuck" ? kept.lines.map(({ position, text }) => ({ position, text })) : [];
       const hadChat = kept.lines.length > 0;
-      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, openedBy: userId, toClaude, kept: soFar });
+      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, ...(what.action === "done" ? { tests: tests?.() ?? null, next: interview.next } : {}), openedBy: userId, toClaude, kept: soFar });
       const data = (answer?.data ?? {}) as { interview?: Interview; said?: ChatLine[]; help?: string; message?: string };
       if (data.interview) {
         setInterview(data.interview);

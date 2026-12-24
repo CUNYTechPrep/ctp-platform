@@ -26,6 +26,10 @@ function common(text: string, neverSay: readonly string[], max: number): string[
   ];
 }
 
+/** Saying what they tried opens the next hint too. "ok" doesn't say it. */
+const WORDS_THAT_SAY_SOMETHING = 4;
+export const saysSomething = (text: string) => wordCount(text) >= WORDS_THAT_SAY_SOMETHING;
+
 const asks = (text: string) => (text.includes("?") ? [] : ["It has no question in it."]);
 
 export type ReplyKind = "ANSWER" | "QUESTION" | "CLOSING";
@@ -44,6 +48,46 @@ export function factProblems({ question, answer }: { question: string; answer: s
     ...asks(question),
     ...(said ? [`It says "${said}", which is on the never-say list.`] : []),
   ];
+}
+
+export const MAX_NOTE_WORDS = 35;
+export const MAX_QUOTE_CHARS = 160;
+/** All four together have to fit in what a browser keeps. */
+const MAX_NOTE_CHARS = 600;
+
+// Practice, and nobody's grade. "2 of 5 tests" comes from the page and not from Haiku.
+const GRADE = /\b(scor(e|es|ed|ing)|grad(e|es|ed|ing)|rat(ing|ed)|hir(e|ed|ing)|junior|senior)\b|\b\d+\s*(\/|out of)\s*\d+\b|\d\s*%/i;
+const VERDICT = /\byour (solution|answer|code|work|design|query)( \w+)? (is|are|isn['’]t|looks) (\w+ )?(correct|right|wrong|incorrect|perfect|flawless)\b/i;
+// Fluent speakers write "sorry" too. It says nothing about how well someone explains.
+const HOW_THEY_SOUND = /\b(gramma\w*|spell\w*|typos?|accent|pronunciation|english|fluen\w*|confiden\w*|nervous\w*|hesita\w*|apolog\w*|polite\w*|tone|native)\b/i;
+
+// The page counts the tests. Haiku could get it wrong.
+const TEST_RESULT = /\btests?\b[^.?!]{0,20}\b(pass|fail)(es|ed|ing)?\b|\b(pass|fail)(es|ed|ing)?\b[^.?!]{0,20}\btests?\b/i;
+
+/** The quote as they wrote it, spaces and all, or null when it isn't theirs. Only a new line becomes a space. */
+export function findQuote(quote: string, theirs: readonly string[]): string | null {
+  if (quote.trim().length < 2) return null;
+  const words = quote.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const pattern = new RegExp(words.join("\\s+"));
+  for (const text of theirs) {
+    const found = pattern.exec(text)?.[0];
+    if (found) return found.replace(/\s*\n\s*/g, " ");
+  }
+  return null;
+}
+
+/** Checks what Haiku says about one part. `theirs` is what the fellow wrote, and each quote has to be in it. */
+export function feedbackProblems(part: { keep: { quote: string; note: string }; next: { quote: string; note: string } }, theirs: readonly string[], neverSay: readonly string[]): string[] {
+  return [part.keep, part.next].flatMap(({ quote, note }) => [
+    ...(findQuote(quote, theirs) === null ? ["A quote isn't what they wrote, word for word."] : []),
+    ...(quote.length > MAX_QUOTE_CHARS ? [`A quote is longer than ${MAX_QUOTE_CHARS} characters.`] : []),
+    ...common(note, neverSay, MAX_NOTE_WORDS),
+    ...(note.length > MAX_NOTE_CHARS ? ["A note is too long."] : []),
+    ...(GRADE.test(note) ? ["It grades them."] : []),
+    ...(VERDICT.test(note) ? ["It says if the whole solution is right or wrong."] : []),
+    ...(HOW_THEY_SOUND.test(note) ? ["It's about their language or how sure they sound."] : []),
+    ...(TEST_RESULT.test(note) ? ["It says how the tests went."] : []),
+  ]);
 }
 
 export const closingProblems = (text: string, neverSay: readonly string[]) => replyProblems("CLOSING", text, neverSay);
