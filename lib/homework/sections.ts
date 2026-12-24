@@ -17,7 +17,7 @@ export const sectionsSchema = z
           name: z.string().min(1).max(120),
           slug,
           classes: z.array(z.object({ week: z.number().int().min(1).max(20), startsAt: z.iso.datetime({ offset: true, error: "Write the time with its offset, like 2027-01-29T15:00:00-05:00." }) })).min(1),
-          members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]) })),
+          members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]), /** Also gets the small tasks. */ interviewPrep: z.boolean().optional() })),
         }),
       )
       .min(1),
@@ -34,9 +34,10 @@ export const sectionsSchema = z
         else if (next && Date.parse(next.startsAt) <= Date.parse(date.startsAt)) problem(`week ${next.week} isn't after week ${date.week}.`);
       });
       const seen = new Set<string>();
-      for (const { github, role } of section.members) {
+      for (const { github, role, interviewPrep } of section.members) {
         if (seen.has(github)) problem(`${github} is there twice.`);
         seen.add(github);
+        if (role !== "FELLOW" && interviewPrep) problem(`${github} isn't a fellow, so interviewPrep doesn't fit.`);
         if (role !== "FELLOW") continue;
         const other = fellowIn.get(github);
         if (other && other !== section.slug) problem(`${github} is already a fellow in ${other}.`);
@@ -76,8 +77,8 @@ export async function saveSections(db: Db, input: SectionsInput): Promise<{ ok: 
         await tx.classSession.upsert({ where: { sectionId_week: { sectionId: section.id, week } }, update: { startsAt }, create: { sectionId: section.id, week, startsAt } });
       }
       await tx.sectionMember.deleteMany({ where: { sectionId: section.id, githubLogin: { notIn: members.map(({ github }) => github) } } });
-      for (const { github: githubLogin, role } of members) {
-        const values = { role, userId: userIds.get(githubLogin) };
+      for (const { github: githubLogin, role, interviewPrep } of members) {
+        const values = { role, interviewPrep: interviewPrep ?? false, userId: userIds.get(githubLogin) };
         await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: values, create: { sectionId: section.id, githubLogin, ...values } });
       }
     }

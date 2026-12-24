@@ -110,8 +110,8 @@ model User {
   sectionMemberships      SectionMember[]
   submissions             Submission[]
   logReads                LogRead[]
-  excuseRequests          ExcuseRequest[]         @relation("asksToBeExcused")
-  excusesAnswered         ExcuseRequest[]         @relation("answersExcuses")
+  excuseRequests          ExcuseRequest[]          @relation("asksToBeExcused")
+  excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
   shareFlags              ShareFlag[]
   chatMessages            ChatMessage[]
 
@@ -428,6 +428,8 @@ enum HomeworkKind {
   TICK
   /// The weekly self-advocacy entry: a claim and a link for each dimension.
   ENTRY
+  /// A small task done in a repo. They turn in its link.
+  REPO
 }
 
 enum DiagramPieces {
@@ -490,14 +492,16 @@ model Section {
 /// Who is in a section. A person can be added by GitHub login before their
 /// first sign-in; userId is filled in when they first open the homework.
 model SectionMember {
-  id          String      @id @default(cuid())
-  sectionId   String
-  userId      String?
+  id            String      @id @default(cuid())
+  sectionId     String
+  userId        String?
   /// Lowercase, like User.githubLogin.
-  githubLogin String
-  role        SectionRole
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  githubLogin   String
+  role          SectionRole
+  /// A fellow on interview prep, who also gets the small tasks.
+  interviewPrep Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   user    User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -542,9 +546,17 @@ model HomeworkItem {
   hintsOn       Boolean       @default(true)
   /// A chat with the interviewer, in place of the hint button.
   interviewerOn Boolean       @default(false)
+  /// Only fellows on interview prep get it.
+  interviewPrep Boolean       @default(false)
+  /// Part 2 of something. A fellow gets it once their own work on this other item is
+  /// turned in (openTo in lib/homework/fellow.ts), and nothing of it before.
+  opensAfterId  String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
+  /// Never SetNull: taking Part 1 away would open Part 2 to everyone.
+  opensAfter  HomeworkItem?     @relation("opensAfter", fields: [opensAfterId], references: [id], onDelete: NoAction)
+  opens       HomeworkItem[]    @relation("opensAfter")
   cohort      Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   section     Section?          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   versions    HomeworkVersion[]
@@ -556,6 +568,7 @@ model HomeworkItem {
   @@unique([cohortId, slug])
   @@index([cohortId, week])
   @@index([sectionId])
+  @@index([opensAfterId])
   @@map("homework_items")
 }
 

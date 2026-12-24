@@ -10,8 +10,10 @@ export type ImportedProblem = { versionId: string; slug: string; week: number; t
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
 /** The same problem always gives the same hash, whatever order its files arrived in. */
-export function contentHash({ cohortSlug, sectionSlug, ...problem }: ParsedProblem): string {
-  return createHash("sha256").update(JSON.stringify([cohortSlug, sectionSlug, problem])).digest("hex");
+export function contentHash({ cohortSlug, sectionSlug, opensAfter, interviewPrep, ...problem }: ParsedProblem): string {
+  // These two came later and most problems have neither, so those keep the hash they were saved with.
+  const parts = opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : [];
+  return createHash("sha256").update(JSON.stringify([cohortSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
 function toInterviewRows(interview: ParsedProblem["interview"]) {
@@ -21,6 +23,17 @@ function toInterviewRows(interview: ParsedProblem["interview"]) {
 }
 
 class ImportRefused extends Error {}
+
+const pairSelect = { slug: true, week: true, position: true, sectionId: true, interviewPrep: true } as const;
+type InPair = { slug: string; week: number; position: number; sectionId: string | null; interviewPrep: boolean };
+
+/** Why nobody, or not everybody, could ever open the second one. */
+function pairProblem(first: InPair, second: InPair): string | null {
+  if (second.week < first.week || (second.week === first.week && second.position <= first.position)) return "so it has to come later than that one.";
+  if (first.sectionId !== null && first.sectionId !== second.sectionId) return "which only one section gets, so the others could never open it.";
+  if (first.interviewPrep && !second.interviewPrep) return "which only interview prep gets, so nobody else could ever open it.";
+  return null;
+}
 
 export async function importProblems(db: Db, problems: ParsedProblem[]): Promise<ImportResult> {
   const errors: string[] = [];
@@ -44,11 +57,11 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
         const hash = contentHash(problem);
         const existing = await tx.homeworkItem.findUnique({
           where: { cohortId_slug: { cohortId: cohort.id, slug: problem.slug } },
-          include: { versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
+          include: { opensAfter: { select: { slug: true } }, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
         });
         const published = existing?.versions.some(({ publishedAt }) => publishedAt !== null) ?? false;
-        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId)) {
-          throw new ImportRefused(`${problem.slug} is already published in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section or what it's drawn with.`);
+        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter)) {
+          throw new ImportRefused(`${problem.slug} is already published in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, what it's drawn with, what it opens after or who gets it.`);
         }
         const latest = existing?.versions[0];
         if (latest?.contentHash === hash) {
@@ -58,7 +71,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
 
         const settings = { diagrams: problem.diagrams, hintsOn: problem.hintsOn, interviewerOn: problem.interview !== null };
         // What fellows see now changes when an instructor publishes, and not before.
-        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, sheetHeading: problem.sheetHeading, ...(published ? {} : settings) };
+        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, ...(published ? {} : settings) };
         const item = existing
           ? await tx.homeworkItem.update({ where: { id: existing.id }, data: place })
           : await tx.homeworkItem.create({ data: { cohortId: cohort.id, slug: problem.slug, ...place } });
@@ -96,6 +109,18 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
         const { week, position, slug } = problem;
         const clash = await tx.homeworkItem.findFirst({ where: { cohortId, week, position, id: { not: id }, OR: sectionId ? [{ sectionId }, { sectionId: null }] : undefined }, select: { slug: true } });
         if (clash) throw new ImportRefused(`${slug} and ${clash.slug} are both week ${week}, position ${position}.`);
+      }
+      // Part 1 may come later in the same import, so this waits for all of them.
+      for (const { id, cohortId, problem } of placed) {
+        const first = problem.opensAfter ? await tx.homeworkItem.findUnique({ where: { cohortId_slug: { cohortId, slug: problem.opensAfter } }, select: { id: true } }) : null;
+        if (problem.opensAfter && !first) throw new ImportRefused(`${problem.slug} opens after ${problem.opensAfter}, and there's nothing with that name.`);
+        await tx.homeworkItem.update({ where: { id }, data: { opensAfterId: first?.id ?? null } });
+      }
+      // Every pair in the cohort, because an import can change just one of the two.
+      const pairs = await tx.homeworkItem.findMany({ where: { cohortId: { in: [...cohorts.values()].map((cohort) => cohort.id) }, opensAfterId: { not: null } }, select: { ...pairSelect, opensAfter: { select: pairSelect } } });
+      for (const { opensAfter: first, ...second } of pairs) {
+        const wrong = pairProblem(first!, second);
+        if (wrong) throw new ImportRefused(`${second.slug} opens after ${first!.slug}, ${wrong}`);
       }
       return out;
     });

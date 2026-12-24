@@ -32,7 +32,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
       </Link>
       <PageHeader
         title={version.title}
-        description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.`}
+        description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.${version.interviewPrep ? " Only fellows on interview prep get it." : ""}${version.opensAfter ? ` Each fellow gets it once they turn in “${version.opensAfter}”.` : ""}`}
         actions={version.published || version.replaced ? <Badge variant="outline">{version.published ? "Published" : "A newer version is out"}</Badge> : <PublishButton versionId={version.versionId} title={version.title} />}
       />
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
@@ -54,6 +54,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               drawing={version.diagrams === "NONE" ? null : { answers: [], kinds: allowedKinds(version.diagrams) }}
               body=""
               maxLength={MAX_ANSWER_CHARS}
+              repo={version.kind === "REPO"}
               entry={version.kind === "ENTRY" ? { claims: NO_CLAIMS, before: [] } : null}
               code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}
               interview={null}

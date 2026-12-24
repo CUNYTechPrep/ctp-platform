@@ -44,7 +44,7 @@ export function isUntouched({ kind, diagrams }: { kind: HomeworkKindName; diagra
   if (kind === "TICK") return false;
   if (diagrams !== "NONE") return work.answers.every(({ diagram, explanation }) => diagram.nodes.length === 0 && squeeze(explanation) === "");
   if (kind === "ENTRY") return isEmptyEntry(work.claims);
-  if (kind === "WRITING") return squeeze(work.body) === "";
+  if (kind === "WRITING" || kind === "REPO") return squeeze(work.body) === "";
   const code = squeeze((work.language && work.drafts[work.language]) || "");
   return code === "" || code === squeeze((work.language && starters[work.language]) || "");
 }

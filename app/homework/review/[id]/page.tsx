@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { AppMap } from "@/components/homework/app-map";
-import { ClaimList, EntryList } from "@/components/homework/entry-box";
+import { ClaimLink, ClaimList, EntryList } from "@/components/homework/entry-box";
 import { DesignAnswerView } from "@/components/homework/design-answers";
 import { InlineCode } from "@/components/homework/inline-code";
 import { ProblemText } from "@/components/homework/problem-text";
@@ -50,7 +50,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
             <h2 id="work" className="font-heading text-xl font-semibold">
               Their work
             </h2>
-            {work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} /></div> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
+            {work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
           </section>
           {work.share && <ShareFlag submissionId={id} fellow={work.fellow} note={work.share.note} week={work.share.week} />}
           <EntryList title="Entries from other weeks" entries={work.entries} />

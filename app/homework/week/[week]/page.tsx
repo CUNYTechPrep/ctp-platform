@@ -22,7 +22,7 @@ export default async function HomeworkWeekPage({ params, searchParams }: Props) 
   if (number === null) notFound();
   const { week, inSection, canWork } = await withHomeworkReader(`/homework/week/${number}`, async ({ session, place, inSection, canWork }, db) => {
     if (!place) notFound();
-    const weeks = await loadWeeks(db, place, session.user.id, new Date());
+    const weeks = await loadWeeks(db, place, session.user.id, new Date(), !canWork);
     return { week: weeks.find((item) => item.week === number) ?? notFound(), inSection, canWork };
   }, firstOf((await searchParams).section));
 

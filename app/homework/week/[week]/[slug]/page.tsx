@@ -36,7 +36,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const { problem, interview, hints, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
-    const problem = (await loadProblem(db, place, userId, week, slug)) ?? notFound();
+    const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
     const who = { place, userId, itemId: problem.itemId, now: new Date() };
     const interview = canWork ? await loadInterview(db, who, router !== null) : null;
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
@@ -59,6 +59,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       drawing={problem.diagrams === "NONE" ? null : { answers: work?.answers ?? [], kinds: allowedKinds(problem.diagrams) }}
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
+      repo={problem.kind === "REPO"}
       entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries } : null}
       interview={interview}
       hints={hints}

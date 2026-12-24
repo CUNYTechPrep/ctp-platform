@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_HOW_CHARS, MAX_KUDOS, MAX_LINK_CHARS, MAX_WHO_CHARS, namedKudos, safeLink, type Claim, type Claims, type Entry, type Kudo, type Kudos } from "@/lib/homework/entry";
 
 /** An address someone typed. Only a real web address becomes a link. */
-function ClaimLink({ link }: { link: string }) {
+export function ClaimLink({ link }: { link: string }) {
   const href = safeLink(link);
   return href ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-primary underline underline-offset-4">

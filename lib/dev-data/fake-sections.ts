@@ -16,7 +16,7 @@ function inNewYork(year: number, month: number, day: number, [hour, minute]: [nu
 
 export type SectionPeople = { fellows: string[]; tuesdayTa: string; fridayTa: string; instructor: string };
 
-/** `fellows` are GitHub logins, first one to Friday, next to Tuesday, and so on. */
+/** `fellows` are GitHub logins, first one to Friday, next to Tuesday, and so on. The first of each, and every third after, is on interview prep. */
 export function fakeSections({ fellows, tuesdayTa, fridayTa, instructor }: SectionPeople, now: Date): SectionsInput {
   // Week 3's class is the next Friday or Tuesday, so week 2 has started and is due then.
   const classes = (weekday: number, time: [number, number]) => {
@@ -25,7 +25,7 @@ export function fakeSections({ fellows, tuesdayTa, fridayTa, instructor }: Secti
     const next = at(today) > now ? today : today + 7;
     return Array.from({ length: 13 }, (_, index) => ({ week: index + 1, startsAt: at(next + (index - 2) * 7).toISOString() }));
   };
-  const half = (odd: number) => fellows.filter((_, index) => index % 2 === odd).map((github) => ({ github, role: "FELLOW" as const }));
+  const half = (odd: number) => fellows.filter((_, index) => index % 2 === odd).map((github, index) => ({ github, role: "FELLOW" as const, interviewPrep: index % 3 === 0 }));
   return {
     cohort: CURRENT_COHORT_SLUG,
     sections: [

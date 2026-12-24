@@ -27,7 +27,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
     reviews: newestPlaces(viewer).some(({ role }) => role !== "FELLOW"),
     publishes: cohortsToPublish(viewer).length > 0,
     login: session.user.githubLogin,
-    weeks: place ? await loadWeeks(db, place, session.user.id, new Date()) : [],
+    weeks: place ? await loadWeeks(db, place, session.user.id, new Date(), !canWork) : [],
   }), picked);
 
   if (!place) {

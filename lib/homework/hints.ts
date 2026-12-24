@@ -5,7 +5,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import type { Diagram } from "./diagram";
-import { canStillChange, visibleTo } from "./fellow";
+import { canStillChange, openTo } from "./fellow";
 import { HINT_TIERS } from "./hint-rules";
 import { readStaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
@@ -70,7 +70,7 @@ export async function giveHint(db: Db, router: AskRouter | null, question: HintQ
 /** Reads a fellow's hints on a problem, and gives the next one when `ask` is set and nothing blocks it. Without a router it gives the written one. */
 export async function nextHint(db: Db, { place, userId, itemId, now, ask, router = null }: { place: HomeworkPlace; userId: string; itemId: string; now: Date; ask: boolean; router?: AskRouter | null }): Promise<HintState | null> {
   const item = await db.homeworkItem.findFirst({
-    where: { ...visibleTo(place), id: itemId, hintsOn: true },
+    where: { ...openTo(place, userId), id: itemId, hintsOn: true },
     select: { kind: true, diagrams: true, week: true, submissions: { where: { userId }, select: submissionSelect } },
   });
   if (!item) return null;

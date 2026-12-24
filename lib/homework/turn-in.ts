@@ -2,9 +2,9 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { unfinishedDiagram } from "./design-answers";
 import { isEarlierTry, nextUpdate } from "./drafts";
-import { unfinishedEntry } from "./entry";
+import { unfinishedEntry, unfinishedLink } from "./entry";
 import { settleExcuse } from "./excuses";
-import { canStillChange, visibleTo } from "./fellow";
+import { canStillChange, openTo } from "./fellow";
 import { lockFellow } from "./hints";
 import { dueAt } from "./weeks";
 import { byLanguage, isUntouched, toWork, workSelect } from "./work";
@@ -20,7 +20,7 @@ export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: 
 export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt, saveId, versionId, openedBy, lateIsFine, now }: { place: HomeworkPlace; userId: string; itemId: string; expectedUpdatedAt: string | null; saveId?: string; versionId: string; openedBy: string; lateIsFine: boolean; now: Date }): Promise<TurnInResult> {
   if (openedBy !== userId) return { ok: false, reason: "not-theirs" };
   const item = await db.homeworkItem.findFirst({
-    where: { ...visibleTo(place), id: itemId },
+    where: { ...openTo(place, userId), id: itemId },
     select: {
       kind: true,
       diagrams: true,
@@ -38,7 +38,7 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
 
   const work = toWork(submission);
   if (isUntouched(item, work, byLanguage(submission?.version.starters ?? []))) return { ok: false, reason: "empty" };
-  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work.claims) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
+  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work.claims) : item.kind === "REPO" ? unfinishedLink(work.body) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
   if (unfinished) return { ok: false, reason: "unfinished", message: unfinished };
 
   const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });

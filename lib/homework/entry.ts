@@ -54,6 +54,9 @@ export function safeLink(text: string): string | null {
   }
 }
 
+/** What is wrong with the link to a repo that they turn in, or null. */
+export const unfinishedLink = (text: string) => (safeLink(text) ? null : "That isn't a whole web address yet. It starts with https://.");
+
 const isBlank = (text: string) => text.trim() === "";
 
 /** The ones with something in them. A line they added and never used doesn't count. */

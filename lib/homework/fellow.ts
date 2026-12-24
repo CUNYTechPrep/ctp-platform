@@ -18,8 +18,10 @@ import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress; /** Flagged to share in class. */ shared: boolean };
-export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[] };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** Only interview prep gets it. */ interviewPrep: boolean };
+/** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
+export type Waiting = { week: number; slug: string; title: string };
+export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
 
 type Standing = { submission: { status: SubmissionStatus; submittedAt: Date | null } | null | undefined; excuse: { status: ExcuseStatus } | null | undefined; due: Date | null; now: Date };
 
@@ -39,12 +41,27 @@ export function canStillChange(status: SubmissionStatus | null, due: Date | null
   return status !== "SUBMITTED" || due === null || now < due;
 }
 
-/** What this section can see. */
-export const visibleTo = (place: HomeworkPlace) => ({
-  cohortId: place.cohortId,
-  OR: [{ sectionId: null }, { sectionId: place.sectionId }],
-  versions: { some: { publishedAt: { not: null } } },
-});
+/** What is out in this section. Staff see all of it. */
+const outIn = (place: HomeworkPlace) =>
+  ({
+    cohortId: place.cohortId,
+    OR: [{ sectionId: null }, { sectionId: place.sectionId }],
+    versions: { some: { publishedAt: { not: null } } },
+  }) satisfies Prisma.HomeworkItemWhereInput;
+
+/** Leaves out interview prep's items for a fellow who isn't on it. */
+const meantFor = (place: HomeworkPlace, userId: string) =>
+  ({ OR: [{ interviewPrep: false }, { cohort: { sections: { some: { id: place.sectionId, members: { some: { userId, role: "FELLOW", interviewPrep: true } } } } } }] }) satisfies Prisma.HomeworkItemWhereInput;
+
+/**
+ * What this fellow can open. Every page and route about a fellow's own work asks
+ * with this, so Part 2 never leaves the server before their own Part 1 is turned in.
+ */
+export const openTo = (place: HomeworkPlace, userId: string) =>
+  ({
+    ...outIn(place),
+    AND: [meantFor(place, userId), { OR: [{ opensAfterId: null }, { opensAfter: { submissions: { some: { userId, status: "SUBMITTED" } } } }] }],
+  }) satisfies Prisma.HomeworkItemWhereInput;
 
 const newestPublished = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } as const;
 
@@ -57,16 +74,19 @@ async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
   return db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
 }
 
-/** Every week that has something published, in order. */
-export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, now: Date): Promise<HomeworkWeek[]> {
+/** Every week that has something published, in order. `everything` is for staff, who read ahead. */
+export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, now: Date, everything = false): Promise<HomeworkWeek[]> {
   const [items, classes] = await Promise.all([
     db.homeworkItem.findMany({
-      where: visibleTo(place),
+      where: everything ? outIn(place) : { ...outIn(place), AND: [meantFor(place, userId)] },
       orderBy: [{ week: "asc" }, { position: "asc" }],
       select: {
+        id: true,
         slug: true,
         week: true,
         kind: true,
+        interviewPrep: true,
+        opensAfterId: true,
         versions: { ...newestPublished, select: { title: true } },
         submissions: { where: { userId }, select: { status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { id: true } } } },
         excuses: { where: { userId }, select: { status: true } },
@@ -76,12 +96,23 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
   ]);
   const current = currentWeek(classes, now);
   const weeks = new Map<number, HomeworkWeek>();
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const titleOf = (item: (typeof items)[number]) => item.submissions[0]?.version.title ?? item.versions[0]!.title;
+  /** The same rule as openTo. */
+  const isOpen = ({ opensAfterId }: (typeof items)[number]) => everything || opensAfterId === null || byId.get(opensAfterId)?.submissions[0]?.status === "SUBMITTED";
   for (const item of items) {
+    const first = isOpen(item) ? null : byId.get(item.opensAfterId!);
+    // With Part 1 closed too, this would give away its name.
+    if (first === undefined || (first && !isOpen(first))) continue;
     const due = dueAt(classes, item.week);
-    const week = weeks.get(item.week) ?? { week: item.week, due, current: item.week === current, items: [] };
+    const week = weeks.get(item.week) ?? { week: item.week, due, current: item.week === current, items: [], waiting: [] };
     weeks.set(item.week, week);
+    if (first) {
+      week.waiting.push({ week: first.week, slug: first.slug, title: titleOf(first) });
+      continue;
+    }
     const submission = item.submissions[0];
-    week.items.push({ slug: item.slug, title: submission?.version.title ?? item.versions[0]!.title, kind: item.kind, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag) });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, kind: item.kind, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag) });
   }
   return [...weeks.values()];
 }
@@ -158,10 +189,10 @@ export async function loadEntries(db: Db, cohortId: string, userId: string, mayR
   return rows.filter(({ item }) => mayRead(item.sectionId)).map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) }));
 }
 
-/** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. */
-export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, week: number, slug: string): Promise<Problem | null> {
+/** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. `everything` is for staff. */
+export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, week: number, slug: string, everything = false): Promise<Problem | null> {
   const item = await db.homeworkItem.findFirst({
-    where: { ...visibleTo(place), week, slug },
+    where: { ...(everything ? outIn(place) : openTo(place, userId)), week, slug },
     select: {
       id: true,
       week: true,
