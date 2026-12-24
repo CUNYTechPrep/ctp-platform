@@ -11,6 +11,7 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { canStillChange, loadProblem, progressOf } from "@/lib/homework/fellow";
+import { nextHint } from "@/lib/homework/hints";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
 
@@ -25,13 +26,17 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const { week: weekText, slug } = await params;
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
-  const { problem, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
+  const { problem, hints, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
     if (!place) notFound();
-    return { problem: (await loadProblem(db, place, session.user.id, week, slug)) ?? notFound(), userId: session.user.id, sectionName: place.sectionName, inSection, canWork };
+    const userId = session.user.id;
+    const problem = (await loadProblem(db, place, userId, week, slug)) ?? notFound();
+    const hints = canWork && problem.hintsOn ? await nextHint(db, { place, userId, itemId: problem.itemId, now: new Date(), ask: false }) : null;
+    return { problem, hints, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
-  const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, new Date()) ? "work" : "closed";
+  const now = new Date();
+  const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, now) ? "work" : "closed";
   const answer = (
     <Answer
       key={problem.itemId}
@@ -42,6 +47,13 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       mode={mode}
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
+      hints={hints}
+      turnIn={{
+        turnedIn: work?.status === "SUBMITTED" && work.submittedAt ? formatClassTime(work.submittedAt) : null,
+        due: due && formatClassTime(due),
+        pastDue: due !== null && now >= due,
+        tick: problem.kind === "TICK",
+      }}
       code={code && { drafts: { ...code.starters, ...work?.drafts }, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}
     />
   );

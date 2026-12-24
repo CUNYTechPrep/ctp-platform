@@ -108,6 +108,17 @@ even if a newer one came out since.
 Turned-in work can change until it's due. Work that isn't turned in can still
 change after that.
 
+**Turning in** (`lib/homework/turn-in.ts`). Work turned in after the due date is
+marked late and can't change anymore, and the page says so first, even when the due date
+passes while it's open. Late is worked
+out from the two dates and never stored. So when a class date in the sections file
+changes, what counts as late changes with it, and late work can open up again.
+
+**Hints** (`lib/homework/hints.ts`). Four for each problem, in order. The first
+needs something written, and the next one opens once the work changes. Spaces
+don't count as a change. Twelve a day for each fellow, New York time. For now a
+fellow gets the hint that is written in `staff/hints.md`.
+
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 

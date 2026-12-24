@@ -13,10 +13,12 @@ import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, type HomeworkPlace } from "./access";
 import { saveDraft, type DraftInput } from "./drafts";
 import { loadProblem, loadWeeks } from "./fellow";
+import { HINTS_A_DAY, nextHint } from "./hints";
 import { importProblems } from "./import";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
 import { saveSections, sectionsSchema } from "./sections";
+import { turnIn } from "./turn-in";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -43,6 +45,15 @@ const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ whe
 /** Saves from a page this person opened just now, unless the input says otherwise. */
 const save = async (who: string, slug: string, input: Partial<DraftInput> & Pick<DraftInput, "expectedUpdatedAt">, now = BEFORE_DUE) =>
   saveDraft(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), input: { openedBy: people[who]!.id, versionId: await newest(slug), ...input }, now });
+const saved = async (...args: Parameters<typeof save>) => {
+  const result = await save(...args);
+  if (!result.ok) throw new Error(result.reason);
+  return result.updatedAt.toISOString();
+};
+const hint = async (who: string, slug: string, now = BEFORE_DUE) => nextHint(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), now, ask: true });
+const submit = async (who: string, slug: string, expectedUpdatedAt: string | null, now = BEFORE_DUE, page: { saveId?: string; versionId?: string; openedBy?: string; lateIsFine?: boolean } = {}) =>
+  turnIn(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), expectedUpdatedAt, versionId: await newest(slug), openedBy: people[who]!.id, lateIsFine: true, now, ...page });
+const later = (ms: number) => new Date(BEFORE_DUE.getTime() + ms);
 const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
 
 beforeAll(async () => {
@@ -210,5 +221,105 @@ describe("saveDraft", () => {
   it("leaves the wrong kind of answer out", async () => {
     await save("ana", "longest-name", { expectedUpdatedAt: null, body: "words" });
     expect((await problem("ana", "longest-name"))!.work!.body).toBe("");
+  });
+});
+
+describe("nextHint", () => {
+  it("gives the four written hints in order, one for each change", async () => {
+    expect(await hint("cy", "library-hold")).toEqual({ hints: [], block: "empty" });
+    const written = problems.find(({ slug }) => slug === "library-hold")!.hints.map(({ writtenHint }) => writtenHint);
+    let at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "try 0" });
+    for (let tier = 1; tier <= 4; tier += 1) {
+      const state = await hint("cy", "library-hold");
+      expect(state!.hints.map(({ text }) => text)).toEqual(written.slice(0, tier));
+      expect(state!.block).toBe(tier === 4 ? "done" : "locked");
+      expect((await hint("cy", "library-hold"))!.hints).toHaveLength(tier);
+      at = await saved("cy", "library-hold", { expectedUpdatedAt: at, body: `try ${tier}` }, later(tier));
+    }
+    expect(await hint("cy", "library-hold")).toMatchObject({ block: "done" });
+  });
+
+  it("gives one hint for two quick clicks", async () => {
+    await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python", code: { python: "longest = names[0]" } });
+    const states = await Promise.all([hint("ana", "longest-name"), hint("ana", "longest-name")]);
+    expect(states.map((state) => state!.hints.length)).toEqual([1, 1]);
+    expect(await db.hint.count({ where: { submission: { userId: people.ana!.id } } })).toBe(1);
+  });
+
+  it("stops at the daily limit, and starts again after midnight in New York", async () => {
+    await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python", code: { python: "longest = names[0]" } });
+    await save("ana", "thirsty-plants", { expectedUpdatedAt: null, language: "python", code: { python: "return True" } });
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.ana!.id, item: { slug: "thirsty-plants" } } });
+    await db.hint.createMany({ data: Array.from({ length: HINTS_A_DAY }, (_, index) => ({ submissionId: id, tier: index + 1, text: "t", source: "WRITTEN" as const, workHash: "h", createdAt: BEFORE_DUE })) });
+    expect(await hint("ana", "longest-name")).toEqual({ hints: [], block: "limit" });
+    expect((await hint("ana", "longest-name", later(24 * 60 * 60 * 1000)))!.hints).toHaveLength(1);
+  });
+
+  it("gives the last one of the day once, when two problems ask at the same moment", async () => {
+    for (const slug of ["longest-name", "thirsty-plants", "coat-check"]) await save("ana", slug, { expectedUpdatedAt: null, language: "python", code: { python: "x = 1" } });
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.ana!.id, item: { slug: "coat-check" } } });
+    await db.hint.createMany({ data: Array.from({ length: HINTS_A_DAY - 1 }, (_, index) => ({ submissionId: id, tier: index + 1, text: "t", source: "WRITTEN" as const, workHash: "h", createdAt: BEFORE_DUE })) });
+    const states = await Promise.all([hint("ana", "longest-name"), hint("ana", "thirsty-plants")]);
+    expect(states.map((state) => state!.hints.length).sort()).toEqual([0, 1]);
+    expect(states.find((state) => state!.hints.length === 0)).toEqual({ hints: [], block: "limit" });
+  });
+
+  it("has nothing for another section", async () => expect(await hint("ana", "library-hold")).toBeNull());
+});
+
+describe("turnIn", () => {
+  it("needs something of their own", async () => {
+    expect(await submit("cy", "library-hold", null)).toEqual({ ok: false, reason: "empty" });
+    const at = await saved("ana", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    expect(await submit("ana", "longest-name", at)).toEqual({ ok: false, reason: "empty" });
+  });
+
+  it("keeps the first date, and lets the work change until it's due", async () => {
+    const at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    const first = await submit("cy", "library-hold", at, later(1));
+    if (!first.ok) throw new Error(first.reason);
+    expect(first.late).toBe(false);
+    const next = await saved("cy", "library-hold", { expectedUpdatedAt: first.updatedAt.toISOString(), body: "two" }, later(2));
+    expect(await submit("cy", "library-hold", next, later(3))).toMatchObject({ ok: true });
+    expect(await problem("cy", "library-hold")).toMatchObject({ work: { status: "SUBMITTED", body: "two", submittedAt: later(1) } });
+    expect(await hint("cy", "library-hold", AFTER_DUE)).toMatchObject({ block: "closed" });
+  });
+
+  it("takes late work, marks it, and then closes it", async () => {
+    const at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    // The page was opened before the due date and never said that this would be late.
+    expect(await submit("cy", "library-hold", at, AFTER_DUE, { lateIsFine: false })).toEqual({ ok: false, reason: "past-due" });
+    const result = await submit("cy", "library-hold", at, AFTER_DUE);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.late).toBe(true);
+    expect(await save("cy", "library-hold", { expectedUpdatedAt: result.updatedAt.toISOString(), body: "two" }, AFTER_DUE)).toEqual({ ok: false, reason: "closed" });
+    expect(await submit("cy", "library-hold", result.updatedAt.toISOString(), AFTER_DUE)).toEqual({ ok: false, reason: "closed" });
+  });
+
+  it("refuses a tab that is behind", async () => {
+    await save("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    expect(await submit("cy", "library-hold", null)).toEqual({ ok: false, reason: "stale" });
+  });
+
+  it("knows the page's own turn-in when the answer got lost", async () => {
+    const at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    await submit("cy", "library-hold", at, BEFORE_DUE, { saveId: "page.1" });
+    expect(await submit("cy", "library-hold", at, BEFORE_DUE, { saveId: "page.2" })).toMatchObject({ ok: true });
+    expect(await submit("cy", "library-hold", at, BEFORE_DUE, { saveId: "other.1" })).toEqual({ ok: false, reason: "stale" });
+    await saved("cy", "library-hold", { expectedUpdatedAt: at, body: "two", saveId: "page.3" });
+    expect(await problem("cy", "library-hold")).toMatchObject({ work: { status: "SUBMITTED", body: "two" } });
+  });
+
+  it("ticks something off on the version the page showed, and only for who opened it", async () => {
+    const id = await itemId("library-hold");
+    const shown = await newest("library-hold");
+    await db.homeworkItem.update({ where: { id }, data: { kind: "TICK" } });
+    await importProblems(db, [{ ...problems.find(({ slug }) => slug === "library-hold")!, kind: "TICK", title: "Read about holds" }]);
+    await publishAll();
+    expect(await submit("cy", "library-hold", null, BEFORE_DUE, { versionId: shown, openedBy: people.ana!.id })).toEqual({ ok: false, reason: "not-theirs" });
+    expect(await submit("cy", "library-hold", null, AFTER_DUE, { versionId: shown, lateIsFine: false })).toEqual({ ok: false, reason: "past-due" });
+    expect(await submit("cy", "library-hold", null, BEFORE_DUE, { versionId: shown })).toMatchObject({ ok: true });
+    expect((await problem("cy", "library-hold"))!.versionId).toBe(shown);
+    await db.homeworkItem.update({ where: { id }, data: { kind: "WRITING" } });
   });
 });

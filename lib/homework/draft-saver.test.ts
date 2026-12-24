@@ -88,6 +88,28 @@ describe("createDraftSaver", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("lets something else change the row in between, and saves after it", async () => {
+    const { saver, send } = setup([{ updatedAt: "3" }]);
+    let finish: (at: string | null) => void = () => {};
+    const other = vi.fn(() => new Promise<string | null>((resolve) => (finish = resolve)));
+    const turned = saver.inTurn(other, (at) => at ?? undefined);
+    saver.change({ body: "typed meanwhile" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS * 3);
+    expect(send).not.toHaveBeenCalled();
+    finish("2");
+    expect(await turned).toBe("2");
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(send).toHaveBeenCalledExactlyOnceWith({ body: "typed meanwhile", expectedUpdatedAt: "2", saveId: "save-2.1" });
+
+    // Its answer got lost, so the next save says that it's the same page's.
+    void saver.inTurn(other, (at) => at ?? undefined);
+    finish(null);
+    saver.change({ body: "more" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(other).toHaveBeenLastCalledWith({ expectedUpdatedAt: "3", saveId: "save-3.1" });
+    expect(send).toHaveBeenLastCalledWith({ body: "more", expectedUpdatedAt: "3", saveId: "save-3.2" });
+  });
+
   it("gives what is waiting its last try when the page goes away, and stops there", async () => {
     const { saver, send } = setup([null, null, null]);
     saver.change({ body: "a" });

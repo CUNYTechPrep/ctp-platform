@@ -25,7 +25,8 @@ export function canStillChange(status: SubmissionStatus | null, due: Date | null
   return status !== "SUBMITTED" || due === null || now < due;
 }
 
-const visibleTo = (place: HomeworkPlace) => ({
+/** What this section can see. */
+export const visibleTo = (place: HomeworkPlace) => ({
   cohortId: place.cohortId,
   OR: [{ sectionId: null }, { sectionId: place.sectionId }],
   versions: { some: { publishedAt: { not: null } } },

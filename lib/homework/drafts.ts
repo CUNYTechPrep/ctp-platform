@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
-import { canStillChange } from "./fellow";
+import { canStillChange, visibleTo } from "./fellow";
 import { toDatabase } from "./languages";
 import { dueAt } from "./weeks";
 
@@ -12,6 +12,7 @@ export const MAX_ANSWER_CHARS = 50_000;
 const text = z.string().max(MAX_ANSWER_CHARS, "That's longer than the 50,000 characters that fit.");
 /** A name for the tries since the last answer, and the number of this one. */
 const SAVE_ID = /^([\w-]{1,40})\.(\d{1,9})$/;
+export const saveIdSchema = z.string().regex(SAVE_ID).optional();
 
 export const draftSchema = z
   .object({
@@ -21,7 +22,7 @@ export const draftSchema = z
     openedBy: z.string().min(1).max(100),
     /** The version the page shows. A first save starts the work on that one, even if a newer one came out since. */
     versionId: z.string().min(1).max(100),
-    saveId: z.string().regex(SAVE_ID).optional(),
+    saveId: saveIdSchema,
     language: z.enum(["typescript", "python"]).optional(),
     code: z.object({ typescript: text.optional(), python: text.optional() }).strict().optional(),
     body: text.optional(),
@@ -32,7 +33,7 @@ export type DraftInput = z.infer<typeof draftSchema>;
 export type SaveResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" };
 
 /** Whether the last save was an earlier try of this one, whose answer got lost. A later try means that this one was overtaken. */
-function isEarlierTry(last: string | null | undefined, now: string | undefined): boolean {
+export function isEarlierTry(last: string | null | undefined, now: string | undefined): boolean {
   const [before, after] = [SAVE_ID.exec(last ?? ""), SAVE_ID.exec(now ?? "")];
   return before !== null && after !== null && before[1] === after[1] && Number(before[2]) < Number(after[2]);
 }
@@ -43,7 +44,7 @@ export const nextUpdate = (last: Date | undefined, now: Date): Date => (last && 
 export async function saveDraft(db: Db, { place, userId, itemId, input, now }: { place: HomeworkPlace; userId: string; itemId: string; input: DraftInput; now: Date }): Promise<SaveResult> {
   if (input.openedBy !== userId) return { ok: false, reason: "not-theirs" };
   const item = await db.homeworkItem.findFirst({
-    where: { id: itemId, cohortId: place.cohortId, OR: [{ sectionId: null }, { sectionId: place.sectionId }], versions: { some: { publishedAt: { not: null } } } },
+    where: { ...visibleTo(place), id: itemId },
     select: {
       week: true,
       kind: true,
