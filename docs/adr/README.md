@@ -62,3 +62,4 @@ Typos and broken links can be fixed in place.
 | 0011 | [A seeded database of fake people, and masked read-only views for the Data teams](0011-fake-people-and-masked-analytics-views.md) | Proposed | 2026-12-21 |
 | 0012 | [One shared events table in Postgres, with a naming convention and a catalog](0012-one-shared-events-table.md) | Proposed | 2026-12-21 |
 | 0013 | [Experiments defined in code with stored assignments, feature flags in the database](0013-experiments-in-code-flags-in-the-database.md) | Proposed | 2026-12-21 |
+| 0014 | [Staging and production Wrangler environments, with a preview version per PR](0014-staging-production-and-preview-versions.md) | Proposed | 2026-12-21 |

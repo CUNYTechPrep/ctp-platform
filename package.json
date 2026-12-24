@@ -11,6 +11,8 @@
     "dev": "vite dev",
     "build": "pnpm run build:bundle && node scripts/verify-pages.mjs",
     "build:bundle": "vite build",
+    "build:staging": "CLOUDFLARE_ENV=staging vite build",
+    "build:production": "CLOUDFLARE_ENV=production vite build",
     "verify:pages": "node scripts/verify-pages.mjs",
     "verify:pages:selftest": "node scripts/page-gate/selftest.mjs",
     "start": "wrangler dev --config dist/server/wrangler.json",
