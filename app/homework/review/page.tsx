@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Users } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/ctp/empty-state";
@@ -7,6 +8,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { ExcuseRequests } from "@/components/homework/excuse-requests";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { SectionGrid } from "@/components/homework/section-grid";
+import { Button } from "@/components/ui/button";
 import { reviewSections } from "@/lib/homework/access";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { loadSectionGrid } from "@/lib/homework/review";
@@ -32,7 +34,15 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
 
   return (
     <div>
-      <PageHeader title="Who turned in what" description={`${section.name}: ${rows.length} ${rows.length === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`} />
+      <PageHeader
+        title="Who turned in what"
+        description={`${section.name}: ${rows.length} ${rows.length === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`}
+        actions={
+          <Button asChild variant="outline">
+            <Link href={`/homework/share?section=${section.slug}`}>Homework review</Link>
+          </Button>
+        }
+      />
       <div className="mb-4 grid gap-3">
         {sections.length > 1 && <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: link(slug, week), text: name, current: slug === section.slug }))} />}
         {weeks.length > 1 && <FilterLinks label="Week" options={[{ href: link(section.slug, null), text: "All", current: week === null }, ...weeks.map((number) => ({ href: link(section.slug, number), text: String(number), current: number === week }))]} />}

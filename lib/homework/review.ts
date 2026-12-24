@@ -9,6 +9,7 @@ import type { ExcuseToRead } from "./excuse-state";
 import { toClaims, type Claims, type Entry } from "./entry";
 import { isSettled, loadEntries, progressOf, type Progress } from "./fellow";
 import type { HomeworkKindName } from "./problem-files";
+import { canBeShared, reviewOf } from "./share-state";
 import { dueAt } from "./weeks";
 import { toWork, workSelect } from "./work";
 
@@ -89,6 +90,8 @@ export type ReviewedWork = {
   answers: DesignAnswer[];
   /** The language they turn in first. */
   code: { language: RunnerLanguage; code: string }[];
+  /** For a TA or an instructor, on an answer that can be shared in class. The note is null when it isn't flagged. */
+  share: { note: string | null; week: number | null } | null;
   /** Only for the fellow who got them. Asking for a hint costs nobody anything. */
   hints: { tier: number; text: string }[];
 };
@@ -103,6 +106,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       submittedAt: true,
       ...workSelect,
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
+      shareFlag: { select: { note: true } },
       version: { select: { title: true, prompt: true, appMap: true } },
       item: { select: { week: true, kind: true, diagrams: true, cohortId: true, sectionId: true, excuses: { select: { userId: true, status: true } } } },
       user: { select: { name: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, slug: true, cohortId: true, classSessions: { select: { week: true, startsAt: true } } } } } } } },
@@ -139,6 +143,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
+    share: own || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, week: reviewOf(item.kind, item.week)?.week ?? null },
     hints: own ? submission.hints : [],
   };
 }

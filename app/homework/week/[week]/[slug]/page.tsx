@@ -8,6 +8,7 @@ import { Answer } from "@/components/homework/answer";
 import { AppMap } from "@/components/homework/app-map";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
+import { SharedNotice } from "@/components/homework/shared-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getRouter } from "@/lib/ai/classroom-router";
 import { allowedKinds } from "@/lib/homework/design-answers";
@@ -95,6 +96,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
           <AlertDescription>This is what the {sectionName} section sees. You can try the code box, and nothing you type is saved.</AlertDescription>
         </Alert>
       )}
+      {problem.shared && <SharedNotice shared={problem.shared} />}
       {code ? (
         <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
           {text}

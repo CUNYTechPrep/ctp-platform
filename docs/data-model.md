@@ -39,6 +39,7 @@ erDiagram
   submissions ||--o{ hints : "asked for"
   homework_items ||--o{ excuse_requests : "asked to skip"
   users ||--o{ excuse_requests : "asks"
+  submissions ||--o| share_flags : "picked for class"
 
   users {
     text id PK
@@ -79,6 +80,7 @@ erDiagram
 | `submissions`, `code_drafts`, `hints` | One fellow's work on one item, a draft per language, and the hints they were given. |
 | `log_reads` | That Haiku read an AI log for a fellow's weekly entry, and its tokens. The log isn't saved. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
+| `share_flags` | An answer picked to share in a homework review class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
 
 Conventions: ids are `cuid()` strings; table names are snake_case plurals
 (`@@map`); every table has `createdAt`, and mutable tables have `updatedAt`.

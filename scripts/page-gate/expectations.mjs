@@ -135,6 +135,13 @@ export const PAGES = {
       { name: "work that isn't there", path: "/homework/review/gate-nothing", expect: NOBODY_FINDS_IT },
     ],
   },
+  "/homework/share": {
+    variants: [
+      { name: "the next review class", path: "/homework/share", expect: REVIEWERS_ONLY },
+      { name: "what's flagged for week 3", path: "/homework/share?section=friday&review=3", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a week without a review class", path: "/homework/share?review=5", expect: NOBODY_FINDS_IT },
+    ],
+  },
   "/admin/homework": {
     variants: [{ name: "publish homework", path: "/admin/homework", matrix: ["desktop-dark", "mobile-light"], expect: REVIEWERS_ONLY }],
   },
@@ -249,6 +256,12 @@ export const APIS = [
     route: "/api/homework/excuses/[id]",
     method: "POST",
     path: "/api/homework/excuses/gate-nothing",
+    expect: { "signed-out": status(401), guest: status(404), fellow: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/homework/submissions/[id]/share",
+    method: "POST",
+    path: "/api/homework/submissions/gate-nothing/share",
     expect: { "signed-out": status(401), guest: status(404), fellow: status(404), staff: status(422) },
   },
   {

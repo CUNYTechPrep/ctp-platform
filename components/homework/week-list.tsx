@@ -1,4 +1,4 @@
-import { Braces, ListChecks, Megaphone, PenLine } from "lucide-react";
+import { Braces, Flag, ListChecks, Megaphone, PenLine } from "lucide-react";
 import Link from "next/link";
 
 import { ProgressBadge } from "@/components/homework/progress-badge";
@@ -35,6 +35,11 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
               <Link href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                 {item.title}
               </Link>
+              {item.shared && (
+                <p className="flex items-center gap-1.5 text-sm">
+                  <Flag className="size-3.5 text-primary" aria-hidden="true" /> Picked to share in class
+                </p>
+              )}
             </div>
             {showProgress && <ProgressBadge progress={item.progress} />}
           </li>

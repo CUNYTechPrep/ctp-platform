@@ -106,7 +106,8 @@ seed, so Week 2 is always open.
 | `/homework/week/[week]` | One week |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
-| `/homework/review/[id]` | One fellow's work, to read |
+| `/homework/review/[id]` | One fellow's work, to read, and to flag for class |
+| `/homework/share` | The answers flagged for a homework review class |
 | `/admin/homework` | Every item, with its drafts, for an instructor |
 | `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish** |
 
@@ -258,6 +259,19 @@ their answer.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.
+
+**Sharing an answer in class** (`lib/homework/share.ts`). In a homework review class,
+fellows show answers of theirs. A TA or an instructor who reads an answer can flag it
+for that, with a **Note for Fellow**, like what to talk about. `/homework/share` lists
+what's flagged for each review class, to go through in class.
+
+- Whoever can read a fellow's work can flag it. The work has to be turned in. The
+  weekly entry can't be flagged.
+- The fellow sees the flag and the note on their homework page. Other fellows see
+  neither. The note never goes to Claude, an export or an analytics view.
+- `REVIEWS` in `lib/homework/share-state.ts` has the review classes and the weeks each
+  one covers. Change it there when the syllabus moves.
+- Taking the flag off deletes its note.
 
 **The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
 columns are in the order fellows see the items, `cells` lines up with `columns`,

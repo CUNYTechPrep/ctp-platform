@@ -112,6 +112,7 @@ model User {
   logReads                LogRead[]
   excuseRequests          ExcuseRequest[]         @relation("asksToBeExcused")
   excusesAnswered         ExcuseRequest[]         @relation("answersExcuses")
+  shareFlags              ShareFlag[]
   chatMessages            ChatMessage[]
 
   @@map("users")
@@ -705,6 +706,7 @@ model Submission {
   codeDrafts    CodeDraft[]
   designAnswers DesignAnswer[]
   hints         Hint[]
+  shareFlag     ShareFlag?
 
   @@unique([itemId, userId])
   @@index([userId])
@@ -805,6 +807,24 @@ model ExcuseRequest {
   @@index([userId])
   @@index([decidedById])
   @@map("excuse_requests")
+}
+
+/// A TA or an instructor picked this answer to share in a homework review class.
+/// The fellow who wrote it sees the flag and the note. Other fellows don't.
+model ShareFlag {
+  id           String   @id @default(cuid())
+  submissionId String   @unique
+  note         String   @default("")
+  /// Who flagged it, or changed the note last.
+  flaggedById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  flaggedBy  User?      @relation(fields: [flaggedById], references: [id], onDelete: SetNull)
+
+  @@index([flaggedById])
+  @@map("share_flags")
 }
 
 /// One line of a fellow's chat with the interviewer, without its words. Those
