@@ -1,0 +1,32 @@
+name: Data question
+description: A Data team analysis, model or dashboard.
+labels: ["type: data"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What do you want to know, and who will use the answer?
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data
+      description: Which analytics views or events you'll use (docs/data-teams.md, docs/events.md), and any new events a module needs to record first.
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Method
+      description: How you'll answer it, and how you'll know the answer is reliable.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: This uses only the masked analytics views or the fake dev data.
+          required: true
+        - label: Published results leave out groups of fewer than five people.
+          required: true

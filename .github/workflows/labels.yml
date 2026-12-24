@@ -1,0 +1,27 @@
+name: Labels
+
+# Keeps the repo's labels in line with .github/labels.json (docs/github-workflow.md).
+on:
+  push:
+    branches: [main]
+    paths: [".github/labels.json", "scripts/sync-labels.mjs", "scripts/labels/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sync:
+    name: Sync labels
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create and update labels (never deletes)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/sync-labels.mjs
