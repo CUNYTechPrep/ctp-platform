@@ -109,8 +109,8 @@ Findings:
 User asked for a CLAUDE.md (project info + definition of done, written as the instructor-provided starter file, no review findings) and ADRs in docs/adr, with "an ADR for any architecture or stack decision" in the definition of done. Opus wrote CLAUDE.md itself as the instructor file (like PLAN.md) and committed it after step 4. A draft clause "anything touching the database is tested against local Postgres" was cut because it pointed at the step-3 finding. A Haiku builder wrote the ADRs before step 5.
 
 **ADR step result:** 8 commits — README with index and statuses, template, the first six records. Good work:
-- Records are grounded in the repo: each cites the files and docs that show the decision (e.g. 0003 names `pickAdapterKind`, the two generated clients, the hand-written CHECK).
-- Drizzle and D1 are argued fairly in 0003, including what choosing Prisma costs.
+- Records are grounded in the repo: each cites the files and docs that show the decision (e.g. [Postgres on Neon with Prisma as the ORM](docs/adr/2026-12-19-neon-postgres-with-prisma.md) names `pickAdapterKind`, the two generated clients, the hand-written CHECK).
+- Drizzle and D1 are argued fairly in the Neon and Prisma record, including what choosing Prisma costs.
 - Says what it couldn't verify: Neon branching is a stated reason but not set up; the mentor/alumni method is an assumption flagged for staff to confirm.
 - Links checked with a script.
 

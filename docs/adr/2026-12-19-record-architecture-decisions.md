@@ -35,7 +35,7 @@ record. The definition of done in `CLAUDE.md` lists this as a requirement.
 
 ### Follow-ups
 
-- Records 0001 to 0005 cover the decisions made so far.
+- The records written alongside this one, dated 2026-12-19, cover the decisions made so far.
 - Add the record in the same commit or pull request as the decision it records.
 
 ## Alternatives considered
