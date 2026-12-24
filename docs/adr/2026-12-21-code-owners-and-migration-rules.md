@@ -41,7 +41,7 @@ already ran the original, and the drift shows up weeks later.
 
 ## Alternatives considered
 
-- **No code owners, trust review.** With weekly rotating roles, nobody would
+- **No code owners, trust review.** With roles rotating every sprint, nobody would
   reliably see a schema change.
 - **One migration owner who writes every migration.** A bottleneck, and fellows
   would never learn the Week 6 material.

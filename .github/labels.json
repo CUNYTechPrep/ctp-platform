@@ -30,8 +30,8 @@
 
     { "name": "schema change", "color": "ff7619", "description": "Touches prisma/: follow docs/migrations.md" },
     { "name": "cross-team", "color": "ff7619", "description": "Bring it to the weekly TPM sync" },
-    { "name": "rotation: devops", "color": "bfdadc", "description": "For this week's DevOps holder" },
-    { "name": "rotation: security", "color": "bfdadc", "description": "For this week's security holder" },
+    { "name": "rotation: devops", "color": "bfdadc", "description": "For this sprint's DevOps holder" },
+    { "name": "rotation: security", "color": "bfdadc", "description": "For this sprint's security holder" },
     { "name": "good first issue", "color": "7057ff", "description": "Small and well described" }
   ]
 }

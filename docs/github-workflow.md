@@ -1,7 +1,7 @@
 # How teams use GitHub
 
 Each team plans in issues, ships in PRs, and keeps its column of the shared
-Projects board current. The TPM for the week owns that.
+Projects board current. The TPM for the sprint owns that.
 
 ## Issues
 
@@ -49,15 +49,29 @@ works from its own saved view.
 | Status | Backlog, Ready, In progress, In review, Done |
 | Team | One option per team, for example "Tue 1 Core and Admin", "Fri Data" |
 | Module | Same as the module labels |
-| Week | 1 to 13 |
+| Milestone | "Week 3" to "Week 13": the class a feature is due by. GitHub's own field, set on the issue |
 | Size | S, M, L |
 
 Views: one board view per team (filtered by Team), a table of everything
-`status: blocked` or `cross-team` for the weekly TPM sync, and a roadmap by Week.
+`status: blocked` or `cross-team` for the weekly TPM sync, and a roadmap.
+
+### Planned features
+
+In Week 2 each team writes the list of features it plans to build.
+
+- One Feature issue per planned feature, with its module label. A draft card on
+  the board can't have a milestone.
+- Its milestone is the week it's due. That's the only place the due week lives.
+- Smaller tasks go under it as sub-issues, with `type: chore` or no type label,
+  so they don't count as features.
+- Close it once it works in the running app, not when the PR merges. PRs close
+  the sub-issues.
+
+The TPM gets a brief from this list twice a week: [tpm-brief.md](tpm-brief.md).
 
 ### What the TPM keeps current
 
-- Every open issue for the team is on the board with Team, Module, Week and Size.
+- Every open issue for the team is on the board with Team, Module and Size, and every planned feature has a milestone.
 - Status matches reality by the end of each class.
 - Blocked items have `status: blocked` and a comment saying what they wait on.
 - Anything that touches another team gets `cross-team` before the TPM sync.
@@ -75,7 +89,10 @@ Org-level settings that a PR can't change:
    and **Item closed → Done**. These built-in workflows need no token.
 3. **Link the repo:** in the repo's **Projects** tab, link the board, so it
    shows on the repo.
-4. **Fellows' access:** give the fellows' GitHub team **Write** on the project
-   (and on the repo), so TPMs can move cards.
-5. **Labels:** after this merges, the Labels workflow runs. You can also run it
+4. **Fellows' access:** give the fellows **Write** on the project (and on the
+   repo), so TPMs can move cards. Setting a milestone needs at least **Triage**
+   on the repo. Editing the project isn't enough.
+5. **Milestones:** run the **Milestones** workflow from the Actions tab, once
+   with "Only list what would change" ticked and once without.
+6. **Labels:** after this merges, the Labels workflow runs. You can also run it
    by hand from the Actions tab.

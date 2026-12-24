@@ -5,7 +5,7 @@
 # team uses has no owner here, so teams review their own work.
 #
 # Today every shared path is owned by Ryan. When the GitHub team for the
-# weekly Platform rotation exists, add it beside @shiftyp on each line, for
+# Platform rotation exists, add it beside @shiftyp on each line, for
 # example: /prisma/ @shiftyp @CUNYTechPrep/platform-rotation
 
 # Shared schema and data access
