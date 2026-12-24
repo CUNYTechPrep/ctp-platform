@@ -80,9 +80,9 @@ export const NoRoom: Story = {
     await userEvent.paste(LOG);
     await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Send it and get suggestions" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Technical" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Agents" }));
     await expect(canvas.getByRole("alert")).toHaveTextContent("no room");
-    await expect(canvas.getByRole("button", { name: "Technical" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Agents" })).toBeEnabled();
   },
 };
 
