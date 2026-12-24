@@ -24,7 +24,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
               </TableHead>
             ))}
             <TableHead scope="col" className="min-w-28">
-              Turned in
+              Turned in or excused
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -47,8 +47,8 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 </TableCell>
               ))}
               <TableCell className="tabular-nums">
-                <span>{`${row.turnedIn} of ${columns.length}`}</span>
-                {columns.length > 0 && <span className="text-muted-foreground"> ({Math.round((row.turnedIn / columns.length) * 100)}%)</span>}
+                <span>{`${row.settled} of ${columns.length}`}</span>
+                {row.pastDue > 0 && <span className="block font-medium text-destructive">{row.pastDue} past due</span>}
               </TableCell>
             </TableRow>
           ))}

@@ -119,6 +119,13 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     return answer.status === 200 ? null : ((answer.data as { message?: string }).message ?? "That didn't work. Try again in a moment.");
   }
 
+  async function askExcuse(reason: string | null): Promise<string | null> {
+    const answer = await post(`${api}/excuse`, { openedBy: userId, reason });
+    router.refresh();
+    if (!answer) return "The platform can't be reached right now. Try again in a moment.";
+    return answer.status === 200 ? null : ((answer.data as { message?: string }).message ?? "That didn't work. Try again in a moment.");
+  }
+
   async function turnItIn(): Promise<string | null> {
     // What they see has to be what gets turned in, so nothing can change meanwhile.
     setTurningIn(true);
@@ -163,7 +170,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
       )}
       {interview && mode !== "look" && <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
-      {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} />}
+      {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
     </div>
   );
 }

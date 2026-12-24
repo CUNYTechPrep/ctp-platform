@@ -226,6 +226,19 @@ export const APIS = [
     expect: { "signed-out": status(401), guest: status(404), fellow: status(422), staff: status(404) },
   },
   {
+    route: "/api/homework/items/[id]/excuse",
+    method: "POST",
+    path: "/api/homework/items/gate-nothing/excuse",
+    expect: { "signed-out": status(401), guest: status(404), fellow: status(422), staff: status(404) },
+  },
+  {
+    // The gate sends no body, and only someone who looks after a section gets far enough for that to matter.
+    route: "/api/homework/excuses/[id]",
+    method: "POST",
+    path: "/api/homework/excuses/gate-nothing",
+    expect: { "signed-out": status(401), guest: status(404), fellow: status(404), staff: status(422) },
+  },
+  {
     route: "/api/admin/homework/versions/[id]/publish",
     method: "POST",
     path: "/api/admin/homework/versions/gate-nothing/publish",

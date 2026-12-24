@@ -210,6 +210,23 @@ until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
 
+**Asking to be excused** (`lib/homework/excuses.ts`) is the other choice for every
+item, before or after it's due. The fellow writes a reason, and the section's TA or
+an instructor says yes or no on `/homework/review`, with one click. They can change
+their answer.
+
+- Everything has to be turned in or excused in the end. Late work counts. What's
+  past due with neither shows as **Past due**.
+- After a no, the fellow can ask again, take the request back or turn the work in late.
+- An answer is for the reason it was given to. When the fellow asked again since, the
+  answer isn't saved and the page shows the new reason.
+- Excused work is never late. When a fellow turns it in anyway, the excuse stays and
+  only its reason goes away. Without a yes, turning the work in takes the request away.
+- Taking a request back takes its reason away too.
+- A reason can be private. Only the fellow, their section's TA and the instructors
+  read it. It never goes to Claude, a log, an export or an analytics view. An export
+  can say Excused or Asked in the item's own column.
+
 **The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
 columns are in the order fellows see the items, `cells` lines up with `columns`,
 and each column carries its heading in the backup sheet. Fellows who haven't

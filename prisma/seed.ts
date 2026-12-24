@@ -419,6 +419,11 @@ async function seedSubmissions(maya: string): Promise<void> {
     await db.designAnswer.upsert({ where: { submissionId_position: { submissionId: id, position: 1 } }, update: answer, create: { submissionId: id, position: 1, ...answer } });
   };
 
+  const excuse = async (id: string, userId: string, item: (typeof items)[number], reason: string, status: "ASKED" | "APPROVED") => {
+    if ((await db.excuseRequest.findFirst({ where: { itemId: item.id, userId, id: { not: id } } })) || (await db.submission.findFirst({ where: { itemId: item.id, userId } }))) return;
+    await db.excuseRequest.upsert({ where: { id }, update: {}, create: { id, itemId: item.id, userId, reason, status } });
+  };
+
   const mayaId = people.find(({ githubLogin }) => githubLogin === maya)?.id;
   if (mayaId && items[0]) await write("seed-submission-maya-1", mayaId, items[0], "started");
   if (others[0] && items[0]) await write("seed-submission-other-1", others[0].id, items[0], "turned-in");
@@ -428,6 +433,7 @@ async function seedSubmissions(maya: string): Promise<void> {
     for (const [column, item] of items.entries()) {
       const state = states[(row * 3 + column) % states.length];
       if (state) await write(`seed-submission-${row + 2}-${column + 1}`, person.id, item, state);
+      else if (row < 3) await excuse(`seed-excuse-${row + 2}-${column + 1}`, person.id, item, row === 0 ? "I was away for a family thing." : "My laptop was in for repair.", row === 0 ? "ASKED" : "APPROVED");
     }
   }
 }

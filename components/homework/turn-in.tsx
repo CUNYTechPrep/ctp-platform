@@ -3,8 +3,10 @@
 import { CircleCheck } from "lucide-react";
 import { useState } from "react";
 
+import { ExcuseBox, type AskExcuse } from "@/components/homework/excuse-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { Excuse } from "@/lib/homework/excuse-state";
 
 export type TurnInView = {
   /** When it was turned in, in words. */
@@ -14,16 +16,20 @@ export type TurnInView = {
   pastDue: boolean;
   /** Something to tick off, with nothing to write. */
   tick: boolean;
+  /** Their request to be excused, if they made one. */
+  excuse: Excuse | null;
 };
 
 /** Says what is wrong, or null when it's turned in. */
 export type TurnIn = () => Promise<string | null>;
 
-export function TurnInBox({ view, onTurnIn }: { view: TurnInView; onTurnIn: TurnIn }) {
+export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; onTurnIn: TurnIn; onAskExcuse: AskExcuse }) {
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { turnedIn, due, pastDue, tick } = view;
+  const { turnedIn, due, pastDue, tick, excuse } = view;
+
+  const excused = excuse?.status === "APPROVED";
 
   async function send() {
     setSending(true);
@@ -43,32 +49,35 @@ export function TurnInBox({ view, onTurnIn }: { view: TurnInView; onTurnIn: Turn
     );
   }
   return (
-    <div className="grid gap-2">
-      <Button className="w-fit" disabled={sending} onClick={pastDue && !tick ? () => setConfirming(true) : send}>
-        {sending ? "Turning in…" : tick ? "I did this" : "Turn in"}
-      </Button>
-      <p className="text-sm text-muted-foreground">{pastDue ? "It's past due, so it'll be marked late." : tick || !due ? "" : `You can keep changing it until ${due}.`}</p>
-      {problem && (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      )}
-      <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Turn this in late?</DialogTitle>
-            <DialogDescription>It&apos;ll be marked late, and you can&apos;t change it after this.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setConfirming(false)}>
-              Keep working
-            </Button>
-            <Button onClick={send} disabled={sending}>
-              Turn it in
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+    <div className="grid gap-4">
+      <div className="grid gap-2">
+        <Button className="w-fit" disabled={sending} onClick={pastDue && !tick ? () => setConfirming(true) : send}>
+          {sending ? "Turning in…" : tick ? "I did this" : "Turn in"}
+        </Button>
+        <p className="text-sm text-muted-foreground">{pastDue ? (excused ? "It won't be marked late, because you're excused." : "It's past due, so it'll be marked late.") : tick || !due ? "" : `You can keep changing it until ${due}.`}</p>
+        {problem && (
+          <p role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
+        <Dialog open={confirming} onOpenChange={setConfirming}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{excused ? "Turn this in?" : "Turn this in late?"}</DialogTitle>
+              <DialogDescription>{excused ? "You can't change it after this." : "It'll be marked late, and you can't change it after this."}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setConfirming(false)}>
+                Keep working
+              </Button>
+              <Button onClick={send} disabled={sending}>
+                Turn it in
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+      <ExcuseBox excuse={excuse} onAsk={onAskExcuse} />
     </div>
   );
 }
