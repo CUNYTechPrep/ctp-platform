@@ -60,7 +60,7 @@ Do these in order. Nothing here is in the repo.
 ### Cloudflare
 
 1. Workers Paid on the account (needed for preview URLs at this size, for
-   Workers AI and Vectorize later, and for email in #16).
+   Workers AI and Vectorize, and for magic-link email).
 2. KV namespaces, then put the ids in `wrangler.jsonc` in place of the
    placeholders (`...0001` staging, `...0002` production):
 
