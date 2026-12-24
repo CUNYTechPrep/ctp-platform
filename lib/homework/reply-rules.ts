@@ -56,7 +56,8 @@ export const MAX_QUOTE_CHARS = 160;
 const MAX_NOTE_CHARS = 600;
 
 // Practice, and nobody's grade. "2 of 5 tests" comes from the page and not from Haiku.
-const GRADE = /\b(scor(e|es|ed|ing)|grad(e|es|ed|ing)|rat(ing|ed)|hir(e|ed|ing)|junior|senior)\b|\b\d+\s*(\/|out of)\s*\d+\b|\d\s*%/i;
+const LETTER_GRADE = /(?<!\w)[A-DF][+-](?![\w+])|\bgrades?\b[^.!?]{0,20}\b[A-F]\b|\b(give|giving|get|got|earn|earned|earns|deserve|deserves)\b[^.!?]{0,20}\b(a|an) [A-F]\b(?!-)/;
+const GRADE = /\b(scor(e|es|ed|ing)|grad(e|es|ed|ing)|rat(ing|ed)|hir(e|ed|ing)|junior|senior|FE ?[1-4])\b|\b\d+\s*(\/|out of)\s*\d+\b|\d\s*%/i;
 const VERDICT = /\byour (solution|answer|code|work|design|query)( \w+)? (is|are|isn['’]t|looks) (\w+ )?(correct|right|wrong|incorrect|perfect|flawless)\b/i;
 // Fluent speakers write "sorry" too. It says nothing about how well someone explains.
 const HOW_THEY_SOUND = /\b(gramma\w*|spell\w*|typos?|accent|pronunciation|english|fluen\w*|confiden\w*|nervous\w*|hesita\w*|apolog\w*|polite\w*|tone|native)\b/i;
@@ -76,16 +77,21 @@ export function findQuote(quote: string, theirs: readonly string[]): string | nu
   return null;
 }
 
+/** What is wrong with something Haiku says about them. It helps them practice, and it's never a grade. */
+export const noteProblems = (note: string, neverSay: readonly string[], maxWords: number): string[] => [
+  ...common(note, neverSay, maxWords),
+  ...(note.length > MAX_NOTE_CHARS ? ["A note is too long."] : []),
+  ...(GRADE.test(note) || LETTER_GRADE.test(note) ? ["It grades them."] : []),
+  ...(VERDICT.test(note) ? ["It says if the whole solution is right or wrong."] : []),
+  ...(HOW_THEY_SOUND.test(note) ? ["It's about their language or how sure they sound."] : []),
+];
+
 /** Checks what Haiku says about one part. `theirs` is what the fellow wrote, and each quote has to be in it. */
 export function feedbackProblems(part: { keep: { quote: string; note: string }; next: { quote: string; note: string } }, theirs: readonly string[], neverSay: readonly string[]): string[] {
   return [part.keep, part.next].flatMap(({ quote, note }) => [
     ...(findQuote(quote, theirs) === null ? ["A quote isn't what they wrote, word for word."] : []),
     ...(quote.length > MAX_QUOTE_CHARS ? [`A quote is longer than ${MAX_QUOTE_CHARS} characters.`] : []),
-    ...common(note, neverSay, MAX_NOTE_WORDS),
-    ...(note.length > MAX_NOTE_CHARS ? ["A note is too long."] : []),
-    ...(GRADE.test(note) ? ["It grades them."] : []),
-    ...(VERDICT.test(note) ? ["It says if the whole solution is right or wrong."] : []),
-    ...(HOW_THEY_SOUND.test(note) ? ["It's about their language or how sure they sound."] : []),
+    ...noteProblems(note, neverSay, MAX_NOTE_WORDS),
     ...(TEST_RESULT.test(note) ? ["It says how the tests went."] : []),
   ]);
 }

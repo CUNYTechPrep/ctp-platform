@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+
+import { hideSecrets, MAX_LOG_CHARS, prepareLog } from "./ai-log";
+
+// Put together here, so nothing that looks like a real key is in this repo.
+const long = (length: number) => "a1B2c3D4".repeat(Math.ceil(length / 8)).slice(0, length);
+
+describe("hideSecrets", () => {
+  it.each([
+    ["a key", `use ${"sk-"}ant-${long(40)} for it`],
+    ["a GitHub token", `${"gh"}p_${long(36)}`],
+    ["an AWS key", `id ${"AK"}IA${"ABCD1234".repeat(2)}`],
+    ["a signed token", `${"ey"}J${long(20)}.${long(30)}.${long(20)}`],
+    ["a login in an address", `postgres://ctp:${long(12)}@db.example.com/ctp`],
+    ["a header", `Authorization: Bearer ${long(24)}`],
+    ["a private key", `${"-----BEGIN "}RSA PRIVATE KEY-----\n${long(60)}\n${long(60)}`],
+    ["an unknown long key", `the value ${long(40)} is new`],
+    ["a password in a sentence", `my password is ${long(8)}!`],
+    ["a setting in code", `apiKey: "${long(14)}",`],
+  ])("hides %s", (_name, text) => {
+    const hidden = hideSecrets(text);
+    expect(hidden).toContain("[hidden]");
+    expect(hidden).not.toContain("a1B2");
+  });
+
+  it("hides what an .env file holds, and keeps its names", () => {
+    expect(hideSecrets("DATABASE_URL=here\nexport PORT=8787\nconst port = 8787;")).toBe("DATABASE_URL=[hidden]\nexport PORT=[hidden]\nconst port = 8787;");
+  });
+
+  it("hides email addresses and the name in a home folder", () => {
+    expect(hideSecrets("maya@example.com ran /Users/maya/app and /home/maya/x and C:\\Users\\maya\\x")).toBe("[email] ran /Users/me/app and /home/me/x and C:\\Users\\me\\x");
+  });
+
+  it("reads a big file in one go", () => {
+    const long = 200_000;
+    const start = performance.now();
+    for (const text of ["a".repeat(long), "a.".repeat(long / 2), "\n".repeat(long), "a-".repeat(long / 2), "A1".repeat(long / 2)]) hideSecrets(text);
+    // Going over it again from every letter would take minutes.
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
+  it("leaves talk about code alone", () => {
+    for (const text of ["The keyboard shortcut is broken.", "Add an index on user_id, then run the 12 tests.", "for (const item of items) total += item.price;", "See https://example.com/docs/a-very-long-page-name-that-goes-on-and-on"]) expect(hideSecrets(text)).toBe(text);
+  });
+});
+
+describe("prepareLog", () => {
+  const line = (value: object) => JSON.stringify(value);
+
+  it("takes only what was said from a session file", () => {
+    const log = [
+      line({ type: "summary", summary: "Search" }),
+      line({ type: "user", message: { role: "user", content: "Add search.<system-reminder>be nice</system-reminder>" } }),
+      line({ type: "assistant", message: { role: "assistant", content: [{ type: "thinking", thinking: "hm" }, { type: "text", text: "Done." }, { type: "tool_use", name: "Read", input: { file: ".env" } }] } }),
+      line({ type: "user", message: { role: "user", content: [{ type: "tool_result", content: "SECRET FILE" }] } }),
+      line({ type: "user", isMeta: true, message: { role: "user", content: "Caveat" } }),
+      line({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "No, only the title." }] } }),
+      "{ broken",
+    ].join("\n");
+    expect(prepareLog(log)).toEqual({ text: "You: Add search.\n\nAgent: Done.\n\nYou: No, only the title.", shortened: false });
+  });
+
+  it("gives nothing for a file it can't read, since that could be all tool output", () => {
+    const tool = { type: "tool", output: "SECRET FILE" };
+    for (const file of [line(tool), JSON.stringify(tool, null, 2), JSON.stringify([tool]), JSON.stringify([tool], null, 2), `{ "type": "tool", "output": "SECRET`]) expect(prepareLog(file).text).toBe("");
+  });
+
+  it("reads a file with everything in one list", () => {
+    const said = [{ role: "user", content: "Add search." }, { type: "tool", output: "SECRET FILE" }, { role: "assistant", content: "Done." }];
+    for (const file of [said, { messages: said }]) expect(prepareLog(JSON.stringify(file, null, 2)).text).toBe("You: Add search.\n\nAgent: Done.");
+  });
+
+  it("keeps plain text that starts with a bracket", () => {
+    expect(prepareLog("[12:01] me: only the title").text).toBe("[12:01] me: only the title");
+  });
+
+  it("keeps plain text the way it is, without secrets", () => {
+    expect(prepareLog(`  > fix it\nTOKEN=${long(9)}\n`)).toEqual({ text: "> fix it\nTOKEN=[hidden]", shortened: false });
+  });
+
+  it("keeps the end of a long one, from the start of a line, and cuts long turns", () => {
+    const { text, shortened } = prepareLog(`${"an early line\n".repeat(5_000)}the last line`);
+    expect(shortened).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(MAX_LOG_CHARS);
+    expect(text).toMatch(/^an early line\n[\s\S]*the last line$/);
+    expect(prepareLog(line({ message: { role: "assistant", content: "word ".repeat(1_000) } })).text.length).toBeLessThan(700);
+  });
+
+  it("hides a key before it cuts the turn it's in", () => {
+    const key = `${"sk-"}ant-${long(40)}`;
+    const { text } = prepareLog(line({ message: { role: "assistant", content: `${"x ".repeat(295)}${key} ${"y ".repeat(200)}` } }));
+    expect(text).not.toContain("sk-");
+  });
+});
