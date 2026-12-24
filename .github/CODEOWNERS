@@ -1,0 +1,46 @@
+# Code owners (docs/migrations.md).
+#
+# A PR that touches these paths needs an approving review from an owner once
+# "Require review from Code Owners" is on for main. Module code that only one
+# team uses has no owner here, so teams review their own work.
+#
+# Today every shared path is owned by Ryan. When the GitHub team for the
+# weekly Platform rotation exists, add it beside @shiftyp on each line, for
+# example: /prisma/ @shiftyp @CUNYTechPrep/platform-rotation
+
+# Shared schema and data access
+/prisma/                          @shiftyp
+/prisma.config.ts                 @shiftyp
+/lib/db.ts                        @shiftyp
+/lib/roles.ts                     @shiftyp
+/lib/auth/                        @shiftyp
+/lib/analytics/                   @shiftyp
+/lib/events/catalog.ts            @shiftyp
+/lib/events/names.ts              @shiftyp
+/lib/experiments/registry.ts      @shiftyp
+/lib/dev-data/                    @shiftyp
+
+# Homework: who can see what, and what a fellow's code can reach
+/app/homework/                    @shiftyp
+/app/api/homework/                @shiftyp
+/app/runner/                      @shiftyp
+/lib/homework/                    @shiftyp
+/lib/runner/                      @shiftyp
+/components/homework/             @shiftyp
+
+# Design system
+/components/ui/                   @shiftyp
+/components/ctp/                  @shiftyp
+/app/globals.css                  @shiftyp
+/components.json                  @shiftyp
+/.storybook/                      @shiftyp
+
+# Platform config, CI and deploys
+/wrangler.jsonc                   @shiftyp
+/worker-configuration.d.ts        @shiftyp
+/package.json                     @shiftyp
+/pnpm-lock.yaml                   @shiftyp
+/.github/                         @shiftyp
+/scripts/                         @shiftyp
+/docs/adr/                        @shiftyp
+/CLAUDE.md                        @shiftyp

@@ -1,11 +1,35 @@
-// Development seed: one cohort, two organizations, one user per role with a
-// profile, memberships, and one pending invitation. All people are fictional
-// (example.com addresses, invented names). Idempotent: every row is an upsert
-// on a natural key, so running it again only resets these rows to the values below.
+// Development seed: the dev database of fake people that fellows build against.
+//
+// 1. One hand-written user per role (the page-error gate and stories sign in as
+//    these), with profiles, memberships and one pending invitation.
+// 2. A generated cohort of fake people (lib/dev-data/fake-people.ts): about 60
+//    fellows across web dev and data science, mentors, alumni from a past
+//    cohort, staff, recruiters and EPL partners.
+// 3. Eight weeks of sample product events for them (lib/dev-data/fake-events.ts),
+//    so the Data teams have rows to query in analytics.events, and a practice
+//    experiment with a known effect (lib/dev-data/fake-experiment.ts).
+//
+// All people are fictional: invented names, example.com addresses, example-
+// GitHub logins. Idempotent: every row is an upsert on a natural key, so running
+// it again only resets these rows to the values below.
+//
+// Safety: the seed refuses to write into a database that already holds a real
+// person (any user whose email is not at a reserved domain such as
+// example.com). That keeps fake rows out of production and keeps real people
+// out of every dev and staging database. See docs/data-teams.md.
 //
 // Run with `pnpm db:seed` (prisma.config.ts sets the command). Needs DATABASE_URL.
 import "dotenv/config";
 import { createAdapter } from "../lib/db";
+import {
+  CURRENT_COHORT_SLUG,
+  FAKE_ORGANIZATIONS,
+  PAST_COHORT_SLUG,
+  generateFakePeople,
+} from "../lib/dev-data/fake-people";
+import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
+import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
+import { countRealEmails } from "../lib/dev-data/reserved-email";
 import { PrismaClient } from "../generated/prisma-node/client";
 import {
   OrganizationKind,
@@ -22,7 +46,7 @@ if (!databaseUrl) {
 // Node-runtime client (generated/prisma-node) on the same adapter factory as the app.
 const db = new PrismaClient({ adapter: createAdapter(databaseUrl) });
 
-const COHORT_SLUG = "spring-2027";
+const COHORT_SLUG = CURRENT_COHORT_SLUG;
 const EMPLOYER_SLUG = "northside-software";
 const EPL_SLUG = "riverside-partners";
 const INVITATION_ID = "seed-invitation-new-fellow";
@@ -159,7 +183,147 @@ const USERS: SeedUser[] = [
   },
 ];
 
+/**
+ * Stops the seed when the database holds anyone who is not fake. Local
+ * developers who signed in with their own email or GitHub account can set
+ * SEED_ALLOW_REAL_USERS=1 for a database on their own machine only.
+ */
+async function assertFakePeopleOnly(): Promise<void> {
+  const rows = await db.user.findMany({ select: { email: true } });
+  const real = countRealEmails(rows.map((row) => row.email));
+  if (real === 0) return;
+  if (process.env.SEED_ALLOW_REAL_USERS === "1") {
+    console.warn(`seed: ${real} user(s) with a real email domain; continuing because SEED_ALLOW_REAL_USERS=1.`);
+    return;
+  }
+  throw new Error(
+    `This database has ${real} user(s) whose email is not at a reserved domain such as example.com, ` +
+      "so it may hold real people. The seed only writes into databases of fake people. " +
+      "Point DATABASE_URL at a dev database or Neon dev branch. On your own laptop only, " +
+      "SEED_ALLOW_REAL_USERS=1 skips this check (see docs/data-teams.md).",
+  );
+}
+
+/** Upserts the generated fake people, their profiles and memberships. Returns how many were written. */
+async function seedFakePeople(cohortIds: Record<string, string>): Promise<number> {
+  const orgIds: Record<string, string> = {};
+  for (const org of FAKE_ORGANIZATIONS) {
+    const kind = OrganizationKind[org.kind];
+    const websiteUrl = `https://example.com/${org.slug}`;
+    const row = await db.organization.upsert({
+      where: { slug: org.slug },
+      update: { name: org.name, kind, websiteUrl },
+      create: { slug: org.slug, name: org.name, kind, websiteUrl },
+    });
+    orgIds[org.slug] = row.id;
+  }
+
+  const people = generateFakePeople();
+  for (const person of people) {
+    const role = Role[person.role];
+    const user = await db.user.upsert({
+      where: { email: person.email },
+      update: { name: person.name, role, githubLogin: person.githubLogin, emailVerified: true },
+      create: {
+        name: person.name,
+        email: person.email,
+        emailVerified: true,
+        role,
+        githubLogin: person.githubLogin,
+      },
+    });
+
+    const profileData = {
+      ...person.profile,
+      visibility: ProfileVisibility[person.profile.visibility],
+    };
+    await db.profile.upsert({
+      where: { userId: user.id },
+      update: profileData,
+      create: { userId: user.id, ...profileData },
+    });
+
+    if (person.cohort) {
+      const cohortId = cohortIds[person.cohort.slug];
+      const data = {
+        role: Role[person.cohort.role],
+        track: person.cohort.track ? Track[person.cohort.track] : null,
+      };
+      await db.cohortMembership.upsert({
+        where: { userId_cohortId: { userId: user.id, cohortId } },
+        update: data,
+        create: { userId: user.id, cohortId, ...data },
+      });
+    }
+
+    if (person.organization) {
+      const organizationId = orgIds[person.organization.slug];
+      await db.organizationMembership.upsert({
+        where: { userId_organizationId: { userId: user.id, organizationId } },
+        update: { title: person.organization.title },
+        create: { userId: user.id, organizationId, title: person.organization.title },
+      });
+    }
+  }
+  return people.length;
+}
+
+/**
+ * Replaces the seed's sample events (ids starting with SEED_EVENT_PREFIX) with
+ * a fresh set covering the last eight weeks. Real events are never touched.
+ */
+async function seedSampleEvents(): Promise<number> {
+  const profiles = await db.profile.findMany({
+    where: { user: { email: { endsWith: "@example.com" } } },
+    select: {
+      id: true,
+      userId: true,
+      visibility: true,
+      skills: true,
+      bio: true,
+      linkedinUrl: true,
+      user: { select: { role: true, githubLogin: true } },
+    },
+    orderBy: { slug: "asc" },
+  });
+  const rows = generateFakeEvents(
+    profiles.map((p) => ({
+      userId: p.userId,
+      profileId: p.id,
+      role: p.user.role,
+      visibility: p.visibility,
+      skillCount: p.skills.length,
+      hasBio: Boolean(p.bio),
+      hasLinkedin: Boolean(p.linkedinUrl),
+      usesGithub: p.user.githubLogin !== null,
+    })),
+    { end: new Date() },
+  );
+  const fellows = profiles
+    .filter((p) => p.user.role === "FELLOW")
+    .map((p) => ({
+      userId: p.userId,
+      profileId: p.id,
+      visibility: p.visibility,
+      skillCount: p.skills.length,
+      hasBio: Boolean(p.bio),
+      hasLinkedin: Boolean(p.linkedinUrl),
+    }));
+  const practice = generatePracticeExperiment(fellows, { end: new Date() });
+  const all = [...rows, ...practice.events];
+
+  await db.event.deleteMany({ where: { id: { startsWith: SEED_EVENT_PREFIX } } });
+  for (let i = 0; i < all.length; i += 500) {
+    await db.event.createMany({ data: all.slice(i, i + 500) });
+  }
+  await db.experimentAssignment.deleteMany({ where: { experimentKey: PRACTICE_EXPERIMENT } });
+  await db.experimentAssignment.createMany({ data: practice.assignments });
+  return all.length;
+}
+
 async function main(): Promise<void> {
+  await assertFakePeopleOnly();
+
   const cohort = await db.cohort.upsert({
     where: { slug: COHORT_SLUG },
     update: {
@@ -281,10 +445,29 @@ async function main(): Promise<void> {
     create: { id: INVITATION_ID, ...invitationData },
   });
 
+  const pastCohortData = {
+    name: "Spring 2026",
+    season: Season.SPRING,
+    year: 2026,
+    startsOn: new Date("2026-01-26"),
+    endsOn: new Date("2026-05-15"),
+  };
+  const pastCohort = await db.cohort.upsert({
+    where: { slug: PAST_COHORT_SLUG },
+    update: pastCohortData,
+    create: { slug: PAST_COHORT_SLUG, ...pastCohortData },
+  });
+
+  const fakePeople = await seedFakePeople({ [COHORT_SLUG]: cohort.id, [PAST_COHORT_SLUG]: pastCohort.id });
+
+  const sampleEvents = await seedSampleEvents();
+
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
   console.log("seed ok:", {
-    cohorts: 1,
-    organizations: 2,
+    cohorts: 2,
+    organizations: await db.organization.count(),
+    generatedPeople: fakePeople,
+    sampleEvents,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),
     pendingInvitations: await db.invitation.count({
       where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },

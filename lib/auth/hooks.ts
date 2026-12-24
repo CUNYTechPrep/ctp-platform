@@ -35,6 +35,7 @@ import {
   type KeyValueStore,
 } from "./rate-limit";
 import { findOpenInvitation, findUserByEmail, findUserById, type Db, type InvitationRow, type UserRow } from "./store";
+import { buildEventRow } from "../events/record";
 
 export type HookDeps = {
   db: Db;
@@ -298,6 +299,14 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
               organizationId: invitation.organizationId,
             },
           },
+        });
+        // Same transaction as the claim, so the event exists exactly when the invitation was used.
+        await tx.event.create({
+          data: buildEventRow("core.invitation.accepted", {
+            actorId: input.userId,
+            subjectId: invitation.id,
+            properties: { role: decision.role },
+          }),
         });
       }
     });

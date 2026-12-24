@@ -12,11 +12,11 @@ This repo holds the **core** (sign-in, roles, profiles, the shared data model) a
 | UI | **shadcn/ui** on Tailwind CSS v4, CTP tokens in `app/globals.css` |
 | Database | **Postgres on Neon**, **Prisma 7** with driver adapters (Neon in production, `pg` for local Postgres) |
 | Auth | **Better Auth**: GitHub sign-in for fellows and staff, magic links for partners and guests |
-| Cloudflare services | KV, R2, D1, Durable Objects, Queues as needed. Bindings live in `wrangler.jsonc` |
+| Cloudflare services | KV, R2, D1, Durable Objects, Queues as needed. Bindings live in `wrangler.jsonc`, once per environment (top level, `env.staging`, `env.production`; see `docs/deploys.md`) |
 
 There is no `next` package: `next/*` imports (`next/link`, `next/navigation`, `next/headers`…) come from vinext. Don't install `next`.
 
-Why each choice was made: see `docs/adr/`.
+Why each choice was made: see `docs/adr/`. How teams use issues, labels, PRs and the Projects board: `docs/github-workflow.md`.
 
 ## Roles and sign-in
 
@@ -28,6 +28,7 @@ Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST
 app/              routes (App Router): pages, layouts, route handlers under app/api
 components/ui/    shadcn/ui components (generated; change only when needed)
 components/ctp/   CTP components built from the ui layer (RoleBadge, PageHeader, SiteHeader…)
+components/homework/  the code box, results and other homework pieces
 lib/              shared server and client code: db, auth, roles, utils
 prisma/           schema.prisma, migrations, seed
 generated/        Prisma clients (git-ignored, rebuilt on install)
@@ -45,9 +46,12 @@ pnpm start          run the built Worker locally (wrangler dev)
 pnpm typecheck      tsc --noEmit
 pnpm lint           oxlint
 pnpm test           vitest
+pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after pnpm build:bundle)
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
-pnpm run deploy     deploy to Cloudflare Workers (not `pnpm deploy`, which is pnpm's own command)
+pnpm db:check       fail if the database and schema.prisma differ
+pnpm build:staging  build for the staging Worker (CI deploys it; see docs/deploys.md)
+pnpm run deploy     deploy the top-level config by hand (not `pnpm deploy`, pnpm's own command). Staging and production deploy through CI
 ```
 
 Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.vars` (the Worker). Copy the `.example` files. Never commit real secrets.
@@ -58,9 +62,14 @@ Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.
 - **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and `/design-system` first, not into one page.
 - **Server components by default.** Add `"use client"` only where a component needs state, effects or browser APIs.
 - **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
-- **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema.
+- **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema. Never edit an applied migration; CI checks order and drift. Shared paths need a code owner's review (`.github/CODEOWNERS`). See `docs/migrations.md`.
 - **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
 - **No secrets in code, logs or responses.**
+- **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
+- **Workers AI and Vectorize exist only on staging, previews and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
+- **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
+- **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
+- **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The Data teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done
 

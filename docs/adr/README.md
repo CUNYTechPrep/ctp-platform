@@ -60,3 +60,10 @@ Typos and broken links can be fixed in place.
 | 0008 | [Page-error gate in the production build, with Playwright against the built Worker](0008-page-error-gate-in-the-build.md) | Accepted | 2026-12-19 |
 | 0009 | [Storybook 11 with its Vitest integration for component and page tests](0009-storybook-with-vitest-browser-mode.md) | Accepted | 2026-12-19 |
 | 0010 | [Cloudflare Email Service for magic-link email](0010-cloudflare-email-service-for-magic-links.md) | Accepted | 2026-12-20 |
+| 0011 | [A seeded database of fake people, and masked read-only views for the Data teams](0011-fake-people-and-masked-analytics-views.md) | Proposed | 2026-12-21 |
+| 0012 | [One shared events table in Postgres, with a naming convention and a catalog](0012-one-shared-events-table.md) | Proposed | 2026-12-21 |
+| 0013 | [Experiments defined in code with stored assignments, feature flags in the database](0013-experiments-in-code-flags-in-the-database.md) | Proposed | 2026-12-21 |
+| 0014 | [Staging and production Wrangler environments, with a preview version per PR](0014-staging-production-and-preview-versions.md) | Proposed | 2026-12-21 |
+| 0015 | [Workers AI and Vectorize, bound only in deployed environments](0015-workers-ai-and-vectorize-in-deployed-environments.md) | Proposed | 2026-12-21 |
+| 0016 | [Code owners for shared paths, and checked rules for migrations](0016-code-owners-and-migration-rules.md) | Proposed | 2026-12-21 |
+| 0017 | [Homework code runs in the fellow's own browser, in a locked frame](0017-run-homework-code-in-the-browser.md) | Proposed | 2026-12-22 |

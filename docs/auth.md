@@ -132,7 +132,12 @@ is in `wrangler.jsonc`. The app sends through it only when `EMAIL_FROM` is set.
    before you select Done: MX, SPF and DKIM on `cf-bounce.<domain>`, plus DMARC
    if there was none. Wait until the domain shows as ready.
 4. Set `EMAIL_FROM` on the Worker to an address on that domain, for example
-   `wrangler secret put EMAIL_FROM` with `CUNY Tech Prep <no-reply@example.org>`.
+   `wrangler secret put EMAIL_FROM --env production` with
+   `CUNY Tech Prep <no-reply@example.org>`. The `EMAIL` binding is at the top
+   level of `wrangler.jsonc` only for now; the staging and production
+   environments get their own copy in a follow-up. Until that lands, don't set
+   `EMAIL_FROM` on a deployed environment: with `EMAIL_FROM` and no binding,
+   the auth config refuses to start.
 5. Deploy (`pnpm run deploy`). The binding is created from `wrangler.jsonc`.
 6. Request a sign-in link for an outside mailbox (not one on the sending domain)
    and check that it arrives and is not in spam.

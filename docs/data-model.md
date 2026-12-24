@@ -1,7 +1,9 @@
 # Data model
 
 The shared schema for the platform: people and their roles, profiles, cohorts,
-organizations, invitations and an audit log. Later steps (Better Auth, profiles,
+organizations, invitations and an audit log. Fake people for development and
+the masked `analytics` views for the Data teams are in
+[data-teams.md](data-teams.md). Later steps (Better Auth, profiles,
 invitation admin) build on these tables.
 
 Source of truth: `prisma/schema.prisma`. The initial migration is
@@ -56,6 +58,7 @@ erDiagram
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
 | `invitations` | How staff grant roles. See below. |
 | `audit_logs` | Append-only record of role changes and invitation events. `actorId` is null for system actions. |
+| `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 
 Conventions: ids are `cuid()` strings; table names are snake_case plurals
 (`@@map`); every table has `createdAt`, and mutable tables have `updatedAt`.
@@ -106,7 +109,7 @@ Requires Postgres 16 (the sandbox has it installed as cluster `16 main`).
 
 ```bash
 # one-time: role and database
-sudo -u postgres psql -c "CREATE ROLE ctp LOGIN PASSWORD 'ctp' CREATEDB;"
+sudo -u postgres psql -c "CREATE ROLE ctp LOGIN PASSWORD 'ctp' SUPERUSER;"
 sudo -u postgres psql -c "CREATE DATABASE ctp_dev OWNER ctp;"
 
 cp .env.example .env            # copies an empty DATABASE_URL
@@ -131,9 +134,10 @@ pnpm dev                        # then open http://localhost:5173/api/health?che
 
 The seed exits with `DATABASE_URL is not set` if `.env` has no value.
 
-`CREATEDB` is needed because `prisma migrate dev` creates a shadow database to
-diff migrations. Production uses `pnpm db:deploy` (`prisma migrate deploy`),
-which does not need a shadow database.
+The local role is a superuser, as in CI. `prisma migrate dev` creates a shadow
+database (`CREATEDB`), the analytics migration creates the `ctp_data_reader`
+role (`CREATEROLE`), and the analytics tests switch to that role with
+`SET ROLE`. Only do this on a database on your own machine.
 
 `pnpm start` (built Worker, `wrangler dev`) reads `dist/server/.dev.vars`. The
 build copies the root `.dev.vars` into `dist/`, so after you change `.dev.vars`
@@ -156,6 +160,8 @@ For a deployed Worker, put `DATABASE_URL` in the Worker's secrets
 (`wrangler secret put DATABASE_URL`). Run `pnpm db:deploy` against Neon before
 deploying code that needs new tables.
 
+Changing the schema: see [migrations.md](migrations.md).
+
 ## Code layout
 
 | Path | What |
@@ -163,7 +169,8 @@ deploying code that needs new tables.
 | `prisma/schema.prisma` | Models, enums and the two generator blocks |
 | `prisma/migrations/` | SQL migrations. The init migration includes the invitation CHECK constraint, which Prisma cannot express |
 | `prisma.config.ts` | Prisma CLI config: schema path, migrations path, seed command, and `DATABASE_URL` (loads `.env`) |
-| `prisma/seed.ts` | Fictional data: one cohort, two orgs, one user per role with a profile, memberships, one pending invitation |
+| `prisma/seed.ts` | Fictional data: one user per role, plus about 90 generated fake people (`lib/dev-data/fake-people.ts`) across two cohorts and four organizations. Refuses to run where real people exist. See [data-teams.md](data-teams.md) |
+| `prisma/migrations/20261221180000_analytics_views` | The `analytics` schema of masked views and the `ctp_data_reader` role. See [data-teams.md](data-teams.md) |
 | `lib/db.ts` | `createPrismaClient`, `createAdapter`, `pickAdapterKind`, `withDb`, `resolveDatabaseUrl` |
 | `generated/prisma/` | Worker client (`runtime = "workerd"`). Git-ignored |
 | `generated/prisma-node/` | Node client for scripts (`runtime = "nodejs"`). Git-ignored |

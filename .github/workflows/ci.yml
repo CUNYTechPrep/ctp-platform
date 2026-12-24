@@ -9,7 +9,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a run on main: it may be deploying to staging.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -65,6 +66,9 @@ jobs:
       - name: Migrate the database
         run: pnpm db:deploy
 
+      - name: Schema matches the migrations (a schema change needs a migration)
+        run: pnpm db:check
+
       - name: Seed the database
         run: pnpm db:seed
 
@@ -100,3 +104,181 @@ jobs:
           path: page-gate-report/
           if-no-files-found: ignore
           retention-days: 14
+
+  migrations:
+    name: Migration rules
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out with history (to compare with the base branch)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: No edits to applied migrations, new ones in order
+        run: node scripts/check-migrations.mjs "origin/${{ github.base_ref }}"
+
+  # ---------------------------------------------------------------------------
+  # Deploys (docs/deploys.md). Each job runs only after `check` passes, and
+  # skips with a notice until the Cloudflare secrets exist in its GitHub
+  # environment. Secrets live in environments, not at repo level, so a PR can
+  # only reach them after a reviewer approves the environment.
+  # ---------------------------------------------------------------------------
+
+  preview:
+    name: Preview deploy (staging Worker, alias pr-N)
+    needs: check
+    # Fork PRs get no secrets, so they get no preview.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: preview
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check that the Cloudflare secrets are set
+        id: ready
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Preview skipped: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the preview environment (docs/deploys.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Skip when the PR changes migrations
+        id: migrations
+        if: steps.ready.outputs.go == 'true'
+        # Previews share the staging database, which only gets migrations from main.
+        run: |
+          if gh api "repos/${{ github.repository }}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' | grep -q '^prisma/migrations/'; then
+            echo "::notice::Preview skipped: this PR changes prisma/migrations, and previews use the staging database. Check it locally; staging gets it after merge."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out
+        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm (version from package.json)
+        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node 22
+        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build for staging
+        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
+        run: pnpm build:staging
+
+      - name: Upload a preview version of the staging Worker
+        id: upload
+        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
+        # A version upload does not change what staging serves; it only adds a preview URL.
+        run: |
+          pnpm exec wrangler versions upload --preview-alias "pr-${PR_NUMBER}" \
+            --message "PR #${PR_NUMBER} at ${GITHUB_SHA::7}" 2>&1 | tee upload.log
+          url="$(grep -Eo 'https://pr-[0-9]+-[a-z0-9.-]+\.workers\.dev' upload.log | head -n 1)"
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+
+      - name: Comment the preview URL on the PR
+        if: steps.upload.outputs.url != ''
+        env:
+          URL: ${{ steps.upload.outputs.url }}
+        run: |
+          marker='<!-- ctp-preview -->'
+          body="${marker}
+          Preview for ${GITHUB_SHA::7}: ${URL}
+
+          Uses the staging database (fake people only). Sign-in sends you to staging, so test signed-in pages there."
+          existing="$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | head -n 1)"
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${existing}" -f body="$body" > /dev/null
+          else
+            gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" -f body="$body" > /dev/null
+          fi
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check that the staging secrets are set
+        id: ready
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$DATABASE_URL" ]; then
+            echo "::notice::Staging deploy skipped: set CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and DATABASE_URL in the staging environment (docs/deploys.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out
+        if: steps.ready.outputs.go == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm (version from package.json)
+        if: steps.ready.outputs.go == 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node 22
+        if: steps.ready.outputs.go == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.ready.outputs.go == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Migrate the staging database
+        if: steps.ready.outputs.go == 'true'
+        run: pnpm db:deploy
+
+      - name: Seed fake people (refuses if real people are present)
+        if: steps.ready.outputs.go == 'true'
+        run: pnpm db:seed
+
+      - name: Build for staging
+        if: steps.ready.outputs.go == 'true'
+        run: pnpm build:staging
+
+      - name: Deploy the staging Worker
+        if: steps.ready.outputs.go == 'true'
+        run: pnpm exec vinext-cloudflare deploy --skip-build

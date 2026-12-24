@@ -1,6 +1,7 @@
 import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
 import { errorResponse, fieldErrorsFrom, jsonResponse, readJson, sameOriginOrResponse } from "@/lib/api/respond";
+import { recordEventSafely } from "@/lib/events/record";
 import { saveProfile } from "@/lib/profiles/service";
 import { profileSaveSchema } from "@/lib/profiles/validation";
 
@@ -31,6 +32,16 @@ export async function PUT(request: Request) {
       if (result.reason === "stale") return errorResponse(409, "conflict", result.message);
       return errorResponse(422, "validation", result.message, { [result.field]: result.message });
     }
+    await recordEventSafely(db, "core.profile.updated", {
+      actorId: session.user.id,
+      subjectId: result.profile.id,
+      properties: {
+        visibility: result.profile.visibility,
+        skillCount: result.profile.skills.length,
+        hasBio: Boolean(result.profile.bio),
+        hasLinkedin: Boolean(result.profile.linkedinUrl),
+      },
+    });
     return jsonResponse({ profile: { slug: result.profile.slug, updatedAt: result.profile.updatedAt.toISOString() } });
   });
 }

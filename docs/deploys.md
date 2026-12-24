@@ -1,0 +1,119 @@
+# Environments and deploys
+
+| Environment | Worker | Database | Who deploys | When |
+| --- | --- | --- | --- | --- |
+| Local and CI | none (`wrangler dev`) | local Postgres, fake people | you | `pnpm build` and `pnpm start` |
+| Preview | a preview version of the staging Worker, alias `pr-<number>` | staging | CI | every push to a PR from a branch in this repo |
+| Staging | `ctp-platform-staging` | staging (Neon), fake people only | CI | every push to `main` |
+| Production | `ctp-platform` | production (Neon), real people | CI, by hand | **Actions → Deploy to production → Run workflow**, after approval |
+
+The environments are in `wrangler.jsonc`: the top level is local and CI, and
+`env.staging` and `env.production` hold each deployed Worker's name and
+bindings. Bindings are not inherited, so a new binding goes in all three.
+`pnpm build:staging` and `pnpm build:production` build for one
+(`CLOUDFLARE_ENV=<name> vite build`).
+
+## What CI does
+
+`.github/workflows/ci.yml` runs `check` (typecheck, lint, tests, stories, build
+and the page-error gate) on every push and PR. After it passes:
+
+- **preview** (PRs from branches in this repo): builds for staging and runs
+  `wrangler versions upload --preview-alias pr-<number>`. That adds a preview
+  URL without changing what staging serves, and CI comments the URL on the PR
+  (one comment, updated on each push). Skipped for forks, and for PRs that
+  change `prisma/migrations`, because previews share the staging database and
+  staging only gets migrations from `main`.
+- **deploy-staging** (pushes to `main`): `pnpm db:deploy`, `pnpm db:seed`
+  (refuses if real people are present, see [data-teams.md](data-teams.md)),
+  `pnpm build:staging`, then `vinext-cloudflare deploy --skip-build`.
+
+`.github/workflows/deploy-production.yml` runs only by hand from `main`. It
+checks that CI passed on that commit, runs `pnpm db:deploy` against production
+(never the seed), builds for production and deploys.
+
+Each job skips with a notice until its secrets exist, so merging this before
+the setup below leaves CI green.
+
+## Limits of previews
+
+- Previews run each PR's code against the staging database, which holds only
+  fake people.
+- Sign-in on a preview URL sends you back to staging, because
+  `BETTER_AUTH_URL` and the GitHub OAuth callback are the staging URL. Check
+  signed-out pages on the preview, and signed-in pages on staging after merge.
+- A PR that adds a migration gets no preview. Test it locally with
+  `pnpm db:migrate`.
+
+## One-time setup (Ryan)
+
+Do these in order. Nothing here is in the repo.
+
+### Neon
+
+1. Production: the project's main branch. Note its direct connection string.
+2. Staging: a **separate root branch or project with no production data**. Do
+   not create staging as a child of the production branch: a child branch
+   copies every real person into a database fellows can reach. Note its
+   connection string.
+
+### Cloudflare
+
+1. Workers Paid on the account (needed for preview URLs at this size, for
+   Workers AI and Vectorize later, and for email in #16).
+2. KV namespaces, then put the ids in `wrangler.jsonc` in place of the
+   placeholders (`...0001` staging, `...0002` production):
+
+   ```bash
+   pnpm exec wrangler kv namespace create AUTH_KV_STAGING
+   pnpm exec wrangler kv namespace create AUTH_KV_PRODUCTION
+   ```
+
+3. R2 buckets: `pnpm exec wrangler r2 bucket create ctp-avatars-staging` (and
+   `ctp-avatars` if it doesn't exist yet).
+4. An API token from the **Edit Cloudflare Workers** template, limited to this
+   account, plus **Vectorize: Edit** and **Workers AI: Read** (see
+   [ai.md](ai.md)). Note it and the account id.
+5. The Vectorize indexes from [ai.md](ai.md).
+6. Worker secrets for each environment (`--env staging`, then `--env production`):
+
+   ```bash
+   pnpm exec wrangler secret put DATABASE_URL --env staging
+   pnpm exec wrangler secret put BETTER_AUTH_SECRET --env staging      # openssl rand -base64 48
+   pnpm exec wrangler secret put BETTER_AUTH_URL --env staging         # https://ctp-platform-staging.<subdomain>.workers.dev
+   pnpm exec wrangler secret put GITHUB_CLIENT_ID --env staging
+   pnpm exec wrangler secret put GITHUB_CLIENT_SECRET --env staging
+   pnpm exec wrangler secret put BOOTSTRAP_STAFF_GITHUB_LOGINS --env staging
+   ```
+
+   Plus the email settings from `docs/auth.md`. Never set `DEV_OUTBOX` on a
+   deployed Worker.
+
+### GitHub OAuth apps
+
+One per environment (staging and production), each with the callback URL
+`<BETTER_AUTH_URL>/api/auth/callback/github`. Their ids and secrets are the
+Worker secrets above.
+
+### GitHub environments
+
+In the repo's **Settings → Environments**:
+
+| Environment | Secrets | Protection |
+| --- | --- | --- |
+| `preview` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | **Required reviewers** (you, or each week's TPMs) |
+| `staging` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (staging) | Deployment branches: `main` only |
+| `production` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (production) | **Required reviewers** (you); deployment branches: `main` only |
+
+Why reviewers on `preview`: a PR from a branch in this repo runs that PR's own
+version of the workflow. Without approval, a changed workflow could print the
+Cloudflare token, which can deploy any Worker on the account. With required
+reviewers, a reviewer approves each preview after glancing at the PR's changes
+to `.github/`. Keep secrets in environments, never at repo level.
+
+### Check it
+
+1. Push a branch and open a PR: CI waits for your approval on `preview`, then
+   comments a `pr-<number>` URL.
+2. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in.
+3. Run **Deploy to production** from the Actions tab and approve it.
