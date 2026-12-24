@@ -1,4 +1,4 @@
-# 0009. Storybook 11 with its Vitest integration for component and page tests
+# Storybook 11 with its Vitest integration for component and page tests
 
 - **Status:** Accepted
 - **Date:** 2026-12-19
@@ -14,7 +14,7 @@ and interaction tests for anything a user clicks or types into.
 Constraints that shaped the choice:
 
 - The app runs on vinext, not Next.js. There is no `next` package
-  (see ADR 0001), so framework presets that expect the real `next` cannot be used.
+  (see [Next.js App Router API via vinext on Cloudflare Workers](2026-12-19-vinext-on-cloudflare-workers.md)), so framework presets that expect the real `next` cannot be used.
   The components import `next/link`, `next/navigation` and similar modules.
 - Pages read the database on the server, so stories must render their
   presentational parts.
@@ -74,7 +74,7 @@ Details, how to write a story and how the theme works: [docs/storybook.md](../st
 ## Alternatives considered
 
 - **Storybook's `@storybook/nextjs-vite` framework.** Needs the real `next`
-  package, which this app does not install (ADR 0001).
+  package, which this app does not install ([Next.js App Router API via vinext on Cloudflare Workers](2026-12-19-vinext-on-cloudflare-workers.md)).
 - **Storybook's test-runner (Jest with Playwright).** A second test runner next to
   Vitest, and its a11y setup is less direct than the Vitest addon.
 - **Testing Library with jsdom under Vitest, no browser.** Fast, but jsdom has no

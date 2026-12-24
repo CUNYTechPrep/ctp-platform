@@ -3,8 +3,8 @@
 Every signed-in user has one profile. It is what other members see on
 `/people/[slug]` and in `/directory`. This page covers who may see a profile,
 how profiles and avatars are stored and served, and the staff admin flows.
-Decisions behind it: [ADR 0006](adr/0006-avatars-served-through-the-worker.md)
-(avatar storage and serving) and [ADR 0007](adr/0007-profile-visibility-and-creation.md)
+Decisions behind it: [Avatars in R2, served through the Worker under the profile visibility rule](adr/2026-12-19-avatars-served-through-the-worker.md)
+(avatar storage and serving) and [Profile visibility, profile creation and 404 for hidden profiles](adr/2026-12-19-profile-visibility-and-creation.md)
 (visibility, creation, 404 for hidden profiles).
 
 ## Visibility

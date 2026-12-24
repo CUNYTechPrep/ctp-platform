@@ -1,4 +1,4 @@
-# 0012. One shared events table in Postgres, with a naming convention and a catalog
+# One shared events table in Postgres, with a naming convention and a catalog
 
 - **Status:** Proposed
 - **Date:** 2026-12-21

@@ -1,6 +1,6 @@
-# NNNN. Title
+# Title
 
-- **Status:** Proposed | Accepted | Superseded by NNNN | Deprecated
+- **Status:** Proposed | Accepted | Superseded by [title](YYYY-MM-DD-kebab-title.md) | Deprecated
 - **Date:** YYYY-MM-DD
 
 ## Context

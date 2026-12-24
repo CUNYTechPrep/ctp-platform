@@ -1,7 +1,7 @@
 # The code runner
 
 Runs a fellow's TypeScript or Python in their own browser. Nothing is sent to
-the platform. The reasons are in [ADR 0017](adr/0017-run-homework-code-in-the-browser.md).
+the platform. The reasons are in [Homework code runs in the fellow's own browser, in a locked frame](adr/2026-12-22-run-homework-code-in-the-browser.md).
 
 Try it at `/design-system/code-runner`. To check a browser, open
 `/design-system/code-runner/checks` in it and press **Run the checks**.

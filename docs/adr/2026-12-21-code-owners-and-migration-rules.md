@@ -1,4 +1,4 @@
-# 0016. Code owners for shared paths, and checked rules for migrations
+# Code owners for shared paths, and checked rules for migrations
 
 - **Status:** Proposed
 - **Date:** 2026-12-21

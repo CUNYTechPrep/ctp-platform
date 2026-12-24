@@ -109,7 +109,7 @@ GitHub email is used for invitation matching and account linking.
 ## Cloudflare Email Service (magic-link email)
 
 Magic links are sent with the `EMAIL` `send_email` binding
-([ADR 0010](adr/0010-cloudflare-email-service-for-magic-links.md)). The binding
+([Cloudflare Email Service for magic-link email](adr/2026-12-20-cloudflare-email-service-for-magic-links.md)). The binding
 is in `wrangler.jsonc`. The app sends through it only when `EMAIL_FROM` is set.
 
 ### Account setup (once, in the Cloudflare dashboard)

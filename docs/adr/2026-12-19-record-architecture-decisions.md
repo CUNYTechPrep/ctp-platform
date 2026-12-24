@@ -1,4 +1,4 @@
-# 0000. Record architecture decisions
+# Record architecture decisions
 
 - **Status:** Accepted
 - **Date:** 2026-12-19
@@ -14,7 +14,7 @@ repo's `CLAUDE.md` already points to `docs/adr/` for "why each choice was made".
 ## Decision
 
 We keep architecture decision records in `docs/adr/`, one decision per file,
-numbered and named as described in [`README.md`](README.md), using
+named as described in [`README.md`](README.md), using
 [`template.md`](template.md). Any change to the stack or architecture adds a
 record. The definition of done in `CLAUDE.md` lists this as a requirement.
 

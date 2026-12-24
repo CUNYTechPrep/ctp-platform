@@ -14,7 +14,7 @@ can see it, and how to work on it locally.
   previews and on staging. Read all of it, hints and solutions included.
 
 Both are the same files and go through the same checks and the same import.
-The reasons are in [ADR 0018](adr/0018-homework-imported-from-a-private-repo.md).
+The reasons are in [Homework lives in the database, imported from a private repo, with made-up examples here](adr/2026-12-22-homework-imported-from-a-private-repo.md).
 
 ## The files
 
@@ -108,7 +108,7 @@ even if a newer one came out since.
 Turned-in work can change until it's due. Work that isn't turned in can still
 change after that.
 
-**The app map** is drawn with React Flow ([ADR 0019](adr/0019-react-flow-for-maps-and-diagrams.md)).
+**The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
 ## Who sees what

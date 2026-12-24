@@ -1,13 +1,13 @@
-# 0010. Cloudflare Email Service for magic-link email
+# Cloudflare Email Service for magic-link email
 
-- **Status:** Accepted. Supersedes the email provider in [0004](0004-github-and-magic-link-sign-in.md).
+- **Status:** Accepted. Supersedes the email provider in [GitHub and magic-link sign-in with Better Auth, roles from invitations](2026-12-19-github-and-magic-link-sign-in.md).
 - **Date:** 2026-12-20
 
 ## Context
 
 Magic links are the only email the platform sends today. Recruiters, EPL
 partners and demo-night guests sign in with them (see
-[0004](0004-github-and-magic-link-sign-in.md), which named Resend as the
+[GitHub and magic-link sign-in with Better Auth, roles from invitations](2026-12-19-github-and-magic-link-sign-in.md), which named Resend as the
 provider). The mail goes through the `Mailer` interface in `lib/email.ts`, so
 the provider can change without touching the sign-in code.
 

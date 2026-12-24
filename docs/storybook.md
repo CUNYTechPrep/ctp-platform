@@ -4,7 +4,7 @@ Every component the app uses, and the presentational part of every page, has a
 story. Each story is also a test: it runs in Chromium (Vitest browser mode) in
 **both** the light and the dark theme, and it fails on any axe accessibility
 violation. Interaction tests (`play` functions) cover the forms, the theme
-toggle and the menus. The decision is in [ADR 0009](adr/0009-storybook-with-vitest-browser-mode.md).
+toggle and the menus. The decision is in [Storybook 11 with its Vitest integration for component and page tests](adr/2026-12-19-storybook-with-vitest-browser-mode.md).
 
 ```
 pnpm storybook         Storybook dev server on http://localhost:6006

@@ -1,4 +1,4 @@
-# 0006. Avatars in R2, served through the Worker under the profile visibility rule
+# Avatars in R2, served through the Worker under the profile visibility rule
 
 - **Status:** Accepted
 - **Date:** 2026-12-19
@@ -6,7 +6,7 @@
 ## Context
 
 Profiles carry a picture. The visibility rule (`PUBLIC`, `PLATFORM`, `PRIVATE`,
-see [0007](0007-profile-visibility-and-creation.md)) decides who may see a
+see [Profile visibility, profile creation and 404 for hidden profiles](2026-12-19-profile-visibility-and-creation.md)) decides who may see a
 profile, and the picture is part of the profile. Storage options on this stack:
 
 - The `AVATARS` R2 binding (planned in `PLAN.md`, and enabled in `wrangler.jsonc`

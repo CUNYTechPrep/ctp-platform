@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 // Caching: "private, max-age=0, must-revalidate" with the object's ETag. The
 // browser revalidates on every use, so a change of visibility takes effect at
 // once. A revalidation with a matching If-None-Match answers 304 with no body
-// (see docs/adr/0006-avatars-served-through-the-worker.md).
+// (see docs/adr/2026-12-19-avatars-served-through-the-worker.md).
 export async function GET(request: Request, context: { params: Promise<{ key: string[] }> | { key: string[] } }) {
   const { key } = await context.params;
   const objectKey = key.join("/");

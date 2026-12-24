@@ -1,4 +1,4 @@
-# 0007. Profile visibility, profile creation and 404 for hidden profiles
+# Profile visibility, profile creation and 404 for hidden profiles
 
 - **Status:** Accepted
 - **Date:** 2026-12-19

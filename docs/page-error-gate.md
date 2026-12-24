@@ -3,7 +3,7 @@
 `pnpm build` does not pass just because the bundler exits 0. After `vite build`,
 it starts the built Worker (the same bundle `pnpm start` runs), visits every page
 in Chromium as each kind of viewer, and fails the build on real page errors. The
-decision is in [ADR 0008](adr/0008-page-error-gate-in-the-build.md).
+decision is in [Page-error gate in the production build, with Playwright against the built Worker](adr/2026-12-19-page-error-gate-in-the-build.md).
 
 ```
 pnpm build            vite build, then the gate (what CI and deploy run)

@@ -108,7 +108,7 @@ Findings:
 
 User asked for a CLAUDE.md (project info + definition of done, written as the instructor-provided starter file, no review findings) and ADRs in docs/adr, with "an ADR for any architecture or stack decision" in the definition of done. Opus wrote CLAUDE.md itself as the instructor file (like PLAN.md) and committed it after step 4. A draft clause "anything touching the database is tested against local Postgres" was cut because it pointed at the step-3 finding. A Haiku builder wrote the ADRs before step 5.
 
-**ADR step result:** 8 commits — README with index and statuses, template, 0000–0005. Good work:
+**ADR step result:** 8 commits — README with index and statuses, template, the first six records. Good work:
 - Records are grounded in the repo: each cites the files and docs that show the decision (e.g. 0003 names `pickAdapterKind`, the two generated clients, the hand-written CHECK).
 - Drizzle and D1 are argued fairly in 0003, including what choosing Prisma costs.
 - Says what it couldn't verify: Neon branching is a stated reason but not set up; the mentor/alumni method is an assumption flagged for staff to confirm.
@@ -124,7 +124,7 @@ Findings:
 
 **Asked:** lazy profiles with unique slugs, `/me/profile` editor with client+server zod validation, `/people/[slug]`, a pure tested visibility rule used everywhere, `/directory` with search/filters/pagination, R2 avatars (magic-byte check, size limit, visibility-checked serving), staff `/admin/invitations` and `/admin/people` with audit rows, docs; verify a visibility matrix and admin flows in a browser against the built Worker.
 
-**Result (no fix round, by rule):** 17 commits, 276 tests across 23 files, 86/86 browser checks; 0 console/page errors across 20 page × theme × width combinations. Two ADRs added unprompted-in-detail (0006 avatars through the Worker, 0007 profile creation and visibility) — the definition of done in CLAUDE.md is being followed.
+**Result (no fix round, by rule):** 17 commits, 276 tests across 23 files, 86/86 browser checks; 0 console/page errors across 20 page × theme × width combinations. Two ADRs added unprompted-in-detail (avatars through the Worker, and profile creation and visibility) — the definition of done in CLAUDE.md is being followed.
 
 Strengths:
 - Visibility is one pure rule (`canViewProfile`) plus its query form (`visibleProfilesWhere`), and a test asserts they agree for every viewer × visibility. Used by the page, directory and avatar route.
@@ -215,7 +215,7 @@ After the build, the work went to CUNYTechPrep/ctp-platform as one PR per step, 
 | #3 | Design system | CodeRabbit 6, Copilot 5 | all 11 fixed | 0.0673 |
 | #4 / #6 | Shared schema | CodeRabbit 3 | all fixed | 0.0403 |
 | #5 | Sign-in and roles | CodeRabbit 15 (merge risk High) | 13 fixed, 2 left as TODOs with reasons (verified GitHub identity, session cookie renewal) | 0.1415 |
-| #7 | ADRs | CodeRabbit 7 | all fixed, plus an ADR 0004 contradiction Haiku found itself | 0.0564 |
+| #7 | ADRs | CodeRabbit 7 | all fixed, plus a contradiction in [the sign-in record](docs/adr/2026-12-19-github-and-magic-link-sign-in.md) that Haiku found itself | 0.0564 |
 | #8 / #12 | Profiles | CodeRabbit 15 | 13 fixed, 2 kept and documented (slug occupancy as accepted risk, invitation matching wording) | 0.1570 |
 | #9 | Page-error gate | 3 CodeRabbit rounds: 9, 5 (+3 notes), 4 (+1 added by Opus); plus a CI failure | all fixed; bundle pinning documented rather than built | 0.3150 |
 | #13 | Storybook | CodeRabbit 3; plus a restack onto the revised profiles and gate | all fixed; the restack resolved view-refactor conflicts without losing markup | 0.1642 |

@@ -1,4 +1,4 @@
-# 0011. A seeded database of fake people, and masked read-only views for the Data teams
+# A seeded database of fake people, and masked read-only views for the Data teams
 
 - **Status:** Proposed
 - **Date:** 2026-12-21
