@@ -45,3 +45,7 @@ for (const { number, title, due_on } of plan.update) {
   if (!dryRun) await api(`/milestones/${number}`, { method: "PATCH", body: JSON.stringify({ due_on }) });
   console.log(`${dryRun ? "would move" : "moved"} ${title} to ${due_on.slice(0, 10)}`);
 }
+if (plan.twice.length > 0) {
+  console.error(`More than one milestone for Week ${plan.twice.join(", Week ")}, so those were left alone. Move the issues to one, delete the other, and run this again.`);
+  process.exit(1);
+}

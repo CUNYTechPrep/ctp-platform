@@ -46,6 +46,11 @@ describe("slackMessage", () => {
     expect(message).toContain(`${"x".repeat(79)}…>`);
   });
 
+  it("says so when it can't tell what moved", () => {
+    const facts = teamFacts(TEAMS.find((team) => team.id === "events"), { today: "2027-03-09", features: toFeatures(SAMPLE_ISSUES), moves: null });
+    expect(slackMessage(facts)).toContain("• *Moved:* too many changes on GitHub to tell");
+  });
+
   it("uses Haiku's words when there are some, and keeps its own counts", () => {
     const message = slackMessage(factsFor("events"), { summary: "You're on pace.", question: "Is #112 close?" });
     expect(message).toContain("March 12. You're on pace.");

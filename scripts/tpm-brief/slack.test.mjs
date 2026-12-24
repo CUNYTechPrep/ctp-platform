@@ -52,5 +52,7 @@ describe("postToSlack", () => {
     }
     expect(errors).toEqual(["Slack answered 403", "Slack didn't answer"]);
     expect(tries).toBe(1);
+    const lost = await postToSlack(webhook, "Hi", undefined, async () => Promise.reject(new Error("timeout"))).catch((error) => error);
+    expect(lost.unknown).toBe(true);
   });
 });

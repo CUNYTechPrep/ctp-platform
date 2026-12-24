@@ -24,6 +24,11 @@ describe("githubReader", () => {
     expect((await github.eventsSince("2027-03-05T14:17:00Z")).length).toBe(100);
     expect(asked.length).toBe(2);
   });
+  it("says it can't tell when there are too many events to read back", async () => {
+    const { github, asked } = reader(() => ({ body: events(100, "2027-03-08T00:00:00Z") }));
+    expect(await github.eventsSince("2027-03-05T14:17:00Z")).toBe(null);
+    expect(asked.length).toBe(30);
+  });
   it("gives up on a request that hangs", async () => {
     const signals = [];
     const page = { pageInfo: { hasNextPage: false }, nodes: [] };

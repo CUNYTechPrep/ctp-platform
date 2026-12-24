@@ -34,6 +34,8 @@ export function waitingOn(pull) {
   if (pull.fromCodeRabbit > 0) parts.push(`${plural(pull.fromCodeRabbit, "open CodeRabbit comment")}${pull.serious > 0 ? ` (${pull.serious} major or critical)` : ""}`);
   if (pull.fromPeople > 0) parts.push(`${plural(pull.fromPeople, "open review comment")} from people`);
   if (pull.newComments > 0) parts.push(`${plural(pull.newComments, "new comment")} in the conversation`);
+  if (pull.threadsCut) parts.push("more review threads than this can count");
+  if (pull.changesRequested) parts.push("changes requested");
   if (!pull.reviewed && !pull.draft) parts.push("no review yet");
   if (pull.revised) parts.push("new commits since its last review");
   if (pull.failing) parts.push("checks failing");
@@ -115,6 +117,7 @@ export function slackMessage(facts, words = plainWords(facts)) {
     if (facts.moved.length > 0) {
       lines.push(`• *Moved:* ${list(facts.moved, (feature) => ` (Week ${feature.from} to ${feature.week === null ? "no week" : `Week ${feature.week}`})`)}`);
     }
+    if (facts.movesUnknown) lines.push("• *Moved:* too many changes on GitHub to tell");
     if (facts.noWeek.length > 0) lines.push(`• *Needs a due week:* ${list(facts.noWeek)}`);
     lines.push(`• *Burndown:* ${plural(facts.left, "feature")} left, ${plural(facts.classesLeft, "class", "classes")} left`);
   }

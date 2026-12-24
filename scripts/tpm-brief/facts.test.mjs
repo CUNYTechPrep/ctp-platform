@@ -87,6 +87,20 @@ describe("teamFacts", () => {
     ).toEqual([]);
   });
 
+  it("goes by the order of changes made in the same second", () => {
+    const at = "2027-03-08T10:00:00Z";
+    const change = (id, event, week) => ({ id, event, issue: { number: 1 }, milestone: { title: `Week ${week}` }, created_at: at });
+    const back = [change(4, "milestoned", 6), change(3, "demilestoned", 8), change(2, "milestoned", 8), change(1, "demilestoned", 6)];
+    expect(facts("events", "2027-03-09", [issue(1, { milestone: { title: "Week 6" } })], back).moved).toEqual([]);
+  });
+
+  it("counts something done during a late run once, in the next brief", () => {
+    const closed = [issue(1, { state: "closed", closed_at: "2027-03-09T14:18:00Z" })];
+    expect(numbers(facts("events", "2027-03-09", closed).newlyDone)).toEqual([]);
+    expect(numbers(facts("events", "2027-03-12", closed).newlyDone)).toEqual([1]);
+    expect(numbers(facts("events", "2027-03-16", closed).newlyDone)).toEqual([]);
+  });
+
   it("shows a feature that lost its week, and stops after the last class", () => {
     const lost = facts("events", "2027-03-09", [issue(1)], [{ event: "demilestoned", issue: { number: 1 }, milestone: { title: "Week 6" }, created_at: "2027-03-08T10:00:00Z" }]);
     expect(lost.moved.map(({ from, week }) => [from, week])).toEqual([[6, null]]);

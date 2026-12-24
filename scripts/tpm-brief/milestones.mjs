@@ -15,12 +15,15 @@ export const FIRST_DUE_WEEK = 3;
 export function planMilestones(classes, existing) {
   const create = [];
   const update = [];
+  const twice = [];
   for (const { week, friday } of classes.filter((entry) => entry.week >= FIRST_DUE_WEEK)) {
     // Noon, so the date reads the same in every US time zone.
     const due_on = `${friday}T12:00:00Z`;
-    const current = existing.find((milestone) => weekOf(milestone.title) === week);
-    if (!current) create.push({ title: `Week ${week}`, due_on, description: `Planned features due by the Week ${week} class.` });
+    const [current, another] = existing.filter((milestone) => weekOf(milestone.title) === week);
+    // Issues could be on either one, so a person has to pick which stays.
+    if (another) twice.push(week);
+    else if (!current) create.push({ title: `Week ${week}`, due_on, description: `Planned features due by the Week ${week} class.` });
     else if (current.due_on?.slice(0, 10) !== friday) update.push({ number: current.number, title: current.title, due_on });
   }
-  return { create, update };
+  return { create, update, twice };
 }

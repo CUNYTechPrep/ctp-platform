@@ -54,9 +54,9 @@ export const samplePullRequest = (number, title, extra = {}) => ({
   author: { login: "the-author" },
   labels: names([]),
   closingIssuesReferences: { nodes: [] },
-  reviews: { nodes: [] },
-  reviewThreads: { nodes: [] },
-  comments: { nodes: [] },
+  reviews: { pageInfo: { hasPreviousPage: false }, nodes: [] },
+  reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] },
+  comments: { pageInfo: { hasPreviousPage: false }, nodes: [] },
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
   ...extra,
 });
@@ -65,8 +65,9 @@ export const SAMPLE_PULL_REQUESTS = [
   samplePullRequest(131, "Add the check-in table and its API", {
     // The issue is a task under #111, and the module label is on the feature.
     closingIssuesReferences: { nodes: [{ labels: names(["type: chore"]), parent: { labels: names(["type: feature", "module: events"]) } }] },
-    reviews: { nodes: [{ state: "COMMENTED", author: { login: "coderabbitai" }, commit: { oid: "old" } }] },
+    reviews: { pageInfo: { hasPreviousPage: false }, nodes: [{ state: "COMMENTED", author: { login: "coderabbitai" }, commit: { oid: "old" } }] },
     reviewThreads: {
+      pageInfo: { hasNextPage: false },
       nodes: [
         rabbitComment("Major", "Check the role before writing attendance."),
         rabbitComment("Minor", "Handle an event with no end time."),

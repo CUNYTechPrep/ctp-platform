@@ -58,7 +58,7 @@ const read = async () => {
   return [await github.featureIssues(), oldest ? await github.eventsSince(oldest) : [], await pullRequestsFrom(github)];
 };
 const [issues, events, pulls] = await read();
-const [features, moves, pullRequests] = [toFeatures(issues), toMoves(events), toPullRequests(pulls)];
+const [features, moves, pullRequests] = [toFeatures(issues), events && toMoves(events), toPullRequests(pulls)];
 
 if (!router) console.log("Haiku isn't set up, so these are in plain words.");
 let failed = 0;
@@ -77,7 +77,7 @@ for (const team of teams) {
   } catch (error) {
     // The other teams still get theirs.
     failed += 1;
-    console.error(`${team.name}: not posted. ${error.message}.`);
+    console.error(`${team.name}: ${error.unknown ? "may have posted, so look in the channel first" : "not posted"}. ${error.message}.`);
   }
 }
 

@@ -28,6 +28,8 @@ through a Slack incoming webhook.
 - **Teams, never people.** Nothing about who did what is read into the facts, and people's comments are
   counted, not quoted.
 - **Off until a repository variable is on.** Merging this posts nothing.
+- **The secrets live in a `tpm-brief` environment that only `main` can use,** so a
+  workflow changed on a branch can't read them.
 
 ## Consequences
 
@@ -44,7 +46,7 @@ through a Slack incoming webhook.
 
 ### Follow-ups
 
-- Ryan: the Slack webhook, the router key and the switch (`docs/tpm-brief.md`).
+- Ryan: the environment, the Slack webhook, the router key and the switch (`docs/tpm-brief.md`).
 - Partners and GitHub team: move it onto stored GitHub activity when that exists.
 
 ## Alternatives considered

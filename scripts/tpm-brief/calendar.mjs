@@ -77,14 +77,17 @@ export function isBriefDay(section, day) {
   return day >= first && day <= last;
 }
 
+/** The time a day's brief is scheduled for, as an ISO time. */
+export const slot = (day) => `${day}T${RUN_TIME_UTC}:00Z`;
+
 /**
- * When the brief before this one went out, as an ISO time. Null for the first.
+ * When the brief before this one was scheduled, as an ISO time. Null for the first.
  * @param {Section} section @param {string} day
  */
 export function previousBrief(section, day) {
   for (let back = 1; back <= 21; back += 1) {
     const earlier = addDays(day, -back);
-    if (isBriefDay(section, earlier)) return `${earlier}T${RUN_TIME_UTC}:00Z`;
+    if (isBriefDay(section, earlier)) return slot(earlier);
   }
   return null;
 }

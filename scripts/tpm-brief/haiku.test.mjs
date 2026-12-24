@@ -47,7 +47,11 @@ describe("problemWith", () => {
     expect(reject("summary", "x".repeat(241))).toMatch(/too long/);
     for (const text of ["See https://evil.example", "<!channel> hi", "Ask @maya", "Two\nlines", "*Loud*"]) expect(reject("summary", text)).toMatch(/link, a mention or markup/);
     expect(reject("summary", "You have 47 features left.")).toMatch(/number/);
-    expect(reject("question", "What about #999?")).toMatch(/number/);
+    // 2 is a count here, and not an issue.
+    for (const text of ["What about #999?", "What about #2?"]) expect(reject("question", text)).toMatch(/points at an issue/);
+    expect(reject("summary", "You have 112 features left.")).toMatch(/number/);
+    expect(reject("question", "Can Maya finish #112?")).toMatch(/may name someone/);
+    expect(reject("summary", "Two are left, and CodeRabbit has 2 comments on #131 to fix by Friday.")).toBe(null);
   });
 });
 

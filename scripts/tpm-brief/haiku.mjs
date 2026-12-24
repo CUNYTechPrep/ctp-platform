@@ -5,6 +5,8 @@
 
 const TIMEOUT_MS = 20_000;
 const MAX_REPLY_TOKENS = 1_500;
+/** Capitals the brief can use mid sentence. Any other has to be in the facts. */
+const OK_CAPITALS = ["I", "PR", "PRs", "CodeRabbit", "GitHub", "Slack", "Week", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const LONGEST = { summary: 240, question: 200 };
 
 const SHAPE = {
@@ -56,11 +58,12 @@ export function forHaiku(facts) {
       majorOrCritical: pull.serious,
       codeRabbitSays: pull.headlines.slice(0, 5),
       openCommentsFromPeople: pull.fromPeople,
+      changesRequested: pull.changesRequested,
       reviewed: pull.reviewed,
       newCommitsSinceReview: pull.revised,
       checksFailing: pull.failing,
     })),
-    moved: facts.moved.slice(0, 10).map(({ number, from, week }) => ({ feature: `#${number}`, fromWeek: from, toWeek: week })),
+    moved: facts.movesUnknown ? "unknown" : facts.moved.slice(0, 10).map(({ number, from, week }) => ({ feature: `#${number}`, fromWeek: from, toWeek: week })),
   };
 }
 
@@ -69,14 +72,20 @@ export function forHaiku(facts) {
  * @param {unknown} answer @param {ReturnType<typeof forHaiku>} given
  */
 export function problemWith(answer, given) {
-  const known = new Set(JSON.stringify(given).match(/\d+/g) ?? []);
+  const everything = JSON.stringify(given);
+  const counts = new Set(everything.replace(/#\d+/g, "").match(/\d+/g) ?? []);
+  const items = [given.late, given.dueThisWeek, given.dueNextWeek, given.noDueWeek, given.openPullRequests, given.moved].flat();
+  const references = new Set(items.map((item) => item.feature ?? item.pullRequest).filter(Boolean));
+  const words = new Set([...(everything.match(/[A-Za-z]+/g) ?? []), ...OK_CAPITALS]);
   for (const part of ["summary", "question"]) {
     const text = answer?.[part];
     if (typeof text !== "string" || text.trim() === "") return `no ${part}`;
     if (text.length > LONGEST[part]) return `${part} is too long`;
     if (/[\r\n<>@`*]|https?:|www\./i.test(text)) return `${part} has a link, a mention or markup in it`;
-    const stranger = (text.match(/\d+/g) ?? []).find((number) => !known.has(number));
-    if (stranger) return `${part} has a number that isn't in the facts`;
+    if ((text.match(/#\d+/g) ?? []).some((reference) => !references.has(reference))) return `${part} points at an issue that isn't in the facts`;
+    if ((text.replace(/#\d+/g, "").match(/\d+/g) ?? []).some((number) => !counts.has(number))) return `${part} has a number that isn't in the facts`;
+    // A capital in the middle of a sentence is a name, unless the facts have it too.
+    if ((text.match(/(?<=[a-z0-9,;:'’)] )[A-Z][A-Za-z]*/g) ?? []).some((word) => !words.has(word))) return `${part} may name someone`;
   }
   return answer.question.trim().endsWith("?") ? null : "question isn't a question";
 }

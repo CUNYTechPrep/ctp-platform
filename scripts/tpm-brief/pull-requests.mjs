@@ -13,12 +13,12 @@ export const PULL_REQUESTS_QUERY = `query ($owner: String!, $name: String!, $aft
         number title url isDraft headRefOid reviewDecision
         author { login }
         labels(first: 20) { nodes { name } }
-        closingIssuesReferences(first: 5) {
+        closingIssuesReferences(first: 25) {
           nodes { labels(first: 20) { nodes { name } } parent { labels(first: 20) { nodes { name } } } }
         }
-        reviews(last: 50) { nodes { state author { login } commit { oid } } }
-        reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { body author { __typename login } } } } }
-        comments(last: 50) { nodes { createdAt author { __typename login } } }
+        reviews(last: 100) { pageInfo { hasPreviousPage } nodes { state author { login } commit { oid } } }
+        reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved comments(first: 1) { nodes { body author { __typename login } } } } }
+        comments(last: 100) { pageInfo { hasPreviousPage } nodes { createdAt author { __typename login } } }
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       }
     }
@@ -33,7 +33,7 @@ export function codeRabbitHeadline(body) {
 }
 
 /**
- * @typedef {{ number: number, title: string, url: string, draft: boolean, labels: string[], fromCodeRabbit: number, serious: number, headlines: string[], fromPeople: number, commentTimes: string[], reviewed: boolean, revised: boolean, approved: boolean, failing: boolean }} PullRequest
+ * @typedef {{ number: number, title: string, url: string, draft: boolean, labels: string[], fromCodeRabbit: number, serious: number, headlines: string[], fromPeople: number, threadsCut: boolean, commentTimes: string[], reviewed: boolean, revised: boolean, approved: boolean, changesRequested: boolean, failing: boolean }} PullRequest
  * @returns {PullRequest[]}
  */
 export function toPullRequests(nodes) {
@@ -55,10 +55,13 @@ export function toPullRequests(nodes) {
       serious: rabbit.filter((comment) => comment.serious).length,
       headlines: rabbit.map((comment) => comment.headline).filter(Boolean),
       fromPeople: open.filter((comment) => comment.author?.__typename !== "Bot" && !isAuthor(comment.author)).length,
+      // Past the first 100 threads, the counts are only a start.
+      threadsCut: node.reviewThreads.pageInfo.hasNextPage,
       commentTimes: node.comments.nodes.filter((comment) => comment.author?.__typename !== "Bot" && !isAuthor(comment.author)).map((comment) => comment.createdAt),
-      reviewed: reviews.length > 0,
+      reviewed: reviews.length > 0 || node.reviews.pageInfo.hasPreviousPage,
       revised: reviews.length > 0 && reviews.at(-1).commit?.oid !== node.headRefOid,
       approved: node.reviewDecision === "APPROVED",
+      changesRequested: node.reviewDecision === "CHANGES_REQUESTED",
       failing: ["FAILURE", "ERROR"].includes(node.commits.nodes[0]?.commit.statusCheckRollup?.state),
     };
   });
@@ -70,11 +73,11 @@ const byNeed = (a, b) => b.serious - a.serious || b.fromCodeRabbit + b.fromPeopl
 /**
  * A team's open pull requests: its module label on the pull request, on an issue
  * it closes, or on the feature that issue is part of.
- * @param {{ labels: string[] }} team @param {PullRequest[]} pullRequests @param {string | null} since
+ * @param {{ labels: string[] }} team @param {PullRequest[]} pullRequests @param {(time: string) => boolean} isRecent
  */
-export function teamPullRequests(team, pullRequests, since) {
+export function teamPullRequests(team, pullRequests, isRecent) {
   return pullRequests
     .filter((pull) => pull.labels.some((label) => team.labels.includes(label)))
-    .map(({ commentTimes, ...pull }) => ({ ...pull, newComments: since ? commentTimes.filter((time) => time > since).length : 0 }))
+    .map(({ commentTimes, ...pull }) => ({ ...pull, newComments: commentTimes.filter(isRecent).length }))
     .sort(byNeed);
 }

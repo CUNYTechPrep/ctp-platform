@@ -48,7 +48,7 @@ export function githubReader({ repo, token, base = "https://api.github.com", gra
         if (batch.length < 100) return issues;
       }
     },
-    /** Issue events back to a time. GitHub gives the newest first. */
+    /** Issue events back to a time, or null when there are too many to get there. GitHub gives the newest first. */
     async eventsSince(since) {
       const events = [];
       for (let number = 1; number <= MOST_EVENT_PAGES; number += 1) {
@@ -56,8 +56,8 @@ export function githubReader({ repo, token, base = "https://api.github.com", gra
         events.push(...batch.filter((event) => event.created_at > since));
         if (batch.length < 100 || batch.at(-1).created_at <= since) return events;
       }
-      console.warn(`Stopped after ${MOST_EVENT_PAGES} pages of events, so an older move may be missing.`);
-      return events;
+      console.warn(`Stopped after ${MOST_EVENT_PAGES} pages of events, so these briefs don't say what moved.`);
+      return null;
     },
   };
 }

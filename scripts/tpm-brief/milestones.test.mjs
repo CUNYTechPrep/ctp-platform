@@ -10,6 +10,15 @@ describe("planMilestones", () => {
     expect(update).toEqual([]);
   });
 
+  it("leaves a week alone when it has two milestones, and says which", () => {
+    const plan = planMilestones(CLASSES, [
+      { number: 1, title: "Week 5", due_on: null },
+      { number: 2, title: "Week 5: access control", due_on: null },
+    ]);
+    expect(plan.twice).toEqual([5]);
+    expect([plan.create.length, plan.update.length]).toEqual([10, 0]);
+  });
+
   it("fixes a wrong date, and leaves the rest alone", () => {
     const { create, update } = planMilestones(CLASSES, [
       { number: 1, title: "Week 3", due_on: "2027-02-19T08:00:00Z" },

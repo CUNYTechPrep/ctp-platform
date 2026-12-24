@@ -105,6 +105,7 @@ In the repo's **Settings → Environments**:
 | `preview` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | **Required reviewers** (you, or each sprint's TPMs) |
 | `staging` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (staging) | Deployment branches: `main` only |
 | `production` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (production) | **Required reviewers** (you); deployment branches: `main` only |
+| `tpm-brief` | The TPM brief's, not a deploy ([tpm-brief.md](tpm-brief.md#turn-it-on-ryan)) | Deployment branches: `main` only |
 
 Why reviewers on `preview`: a PR from a branch in this repo runs that PR's own
 version of the workflow. Without approval, a changed workflow could print the

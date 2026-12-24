@@ -26,6 +26,7 @@ export function threadsFrom(value) {
   return threads;
 }
 
+/** Throws when Slack says no, and with `unknown` set when it never answered and may have posted. */
 export async function postToSlack(webhook, text, thread, fetcher = fetch) {
   let response;
   try {
@@ -37,7 +38,7 @@ export async function postToSlack(webhook, text, thread, fetcher = fetch) {
     });
   } catch {
     // No second try: the first may have arrived, and a team would get the brief twice.
-    throw new Error("Slack didn't answer");
+    throw Object.assign(new Error("Slack didn't answer"), { unknown: true });
   }
   if (!response.ok) throw new Error(`Slack answered ${response.status}`);
 }

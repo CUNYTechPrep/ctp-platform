@@ -23,13 +23,13 @@ off. The briefs show up in the run, and nothing is posted.
 
 | Line | What it counts |
 | --- | --- |
-| Done | Planned features that are closed. "New" ones closed since the last brief |
+| Done | Planned features that are closed. "New" ones closed since the last scheduled brief |
 | Late | Open, and the class they were due by has passed |
 | Next | Open, and due this week or next week |
-| Moved | Open, and due in a different week than at the last brief |
+| Moved | Open, and due in a different week than at the last scheduled brief |
 | Needs a due week | Open, with no "Week N" milestone |
 | Burndown | Features left, next to classes left |
-| Open pull requests | What each one waits on: open CodeRabbit comments and how many are major or critical, open review comments and new comments from people, a first review, another look after new commits, failing checks |
+| Open pull requests | What each one waits on: open CodeRabbit comments and how many are major or critical, open review comments and new comments from people, requested changes, a first review, another look after new commits, failing checks |
 | Ask at standup | One question about whatever matters most |
 
 A planned feature is an issue labeled `type: feature` with one of the team's
@@ -49,17 +49,27 @@ the other is the midweek check. Class dates are in
 
 ## Turn it on (Ryan)
 
-In the repo's **Settings → Secrets and variables → Actions**. Paste the secrets
-there and nowhere else.
+**First, the environment.** In **Settings → Environments**, make `tpm-brief` and
+set its deployment branches to `main` only. Do this before you add a secret. At
+repo level, anyone who can push a branch could change the workflow there and read
+the webhook ([deploys.md](deploys.md#github-environments)). GitHub makes the
+environment by itself if the workflow runs first, but with no rule on it.
 
-| Name | Kind | What it is |
+Then add these secrets **in that environment**, and nowhere else:
+
+| Secret | What it is |
+| --- | --- |
+| `TPM_BRIEF_SLACK_WEBHOOK` | A Slack incoming webhook for the TPM channel |
+| `CLASSROOM_ROUTER_KEY` | Optional. A router key just for the brief, with a cap of $1 a month |
+
+And these in **Settings → Secrets and variables → Actions → Variables**:
+
+| Variable | Kind | What it is |
 | --- | --- | --- |
-| `TPM_BRIEF_SLACK_WEBHOOK` | Secret | A Slack incoming webhook for the TPM channel |
-| `TPM_BRIEF` | Variable | `on`. The schedule does nothing without it, and stops when you take it away |
-| `CLASSROOM_ROUTER_KEY` | Secret, optional | A router key just for the brief, with a cap of $1 a month |
-| `CLASSROOM_ROUTER_URL` | Variable, optional | The router's address up to `/v1` |
-| `CLASSROOM_ROUTER_MODEL` | Variable, optional | `haiku` |
-| `TPM_BRIEF_THREADS` | Variable, optional | Each team's thread in the channel, see below |
+| `TPM_BRIEF` | Needed | `on`. The schedule does nothing without it, and stops when you take it away |
+| `CLASSROOM_ROUTER_URL` | Optional | The router's address up to `/v1` |
+| `CLASSROOM_ROUTER_MODEL` | Optional | `haiku` |
+| `TPM_BRIEF_THREADS` | Optional | Each team's thread in the channel, see below |
 
 Then:
 
@@ -84,9 +94,13 @@ the classroom router. It gets counts, titles, numbers, weeks, and the headline o
 each open CodeRabbit comment. It doesn't get names, logins, or anything a person
 wrote in an issue or a comment.
 
-Code checks the answer before it's posted: length, no links or mentions, no
-number that isn't in the facts, and a question that is one. When the router isn't
-set up, doesn't answer, or fails a check, the brief goes out in plain words.
+Code checks the answer before it's posted: length, no links or mentions, no count
+or issue number that isn't in the facts, no capitalized word mid sentence that
+isn't either (it may be a name), and a question that is one. When the router
+isn't set up, doesn't answer, or fails a check, the brief goes out in plain words.
+
+Code can't check whether a sentence is fair, and a name that opens a sentence gets
+through. The counts and lists under it never come from Haiku, so go by those.
 
 ## What it can't see
 
@@ -105,9 +119,16 @@ the ladder or in anyone's evaluation.
 - **No brief:** look at the run under **Actions → TPM brief**. GitHub can start a
   scheduled run late, and turns schedules off after 60 days with no activity in
   a public repo.
-- **One team is missing:** the run says which one Slack turned down. Slack isn't
-  tried twice, and re-running the run only prints, so nobody gets a brief
-  twice. Paste that team's brief from the run into Slack yourself.
+- **One team is missing:** the run says "not posted" when Slack turned it down, so
+  paste that team's brief from the run into Slack yourself. "May have posted"
+  means Slack never answered, so look in the channel before you paste. Re-running
+  the run only prints. A new run with "Post to Slack" ticked posts to every team.
+- **A whole brief is missing:** run it by hand with "Post to Slack" ticked if it's
+  still that day. After that, run it with posting off and that day as `today`. The
+  next brief won't repeat what was new or moved in the one you missed. "New" and
+  "Moved" are that day's, and the rest is how the board looks now.
+- **Milestones stops on a week:** two milestones are named for it. Move the issues
+  to one, delete the other, and run it again.
 - **A feature is missing:** it needs `type: feature` and a module label. The run
   lists features with no module label.
 
