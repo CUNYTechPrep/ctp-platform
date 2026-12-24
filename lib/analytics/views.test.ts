@@ -5,20 +5,16 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "dotenv/config";
+import { looksPersonal } from "./personal-fields";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the analytics view tests (see .env)");
 
 /**
- * Column names that would expose a person. A view in the analytics schema may
- * not have one, so a later migration cannot leak a field by accident. "name"
- * columns are allowed only for cohorts and organizations, which are not people.
- * A yes/no flag about a field (has_bio, by_email) is fine: it is boolean, so it
- * cannot carry the field's value.
+ * Every view's columns are checked with looksPersonal() (personal-fields.ts),
+ * so a later migration cannot leak a field by accident. A yes/no flag about a
+ * field (has_bio, by_email) is fine: it is boolean, so it cannot carry the value.
  */
-const PERSONAL_COLUMN =
-  /email|github|(?<!cohort_|organization_)name|bio|headline|pronoun|location|address|phone|image|avatar_?key|url|token|password|secret|ip_?address|user_?agent|metadata|skill(?!_count)/i;
-
 const client = new pg.Client({ connectionString: DATABASE_URL });
 
 beforeAll(async () => {
@@ -47,7 +43,7 @@ describe("analytics schema", () => {
     );
     expect(rows.length).toBeGreaterThan(0);
     const leaks = rows
-      .filter((row) => row.data_type !== "boolean" && PERSONAL_COLUMN.test(row.column_name))
+      .filter((row) => row.data_type !== "boolean" && looksPersonal(row.column_name))
       .map((row) => `${row.table_name}.${row.column_name}`);
     expect(leaks).toEqual([]);
   });
