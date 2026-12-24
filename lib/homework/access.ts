@@ -10,8 +10,9 @@
 import type { Db } from "../auth/store";
 import type { SectionRole } from "../../generated/prisma/enums";
 
-export type HomeworkPlace = { role: SectionRole; sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
-export type HomeworkViewer = { userId: string; places: HomeworkPlace[] };
+/** The section somebody sees homework as. */
+export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[] };
 
 /**
  * Finds the sections a signed-in person is in. Someone added by GitHub login
@@ -37,6 +38,19 @@ export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => vie
 /** May read what fellows of this section turned in. */
 export function canReviewSection(viewer: HomeworkViewer, section: { id: string; cohortId: string }): boolean {
   return viewer.places.some(({ role, sectionId, cohortId }) => (role === "TA" && sectionId === section.id) || (role === "INSTRUCTOR" && cohortId === section.cohortId));
+}
+
+export type ReviewSection = { id: string; name: string; slug: string; cohortId: string };
+
+/** The sections someone looks after: a TA's own, or every section of an instructor's cohort. */
+export async function reviewSections(db: Db, viewer: HomeworkViewer): Promise<ReviewSection[]> {
+  const of = (wanted: SectionRole) => viewer.places.filter(({ role }) => role === wanted);
+  const sections = await db.section.findMany({
+    where: { OR: [{ id: { in: of("TA").map(({ sectionId }) => sectionId) } }, { cohortId: { in: of("INSTRUCTOR").map(({ cohortId }) => cohortId) } }] },
+    select: { id: true, name: true, slug: true, cohortId: true },
+    orderBy: { slug: "asc" },
+  });
+  return sections.filter((section) => canReviewSection(viewer, section));
 }
 
 /** May read this submission: its author, or someone who reviews the section its author is a fellow in, in the cohort the homework is for. */

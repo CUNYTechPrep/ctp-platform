@@ -40,6 +40,8 @@ const PREBUNDLE = [
   "@codemirror/state",
   "@codemirror/view",
   "@lezer/highlight",
+  "@xyflow/react",
+  "react-markdown",
   "@radix-ui/react-avatar",
   "@radix-ui/react-checkbox",
   "@radix-ui/react-dialog",

@@ -12,7 +12,7 @@ import { PrismaClient } from "../../generated/prisma-node/client";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
-import { canPublish, canReadSubmission, canReviewSection, loadHomeworkViewer, type HomeworkViewer } from "./access";
+import { canPublish, canReadSubmission, canReviewSection, loadHomeworkViewer, reviewSections, type HomeworkViewer } from "./access";
 import { importProblems } from "./import";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
@@ -82,6 +82,8 @@ describe("sections and access", () => {
     expect(canReadSubmission(ta!, { ...work, cohortId: "another-cohort" })).toBe(false);
     expect([canReviewSection(ta!, tuesday), canReviewSection(ta!, friday)]).toEqual([true, false]);
     expect([canReviewSection(teacher!, tuesday), canReviewSection(teacher!, friday)]).toEqual([true, true]);
+    const slugs = async (who: HomeworkViewer) => (await reviewSections(db, who)).map(({ slug }) => slug);
+    expect(await Promise.all([tue, ta, teacher, stranger].map((who) => slugs(who!)))).toEqual([[], ["tuesday"], ["friday", "tuesday"], []]);
     expect([tue, ta, teacher, stranger].map((who) => canPublish(who!, cohortId))).toEqual([false, false, true, false]);
     expect(canPublish(teacher!, "another-cohort")).toBe(false);
     expect(stranger!.places).toEqual([]);

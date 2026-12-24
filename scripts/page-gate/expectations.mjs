@@ -26,6 +26,14 @@ const STAFF_ONLY = {
   staff: page(),
 };
 
+/** Homework: for people in a section (the seeded fellow and staff are). Nobody else learns that it exists. */
+const SECTION_ONLY = {
+  "signed-out": redirect("/sign-in"),
+  guest: status(404),
+  fellow: page(),
+  staff: page(),
+};
+
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
 export const PAGES = {
   "/": {
@@ -87,6 +95,26 @@ export const PAGES = {
   "/admin/people": {
     variants: [{ name: "people", path: "/admin/people", expect: STAFF_ONLY }],
   },
+  "/homework": {
+    // The guest isn't in a section, and reads what to do about it.
+    variants: [
+      { name: "homework", path: "/homework", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
+      { name: "the section staff picked", path: "/homework?section=tuesday", expect: SIGNED_IN_ONLY },
+      { name: "a section that isn't there", path: "/homework?section=gate-nothing", expect: { ...SIGNED_IN_ONLY, staff: status(404) } },
+    ],
+  },
+  "/homework/week/[week]": {
+    variants: [
+      { name: "week 1", path: "/homework/week/1", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
+      { name: "a week with nothing in it", path: "/homework/week/13", expect: { ...SECTION_ONLY, fellow: status(404), staff: status(404) } },
+    ],
+  },
+  "/homework/week/[week]/[slug]": {
+    variants: [
+      { name: "a code problem", path: "/homework/week/1/longest-name", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "a writing exercise", path: "/homework/week/1/library-hold", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+    ],
+  },
   "/design-system": {
     variants: [{ name: "design system", path: "/design-system", matrix: ALL_COMBOS, expect: everyone(page()) }],
   },
@@ -144,6 +172,13 @@ export const APIS = [
     method: "POST",
     path: "/api/admin/homework/import",
     expect: everyone(status(404)),
+  },
+  {
+    // The gate sends no body, and only a fellow gets far enough for that to matter.
+    route: "/api/homework/items/[id]/draft",
+    method: "PUT",
+    path: "/api/homework/items/gate-nothing/draft",
+    expect: { "signed-out": status(401), guest: status(404), fellow: status(400), staff: status(404) },
   },
   {
     route: "/api/me/profile",

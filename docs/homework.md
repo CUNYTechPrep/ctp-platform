@@ -87,6 +87,30 @@ In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair is its
 TA, and Carlos Benitez is the instructor. The class dates move with the day you
 seed, so Week 2 is always open.
 
+## The pages
+
+| Page | What it is |
+| --- | --- |
+| `/homework` | Every week that is out, the current one first |
+| `/homework/week/[week]` | One week |
+| `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
+
+A TA or an instructor sees the same pages with a note that nothing is saved.
+
+**Saving.** The page saves a second after someone stops typing, and once more
+when the tab is hidden (`lib/homework/draft-saver.ts`). Each save names the one
+it builds on, so a tab that is behind gets a 409 and a message, and never writes
+over newer work. When an answer gets lost on bad wifi, the next try has the same
+name and a higher number, so the page isn't taken for another tab. A save also
+says who opened the page and which version it shows. Work starts on that version,
+even if a newer one came out since.
+
+Turned-in work can change until it's due. Work that isn't turned in can still
+change after that.
+
+**The app map** is drawn with React Flow ([ADR 0019](adr/0019-react-flow-for-maps-and-diagrams.md)).
+Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
+
 ## Who sees what
 
 | | Their own work | Work of their section | Every section | Publish |
@@ -94,6 +118,9 @@ seed, so Week 2 is always open.
 | Fellow | yes | | | |
 | TA | | yes | | |
 | Instructor | | yes | yes | yes |
+
+A TA or an instructor who looks after more than one section picks one at the top
+of `/homework`. The address keeps it, as `?section=tuesday`.
 
 Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.

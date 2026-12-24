@@ -40,7 +40,10 @@ export const diagramSchema = z
       if (ids.has(node.id)) context.addIssue({ code: "custom", message: `Two boxes share the id "${node.id}".` });
       ids.add(node.id);
     }
+    const arrows = new Set<string>();
     for (const edge of diagram.edges) {
+      if (arrows.has(edge.id)) context.addIssue({ code: "custom", message: `Two arrows share the id "${edge.id}".` });
+      arrows.add(edge.id);
       for (const end of [edge.source, edge.target]) {
         if (!ids.has(end)) context.addIssue({ code: "custom", message: `The arrow "${edge.id}" points at "${end}", which isn't a box.` });
       }
@@ -53,21 +56,3 @@ export type Diagram = z.infer<typeof diagramSchema>;
 export const appMapSchema = diagramSchema.refine((map) => map.nodes.filter((node) => node.data.youAreHere).length === 1, {
   message: 'Exactly one box must be marked "You are here".',
 });
-
-export type DiagramText = { parts: string[]; arrows: string[]; youAreHere: string | null };
-
-/** The same diagram as short lists, for screen readers (and later for hints). */
-export function diagramToText(diagram: Diagram): DiagramText {
-  const name = (nodeId: string) => diagram.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
-  return {
-    parts: diagram.nodes.map(({ data }) => {
-      const kind = data.kind === "store" ? " (stored data)" : data.kind === "table" ? ` (table: ${(data.columns ?? []).join(", ") || "no columns yet"})` : "";
-      return `${data.label}${kind}${data.alreadyWritten ? ", already written" : ""}`;
-    }),
-    arrows: diagram.edges.map((edge) => {
-      const line = edge.bothWays ? `${name(edge.source)} and ${name(edge.target)}, both ways` : `${name(edge.source)} to ${name(edge.target)}`;
-      return edge.label ? `${line}: ${edge.label}` : line;
-    }),
-    youAreHere: diagram.nodes.find((node) => node.data.youAreHere)?.data.label ?? null,
-  };
-}

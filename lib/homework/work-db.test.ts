@@ -1,0 +1,214 @@
+// What a fellow sees and saves, against the local Postgres. Fixtures carry a
+// per-run suffix and are removed in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import { readProblemFolders } from "../../scripts/homework/read-folder";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import { fellowPlace, loadHomeworkViewer, type HomeworkPlace } from "./access";
+import { saveDraft, type DraftInput } from "./drafts";
+import { loadProblem, loadWeeks } from "./fellow";
+import { importProblems } from "./import";
+import { parseProblems, type ParsedProblem } from "./problem-files";
+import { publishVersion } from "./publish";
+import { saveSections, sectionsSchema } from "./sections";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
+
+const RUN = randomUUID().slice(0, 8);
+const COHORT = `work-${RUN}`;
+const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = prisma as unknown as Db;
+
+const WEEK_1 = new Date("2027-01-29T20:00:00Z");
+const WEEK_2 = new Date("2027-02-05T20:00:00Z");
+const BEFORE_DUE = new Date("2027-02-01T12:00:00Z");
+const AFTER_DUE = new Date("2027-02-06T12:00:00Z");
+
+let problems: ParsedProblem[] = [];
+let cohortId = "";
+const people: Record<string, { id: string; place: HomeworkPlace }> = {};
+
+async function publishAll() {
+  for (const { id } of await db.homeworkVersion.findMany({ where: { item: { cohortId }, publishedAt: null }, select: { id: true } })) await publishVersion(db, id, null);
+}
+const itemId = async (slug: string) => (await db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug } })).id;
+const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ where: { item: { cohortId, slug }, publishedAt: { not: null } }, orderBy: { number: "desc" } }))?.id ?? "nothing published";
+/** Saves from a page this person opened just now, unless the input says otherwise. */
+const save = async (who: string, slug: string, input: Partial<DraftInput> & Pick<DraftInput, "expectedUpdatedAt">, now = BEFORE_DUE) =>
+  saveDraft(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), input: { openedBy: people[who]!.id, versionId: await newest(slug), ...input }, now });
+const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
+
+beforeAll(async () => {
+  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  const classes = [WEEK_1, WEEK_2].map((date, index) => ({ week: index + 1, startsAt: date.toISOString() }));
+  await saveSections(
+    db,
+    sectionsSchema.parse({
+      cohort: COHORT,
+      sections: [
+        { name: "Friday", slug: "friday", classes, members: [{ github: `ana-${RUN}`, role: "FELLOW" }, { github: `bo-${RUN}`, role: "FELLOW" }] },
+        { name: "Tuesday", slug: "tuesday", classes, members: [{ github: `cy-${RUN}`, role: "FELLOW" }] },
+      ],
+    }),
+  );
+  for (const name of ["ana", "bo", "cy"]) {
+    const user = await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
+    people[name] = { id: user.id, place: fellowPlace(await loadHomeworkViewer(db, user))! };
+  }
+  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+  problems = parsed.problems.map((item) => (item.slug === "library-hold" ? { ...item, sectionSlug: "tuesday" } : item));
+  await importProblems(db, problems);
+  await publishAll();
+});
+
+beforeEach(async () => {
+  await db.submission.deleteMany({ where: { item: { cohortId } } });
+});
+
+afterAll(async () => {
+  const items = await db.homeworkItem.findMany({ where: { cohortId }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { targetId: { in: items.map(({ id }) => id) } } });
+  await db.submission.deleteMany({ where: { item: { cohortId } } });
+  await db.cohort.deleteMany({ where: { id: cohortId } });
+  await db.user.deleteMany({ where: { email: { endsWith: `-${RUN}@ctp-test.example` } } });
+  await prisma.$disconnect();
+});
+
+describe("loadWeeks", () => {
+  it("lists what is out for that section, with this fellow's progress", async () => {
+    await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    const [first, second] = await loadWeeks(db, people.ana!.place, people.ana!.id, BEFORE_DUE);
+    expect(first).toMatchObject({ week: 1, due: WEEK_2, current: true });
+    expect(first!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "started"], ["thirsty-plants", "not-started"]]);
+    expect(second).toMatchObject({ week: 2, due: null, current: false });
+
+    const [tuesday] = await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE);
+    expect(tuesday!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "not-started"], ["thirsty-plants", "not-started"], ["library-hold", "not-started"]]);
+  });
+
+  it("marks work that was turned in after it was due", async () => {
+    for (const [who, submittedAt] of [["ana", BEFORE_DUE], ["bo", AFTER_DUE]] as const) {
+      await save(who, "longest-name", { expectedUpdatedAt: null });
+      await db.submission.updateMany({ where: { userId: people[who]!.id }, data: { status: "SUBMITTED", submittedAt } });
+    }
+    const progress = async (who: string) => (await loadWeeks(db, people[who]!.place, people[who]!.id, AFTER_DUE))[0]!.items[0]!.progress;
+    expect([await progress("ana"), await progress("bo")]).toEqual(["turned-in", "turned-in-late"]);
+  });
+});
+
+describe("loadProblem", () => {
+  it("has everything the page needs, and nothing that is staff only", async () => {
+    const loaded = await problem("ana", "longest-name");
+    expect(loaded).toMatchObject({ kind: "CODE", work: null, code: { language: "typescript", tests: { function: { python: "longest_name" }, params: ["names"] } } });
+    expect(loaded!.code!.tests.tests[2]).toEqual({ name: "Nobody is coming", note: undefined, input: { names: [] }, expected: null });
+    const source = problems.find(({ slug }) => slug === "longest-name")!;
+    const sent = JSON.stringify(loaded);
+    for (const secret of [...source.hints.flatMap(({ note, writtenHint }) => [note, writtenHint]), "neverSay"]) expect(sent).not.toContain(secret);
+  });
+
+  it("finds nothing in another week, another section or a draft", async () => {
+    expect(await problem("ana", "longest-name", 2)).toBeNull();
+    expect(await problem("ana", "library-hold")).toBeNull();
+    expect(await problem("cy", "library-hold")).not.toBeNull();
+    await importProblems(db, [{ ...problems[0]!, slug: "not-out-yet", position: 8 }]);
+    expect(await problem("ana", "not-out-yet")).toBeNull();
+    expect(await save("ana", "not-out-yet", { expectedUpdatedAt: null })).toEqual({ ok: false, reason: "missing" });
+  });
+
+  it("starts in the language they used last", async () => {
+    await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    expect((await problem("ana", "thirsty-plants"))!.code!.language).toBe("python");
+    expect((await problem("bo", "thirsty-plants"))!.code!.language).toBe("typescript");
+  });
+
+  it("keeps the version someone started with after a new one is published", async () => {
+    await save("ana", "thirsty-plants", { expectedUpdatedAt: null });
+    await importProblems(db, [{ ...problems.find(({ slug }) => slug === "thirsty-plants")!, title: "Water me" }]);
+    await publishAll();
+    expect((await problem("ana", "thirsty-plants"))!.title).toBe("Which plants are thirsty?");
+    expect((await problem("bo", "thirsty-plants"))!.title).toBe("Water me");
+    expect((await loadWeeks(db, people.ana!.place, people.ana!.id, BEFORE_DUE))[0]!.items[1]!.title).toBe("Which plants are thirsty?");
+  });
+});
+
+describe("saveDraft", () => {
+  it("keeps a draft for each language", async () => {
+    const first = await save("ana", "longest-name", { expectedUpdatedAt: null, language: "typescript", code: { typescript: "ts" } });
+    if (!first.ok) throw new Error(first.reason);
+    await save("ana", "longest-name", { expectedUpdatedAt: first.updatedAt.toISOString(), language: "python", code: { python: "py" } }, new Date(BEFORE_DUE.getTime() + 1));
+    expect(await problem("ana", "longest-name")).toMatchObject({ code: { language: "python" }, work: { status: "DRAFT", drafts: { typescript: "ts", python: "py" } } });
+  });
+
+  it("refuses a tab that is behind, and two first saves at once", async () => {
+    const results = await Promise.all([1, 2].map(() => save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" } })));
+    expect(results.filter(({ ok }) => ok)).toHaveLength(1);
+    expect(await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "b" } })).toEqual({ ok: false, reason: "stale" });
+    expect((await problem("ana", "longest-name"))!.work!.drafts).toEqual({ python: "a" });
+  });
+
+  it("starts the work on the version the page showed, even when a newer one came out first", async () => {
+    const shown = await newest("thirsty-plants");
+    await importProblems(db, [{ ...problems.find(({ slug }) => slug === "thirsty-plants")!, title: "Water me soon" }]);
+    const draft = await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug: "thirsty-plants" }, publishedAt: null } });
+    expect(await save("ana", "thirsty-plants", { expectedUpdatedAt: null, versionId: draft.id })).toEqual({ ok: false, reason: "missing" });
+    await publishAll();
+    expect(await save("ana", "thirsty-plants", { expectedUpdatedAt: null, versionId: await newest("longest-name") })).toEqual({ ok: false, reason: "missing" });
+    expect(await save("ana", "thirsty-plants", { expectedUpdatedAt: null, versionId: shown })).toMatchObject({ ok: true });
+    expect((await problem("ana", "thirsty-plants"))!.versionId).toBe(shown);
+  });
+
+  it("refuses a page that someone else opened", async () => {
+    expect(await save("bo", "longest-name", { expectedUpdatedAt: null, openedBy: people.ana!.id, code: { python: "ana's" } })).toEqual({ ok: false, reason: "not-theirs" });
+    expect((await problem("bo", "longest-name"))!.work).toBeNull();
+  });
+
+  it("gives every save its own date, so a tab behind by no time at all is still refused", async () => {
+    const first = await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" } });
+    if (!first.ok) throw new Error(first.reason);
+    const expectedUpdatedAt = first.updatedAt.toISOString();
+    expect(await save("ana", "longest-name", { expectedUpdatedAt, code: { python: "ab" } })).toMatchObject({ ok: true });
+    expect(await save("ana", "longest-name", { expectedUpdatedAt, code: { python: "other tab" } })).toEqual({ ok: false, reason: "stale" });
+  });
+
+  it("knows its own save when the answer got lost, and still refuses another tab's", async () => {
+    // Saved, and the answer never got back to the page.
+    await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" }, saveId: "page.1" });
+    const again = await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "ab" }, saveId: "page.40" });
+    if (!again.ok) throw new Error(again.reason);
+    expect((await problem("ana", "longest-name"))!.work!.drafts).toEqual({ python: "ab" });
+
+    // An earlier try that took the long way round doesn't undo the later one.
+    expect(await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "a" }, saveId: "page.2" })).toEqual({ ok: false, reason: "stale" });
+    expect((await problem("ana", "longest-name"))!.work!.drafts).toEqual({ python: "ab" });
+
+    await save("ana", "longest-name", { expectedUpdatedAt: again.updatedAt.toISOString(), code: { python: "other tab" }, saveId: "other.1" });
+    expect(await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "abc" }, saveId: "page.41" })).toEqual({ ok: false, reason: "stale" });
+  });
+
+  it("lets turned-in work change until it's due, and not after", async () => {
+    const first = await save("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    if (!first.ok) throw new Error(first.reason);
+    await db.submission.updateMany({ where: { userId: people.cy!.id }, data: { status: "SUBMITTED", submittedAt: BEFORE_DUE, updatedAt: first.updatedAt } });
+    const second = await save("cy", "library-hold", { expectedUpdatedAt: first.updatedAt.toISOString(), body: "two" }, new Date(BEFORE_DUE.getTime() + 1));
+    if (!second.ok) throw new Error(second.reason);
+    expect(await save("cy", "library-hold", { expectedUpdatedAt: second.updatedAt.toISOString(), body: "three" }, WEEK_2)).toEqual({ ok: false, reason: "closed" });
+    expect(await problem("cy", "library-hold")).toMatchObject({ work: { status: "SUBMITTED", body: "two" } });
+  });
+
+  it("still saves work that isn't turned in after it was due", async () => {
+    expect(await save("ana", "longest-name", { expectedUpdatedAt: null, code: { python: "late" } }, AFTER_DUE)).toMatchObject({ ok: true });
+  });
+
+  it("leaves the wrong kind of answer out", async () => {
+    await save("ana", "longest-name", { expectedUpdatedAt: null, body: "words" });
+    expect((await problem("ana", "longest-name"))!.work!.body).toBe("");
+  });
+});
