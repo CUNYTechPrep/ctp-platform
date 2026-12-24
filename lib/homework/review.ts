@@ -3,11 +3,12 @@
 import type { Db } from "../auth/store";
 import type { RunnerLanguage } from "../runner/protocol";
 import { canReadSubmission, canReviewSection, type HomeworkViewer, type ReviewSection } from "./access";
+import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
 import { progressOf, type Progress } from "./fellow";
-import { toRunner } from "./languages";
 import type { HomeworkKindName } from "./problem-files";
 import { dueAt } from "./weeks";
+import { toWork, workSelect } from "./work";
 
 export type GridColumn = { itemId: string; week: number; title: string; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null };
 export type GridCell = { progress: Progress; submissionId: string | null; submittedAt: Date | null };
@@ -66,7 +67,10 @@ export type ReviewedWork = {
   sectionSlug: string | null;
   /** Whether it's from the cohort the other pages show this reader. */
   current: boolean;
+  /** Whether this one is answered with drawings. */
+  drawn: boolean;
   body: string;
+  answers: DesignAnswer[];
   /** The language they turn in first. */
   code: { language: RunnerLanguage; code: string }[];
   /** Only for the fellow who got them. Asking for a hint costs nobody anything. */
@@ -81,12 +85,10 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       userId: true,
       status: true,
       submittedAt: true,
-      body: true,
-      language: true,
-      codeDrafts: { select: { language: true, code: true } },
+      ...workSelect,
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
       version: { select: { title: true, prompt: true, appMap: true } },
-      item: { select: { week: true, kind: true, cohortId: true, sectionId: true } },
+      item: { select: { week: true, kind: true, diagrams: true, cohortId: true, sectionId: true } },
       user: { select: { name: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, slug: true, cohortId: true, classSessions: { select: { week: true, startsAt: true } } } } } } } },
     },
   });
@@ -95,6 +97,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const sections = user.sectionMemberships.map(({ section }) => section).filter(({ cohortId }) => cohortId === item.cohortId);
   if (!canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: sections })) return null;
 
+  const work = toWork(submission);
   const section = sections.find((candidate) => canReviewSection(viewer, candidate)) ?? sections[0];
   const due = section ? dueAt(section.classSessions, item.week) : null;
   const own = viewer.userId === submission.userId;
@@ -111,11 +114,12 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     due,
     sectionSlug: section?.slug ?? null,
     current: item.cohortId === viewer.places[0]?.cohortId,
-    body: submission.body,
-    code: submission.codeDrafts
-      .map((draft) => ({ language: toRunner(draft.language), code: draft.code, first: draft.language === submission.language }))
-      .sort((a, b) => Number(b.first) - Number(a.first))
-      .map(({ language, code }) => ({ language, code })),
+    drawn: item.diagrams !== "NONE",
+    body: work.body,
+    answers: work.answers,
+    code: (["typescript", "python"] as const)
+      .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
+      .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
     hints: own ? submission.hints : [],
   };
 }

@@ -229,6 +229,48 @@ describe("saveDraft", () => {
   });
 });
 
+describe("a design answer", () => {
+  const table = (id: string, columns: string[] = [], x = 0) => ({ id, position: { x, y: 0 }, data: { label: id, kind: "table" as const, columns } });
+  const drawn = (nodes = [table("pets", ["id"])], explanation = "One row for each pet.") => ({ title: "Cards", diagram: { nodes, edges: [] }, explanation });
+
+  it("comes back in order, and a save replaces what was there", async () => {
+    const at = await saved("ana", "vet-office", { expectedUpdatedAt: null, answers: [drawn(), { ...drawn(), title: "Second" }] });
+    expect((await problem("ana", "vet-office", 2))!.work!.answers.map(({ title }) => title)).toEqual(["Cards", "Second"]);
+    await saved("ana", "vet-office", { expectedUpdatedAt: at, answers: [{ ...drawn(), title: "Only" }] }, later(1));
+    expect((await problem("ana", "vet-office", 2))!.work!.answers).toEqual([{ ...drawn(), title: "Only" }]);
+  });
+
+  it("takes only the pieces this exercise has, and only where one is drawn", async () => {
+    const box = { id: "a", position: { x: 0, y: 0 }, data: { label: "a", kind: "server" as const } };
+    const answers = [{ ...drawn(), diagram: { nodes: [box], edges: [] } }];
+    expect(await save("ana", "vet-office", { expectedUpdatedAt: null, answers })).toEqual({ ok: false, reason: "wrong-kind" });
+    // A page from before this exercise was drawn.
+    expect(await save("ana", "vet-office", { expectedUpdatedAt: null, body: "words" })).toEqual({ ok: false, reason: "wrong-kind" });
+    await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "words", answers: [drawn()] });
+    expect((await problem("cy", "library-hold"))!.work!.answers).toEqual([]);
+  });
+
+  it("opens the next hint for a new column, and not for moving a box", async () => {
+    let at = await saved("ana", "vet-office", { expectedUpdatedAt: null, answers: [drawn()] });
+    expect((await hint("ana", "vet-office"))!.hints).toHaveLength(1);
+    at = await saved("ana", "vet-office", { expectedUpdatedAt: at, answers: [drawn([table("pets", ["id"], 300)])] }, later(1));
+    expect(await hint("ana", "vet-office")).toMatchObject({ hints: [{ tier: 1 }], block: "locked" });
+    await saved("ana", "vet-office", { expectedUpdatedAt: at, answers: [drawn([table("pets", ["id", "name"], 300)])] }, later(2));
+    expect((await hint("ana", "vet-office"))!.hints).toHaveLength(2);
+  });
+
+  it("needs a drawing and some words to be turned in, and a TA reads both", async () => {
+    let at = await saved("cy", "vet-office", { expectedUpdatedAt: null, answers: [drawn([], "")] });
+    expect(await submit("cy", "vet-office", at)).toEqual({ ok: false, reason: "empty" });
+    at = await saved("cy", "vet-office", { expectedUpdatedAt: at, answers: [drawn(undefined, " ")] }, later(1));
+    expect(await submit("cy", "vet-office", at)).toMatchObject({ ok: false, reason: "unfinished", message: expect.stringContaining("Write what your diagram shows") });
+    at = await saved("cy", "vet-office", { expectedUpdatedAt: at, answers: [drawn()] }, later(2));
+    expect(await submit("cy", "vet-office", at)).toMatchObject({ ok: true });
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } });
+    expect(await loadReviewedWork(db, await viewerOf("ta"), id)).toMatchObject({ drawn: true, answers: [drawn()] });
+  });
+});
+
 describe("nextHint", () => {
   it("gives the four written hints in order, one for each change", async () => {
     expect(await hint("cy", "library-hold")).toEqual({ hints: [], block: "empty" });
@@ -345,7 +387,7 @@ describe("the section grid", () => {
       ["cy", true, 1, ["started", "not-started", "turned-in"]],
       [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started"]],
     ]);
-    expect((await loadSectionGrid(db, tuesday!, null)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 2]);
+    expect((await loadSectionGrid(db, tuesday!, null)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 2, 2]);
   });
 });
 
@@ -398,6 +440,15 @@ describe("publishing", () => {
     expect(await publishVersion(db, first.id, null)).toBe("already");
     expect(await loadVersionPreview(db, teacher, older)).toMatchObject({ published: false, replaced: true });
   });
+});
+
+it("doesn't publish a draft that is drawn another way than what is out", async () => {
+  const source = { ...problems.find(({ slug }) => slug === "vet-office")!, slug: "drawn-first", position: 9 };
+  const first = await importProblems(db, [source]);
+  const second = await importProblems(db, [{ ...source, diagrams: "NONE" }]);
+  if (!first.ok || !second.ok) throw new Error("import");
+  expect(await publishVersion(db, first.problems[0]!.versionId, null)).toBe("published");
+  expect(await publishVersion(db, second.problems[0]!.versionId, null)).toBe("drawn-differently");
 });
 
 it("publishing waits for an import that is still going", async () => {

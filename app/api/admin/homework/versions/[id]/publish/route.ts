@@ -20,6 +20,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!version || !canPublish(viewer, version.item.cohortId)) return nothingHere();
     const result = await publishVersion(db, id, session.user.id);
     if (result === "newer") return errorResponse(409, "conflict", "A newer version is already out, so this one stays a draft.");
+    if (result === "drawn-differently") return errorResponse(409, "conflict", "Fellows answer the version that's out in another way, with or without drawing. This one can't take its place. Import it as a new problem.");
     return result === "missing" ? nothingHere() : jsonResponse({ published: true, already: result === "already" });
   });
 }

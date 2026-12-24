@@ -5,10 +5,9 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { canStillChange, visibleTo } from "./fellow";
 import { HINT_TIERS } from "./hint-rules";
-import { toRunner } from "./languages";
 import { readStaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
-import { isUntouched, workHash, type Work } from "./work";
+import { byLanguage, isUntouched, toWork, workHash, workSelect } from "./work";
 
 export const HINTS_A_DAY = 12;
 
@@ -30,9 +29,7 @@ const submissionSelect = {
   id: true,
   versionId: true,
   status: true,
-  body: true,
-  language: true,
-  codeDrafts: { select: { language: true, code: true } },
+  ...workSelect,
   hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, workHash: true } },
   version: { select: { starters: { select: { language: true, code: true } } } },
 } as const satisfies Prisma.SubmissionSelect;
@@ -59,7 +56,7 @@ async function giveHint(db: Db, userId: string, hint: Prisma.HintUncheckedCreate
 export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { place: HomeworkPlace; userId: string; itemId: string; now: Date; ask: boolean }): Promise<HintState | null> {
   const item = await db.homeworkItem.findFirst({
     where: { ...visibleTo(place), id: itemId, hintsOn: true },
-    select: { kind: true, week: true, submissions: { where: { userId }, select: submissionSelect } },
+    select: { kind: true, diagrams: true, week: true, submissions: { where: { userId }, select: submissionSelect } },
   });
   if (!item) return null;
   const submission = item.submissions[0];
@@ -69,15 +66,14 @@ export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { pl
     hintsSince(db, userId, now),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
   ]);
-  const byLanguage = (rows: { language: "TYPESCRIPT" | "PYTHON"; code: string }[]) => Object.fromEntries(rows.map(({ language, code }) => [toRunner(language), code]));
-  const work: Work = { body: submission.body, language: submission.language && toRunner(submission.language), drafts: byLanguage(submission.codeDrafts) };
+  const work = toWork(submission);
   const hash = workHash(work);
   const hints = submission.hints.map(({ tier, text }) => ({ tier, text }));
   const state = {
     given: hints.length,
     lastHash: submission.hints.at(-1)?.workHash ?? null,
     hash,
-    untouched: isUntouched(item.kind, work, byLanguage(submission.version.starters)),
+    untouched: isUntouched(item, work, byLanguage(submission.version.starters)),
     today,
     closed: !canStillChange(submission.status, dueAt(classes, item.week), now),
   };

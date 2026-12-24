@@ -20,6 +20,7 @@ const meta = {
     updatedAt: null,
     mode: "work",
     code: null,
+    drawing: null,
     body: "",
     maxLength: 50_000,
     hints: { hints: [], block: "empty" },

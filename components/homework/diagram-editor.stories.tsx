@@ -1,0 +1,108 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+
+import { DiagramEditor, type DiagramEditorProps } from "@/components/homework/diagram-editor";
+import { DIAGRAM_KINDS, type Diagram } from "@/lib/homework/diagram";
+
+const onChange = fn<DiagramEditorProps["onChange"]>();
+const latest = () => onChange.mock.lastCall![0];
+
+const cards: Diagram = {
+  nodes: [
+    { id: "people", position: { x: 0, y: 0 }, data: { label: "people", kind: "table", columns: ["id", "name", "phone"] } },
+    { id: "pets", position: { x: 260, y: 0 }, data: { label: "pets", kind: "table", columns: ["id", "name"] } },
+  ],
+  edges: [{ id: "pets-to-people", source: "pets", target: "people", label: "belongs to" }],
+};
+const system: Diagram = {
+  nodes: [
+    { id: "phone", position: { x: 0, y: 80 }, data: { label: "Phone", kind: "browser" } },
+    { id: "api", position: { x: 220, y: 80 }, data: { label: "Photo API", kind: "server" } },
+    { id: "photos", position: { x: 440, y: 0 }, data: { label: "Photos", kind: "file-storage" } },
+    { id: "albums", position: { x: 440, y: 160 }, data: { label: "Albums", kind: "database" } },
+  ],
+  edges: [
+    { id: "1", source: "phone", target: "api", bothWays: true },
+    { id: "2", source: "api", target: "photos", label: "saves" },
+    { id: "3", source: "api", target: "albums" },
+  ],
+};
+
+const meta = {
+  title: "Homework/DiagramEditor",
+  component: DiagramEditor,
+  args: { initial: { nodes: [], edges: [] }, kinds: ["table"], label: "Your diagram", onChange },
+  beforeEach: () => {
+    onChange.mockReset();
+  },
+} satisfies Meta<typeof DiagramEditor>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Everything here works with the forms alone, so nobody needs a mouse. */
+export const DrawingTables: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const add = async (name: string, columns: string) => {
+      await userEvent.type(canvas.getByLabelText("Name"), name);
+      await userEvent.type(canvas.getByLabelText("Columns, one on each line"), columns);
+      await userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    };
+    await add("people", "id{enter}phone");
+    await add("pets", "id{enter}name{enter}{enter}name");
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
+    await expect(latest().nodes.map(({ id, data }) => [id, data.columns])).toEqual([["people", ["id", "phone"]], ["pets", ["id", "name"]]]);
+    await expect(canvas.queryByRole("group", { name: "Kind" })).toBeNull();
+
+    const pick = async (box: string, option: string) => {
+      await userEvent.click(canvas.getByRole("combobox", { name: box }));
+      await userEvent.click(await within(document.body).findByRole("option", { name: option }));
+      await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+    };
+    await pick("From", "pets");
+    await pick("To", "people");
+    await userEvent.type(canvas.getByLabelText("What it says (optional)"), "belongs to");
+    await userEvent.click(canvas.getByRole("button", { name: "Add arrow" }));
+    await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", label: "belongs to" }]));
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1));
+
+    // The same arrow again says why nothing happened.
+    await pick("To", "people");
+    await userEvent.click(canvas.getByRole("button", { name: "Add arrow" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("already there");
+    // And what they picked is still there.
+    await expect(canvas.getByRole("combobox", { name: "To" })).toHaveTextContent("people");
+    await expect(latest().edges).toHaveLength(1);
+  },
+};
+
+/** Removing a box takes its arrows with it. */
+export const ChangingAndRemoving: Story = {
+  args: { initial: cards },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(onChange).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Change pets" }));
+    const name = canvas.getByLabelText("Name");
+    await expect(name).toHaveFocus();
+    await userEvent.clear(name);
+    await userEvent.type(name, "animals");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(latest().nodes[1]).toEqual({ ...cards.nodes[1], data: { ...cards.nodes[1]!.data, label: "animals" } }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove people" }));
+    await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "pets" }], edges: [] }));
+  },
+};
+
+export const EveryPiece: Story = {
+  args: { initial: system, kinds: DIAGRAM_KINDS.filter((kind) => kind !== "store") },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Queue" }));
+    await userEvent.type(canvas.getByLabelText("Name"), "Resize jobs");
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(latest().nodes.at(-1)!.data).toEqual({ label: "Resize jobs", kind: "queue" }));
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(3));
+  },
+};

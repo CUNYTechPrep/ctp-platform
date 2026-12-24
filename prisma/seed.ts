@@ -37,6 +37,7 @@ import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-even
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
 import { fakeSections } from "../lib/dev-data/fake-sections";
 import { countRealEmails } from "../lib/dev-data/reserved-email";
+import type { Diagram } from "../lib/homework/diagram";
 import { checkSolutions } from "../scripts/homework/check-solutions";
 import { importProblems } from "../lib/homework/import";
 import { parseProblems } from "../lib/homework/problem-files";
@@ -366,6 +367,14 @@ async function seedHomework(): Promise<number> {
   return result.problems.length;
 }
 
+const SEED_DRAWING = {
+  nodes: [
+    { id: "people", position: { x: 0, y: 0 }, data: { label: "people", kind: "table", columns: ["id", "name", "phone"] } },
+    { id: "pets", position: { x: 280, y: 0 }, data: { label: "pets", kind: "table", columns: ["id", "name", "weight"] } },
+  ],
+  edges: [{ id: "pets-to-people", source: "pets", target: "people", label: "belongs to" }],
+} satisfies Diagram;
+
 /**
  * Some made-up work, so the section grid has something in it: every fellow in
  * the Friday section gets a different mix. Work someone did by hand on the same
@@ -401,9 +410,19 @@ async function seedSubmissions(maya: string): Promise<void> {
     }
   };
 
+  const writeDrawing = async (id: string, userId: string, submittedAt: Date) => {
+    const item = await db.homeworkItem.findFirst({ where: { cohort: { slug: COHORT_SLUG }, slug: "vet-office", diagrams: { not: "NONE" } }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
+    if (!item?.versions[0] || (await db.submission.findFirst({ where: { itemId: item.id, userId, id: { not: id } } }))) return;
+    const work = { status: "SUBMITTED" as const, submittedAt };
+    await db.submission.upsert({ where: { id }, update: work, create: { id, itemId: item.id, userId, versionId: item.versions[0].id, ...work } });
+    const answer = { title: "The vet's cards", diagram: SEED_DRAWING, explanation: "A pet points at its person, so the number to call is one step away." };
+    await db.designAnswer.upsert({ where: { submissionId_position: { submissionId: id, position: 1 } }, update: answer, create: { submissionId: id, position: 1, ...answer } });
+  };
+
   const mayaId = people.find(({ githubLogin }) => githubLogin === maya)?.id;
   if (mayaId && items[0]) await write("seed-submission-maya-1", mayaId, items[0], "started");
   if (others[0] && items[0]) await write("seed-submission-other-1", others[0].id, items[0], "turned-in");
+  if (others[0]) await writeDrawing("seed-submission-other-drawing", others[0].id, new Date(due.startsAt.getTime() + day));
   const states = ["turned-in", "started", null, "turned-in", "late", "turned-in", null] as const;
   for (const [row, person] of others.slice(1).entries()) {
     for (const [column, item] of items.entries()) {

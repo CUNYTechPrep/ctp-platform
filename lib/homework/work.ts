@@ -2,22 +2,57 @@
 
 import { createHash } from "node:crypto";
 
+import type { CodeLanguage } from "../../generated/prisma/enums";
+import type { Prisma } from "../../generated/prisma/client";
 import type { RunnerLanguage } from "../runner/protocol";
-import type { HomeworkKindName } from "./problem-files";
+import type { DesignAnswer } from "./design-answers";
+import type { Diagram } from "./diagram";
+import { toRunner } from "./languages";
+import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
 
-export type Work = { body: string; language: RunnerLanguage | null; drafts: Partial<Record<RunnerLanguage, string>> };
+export type Work = { body: string; language: RunnerLanguage | null; drafts: Partial<Record<RunnerLanguage, string>>; answers: DesignAnswer[] };
+export type Starters = Partial<Record<RunnerLanguage, string>>;
+
+/** The columns of a submission that make up its work. */
+export const workSelect = {
+  body: true,
+  language: true,
+  codeDrafts: { select: { language: true, code: true } },
+  designAnswers: { orderBy: { position: "asc" }, select: { title: true, diagram: true, explanation: true } },
+} as const satisfies Prisma.SubmissionSelect;
+
+type WorkRow = Prisma.SubmissionGetPayload<{ select: typeof workSelect }>;
+
+export const byLanguage = (rows: { language: CodeLanguage; code: string }[]): Starters => Object.fromEntries(rows.map(({ language, code }) => [toRunner(language), code]));
+
+export function toWork(row: WorkRow | null | undefined): Work {
+  return {
+    body: row?.body ?? "",
+    language: row?.language ? toRunner(row.language) : null,
+    drafts: byLanguage(row?.codeDrafts ?? []),
+    answers: (row?.designAnswers ?? []).map(({ title, diagram, explanation }) => ({ title, diagram: diagram as Diagram, explanation })),
+  };
+}
 
 const squeeze = (text: string) => text.replace(/\s+/g, "");
 
-/** Nothing of their own yet: an empty box, or code that is still the code they started with. */
-export function isUntouched(kind: HomeworkKindName, work: Work, starters: Partial<Record<RunnerLanguage, string>>): boolean {
+/** Nothing of their own yet: an empty box, an empty drawing, or code that is still the code they started with. */
+export function isUntouched({ kind, diagrams }: { kind: HomeworkKindName; diagrams: DiagramPiecesName }, work: Work, starters: Starters): boolean {
   if (kind === "TICK") return false;
+  if (diagrams !== "NONE") return work.answers.every(({ diagram, explanation }) => diagram.nodes.length === 0 && squeeze(explanation) === "");
   if (kind === "WRITING") return squeeze(work.body) === "";
   const code = squeeze((work.language && work.drafts[work.language]) || "");
   return code === "" || code === squeeze((work.language && starters[work.language]) || "");
 }
 
-/** Changes when the work does. Spaces and blank lines don't count, so they don't open the next hint. */
-export function workHash({ body, drafts }: Work): string {
-  return createHash("sha256").update(JSON.stringify([squeeze(body), squeeze(drafts.typescript ?? ""), squeeze(drafts.python ?? "")])).digest("hex");
+/** What a drawing says, without where its boxes sit. */
+const shapeOf = ({ nodes, edges }: Diagram) => [
+  nodes.map(({ id, data }) => [id, data.kind, squeeze(data.label), (data.columns ?? []).map(squeeze)]),
+  edges.map(({ source, target, bothWays, label }) => [source, target, Boolean(bothWays), squeeze(label ?? "")]),
+];
+
+/** Changes when the work does. Spaces, and dragging a box somewhere else, don't count, so they don't open the next hint. */
+export function workHash({ body, drafts, answers }: Work): string {
+  const drawn = answers.map(({ title, diagram, explanation }) => [squeeze(title), shapeOf(diagram), squeeze(explanation)]);
+  return createHash("sha256").update(JSON.stringify([squeeze(body), squeeze(drafts.typescript ?? ""), squeeze(drafts.python ?? ""), ...(drawn.length > 0 ? [drawn] : [])])).digest("hex");
 }

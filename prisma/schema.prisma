@@ -645,11 +645,12 @@ model Submission {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
-  item       HomeworkItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  version    HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
-  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  codeDrafts CodeDraft[]
-  hints      Hint[]
+  item          HomeworkItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  version       HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeDrafts    CodeDraft[]
+  designAnswers DesignAnswer[]
+  hints         Hint[]
 
   @@unique([itemId, userId])
   @@index([userId])
@@ -669,6 +670,23 @@ model CodeDraft {
 
   @@unique([submissionId, language])
   @@map("code_drafts")
+}
+
+/// One drawing of a design answer, with what it shows in words.
+model DesignAnswer {
+  id           String @id @default(cuid())
+  submissionId String
+  /// 1 to 5, in the order the fellow put them.
+  position     Int
+  title        String @default("")
+  /// React Flow nodes and edges, checked by lib/homework/diagram.ts.
+  diagram      Json
+  explanation  String @default("")
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, position])
+  @@map("design_answers")
 }
 
 /// A hint a fellow was given. One row per tier, so two quick clicks can't get the same one twice.

@@ -9,7 +9,8 @@ export function diagramToText(diagram: Diagram): DiagramText {
   const name = (nodeId: string) => diagram.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
   return {
     parts: diagram.nodes.map(({ data }) => {
-      const kind = data.kind === "store" ? " (stored data)" : data.kind === "table" ? ` (table: ${(data.columns ?? []).join(", ") || "no columns yet"})` : "";
+      const kind =
+        data.kind === "box" ? "" : data.kind === "store" ? " (stored data)" : data.kind === "table" ? ` (table: ${(data.columns ?? []).join(", ") || "no columns yet"})` : ` (${data.kind.replaceAll("-", " ")})`;
       return `${data.label}${kind}${data.alreadyWritten ? ", already written" : ""}`;
     }),
     arrows: diagram.edges.map((edge) => {
