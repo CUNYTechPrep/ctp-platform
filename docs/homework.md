@@ -222,9 +222,9 @@ reviews them see the entries from other weeks under each one, so they're all in 
 place at the end of each sprint, when promotions are decided.
 
 The entry also asks who helped them this week, and how, with as many people as they like or
-“No one this week”. No one is a full answer. The page says that someone will check in then,
+“No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
 and `/homework/review` says “No one helped” under that entry for the section's TA and the
-instructors. No other fellow sees it, and nothing is posted to Slack.
+instructors. No other fellow sees it.
 
 **Asking to be excused** (`lib/homework/excuses.ts`) is the other choice for every
 item, before or after it's due. The fellow writes a reason, and the section's TA or

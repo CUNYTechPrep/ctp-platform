@@ -116,7 +116,7 @@ function KudosBox({ kudos: { noOne, people }, readOnly, onChange }: { kudos: Kud
     <fieldset className="grid gap-4 rounded-lg border border-border bg-card p-4">
       <legend className="px-1 font-heading text-lg font-semibold">Who helped you this week, and how?</legend>
       <div className="grid gap-1 text-sm text-muted-foreground">
-        <p>Add as many people as you like. Post it in the kudos channel in Slack too, so they see it. This page doesn&apos;t do that for you.</p>
+        <p>Give kudos to at least one person, and add as many as you like. Fill in the blanks: “[Name] helped me with ___, and now ___.”</p>
         <p>“No one this week” is a full answer. If that&apos;s yours, your TA or instructor will check in with you.</p>
       </div>
       <div className="flex items-center gap-2">
