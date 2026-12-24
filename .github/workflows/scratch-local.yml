@@ -1,0 +1,46 @@
+name: Scratch, pnpm local
+on:
+  push:
+    branches: [feature/homework-runner-scratch]
+permissions:
+  contents: read
+jobs:
+  local:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: First start
+        run: |
+          pnpm local > local1.txt 2>&1 &
+          sleep 12
+          echo "--- a second one while it starts"; pnpm -s local || true
+          for i in $(seq 200); do grep -qE "platform is ready|didn't|couldn't|Error" local1.txt && break; sleep 3; done
+          grep -v INEFFECTIVE local1.txt | cut -c1-300 | tail -40
+          node scratch-try.mjs
+          echo "--- again while it runs"; pnpm -s local
+          echo "--- fresh while it runs"; pnpm -s local --fresh && exit 1
+          echo "--- stop"; pnpm -s local --stop
+          pnpm -s local --stop | grep "isn't running"
+          sleep 2
+          pnpm local > local2.txt 2>&1 &
+          for i in $(seq 100); do grep -qE "platform is ready|didn't|couldn't|Error" local2.txt && break; sleep 3; done
+          grep -v INEFFECTIVE local2.txt | cut -c1-300 | tail -20
+          grep -q "platform is ready" local2.txt
+          ! grep -qE "Adding|Building" local2.txt
+          pnpm -s local --stop
+      - name: Unit tests for the script
+        run: pnpm vitest run scripts/local
