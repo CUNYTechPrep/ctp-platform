@@ -55,8 +55,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
     const cells = columns.map(({ itemId, due, interviewPrep }, index): GridCell => {
       const submission = byCell.get(cellOf({ userId, itemId }));
       const first = shown[index]!.opensAfterId;
-      // Work that's there always shows, also after someone left interview prep.
-      const closed = submission ? undefined : interviewPrep && !member.interviewPrep ? null : first && !firstsIn.has(cellOf({ userId, itemId: first })) ? "waiting" : undefined;
+      // What they turned in always shows, also after someone left interview prep. A draft doesn't: they can't open it anymore, so it can't be late.
+      const closed = submission?.status === "SUBMITTED" ? undefined : interviewPrep && !member.interviewPrep ? null : first && !firstsIn.has(cellOf({ userId, itemId: first })) ? "waiting" : undefined;
       return { progress: closed === undefined ? progressOf({ submission, excuse: excuseByCell.get(cellOf({ userId, itemId })), due, now }) : closed, submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null, noOneHelped: submission?.status === "SUBMITTED" && toClaims(submission.claims).kudos.noOne };
     });
     return { memberId: id, name: nameOf(member), signedIn: userId !== null, cells, open: cells.filter(({ progress }) => progress !== null && progress !== "waiting").length, settled: cells.filter(({ progress }) => progress !== null && progress !== "waiting" && isSettled(progress)).length, pastDue: cells.filter(({ progress }) => progress === "past-due").length };

@@ -362,7 +362,11 @@ async function seedHomework(): Promise<number> {
   if (Object.keys(broken).length > 0) throw new Error(`The solutions in ${folder} don't pass their tests:\n${JSON.stringify(broken, null, 2)}`);
   const result = await importProblems(db as unknown as Db, parsed.problems);
   if (!result.ok) throw new Error(result.errors.join("\n"));
-  for (const { versionId } of result.problems) await publishVersion(db as unknown as Db, versionId, null);
+  for (const { versionId, slug } of result.problems) {
+    const published = await publishVersion(db as unknown as Db, versionId, null);
+    if (published === "opens-after") throw new Error(`${slug} opens after a problem that isn't published yet and isn't in ${folder}. Put that one in the folder too.`);
+    if (published !== "published" && published !== "already") throw new Error(`${slug} couldn't be published: ${published}.`);
+  }
 
   await seedSubmissions(maya);
   return result.problems.length;

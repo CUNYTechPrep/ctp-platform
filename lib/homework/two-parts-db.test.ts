@@ -61,9 +61,9 @@ async function turnInPartOne(name: string, now = NOW) {
 const weeks = (name: string) => loadWeeks(db, people[name]!.place, people[name]!.id, NOW);
 const problem = (name: string, slug: string, week = 2) => loadProblem(db, people[name]!.place, people[name]!.id, week, slug);
 const viewerOf = async (name: string) => loadHomeworkViewer(db, await db.user.findUniqueOrThrow({ where: { email: `${name}-${RUN}@ctp-test.example` } }));
-const grid = async (week: number | null) => {
+const grid = async (week: number | null, now = NOW) => {
   const section = await db.section.findFirstOrThrow({ where: { cohortId, slug: "friday" }, select: { id: true, name: true, slug: true, cohortId: true } });
-  return loadSectionGrid(db, section, week, NOW);
+  return loadSectionGrid(db, section, week, now);
 };
 
 beforeAll(async () => {
@@ -199,8 +199,20 @@ describe("who it's for", () => {
     const change = (interviewPrep: boolean) => db.sectionMember.updateMany({ where: { userId: people.dee!.id }, data: { interviewPrep } });
     await change(true);
     expect(await problem("dee", "tidy-notes", 1)).not.toBeNull();
+    const draft = await save("dee", "tidy-notes", LINK);
     await change(false);
     expect(await problem("dee", "tidy-notes", 1)).toBeNull();
+    // They can't open what they started anymore, so it doesn't turn past due.
+    const cell = async () => {
+      const { columns, rows } = await grid(1, new Date("2027-03-01T12:00:00Z"));
+      return rows.find(({ name }) => name === "dee")!.cells[columns.findIndex(({ title }) => title === "Notes that go missing")]!.progress;
+    };
+    expect(await cell()).toBeNull();
+    // What they turned in stays there to read.
+    await change(true);
+    expect(await submit("dee", "tidy-notes", draft.ok ? draft.updatedAt.toISOString() : null)).toMatchObject({ ok: true });
+    await change(false);
+    expect(await cell()).toBe("turned-in");
   });
 });
 
@@ -233,6 +245,15 @@ describe("importing the two parts", () => {
     expect(await loadVersionPreview(db, await viewerOf("teacher"), await versionId("b"))).toMatchObject({ opensAfter: "a", interviewPrep: true });
     expect(await publishVersion(db, await versionId("a"), null)).toBe("published");
     expect(await publishVersion(db, await versionId("b"), null)).toBe("published");
+  });
+
+  it("won't publish a draft whose fellows a later import changed", async () => {
+    expect(await importProblems(db, [make("d", 5)])).toMatchObject({ ok: true });
+    const seen = await versionId("d");
+    expect(await importProblems(db, [make("d", 5, { interviewPrep: false })])).toMatchObject({ ok: true });
+    expect(await publishVersion(db, seen, null)).toBe("newer-draft");
+    expect(await problem("dee", "d", 3)).toBeNull();
+    expect(await publishVersion(db, await versionId("d"), null)).toBe("published");
   });
 
   it("doesn't name a Part 2 that a Part 3 waits for", async () => {

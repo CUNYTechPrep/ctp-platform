@@ -746,7 +746,9 @@ it("doesn't publish a draft that is drawn another way than what is out", async (
   const first = await importProblems(db, [source]);
   const second = await importProblems(db, [{ ...source, diagrams: "NONE" }]);
   if (!first.ok || !second.ok) throw new Error("import");
-  expect(await publishVersion(db, first.problems[0]!.versionId, null)).toBe("published");
+  expect(await publishVersion(db, first.problems[0]!.versionId, null)).toBe("newer-draft");
+  // Written straight to the database, for one that went out before that check was there.
+  await db.homeworkVersion.update({ where: { id: first.problems[0]!.versionId }, data: { publishedAt: new Date() } });
   expect(await publishVersion(db, second.problems[0]!.versionId, null)).toBe("drawn-differently");
 });
 

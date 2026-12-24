@@ -302,6 +302,9 @@ Two things only a person can do:
   everyone, and what's pushed there stays in its history.
 - Publish Part 2 when its week starts. Someone who finished Part 1 early gets it right then.
 
+Only this version of the app and later ones keep Part 2 closed. Going back to a deploy from
+before it would show a published Part 2 to the whole section, so roll forward instead.
+
 Answers and hidden tests stay in the private repo. The import refuses files it doesn't know.
 
 ## Who sees what
