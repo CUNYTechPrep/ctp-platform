@@ -1,8 +1,11 @@
-# Workers AI and Vectorize
+# Workers AI, Vectorize and Haiku
 
 The platform uses Workers AI for text embeddings (and later for AI-written
 summaries and drafts) and Vectorize to store and search those embeddings, for
 example for mentor matching ("Matching with embeddings" in the platform plan).
+
+Text from Haiku comes another way, through CTP's classroom router. See
+[the classroom router](#the-classroom-router).
 
 ## Where they run
 
@@ -78,3 +81,43 @@ The deploy token from [deploys.md](deploys.md) needs Workers AI and Vectorize
 permissions too. The "Edit Cloudflare Workers" template doesn't include
 Vectorize, so add **Account → Vectorize → Edit** and **Account → Workers AI →
 Read** to the token.
+
+## The classroom router
+
+Homework hints ask Haiku through CTP's classroom router, which keeps the
+provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
+code that talks to it, in OpenAI's chat format, for Claude too.
+
+| Setting | What it is |
+| --- | --- |
+| `CLASSROOM_ROUTER_URL` | The address up to `/v1`, for example `https://router.example/v1` |
+| `CLASSROOM_ROUTER_KEY` | The platform's own key there. A secret |
+| `CLASSROOM_ROUTER_MODEL` | What Haiku is called there |
+
+With one missing, `getRouter()` gives `null` and the page shows what an
+instructor wrote. That is how CI runs, and a fresh clone.
+
+What each request asks of the router:
+
+- `POST {CLASSROOM_ROUTER_URL}/chat/completions` with a Bearer key
+- `response_format` with a JSON schema, because every reply is checked by its parts. The
+  same shape is in the instructions, for a router that can't pass this on to Claude
+- `reasoning_effort: "low"`, so thinking stays cheap. A router can leave it out.
+  Then Haiku thinks more, and a reply that runs out of room is thrown away for the
+  written version
+- `max_tokens: 3000`, thinking included
+- `usage` in the answer, with thinking counted. It's saved with each hint
+
+Everyone's requests share one key. After a 429 or a 5xx the Worker waits a second
+and tries once more. After that the fellow gets the written version.
+
+### Working on it without a key
+
+```bash
+pnpm homework:router     # a stand-in on port 8790, with made-up replies
+```
+
+Put the three settings it prints in `.dev.vars`, build again, and the pages use
+it. It answers in the router's format and knows nothing about the problem. Set
+`CLASSROOM_ROUTER_MODEL` to `busy`, `broken`, `rude` or `slow` to see what a
+fellow gets when things go wrong.

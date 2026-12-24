@@ -29,6 +29,8 @@ export type AnswerProps = DraftOwner & {
   maxLength: number;
   /** Null when this problem has no hints. */
   hints: HintState | null;
+  /** Whether a hint sends their work to Claude. */
+  toClaude: boolean;
   turnIn: TurnInView;
   /** Stories pass their own. */
   send?: Send;
@@ -50,7 +52,7 @@ const postJson: Post = async (path, body) => {
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, hints: firstHints, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [hints, setHints] = useState(firstHints);
   const [changed, setChanged] = useState(false);
@@ -79,7 +81,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
     // The server reads the saved work, so save it first.
     if (draft.saver && !(await draft.saver.flush())) return null;
     const read = edits.current;
-    const answer = await post(`${api}/hints`, { openedBy: userId });
+    const answer = await post(`${api}/hints`, { openedBy: userId, toClaude });
     if (answer?.status !== 200) return null;
     const next = answer.data as HintState;
     setHints(next);
@@ -138,7 +140,7 @@ export function Answer({ itemId, versionId, userId, updatedAt, mode, code, drawi
           {mode === "work" && <SaveNote state={draft.state} />}
         </div>
       )}
-      {hints && mode !== "look" && <HintPanel state={hints} changed={changed} onAsk={askForHint} />}
+      {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} />}
     </div>
   );

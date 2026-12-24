@@ -23,6 +23,21 @@ export function saysNever(text: string, neverSay: readonly string[]): string | n
   );
 }
 
+// Not every way to write code. The ones a reply from a model falls into.
+const CODE = [
+  /```|~~~/,
+  /^( {4}| {0,3}\t)[ \t]*\S/m,
+  /\b(def|function|class)\s+\w+\s*[({:]/,
+  /\bcreate\s+table\b/i,
+  /=>|;\s*$|\+\+|\+=/m,
+  /\b(for|while|if)\s*\(.*\)\s*\{?/,
+  /\b(for\s+\w+\s+in\s+\w+|while\s+[^.?!\n]+|if\s+[^.?!\n]+|else)\s*:\s*$/m,
+  /\breturn\s+\w+[[(.]/,
+  /^\s*return(\s+(-?\d\S*|["'`[{(].*|\w+))?\s*;?\s*$/im,
+  /\w+\s*=\s*[\w[{("']/,
+];
+export const looksLikeCode = (text: string) => CODE.some((pattern) => pattern.test(text));
+
 /** What is wrong with a hint, as sentences. Empty when it is fine. */
 export function hintProblems(text: string, neverSay: readonly string[]): string[] {
   const problems: string[] = [];

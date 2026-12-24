@@ -1,13 +1,16 @@
 // Hints: four per problem, in order, and the next one opens after a change.
 
+import type { AskRouter } from "../ai/classroom-router";
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
+import type { Diagram } from "./diagram";
 import { canStillChange, visibleTo } from "./fellow";
 import { HINT_TIERS } from "./hint-rules";
 import { readStaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
 import { byLanguage, isUntouched, toWork, workHash, workSelect } from "./work";
+import { writeHint, type HintQuestion } from "./write-hint";
 
 export const HINTS_A_DAY = 12;
 
@@ -31,29 +34,41 @@ const submissionSelect = {
   status: true,
   ...workSelect,
   hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, workHash: true } },
-  version: { select: { starters: { select: { language: true, code: true } } } },
+  version: { select: { prompt: true, appMap: true, starters: { select: { language: true, code: true } } } },
 } as const satisfies Prisma.SubmissionSelect;
 
 const hintsSince = (db: Pick<Db, "hint">, userId: string, now: Date) => db.hint.count({ where: { submission: { userId }, createdAt: { gte: startOfDayInNewYork(now) } } });
 
+/** Two requests from the same fellow wait for each other until the transaction ends. */
+export const lockFellow = (tx: Pick<Prisma.TransactionClient, "$executeRaw">, userId: string) => tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+
+const givenSelect = { id: true, tier: true, text: true, source: true, tokensIn: true, tokensOut: true } as const satisfies Prisma.HintSelect;
+type SavedHint = Prisma.HintGetPayload<{ select: typeof givenSelect }>;
+
 /**
- * One hint at a time for each fellow. Two quick clicks both get here, and the
- * second finds the first one's hint. Two problems at once can't go over the
- * daily limit, and then this gives null.
+ * Gives one hint. The one an instructor wrote is saved first, and that takes the
+ * tier and a place in the day. Only then is Haiku asked, and its hint takes the
+ * written one's place. So two quick clicks ask Haiku once, nobody goes over the
+ * daily limit with two problems at once, and what Haiku cost is always saved.
+ * Until Haiku answers, another tab shows the written one. Null at the daily limit.
  */
-async function giveHint(db: Db, userId: string, hint: Prisma.HintUncheckedCreateInput & { createdAt: Date }): Promise<GivenHint | null> {
-  const { submissionId, tier } = hint;
-  return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
-    const select = { tier: true, text: true } as const;
-    const there = await tx.hint.findUnique({ where: { submissionId_tier: { submissionId, tier } }, select });
-    if (there) return there;
-    return (await hintsSince(tx, userId, hint.createdAt)) >= HINTS_A_DAY ? null : tx.hint.create({ data: hint, select });
+export async function giveHint(db: Db, router: AskRouter | null, question: HintQuestion, row: { userId: string; submissionId: string; workHash: string; now: Date; dailyLimit: boolean }): Promise<SavedHint | null> {
+  const { userId, submissionId, workHash, now, dailyLimit } = row;
+  const { tier, notes } = question;
+  const { hint, ours } = await db.$transaction(async (tx) => {
+    await lockFellow(tx, userId);
+    const there = await tx.hint.findUnique({ where: { submissionId_tier: { submissionId, tier } }, select: givenSelect });
+    if (there) return { hint: there, ours: false };
+    if (dailyLimit && (await hintsSince(tx, userId, now)) >= HINTS_A_DAY) return { hint: null, ours: false };
+    const text = notes.hints.find((note) => note.tier === tier)!.writtenHint;
+    return { hint: await tx.hint.create({ data: { submissionId, tier, text, source: "WRITTEN", workHash, createdAt: now }, select: givenSelect }), ours: true };
   });
+  if (!hint || !ours || !router) return hint;
+  return db.hint.update({ where: { id: hint.id }, data: await writeHint(router, question), select: givenSelect });
 }
 
-/** Reads a fellow's hints on a problem, and gives the next one when `ask` is set and nothing blocks it. */
-export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { place: HomeworkPlace; userId: string; itemId: string; now: Date; ask: boolean }): Promise<HintState | null> {
+/** Reads a fellow's hints on a problem, and gives the next one when `ask` is set and nothing blocks it. Without a router it gives the written one. */
+export async function nextHint(db: Db, { place, userId, itemId, now, ask, router = null }: { place: HomeworkPlace; userId: string; itemId: string; now: Date; ask: boolean; router?: AskRouter | null }): Promise<HintState | null> {
   const item = await db.homeworkItem.findFirst({
     where: { ...visibleTo(place), id: itemId, hintsOn: true },
     select: { kind: true, diagrams: true, week: true, submissions: { where: { userId }, select: submissionSelect } },
@@ -81,9 +96,11 @@ export async function nextHint(db: Db, { place, userId, itemId, now, ask }: { pl
   if (!ask || block) return { hints, block };
 
   const tier = hints.length + 1;
-  const note = (await readStaffNotes(db, submission.versionId))?.hints.find((row) => row.tier === tier);
-  if (!note) return { hints, block: "done" };
-  const saved = await giveHint(db, userId, { submissionId: submission.id, tier, text: note.writtenHint, source: "WRITTEN", workHash: hash, createdAt: now });
+  const notes = await readStaffNotes(db, submission.versionId);
+  if (!notes?.hints.some((row) => row.tier === tier)) return { hints, block: "done" };
+  const { prompt, appMap } = submission.version;
+  const question = { tier, notes, prompt, map: appMap as Diagram | null, work, earlier: hints.map(({ text }) => text) };
+  const saved = await giveHint(db, router, question, { userId, submissionId: submission.id, workHash: hash, now, dailyLimit: true });
   if (!saved) return { hints, block: "limit" };
-  return { hints: [...hints, saved], block: hintBlock({ ...state, given: tier, lastHash: hash, today: today + 1 }) };
+  return { hints: [...hints, { tier, text: saved.text }], block: hintBlock({ ...state, given: tier, lastHash: hash, today: today + 1 }) };
 }

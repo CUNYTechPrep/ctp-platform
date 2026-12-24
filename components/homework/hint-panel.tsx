@@ -21,7 +21,7 @@ const WHY_NOT: Record<HintBlock, string> = {
 export type AskForHint = () => Promise<HintState | null>;
 
 /** Four hints in order. Each one asks something and never gives the answer. */
-export function HintPanel({ state, changed, onAsk }: { state: HintState; /** They changed their work since the last answer from the server. */ changed: boolean; onAsk: AskForHint }) {
+export function HintPanel({ state, toClaude, changed, onAsk }: { state: HintState; /** Whether asking sends their work to Claude, which the panel then says. */ toClaude: boolean; /** They changed their work since the last answer from the server. */ changed: boolean; onAsk: AskForHint }) {
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const { hints } = state;
@@ -41,7 +41,7 @@ export function HintPanel({ state, changed, onAsk }: { state: HintState; /** The
         <CardTitle className="flex items-center gap-2 text-lg">
           <Lightbulb className="size-5 text-primary" aria-hidden="true" /> Hints
         </CardTitle>
-        <CardDescription>There are four, one at a time. Try the problem again after each one.</CardDescription>
+        <CardDescription>There are four, one at a time. Try the problem again after each one.{toClaude && " Hints send your work to Claude the way you wrote it. Your account isn't sent."}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <ol className="grid gap-3 empty:hidden" aria-live="polite" aria-label="Hints so far">

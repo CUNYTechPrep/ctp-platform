@@ -23,3 +23,9 @@ DEV_OUTBOX=1
 # Homework import (docs/homework.md). Lets the private homework repo send problems here. Off when empty.
 # Local work doesn't need it: pnpm db:seed loads the examples.
 HOMEWORK_IMPORT_TOKEN=
+
+# Haiku for homework hints, through CTP's classroom router (docs/ai.md). Off when one is empty: fellows get the written hints.
+# To try it with no key: pnpm homework:router
+CLASSROOM_ROUTER_URL=
+CLASSROOM_ROUTER_KEY=
+CLASSROOM_ROUTER_MODEL=

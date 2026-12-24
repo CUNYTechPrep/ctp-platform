@@ -54,6 +54,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               maxLength={MAX_ANSWER_CHARS}
               code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}
               hints={null}
+              toClaude={false}
               turnIn={{ turnedIn: null, due: null, pastDue: false, tick: false }}
             />
           )}
