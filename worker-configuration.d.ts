@@ -32,6 +32,7 @@ declare namespace Cloudflare {
 		BOOTSTRAP_STAFF_GITHUB_LOGINS: string;
 		EMAIL_FROM: string;
 		DEV_OUTBOX: string;
+		EMAIL: SendEmail;
 	}
 	interface ProductionEnv {
 		AUTH_KV: KVNamespace;
@@ -47,6 +48,7 @@ declare namespace Cloudflare {
 		BOOTSTRAP_STAFF_GITHUB_LOGINS: string;
 		EMAIL_FROM: string;
 		DEV_OUTBOX: string;
+		EMAIL: SendEmail;
 	}
 	interface Env extends __BaseEnv_Env {}
 }
