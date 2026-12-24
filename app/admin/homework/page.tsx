@@ -63,6 +63,8 @@ export default async function AdminHomeworkPage() {
                     <span className="block text-sm text-muted-foreground">
                       {item.sheetHeading}
                       {item.section && `, only ${item.section}`}
+                      {item.interviewPrep && ", only interview prep"}
+                      {item.opensAfter && `. Opens after “${item.opensAfter}” is turned in`}
                     </span>
                   </TableCell>
                   <TableCell>

@@ -46,7 +46,7 @@ let cohortId = "";
 const people: Record<string, { id: string; place: HomeworkPlace }> = {};
 
 async function publishAll() {
-  for (const { id } of await db.homeworkVersion.findMany({ where: { item: { cohortId }, publishedAt: null }, select: { id: true } })) await publishVersion(db, id, null);
+  for (const { id } of await db.homeworkVersion.findMany({ where: { item: { cohortId }, publishedAt: null }, orderBy: [{ item: { week: "asc" } }, { item: { position: "asc" } }], select: { id: true } })) await publishVersion(db, id, null);
 }
 const itemId = async (slug: string) => (await db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug } })).id;
 const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ where: { item: { cohortId, slug }, publishedAt: { not: null } }, orderBy: { number: "desc" } }))?.id ?? "nothing published";
@@ -427,13 +427,13 @@ describe("the section grid", () => {
 
     const grid = await loadSectionGrid(db, tuesday!, 1, BEFORE_DUE);
     expect(grid.weeks).toEqual([1, 2]);
-    expect(grid.columns.map(({ sheetHeading }) => sheetHeading)).toEqual(["W1 Problem 1: The longest name on the list", expect.stringContaining("W1 Problem 2"), "W1 Exercise: Holding a library book", "W1 Self-advocacy"]);
+    expect(grid.columns.map(({ sheetHeading }) => sheetHeading)).toEqual(["W1 Problem 1: The longest name on the list", expect.stringContaining("W1 Problem 2"), "W1 Exercise: Holding a library book", "W1 Self-advocacy", "W1 Small task: Notes that go missing"]);
     expect(grid.columns[0]!.due).toEqual(WEEK_2);
     expect(grid.rows.map(({ name, signedIn, settled, cells }) => [name, signedIn, settled, cells.map(({ progress }) => progress)])).toEqual([
-      ["cy", true, 1, ["started", "not-started", "turned-in", "not-started"]],
-      [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started", "not-started"]],
+      ["cy", true, 1, ["started", "not-started", "turned-in", "not-started", null]],
+      [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started", "not-started", null]],
     ]);
-    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 2, 2, 2]);
+    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2]);
   });
 });
 
@@ -588,12 +588,12 @@ describe("asking to be excused", () => {
       const result = await submit("cy", slug, at, AFTER_DUE);
       return [result.ok && result.late, (await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")!.cells.map(({ progress }) => progress)];
     };
-    expect(await lateFor("longest-name", true)).toEqual([false, ["turned-in", "past-due", "past-due", "past-due"]]);
+    expect(await lateFor("longest-name", true)).toEqual([false, ["turned-in", "past-due", "past-due", "past-due", null]]);
     // The reason is gone all the same, and the TA has nothing left to answer.
     expect(await db.excuseRequest.findMany({ where: { item: { cohortId } }, select: { status: true, reason: true } })).toEqual([{ status: "APPROVED", reason: "" }]);
     expect((await gridFor("ta")).excuses).toEqual([]);
     expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: "" });
-    expect(await lateFor("thirsty-plants", false)).toEqual([true, ["turned-in-late", "turned-in-late", "past-due", "past-due"]]);
+    expect(await lateFor("thirsty-plants", false)).toEqual([true, ["turned-in-late", "turned-in-late", "past-due", "past-due", null]]);
   });
 
   it("is only for their own homework, and only their TA or an instructor can answer", async () => {
@@ -746,7 +746,9 @@ it("doesn't publish a draft that is drawn another way than what is out", async (
   const first = await importProblems(db, [source]);
   const second = await importProblems(db, [{ ...source, diagrams: "NONE" }]);
   if (!first.ok || !second.ok) throw new Error("import");
-  expect(await publishVersion(db, first.problems[0]!.versionId, null)).toBe("published");
+  expect(await publishVersion(db, first.problems[0]!.versionId, null)).toBe("newer-draft");
+  // Written straight to the database, for one that went out before that check was there.
+  await db.homeworkVersion.update({ where: { id: first.problems[0]!.versionId }, data: { publishedAt: new Date() } });
   expect(await publishVersion(db, second.problems[0]!.versionId, null)).toBe("drawn-differently");
 });
 

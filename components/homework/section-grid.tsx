@@ -20,6 +20,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
               <TableHead key={column.itemId} scope="col" className="min-w-44 py-3 align-bottom">
                 <span className="block text-xs font-normal">Week {column.week}</span>
                 <span className="block text-foreground">{column.title}</span>
+                {column.interviewPrep && <span className="block text-xs font-normal">Interview prep only</span>}
                 {column.due && <span className="block text-xs font-normal">Due {formatClassTime(column.due)}</span>}
               </TableHead>
             ))}
@@ -37,7 +38,14 @@ export function SectionGrid({ grid }: { grid: Grid }) {
               </th>
               {row.cells.map((cell, index) => (
                 <TableCell key={columns[index]!.itemId}>
-                  {cell.submissionId ? (
+                  {cell.progress === null ? (
+                    <span className="text-muted-foreground">
+                      <span aria-hidden="true">–</span>
+                      <span className="sr-only">Not on interview prep</span>
+                    </span>
+                  ) : cell.progress === "waiting" ? (
+                    <span className="text-sm text-muted-foreground">Opens after Part 1</span>
+                  ) : cell.submissionId ? (
                     <Link href={`/homework/review/${cell.submissionId}`} className="inline-block rounded-md hover:underline hover:underline-offset-4" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}`}>
                       <ProgressBadge progress={cell.progress} />
                     </Link>
@@ -48,7 +56,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 </TableCell>
               ))}
               <TableCell className="tabular-nums">
-                <span>{`${row.settled} of ${columns.length}`}</span>
+                <span>{`${row.settled} of ${row.open}`}</span>
                 {row.pastDue > 0 && <span className="block font-medium text-destructive">{row.pastDue} past due</span>}
               </TableCell>
             </TableRow>

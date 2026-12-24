@@ -31,9 +31,9 @@ One folder for each problem: `<cohort>/week-01/01-longest-name/`.
 | `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
-`TICK` or `ENTRY`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
-`tables` for tables only, or `true` for every piece. Two more are optional: `sheet`, the column heading in the backup sheet, and `section`,
-when only one section has it.
+`TICK`, `ENTRY` or `REPO`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
+`tables` for tables only, or `true` for every piece. Four more are optional: `sheet`, the column heading in the backup sheet, `section`,
+when only one section has it, and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts).
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`).
@@ -62,7 +62,7 @@ An import only makes drafts. An instructor publishes a draft by hand. A changed
 problem gets a new version, and a fellow who has started keeps the version they
 started with. Turning hints or the interviewer on or off, or changing what fellows can draw with,
 waits for **Publish** too. After publishing, an import can't move a problem to another week,
-position, kind or section.
+position, kind or section, or change what it opens after or who gets it.
 
 To see another folder locally, set `HOMEWORK_DIR` in `.env` before `pnpm db:seed`.
 
@@ -90,6 +90,8 @@ come, with the members, from a JSON file that stays on an instructor's computer:
 pnpm homework:sections ~/sections.json           # says what it would set
 pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 ```
+
+A fellow on interview prep also has `"interviewPrep": true`, and gets the small tasks.
 
 People are added by GitHub login, so they can be added before they first sign
 in. Never commit a file with real people in it.
@@ -277,6 +279,33 @@ what's flagged for each review class, to go through in class.
 columns are in the order fellows see the items, `cells` lines up with `columns`,
 and each column carries its heading in the backup sheet. Fellows who haven't
 signed in yet have a row too.
+
+## Small tasks in two parts
+
+Fellows on interview prep also get small tasks: work in a repo of their own, in two
+parts, a week each. Each part is an item of its own (`kind: REPO`), with its own week,
+due date and folder, and one `problem.md`. What a fellow turns in is the link to their
+repo. Turns from their agent log go in the weekly entry, so there's no second place for them.
+
+- `interviewPrep: true` gives it only to fellows with `interviewPrep` in the sections file.
+- `opensAfter: tidy-notes`, in Part 2, names Part 1's folder without its number. A
+  fellow gets Part 2 once their own Part 1 is turned in, late or not, in either section.
+
+Until then the server sends nothing of Part 2, not even its title. The week says that
+something opens there, and links to Part 1. Every page and route for fellows asks with
+`openTo` (`lib/homework/fellow.ts`), so a new one should too. Being excused from Part 1 doesn't open
+Part 2. On `/homework/review` it says “Opens after Part 1”, and it never counts as past due.
+
+Two things only a person can do:
+
+- Everything new in Part 2 goes in its `problem.md`, also code. Part 1's repo is open to
+  everyone, and what's pushed there stays in its history.
+- Publish Part 2 when its week starts. Someone who finished Part 1 early gets it right then.
+
+Only this version of the app and later ones keep Part 2 closed. Going back to a deploy from
+before it would show a published Part 2 to the whole section, so roll forward instead.
+
+Answers and hidden tests stay in the private repo. The import refuses files it doesn't know.
 
 ## Who sees what
 

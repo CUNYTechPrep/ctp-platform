@@ -102,6 +102,13 @@ describe("mistakes that stop an import", () => {
     folder.files["problem.md"] += "\nTwo people, one copy.\n";
     expect(errorsOf(folder)).toEqual(["Hint 3 is repeated in something fellows read."]);
   });
+  it("a Part 2 that opens after itself, or after a whole path", () => {
+    const repo = (more: string) => parseProblem({ folder: "spring-2027/week-04/06-part-two", files: { "problem.md": `---\ntitle: Part two\nweek: 4\nposition: 6\nkind: REPO\n${more}\n---\nDo it.` } });
+    expect(repo("opensAfter: part-one\ninterviewPrep: true")).toMatchObject({ ok: true, problem: { opensAfter: "part-one", interviewPrep: true, hintsOn: false, sheetHeading: "W4 Small task: Part two" } });
+    expect(repo("opensAfter: part-two")).toMatchObject({ ok: false, errors: ["It can't open after itself."] });
+    expect(repo("opensAfter: week-03/05-part-one")).toMatchObject({ ok: false });
+    expect(repo("interviewer: true")).toMatchObject({ ok: false, errors: ["There's nothing to talk about on a REPO item."] });
+  });
   it("two problems in one spot", () => {
     const one = example("01-longest-name");
     const two = { ...one, folder: "spring-2027/week-01/01-other" };

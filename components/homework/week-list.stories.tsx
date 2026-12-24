@@ -12,11 +12,12 @@ const meta = {
       due: new Date("2027-02-05T20:00:00Z"),
       current: true,
       items: [
-        { slug: "longest-name", title: "The longest name on the list", kind: "CODE", progress: "turned-in", shared: true },
-        { slug: "thirsty-plants", title: "Which plants are thirsty?", kind: "CODE", progress: "turned-in-late", shared: false },
-        { slug: "library-hold", title: "Holding a library book", kind: "WRITING", progress: "started", shared: false },
-        { slug: "watch-the-talk", title: "Watch the talk", kind: "TICK", progress: "not-started", shared: false },
+        { slug: "longest-name", title: "The longest name on the list", kind: "CODE", progress: "turned-in", shared: true, interviewPrep: false },
+        { slug: "thirsty-plants", title: "Which plants are thirsty?", kind: "CODE", progress: "turned-in-late", shared: false, interviewPrep: false },
+        { slug: "library-hold", title: "Holding a library book", kind: "WRITING", progress: "started", shared: false, interviewPrep: false },
+        { slug: "watch-the-talk", title: "Watch the talk", kind: "TICK", progress: "not-started", shared: false, interviewPrep: false },
       ],
+      waiting: [],
     },
   },
 } satisfies Meta<typeof WeekItems>;
@@ -37,3 +38,22 @@ export const Default: Story = {
 
 /** What a TA or an instructor sees: the same list, without anyone's progress. */
 export const Looking: Story = { args: { showProgress: false } };
+
+/** Someone on interview prep who hasn't turned in Part 1. Nothing here says what Part 2 is. */
+export const PartTwoNotOpen: Story = {
+  args: {
+    week: {
+      week: 2,
+      due: new Date("2027-02-12T20:00:00Z"),
+      current: true,
+      items: [{ slug: "sort-the-shelf", title: "Sort the shelf", kind: "REPO", progress: "not-started", shared: false, interviewPrep: true }],
+      waiting: [{ week: 1, slug: "tidy-notes", title: "Notes that go missing" }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Small task, interview prep")).toBeVisible();
+    await expect(canvas.getByText("Not open yet")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Notes that go missing" })).toHaveAttribute("href", "/homework/week/1/tidy-notes");
+  },
+};

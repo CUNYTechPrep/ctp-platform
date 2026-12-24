@@ -6,7 +6,7 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { designAnswersSchema, usesAllowedKinds } from "./design-answers";
 import { claimsSchema } from "./entry";
-import { canStillChange, visibleTo } from "./fellow";
+import { canStillChange, openTo } from "./fellow";
 import { toDatabase } from "./languages";
 import { dueAt } from "./weeks";
 
@@ -50,7 +50,7 @@ export const nextUpdate = (last: Date | undefined, now: Date): Date => (last && 
 export async function saveDraft(db: Db, { place, userId, itemId, input, now }: { place: HomeworkPlace; userId: string; itemId: string; input: DraftInput; now: Date }): Promise<SaveResult> {
   if (input.openedBy !== userId) return { ok: false, reason: "not-theirs" };
   const item = await db.homeworkItem.findFirst({
-    where: { ...visibleTo(place), id: itemId },
+    where: { ...openTo(place, userId), id: itemId },
     select: {
       week: true,
       kind: true,

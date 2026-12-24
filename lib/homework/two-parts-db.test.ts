@@ -1,0 +1,275 @@
+// Part 2 of a small task stays on the server until a fellow's own Part 1 is
+// turned in. Against the local Postgres, with fixtures of its own that go away
+// in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import { readProblemFolders } from "../../scripts/homework/read-folder";
+import type { AskRouter } from "../ai/classroom-router";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import { fellowPlace, loadHomeworkViewer, type HomeworkPlace } from "./access";
+import { saveDraft } from "./drafts";
+import { answerExcuse, askToBeExcused } from "./excuses";
+import { loadProblem, loadWeeks } from "./fellow";
+import { nextHint } from "./hints";
+import { contentHash, importProblems } from "./import";
+import { loadInterview } from "./interviewer";
+import { parseProblems, type ParsedProblem } from "./problem-files";
+import { publishVersion } from "./publish";
+import { loadManagedItems, loadVersionPreview } from "./publishing";
+import { readLog } from "./read-log";
+import { loadReviewedWork, loadSectionGrid } from "./review";
+import { saveSections, sectionsSchema } from "./sections";
+import { turnIn } from "./turn-in";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
+
+const RUN = randomUUID().slice(0, 8);
+const COHORT = `parts-${RUN}`;
+const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = prisma as unknown as Db;
+
+const CLASSES = ["2027-01-29", "2027-02-05", "2027-02-12"].map((day, index) => ({ week: index + 1, startsAt: `${day}T20:00:00Z` }));
+const NOW = new Date("2027-02-01T12:00:00Z");
+const LINK = "https://github.com/example/notes";
+
+let all: ParsedProblem[] = [];
+let cohortId = "";
+const people: Record<string, { id: string; place: HomeworkPlace }> = {};
+
+const named = (slug: string) => all.find((problem) => problem.slug === slug)!;
+/** A Part 2 made from another example, so it has hints, an interviewer or a log helper to ask for. */
+const partTwo = (slug: string, from: string, position: number): ParsedProblem => ({ ...named(from), slug, title: `Secret ${slug}`, week: 2, position, opensAfter: "tidy-notes", interviewPrep: true });
+const itemId = async (slug: string) => (await db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug } })).id;
+const versionId = async (slug: string) => (await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug } }, orderBy: { number: "desc" } })).id;
+const who = async (name: string, slug: string) => ({ place: people[name]!.place, userId: people[name]!.id, itemId: await itemId(slug), now: NOW });
+const save = async (name: string, slug: string, body: string) =>
+  saveDraft(db, { ...(await who(name, slug)), input: { openedBy: people[name]!.id, versionId: await versionId(slug), expectedUpdatedAt: null, body } });
+const submit = async (name: string, slug: string, expectedUpdatedAt: string | null, now = NOW) =>
+  turnIn(db, { ...(await who(name, slug)), now, expectedUpdatedAt, versionId: await versionId(slug), openedBy: people[name]!.id, lateIsFine: true });
+async function turnInPartOne(name: string, now = NOW) {
+  const draft = await save(name, "tidy-notes", LINK);
+  if (!draft.ok) throw new Error(draft.reason);
+  expect(await submit(name, "tidy-notes", draft.updatedAt.toISOString(), now)).toMatchObject({ ok: true });
+}
+const weeks = (name: string) => loadWeeks(db, people[name]!.place, people[name]!.id, NOW);
+const problem = (name: string, slug: string, week = 2) => loadProblem(db, people[name]!.place, people[name]!.id, week, slug);
+const viewerOf = async (name: string) => loadHomeworkViewer(db, await db.user.findUniqueOrThrow({ where: { email: `${name}-${RUN}@ctp-test.example` } }));
+const grid = async (week: number | null, now = NOW) => {
+  const section = await db.section.findFirstOrThrow({ where: { cohortId, slug: "friday" }, select: { id: true, name: true, slug: true, cohortId: true } });
+  return loadSectionGrid(db, section, week, now);
+};
+
+beforeAll(async () => {
+  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2098 } })).id;
+  const fellow = (name: string, interviewPrep?: boolean) => ({ github: `${name}-${RUN}`, role: "FELLOW", interviewPrep });
+  const sections = [
+    { name: "Friday", slug: "friday", classes: CLASSES, members: [fellow("ana", true), fellow("bo", true), fellow("dee"), fellow("eli", true), { github: `ta-${RUN}`, role: "TA" }] },
+    { name: "Tuesday", slug: "tuesday", classes: CLASSES, members: [fellow("cy", true), { github: `teacher-${RUN}`, role: "INSTRUCTOR" }] },
+  ];
+  expect(await saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections }))).toEqual({ ok: true });
+  for (const name of ["ana", "bo", "cy", "dee", "eli", "ta", "teacher"]) {
+    const user = await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
+    const place = fellowPlace(await loadHomeworkViewer(db, user));
+    if (place) people[name] = { id: user.id, place };
+  }
+  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+  all = parsed.problems;
+  const interviewed = all.find(({ interview, kind }) => interview && kind === "CODE")!;
+  const hinted = all.find(({ interview, hintsOn, kind }) => !interview && hintsOn && kind === "CODE") ?? { ...interviewed, interview: null };
+  all.push(partTwo("secret-chat", interviewed.slug, 5), { ...partTwo("secret-hints", hinted.slug, 6), interview: null }, partTwo("secret-entry", "self-advocacy-2", 7));
+  // Part 2 is first in the list, so the import can't count on the order.
+  const result = await importProblems(db, [...all].reverse());
+  if (!result.ok) throw new Error(result.errors.join("\n"));
+  for (const item of [...all].sort((a, b) => a.week - b.week)) expect(await publishVersion(db, await versionId(item.slug), null)).toBe("published");
+});
+
+afterAll(async () => {
+  await db.auditLog.deleteMany({ where: { targetId: { in: (await db.homeworkItem.findMany({ where: { cohortId }, select: { id: true } })).map(({ id }) => id) } } });
+  await db.submission.deleteMany({ where: { item: { cohortId } } });
+  await db.homeworkItem.deleteMany({ where: { cohortId } });
+  await db.cohort.deleteMany({ where: { id: cohortId } });
+  await db.user.deleteMany({ where: { email: { endsWith: `-${RUN}@ctp-test.example` } } });
+  await prisma.$disconnect();
+});
+
+const SECRETS = ["two-notebooks", "secret-chat", "secret-hints", "secret-entry"];
+const chats = async (name: string) => loadInterview(db, await who(name, "secret-chat"), false);
+const router: AskRouter = vi.fn(async () => ({ ok: false as const, reason: "unavailable" as const, tokensIn: 0, tokensOut: 0 }));
+
+describe("before Part 1 is in", () => {
+  it("says that something opens later, and nothing about what", async () => {
+    const second = (await weeks("ana")).find(({ week }) => week === 2)!;
+    expect(second.waiting).toEqual(SECRETS.map(() => ({ week: 1, slug: "tidy-notes", title: "Notes that go missing" })));
+    expect(second.items.some(({ interviewPrep }) => interviewPrep)).toBe(false);
+    const sent = JSON.stringify(await weeks("ana"));
+    for (const secret of [...SECRETS, "Two notebooks", "Secret"]) expect(sent).not.toContain(secret);
+  });
+
+  it("gives nothing away on any other way in, also when Part 1 is only started", async () => {
+    expect(await save("ana", "tidy-notes", LINK)).toMatchObject({ ok: true });
+    for (const slug of SECRETS) {
+      expect(await problem("ana", slug)).toBeNull();
+      expect(await save("ana", slug, "early")).toEqual({ ok: false, reason: "missing" });
+      expect(await submit("ana", slug, null)).toEqual({ ok: false, reason: "missing" });
+      expect(await askToBeExcused(db, await who("ana", slug), "Away", NOW)).toBe("missing");
+    }
+    expect(await nextHint(db, { ...(await who("ana", "secret-hints")), ask: true })).toBeNull();
+    expect(await chats("ana")).toBeNull();
+    expect(await readLog(db, await who("ana", "secret-entry"), "me: hello", router)).toEqual({ result: "missing" });
+    expect(router).not.toHaveBeenCalled();
+    expect(await db.submission.count({ where: { userId: people.ana!.id, item: { slug: { in: SECRETS } } } })).toBe(0);
+  });
+
+  it("stays closed when they're only excused from Part 1", async () => {
+    expect(await askToBeExcused(db, await who("eli", "tidy-notes"), "Away", NOW)).toBe("asked");
+    const request = await db.excuseRequest.findFirstOrThrow({ where: { userId: people.eli!.id } });
+    expect(await answerExcuse(db, await viewerOf("ta"), request.id, { approve: true, askedAt: request.askedAt }, NOW)).toBe("answered");
+    expect(await problem("eli", "two-notebooks")).toBeNull();
+    const row = (await grid(null)).rows.find(({ name }) => name === "eli")!;
+    // Part 2 isn't held against them.
+    expect(row.cells.filter(({ progress }) => progress === "waiting")).toHaveLength(SECRETS.length);
+    expect(row.pastDue).toBe(0);
+  });
+});
+
+describe("turning in Part 1", () => {
+  it("takes a whole web address, and nothing less", async () => {
+    for (const body of ["later", "github.com/example/notes", "http://github.com/example/notes", "javascript:alert(1)"]) {
+      await db.submission.deleteMany({ where: { userId: people.bo!.id } });
+      const draft = await save("bo", "tidy-notes", body);
+      expect(await submit("bo", "tidy-notes", draft.ok ? draft.updatedAt.toISOString() : null)).toMatchObject({ ok: false, reason: "unfinished" });
+      expect(await problem("bo", "two-notebooks")).toBeNull();
+    }
+    await db.submission.deleteMany({ where: { userId: people.bo!.id } });
+  });
+
+  it("opens Part 2 for that fellow only, whichever class they're in", async () => {
+    await turnInPartOne("cy");
+    expect(await problem("cy", "two-notebooks")).toMatchObject({ kind: "REPO", title: "Two notebooks", hintsOn: false });
+    const second = (await weeks("cy")).find(({ week }) => week === 2)!;
+    expect(second.waiting).toEqual([]);
+    expect(second.items.map(({ slug }) => slug)).toEqual(expect.arrayContaining(SECRETS));
+    expect(await chats("cy")).not.toBeNull();
+    for (const other of ["ana", "bo", "eli"]) expect(await problem(other, "two-notebooks")).toBeNull();
+  });
+
+  it("works the same way when it's late", async () => {
+    await turnInPartOne("bo", new Date("2027-02-20T12:00:00Z"));
+    expect(await problem("bo", "two-notebooks")).not.toBeNull();
+    const work = await db.submission.findFirstOrThrow({ where: { userId: people.bo!.id } });
+    expect(await loadReviewedWork(db, await viewerOf("ta"), work.id, NOW)).toMatchObject({ kind: "REPO", body: LINK, progress: "turned-in-late", share: null });
+  });
+});
+
+describe("who it's for", () => {
+  it("is only for fellows on interview prep", async () => {
+    expect(await problem("dee", "tidy-notes", 1)).toBeNull();
+    expect(await save("dee", "tidy-notes", LINK)).toEqual({ ok: false, reason: "missing" });
+    const seen = await weeks("dee");
+    expect(seen.flatMap(({ waiting }) => waiting)).toEqual([]);
+    expect(seen.flatMap(({ items }) => items).some(({ interviewPrep }) => interviewPrep)).toBe(false);
+  });
+
+  it("shows staff all of it", async () => {
+    const { place } = people.ana!;
+    const { userId } = await viewerOf("ta");
+    expect((await loadWeeks(db, place, userId, NOW, true)).flatMap(({ items }) => items.map(({ slug }) => slug))).toEqual(expect.arrayContaining(["tidy-notes", ...SECRETS]));
+    expect(await loadProblem(db, place, userId, 2, "two-notebooks", true)).not.toBeNull();
+  });
+
+  it("is on the grid as not theirs, waiting or open, also in a week without Part 1", async () => {
+    const { columns, rows } = await grid(2);
+    const at = columns.findIndex(({ title }) => title === "Two notebooks");
+    expect(columns[at]).toMatchObject({ interviewPrep: true });
+    const row = (name: string) => rows.find((candidate) => candidate.name === name)!;
+    expect(["ana", "bo", "dee"].map((name) => row(name).cells[at]!.progress)).toEqual(["waiting", "not-started", null]);
+    expect(row("bo").open - row("ana").open).toBe(SECRETS.length);
+    expect(row("dee").open).toBe(row("ana").open);
+  });
+
+  it("follows the sections file when someone joins or leaves interview prep", async () => {
+    const change = (interviewPrep: boolean) => db.sectionMember.updateMany({ where: { userId: people.dee!.id }, data: { interviewPrep } });
+    await change(true);
+    expect(await problem("dee", "tidy-notes", 1)).not.toBeNull();
+    const draft = await save("dee", "tidy-notes", LINK);
+    await change(false);
+    expect(await problem("dee", "tidy-notes", 1)).toBeNull();
+    // They can't open what they started anymore, so it doesn't turn past due.
+    const cell = async () => {
+      const { columns, rows } = await grid(1, new Date("2027-03-01T12:00:00Z"));
+      return rows.find(({ name }) => name === "dee")!.cells[columns.findIndex(({ title }) => title === "Notes that go missing")]!.progress;
+    };
+    expect(await cell()).toBeNull();
+    // What they turned in stays there to read.
+    await change(true);
+    expect(await submit("dee", "tidy-notes", draft.ok ? draft.updatedAt.toISOString() : null)).toMatchObject({ ok: true });
+    await change(false);
+    expect(await cell()).toBe("turned-in");
+  });
+});
+
+describe("importing the two parts", () => {
+  const base = { interviewPrep: true, kind: "REPO", week: 3 } as const;
+  const make = (slug: string, position: number, more: Partial<ParsedProblem> = {}): ParsedProblem => ({ ...named("two-notebooks"), ...base, slug, title: slug, position, opensAfter: null, ...more });
+
+  it("refuses a Part 2 that some of its fellows could never open", async () => {
+    const refused = async (...problems: ParsedProblem[]) => {
+      const result = await importProblems(db, problems);
+      return result.ok ? "saved" : result.errors[0];
+    };
+    expect(await refused(make("b", 2, { opensAfter: "nowhere" }))).toMatch(/there's nothing with that name/);
+    expect(await refused(make("a", 3), make("b", 2, { opensAfter: "a" }))).toMatch(/has to come later/);
+    expect(await refused(make("a", 1), make("b", 2, { opensAfter: "a", interviewPrep: false }))).toMatch(/only interview prep/);
+    expect(await refused(make("a", 1, { sectionSlug: "friday" }), make("b", 2, { opensAfter: "a" }))).toMatch(/only one section/);
+    expect(await db.homeworkItem.count({ where: { cohortId, week: 3 } })).toBe(0);
+  });
+
+  it("can't open a published Part 2 to everyone, or move Part 1 behind it", async () => {
+    expect(await importProblems(db, [{ ...named("two-notebooks"), opensAfter: null }])).toMatchObject({ ok: false });
+    expect(await importProblems(db, [{ ...named("two-notebooks"), interviewPrep: false }])).toMatchObject({ ok: false });
+    expect(await importProblems(db, [make("a", 1), make("b", 2, { opensAfter: "a" })])).toMatchObject({ ok: true });
+    expect(await importProblems(db, [make("a", 4)])).toMatchObject({ ok: false, errors: [expect.stringMatching(/b opens after a, so it has to come later/)] });
+  });
+
+  it("publishes Part 1 first, and tells the instructor what waits for what", async () => {
+    expect(await publishVersion(db, await versionId("b"), null)).toBe("opens-after");
+    expect((await loadManagedItems(db, [cohortId])).find(({ title }) => title === "b")).toMatchObject({ opensAfter: "a", interviewPrep: true });
+    expect(await loadVersionPreview(db, await viewerOf("teacher"), await versionId("b"))).toMatchObject({ opensAfter: "a", interviewPrep: true });
+    expect(await publishVersion(db, await versionId("a"), null)).toBe("published");
+    expect(await publishVersion(db, await versionId("b"), null)).toBe("published");
+  });
+
+  it("won't publish a draft whose fellows a later import changed", async () => {
+    expect(await importProblems(db, [make("d", 5)])).toMatchObject({ ok: true });
+    const seen = await versionId("d");
+    expect(await importProblems(db, [make("d", 5, { interviewPrep: false })])).toMatchObject({ ok: true });
+    expect(await publishVersion(db, seen, null)).toBe("newer-draft");
+    expect(await problem("dee", "d", 3)).toBeNull();
+    expect(await publishVersion(db, await versionId("d"), null)).toBe("published");
+  });
+
+  it("doesn't name a Part 2 that a Part 3 waits for", async () => {
+    expect(await importProblems(db, [make("c", 3, { opensAfter: "b" })])).toMatchObject({ ok: true });
+    expect(await publishVersion(db, await versionId("c"), null)).toBe("published");
+    expect((await weeks("ana")).find(({ week }) => week === 3)!.waiting).toEqual([{ week: 3, slug: "a", title: "a" }]);
+  });
+
+  it("won't delete Part 1 from under Part 2", async () => {
+    await expect(db.homeworkItem.delete({ where: { id: await itemId("a") } })).rejects.toThrow();
+  });
+
+  it("leaves the hash of every other problem as it was", () => {
+    const { opensAfter, interviewPrep, ...before } = named("longest-name");
+    expect([opensAfter, interviewPrep]).toEqual([null, false]);
+    expect(contentHash(before as ParsedProblem)).toBe(contentHash(named("longest-name")));
+    expect(contentHash({ ...named("longest-name"), interviewPrep: true })).not.toBe(contentHash(named("longest-name")));
+  });
+});

@@ -13,11 +13,12 @@ import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
 import { useInterview, type Post } from "@/components/homework/use-interview";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { DiagramKind } from "@/lib/homework/diagram";
-import { MAX_CLAIM_CHARS, NO_CLAIMS, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
+import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
@@ -34,6 +35,8 @@ export type AnswerProps = DraftOwner & {
   drawing: { answers: DesignAnswer[]; kinds: DiagramKind[] } | null;
   body: string;
   maxLength: number;
+  /** Whether they turn in a link to a repo, which is saved as the body. */
+  repo?: boolean;
   /** The weekly self-advocacy entry. Null for everything else. */
   entry: { claims: Claims; before: Entry[] } | null;
   /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
@@ -66,8 +69,35 @@ function InterviewBox({ title, changed, ...chat }: { title: string; itemId: stri
   return <InterviewChat title={title} talk={talk} changed={changed} />;
 }
 
+/** The work is in a repo, so they only turn in its link. */
+function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: boolean; onChange: (link: string) => void }) {
+  const [link, setLink] = useState(initial);
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="repo">Link to your repo</Label>
+      <Input
+        id="repo"
+        type="url"
+        inputMode="url"
+        placeholder="https://"
+        value={link}
+        maxLength={MAX_LINK_CHARS}
+        readOnly={readOnly}
+        aria-describedby="repo-note"
+        onChange={(event) => {
+          setLink(event.target.value);
+          onChange(event.target.value);
+        }}
+      />
+      <p id="repo-note" className="text-sm text-muted-foreground">
+        {link.trim() ? (unfinishedLink(link) ?? "Check that your TA can open it.") : "Check that your TA can open it."} A few turns from your agent log go in this week&apos;s self-advocacy entry.
+      </p>
+    </div>
+  );
+}
+
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, entry, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [hints, setHints] = useState(firstHints);
   const [changed, setChanged] = useState(false);
@@ -181,6 +211,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
             )
           ) : entry ? (
             <EntryBox claims={claims} readOnly={mode === "closed"} onChange={saveClaims} />
+          ) : repo ? (
+            <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
           ) : (
             <div className="grid gap-2">
               <Label htmlFor="answer">Your answer</Label>

@@ -11,7 +11,7 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
-import { canStillChange, visibleTo } from "./fellow";
+import { canStillChange, openTo } from "./fellow";
 import { giveHint, hintBlock, lockFellow } from "./hints";
 import { CLOSING_QUESTIONS, FEEDBACK_A_PROBLEM, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, type KeptWords, type Say, type TestsRun } from "./interview-state";
 import { saysSomething, soundsLikeTrouble } from "./reply-rules";
@@ -54,7 +54,7 @@ const messagesToday = (db: Pick<Db, "chatMessage">, userId: string, now: Date) =
 
 async function readChat(db: Db, { place, userId, itemId, now }: Who): Promise<Chat | null> {
   const item = await db.homeworkItem.findFirst({
-    where: { ...visibleTo(place), id: itemId, interviewerOn: true },
+    where: { ...openTo(place, userId), id: itemId, interviewerOn: true },
     select: {
       kind: true,
       diagrams: true,

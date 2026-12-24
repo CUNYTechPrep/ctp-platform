@@ -260,3 +260,18 @@ export const WeeklyEntryNoOneHelped: Story = {
 };
 
 export const WeeklyEntryClosed: Story = { args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } } };
+
+/** A small task: the work is in a repo, and only its link is turned in. */
+export const RepoLink: Story = {
+  args: { hints: null, repo: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const link = canvas.getByLabelText("Link to your repo");
+    await userEvent.type(link, "github.com/maya/notes");
+    await expect(link).toHaveAccessibleDescription(/isn't a whole web address yet/);
+    await userEvent.clear(link);
+    await userEvent.type(link, "https://github.com/example/notes");
+    await expect(link).toHaveAccessibleDescription(/Check that your TA can open it/);
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "https://github.com/example/notes" })), { timeout: 4000 });
+  },
+};

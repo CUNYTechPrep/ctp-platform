@@ -15,6 +15,9 @@ export type ManagedItem = {
   title: string;
   kind: HomeworkKindName;
   section: string | null;
+  interviewPrep: boolean;
+  /** The title of the item that has to be turned in first. */
+  opensAfter: string | null;
   sheetHeading: string;
   newest: { versionId: string; number: number; published: boolean };
   /** The version fellows see now, when it isn't the newest. */
@@ -56,6 +59,9 @@ async function loadChatTotals(db: Db, cohortIds: string[]): Promise<Map<string, 
   );
 }
 
+const openerSelect = { select: { versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } } as const;
+const titleOf = (opener: { versions: { title: string }[] } | null) => opener?.versions[0]?.title ?? null;
+
 export const cohortsToPublish = (viewer: HomeworkViewer) => [...new Set(newestPlaces(viewer).filter((place) => canPublish(viewer, place.cohortId)).map(({ cohortId }) => cohortId))];
 
 export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<ManagedItem[]> {
@@ -68,13 +74,15 @@ export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<Man
       position: true,
       kind: true,
       sheetHeading: true,
+      interviewPrep: true,
       section: { select: { name: true } },
+      opensAfter: openerSelect,
       versions: { orderBy: { number: "desc" }, select: { id: true, number: true, title: true, publishedAt: true } },
       submissions: { select: { status: true, _count: { select: { hints: true } } } },
     },
   });
   const chats = await loadChatTotals(db, cohortIds);
-  return items.flatMap(({ versions, submissions, section, id, ...item }) => {
+  return items.flatMap(({ versions, submissions, section, id, opensAfter, ...item }) => {
     const newest = versions[0];
     if (!newest) return [];
     const live = versions.find(({ publishedAt }) => publishedAt !== null);
@@ -83,6 +91,7 @@ export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<Man
       itemId: id,
       title: newest.title,
       section: section?.name ?? null,
+      opensAfter: titleOf(opensAfter),
       newest: { versionId: newest.id, number: newest.number, published: newest.publishedAt !== null },
       live: live && live !== newest ? live.number : null,
       turnedIn: submissions.filter(({ status }) => status === "SUBMITTED").length,
@@ -92,7 +101,7 @@ export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<Man
   });
 }
 
-export type VersionPreview = Pick<Problem, "title" | "prompt" | "appMap" | "code" | "kind" | "week" | "diagrams"> & {
+export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> & Pick<Problem, "title" | "prompt" | "appMap" | "code" | "kind" | "week" | "diagrams"> & {
   versionId: string;
   number: number;
   published: boolean;
@@ -106,7 +115,7 @@ export type VersionPreview = Pick<Problem, "title" | "prompt" | "appMap" | "code
 export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, versionId: string): Promise<VersionPreview | null> {
   const version = await db.homeworkVersion.findUnique({
     where: { id: versionId },
-    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { cohortId: true, week: true, kind: true, sheetHeading: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
+    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { cohortId: true, week: true, kind: true, sheetHeading: true, interviewPrep: true, opensAfter: openerSelect, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
   });
   if (!version || !canPublish(viewer, version.item.cohortId)) return null;
   return {
@@ -118,6 +127,8 @@ export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, version
     kind: version.item.kind,
     diagrams: version.diagrams,
     sheetHeading: version.item.sheetHeading,
+    interviewPrep: version.item.interviewPrep,
+    opensAfter: titleOf(version.item.opensAfter),
     title: version.title,
     prompt: version.prompt,
     appMap: version.appMap as Diagram | null,

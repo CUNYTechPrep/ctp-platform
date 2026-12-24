@@ -11,7 +11,7 @@ import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
 import { closingProblems, factProblems } from "./reply-rules";
 
-export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY"] as const;
+export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO"] as const;
 export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 
 /** The files an import may send. Solutions are left out on purpose: they stay in the private repo. */
@@ -30,6 +30,10 @@ export type ParsedProblem = {
   sheetHeading: string;
   /** Set when only one section has it. */
   sectionSlug: string | null;
+  /** The slug of the item that has to be turned in first. */
+  opensAfter: string | null;
+  /** Only fellows on interview prep get it. */
+  interviewPrep: boolean;
   /** What fellows can draw their answer with. */
   diagrams: DiagramPiecesName;
   hintsOn: boolean;
@@ -80,6 +84,10 @@ const settingsSchema = z
     sheet: z.string().min(1).max(120).optional(),
     /** Only this section has it. */
     section: z.string().regex(/^[a-z0-9-]+$/).optional(),
+    /** Part 2 of something: the name of Part 1's folder, without its number. */
+    opensAfter: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of Part 1's folder without its number, like tidy-notes.").optional(),
+    /** Only fellows on interview prep get it. */
+    interviewPrep: yesNo.default(false),
   })
   .strict();
 
@@ -233,6 +241,7 @@ function parseJson<T>(name: string, text: string, schema: z.ZodType<T>, errors: 
 /** Default column heading: "W1 Problem 1: The longest name on the list". */
 function defaultSheetHeading(kind: HomeworkKindName, week: number, position: number, title: string): string {
   if (kind === "ENTRY") return `W${week} Self-advocacy`;
+  if (kind === "REPO") return `W${week} Small task: ${title}`;
   return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;
 }
 
@@ -258,11 +267,12 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   }
   const { title, week, position, kind, diagrams, hints, interviewer } = settings.data;
   const helped = kind === "CODE" || kind === "WRITING";
-  if (interviewer && !helped) errors.push(`There's nothing to talk about on ${kind === "TICK" ? "a TICK" : "an ENTRY"} item.`);
+  if (interviewer && !helped) errors.push(`There's nothing to talk about on ${kind === "ENTRY" ? "an" : "a"} ${kind} item.`);
   if (interviewer && !hints) errors.push("The interviewer gives the hints, so it needs hints: true.");
   if (diagrams !== "NONE" && kind !== "WRITING") errors.push("Only a WRITING item can have diagrams.");
   if (week !== Number(weekText)) errors.push(`problem.md says week ${week}, but the folder is week-${weekText}.`);
   if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
+  if (settings.data.opensAfter === slug) errors.push("It can't open after itself.");
   if (problemFile.body === "") errors.push("problem.md has no text for fellows to read.");
 
   let starters: ParsedProblem["starters"] = null;
@@ -326,6 +336,8 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       prompt: problemFile.body,
       sheetHeading: settings.data.sheet ?? defaultSheetHeading(kind, week, position, title),
       sectionSlug: settings.data.section ?? null,
+      opensAfter: settings.data.opensAfter ?? null,
+      interviewPrep: settings.data.interviewPrep,
       diagrams,
       hintsOn,
       appMap,
