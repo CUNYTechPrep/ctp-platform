@@ -11,7 +11,7 @@ import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
 import { closingProblems, factProblems } from "./reply-rules";
 
-export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK"] as const;
+export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY"] as const;
 export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 
 /** The files an import may send. Solutions are left out on purpose: they stay in the private repo. */
@@ -232,6 +232,7 @@ function parseJson<T>(name: string, text: string, schema: z.ZodType<T>, errors: 
 
 /** Default column heading: "W1 Problem 1: The longest name on the list". */
 function defaultSheetHeading(kind: HomeworkKindName, week: number, position: number, title: string): string {
+  if (kind === "ENTRY") return `W${week} Self-advocacy`;
   return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;
 }
 
@@ -256,7 +257,8 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
     return { ok: false, errors: [...errors, ...settings.error.issues.map((issue) => `problem.md settings${issue.path.length > 0 ? ` (${issue.path.join(".")})` : ""}: ${issue.message}`)] };
   }
   const { title, week, position, kind, diagrams, hints, interviewer } = settings.data;
-  if (interviewer && kind === "TICK") errors.push("There's nothing to talk about on a TICK item.");
+  const helped = kind === "CODE" || kind === "WRITING";
+  if (interviewer && !helped) errors.push(`There's nothing to talk about on ${kind === "TICK" ? "a TICK" : "an ENTRY"} item.`);
   if (interviewer && !hints) errors.push("The interviewer gives the hints, so it needs hints: true.");
   if (diagrams !== "NONE" && kind !== "WRITING") errors.push("Only a WRITING item can have diagrams.");
   if (week !== Number(weekText)) errors.push(`problem.md says week ${week}, but the folder is week-${weekText}.`);
@@ -291,7 +293,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
     }
   }
 
-  const hintsOn = hints && kind !== "TICK";
+  const hintsOn = hints && helped;
   let staff: Hints = { hints: [], neverSay: [] };
   if (hintsOn) {
     const parsed = parseHints(files["staff/hints.md"] ?? "");

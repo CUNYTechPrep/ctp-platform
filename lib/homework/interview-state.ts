@@ -40,7 +40,7 @@ export const MAX_KEPT_CHARS = 4_000;
 export const isTheirs = (kind: ChatKind) => kind === "MESSAGE" || kind === "STUCK" || kind === "DONE";
 
 /** Goes with every feedback, on the page and in the file they download. */
-export const FEEDBACK_NOTE = "This is practice. You aren't graded by AI, and nothing said here has any bearing on the FE ladder. What counts there is that you turn in your homework. Your TA can't see this.";
+export const FEEDBACK_NOTE = "This is practice. You aren't graded by AI, and nothing said here has any bearing on the FE ladder. What counts there is that your homework is turned in or excused. Your TA can't see this.";
 
 /** The last time they ran the tests on the code they have now. The tests run in their browser, so it comes from there. */
 export type TestsRun = { passed: number; total: number };

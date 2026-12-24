@@ -12,6 +12,7 @@ import { PublishButton } from "@/components/homework/publish-button";
 import { Badge } from "@/components/ui/badge";
 import { allowedKinds } from "@/lib/homework/design-answers";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
+import { NO_CLAIMS } from "@/lib/homework/entry";
 import { withHomeworkReader } from "@/lib/homework/page-access";
 import { loadVersionPreview } from "@/lib/homework/publishing";
 
@@ -53,6 +54,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               drawing={version.diagrams === "NONE" ? null : { answers: [], kinds: allowedKinds(version.diagrams) }}
               body=""
               maxLength={MAX_ANSWER_CHARS}
+              entry={version.kind === "ENTRY" ? { claims: NO_CLAIMS, before: [] } : null}
               code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}
               interview={null}
               hints={null}

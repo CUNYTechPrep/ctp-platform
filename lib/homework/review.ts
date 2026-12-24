@@ -6,13 +6,14 @@ import { canReadSubmission, canReviewSection, type HomeworkViewer, type ReviewSe
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
 import type { ExcuseToRead } from "./excuse-state";
-import { isSettled, progressOf, type Progress } from "./fellow";
+import { toClaims, type Claims, type Entry } from "./entry";
+import { isSettled, loadEntries, progressOf, type Progress } from "./fellow";
 import type { HomeworkKindName } from "./problem-files";
 import { dueAt } from "./weeks";
 import { toWork, workSelect } from "./work";
 
 export type GridColumn = { itemId: string; week: number; title: string; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null };
-export type GridCell = { progress: Progress; submissionId: string | null; submittedAt: Date | null };
+export type GridCell = { progress: Progress; submissionId: string | null; submittedAt: Date | null; /** A weekly entry that is turned in, with “No one this week” for who helped. Not a mistake, but a reason to check in. */ noOneHelped: boolean };
 export type GridRow = { memberId: string; name: string; signedIn: boolean; cells: GridCell[]; /** Turned in or excused. */ settled: number; pastDue: number };
 export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now. */ excuses: ExcuseToRead[] };
 
@@ -37,7 +38,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const userIds = members.flatMap(({ userId }) => (userId ? [userId] : []));
   const inGrid = { itemId: { in: columns.map(({ itemId }) => itemId) }, userId: { in: userIds } };
   const [submissions, excuses] = await Promise.all([
-    db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true } }),
+    db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true, claims: true } }),
     db.excuseRequest.findMany({ where: inGrid, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
   ]);
   const cellOf = ({ userId, itemId }: { userId: string | null; itemId: string }) => `${userId} ${itemId}`;
@@ -49,7 +50,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
     const { id, userId } = member;
     const cells = columns.map(({ itemId, due }): GridCell => {
       const submission = byCell.get(cellOf({ userId, itemId }));
-      return { progress: progressOf({ submission, excuse: excuseByCell.get(cellOf({ userId, itemId })), due, now }), submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null };
+      return { progress: progressOf({ submission, excuse: excuseByCell.get(cellOf({ userId, itemId })), due, now }), submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null, noOneHelped: submission?.status === "SUBMITTED" && toClaims(submission.claims).kudos.noOne };
     });
     return { memberId: id, name: nameOf(member), signedIn: userId !== null, cells, settled: cells.filter(({ progress }) => isSettled(progress)).length, pastDue: cells.filter(({ progress }) => progress === "past-due").length };
   });
@@ -82,6 +83,9 @@ export type ReviewedWork = {
   /** Whether this one is answered with drawings. */
   drawn: boolean;
   body: string;
+  claims: Claims;
+  /** For the weekly entry, the ones from other weeks, so a review can start from any of them. */
+  entries: Entry[];
   answers: DesignAnswer[];
   /** The language they turn in first. */
   code: { language: RunnerLanguage; code: string }[];
@@ -107,7 +111,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   if (!submission) return null;
   const { item, user, version } = submission;
   const sections = user.sectionMemberships.map(({ section }) => section).filter(({ cohortId }) => cohortId === item.cohortId);
-  if (!canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: sections })) return null;
+  const mayRead = (sectionId: string | null) => canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, sectionId, authorSections: sections });
+  if (!mayRead(item.sectionId)) return null;
 
   const work = toWork(submission);
   const section = sections.find((candidate) => canReviewSection(viewer, candidate)) ?? sections[0];
@@ -128,6 +133,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     current: item.cohortId === viewer.places[0]?.cohortId,
     drawn: item.diagrams !== "NONE",
     body: work.body,
+    claims: work.claims,
+    entries: item.kind === "ENTRY" ? (await loadEntries(db, item.cohortId, submission.userId, mayRead)).filter(({ week }) => week !== item.week) : [],
     answers: work.answers,
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))

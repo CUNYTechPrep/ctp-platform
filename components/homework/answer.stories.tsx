@@ -4,6 +4,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
 import type { Send } from "@/lib/homework/draft-saver";
+import { NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 
 const send = fn<Send>();
@@ -24,6 +25,7 @@ const meta = {
     drawing: null,
     body: "",
     maxLength: 50_000,
+    entry: null,
     interview: null,
     hints: { hints: [], block: "empty" },
     toClaude: false,
@@ -203,3 +205,58 @@ export const NotApproved: Story = {
     await expect(within(canvasElement).getByRole("button", { name: "Turn in" })).toBeEnabled();
   },
 };
+
+const claim = (text: string, link = ""): Claim => ({ text, link });
+const before: Claims = {
+  agents: claim("I caught the agent leaving out a check, and asked for it before I kept the code.", "https://example.com/log/3"),
+  execution: claim("I found a bug before it went out.", "https://example.com/pull/7"),
+  ownership: claim("I turned “add search” into four issues before anyone wrote code, so nobody waited.", "https://example.com/issues/12"),
+  collaboration: claim("I paired twice this week. Next I want to lead a review."),
+  kudos: { noOne: false, people: [{ who: "Sam", how: "Showed me how to read the logs." }] },
+};
+const entry = { claims: NO_CLAIMS, before: [{ submissionId: "e1", week: 2, claims: before }] };
+
+/** The weekly entry: a claim for each dimension, and the entries from other weeks. */
+export const WeeklyEntry: Story = {
+  args: { hints: null, entry },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const execution = within(canvas.getByRole("group", { name: "Execution" }));
+    await userEvent.type(execution.getByLabelText("What you did, and why it's strong"), "I found a bug before it went out.");
+    await userEvent.type(execution.getByLabelText("A link that shows it"), "example");
+    await expect(execution.getByText(/isn't a whole web address yet/)).toBeVisible();
+    await userEvent.clear(execution.getByLabelText("A link that shows it"));
+    await userEvent.type(execution.getByLabelText("A link that shows it"), "https://example.com/pull/7");
+    const collaboration = within(canvas.getByRole("group", { name: "Collaboration" }));
+    await expect(collaboration.getByLabelText("A link that shows it")).toHaveAccessibleDescription(/A review that caught a bug/);
+    await userEvent.type(collaboration.getByLabelText("What you did, and why it's strong"), "I paired twice.");
+    const help = within(canvas.getByRole("group", { name: "Who helped you this week, and how?" }));
+    await userEvent.type(help.getByLabelText("Who"), "Sam");
+    await userEvent.type(help.getByLabelText("How they helped"), "Read my pull request twice.");
+    await userEvent.click(help.getByRole("button", { name: "Add another person" }));
+    const second = within(help.getByRole("group", { name: "Person 2" }));
+    await expect(second.getByLabelText("Who")).toHaveFocus();
+    await userEvent.type(second.getByLabelText("Who"), "Theo");
+    await userEvent.type(second.getByLabelText("How they helped"), "Paired with me.");
+    const people = [{ who: "Sam", how: "Read my pull request twice." }, { who: "Theo", how: "Paired with me." }];
+    const claims = { agents: claim(""), execution: claim("I found a bug before it went out.", "https://example.com/pull/7"), ownership: claim(""), collaboration: claim("I paired twice."), kudos: { noOne: false, people } };
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims })), { timeout: 3_000 });
+    await expect(canvas.getByRole("link", { name: "https://example.com/issues/12" })).toHaveAttribute("rel", "noopener noreferrer");
+  },
+};
+
+/** No one helped: it takes the place of the list, and unticking it brings back what they typed. */
+export const WeeklyEntryNoOneHelped: Story = {
+  args: { hints: null, entry: { claims: before, before: [] } },
+  play: async ({ canvasElement }) => {
+    const help = within(within(canvasElement).getByRole("group", { name: "Who helped you this week, and how?" }));
+    await userEvent.click(help.getByRole("checkbox", { name: "No one this week" }));
+    await expect(help.queryByLabelText("Who")).toBeNull();
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...before, kudos: { noOne: true, people: [] } } })), { timeout: 3_000 });
+    await userEvent.click(help.getByRole("checkbox", { name: "No one this week" }));
+    await expect(help.getByLabelText("Who")).toHaveValue("Sam");
+    await userEvent.click(help.getByRole("checkbox", { name: "No one this week" }));
+  },
+};
+
+export const WeeklyEntryClosed: Story = { args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } } };

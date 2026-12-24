@@ -1,0 +1,79 @@
+// The weekly self-advocacy entry: one claim for each dimension, each with a link
+// that shows it, and who helped them that week. No server code, so the page can use it.
+
+import { z } from "zod";
+
+/** `example` is what they could link. */
+export const DIMENSIONS = [
+  { id: "agents", name: "Agents", example: "A few turns from your agent log." },
+  { id: "execution", name: "Execution", example: "A pull request with the issue it closes, or a solved problem with its tests." },
+  { id: "ownership", name: "Ownership", example: "Work you broke down, a deploy you shipped, or a slip you flagged early." },
+  { id: "collaboration", name: "Collaboration", example: "A review that caught a bug, kudos, or a decision you wrote up." },
+] as const;
+export type Dimension = (typeof DIMENSIONS)[number]["id"];
+
+export const MAX_CLAIM_CHARS = 1_000;
+export const MAX_LINK_CHARS = 500;
+
+/** The link is as they typed it, so it may not be an address. */
+const claimSchema = z.object({ text: z.string().max(MAX_CLAIM_CHARS), link: z.string().max(MAX_LINK_CHARS) }).strict();
+/** Fellows can add as many as they want. This only keeps one save from getting huge. */
+export const MAX_KUDOS = 100;
+export const MAX_WHO_CHARS = 100;
+export const MAX_HOW_CHARS = 500;
+const kudoSchema = z.object({ who: z.string().max(MAX_WHO_CHARS), how: z.string().max(MAX_HOW_CHARS) }).strict();
+/** `noOne` is an answer too, and then the list is empty. */
+const kudosSchema = z
+  .object({ noOne: z.boolean(), people: z.array(kudoSchema).max(MAX_KUDOS) })
+  .strict()
+  .refine(({ noOne, people }) => !noOne || people.length === 0);
+export type Kudo = z.infer<typeof kudoSchema>;
+export type Kudos = z.infer<typeof kudosSchema>;
+
+/** The whole entry, because it saves while they type. */
+export const claimsSchema = z.object({ agents: claimSchema, execution: claimSchema, ownership: claimSchema, collaboration: claimSchema, kudos: kudosSchema }).strict();
+export type Claim = z.infer<typeof claimSchema>;
+export type Claims = z.infer<typeof claimsSchema>;
+
+const EMPTY: Claim = { text: "", link: "" };
+export const NO_CLAIMS: Claims = { agents: EMPTY, execution: EMPTY, ownership: EMPTY, collaboration: EMPTY, kudos: { noOne: false, people: [] } };
+
+/** What a submission has saved. Null before the first save, and for other kinds of homework. */
+export const toClaims = (saved: unknown): Claims => claimsSchema.safeParse(saved).data ?? NO_CLAIMS;
+
+/** One that is turned in. */
+export type Entry = { submissionId: string; week: number; claims: Claims };
+
+/** The link as an address that is safe to put on a page, or null. */
+export function safeLink(text: string): string | null {
+  try {
+    const url = new URL(text.trim());
+    return url.protocol === "https:" && url.hostname.includes(".") && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+const isBlank = (text: string) => text.trim() === "";
+
+/** The ones with something in them. A line they added and never used doesn't count. */
+export const namedKudos = ({ people }: Kudos) => people.filter(({ who, how }) => !isBlank(who + how));
+
+export const isEmptyEntry = (claims: Claims) => DIMENSIONS.every(({ id }) => isBlank(claims[id].text + claims[id].link)) && !claims.kudos.noOne && namedKudos(claims.kudos).length === 0;
+
+/** What is missing before an entry can be turned in, or null. */
+export function unfinishedEntry(claims: Claims): string | null {
+  for (const { id, name } of DIMENSIONS) {
+    const { text, link } = claims[id];
+    if (isBlank(text)) return `${name} is still empty. Write a sentence or two there first.`;
+    // A week with nothing strong to claim there may have nothing to link either.
+    if (!isBlank(link) && !safeLink(link)) return `The link for ${name} isn't a whole web address. It starts with https://.`;
+  }
+  const named = namedKudos(claims.kudos);
+  if (!claims.kudos.noOne && named.length === 0) return "Say who helped you this week and how, or tick “No one this week”.";
+  for (const { who, how } of named) {
+    if (isBlank(who)) return "One of the people who helped you has no name yet.";
+    if (isBlank(how)) return `Say how ${who.trim()} helped you.`;
+  }
+  return null;
+}

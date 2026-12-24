@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
+import { NO_CLAIMS } from "./entry";
 import { askInterviewer, type InterviewQuestion } from "./ask-interviewer";
 
 const question: InterviewQuestion = {
   prompt: "Find the longest name.",
   map: null,
-  work: { body: "", language: "python", drafts: { python: "longest = None" }, answers: [] },
+  work: { body: "", claims: NO_CLAIMS, language: "python", drafts: { python: "longest = None" }, answers: [] },
   notes: {
     neverSay: ["compare lengths"],
     hints: [{ tier: 1, note: "SECRET NOTE", writtenHint: "SECRET HINT?" }],

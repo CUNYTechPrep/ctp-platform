@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
+import { NO_CLAIMS } from "./entry";
 import { hintMessages, writeHint, type HintQuestion } from "./write-hint";
 
 const question: HintQuestion = {
   tier: 2,
   prompt: "Find the longest name.",
   map: null,
-  work: { body: "", language: "python", drafts: { python: "longest = 0" }, answers: [] },
+  work: { body: "", claims: NO_CLAIMS, language: "python", drafts: { python: "longest = 0" }, answers: [] },
   earlier: ["What does longest hold?"],
   notes: { neverSay: ["compare lengths"], interview: null, hints: [1, 2, 3, 4].map((tier) => ({ tier, note: `note ${tier}`, writtenHint: `Written ${tier}?` })) },
 };

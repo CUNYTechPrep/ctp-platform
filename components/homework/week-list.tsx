@@ -1,4 +1,4 @@
-import { Braces, ListChecks, PenLine } from "lucide-react";
+import { Braces, ListChecks, Megaphone, PenLine } from "lucide-react";
 import Link from "next/link";
 
 import { ProgressBadge } from "@/components/homework/progress-badge";
@@ -10,6 +10,7 @@ const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces }> = {
   CODE: { label: "Interview problem", icon: Braces },
   WRITING: { label: "Exercise", icon: PenLine },
   TICK: { label: "To do", icon: ListChecks },
+  ENTRY: { label: "Self-advocacy", icon: Megaphone },
 };
 
 const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];

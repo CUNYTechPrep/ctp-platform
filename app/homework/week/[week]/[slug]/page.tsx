@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getRouter } from "@/lib/ai/classroom-router";
 import { allowedKinds } from "@/lib/homework/design-answers";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
+import { NO_CLAIMS } from "@/lib/homework/entry";
 import { canStillChange, loadProblem, progressOf } from "@/lib/homework/fellow";
 import { nextHint } from "@/lib/homework/hints";
 import { loadInterview } from "@/lib/homework/interviewer";
@@ -56,6 +57,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       drawing={problem.diagrams === "NONE" ? null : { answers: work?.answers ?? [], kinds: allowedKinds(problem.diagrams) }}
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
+      entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries } : null}
       interview={interview}
       hints={hints}
       toClaude={router !== null}

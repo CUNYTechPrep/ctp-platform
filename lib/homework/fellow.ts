@@ -8,6 +8,7 @@ import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
+import { toClaims, type Claims, type Entry } from "./entry";
 import type { Excuse } from "./excuse-state";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
@@ -47,8 +48,8 @@ export const visibleTo = (place: HomeworkPlace) => ({
 const newestPublished = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } as const;
 
 const pickWork = (row: Parameters<typeof toWork>[0]) => {
-  const { body, drafts, answers } = toWork(row);
-  return { body, drafts, answers };
+  const { body, claims, drafts, answers } = toWork(row);
+  return { body, claims, drafts, answers };
 };
 
 async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
@@ -89,6 +90,7 @@ export type ProblemWork = {
   submittedAt: Date | null;
   updatedAt: Date;
   body: string;
+  claims: Claims;
   drafts: Partial<Record<RunnerLanguage, string>>;
   answers: DesignAnswer[];
 };
@@ -110,6 +112,8 @@ export type Problem = {
   code: { starters: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage } | null;
   work: ProblemWork | null;
   excuse: Excuse | null;
+  /** For the weekly entry, the ones from other weeks. */
+  entries: Entry[];
 };
 
 /** What a page shows of a version. Used by the fellow's page and the instructor's preview, so the two can't differ. */
@@ -139,6 +143,16 @@ export function toProblemCode(version: VersionRow, language: RunnerLanguage): Pr
     },
     language,
   };
+}
+
+/** The weekly entries someone turned in, newest first. When somebody else reads them, `mayRead` is asked about each one, by the section its item is for. */
+export async function loadEntries(db: Db, cohortId: string, userId: string, mayRead: (sectionId: string | null) => boolean = () => true): Promise<Entry[]> {
+  const rows = await db.submission.findMany({
+    where: { userId, status: "SUBMITTED", item: { cohortId, kind: "ENTRY" } },
+    orderBy: { item: { week: "desc" } },
+    select: { id: true, claims: true, item: { select: { week: true, sectionId: true } } },
+  });
+  return rows.filter(({ item }) => mayRead(item.sectionId)).map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) }));
 }
 
 /** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. */
@@ -183,6 +197,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     due: dueAt(classes, item.week),
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
+    entries: item.kind === "ENTRY" ? (await loadEntries(db, place.cohortId, userId)).filter((entry) => entry.week !== item.week) : [],
     work: submission && {
       status: submission.status,
       submittedAt: submission.submittedAt,

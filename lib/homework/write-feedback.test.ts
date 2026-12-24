@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
+import { NO_CLAIMS } from "./entry";
 import type { ChatLine } from "./interview-state";
 import { feedbackProblems } from "./reply-rules";
 import { writeFeedback, type FeedbackQuestion } from "./write-feedback";
@@ -9,7 +10,7 @@ const messages: ChatLine[] = ["I'd keep the longest one so far", "Each name gets
 const question: FeedbackQuestion = {
   prompt: "Find the longest name.",
   map: null,
-  work: { body: "", language: "python", drafts: { python: "longest = None\nfor name in names:" }, answers: [] },
+  work: { body: "", claims: NO_CLAIMS, language: "python", drafts: { python: "longest = None\nfor name in names:" }, answers: [] },
   notes: { neverSay: ["compare lengths"], hints: [], interview: { facts: [{ question: "Can it be empty?", answer: "Yes." }], theirsToDecide: ["Ties"], closingNote: "CLOSING NOTE", closingQuestions: ["One?", "Two?"] } },
   lines: messages,
   tests: { passed: 2, total: 5 },

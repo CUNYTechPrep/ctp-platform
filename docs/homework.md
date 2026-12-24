@@ -30,8 +30,8 @@ One folder for each problem: `<cohort>/week-01/01-longest-name/`.
 | `staff/facts.md` | What the interviewer can share, what it hands back, and how it closes | yes, when `interviewer` is `true` |
 | `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
 
-Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`
-or `TICK`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
+Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
+`TICK` or `ENTRY`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
 `tables` for tables only, or `true` for every piece. Two more are optional: `sheet`, the column heading in the backup sheet, and `section`,
 when only one section has it.
 
@@ -209,6 +209,22 @@ something written under it. After that it's like any other work: it can change
 until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
+
+**The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
+claim for each dimension (Agents, Execution, Ownership and Collaboration), with a
+sentence or two on why it's strong and a link. Where a fellow has nothing strong to
+claim, they say what they did and what's next, and they can leave the link out, so
+turning in only stops for a missing sentence or a broken link. The platform counts
+nothing and promotes nobody. It has no hints and no interviewer, so it's one
+`problem.md` a week with `hints: false`. It's turned in like everything else, as one
+item with all four there, and who helped them. Nobody grades it. A fellow and whoever
+reviews them see the entries from other weeks under each one, so they're all in one
+place at the end of each sprint, when promotions are decided.
+
+The entry also asks who helped them this week, and how, with as many people as they like or
+“No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
+and `/homework/review` says “No one helped” under that entry for the section's TA and the
+instructors. No other fellow sees it.
 
 **Asking to be excused** (`lib/homework/excuses.ts`) is the other choice for every
 item, before or after it's due. The fellow writes a reason, and the section's TA or
