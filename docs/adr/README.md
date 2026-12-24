@@ -53,12 +53,13 @@ Typos and broken links can be fixed in place.
 | 0001 | [Next.js App Router API via vinext on Cloudflare Workers](0001-vinext-on-cloudflare-workers.md) | Accepted | 2026-12-19 |
 | 0002 | [shadcn/ui on Tailwind CSS v4 with components copied into the repo](0002-shadcn-ui-design-system.md) | Accepted | 2026-12-19 |
 | 0003 | [Postgres on Neon with Prisma as the ORM](0003-neon-postgres-with-prisma.md) | Accepted | 2026-12-19 |
-| 0004 | [GitHub and magic-link sign-in with Better Auth](0004-github-and-magic-link-sign-in.md) | Accepted | 2026-12-19 |
+| 0004 | [GitHub and magic-link sign-in with Better Auth](0004-github-and-magic-link-sign-in.md) | Accepted (email provider superseded by 0010) | 2026-12-19 |
 | 0005 | [A fresh CTP design system on top of shadcn/ui](0005-fresh-design-system.md) | Accepted | 2026-12-19 |
 | 0006 | [Avatars in R2, served through the Worker under the profile visibility rule](0006-avatars-served-through-the-worker.md) | Accepted | 2026-12-19 |
 | 0007 | [Profile visibility, profile creation and 404 for hidden profiles](0007-profile-visibility-and-creation.md) | Accepted | 2026-12-19 |
 | 0008 | [Page-error gate in the production build, with Playwright against the built Worker](0008-page-error-gate-in-the-build.md) | Accepted | 2026-12-19 |
 | 0009 | [Storybook 11 with its Vitest integration for component and page tests](0009-storybook-with-vitest-browser-mode.md) | Accepted | 2026-12-19 |
+| 0010 | [Cloudflare Email Service for magic-link email](0010-cloudflare-email-service-for-magic-links.md) | Accepted | 2026-12-20 |
 | 0011 | [A seeded database of fake people, and masked read-only views for the Data teams](0011-fake-people-and-masked-analytics-views.md) | Proposed | 2026-12-21 |
 | 0012 | [One shared events table in Postgres, with a naming convention and a catalog](0012-one-shared-events-table.md) | Proposed | 2026-12-21 |
 | 0013 | [Experiments defined in code with stored assignments, feature flags in the database](0013-experiments-in-code-flags-in-the-database.md) | Proposed | 2026-12-21 |

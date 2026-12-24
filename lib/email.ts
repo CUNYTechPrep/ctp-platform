@@ -1,6 +1,7 @@
-// Mailer interface for magic-link email. Production sends through the Resend
-// HTTP API. Local development logs the message and keeps the last message per
-// address in an outbox, which the dev-only route /api/dev/outbox reads.
+// Mailer interface for magic-link email. Production sends through Cloudflare
+// Email Service with the Worker's `EMAIL` send_email binding (docs/auth.md).
+// Local development logs the message and keeps the last message per address in
+// an outbox, which the dev-only route /api/dev/outbox reads.
 
 import type { KeyValueStore } from "./auth/rate-limit";
 
@@ -63,27 +64,103 @@ export function magicLinkMessage(input: { to: string; url: string }): MailMessag
   return { to: input.to, subject, text, html };
 }
 
-/** Resend HTTP API. Errors name the HTTP status only, never the response body or key. */
-export function createResendMailer(options: { apiKey: string; from: string; fetchImpl?: typeof fetch }): Mailer {
-  const fetchImpl = options.fetchImpl ?? fetch;
+/** A sender: a bare address, or a display name with an address. */
+export type MailFrom = string | { email: string; name: string };
+
+const ADDRESS = /^[^\s@<>"(),;:]+@[^\s@<>"(),;:]+\.[^\s@<>"(),;:]+$/;
+const NAMED_ADDRESS = /^(.+?)\s*<([^<>]+)>$/;
+
+/**
+ * Parses EMAIL_FROM. Accepts `no-reply@example.org` or
+ * `CUNY Tech Prep <no-reply@example.org>`. Returns null when the value is not
+ * one of those shapes, so the caller can name the variable in its error.
+ */
+export function parseSender(value: string): MailFrom | null {
+  const trimmed = value.trim();
+  if (ADDRESS.test(trimmed)) return trimmed;
+  const match = NAMED_ADDRESS.exec(trimmed);
+  if (!match) return null;
+  const name = (match[1] ?? "").trim().replace(/^"(.*)"$/, "$1").trim();
+  const email = (match[2] ?? "").trim();
+  if (!name || !ADDRESS.test(email)) return null;
+  return { email, name };
+}
+
+/** The part of Cloudflare's `SendEmail` binding this module uses. */
+export type EmailBinding = {
+  send(message: { to: string; from: MailFrom; subject: string; text: string; html: string }): Promise<{ messageId: string }>;
+};
+
+/** True when value looks like a send_email binding (an object with a send method). */
+export function isEmailBinding(value: unknown): value is EmailBinding {
+  return typeof value === "object" && value !== null && typeof (value as { send?: unknown }).send === "function";
+}
+
+/**
+ * Why a send failed, in terms the sign-in page can act on:
+ * - daily_limit: the account's daily sending quota is used up. Retrying soon will not help.
+ * - busy: a short-term rate or burst limit. Retrying in a minute may work.
+ * - undeliverable: the recipient address is suppressed or rejected the message.
+ * - not_configured: the sender, domain, plan or account needs attention in Cloudflare.
+ * - unavailable: a temporary service problem.
+ * - failed: anything else.
+ */
+export type MailFailure = "daily_limit" | "busy" | "undeliverable" | "not_configured" | "unavailable" | "failed";
+
+/** A failed send. The message names the failure and the provider's code only, never the address or the email body. */
+export class MailerError extends Error {
+  readonly failure: MailFailure;
+  readonly code: string | null;
+
+  constructor(failure: MailFailure, code: string | null, detail?: string) {
+    super(detail ?? `Email send failed (${code ?? failure})`);
+    this.name = "MailerError";
+    this.failure = failure;
+    this.code = code;
+  }
+}
+
+// Error codes from https://developers.cloudflare.com/email-service/api/send-emails/workers-api/
+const FAILURE_BY_CODE: Record<string, MailFailure> = {
+  E_DAILY_LIMIT_EXCEEDED: "daily_limit",
+  E_RATE_LIMIT_EXCEEDED: "busy",
+  E_RECIPIENT_SUPPRESSED: "undeliverable",
+  E_DELIVERY_FAILED: "undeliverable",
+  E_SENDER_NOT_VERIFIED: "not_configured",
+  E_SENDER_DOMAIN_NOT_AVAILABLE: "not_configured",
+  E_SENDER_DOMAIN_NOT_CONFIGURED: "not_configured",
+  E_RECIPIENT_NOT_ALLOWED: "not_configured",
+  E_RECIPIENT_PLAN_RESTRICTED: "not_configured",
+  E_ACCOUNT_SUSPENDED: "not_configured",
+  E_EMAIL_SENDING_NOT_READY: "unavailable",
+  E_INTERNAL_SERVER_ERROR: "unavailable",
+};
+
+const CODE_SHAPE = /^E_[A-Z_]+$/;
+
+/** Maps an error thrown by the binding to a MailerError. Unknown codes become "failed". */
+export function cloudflareMailerError(error: unknown): MailerError {
+  const raw = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+  // Only a code of the documented shape is kept, so nothing else from the error reaches logs.
+  const code = typeof raw === "string" && CODE_SHAPE.test(raw) ? raw : null;
+  const failure = (code !== null && Object.hasOwn(FAILURE_BY_CODE, code) ? FAILURE_BY_CODE[code] : undefined) ?? "failed";
+  return new MailerError(failure, code);
+}
+
+/** Cloudflare Email Service through the Worker's send_email binding. */
+export function createCloudflareMailer(options: { binding: EmailBinding; from: MailFrom }): Mailer {
   return {
     async send(message) {
-      const response = await fetchImpl("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${options.apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
+      try {
+        await options.binding.send({
+          to: message.to,
           from: options.from,
-          to: [message.to],
           subject: message.subject,
           text: message.text,
           html: message.html,
-        }),
-      });
-      if (!response.ok) {
-        throw new Error(`Resend request failed with HTTP ${response.status}`);
+        });
+      } catch (error) {
+        throw cloudflareMailerError(error);
       }
     },
   };
@@ -108,11 +185,14 @@ export function createDevMailer(options: { store: KeyValueStore | null; log?: (l
   };
 }
 
+export const UNCONFIGURED_MESSAGE =
+  "Email is not configured. Set EMAIL_FROM and bind EMAIL (send_email) for Cloudflare Email Service, or DEV_OUTBOX=1 for local development.";
+
 /** Mailer that refuses to send. Used when no sender is configured, so sign-in fails closed. */
 export function createUnconfiguredMailer(): Mailer {
   return {
     async send() {
-      throw new Error("Email is not configured. Set RESEND_API_KEY and EMAIL_FROM, or DEV_OUTBOX=1 for local development.");
+      throw new MailerError("not_configured", null, UNCONFIGURED_MESSAGE);
     },
   };
 }

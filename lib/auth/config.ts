@@ -2,10 +2,11 @@
 // so tests can pass a fake one. Errors name the variable, never its value.
 
 import { parseLoginList } from "./policy";
+import { isEmailBinding, parseSender, type EmailBinding, type MailFrom } from "../email";
 import { stringVar, type RuntimeEnv } from "../env";
 
 export type MailerConfig =
-  | { kind: "resend"; apiKey: string; from: string }
+  | { kind: "cloudflare"; binding: EmailBinding; from: MailFrom }
   | { kind: "dev-outbox" }
   | { kind: "none" };
 
@@ -53,18 +54,24 @@ export function readAuthConfig(env: RuntimeEnv): AuthConfig {
   const github = clientId && clientSecret ? { clientId, clientSecret } : null;
 
   const devOutbox = env.DEV_OUTBOX === "1";
-  const resendKey = stringVar(env, "RESEND_API_KEY");
+  const rawFrom = stringVar(env, "EMAIL_FROM");
   let mailer: MailerConfig;
-  if (resendKey) {
+  if (rawFrom) {
+    // wrangler dev binds a simulated EMAIL locally, so the binding cannot tell
+    // production from development. EMAIL_FROM can: it is only set for real sending.
     if (devOutbox) {
       // A dev outbox would expose sign-in tokens on a production deployment.
-      throw new Error("DEV_OUTBOX must not be set when RESEND_API_KEY is set. Remove DEV_OUTBOX for production.");
+      throw new Error("DEV_OUTBOX must not be set when EMAIL_FROM is set. Remove DEV_OUTBOX for production.");
     }
-    const from = stringVar(env, "EMAIL_FROM");
+    const from = parseSender(rawFrom);
     if (!from) {
-      throw new Error("EMAIL_FROM is not set. It is required when RESEND_API_KEY is set.");
+      throw new Error("EMAIL_FROM must be an address (no-reply@example.org) or a name and address (CUNY Tech Prep <no-reply@example.org>).");
     }
-    mailer = { kind: "resend", apiKey: resendKey, from };
+    const binding = env.EMAIL;
+    if (!isEmailBinding(binding)) {
+      throw new Error("EMAIL_FROM is set but the EMAIL send_email binding is missing. Add it to wrangler.jsonc (see docs/auth.md).");
+    }
+    mailer = { kind: "cloudflare", binding, from };
   } else if (devOutbox) {
     mailer = { kind: "dev-outbox" };
   } else {

@@ -9,7 +9,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { magicLink } from "better-auth/plugins/magic-link";
 
-import { createDevMailer, createResendMailer, createUnconfiguredMailer, magicLinkMessage, type Mailer } from "../email";
+import { createCloudflareMailer, createDevMailer, createUnconfiguredMailer, magicLinkMessage, MailerError, type Mailer } from "../email";
 import { type AuthConfig } from "./config";
 import {
   applySignInGrant,
@@ -22,6 +22,7 @@ import {
   type HookDeps,
 } from "./hooks";
 import { recordEventSafely } from "../events/record";
+import { emailFailureRefusal } from "./messages";
 import { normalizeLogin } from "./policy";
 import { safeNextPath } from "./redirect";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
@@ -42,13 +43,24 @@ const MAGIC_LINK_TTL_SECONDS = 15 * 60;
 
 export function mailerFor(config: AuthConfig, kv: KeyValueStore | null): Mailer {
   switch (config.mailer.kind) {
-    case "resend":
-      return createResendMailer({ apiKey: config.mailer.apiKey, from: config.mailer.from });
+    case "cloudflare":
+      return createCloudflareMailer({ binding: config.mailer.binding, from: config.mailer.from });
     case "dev-outbox":
       return createDevMailer({ store: kv });
     case "none":
       return createUnconfiguredMailer();
   }
+}
+
+/**
+ * Turns a failed send into an APIError the sign-in page shows as is. Logs the
+ * failure kind and provider code only, never the address or the link.
+ */
+export function magicLinkSendError(error: unknown, log: (line: string) => void = (line) => console.error(line)): APIError {
+  const mailError = error instanceof MailerError ? error : new MailerError("failed", null);
+  log(`auth: magic-link email not sent: ${mailError.message}`);
+  const refusal = emailFailureRefusal(mailError.failure);
+  return new APIError(refusal.status, { code: refusal.code, message: refusal.message });
 }
 
 export function createAuth(options: CreateAuthOptions) {
@@ -84,7 +96,11 @@ export function createAuth(options: CreateAuthOptions) {
       magicLink({
         expiresIn: MAGIC_LINK_TTL_SECONDS,
         sendMagicLink: async ({ email, url }) => {
-          await mailer.send(magicLinkMessage({ to: email, url }));
+          try {
+            await mailer.send(magicLinkMessage({ to: email, url }));
+          } catch (error) {
+            throw magicLinkSendError(error);
+          }
         },
       }),
     ],

@@ -83,8 +83,9 @@ only. Remove a login from the list once an invitation or a staff account exists.
 | `BETTER_AUTH_URL` | yes | Public origin, no path. Local: `http://localhost:8787` (`pnpm start`). |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | for GitHub | Without both, GitHub sign-in is not offered. |
 | `BOOTSTRAP_STAFF_GITHUB_LOGINS` | no | See above. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | production | `EMAIL_FROM` is required with the key. |
-| `DEV_OUTBOX` | development | `1` logs sign-in links and enables the dev outbox. Must not be set with `RESEND_API_KEY`. |
+| `EMAIL_FROM` | production | Sender for magic links, `no-reply@example.org` or `CUNY Tech Prep <no-reply@example.org>`. Setting it turns on sending through the `EMAIL` binding. |
+| `EMAIL` (binding) | production | `send_email` binding in `wrangler.jsonc`. Required when `EMAIL_FROM` is set. |
+| `DEV_OUTBOX` | development | `1` logs sign-in links and enables the dev outbox. Must not be set with `EMAIL_FROM`. |
 
 The app fails with a message that names the variable (never its value) when a
 required setting is missing. Without a mailer, magic-link requests fail
@@ -105,14 +106,74 @@ Local values go in `.dev.vars` (copied to `dist/server/.dev.vars` by
 The app asks for the `read:user` and `user:email` scopes. Only a verified
 GitHub email is used for invitation matching and account linking.
 
-## Resend (magic-link email)
+## Cloudflare Email Service (magic-link email)
 
-1. Add and verify the sending domain in Resend.
-2. Create an API key with send access. Set `RESEND_API_KEY` as a Worker secret.
-3. Set `EMAIL_FROM` to an address on the verified domain, for example `CUNY Tech Prep <no-reply@example.org>`.
+Magic links are sent with the `EMAIL` `send_email` binding
+([ADR 0010](adr/0010-cloudflare-email-service-for-magic-links.md)). The binding
+is in `wrangler.jsonc`. The app sends through it only when `EMAIL_FROM` is set.
 
-Email goes through `https://api.resend.com/emails` with `fetch`. Errors name
-the HTTP status only, never the response body or the key.
+### Account setup (once, in the Cloudflare dashboard)
+
+1. Put the account on **Workers Paid**. On Workers Free, Email Service only
+   sends to verified destination addresses, so guests would get no link.
+   Workers Paid includes 3,000 emails a month, then $0.35 per 1,000.
+2. Before onboarding, check the domain's DMARC record (`_dmarc.<domain>`).
+   Cloudflare adds one with `p=reject` **only if the domain has none**, and a
+   Worker rollback does not undo DNS. If the domain also carries staff mail (for
+   example Google Workspace) and has no DMARC record, either:
+   - add your own DMARC record first with `p=none` and a report address, read
+     the reports for a week or two, and confirm every sender is *aligned* (its
+     DKIM signing domain or its SPF return-path domain matches the visible From
+     domain; passing SPF or DKIM for some other domain is not enough), or
+   - send magic links from a separate subdomain (for example
+     `mail.<domain>`) so the staff domain's policy is left alone.
+3. Onboard the sending domain: Compute, Email Service, Email Sending, Onboard
+   Domain, then pick the domain (its DNS is on Cloudflare). Review the records
+   before you select Done: MX, SPF and DKIM on `cf-bounce.<domain>`, plus DMARC
+   if there was none. Wait until the domain shows as ready.
+4. Set `EMAIL_FROM` on the Worker to an address on that domain, for example
+   `wrangler secret put EMAIL_FROM --env production` with
+   `CUNY Tech Prep <no-reply@example.org>`. The `EMAIL` binding is at the top
+   level of `wrangler.jsonc` only for now; the staging and production
+   environments get their own copy in a follow-up. Until that lands, don't set
+   `EMAIL_FROM` on a deployed environment: with `EMAIL_FROM` and no binding,
+   the auth config refuses to start.
+5. Deploy (`pnpm run deploy`). The binding is created from `wrangler.jsonc`.
+6. Request a sign-in link for an outside mailbox (not one on the sending domain)
+   and check that it arrives and is not in spam.
+7. Only after that works, delete any old `RESEND_API_KEY` secret. Nothing in
+   this version reads it, so leaving it until then keeps a rollback to the
+   Resend version possible.
+
+### Limits and demo night
+
+New accounts start with a daily sending quota that Cloudflare does not publish,
+and per-zone burst limits apply. Before demo night, request a higher limit in
+the dashboard (Manage account, Limits, Request increase, Email Service). Ask
+early: Cloudflare gives no timeline.
+
+When a send fails, the sign-in page shows a fixed message by cause:
+
+| Cloudflare code | Page message (code) |
+| --- | --- |
+| `E_DAILY_LIMIT_EXCEEDED` | Daily limit used up, ask staff (`email_daily_limit`, 503) |
+| `E_RATE_LIMIT_EXCEEDED` | Busy, wait a minute (`email_busy`, 429) |
+| `E_RECIPIENT_SUPPRESSED`, `E_DELIVERY_FAILED` | Check the address or use another (`email_undeliverable`, 400) |
+| anything else | Could not send, try again or ask staff (`email_unavailable`, 503) |
+
+The server log has the cause and Cloudflare's code (`auth: magic-link email not
+sent: ...`), never the address or the link. Sender, domain and plan problems
+(`E_SENDER_*`, `E_RECIPIENT_PLAN_RESTRICTED`, `E_RECIPIENT_NOT_ALLOWED`,
+`E_ACCOUNT_SUSPENDED`) show the generic message to the guest; fix them in the
+dashboard.
+
+### Local development
+
+`wrangler dev` simulates the binding: it logs messages and delivers nothing.
+Use `DEV_OUTBOX=1` (the default in `.dev.vars.example`) and leave `EMAIL_FROM`
+empty. To send real mail from `wrangler dev`, set `"remote": true` on the
+binding and set `EMAIL_FROM` without `DEV_OUTBOX`; it then sends to real
+recipients, so use test addresses.
 
 ## KV (rate limits and dev outbox)
 
@@ -138,7 +199,7 @@ With `DEV_OUTBOX=1` in `.dev.vars`:
 - `GET /api/dev/outbox?email=<address>` returns it as JSON. Without the flag, the route answers 404.
 
 The outbox returns live sign-in links to anyone who can reach the route. The
-config refuses `DEV_OUTBOX=1` together with `RESEND_API_KEY`, but do not set it
+config refuses `DEV_OUTBOX=1` together with `EMAIL_FROM`, but do not set it
 on a deployed Worker in any case.
 
 ## Route protection

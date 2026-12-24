@@ -1,6 +1,6 @@
 # 0004. GitHub and magic-link sign-in with Better Auth, roles from invitations
 
-- **Status:** Accepted
+- **Status:** Accepted. The email provider (Resend) is superseded by [0010](0010-cloudflare-email-service-for-magic-links.md); the sign-in decision stands.
 - **Date:** 2026-12-19
 
 ## Context
@@ -77,8 +77,9 @@ Evidence in the repo:
   They expire 15 minutes after issue, and an expired link is refused. The row
   may stay in the table until cleanup. Better Auth's default is
   `storeToken: "plain"`.
-- Mail needs a provider. Production uses Resend. Without a mailer, magic-link
-  requests fail closed and send nothing.
+- Mail needs a provider. Production uses Resend (superseded by
+  [0010](0010-cloudflare-email-service-for-magic-links.md): Cloudflare Email
+  Service). Without a mailer, magic-link requests fail closed and send nothing.
 - Invitations are created in SQL until the profiles step adds an admin screen.
 - Only a verified GitHub email counts for matching and linking.
 

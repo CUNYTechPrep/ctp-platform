@@ -25,6 +25,12 @@
   // `wrangler r2 bucket create ctp-avatars` (see docs/profiles.md).
   "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars" }],
 
+  // EMAIL: Cloudflare Email Service, which sends magic-link email (lib/email.ts).
+  // `wrangler dev` simulates the binding: it logs messages and delivers nothing.
+  // The app only sends through it when EMAIL_FROM is set. Production needs
+  // Workers Paid and an onboarded sending domain (see docs/auth.md).
+  "send_email": [{ "name": "EMAIL" }],
+
   // Deployed environments (docs/deploys.md). The top level above is the local
   // and CI environment. Bindings are not inherited, so each environment lists
   // its own. Build for one with CLOUDFLARE_ENV=staging pnpm build:bundle.

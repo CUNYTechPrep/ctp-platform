@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { REFUSAL_MESSAGES } from "./policy";
-import { RATE_LIMIT_MESSAGE, signInErrorMessage } from "./messages";
+import {
+  EMAIL_BUSY_MESSAGE,
+  EMAIL_DAILY_LIMIT_MESSAGE,
+  EMAIL_UNAVAILABLE_MESSAGE,
+  EMAIL_UNDELIVERABLE_MESSAGE,
+  RATE_LIMIT_MESSAGE,
+  emailFailureRefusal,
+  signInErrorMessage,
+} from "./messages";
 
 describe("signInErrorMessage", () => {
   it("returns null when there is no error", () => {
@@ -29,5 +37,38 @@ describe("signInErrorMessage", () => {
   it("does not treat prototype keys as codes", () => {
     expect(signInErrorMessage("constructor")).toBe("Sign-in did not complete. Try again, or ask CTP staff for help.");
     expect(signInErrorMessage("__proto__")).toBe("Sign-in did not complete. Try again, or ask CTP staff for help.");
+  });
+});
+
+describe("emailFailureRefusal", () => {
+  it("tells the person the daily email limit is used up, and that retrying soon will not help", () => {
+    expect(emailFailureRefusal("daily_limit")).toEqual({
+      code: "email_daily_limit",
+      message: EMAIL_DAILY_LIMIT_MESSAGE,
+      status: "SERVICE_UNAVAILABLE",
+    });
+    expect(EMAIL_DAILY_LIMIT_MESSAGE).toMatch(/today/);
+  });
+
+  it("asks the person to wait a minute when sending is throttled", () => {
+    expect(emailFailureRefusal("busy")).toEqual({ code: "email_busy", message: EMAIL_BUSY_MESSAGE, status: "TOO_MANY_REQUESTS" });
+  });
+
+  it("asks for another address when the recipient cannot get mail", () => {
+    expect(emailFailureRefusal("undeliverable")).toEqual({
+      code: "email_undeliverable",
+      message: EMAIL_UNDELIVERABLE_MESSAGE,
+      status: "BAD_REQUEST",
+    });
+  });
+
+  it("gives one message for problems the person cannot fix", () => {
+    for (const failure of ["not_configured", "unavailable", "failed"] as const) {
+      expect(emailFailureRefusal(failure)).toEqual({
+        code: "email_unavailable",
+        message: EMAIL_UNAVAILABLE_MESSAGE,
+        status: "SERVICE_UNAVAILABLE",
+      });
+    }
   });
 });

@@ -10,9 +10,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
-import type { MailMessage, Mailer } from "../email";
+import { MailerError, type MailMessage, type Mailer } from "../email";
 import { type AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
+import { EMAIL_DAILY_LIMIT_MESSAGE, EMAIL_UNAVAILABLE_MESSAGE } from "./messages";
 import { applySignInGrant, methodFromEndpoint, screenSessionCreate, validateUserInfoHook, type HookDeps } from "./hooks";
 import { createMemoryStore } from "./rate-limit";
 import { type Db } from "./store";
@@ -181,6 +182,43 @@ describe("magic link: request", () => {
     }
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
     expect(sent.filter((m) => m.to === address)).toHaveLength(5);
+  });
+});
+
+describe("magic link: email failures", () => {
+  function authWithFailingMailer(error: unknown) {
+    const failing: Mailer = {
+      async send() {
+        throw error;
+      },
+    };
+    return createAuth({ db, config, kv: createMemoryStore(), mailer: failing, now });
+  }
+
+  async function requestWith(failingAuth: ReturnType<typeof createAuth>, address: string) {
+    return failingAuth.handler(
+      new Request(`${BASE}/api/auth/sign-in/magic-link`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE },
+        body: JSON.stringify({ email: address, callbackURL: "/" }),
+      }),
+    );
+  }
+
+  it("tells the person when the daily sending limit is used up", async () => {
+    const response = await requestWith(authWithFailingMailer(new MailerError("daily_limit", "E_DAILY_LIMIT_EXCEEDED")), email("daily"));
+    expect(response.status).toBe(503);
+    const body = (await response.json()) as { code: string; message: string };
+    expect(body).toMatchObject({ code: "email_daily_limit", message: EMAIL_DAILY_LIMIT_MESSAGE });
+  });
+
+  it("answers an unexpected mailer error with the generic email message and no detail", async () => {
+    const response = await requestWith(authWithFailingMailer(new Error("secret provider detail")), email("unexpected"));
+    expect(response.status).toBe(503);
+    const text = await response.text();
+    expect(JSON.parse(text)).toMatchObject({ code: "email_unavailable", message: EMAIL_UNAVAILABLE_MESSAGE });
+    expect(text).not.toContain("secret provider detail");
+    expect(text).not.toContain("token=");
   });
 });
 

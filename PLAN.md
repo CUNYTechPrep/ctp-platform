@@ -11,7 +11,7 @@ Planner/reviewer: Opus (writes no app code). Builders: Haiku subagents, one per 
 | Database | **Postgres on Neon**, **Prisma 7.x stable** (`7.10.x`, not the 8.0 RC that npm tags `latest`) with driver adapters: `@prisma/adapter-neon` for Neon hosts, `@prisma/adapter-pg` for local Postgres |
 | Auth | **Better Auth** with Prisma adapter: GitHub OAuth + magic-link plugin |
 | Cloudflare services | **KV** (auth rate-limit / secondary storage), **R2** (profile avatars). D1/DO/Queues not needed for core — revisit for later features |
-| Email (magic links) | Pluggable mailer: console in dev, Resend HTTP API in prod |
+| Email (magic links) | Pluggable mailer: console and dev outbox in dev, **Cloudflare Email Service** (`send_email` binding) in prod (ADR 0010) |
 | Page-error gate | `pnpm build` = `vite build` + Playwright crawl of every route against the built app; fails on console errors, uncaught page errors, HTTP ≥ 400 on expected-OK routes, failed requests, and error-boundary markers |
 
 ## Roles and sign-in policy
