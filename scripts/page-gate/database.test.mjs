@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertLocalDatabase, closeSessions, openSessions } from "./database.mjs";
+import { assertLocalDatabase, closeSessions, fillWork, openSessions } from "./database.mjs";
 
 describe("assertLocalDatabase", () => {
   it("accepts loopback URLs, including ones that name the host in the query string", () => {
@@ -123,5 +123,17 @@ describe("closeSessions", () => {
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toMatch(/1 of 3 gate test session row\(s\) could not be deleted \(database error: 57P01\)/);
     for (const { token } of sessions.values()) expect(error.message).not.toContain(token);
+  });
+});
+
+describe("fillWork", () => {
+  const jobs = [{ name: "a", path: "/homework/review/{work:somebody else}" }, { name: "b", path: "/homework" }];
+
+  it("puts the ids into the paths", () => {
+    expect(fillWork(jobs, new Map([["somebody else", "s1"]]))).toEqual([{ name: "a", path: "/homework/review/s1" }, { name: "b", path: "/homework" }]);
+  });
+
+  it("says what to run when the work isn't there", () => {
+    expect(() => fillWork(jobs, new Map())).toThrow(/somebody else.*pnpm db:seed/);
   });
 });

@@ -1,0 +1,25 @@
+import { errorResponse, jsonResponse, sameOriginOrResponse } from "@/lib/api/respond";
+import { withAuth } from "@/lib/auth/runtime";
+import { loadSession } from "@/lib/auth/session";
+import { canPublish, loadHomeworkViewer } from "@/lib/homework/access";
+import { nothingHere } from "@/lib/homework/fellow-request";
+import { publishVersion } from "@/lib/homework/publish";
+
+export const dynamic = "force-dynamic";
+
+// POST /api/admin/homework/versions/[id]/publish: shows a draft to fellows.
+// Only an instructor of that cohort, signed in. The import token can't do it.
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const refused = sameOriginOrResponse(request);
+  if (refused) return refused;
+  const { id } = await params;
+  return withAuth(async (auth, db) => {
+    const session = await loadSession(auth, db, request.headers);
+    if (!session) return errorResponse(401, "unauthenticated", "Sign in to publish homework.");
+    const [viewer, version] = await Promise.all([loadHomeworkViewer(db, session.user), db.homeworkVersion.findUnique({ where: { id }, select: { item: { select: { cohortId: true } } } })]);
+    if (!version || !canPublish(viewer, version.item.cohortId)) return nothingHere();
+    const result = await publishVersion(db, id, session.user.id);
+    if (result === "newer") return errorResponse(409, "conflict", "A newer version is already out, so this one stays a draft.");
+    return result === "missing" ? nothingHere() : jsonResponse({ published: true, already: result === "already" });
+  });
+}

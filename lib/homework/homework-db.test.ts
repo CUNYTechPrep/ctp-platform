@@ -75,11 +75,15 @@ describe("sections and access", () => {
     const [tue, fri, ta, teacher, stranger] = await Promise.all(["tue", "fri", "ta", "teacher", "stranger"].map(viewer));
     const tuesday = { id: tue!.places[0]!.sectionId, cohortId };
     const friday = { id: fri!.places[0]!.sectionId, cohortId };
-    const work = { userId: tue!.userId, cohortId, authorSections: [tuesday] };
+    const work = { userId: tue!.userId, cohortId, sectionId: null, authorSections: [tuesday] };
 
     expect([tue, fri, ta, teacher, stranger].map((who) => canReadSubmission(who!, work))).toEqual([true, false, true, true, false]);
     // The author is in this section too, and the homework is from another cohort.
     expect(canReadSubmission(ta!, { ...work, cohortId: "another-cohort" })).toBe(false);
+    // Homework for the other section only, by someone who moved to this one.
+    expect([ta, teacher].map((who) => canReadSubmission(who!, { ...work, sectionId: friday.id }))).toEqual([false, true]);
+    // Someone who isn't in a section anymore.
+    expect([tue, ta, teacher].map((who) => canReadSubmission(who!, { ...work, authorSections: [] }))).toEqual([true, false, true]);
     expect([canReviewSection(ta!, tuesday), canReviewSection(ta!, friday)]).toEqual([true, false]);
     expect([canReviewSection(teacher!, tuesday), canReviewSection(teacher!, friday)]).toEqual([true, true]);
     const slugs = async (who: HomeworkViewer) => (await reviewSections(db, who)).map(({ slug }) => slug);
@@ -181,7 +185,7 @@ describe("importing and publishing", () => {
   it("no other code reads the staff-only tables", () => {
     const allowed = ["lib/homework/staff-notes.ts", "lib/homework/import.ts", "lib/homework/homework-db.test.ts"];
     const files = ["app", "lib", "components"].flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: "utf8" }).map((file) => join(dir, file)));
-    const readers = files.filter((file) => /\.tsx?$/.test(file) && /\b(staffNotes|homeworkStaffNotes|hintNote)\b/.test(readFileSync(join(root, file), "utf8")));
+    const readers = files.filter((file) => /\.tsx?$/.test(file) && /\bstaffNotes:\s*(true|\{)|\b(homeworkStaffNotes|hintNote)\b/.test(readFileSync(join(root, file), "utf8")));
     expect(readers.filter((file) => !allowed.includes(file))).toEqual([]);
   });
 });

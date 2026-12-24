@@ -94,8 +94,12 @@ seed, so Week 2 is always open.
 | `/homework` | Every week that is out, the current one first |
 | `/homework/week/[week]` | One week |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
+| `/homework/review` | A section's grid: a row for each fellow, a column for each item |
+| `/homework/review/[id]` | One fellow's work, to read |
+| `/admin/homework` | Every item, with its drafts, for an instructor |
+| `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish** |
 
-A TA or an instructor sees the same pages with a note that nothing is saved.
+A TA or an instructor sees the fellows' pages with a note that nothing is saved.
 
 **Saving.** The page saves a second after someone stops typing, and once more
 when the tab is hidden (`lib/homework/draft-saver.ts`). Each save names the one
@@ -122,6 +126,11 @@ fellow gets the hint that is written in `staff/hints.md`.
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
+**The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
+columns are in the order fellows see the items, `cells` lines up with `columns`,
+and each column carries its heading in the backup sheet. Fellows who haven't
+signed in yet have a row too.
+
 ## Who sees what
 
 | | Their own work | Work of their section | Every section | Publish |
@@ -132,9 +141,18 @@ Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
 A TA or an instructor who looks after more than one section picks one at the top
 of `/homework`. The address keeps it, as `?section=tuesday`.
+Someone in more than one cohort sees the newest one, so last year's fellow can be
+this year's TA. Links to older work still open for them.
 
 Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
+
+Homework for one section stays with that section's TA, also after a fellow moves
+to the other one. Work of someone who isn't in a section anymore leaves the grid.
+An instructor can still open it by its link.
+
+Only the fellow sees which hints they asked for, so nobody pays for asking.
+Instructors see how many each problem took, on `/admin/homework`.
 
 The hint notes, the written hints and the `neverSay` lists are staff only.
 `lib/homework/staff-notes.ts` is the only code that reads them, and a test fails

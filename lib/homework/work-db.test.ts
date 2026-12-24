@@ -10,11 +10,13 @@ import { PrismaClient } from "../../generated/prisma-node/client";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
-import { fellowPlace, loadHomeworkViewer, type HomeworkPlace } from "./access";
+import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "./access";
 import { saveDraft, type DraftInput } from "./drafts";
 import { loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, nextHint } from "./hints";
 import { importProblems } from "./import";
+import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
+import { loadReviewedWork, loadSectionGrid } from "./review";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
 import { saveSections, sectionsSchema } from "./sections";
@@ -45,6 +47,7 @@ const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ whe
 /** Saves from a page this person opened just now, unless the input says otherwise. */
 const save = async (who: string, slug: string, input: Partial<DraftInput> & Pick<DraftInput, "expectedUpdatedAt">, now = BEFORE_DUE) =>
   saveDraft(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), input: { openedBy: people[who]!.id, versionId: await newest(slug), ...input }, now });
+const viewerOf = async (who: string) => loadHomeworkViewer(db, await db.user.findUniqueOrThrow({ where: { email: `${who}-${RUN}@ctp-test.example` } }));
 const saved = async (...args: Parameters<typeof save>) => {
   const result = await save(...args);
   if (!result.ok) throw new Error(result.reason);
@@ -65,7 +68,7 @@ beforeAll(async () => {
       cohort: COHORT,
       sections: [
         { name: "Friday", slug: "friday", classes, members: [{ github: `ana-${RUN}`, role: "FELLOW" }, { github: `bo-${RUN}`, role: "FELLOW" }] },
-        { name: "Tuesday", slug: "tuesday", classes, members: [{ github: `cy-${RUN}`, role: "FELLOW" }] },
+        { name: "Tuesday", slug: "tuesday", classes, members: [{ github: `cy-${RUN}`, role: "FELLOW" }, { github: `new-${RUN}`, role: "FELLOW" }, { github: `ta-${RUN}`, role: "TA" }, { github: `teacher-${RUN}`, role: "INSTRUCTOR" }] },
       ],
     }),
   );
@@ -73,6 +76,7 @@ beforeAll(async () => {
     const user = await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
     people[name] = { id: user.id, place: fellowPlace(await loadHomeworkViewer(db, user))! };
   }
+  for (const name of ["ta", "teacher"]) await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
   const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   problems = parsed.problems.map((item) => (item.slug === "library-hold" ? { ...item, sectionSlug: "tuesday" } : item));
@@ -132,6 +136,7 @@ describe("loadProblem", () => {
     await importProblems(db, [{ ...problems[0]!, slug: "not-out-yet", position: 8 }]);
     expect(await problem("ana", "not-out-yet")).toBeNull();
     expect(await save("ana", "not-out-yet", { expectedUpdatedAt: null })).toEqual({ ok: false, reason: "missing" });
+    await db.homeworkItem.delete({ where: { id: await itemId("not-out-yet") } });
   });
 
   it("starts in the language they used last", async () => {
@@ -321,5 +326,104 @@ describe("turnIn", () => {
     expect(await submit("cy", "library-hold", null, BEFORE_DUE, { versionId: shown })).toMatchObject({ ok: true });
     expect((await problem("cy", "library-hold"))!.versionId).toBe(shown);
     await db.homeworkItem.update({ where: { id }, data: { kind: "WRITING" } });
+  });
+});
+
+describe("the section grid", () => {
+  it("has a row for every fellow, signed in or not, with cells in the columns' order", async () => {
+    const at = await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" });
+    await submit("cy", "library-hold", at);
+    await save("cy", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    const [tuesday] = await reviewSections(db, await viewerOf("ta"));
+
+    const grid = await loadSectionGrid(db, tuesday!, 1);
+    expect(grid.weeks).toEqual([1, 2]);
+    expect(grid.columns.map(({ sheetHeading }) => sheetHeading)).toEqual(["W1 Problem 1: The longest name on the list", expect.stringContaining("W1 Problem 2"), "W1 Exercise: Holding a library book"]);
+    expect(grid.columns[0]!.due).toEqual(WEEK_2);
+    expect(grid.rows.map(({ name, signedIn, turnedIn, cells }) => [name, signedIn, turnedIn, cells.map(({ progress }) => progress)])).toEqual([
+      ["cy", true, 1, ["started", "not-started", "turned-in"]],
+      [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started"]],
+    ]);
+    expect((await loadSectionGrid(db, tuesday!, null)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 2]);
+  });
+});
+
+describe("reading one fellow's work", () => {
+  it("is for the author, their section's TA and the instructor", async () => {
+    await save("cy", "longest-name", { expectedUpdatedAt: null, language: "python", code: { typescript: "ts", python: "py" } });
+    await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python", code: { python: "ana's" } });
+    const idOf = async (who: string) => (await db.submission.findFirstOrThrow({ where: { userId: people[who]!.id } })).id;
+    const [cys, anas] = [await idOf("cy"), await idOf("ana")];
+    const read = async (who: string, id: string) => loadReviewedWork(db, await viewerOf(who), id);
+
+    expect(await read("ta", cys)).toMatchObject({ fellow: "cy", sectionSlug: "tuesday", progress: "started", code: [{ language: "python", code: "py" }, { language: "typescript", code: "ts" }] });
+    expect(await read("teacher", anas)).toMatchObject({ fellow: "ana", sectionSlug: "friday", current: true });
+    expect(await read("cy", cys)).not.toBeNull();
+    await hint("cy", "longest-name");
+    expect([(await read("cy", cys))!.hints.length, (await read("ta", cys))!.hints.length]).toEqual([1, 0]);
+    expect([await read("ta", anas), await read("bo", anas), await read("ta", "nothing")]).toEqual([null, null, null]);
+  });
+});
+
+describe("publishing", () => {
+  it("lists drafts and what fellows see now, for the instructor only", async () => {
+    await importProblems(db, [{ ...problems.find(({ slug }) => slug === "coat-check")!, prompt: "A new prompt." }]);
+    const teacher = await viewerOf("teacher");
+    expect(cohortsToPublish(teacher)).toEqual([cohortId]);
+    expect(cohortsToPublish(await viewerOf("ta"))).toEqual([]);
+    const item = (await loadManagedItems(db, [cohortId])).find(({ title }) => title === "Coat check")!;
+    expect(item).toMatchObject({ newest: { number: 2, published: false }, live: 1, turnedIn: 0, hintsGiven: 0 });
+
+    const preview = await loadVersionPreview(db, teacher, item.newest.versionId);
+    expect(preview).toMatchObject({ prompt: "A new prompt.", published: false, code: { language: "typescript" } });
+    expect(preview!.staffNotes!.hints).toHaveLength(4);
+    expect(await loadVersionPreview(db, await viewerOf("ta"), item.newest.versionId)).toBeNull();
+  });
+
+  it("keeps an older draft back once a newer version is out", async () => {
+    const source = problems.find(({ slug }) => slug === "coat-check")!;
+    const versionOf = async (prompt: string) => {
+      const result = await importProblems(db, [{ ...source, prompt }]);
+      if (!result.ok) throw new Error(result.errors.join());
+      return result.problems[0]!.versionId;
+    };
+    const [older, newer] = [await versionOf("Older."), await versionOf("Newer.")];
+    const teacher = await viewerOf("teacher");
+    expect(await loadVersionPreview(db, teacher, older)).toMatchObject({ published: false, replaced: false });
+    expect(await publishVersion(db, newer, null)).toBe("published");
+    expect(await publishVersion(db, older, null)).toBe("newer");
+    // One that was out before the newer one isn't a draft, so it doesn't get that answer.
+    const first = await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug: "coat-check" }, number: 1 } });
+    expect(await publishVersion(db, first.id, null)).toBe("already");
+    expect(await loadVersionPreview(db, teacher, older)).toMatchObject({ published: false, replaced: true });
+  });
+});
+
+it("publishing waits for an import that is still going", async () => {
+  const result = await importProblems(db, [{ ...problems.find(({ slug }) => slug === "coat-check")!, prompt: "During an import." }]);
+  if (!result.ok) throw new Error(result.errors.join());
+  let publishing: Promise<string> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "cohorts" WHERE "id" = ${cohortId} FOR UPDATE`;
+    publishing = publishVersion(db, result.problems[0]!.versionId, null);
+    expect(await Promise.race([publishing, new Promise((resolve) => setTimeout(resolve, 150, "waiting"))])).toBe("waiting");
+  });
+  expect(await publishing).toBe("published");
+});
+
+describe("a second cohort", () => {
+  it("shows last semester's fellow the section they're a TA of now, and keeps their old work readable", async () => {
+    const next = await db.cohort.create({ data: { name: `next-${RUN}`, slug: `next-${RUN}`, season: "FALL", year: 2099 } });
+    const { id } = await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `cy-${RUN}`, userId: people.cy!.id, role: "TA" } } } });
+    try {
+      const cy = await viewerOf("cy");
+      expect(fellowPlace(cy)).toBeNull();
+      expect((await reviewSections(db, cy)).map((section) => section.id)).toEqual([id]);
+      const old = await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python" }).then(() => db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } }));
+      expect(await loadReviewedWork(db, cy, old.id)).toMatchObject({ own: true, fellow: "cy", current: false });
+    } finally {
+      await db.cohort.delete({ where: { id: next.id } });
+    }
   });
 });
