@@ -44,6 +44,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   ) : (
                     <ProgressBadge progress={cell.progress} />
                   )}
+                  {cell.noOneHelped && <span className="mt-1 block text-xs text-muted-foreground">No one helped</span>}
                 </TableCell>
               ))}
               <TableCell className="tabular-nums">

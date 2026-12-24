@@ -7,7 +7,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { RunnerLanguage } from "../runner/protocol";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
-import { toClaims, type Claims } from "./entry";
+import { isEmptyEntry, toClaims, type Claims } from "./entry";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
 
@@ -43,7 +43,7 @@ const squeeze = (text: string) => text.replace(/\s+/g, "");
 export function isUntouched({ kind, diagrams }: { kind: HomeworkKindName; diagrams: DiagramPiecesName }, work: Work, starters: Starters): boolean {
   if (kind === "TICK") return false;
   if (diagrams !== "NONE") return work.answers.every(({ diagram, explanation }) => diagram.nodes.length === 0 && squeeze(explanation) === "");
-  if (kind === "ENTRY") return Object.values(work.claims).every(({ text, link }) => squeeze(text + link) === "");
+  if (kind === "ENTRY") return isEmptyEntry(work.claims);
   if (kind === "WRITING") return squeeze(work.body) === "";
   const code = squeeze((work.language && work.drafts[work.language]) || "");
   return code === "" || code === squeeze((work.language && starters[work.language]) || "");

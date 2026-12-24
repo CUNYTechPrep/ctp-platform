@@ -1,5 +1,5 @@
 // The weekly self-advocacy entry: one claim for each dimension, each with a link
-// that shows it. No server code, so the page can use it.
+// that shows it, and who helped them that week. No server code, so the page can use it.
 
 import { z } from "zod";
 
@@ -20,13 +20,26 @@ export const MAX_LINK_CHARS = 500;
 
 /** `claiming` is false when they aren't going for a move there, and then there's no level. The link is as they typed it, so it may not be an address. */
 const claimSchema = z.object({ level: z.enum(LEVELS).nullable(), text: z.string().max(MAX_CLAIM_CHARS), link: z.string().max(MAX_LINK_CHARS), claiming: z.boolean() }).strict();
-/** All three, because it saves while they type. */
-export const claimsSchema = z.object({ technical: claimSchema, ownership: claimSchema, collaboration: claimSchema }).strict();
+/** Fellows can add as many as they want. This only keeps one save from getting huge. */
+export const MAX_KUDOS = 100;
+export const MAX_WHO_CHARS = 100;
+export const MAX_HOW_CHARS = 500;
+const kudoSchema = z.object({ who: z.string().max(MAX_WHO_CHARS), how: z.string().max(MAX_HOW_CHARS) }).strict();
+/** `noOne` is an answer too, and then the list is empty. */
+const kudosSchema = z
+  .object({ noOne: z.boolean(), people: z.array(kudoSchema).max(MAX_KUDOS) })
+  .strict()
+  .refine(({ noOne, people }) => !noOne || people.length === 0);
+export type Kudo = z.infer<typeof kudoSchema>;
+export type Kudos = z.infer<typeof kudosSchema>;
+
+/** The whole entry, because it saves while they type. */
+export const claimsSchema = z.object({ technical: claimSchema, ownership: claimSchema, collaboration: claimSchema, kudos: kudosSchema }).strict();
 export type Claim = z.infer<typeof claimSchema>;
-export type Claims = Record<Dimension, Claim>;
+export type Claims = z.infer<typeof claimsSchema>;
 
 const EMPTY: Claim = { level: null, text: "", link: "", claiming: true };
-export const NO_CLAIMS: Claims = { technical: EMPTY, ownership: EMPTY, collaboration: EMPTY };
+export const NO_CLAIMS: Claims = { technical: EMPTY, ownership: EMPTY, collaboration: EMPTY, kudos: { noOne: false, people: [] } };
 
 /** What a submission has saved. Null before the first save, and for other kinds of homework. */
 export const toClaims = (saved: unknown): Claims => claimsSchema.safeParse(saved).data ?? NO_CLAIMS;
@@ -44,13 +57,26 @@ export function safeLink(text: string): string | null {
   }
 }
 
+const isBlank = (text: string) => text.trim() === "";
+
+/** The ones with something in them. A line they added and never used doesn't count. */
+export const namedKudos = ({ people }: Kudos) => people.filter(({ who, how }) => !isBlank(who + how));
+
+export const isEmptyEntry = (claims: Claims) => DIMENSIONS.every(({ id }) => isBlank(claims[id].text + claims[id].link)) && !claims.kudos.noOne && namedKudos(claims.kudos).length === 0;
+
 /** What is missing before an entry can be turned in, or null. */
 export function unfinishedEntry(claims: Claims): string | null {
   for (const { id, name } of DIMENSIONS) {
     const { level, text, link, claiming } = claims[id];
-    if (text.trim() === "") return `${name} is still empty. Write a sentence or two there first.`;
+    if (isBlank(text)) return `${name} is still empty. Write a sentence or two there first.`;
     if (claiming && !level) return `Pick the level that your ${name} claim shows.`;
-    if ((claiming || link.trim() !== "") && !safeLink(link)) return `${name} needs a link that shows it. It starts with https://.`;
+    if ((claiming || !isBlank(link)) && !safeLink(link)) return `${name} needs a link that shows it. It starts with https://.`;
+  }
+  const named = namedKudos(claims.kudos);
+  if (!claims.kudos.noOne && named.length === 0) return "Say who helped you this week and how, or tick “No one this week”.";
+  for (const { who, how } of named) {
+    if (isBlank(who)) return "One of the people who helped you has no name yet.";
+    if (isBlank(how)) return `Say how ${who.trim()} helped you.`;
   }
   return null;
 }

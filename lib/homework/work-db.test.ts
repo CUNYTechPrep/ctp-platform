@@ -51,7 +51,7 @@ const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ whe
 /** An entry with everything it needs. */
 const claimsOf = (text: string): Claims => {
   const claim: Claim = { level: "FE2", text, link: "https://example.com/pull/7", claiming: true };
-  return { technical: claim, ownership: claim, collaboration: claim };
+  return { technical: claim, ownership: claim, collaboration: claim, kudos: { noOne: false, people: [{ who: "Sam", how: "Showed me how to read the logs." }] } };
 };
 const save = async (who: string, slug: string, input: Partial<DraftInput> & Pick<DraftInput, "expectedUpdatedAt">, now = BEFORE_DUE) =>
   saveDraft(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), input: { openedBy: people[who]!.id, versionId: await newest(slug), ...input }, now });
@@ -445,6 +445,17 @@ describe("the weekly entry", () => {
     expect(await submit("cy", "self-advocacy-1", at)).toMatchObject({ ok: true });
     expect((await problem("cy", "self-advocacy-1"))!.work!.claims).toEqual(claims);
     expect(await save("cy", "self-advocacy-1", { expectedUpdatedAt: at, body: "From an old page." })).toMatchObject({ ok: false });
+  });
+
+  it("marks an entry where no one helped them on the grid, once it's turned in", async () => {
+    const [tuesday] = await reviewSections(db, await viewerOf("ta"));
+    const marked = async () => (await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).rows.flatMap(({ cells }) => cells.filter(({ noOneHelped }) => noOneHelped)).map(({ progress }) => progress);
+    const at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: null, claims: { ...claimsOf("It went well."), kudos: { noOne: true, people: [] } } });
+    expect(await marked()).toEqual([]);
+    expect(await submit("cy", "self-advocacy-1", at)).toMatchObject({ ok: true });
+    expect(await marked()).toEqual(["turned-in"]);
+    expect(await submit("cy", "self-advocacy-2", await saved("cy", "self-advocacy-2", { expectedUpdatedAt: null, claims: claimsOf("Sam helped me.") }))).toMatchObject({ ok: true });
+    expect(await marked()).toEqual(["turned-in"]);
   });
 
   it("shows the ones from other weeks to the fellow and at a review", async () => {
