@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+
+import { chatFile } from "./chat-file";
+import type { ChatLine } from "./interview-state";
+
+const line = (position: number, kind: ChatLine["kind"], text: string, tier: number | null = null): ChatLine => ({ position, kind, text, tier });
+const now = new Date(2027, 1, 3, 23, 30);
+
+describe("chatFile", () => {
+  it("puts down who said what, in order, the way it was written", () => {
+    const lines = [line(1, "MESSAGE", "What if nobody\nis coming?"), line(2, "ANSWER", "Give back `null`."), line(5, "STUCK", "I'm stuck."), line(6, "HINT", "What do you hold first?", 2)];
+    expect(chatFile({ title: "The longest name", lines, now })).toEqual({
+      name: "interview-the-longest-name-2027-02-03.txt",
+      text: `The longest name
+Chat with the interviewer, downloaded 2027-02-03
+
+You
+What if nobody
+is coming?
+
+Interviewer
+Give back \`null\`.
+
+You
+I'm stuck.
+
+Hint 2 of 4: The idea to look at
+What do you hold first?
+`,
+    });
+  });
+
+  it("makes a file name any computer takes", () => {
+    expect(chatFile({ title: 'Who\'s "next"? A/B: 1', lines: [], now }).name).toBe("interview-who-s-next-a-b-1-2027-02-03.txt");
+    expect(chatFile({ title: "¿?", lines: [], now }).name).toBe("interview-2027-02-03.txt");
+  });
+});

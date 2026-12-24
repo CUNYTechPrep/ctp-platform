@@ -174,6 +174,9 @@ who changes computers or clears their browser doesn't have it anymore.
   the same computer doesn't see it on the page. It stays in that browser until
   someone presses **Clear this chat** or clears the browser.
 - Hints are saved in `hints` like any others, so they're there in every browser.
+- **Download this chat** saves what's on the page as a text file. The page makes it
+  (`lib/homework/chat-file.ts`), so there's no route for it, and nobody can ask
+  for someone else's. A message that wasn't kept isn't in the file.
 
 Instructors see totals on `/admin/homework`, with how many questions the facts
 missed and what a reply takes in tokens.

@@ -14,6 +14,7 @@ const meta = {
   title: "Homework/Answer",
   component: Answer,
   args: {
+    title: "The longest name",
     itemId: "sample",
     versionId: "sample-1",
     userId: "me",

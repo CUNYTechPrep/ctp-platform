@@ -1,9 +1,9 @@
 "use client";
 
-import { LifeBuoy, MessagesSquare, Send } from "lucide-react";
+import { Download, LifeBuoy, MessagesSquare, Send } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { HINT_ABOUT, WHY_NO_HINT } from "@/components/homework/hint-panel";
+import { WHY_NO_HINT } from "@/components/homework/hint-panel";
 import { InlineCode } from "@/components/homework/inline-code";
 import type { Talk } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { chatFile, whoSaid } from "@/lib/homework/chat-file";
 import { isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +33,7 @@ function Line({ line }: { line: ChatLine }) {
   const theirs = isTheirs(line.kind);
   return (
     <li className={cn("grid max-w-[85%] gap-1 rounded-lg p-3", theirs ? "ml-auto bg-primary text-primary-foreground" : "mr-auto bg-accent text-accent-foreground")}>
-      <span className="text-xs font-semibold">{theirs ? "You" : line.kind === "HINT" && line.tier ? `Hint ${line.tier} of 4: ${HINT_ABOUT[line.tier - 1]}` : "Interviewer"}</span>
+      <span className="text-xs font-semibold">{whoSaid(line)}</span>
       <p className="whitespace-pre-wrap break-words">
         <InlineCode>{line.text}</InlineCode>
       </p>
@@ -53,7 +54,7 @@ function ClearChat({ onClear, disabled }: { onClear: () => void; disabled: boole
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Clear this chat?</DialogTitle>
-          <DialogDescription>There&apos;s no other copy, so you can&apos;t get it back. Hints you&apos;ve had stay, and the messages you sent still count.</DialogDescription>
+          <DialogDescription>There&apos;s no other copy, so download it first if you want to keep it. A file you download stays on this computer until you delete it. Hints you&apos;ve had stay, and the messages you sent still count.</DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => setOpen(false)}>
@@ -73,11 +74,23 @@ function ClearChat({ onClear, disabled }: { onClear: () => void; disabled: boole
   );
 }
 
+/** Saves the chat on the fellow's own computer. The page has every line already, so nothing is asked for. */
+function download(title: string, lines: ChatLine[]) {
+  const { name, text } = chatFile({ title, lines, now: new Date() });
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  // Some browsers read the file only after the click is over.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /**
  * The chat with the interviewer. `beside` puts a control next to Send that can
  * fill the message box, for example a microphone.
  */
-export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; beside?: (box: MessageBox) => ReactNode }) {
+export function InterviewChat({ title, talk, changed, beside }: { /** The problem's title, for the file they can download. */ title: string; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; beside?: (box: MessageBox) => ReactNode }) {
   const { interview, lines, kept, sending, problem, help, say } = talk;
   const { out, common, closed } = interview;
   const elsewhere = kept.ready ? interview.sent - lines.filter(({ kind }) => kind === "MESSAGE").length : 0;
@@ -137,7 +150,14 @@ export function InterviewChat({ talk, changed, beside }: { talk: Talk; /** They 
           <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
             {kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."} CTP counts your messages, and doesn&apos;t save what they say.
           </p>
-          {kept.lines.length > 0 && <ClearChat onClear={kept.clear} disabled={sending} />}
+          {lines.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => download(title, lines)}>
+                <Download aria-hidden="true" /> Download this chat
+              </Button>
+              {kept.lines.length > 0 && <ClearChat onClear={kept.clear} disabled={sending} />}
+            </div>
+          )}
         </div>
         {help && (
           <p role="alert" className="flex gap-3 rounded-lg border-2 border-primary p-4">
