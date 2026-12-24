@@ -72,8 +72,10 @@ Do these in order. Nothing here is in the repo.
 3. R2 buckets: `pnpm exec wrangler r2 bucket create ctp-avatars-staging` (and
    `ctp-avatars` if it doesn't exist yet).
 4. An API token from the **Edit Cloudflare Workers** template, limited to this
-   account. Note it and the account id.
-5. Worker secrets for each environment (`--env staging`, then `--env production`):
+   account, plus **Vectorize: Edit** and **Workers AI: Read** (see
+   [ai.md](ai.md)). Note it and the account id.
+5. The Vectorize indexes from [ai.md](ai.md).
+6. Worker secrets for each environment (`--env staging`, then `--env production`):
 
    ```bash
    pnpm exec wrangler secret put DATABASE_URL --env staging
