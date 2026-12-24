@@ -1,4 +1,4 @@
-# 0002. shadcn/ui on Tailwind CSS v4 with components copied into the repo
+# shadcn/ui on Tailwind CSS v4 with components copied into the repo
 
 - **Status:** Accepted
 - **Date:** 2026-12-19

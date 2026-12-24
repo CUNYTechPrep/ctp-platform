@@ -1,4 +1,4 @@
-# 0014. Staging and production Wrangler environments, with a preview version per PR
+# Staging and production Wrangler environments, with a preview version per PR
 
 - **Status:** Proposed
 - **Date:** 2026-12-21

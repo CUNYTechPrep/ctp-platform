@@ -1,4 +1,4 @@
-# 0008. Page-error gate in the production build, with Playwright against the built Worker
+# Page-error gate in the production build, with Playwright against the built Worker
 
 - **Status:** Accepted
 - **Date:** 2026-12-19
@@ -10,10 +10,10 @@ page that throws while rendering, logs a console error, fails to hydrate, or
 answers 500 still shipped. The bundler cannot see any of that: these failures
 happen in the browser, or in the Worker at request time.
 
-The platform runs on Cloudflare Workers through vinext (ADR 0001), so the only
+The platform runs on Cloudflare Workers through vinext ([Next.js App Router API via vinext on Cloudflare Workers](2026-12-19-vinext-on-cloudflare-workers.md)), so the only
 faithful test is the built Worker, served the same way `pnpm start` serves it
 (`wrangler dev` on `dist/server/wrangler.json`). Pages depend on the database,
-on Better Auth sessions and on the role rules (ADR 0004, `docs/auth.md`), so the
+on Better Auth sessions and on the role rules ([GitHub and magic-link sign-in with Better Auth, roles from invitations](2026-12-19-github-and-magic-link-sign-in.md), `docs/auth.md`), so the
 check must sign in as real viewers, not only fetch the HTML.
 
 The gate must run in CI without GitHub or email. The local Postgres already has

@@ -83,7 +83,7 @@ A change is done when all of these hold:
 3. New or changed behaviour has tests.
 4. New or changed UI has **Storybook stories** that pass as Vitest browser tests, including **accessibility checks in both light and dark themes**, and interaction tests for anything a user clicks or types into. (Applies once Storybook is set up.)
 5. UI was looked at in light and dark, at desktop and mobile widths.
-6. A change that makes an **architecture or stack decision** (a new service, library, data-model pattern, auth rule…) adds a record in `docs/adr/` using the template there.
+6. A change that makes an **architecture or stack decision** (a new service, library, data-model pattern, auth rule…) adds a record in `docs/adr/` using the template there. Name it `YYYY-MM-DD-kebab-title.md` as `docs/adr/README.md` says; there is no list of records to update.
 7. Docs in `docs/` and this file are updated when commands, setup or conventions change.
 8. The work is in small, focused commits.
 9. A change to what the app needs to **install, build, start or seed** (new env vars, services, migrations, seed steps, ports) also updates the **CodeRabbit Verify scripts** in `scripts/verify/` (setup script, startup script, and the README's startup instructions and variable names), and those scripts still boot the app from a clean checkout. The Verify environment in CodeRabbit is published from these files, so the repo copy is the source of truth.

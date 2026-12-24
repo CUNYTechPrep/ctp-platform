@@ -1,11 +1,11 @@
-# 0005. A fresh CTP design system on top of shadcn/ui
+# A fresh CTP design system on top of shadcn/ui
 
 - **Status:** Accepted
 - **Date:** 2026-12-19
 
 ## Context
 
-[0002](0002-shadcn-ui-design-system.md) chose shadcn/ui as the set of components
+[shadcn/ui on Tailwind CSS v4 with components copied into the repo](2026-12-19-shadcn-ui-design-system.md) chose shadcn/ui as the set of components
 the platform is built from. shadcn/ui gives generic parts (button, dialog, form),
 but the platform needs its own vocabulary: seven roles that must look the same
 everywhere, program-specific pieces such as a role badge, a page header and a

@@ -1,4 +1,4 @@
-# 0003. Postgres on Neon with Prisma as the ORM
+# Postgres on Neon with Prisma as the ORM
 
 - **Status:** Accepted
 - **Date:** 2026-12-19

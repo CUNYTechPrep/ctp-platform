@@ -19,13 +19,31 @@ Small choices (a helper name, a component's props, a single library call) do not
 need a record. `CLAUDE.md` says the same: an architecture or stack decision adds
 a record here.
 
-## Numbering and names
+## File names and headings
 
-- Files are `NNNN-kebab-title.md`, numbered from `0000` in the order they are
-  written. Numbers are never reused.
-- The title says the decision, not the topic: `0003-neon-postgres-with-prisma.md`,
-  not `0003-database.md`.
+Records are not numbered, and there is no list of them to keep up to date. The
+folder is the index: file names start with the date, so a directory listing
+shows the records in date order.
+
+- **File name:** `YYYY-MM-DD-kebab-title.md`.
+  - The date is the record's own **Date** line: the day the decision was
+    written down, in UTC. It does not change later, even when the status does.
+  - The kebab title is a short form of the heading: lower case, words joined
+    with `-`, at most about six words, no articles or punctuation. It names the
+    decision, not the topic: `2026-12-19-neon-postgres-with-prisma.md`, not
+    `2026-12-19-database.md`.
+  - Two records on the same day need different kebab titles. Nothing else
+    orders records within a day.
+- **Heading:** the first line is `# ` and the full title, with no number or
+  date: `# Postgres on Neon with Prisma as the ORM`.
+- **Links between records:** a relative link to the file name, with the other
+  record's heading as the link text:
+  `[Postgres on Neon with Prisma as the ORM](2026-12-19-neon-postgres-with-prisma.md)`.
+  From outside this folder, use the path from that file, such as
+  `adr/2026-12-19-neon-postgres-with-prisma.md` from `docs/`.
 - Start from [`template.md`](template.md).
+
+Adding a record touches only the new file. Don't add it to this README.
 
 ## Statuses
 
@@ -33,39 +51,15 @@ a record here.
 | --- | --- |
 | Proposed | Written and under review. Not yet in force. |
 | Accepted | In force. The repo follows it. |
-| Superseded by NNNN | Replaced by a later record. Keep the file and link to the replacement. |
+| `Superseded by [title](file.md)` | Replaced by a later record. Keep the file and link to the replacement. |
 | Deprecated | No longer applies, and nothing replaces it. Say why in the file. |
 
 Accepted records are not edited to change the decision. To change a decision:
 
-1. Write a new record that supersedes the old one.
-2. Update the old record's status line to point at the new record.
-3. In the index below, change the old record's status to match, and add a row
-   for the new record.
+1. Write a new record that supersedes the old one, and link to the old one from
+   its Context.
+2. Update the old record's status line to link to the new record.
 
 Typos and broken links can be fixed in place.
 
-## Index
-
-| No. | Title | Status | Date |
-| --- | --- | --- | --- |
-| 0000 | [Record architecture decisions](0000-record-architecture-decisions.md) | Accepted | 2026-12-19 |
-| 0001 | [Next.js App Router API via vinext on Cloudflare Workers](0001-vinext-on-cloudflare-workers.md) | Accepted | 2026-12-19 |
-| 0002 | [shadcn/ui on Tailwind CSS v4 with components copied into the repo](0002-shadcn-ui-design-system.md) | Accepted | 2026-12-19 |
-| 0003 | [Postgres on Neon with Prisma as the ORM](0003-neon-postgres-with-prisma.md) | Accepted | 2026-12-19 |
-| 0004 | [GitHub and magic-link sign-in with Better Auth](0004-github-and-magic-link-sign-in.md) | Accepted (email provider superseded by 0010) | 2026-12-19 |
-| 0005 | [A fresh CTP design system on top of shadcn/ui](0005-fresh-design-system.md) | Accepted | 2026-12-19 |
-| 0006 | [Avatars in R2, served through the Worker under the profile visibility rule](0006-avatars-served-through-the-worker.md) | Accepted | 2026-12-19 |
-| 0007 | [Profile visibility, profile creation and 404 for hidden profiles](0007-profile-visibility-and-creation.md) | Accepted | 2026-12-19 |
-| 0008 | [Page-error gate in the production build, with Playwright against the built Worker](0008-page-error-gate-in-the-build.md) | Accepted | 2026-12-19 |
-| 0009 | [Storybook 11 with its Vitest integration for component and page tests](0009-storybook-with-vitest-browser-mode.md) | Accepted | 2026-12-19 |
-| 0010 | [Cloudflare Email Service for magic-link email](0010-cloudflare-email-service-for-magic-links.md) | Accepted | 2026-12-20 |
-| 0011 | [A seeded database of fake people, and masked read-only views for the Data teams](0011-fake-people-and-masked-analytics-views.md) | Proposed | 2026-12-21 |
-| 0012 | [One shared events table in Postgres, with a naming convention and a catalog](0012-one-shared-events-table.md) | Proposed | 2026-12-21 |
-| 0013 | [Experiments defined in code with stored assignments, feature flags in the database](0013-experiments-in-code-flags-in-the-database.md) | Proposed | 2026-12-21 |
-| 0014 | [Staging and production Wrangler environments, with a preview version per PR](0014-staging-production-and-preview-versions.md) | Proposed | 2026-12-21 |
-| 0015 | [Workers AI and Vectorize, bound only in deployed environments](0015-workers-ai-and-vectorize-in-deployed-environments.md) | Proposed | 2026-12-21 |
-| 0016 | [Code owners for shared paths, and checked rules for migrations](0016-code-owners-and-migration-rules.md) | Proposed | 2026-12-21 |
-| 0017 | [Homework code runs in the fellow's own browser, in a locked frame](0017-run-homework-code-in-the-browser.md) | Proposed | 2026-12-22 |
-| 0018 | [Homework lives in the database, imported from a private repo, with made-up examples here](0018-homework-imported-from-a-private-repo.md) | Proposed | 2026-12-22 |
-| 0019 | [React Flow draws the app maps and the diagrams fellows make](0019-react-flow-for-maps-and-diagrams.md) | Proposed | 2026-12-22 |
+To see every record's status, run `grep -H "^- \*\*Status" docs/adr/2*.md`.

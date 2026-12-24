@@ -1,4 +1,4 @@
-# 0013. Experiments defined in code with stored assignments, feature flags in the database
+# Experiments defined in code with stored assignments, feature flags in the database
 
 - **Status:** Proposed
 - **Date:** 2026-12-21

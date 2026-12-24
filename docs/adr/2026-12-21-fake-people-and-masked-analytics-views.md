@@ -1,7 +1,8 @@
-# 0011. A seeded database of fake people, and masked read-only views for the Data teams
+# A seeded database of fake people, and masked read-only views for the Data teams
 
 - **Status:** Proposed
 - **Date:** 2026-12-21
+- **Former number:** 0011. The applied migration `20261221180000_analytics_views` still cites it as ADR 0011, and applied migrations are not edited.
 
 ## Context
 

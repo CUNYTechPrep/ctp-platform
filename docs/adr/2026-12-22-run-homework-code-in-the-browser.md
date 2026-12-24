@@ -1,4 +1,4 @@
-# 0017. Homework code runs in the fellow's own browser, in a locked frame
+# Homework code runs in the fellow's own browser, in a locked frame
 
 - **Status:** Proposed
 - **Date:** 2026-12-22

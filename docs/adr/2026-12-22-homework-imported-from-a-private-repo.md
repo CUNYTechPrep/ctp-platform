@@ -1,4 +1,4 @@
-# 0018. Homework lives in the database, imported from a private repo, with made-up examples here
+# Homework lives in the database, imported from a private repo, with made-up examples here
 
 - **Status:** Proposed
 - **Date:** 2026-12-22

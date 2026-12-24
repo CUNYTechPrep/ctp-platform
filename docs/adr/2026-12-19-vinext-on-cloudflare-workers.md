@@ -1,4 +1,4 @@
-# 0001. Next.js App Router API via vinext on Cloudflare Workers
+# Next.js App Router API via vinext on Cloudflare Workers
 
 - **Status:** Accepted
 - **Date:** 2026-12-19

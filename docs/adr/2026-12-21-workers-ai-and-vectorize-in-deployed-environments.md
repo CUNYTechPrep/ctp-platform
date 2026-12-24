@@ -1,4 +1,4 @@
-# 0015. Workers AI and Vectorize, bound only in deployed environments
+# Workers AI and Vectorize, bound only in deployed environments
 
 - **Status:** Proposed
 - **Date:** 2026-12-21
