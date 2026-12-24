@@ -50,8 +50,8 @@ const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ whe
 /** Saves from a page this person opened just now, unless the input says otherwise. */
 /** An entry with everything it needs. */
 const claimsOf = (text: string): Claims => {
-  const claim: Claim = { level: "FE2", text, link: "https://example.com/pull/7", claiming: true };
-  return { technical: claim, ownership: claim, collaboration: claim, kudos: { noOne: false, people: [{ who: "Sam", how: "Showed me how to read the logs." }] } };
+  const claim: Claim = { text, link: "https://example.com/pull/7" };
+  return { agents: claim, execution: claim, ownership: claim, collaboration: claim, kudos: { noOne: false, people: [{ who: "Sam", how: "Showed me how to read the logs." }] } };
 };
 const save = async (who: string, slug: string, input: Partial<DraftInput> & Pick<DraftInput, "expectedUpdatedAt">, now = BEFORE_DUE) =>
   saveDraft(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), input: { openedBy: people[who]!.id, versionId: await newest(slug), ...input }, now });
@@ -439,7 +439,7 @@ describe("the weekly entry", () => {
     const claims = claimsOf("I found a bug before it went out.");
     let at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: null, claims: { ...claims, ownership: NO_CLAIMS.ownership } });
     expect(await submit("cy", "self-advocacy-1", at)).toMatchObject({ ok: false, reason: "unfinished", message: expect.stringContaining("Ownership") });
-    at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: at, claims: { ...claims, technical: { ...claims.technical, link: "javascript:alert(1)" } } });
+    at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: at, claims: { ...claims, execution: { ...claims.execution, link: "javascript:alert(1)" } } });
     expect(await submit("cy", "self-advocacy-1", at)).toMatchObject({ ok: false, reason: "unfinished" });
     at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: at, claims });
     expect(await submit("cy", "self-advocacy-1", at)).toMatchObject({ ok: true });
@@ -460,7 +460,7 @@ describe("the weekly entry", () => {
 
   it("shows the ones from other weeks to the fellow and at a review", async () => {
     for (const week of [1, 2]) await submit("cy", `self-advocacy-${week}`, await saved("cy", `self-advocacy-${week}`, { expectedUpdatedAt: null, claims: claimsOf(`Week ${week} went well.`) }));
-    await saved("ana", "self-advocacy-1", { expectedUpdatedAt: null, claims: { ...NO_CLAIMS, technical: { ...NO_CLAIMS.technical, text: "Not ready yet." } } });
+    await saved("ana", "self-advocacy-1", { expectedUpdatedAt: null, claims: { ...NO_CLAIMS, execution: { ...NO_CLAIMS.execution, text: "Not ready yet." } } });
     expect((await problem("cy", "self-advocacy-1"))!.entries).toMatchObject([{ week: 2, claims: claimsOf("Week 2 went well.") }]);
     const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, item: { slug: "self-advocacy-2" } } });
     expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ claims: claimsOf("Week 2 went well."), entries: [{ week: 1, claims: claimsOf("Week 1 went well.") }] });

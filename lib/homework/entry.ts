@@ -3,23 +3,20 @@
 
 import { z } from "zod";
 
+/** `example` is what they could link. */
 export const DIMENSIONS = [
-  { id: "technical", name: "Technical" },
-  { id: "ownership", name: "Ownership" },
-  { id: "collaboration", name: "Collaboration" },
+  { id: "agents", name: "Agents", example: "A few turns from your agent log." },
+  { id: "execution", name: "Execution", example: "A pull request with the issue it closes, or a solved problem with its tests." },
+  { id: "ownership", name: "Ownership", example: "Work you broke down, a deploy you shipped, or a slip you flagged early." },
+  { id: "collaboration", name: "Collaboration", example: "A review that caught a bug, kudos, or a decision you wrote up." },
 ] as const;
 export type Dimension = (typeof DIMENSIONS)[number]["id"];
-
-/** What a claim can show. Everyone starts at FE1, so nobody claims that one. */
-export const LEVELS = ["FE2", "FE3", "FE4"] as const;
-export type Level = (typeof LEVELS)[number];
-export const isLevel = (value: string): value is Level => (LEVELS as readonly string[]).includes(value);
 
 export const MAX_CLAIM_CHARS = 1_000;
 export const MAX_LINK_CHARS = 500;
 
-/** `claiming` is false when they aren't going for a move there, and then there's no level. The link is as they typed it, so it may not be an address. */
-const claimSchema = z.object({ level: z.enum(LEVELS).nullable(), text: z.string().max(MAX_CLAIM_CHARS), link: z.string().max(MAX_LINK_CHARS), claiming: z.boolean() }).strict();
+/** The link is as they typed it, so it may not be an address. */
+const claimSchema = z.object({ text: z.string().max(MAX_CLAIM_CHARS), link: z.string().max(MAX_LINK_CHARS) }).strict();
 /** Fellows can add as many as they want. This only keeps one save from getting huge. */
 export const MAX_KUDOS = 100;
 export const MAX_WHO_CHARS = 100;
@@ -34,12 +31,12 @@ export type Kudo = z.infer<typeof kudoSchema>;
 export type Kudos = z.infer<typeof kudosSchema>;
 
 /** The whole entry, because it saves while they type. */
-export const claimsSchema = z.object({ technical: claimSchema, ownership: claimSchema, collaboration: claimSchema, kudos: kudosSchema }).strict();
+export const claimsSchema = z.object({ agents: claimSchema, execution: claimSchema, ownership: claimSchema, collaboration: claimSchema, kudos: kudosSchema }).strict();
 export type Claim = z.infer<typeof claimSchema>;
 export type Claims = z.infer<typeof claimsSchema>;
 
-const EMPTY: Claim = { level: null, text: "", link: "", claiming: true };
-export const NO_CLAIMS: Claims = { technical: EMPTY, ownership: EMPTY, collaboration: EMPTY, kudos: { noOne: false, people: [] } };
+const EMPTY: Claim = { text: "", link: "" };
+export const NO_CLAIMS: Claims = { agents: EMPTY, execution: EMPTY, ownership: EMPTY, collaboration: EMPTY, kudos: { noOne: false, people: [] } };
 
 /** What a submission has saved. Null before the first save, and for other kinds of homework. */
 export const toClaims = (saved: unknown): Claims => claimsSchema.safeParse(saved).data ?? NO_CLAIMS;
@@ -67,10 +64,10 @@ export const isEmptyEntry = (claims: Claims) => DIMENSIONS.every(({ id }) => isB
 /** What is missing before an entry can be turned in, or null. */
 export function unfinishedEntry(claims: Claims): string | null {
   for (const { id, name } of DIMENSIONS) {
-    const { level, text, link, claiming } = claims[id];
+    const { text, link } = claims[id];
     if (isBlank(text)) return `${name} is still empty. Write a sentence or two there first.`;
-    if (claiming && !level) return `Pick the level that your ${name} claim shows.`;
-    if ((claiming || !isBlank(link)) && !safeLink(link)) return `${name} needs a link that shows it. It starts with https://.`;
+    // A week with nothing strong to claim there may have nothing to link either.
+    if (!isBlank(link) && !safeLink(link)) return `The link for ${name} isn't a whole web address. It starts with https://.`;
   }
   const named = namedKudos(claims.kudos);
   if (!claims.kudos.noOne && named.length === 0) return "Say who helped you this week and how, or tick “No one this week”.";
