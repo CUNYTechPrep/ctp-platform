@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_HOW_CHARS, MAX_KUDOS, MAX_LINK_CHARS, MAX_WHO_CHARS, namedKudos, safeLink, type Claim, type Claims, type Entry, type Kudo, type Kudos } from "@/lib/homework/entry";
+import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_HOW_CHARS, MAX_KUDOS, MAX_LINK_CHARS, MAX_TURNS_CHARS, MAX_WHO_CHARS, namedKudos, safeLink, safeTurns, type Claim, type Claims, type Dimension, type Entry, type Kudo, type Kudos } from "@/lib/homework/entry";
 
 /** An address someone typed. Only a real web address becomes a link. */
 export function ClaimLink({ link }: { link: string }) {
@@ -44,7 +44,16 @@ export function ClaimList({ claims }: { claims: Claims }) {
           <dt className="font-medium">{name}</dt>
           <dd className="grid gap-1">
             <p className="whitespace-pre-wrap break-words">{claims[id].text || "Nothing written yet."}</p>
-            <ClaimLink link={claims[id].link} />
+            {id === "agents" && claims.agents.turns?.trim() ? (
+              <figure className="grid gap-1">
+                <figcaption className="text-sm text-muted-foreground">From the agent log</figcaption>
+                <blockquote className="border-l-2 border-primary pl-3 font-mono text-sm whitespace-pre-wrap break-words">{claims.agents.turns}</blockquote>
+              </figure>
+            ) : id === "agents" && !claims.agents.link ? (
+              <span className="text-muted-foreground">Nothing from the agent log.</span>
+            ) : (
+              <ClaimLink link={claims[id].link} />
+            )}
           </dd>
         </div>
       ))}
@@ -76,8 +85,43 @@ export function EntryList({ title, entries }: { title: string; entries: Entry[] 
   );
 }
 
-function ClaimBox({ name, example, claim: { text, link }, readOnly, onChange }: { name: string; example: string; claim: Claim; readOnly: boolean; onChange: (patch: Partial<Claim>) => void }) {
+/** Turns pasted from a session with a coding agent. A link saved here before there was a box for them shows as its text. */
+function TurnsBox({ id, example, claim: { turns, link }, readOnly, onChange }: { id: string; example: string; claim: Claim; readOnly: boolean; onChange: (patch: Partial<Claim>) => void }) {
+  const value = turns ?? link;
+  const save = (next: string) => onChange({ turns: next, link: "" });
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={`${id}-turns`}>A few turns from your agent log</Label>
+      <Textarea
+        id={`${id}-turns`}
+        rows={8}
+        className="max-h-96 font-mono text-sm"
+        value={value}
+        readOnly={readOnly}
+        spellCheck={false}
+        aria-describedby={`${id}-note`}
+        // A paste is hidden at once. While they type, it waits until they leave the box, so words don't change under them.
+        onChange={(event) => save((event.nativeEvent as InputEvent).inputType === "insertFromPaste" ? safeTurns(event.target.value) : event.target.value.slice(0, MAX_TURNS_CHARS))}
+        onBlur={() => {
+          const safe = safeTurns(value);
+          if (!readOnly && safe !== value) save(safe);
+        }}
+      />
+      <p id={`${id}-note`} className="text-sm text-muted-foreground">
+        {example} Your TA and instructor can read it. We hide the keys, passwords and email addresses that we recognize, but check for anything else private.
+      </p>
+      {value.length >= MAX_TURNS_CHARS && (
+        <p role="status" className="text-sm">
+          That&apos;s all that fits, so the end may be cut off. Keep only the turns that matter.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ClaimBox({ dimension, name, example, claim, readOnly, onChange }: { dimension: Dimension; name: string; example: string; claim: Claim; readOnly: boolean; onChange: (patch: Partial<Claim>) => void }) {
   const id = useId();
+  const { text, link } = claim;
   return (
     <fieldset className="grid gap-4 rounded-lg border border-border bg-card p-4">
       <legend className="px-1 font-heading text-lg font-semibold">{name}</legend>
@@ -85,6 +129,9 @@ function ClaimBox({ name, example, claim: { text, link }, readOnly, onChange }: 
         <Label htmlFor={`${id}-text`}>What you did, and why it&apos;s strong</Label>
         <Textarea id={`${id}-text`} rows={3} value={text} maxLength={MAX_CLAIM_CHARS} readOnly={readOnly} onChange={(event) => onChange({ text: event.target.value })} />
       </div>
+      {dimension === "agents" ? (
+        <TurnsBox id={id} example={example} claim={claim} readOnly={readOnly} onChange={onChange} />
+      ) : (
       <div className="grid gap-2">
         <Label htmlFor={`${id}-link`}>A link that shows it</Label>
         <Input id={`${id}-link`} type="url" inputMode="url" placeholder="https://" value={link} maxLength={MAX_LINK_CHARS} readOnly={readOnly} aria-describedby={`${id}-note`} onChange={(event) => onChange({ link: event.target.value })} />
@@ -92,6 +139,7 @@ function ClaimBox({ name, example, claim: { text, link }, readOnly, onChange }: 
           {link.trim() && !safeLink(link) ? "This isn't a whole web address yet. It starts with https://." : example}
         </p>
       </div>
+      )}
     </fieldset>
   );
 }
@@ -161,16 +209,16 @@ function KudosBox({ kudos: { noOne, people }, readOnly, onChange }: { kudos: Kud
   );
 }
 
-/** One claim for each dimension: a sentence or two, and a link. Then who helped them. */
+/** One claim for each dimension: a sentence or two, and a link or turns from their agent log. Then who helped them. */
 export function EntryBox({ claims, readOnly, onChange }: { claims: Claims; readOnly: boolean; onChange: (claims: Claims) => void }) {
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 text-sm text-muted-foreground">
         <p>Turn one in every week, with a sentence or two for each of the four, and who helped you. Nobody grades it. Your TA and instructor can read it, and your instructor goes by these entries when deciding on promotions at the end of each sprint.</p>
-        <p>Nothing strong to claim in one of them? Say what you did there and what&apos;s next. You can leave the link out then.</p>
+        <p>Nothing strong to claim in one of them? Say what you did there and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
       {DIMENSIONS.map(({ id, name, example }) => (
-        <ClaimBox key={id} name={name} example={example} claim={claims[id]} readOnly={readOnly} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />
+        <ClaimBox key={id} dimension={id} name={name} example={example} claim={claims[id]} readOnly={readOnly} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />
       ))}
       <KudosBox kudos={claims.kudos} readOnly={readOnly} onChange={(kudos) => onChange({ ...claims, kudos })} />
     </div>

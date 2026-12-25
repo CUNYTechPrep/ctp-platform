@@ -5,7 +5,7 @@ position: 4
 kind: ENTRY
 hints: false
 ---
-Make a claim for each of the four: Agents, Execution, Ownership and Collaboration. Pick something you did this week, and say in a sentence or two why it's strong. Link something that shows it, like a few turns from your agent log, a pull request or a review that caught a bug.
+Make a claim for each of the four: Agents, Execution, Ownership and Collaboration. Pick something you did this week, and say in a sentence or two why it's strong. Then show it. For Agents, paste a few turns from your agent log. For the others, link something, like a pull request or a review that caught a bug.
 
 Nothing strong to claim in one of them? Say what you did there and what's next.
 

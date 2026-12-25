@@ -502,6 +502,12 @@ describe("the weekly entry", () => {
     expect(await save("cy", "self-advocacy-1", { expectedUpdatedAt: at, body: "From an old page." })).toMatchObject({ ok: false });
   });
 
+  it("hides keys in the turns from their agent log before it saves them", async () => {
+    const claims = claimsOf("I asked again.");
+    await saved("cy", "self-advocacy-1", { expectedUpdatedAt: null, claims: { ...claims, agents: { text: "I asked again.", link: "", turns: "You: the password: hunter2" } } });
+    expect((await problem("cy", "self-advocacy-1"))!.work!.claims.agents.turns).toBe("You: the password: [hidden]");
+  });
+
   it("marks an entry where no one helped them on the grid, once it's turned in", async () => {
     const [tuesday] = await reviewSections(db, await viewerOf("ta"));
     const marked = async () => (await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).rows.flatMap(({ cells }) => cells.filter(({ noOneHelped }) => noOneHelped)).map(({ progress }) => progress);

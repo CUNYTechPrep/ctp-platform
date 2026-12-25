@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { designAnswersSchema, usesAllowedKinds } from "./design-answers";
-import { claimsSchema } from "./entry";
+import { claimsSchema, safeClaims } from "./entry";
 import { canStillChange, openTo } from "./fellow";
 import { toDatabase } from "./languages";
 import { dueAt } from "./weeks";
@@ -76,7 +76,7 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
   if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
 
   const isCode = item.kind === "CODE";
-  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, claims: item.kind === "ENTRY" ? input.claims : undefined, saveId: input.saveId ?? null };
+  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, claims: item.kind === "ENTRY" && input.claims ? safeClaims(input.claims) : undefined, saveId: input.saveId ?? null };
   const drafts = isCode ? (["typescript", "python"] as const).flatMap((language) => (input.code?.[language] === undefined ? [] : [{ language: toDatabase(language), code: input.code[language] }])) : [];
 
   const updated = nextUpdate(existing?.updatedAt, now);
