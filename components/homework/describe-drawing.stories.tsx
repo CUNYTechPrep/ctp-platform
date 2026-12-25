@@ -208,7 +208,7 @@ export const Out: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await expect(await canvas.findByText(/use the forms/)).toBeVisible();
-    await expect(canvas.getByRole("form", { name: "Add a table" })).toBeVisible();
+    await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Remove people" })).toBeVisible();
   },
 };
