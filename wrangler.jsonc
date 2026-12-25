@@ -16,14 +16,13 @@
 
   // AUTH_KV: magic-link rate limits and the dev outbox (lib/auth/rate-limit.ts).
   // The id below is a placeholder. miniflare accepts any id for `wrangler dev`.
-  // Before `pnpm run deploy`, create the namespace (`wrangler kv namespace create AUTH_KV`)
-  // and replace the id. See docs/auth.md.
+  // The real ones are under "env" below. See docs/deploys.md.
   "kv_namespaces": [{ "binding": "AUTH_KV", "id": "00000000000000000000000000000000" }],
 
   // AVATARS: profile avatar objects (lib/avatars/). `pnpm start` simulates the
-  // bucket locally with miniflare. Before `pnpm deploy`, create the bucket with
-  // `wrangler r2 bucket create ctp-avatars` (see docs/profiles.md).
-  "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars" }],
+  // bucket locally with miniflare. It must not have the name of a real one, or
+  // `pnpm run deploy` would put this Worker on production's pictures.
+  "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars-local" }],
 
   // EMAIL: Cloudflare Email Service, which sends magic-link email (lib/email.ts).
   // `wrangler dev` simulates the binding: it logs messages and delivers nothing.

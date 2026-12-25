@@ -95,9 +95,9 @@ not parse are dropped rather than producing an error (`lib/profiles/directory-pa
 
 ## Avatars
 
-**Storage.** The `AVATARS` R2 binding (bucket `ctp-avatars`, in `wrangler.jsonc`).
-Local `pnpm start` simulates the bucket with miniflare. Before the first deploy,
-create the bucket: `wrangler r2 bucket create ctp-avatars`.
+**Storage.** The `AVATARS` R2 binding in `wrangler.jsonc`. Each environment has its
+own bucket: `ctp-avatars` is production's, and [deploys.md](deploys.md#cloudflare) says how
+to create them. Local `pnpm start` simulates `ctp-avatars-local` with miniflare.
 
 **Upload: `POST /api/me/avatar`** (multipart, field `file`).
 - Signed in only. Same-origin `Origin` header required (see below).

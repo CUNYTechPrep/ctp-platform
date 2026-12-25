@@ -80,11 +80,9 @@ that gets deployed.
 
 - `wrangler.jsonc` sets the Worker name, `nodejs_compat`, and the static assets
   binding (`ASSETS`).
-- `AUTH_KV` (KV namespace) is bound with a placeholder id for local use. Before
-  deploying, create the namespace and paste its id (see `docs/auth.md`).
-- `AVATARS` (R2 bucket `ctp-avatars`) is bound in `wrangler.jsonc`. `pnpm start`
-  simulates it locally. Before the first deploy, create the bucket with
-  `wrangler r2 bucket create ctp-avatars` (see `docs/profiles.md`).
+- `AUTH_KV` (KV namespace) and `AVATARS` (R2 bucket) at the top level are for local
+  use, where `pnpm start` simulates them. Staging and production have their own
+  ([docs/deploys.md](docs/deploys.md#cloudflare)).
 - Deploy needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, or an
   interactive `wrangler login`.
 - Staging and production are `env.staging` and `env.production` in
