@@ -10,6 +10,7 @@ import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
 import type { Db } from "../auth/store";
 import { ensureProfile } from "../profiles/service";
+import { JPEG, jpegWithNotes, PLACE, PNG } from "./sample-pictures";
 import { readAvatar, removeAvatar, uploadAvatar } from "./service";
 import { memoryAvatarStore } from "./store";
 import { isAvatarKey } from "./keys";
@@ -23,8 +24,6 @@ const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
 const store = memoryAvatarStore();
 
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]);
-const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 const TEXT = new TextEncoder().encode("not an image at all, just text");
 
 async function makeUser(label: string, role: Role) {
@@ -61,6 +60,24 @@ describe("uploadAvatar", () => {
     expect(second.key.endsWith(".jpg")).toBe(true);
     expect(store.keys()).not.toContain(first.key);
     expect(store.keys()).toContain(second.key);
+  });
+
+  it("stores the picture without the place it was taken", async () => {
+    const { user } = await makeUser("place", Role.FELLOW);
+    const photo = jpegWithNotes(6);
+    const result = await uploadAvatar(db, store, { userId: user.id, size: photo.byteLength, bytes: photo, uuid: randomUUID() });
+    if (!result.ok) throw new Error("upload failed");
+    const stored = await new Response((await store.get(result.key))!.body as BodyInit).text();
+    expect(stored).toContain("JFIF");
+    expect(stored).not.toContain(PLACE);
+  });
+
+  it("refuses a picture that stops halfway, and writes nothing", async () => {
+    const { user } = await makeUser("half", Role.FELLOW);
+    const before = store.keys().length;
+    const half = JPEG.slice(0, 24);
+    expect(await uploadAvatar(db, store, { userId: user.id, size: half.byteLength, bytes: half, uuid: randomUUID() })).toMatchObject({ ok: false, status: 415 });
+    expect(store.keys().length).toBe(before);
   });
 
   it("refuses a text file named .png and writes nothing", async () => {

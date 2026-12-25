@@ -6,6 +6,7 @@ import type { Db } from "../auth/store";
 import { canViewProfile, type Viewer } from "../profiles/visibility";
 import { newAvatarKey, isAvatarKey } from "./keys";
 import type { AvatarStore, StoredObject } from "./store";
+import { stripPicture } from "./strip";
 import { validateAvatar, type AvatarCheck } from "./validate";
 
 export type UploadResult = { ok: true; key: string } | { ok: false; status: 400 | 409 | 413 | 415; message: string };
@@ -14,8 +15,8 @@ export type UploadResult = { ok: true; key: string } | { ok: false; status: 400 
 const REMOVE_ATTEMPTS = 3;
 
 /**
- * Stores a new avatar for the owner and makes it the profile's picture. The swap
- * is a compare-and-swap on the key that was read: if another request changed the
+ * Stores a new avatar for the owner, without the place and the other notes that
+ * are in the file, and makes it the profile's picture. The swap is a compare-and-swap on the key that was read: if another request changed the
  * avatar in the meantime, this upload loses, its object is deleted and the caller
  * gets a 409 to retry. Only the key this request displaced is deleted afterwards.
  */
@@ -30,11 +31,14 @@ export async function uploadAvatar(
     return { ok: false, status, message: check.message };
   }
 
+  const picture = stripPicture(input.bytes, check.contentType);
+  if (!picture) return { ok: false, status: 415, message: "That image can't be read. Save it again as a PNG or JPEG, then choose the new file." };
+
   const key = newAvatarKey(check.contentType, input.uuid);
   const profile = await db.profile.findUnique({ where: { userId: input.userId }, select: { avatarKey: true } });
   if (!profile) return { ok: false, status: 400, message: "Your profile is not ready yet. Reload the page and try again." };
 
-  await store.put(key, input.bytes, check.contentType);
+  await store.put(key, picture, check.contentType);
   let swapped: { count: number };
   try {
     swapped = await db.profile.updateMany({
