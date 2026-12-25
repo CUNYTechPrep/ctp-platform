@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CodeRunner } from "@/components/homework/code-runner";
 import type { AskToDraw } from "@/components/homework/describe-drawing";
@@ -26,6 +26,7 @@ import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
+import { cn } from "@/lib/utils";
 
 export type AnswerProps = DraftOwner & {
   title: string;
@@ -48,6 +49,8 @@ export type AnswerProps = DraftOwner & {
   /** Whether Haiku is there, so a hint sends their work to Claude. */
   toClaude: boolean;
   turnIn: TurnInView;
+  /** The problem, to the left of the answer with the interviewer under it. Left out when it goes above. */
+  beside?: ReactNode;
   /** Stories pass their own. */
   send?: Send;
   makeRunner?: () => Runner;
@@ -99,7 +102,7 @@ function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: 
 }
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, beside, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [given, setHints] = useState(firstHints);
   // Turning it in late closes the hints too, with the page still open.
@@ -198,7 +201,14 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
-  return (
+  // As wide as the drawing above it, when there's a chat to the right of that.
+  const interviewer = interview && mode !== "look" && (
+    <div className={cn(canDescribe && "lg:max-w-[calc(100%-23rem)]")}>
+      <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    </div>
+  );
+
+  const work = (
     <div className="grid min-w-0 content-start gap-6">
       {!turnIn.tick && (
         <div className="grid min-w-0 gap-4" inert={turningIn}>
@@ -239,10 +249,20 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
           <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addQuote} />
         </div>
       )}
-      {interview && mode !== "look" && <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
+      {!beside && interviewer}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
       {entry && <EntryList title="Your entries from other weeks" entries={entry.before} />}
+    </div>
+  );
+  if (!beside) return work;
+  return (
+    <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
+      <div className="grid min-w-0 content-start gap-6">
+        {beside}
+        {interviewer}
+      </div>
+      {work}
     </div>
   );
 }

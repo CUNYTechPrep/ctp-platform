@@ -46,6 +46,12 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const { work, code, due } = problem;
   const now = new Date();
   const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, now) ? "work" : "closed";
+  const text = (
+    <div className="grid min-w-0 content-start gap-6">
+      <ProblemText>{problem.prompt}</ProblemText>
+      {problem.appMap && <AppMap map={problem.appMap} />}
+    </div>
+  );
   const answer = (
     <LatestAnswer
       // Nothing typed here stays on the page when someone else signs in.
@@ -71,15 +77,9 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         tick: problem.kind === "TICK",
         excuse: problem.excuse,
       }}
+      beside={code ? text : undefined}
       code={code && { drafts: { ...code.starters, ...work?.drafts }, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}
     />
-  );
-
-  const text = (
-    <div className="grid min-w-0 content-start gap-6">
-      <ProblemText>{problem.prompt}</ProblemText>
-      {problem.appMap && <AppMap map={problem.appMap} />}
-    </div>
   );
 
   return (
@@ -99,10 +99,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       )}
       {problem.shared && <SharedNotice shared={problem.shared} />}
       {code ? (
-        <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
-          {text}
-          {answer}
-        </div>
+        answer
       ) : (
         <div className={cn("grid gap-8", problem.diagrams === "NONE" ? "max-w-3xl" : "max-w-5xl")}>
           {text}

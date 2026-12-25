@@ -368,3 +368,25 @@ export const RepoLink: Story = {
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "https://github.com/example/notes" })), { timeout: 4000 });
   },
 };
+
+/** An interview problem: the problem and the interviewer on the left, the code on the right. */
+export const WithTheInterviewer: Story = {
+  args: {
+    ...Code.args,
+    hints: null,
+    toClaude: true,
+    beside: <p>Find the longest name in the list.</p>,
+    interview: { hints: [], sent: 0, out: null, common: null, stuck: "empty", done: "empty", next: "question", closed: false },
+  },
+  decorators: [(Story) => (
+    <div className="w-[70rem] max-w-none">
+      <Story />
+    </div>
+  )],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [problem, chat, turnIn] = [canvas.getByText("Find the longest name in the list."), canvas.getByRole("log", { name: "Chat with the interviewer" }), canvas.getByRole("button", { name: "Turn in" })].map((part) => part.getBoundingClientRect());
+    await expect(chat!.top).toBeGreaterThan(problem!.bottom - 1);
+    if (window.innerWidth >= 1024) await expect(chat!.right).toBeLessThan(turnIn!.left);
+  },
+};
