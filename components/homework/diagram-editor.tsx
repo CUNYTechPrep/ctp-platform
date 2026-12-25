@@ -21,6 +21,7 @@ import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
 import { columnOf, fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
 import { diagramToText } from "@/lib/homework/diagram-text";
 import { PIECES } from "@/lib/homework/diagram-pieces";
+import { readTableForm } from "@/lib/homework/table-form";
 import { freshId } from "@/lib/homework/fresh-id";
 import { cn } from "@/lib/utils";
 
@@ -35,15 +36,14 @@ export type DiagramEditorProps = {
   onDescribe?: AskToDraw;
 };
 
-/** One column on each line. Blank lines and repeats are dropped. */
-const toColumns = (text: string) => [...new Set(text.split("\n").map((line) => line.trim().slice(0, 80)).filter(Boolean))].slice(0, 40);
-
 function PieceForm({ label, kinds, editing, onSubmit, onCancel }: { /** Names the drawing. There can be a few on a page. */ label: string; kinds: DiagramKind[]; editing: DiagramFlowNode | null; onSubmit: (piece: DiagramFlowNode["data"]) => boolean; onCancel: () => void }) {
   const id = useId();
   const [kind, setKind] = useState<DiagramKind>(editing?.data.kind ?? kinds[0]!);
   const [name, setName] = useState(editing?.data.label ?? "");
   const [columns, setColumns] = useState((editing?.data.columns ?? []).join("\n"));
   const [keys, setKeys] = useState((editing?.data.keys ?? []).join(", "));
+  /** What can't be kept the way they typed it. */
+  const [problem, setProblem] = useState("");
   const nameBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (editing) nameBox.current?.focus();
@@ -53,10 +53,10 @@ function PieceForm({ label, kinds, editing, onSubmit, onCancel }: { /** Names th
     event.preventDefault();
     const label = name.trim();
     if (!label) return;
-    const rows = toColumns(columns);
-    const named = keys.toLowerCase().split(",").map((key) => key.trim());
-    const primary = rows.filter((column) => named.includes(column.toLowerCase()));
-    const added = onSubmit({ label, kind, ...(kind === "table" ? { columns: rows, ...(primary.length > 0 ? { keys: primary } : {}) } : {}) });
+    const table = kind === "table" ? readTableForm(columns, keys) : null;
+    setProblem(table?.ok === false ? table.message : "");
+    if (table?.ok === false) return;
+    const added = onSubmit({ label, kind, ...(table && { columns: table.columns, ...(table.keys.length > 0 && { keys: table.keys }) }) });
     if (editing || !added) return;
     setName("");
     setColumns("");
@@ -98,6 +98,11 @@ function PieceForm({ label, kinds, editing, onSubmit, onCancel }: { /** Names th
           </p>
         </div>
         </>
+      )}
+      {kind === "table" && problem && (
+        <p role="alert" className="text-sm break-words text-destructive">
+          {problem}
+        </p>
       )}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={!name.trim()}>
