@@ -59,6 +59,12 @@ export function formatReport(results, meta) {
     );
   }
 
+  const crowds = results.filter((r) => r.kind === "crowd");
+  if (crowds.length) {
+    out.push("", "A WHOLE CLASS AT ONCE");
+    out.push(table(["PATH", "PEOPLE", "RESULT"], crowds.map((r) => [r.path, r.size, resultWord(r)])));
+  }
+
   const failures = results.filter((r) => !r.ok && !r.skipped);
   if (failures.length) {
     out.push("", "FAILURES");
@@ -68,7 +74,9 @@ export function formatReport(results, meta) {
           ? `${r.route} [${r.name}] viewer=${r.viewer} ${r.combo} ${r.path}`
           : r.kind === "cleanup"
             ? "gate test sessions (cleanup)"
-            : `${r.method} ${r.path} viewer=${r.viewer}`;
+            : r.kind === "crowd"
+              ? `${r.path} opened by ${r.size} people at once`
+              : `${r.method} ${r.path} viewer=${r.viewer}`;
       out.push(`  FAIL ${where}`);
       for (const reason of r.reasons) out.push(`       - ${reason}`);
       if (r.screenshot) out.push(`       screenshot: ${r.screenshot}`);

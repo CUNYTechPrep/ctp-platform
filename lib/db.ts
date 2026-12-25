@@ -12,6 +12,13 @@
 // disconnects it in finally. Create at most one client per request. Pass the
 // same db down the call chain instead of calling withDb again.
 //
+// One connection per client: the drivers open up to ten, one for each query that
+// runs at the same time. A class of 22 opening one page then ran Postgres out of
+// connections, and some of them got an error page. With one, the queries of a
+// request take turns. So inside db.$transaction(async (tx) => ...), use tx and
+// never db: a db query there waits for the connection the transaction holds,
+// until the transaction times out.
+//
 // Reading DATABASE_URL: in the Worker (vinext dev, built Worker and wrangler
 // dev), `env` from `cloudflare:workers` holds bindings and .dev.vars values.
 // In Node (seed script, tests) that module does not exist, so the import fails
@@ -36,16 +43,20 @@ export function pickAdapterKind(databaseUrl: string): AdapterKind {
 /**
  * Driver adapter for this URL. Exported so Node scripts (prisma/seed.ts) can
  * build a client from the Node-runtime generated code and the same adapter choice.
+ * `max` is how many connections it may open. Without it, the driver's ten: fine
+ * for a script or a test, which is the only one of its kind.
  */
-export function createAdapter(databaseUrl: string) {
-  return pickAdapterKind(databaseUrl) === "neon"
-    ? new PrismaNeon({ connectionString: databaseUrl })
-    : new PrismaPg(databaseUrl);
+export function createAdapter(databaseUrl: string, { max }: { max?: number } = {}) {
+  const config = { connectionString: databaseUrl, ...(max === undefined ? {} : { max }) };
+  return pickAdapterKind(databaseUrl) === "neon" ? new PrismaNeon(config) : new PrismaPg(config);
 }
+
+/** The Worker has a client for every request, so this times the people on the site is what Postgres has to take. */
+export const CONNECTIONS_PER_REQUEST = 1;
 
 /** Builds a Worker-runtime Prisma client on the adapter for this URL. Callers own its lifetime (see withDb). */
 export function createPrismaClient(databaseUrl: string): PrismaClient {
-  return new PrismaClient({ adapter: createAdapter(databaseUrl) });
+  return new PrismaClient({ adapter: createAdapter(databaseUrl, { max: CONNECTIONS_PER_REQUEST }) });
 }
 
 /** Returns DATABASE_URL from the Worker env when running in workerd, else from process.env. */

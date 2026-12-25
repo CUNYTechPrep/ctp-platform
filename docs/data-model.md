@@ -171,12 +171,22 @@ run `pnpm build` again.
 
 ## Running against Neon
 
-Use the Neon connection string with TLS required. Use the direct (non-pooled)
-host for migrations:
+Neon gives a database two addresses, and each has its place:
+
+| Address | Who uses it | Why |
+| --- | --- | --- |
+| Pooled: the host has `-pooler` in it | the Worker | Every request opens its own connection. The pooler takes 10,000 of them and shares the few that Postgres has |
+| Direct: the same host without `-pooler` | migrations, the seed and other scripts | Migrations hold a lock for as long as they're connected, which a pooler can't keep for them |
 
 ```
+# the Worker's secret
+DATABASE_URL=postgresql://USER:PASSWORD@ep-example-123456-pooler.us-east-2.aws.neon.tech/ctp?sslmode=require
+# GitHub's secret, and your own terminal
 DATABASE_URL=postgresql://USER:PASSWORD@ep-example-123456.us-east-2.aws.neon.tech/ctp?sslmode=require
 ```
+
+On the direct address, Neon's smallest size takes
+[112 connections](https://neon.com/docs/manage/computes), for everyone together.
 
 Any host ending in `.neon.tech` (pooled or direct) uses `@prisma/adapter-neon`
 over WebSocket. Anything else uses `@prisma/adapter-pg`. The choice is made by
@@ -219,6 +229,12 @@ adapter. Both come from one schema, so models and enums are identical.
   creates a client for that call, passes it to your function, and disconnects it
   in `finally`.
 - Make one `withDb` call per request and pass `db` down the call chain.
+- A client has one connection (`CONNECTIONS_PER_REQUEST` in `lib/db.ts`), so the
+  queries of a request take turns, `Promise.all` or not. That's what lets a whole
+  class open a page at once, and the [page-error gate](page-error-gate.md#a-whole-class-at-once)
+  checks it.
+- Inside `db.$transaction(async (tx) => ...)`, only use `tx`. A query on `db` there
+  waits for the connection the transaction holds, until the transaction times out.
 - `DATABASE_URL` is read by `resolveDatabaseUrl()`. In a Worker it comes from
   `env` in `cloudflare:workers` (bindings, `.dev.vars`, secrets). In Node it
   comes from `process.env`, which `dotenv` fills from `.env`.
