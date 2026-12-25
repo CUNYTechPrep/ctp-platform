@@ -150,7 +150,8 @@ export function ImportForm({ cohorts, organizations }: { cohorts: Option[]; orga
             <FormItem className="md:col-span-2">
               <FormLabel>CSV file</FormLabel>
               <FormControl>
-                <Input key={fileKey} type="file" accept=".csv,text/csv" name={field.name} ref={field.ref} onBlur={field.onBlur} onChange={(event) => void readFile(event)} />
+                {/* Not while an upload runs: its answer empties this box, and would take a newer file with it. */}
+                <Input key={fileKey} type="file" accept=".csv,text/csv" disabled={isSubmitting} name={field.name} ref={field.ref} onBlur={field.onBlur} onChange={(event) => void readFile(event)} />
               </FormControl>
               <FormDescription>
                 Up to {IMPORT_MAX} people. Put the heading “Email” above the addresses. Other columns are ignored.

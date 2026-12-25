@@ -62,6 +62,19 @@ export const InvitesEveryoneInTheFile: Story = {
   },
 };
 
+/** The answer to an upload empties the file box, so nobody can put the next file in it until then. */
+export const WaitsForTheUpload: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    upload.spy.mockImplementation(() => new Promise<Response>(() => undefined));
+    await choose(canvas, "Email\nada@example.org\n");
+    await chooseRole(canvas, "Mentor");
+    await userEvent.click(await canvas.findByRole("button", { name: "Invite 1 person as Mentor" }));
+    await expect(await canvas.findByRole("button", { name: "Inviting..." })).toBeDisabled();
+    await expect(canvas.getByLabelText("CSV file")).toBeDisabled();
+  },
+};
+
 export const FileWithNoAddresses: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

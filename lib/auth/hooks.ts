@@ -34,6 +34,7 @@ import {
   hashKeyPart,
   type KeyValueStore,
 } from "./rate-limit";
+import { invitationIdFromToken } from "./verification";
 import { findOpenInvitation, findUserByEmail, findUserById, type Db, type InvitationRow, type UserRow } from "./store";
 import { buildEventRow } from "../events/record";
 
@@ -61,6 +62,7 @@ type Evaluation = {
 export type EndpointContext = {
   path?: string;
   params?: Record<string, string | undefined>;
+  query?: { token?: unknown };
 } | null;
 
 /** Method for an endpoint that creates a session, or null for any other endpoint. */
@@ -73,6 +75,11 @@ export function methodFromEndpoint(ctx: EndpointContext): AuthMethod | null {
     return methodForProvider(provider);
   }
   return null;
+}
+
+/** The invitation whose link the person pressed, when that is how they are signing in. */
+export function pressedInvitationId(ctx: EndpointContext): string | null {
+  return ctx?.path === "/magic-link/verify" ? invitationIdFromToken(ctx.query?.token) : null;
 }
 
 /** Only the OAuth callback may write githubLogin. */
@@ -88,6 +95,8 @@ async function evaluateSignIn(
     email: string | null;
     emailVerified: boolean;
     githubLogin: string | null;
+    /** From an invitation's own link: this invitation counts, and no other for the same person. */
+    invitationId?: string | null;
   },
 ): Promise<Evaluation> {
   // A magic link proves the email. A GitHub email only counts when GitHub says it is verified.
@@ -97,6 +106,7 @@ async function evaluateSignIn(
     email: emailTrusted ? input.email : null,
     githubLogin,
     now: deps.now(),
+    invitationId: input.invitationId,
   });
   const decision = decideSignIn({
     method: input.method,
@@ -116,7 +126,7 @@ function refusalFor(reason: RefusalReason, role: Role | null): Refusal {
 }
 
 /** Policy for a magic-link sign-in to this email. Used by the request and by the verify pre-check. */
-export async function screenMagicLinkEmail(deps: HookDeps, email: string): Promise<Refusal | null> {
+export async function screenMagicLinkEmail(deps: HookDeps, email: string, invitationId: string | null = null): Promise<Refusal | null> {
   const normal = normalizeEmail(email);
   if (!normal) return { code: "sign_in_not_invited", message: REFUSAL_MESSAGES.sign_in_not_invited, status: "FORBIDDEN" };
   const existing = await findUserByEmail(deps.db, normal);
@@ -126,6 +136,7 @@ export async function screenMagicLinkEmail(deps: HookDeps, email: string): Promi
     email: normal,
     emailVerified: true,
     githubLogin: null,
+    invitationId,
   });
   if (decision.ok) return null;
   return refusalFor(decision.reason, decision.role);
@@ -202,7 +213,7 @@ export async function validateUserInfoHook(
 /** Session creation check for an existing or newly created user. */
 export async function screenSessionCreate(
   deps: HookDeps,
-  input: { userId: string; method: AuthMethod },
+  input: { userId: string; method: AuthMethod; invitationId?: string | null },
 ): Promise<Refusal | null> {
   const user = await findUserById(deps.db, input.userId);
   if (!user) {
@@ -215,6 +226,7 @@ export async function screenSessionCreate(
     email: user.email,
     emailVerified: user.emailVerified,
     githubLogin: user.githubLogin,
+    invitationId: input.invitationId,
   });
   return decision.ok ? null : refusalFor(decision.reason, decision.role);
 }
@@ -329,7 +341,7 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
  */
 export async function applySignInGrant(
   deps: HookDeps,
-  input: { userId: string; method: AuthMethod; sessionId: string },
+  input: { userId: string; method: AuthMethod; sessionId: string; invitationId?: string | null },
 ): Promise<Refusal | null> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const user = await findUserById(deps.db, input.userId);
@@ -340,6 +352,7 @@ export async function applySignInGrant(
       email: user.email,
       emailVerified: user.emailVerified,
       githubLogin: user.githubLogin,
+      invitationId: input.invitationId,
     });
     if (!decision.ok) return refusalFor(decision.reason, decision.role);
     if (!decision.changesRole && !decision.invitationId) return null;

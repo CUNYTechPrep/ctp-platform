@@ -20,10 +20,12 @@ enforced, setup for each service, and the threat notes.
   email or GitHub login, earliest created first. A new invitation for the same person
   on the other field does not replace an older open one, so it applies only once the
   older one is accepted, revoked or expired. The admin form says this when it creates one.
+  The link in an invitation email is the exception: it uses the invitation it was made
+  for, or none.
 - **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still the one the decision was made on, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
 - **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
 - **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
-- **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted, and a session that was already open isn't ended (delete its row in `sessions` to end it). If staff invite the person, their next sign-in gives them the invited role.
+- **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted. A session that was already open ends on the date it had, a week away at most, because visits no longer move that date (delete its row in `sessions` to end it sooner). If staff invite the person, their next sign-in gives them the invited role.
 - A user who already holds one of the other roles keeps it. A later invitation does not change it (role changes are a later admin step).
 - **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request.
 
@@ -72,7 +74,8 @@ page (`lib/invitations/send.ts`).
 - **Mentors, alumni and EPL partners** get their own link, `/invite/<id>-<signature>`.
   It opens a page with a **Sign in** button. The button posts to `/api/invite`, which
   makes a one-minute magic-link token and sends the browser to Better Auth's verify
-  route, so every check above still runs.
+  route, so every check above still runs. The token ends in the invitation's id, so a
+  sign-in can't use another invitation for the same person.
 - **Fellows and staff** get a link to the sign-in page, and the GitHub account to use.
 - The link works while the invitation is open and the person has no account: until the
   first sign-in, a revoke or the end date. It isn't stored. The signature is an HMAC of the invitation's id with
