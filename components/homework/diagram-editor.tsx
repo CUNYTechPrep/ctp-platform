@@ -42,6 +42,7 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
   const [kind, setKind] = useState<DiagramKind>(editing?.data.kind ?? kinds[0]!);
   const [name, setName] = useState(editing?.data.label ?? "");
   const [columns, setColumns] = useState((editing?.data.columns ?? []).join("\n"));
+  const [keys, setKeys] = useState((editing?.data.keys ?? []).join(", "));
   const nameBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (editing) nameBox.current?.focus();
@@ -51,10 +52,14 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
     event.preventDefault();
     const label = name.trim();
     if (!label) return;
-    const added = onSubmit({ label, kind, ...(kind === "table" ? { columns: toColumns(columns) } : {}) });
+    const rows = toColumns(columns);
+    const named = keys.toLowerCase().split(",").map((key) => key.trim());
+    const primary = rows.filter((column) => named.includes(column.toLowerCase()));
+    const added = onSubmit({ label, kind, ...(kind === "table" ? { columns: rows, ...(primary.length > 0 ? { keys: primary } : {}) } : {}) });
     if (editing || !added) return;
     setName("");
     setColumns("");
+    setKeys("");
     nameBox.current?.focus();
   }
 
@@ -79,10 +84,19 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
         <Input ref={nameBox} id={`${id}-name`} value={name} maxLength={80} autoComplete="off" onChange={(event) => setName(event.target.value)} />
       </div>
       {kind === "table" && (
+        <>
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-columns`}>Columns, one on each line</Label>
           <Textarea id={`${id}-columns`} rows={4} className="font-mono" value={columns} spellCheck={false} onChange={(event) => setColumns(event.target.value)} />
         </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={`${id}-keys`}>Primary key (optional)</Label>
+          <Input id={`${id}-keys`} className="font-mono" value={keys} autoComplete="off" spellCheck={false} aria-describedby={`${id}-keys-note`} onChange={(event) => setKeys(event.target.value)} />
+          <p id={`${id}-keys-note`} className="text-sm text-muted-foreground">
+            The name of one of the columns above. For more than one, put a comma between them.
+          </p>
+        </div>
+        </>
       )}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={!name.trim()}>

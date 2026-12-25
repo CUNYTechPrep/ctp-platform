@@ -90,6 +90,20 @@ describe("changes to the tables", () => {
     expect(changeToText(link("owner_id", "id"))).toBe("Add an arrow from pets.owner_id to people.id");
   });
 
+  it("marks a primary key, which follows its column", () => {
+    const key = (...columns: string[]) => change({ do: "set_primary_key", table: "people", columns });
+    const on = applyChange(TWO, key("ID"))!;
+    expect(on.nodes[0]!.data).toEqual({ label: "people", kind: "table", columns: ["id", "name"], keys: ["id"] });
+    expect(diagramSchema.safeParse(on).data).toEqual(on);
+    expect(applyChange(on, key("id"))).toBeNull();
+    expect(applyChange(on, key("email"))).toBeNull();
+    expect(applyChange(on, key("id", "name"))!.nodes[0]!.data.keys).toEqual(["id", "name"]);
+    expect(applyChange(on, change({ do: "rename_column", table: "people", columns: ["id"], to: "person_id" }))!.nodes[0]!.data).toMatchObject({ columns: ["person_id", "name"], keys: ["person_id"] });
+    expect(applyChange(on, change({ do: "remove_columns", table: "people", columns: ["id"] }))!.nodes[0]!.data).toEqual({ label: "people", kind: "table", columns: ["name"] });
+    expect(applyChange(on, change({ do: "remove_primary_key", table: "people" }))).toEqual(TWO);
+    expect(changeToText(key("id"))).toBe("Make id the primary key of people");
+  });
+
   it("refuses what doesn't fit the drawing", () => {
     for (const no of [people, arrow, change({ do: "add_columns", table: "visits", columns: ["date"] }), change({ do: "rename_table", table: "pets", to: "people" }), change({ do: "add_arrow", table: "pets", to: "pets" }), change({ do: "remove_arrow", table: "people", to: "pets" })]) expect(applyChange(TWO, no)).toBeNull();
   });
@@ -133,6 +147,17 @@ describe("what Haiku sends back", () => {
     expect(got("owner_id in pets points to people")).toEqual(["owner_id", "", true]);
     expect(got("Pets has owner_id. People has id. Pets points to people.")).toEqual(["", "", true]);
     expect(got("on owner_id and id", "pets points to people")).toEqual(["owner_id", "id", false]);
+  });
+
+  it("marks a primary key only when they said which column it is", () => {
+    const sent = { changes: [change({ do: "set_primary_key", table: "people", columns: ["id"] })], cant_draw: false };
+    expect(checkChanges(sent, TWO, "id in people is a primary key")).toEqual({ changes: sent.changes, leftOut: false });
+    expect(checkChanges(sent, TWO, "give people a primary key")).toEqual({ changes: [], leftOut: true });
+    expect(checkChanges(sent, TWO, "id is a foreign key")).toEqual({ changes: [], leftOut: true });
+  });
+
+  it("passes on that something can't be drawn", () => {
+    expect(checkChanges({ changes: [], cant_draw: true }, TWO, "name is required")).toEqual({ changes: [], leftOut: false, cantDraw: true });
   });
 
   it("may use names from earlier messages, and an arrow from the one right before", () => {

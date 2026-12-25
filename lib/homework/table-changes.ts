@@ -5,7 +5,7 @@ import { MAX_ARROWS, MAX_PIECES } from "./design-limits";
 import type { Diagram } from "./diagram";
 import { freshId } from "./fresh-id";
 
-export const CHANGE_KINDS = ["add_table", "add_columns", "rename_table", "rename_column", "remove_table", "remove_columns", "add_arrow", "remove_arrow"] as const;
+export const CHANGE_KINDS = ["add_table", "add_columns", "rename_table", "rename_column", "remove_table", "remove_columns", "set_primary_key", "remove_primary_key", "add_arrow", "remove_arrow"] as const;
 /** Every change has every field, because that's the shape Haiku fills in. What a kind doesn't use is empty. */
 export type TableChange = { do: (typeof CHANGE_KINDS)[number]; table: string; columns: string[]; /** The new name, or where an arrow points. */ to: string; /** What an arrow says. */ label: string; /** The columns an arrow connects. */ from_column: string; to_column: string };
 
@@ -34,6 +34,13 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
   const from = findTable(diagram, table);
   if (!from) return null;
   const now = from.data.columns ?? [];
+  const keys = from.data.keys ?? [];
+  /** Without the list when it's empty, the way a table starts. */
+  const withKeys = (data: typeof from.data, next: string[]) => {
+    const { keys: old, ...rest } = data;
+    return next.length > 0 ? { ...rest, keys: next } : old ? rest : data;
+  };
+  const changeKeys = (next: string[], columnsNow = now): Diagram => ({ nodes: nodes.map((node) => (node === from ? { ...node, data: withKeys({ ...node.data, columns: columnsNow }, next) } : node)), edges });
   type Arrow = Diagram["edges"][number];
   /** Moves the arrows on this table's columns along with them. Undefined takes an arrow off its column, and it stays on the table. */
   const onColumns = (move: (column: string) => string | undefined): Arrow[] =>
@@ -50,7 +57,7 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
       return fresh.length > 0 && now.length + fresh.length <= MAX_COLUMNS ? change({ columns: [...now, ...fresh] }) : null;
     }
     case "remove_columns":
-      return now.some((column) => hasColumn(columns, column)) ? { ...change({ columns: now.filter((column) => !hasColumn(columns, column)) }), edges: onColumns((column) => (hasColumn(columns, column) ? undefined : column)) } : null;
+      return now.some((column) => hasColumn(columns, column)) ? { ...changeKeys(keys.filter((key) => !hasColumn(columns, key)), now.filter((column) => !hasColumn(columns, column))), edges: onColumns((column) => (hasColumn(columns, column) ? undefined : column)) } : null;
     case "rename_table": {
       const taken = findTable(diagram, to);
       return to.trim() && (!taken || taken === from) ? change({ label: to.trim() }) : null;
@@ -59,8 +66,15 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
       const old = columns[0] ?? "";
       if (!to.trim() || !hasColumn(now, old) || (hasColumn(now, to) && !same(old, to))) return null;
       const renamed = (column: string) => (same(column, old) ? to.trim() : column);
-      return { ...change({ columns: now.map(renamed) }), edges: onColumns(renamed) };
+      return { ...changeKeys(keys.map(renamed), now.map(renamed)), edges: onColumns(renamed) };
     }
+    case "set_primary_key": {
+      // The whole key at once, so saying another column changes it. A table has one.
+      const next = now.filter((column) => hasColumn(columns, column));
+      return columns.length > 0 && columns.every((column) => hasColumn(now, column)) && next.join("\n") !== keys.join("\n") ? changeKeys(next) : null;
+    }
+    case "remove_primary_key":
+      return keys.length > 0 ? changeKeys([]) : null;
     case "remove_table":
       return { nodes: nodes.filter((node) => node !== from), edges: edges.filter(({ source, target }) => source !== from.id && target !== from.id) };
     case "add_arrow": {
@@ -103,6 +117,10 @@ export function changeToText({ do: kind, table, columns, to, label, from_column,
       return `Rename the table ${table} to ${to}`;
     case "rename_column":
       return `In ${table}, rename ${list} to ${to}`;
+    case "set_primary_key":
+      return `Make ${columns.join(" and ")} the primary key of ${table}`;
+    case "remove_primary_key":
+      return `Take the primary key off ${table}`;
     case "remove_table":
       return `Remove the table ${table}, and its arrows`;
     case "remove_columns":

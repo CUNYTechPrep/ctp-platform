@@ -44,15 +44,17 @@ type Story = StoryObj<typeof meta>;
 export const DrawingTables: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const add = async (name: string, columns: string) => {
+    const add = async (name: string, columns: string, key = "") => {
       await userEvent.type(canvas.getByLabelText("Name"), name);
       await userEvent.type(canvas.getByLabelText("Columns, one on each line"), columns);
+      if (key) await userEvent.type(canvas.getByLabelText("Primary key (optional)"), key);
       await userEvent.click(canvas.getByRole("button", { name: "Add" }));
     };
-    await add("people", "id{enter}phone");
+    await add("people", "id{enter}phone", "ID");
     await add("pets", "id{enter}name{enter}{enter}name");
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
     await expect(latest().nodes.map(({ id, data }) => [id, data.columns])).toEqual([["people", ["id", "phone"]], ["pets", ["id", "name"]]]);
+    await expect(latest().nodes.map(({ data }) => data.keys)).toEqual([["id"], undefined]);
     await expect(canvas.queryByRole("group", { name: "Kind" })).toBeNull();
 
     const pick = async (box: string, option: string) => {
