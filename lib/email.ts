@@ -63,7 +63,7 @@ export function magicLinkMessage(input: { to: string; url: string }): MailMessag
     subject: "Your CTP sign-in link",
     lead: ["Sign in to the CUNY Tech Prep Spring Platform."],
     button: "Sign in",
-    notes: ["The link works once and expires in 15 minutes.", "If you did not ask for it, you can ignore this email."],
+    notes: ["Open the link, then press Sign in. It works once and expires in 15 minutes.", "If you did not ask for it, you can ignore this email."],
   });
 }
 
