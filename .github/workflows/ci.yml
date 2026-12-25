@@ -213,7 +213,7 @@ jobs:
           body="${marker}
           Preview for ${GITHUB_SHA::7}: ${URL}
 
-          Uses the staging database (fake people only). Sign-in sends you to staging, so test signed-in pages there."
+          Uses the staging database (fake people, and whoever signed in to try it). Sign-in sends you to staging, so test signed-in pages there."
           existing="$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" --paginate \
             --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | head -n 1)"
           if [ -n "$existing" ]; then
@@ -271,8 +271,11 @@ jobs:
         if: steps.ready.outputs.go == 'true'
         run: pnpm db:deploy
 
-      - name: Seed fake people (refuses if real people are present)
+      - name: Seed fake people (refuses a database that real people were in first)
         if: steps.ready.outputs.go == 'true'
+        # Lets the seed go on after staff and testers sign in to staging. Never set it for another database.
+        env:
+          SEED_STAGING: "1"
         run: pnpm db:seed
 
       - name: Build for staging

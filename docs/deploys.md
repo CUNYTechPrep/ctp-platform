@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | Local and CI | none (`wrangler dev`) | local Postgres, fake people | you | `pnpm build` and `pnpm start` |
 | Preview | a preview version of the staging Worker, alias `pr-<number>` | staging | CI | every push to a PR from a branch in this repo |
-| Staging | `ctp-platform-staging` | staging (Neon), fake people only | CI | every push to `main` |
+| Staging | `ctp-platform-staging` | staging (Neon), fake people and whoever signs in to try it | CI | every push to `main` |
 | Production | `ctp-platform` | production (Neon), real people | CI, by hand | **Actions → Deploy to production → Run workflow**, after approval |
 
 The environments are in `wrangler.jsonc`: the top level is local and CI, and
@@ -25,20 +25,23 @@ and the page-error gate) on every push and PR. After it passes:
   change `prisma/migrations`, because previews share the staging database and
   staging only gets migrations from `main`.
 - **deploy-staging** (pushes to `main`): `pnpm db:deploy`, `pnpm db:seed`
-  (refuses if real people are present, see [data-teams.md](data-teams.md)),
+  (refuses a database that real people were in first, see
+  [data-teams.md](data-teams.md#the-seed-refuses-real-people)),
   `pnpm build:staging`, then `vinext-cloudflare deploy --skip-build`.
 
 `.github/workflows/deploy-production.yml` runs only by hand from `main`. It
 checks that CI passed on that commit, runs `pnpm db:deploy` against production
-(never the seed), builds for production and deploys.
+(never the seed), stops if made-up people are in that database, builds
+for production and deploys.
 
 Each job skips with a notice until its secrets exist, so merging this before
 the setup below leaves CI green.
 
 ## Limits of previews
 
-- Previews run each PR's code against the staging database, which holds only
-  fake people.
+- Previews run each PR's code against the staging database, so that code can read
+  what's in it: the fake people, and the name, email and work of anyone who signed
+  in to staging. Sign in there to test, and not with anything private.
 - Sign-in on a preview URL sends you back to staging, because
   `BETTER_AUTH_URL` and the GitHub OAuth callback are the staging URL. Check
   signed-out pages on the preview, and signed-in pages on staging after merge.

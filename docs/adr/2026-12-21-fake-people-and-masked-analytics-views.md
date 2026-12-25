@@ -23,7 +23,10 @@ build a directory, a matching model or a dashboard against.
   user whose email is not at a reserved domain (RFC 2606/6761). It checks the
   people present, not which database it is, so it does not stop a seed into an
   empty production database or a run with `SEED_ALLOW_REAL_USERS=1`; keeping
-  the seed out of production is the deploy process's job.
+  the seed out of production is the deploy process's job. On staging, staff and
+  testers sign in with their own accounts, so there the seed goes on when every
+  real person came after the first of the seed's people. The production deploy
+  stops when it finds made-up people.
 - Production numbers reach the Data teams only through an `analytics` schema of
   views that drop every personal field, read with a `ctp_data_reader` group role
   that has no rights on the app tables. Each Data team gets its own Neon login
