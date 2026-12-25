@@ -11,7 +11,7 @@ This repo holds the **core** (sign-in, roles, profiles, the shared data model) a
 | Framework | Next.js App Router API on Vite via **vinext**, deployed to **Cloudflare Workers** |
 | UI | **shadcn/ui** on Tailwind CSS v4, CTP tokens in `app/globals.css` |
 | Database | **Postgres on Neon**, **Prisma 7** with driver adapters (Neon in production, `pg` for local Postgres) |
-| Auth | **Better Auth**: GitHub sign-in for fellows and staff, magic links for partners and guests |
+| Auth | **Better Auth**: GitHub sign-in for fellows and staff, magic links for partners. Invited people only |
 | Cloudflare services | KV, R2, D1, Durable Objects, Queues as needed. Bindings live in `wrangler.jsonc`, once per environment (top level, `env.staging`, `env.production`; see `docs/deploys.md`) |
 
 There is no `next` package: `next/*` imports (`next/link`, `next/navigation`, `next/headers`…) come from vinext. Don't install `next`.
@@ -20,7 +20,7 @@ Why each choice was made: see `docs/adr/`. How teams use issues, labels, PRs and
 
 ## Roles and sign-in
 
-Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST`. Fellows and staff sign in with GitHub; recruiters, EPL partners and guests (such as demo-night visitors) use magic links; mentors and alumni can use either. Roles come from staff invitations. Details: `PLAN.md` and `docs/auth.md`.
+Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST`. Fellows and staff sign in with GitHub; EPL partners use magic links; mentors and alumni can use either. Only people staff have invited can sign in, and the invitation gives the role. Recruiters and guests (such as demo-night visitors) have no accounts and use the public pages. Details: `PLAN.md` and `docs/auth.md`.
 
 ## Repo layout
 

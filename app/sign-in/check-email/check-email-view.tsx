@@ -19,8 +19,8 @@ export function CheckEmailView({ next }: CheckEmailViewProps) {
       <PageHeader title="Check your email" description="Open the sign-in link on this device." />
       <EmptyState
         icon={<Mail aria-hidden="true" />}
-        title="Your sign-in link is on its way"
-        body="The link works once and expires in 15 minutes. If it does not arrive, check your spam folder, then go back and request a new one."
+        title="If you were invited, your link is on its way"
+        body="The link works once and expires in 15 minutes. If it does not arrive, check your spam folder. Then go back and make sure you use the address CTP staff invited, or ask them to invite you."
         action={
           <Button asChild variant="outline">
             <Link href={signInHref(next)}>Back to sign in</Link>

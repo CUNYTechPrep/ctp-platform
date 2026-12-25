@@ -18,7 +18,7 @@ const emailSchema = z.email({ error: "Enter an email address, for example name@e
 const GENERIC_ERROR = "We could not complete that request. Try again.";
 
 // Two paths: GitHub for fellows, staff, mentors and alumni; an email link for
-// everyone else. The server applies the role policy (lib/auth/policy.ts), so
+// partners, mentors and alumni. Both are for invited people only. The server applies the role policy (lib/auth/policy.ts), so
 // these options only choose the method.
 export function SignInOptions({ next, errorMessage }: { next: string; errorMessage: string | null }) {
   const router = useRouter();
@@ -115,9 +115,9 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
 
         <Card>
           <CardHeader>
-            <CardTitle>Partners, recruiters and demo-night guests</CardTitle>
+            <CardTitle>Partners, mentors and alumni</CardTitle>
             <CardDescription>
-              We will email you a sign-in link. It works once and expires in 15 minutes.
+              Use the email address CTP staff invited. We will email you a sign-in link. It works once and expires in 15 minutes.
             </CardDescription>
           </CardHeader>
           <form onSubmit={sendLink} noValidate>

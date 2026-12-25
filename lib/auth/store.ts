@@ -2,7 +2,7 @@
 // client from withDb(); nothing here caches a client.
 
 import type { PrismaClient } from "../../generated/prisma/client";
-import type { Role } from "../roles";
+import { ACCOUNT_ROLES, type Role } from "../roles";
 
 export type Db = PrismaClient;
 
@@ -41,7 +41,8 @@ export async function findUserByEmail(db: Db, email: string): Promise<UserRow | 
 
 /**
  * The open invitation for this person: not accepted, not revoked, not expired,
- * and matching the email or the GitHub login. Earliest first when several match.
+ * for a role that comes with an account, and matching the email or the GitHub
+ * login. Earliest first when several match.
  */
 export async function findOpenInvitation(
   db: Db,
@@ -56,6 +57,7 @@ export async function findOpenInvitation(
       acceptedAt: null,
       revokedAt: null,
       expiresAt: { gt: input.now },
+      role: { in: [...ACCOUNT_ROLES] },
       OR: matches,
     },
     orderBy: { createdAt: "asc" },

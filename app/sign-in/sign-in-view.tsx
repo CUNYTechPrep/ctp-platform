@@ -10,7 +10,7 @@ export function SignInView({ next, errorMessage, samples }: { next: string; erro
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Sign in"
-        description="Choose the option that matches your role. Your role decides which option works for you."
+        description="The platform is for people CTP staff have invited. Choose the option that matches your role."
       />
       {samples && <SamplePeople people={samples} next={next} />}
       <SignInOptions next={next} errorMessage={errorMessage} />

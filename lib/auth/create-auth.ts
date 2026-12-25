@@ -191,6 +191,9 @@ export function createAuth(options: CreateAuthOptions) {
           const cfIp = ctx.request?.headers.get("cf-connecting-ip")?.trim();
           const clientIp = cfIp ? cfIp : null;
           const refusal = await screenMagicLinkRequest(deps, rateStore, { email: body.email, clientIp });
+          // The same answer as for someone who is invited, so nobody can use this to find out who is.
+          // No link is made and no email goes out.
+          if (refusal?.code === "sign_in_not_invited") return ctx.json({ status: true });
           if (refusal) {
             throw new APIError(refusal.status, { code: refusal.code, message: refusal.message });
           }

@@ -3,7 +3,7 @@
 // Callers check the actor is STAFF (route handlers do this before calling here).
 
 import type { Db } from "../auth/store";
-import { ROLE_LABELS, type Role } from "../roles";
+import { ACCOUNT_ROLES, ROLE_LABELS, canHaveAccount, type Role } from "../roles";
 import { checkInvitationTarget } from "./policy";
 import { invitationExpiry, normalizeEmailInput, normalizeGithubInput, type InvitationInput } from "./schema";
 import { invitationStatus, statusWhere, type InvitationStatus } from "./status";
@@ -29,6 +29,16 @@ export type CreateInvitationResult =
   | { ok: true; invitation: InvitationView; warnings: string[] }
   | { ok: false; status: 400 | 404; message: string; errors?: string[] };
 
+/** What is wrong with the chosen cohort or organization, or null. */
+export async function placementProblem(db: Db, input: { cohortId: string | null; organizationId: string | null }): Promise<string | null> {
+  const { cohortId, organizationId } = input;
+  if (cohortId && !(await db.cohort.findUnique({ where: { id: cohortId }, select: { id: true } }))) return "Choose a cohort from the list.";
+  if (organizationId && !(await db.organization.findUnique({ where: { id: organizationId }, select: { id: true } }))) {
+    return "Choose an organization from the list.";
+  }
+  return null;
+}
+
 /**
  * Creates an invitation and its audit row. Blocking problems (a sign-in method
  * the role cannot use, an unknown cohort or organization) stop the create.
@@ -49,17 +59,13 @@ export async function createInvitation(
     return { ok: false, status: 400, message: check.errors[0] ?? "This invitation cannot be created.", errors: check.errors };
   }
 
-  if (cohortId && !(await db.cohort.findUnique({ where: { id: cohortId }, select: { id: true } }))) {
-    return { ok: false, status: 400, message: "Choose a cohort from the list." };
-  }
-  if (organizationId && !(await db.organization.findUnique({ where: { id: organizationId }, select: { id: true } }))) {
-    return { ok: false, status: 400, message: "Choose an organization from the list." };
-  }
+  const problem = await placementProblem(db, { cohortId, organizationId });
+  if (problem) return { ok: false, status: 400, message: problem };
 
   const warnings = [...check.warnings];
   if (email) {
     const existing = await db.user.findUnique({ where: { email }, select: { role: true } });
-    if (existing && existing.role !== "GUEST") {
+    if (existing && canHaveAccount(existing.role)) {
       warnings.push(
         `An account with this email already has the role ${ROLE_LABELS[existing.role]}. This invitation will not change that role.`,
       );
@@ -230,4 +236,27 @@ export async function invitationFormOptions(db: Db) {
     db.organization.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   return { cohorts, organizations };
+}
+
+/** Open invitations that can be emailed, for the page's list. More than this would be slow to show. */
+const EMAILABLE_MAX = 1_000;
+
+export type EmailableInvitation = { id: string; email: string; role: Role; emailedAt: Date | null };
+
+/** Every open invitation with an email address, newest first, and when it was last emailed. */
+export async function listEmailableInvitations(db: Db, now: Date): Promise<EmailableInvitation[]> {
+  const rows = await db.invitation.findMany({
+    where: { ...statusWhere("pending", now), email: { not: null }, role: { in: [...ACCOUNT_ROLES] } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: EMAILABLE_MAX,
+    select: { id: true, email: true, role: true },
+  });
+  const sends = await db.auditLog.findMany({
+    where: { action: "invitation.emailed", targetType: "invitation", targetId: { in: rows.map((row) => row.id) } },
+    orderBy: { createdAt: "asc" },
+    select: { targetId: true, createdAt: true },
+  });
+  // Oldest first, so the last send of each invitation is the one that stays.
+  const emailedAt = new Map(sends.map((send) => [send.targetId, send.createdAt]));
+  return rows.flatMap(({ id, email, role }) => (email ? [{ id, email, role, emailedAt: emailedAt.get(id) ?? null }] : []));
 }

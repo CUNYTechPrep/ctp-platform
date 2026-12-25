@@ -7,13 +7,13 @@
 // Policy (PLAN.md, "Roles and sign-in policy"):
 // - FELLOW, STAFF: GitHub only.
 // - MENTOR, ALUMNI: GitHub or magic link.
-// - RECRUITER, EPL_PARTNER, GUEST: magic link only.
-// - Roles come from invitations. An uninvited magic-link sign-in is a GUEST.
-//   An uninvited GitHub sign-in is refused unless the login is in
-//   BOOTSTRAP_STAFF_GITHUB_LOGINS, which makes it STAFF.
+// - EPL_PARTNER: magic link only.
+// - RECRUITER, GUEST: no account, so no method. They look at the public pages.
+// - Roles come from invitations. Anyone else is refused, unless they use GitHub
+//   and the login is in BOOTSTRAP_STAFF_GITHUB_LOGINS, which makes them STAFF.
 // - SUSPENDED users cannot sign in.
 
-import { ROLE_LABELS, type Role } from "../roles";
+import { ROLE_LABELS, canHaveAccount, type Role } from "../roles";
 
 export const AUTH_METHODS = ["github", "magic-link"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
@@ -23,9 +23,9 @@ const METHODS_BY_ROLE: Record<Role, readonly AuthMethod[]> = {
   STAFF: ["github"],
   MENTOR: ["github", "magic-link"],
   ALUMNI: ["github", "magic-link"],
-  RECRUITER: ["magic-link"],
   EPL_PARTNER: ["magic-link"],
-  GUEST: ["magic-link"],
+  RECRUITER: [],
+  GUEST: [],
 };
 
 export function allowedMethods(role: Role): readonly AuthMethod[] {
@@ -46,7 +46,7 @@ export type InvitationGrant = { id: string; role: Role };
 export type RefusalReason = "account_suspended" | "sign_in_method_not_allowed" | "sign_in_not_invited";
 
 /** Where the role of a successful sign-in came from. */
-export type RoleSource = "existing" | "invitation" | "bootstrap" | "guest";
+export type RoleSource = "existing" | "invitation" | "bootstrap";
 
 export type SignInDecision =
   | {
@@ -73,9 +73,9 @@ export type DecideInput = {
 /**
  * Decides one sign-in. Order matters:
  * 1. A suspended user is refused before anything else.
- * 2. A stored role other than GUEST is kept. A GUEST (no role yet) takes the role
- *    from an invitation, from the bootstrap list (GitHub only), or stays GUEST
- *    (magic link only). A GitHub sign-in with no grant is refused as not invited.
+ * 2. A stored role that comes with an account is kept. Anyone else (a new person,
+ *    or a stored GUEST or RECRUITER) takes the role from an invitation or from the
+ *    bootstrap list (GitHub only). With neither, they are refused as not invited.
  * 3. The resolved role must allow the method.
  */
 export function decideSignIn(input: DecideInput): SignInDecision {
@@ -87,21 +87,17 @@ export function decideSignIn(input: DecideInput): SignInDecision {
 
   let role: Role;
   let roleSource: RoleSource;
-  if (existing && existing.role !== "GUEST") {
+  if (existing && canHaveAccount(existing.role)) {
     role = existing.role;
     roleSource = "existing";
-  } else if (invitation) {
+  } else if (invitation && canHaveAccount(invitation.role)) {
     role = invitation.role;
     roleSource = "invitation";
-  } else if (method === "github") {
-    if (!bootstrapStaff) {
-      return { ok: false, reason: "sign_in_not_invited", role: null };
-    }
+  } else if (method === "github" && bootstrapStaff) {
     role = "STAFF";
     roleSource = "bootstrap";
   } else {
-    role = "GUEST";
-    roleSource = "guest";
+    return { ok: false, reason: "sign_in_not_invited", role: null };
   }
 
   if (!canSignIn(role, method)) {
@@ -171,7 +167,7 @@ export const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
   account_suspended: "This account is suspended. Contact CTP staff if you think this is a mistake.",
   sign_in_method_not_allowed: "This account cannot sign in this way. Use the sign-in option that matches your role.",
   sign_in_not_invited:
-    "GitHub sign-in is for invited fellows, staff, mentors and alumni. Ask CTP staff for an invitation, or use an email sign-in link.",
+    "You need an invitation to sign in. Use the email address or GitHub account that CTP staff invited, or ask them to invite you.",
 };
 
 /**

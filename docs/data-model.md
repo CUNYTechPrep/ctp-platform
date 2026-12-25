@@ -108,8 +108,9 @@ A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
 | --- | --- | --- |
 | `FELLOW`, `STAFF` | Program fellows, staff | Invitation (GitHub sign-in) |
 | `MENTOR`, `ALUMNI` | Mentors, alumni | Invitation (GitHub or magic link) |
-| `RECRUITER`, `EPL_PARTNER` | Employer and partner contacts | Invitation (magic link) |
-| `GUEST` | Demo-night visitors and other unaffiliated magic-link sign-ins | Default; no invitation |
+| `EPL_PARTNER` | Employer partner contacts | Invitation (magic link) |
+| `RECRUITER` | Recruiters | Not given out: recruiters have no accounts |
+| `GUEST` | The column's default, before a role is given | Not given out: guests have no accounts |
 
 An invitation names an email, a GitHub login, or both. A DB CHECK constraint
 rejects an invitation with neither (blank strings count as empty). Emails and

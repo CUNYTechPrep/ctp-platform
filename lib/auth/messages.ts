@@ -47,6 +47,8 @@ const OTHER_MESSAGES: Record<string, string> = {
   rate_limited: RATE_LIMIT_MESSAGE,
   sign_in_busy: SIGN_IN_BUSY_MESSAGE,
   INVALID_TOKEN: "This sign-in link is invalid or has already been used. Request a new one.",
+  invitation_ended:
+    "That invitation link has ended or was already used. If you have an account, sign in below. If not, ask CTP staff for a new invitation.",
   token_expired: "This sign-in link has expired. Request a new one.",
 };
 

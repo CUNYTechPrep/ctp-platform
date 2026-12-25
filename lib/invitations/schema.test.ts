@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EXPIRY_MAX_DAYS, invitationExpiry, invitationSchema, normalizeEmailInput, normalizeGithubInput } from "./schema";
+import { EXPIRY_MAX_DAYS, IMPORT_MAX, importSchema, invitationExpiry, invitationSchema, normalizeEmailInput, normalizeGithubInput } from "./schema";
 
 const base = { email: "new.fellow@example.com", githubLogin: "", role: "FELLOW", cohortId: "", organizationId: "", expiresInDays: 14 };
 
@@ -27,8 +27,8 @@ describe("invitationSchema", () => {
     expect(invitationSchema.safeParse({ ...base, email: "", githubLogin }).success).toBe(false);
   });
 
-  it("rejects an unknown role", () => {
-    expect(invitationSchema.safeParse({ ...base, role: "ADMIN" }).success).toBe(false);
+  it.each(["ADMIN", "RECRUITER", "GUEST"])("rejects the role %s, which has no account", (role) => {
+    expect(invitationSchema.safeParse({ ...base, role }).success).toBe(false);
   });
 
   it("bounds the expiry in days", () => {
@@ -36,6 +36,21 @@ describe("invitationSchema", () => {
     expect(invitationSchema.safeParse({ ...base, expiresInDays: EXPIRY_MAX_DAYS + 1 }).success).toBe(false);
     expect(invitationSchema.safeParse({ ...base, expiresInDays: 2.5 }).success).toBe(false);
     expect(invitationSchema.safeParse({ ...base, expiresInDays: EXPIRY_MAX_DAYS }).success).toBe(true);
+  });
+});
+
+describe("importSchema", () => {
+  const upload = { emails: [" Ada@Example.org "], role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14 };
+
+  it("lowercases and trims the addresses", () => {
+    expect(importSchema.parse(upload).emails).toEqual(["ada@example.org"]);
+  });
+
+  it("refuses no addresses, a bad one, too many, and a role with no account", () => {
+    const many = Array.from({ length: IMPORT_MAX + 1 }, (_, i) => `p${i}@example.org`);
+    for (const change of [{ emails: [] }, { emails: ["not-an-email"] }, { emails: many }, { role: "GUEST" }, { role: undefined }]) {
+      expect(importSchema.safeParse({ ...upload, ...change }).success, JSON.stringify(change).slice(0, 40)).toBe(false);
+    }
   });
 });
 
