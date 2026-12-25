@@ -80,6 +80,7 @@ erDiagram
 | `homework_staff_notes`, `hint_notes` | Staff only: written hints, notes and the words a hint may never use. |
 | `submissions`, `code_drafts`, `hints` | One fellow's work on one item, a draft per language, and the hints they were given. |
 | `log_reads` | That Haiku read an AI log for a fellow's weekly entry, and its tokens. The log isn't saved. |
+| `drawing_asks` | That Haiku drew tables a fellow described, and its tokens. What they typed isn't saved. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
 | `share_flags` | An answer picked to share in a homework review class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
 

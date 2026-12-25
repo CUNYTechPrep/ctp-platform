@@ -213,6 +213,21 @@ until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
 
+**Describing a drawing** is another way to fill in the editor, on exercises with
+`diagrams: tables`. A fellow types what they want, Haiku turns it into changes, and
+the page shows them before they go in. Undo takes the last one back.
+
+- It draws only what they say, because choosing the tables is the exercise. The
+  prompt says so, and code checks it (`lib/homework/describe-drawing.ts`): a new name has to be
+  words they typed next to each other (`own-words.ts`), and an arrow is drawn only
+  when they say something connects. What fails is left out, and the page says so
+  without naming it.
+- Sentences copied from the problem don't count as a description.
+- A fellow can still list the wrong tables, and it draws those.
+- What they type isn't saved. `drawing_asks` has a row for each time, for the limit of
+  30 a day and what it cost in tokens.
+- With no Haiku, the box isn't there. The mouse and the forms work the same.
+
 **The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
 claim for each dimension (Agents, Execution, Ownership and Collaboration), with a
 sentence or two on why it's strong and a link. Where a fellow has nothing strong to
