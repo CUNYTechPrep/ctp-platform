@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
@@ -76,6 +77,71 @@ export const Behind: Story = {
     await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("somewhere else"), { timeout: 4000 });
     await expect(canvas.getByRole("button", { name: "Reload" })).toBeVisible();
     await expect(canvas.getByLabelText("Your answer")).toHaveValue("An older answer!");
+  },
+};
+
+/** Nothing gets through, so a link in the app asks before it takes them away. */
+export const LeavingUnsaved: Story = {
+  render: (args) => (
+    <div className="grid gap-4">
+      <a href="/homework" className="text-primary underline" onClick={(event) => (event.preventDefault(), routerMock.push("/homework"))}>
+        All homework
+      </a>
+      <Answer {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    const canvas = within(canvasElement);
+    const away = canvas.getByRole("link", { name: "All homework" });
+    send.mockResolvedValue(null);
+    await userEvent.type(canvas.getByLabelText("Your answer"), "The desk gets a note.");
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Can't save right now"), { timeout: 4000 });
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(1);
+    await expect(routerMock.push).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    await userEvent.click(away);
+    await expect(routerMock.push).toHaveBeenCalledTimes(1);
+    // Once it's saved, nobody is asked.
+    send.mockResolvedValue({ updatedAt: "2027-02-01T12:00:00.000Z" });
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"), { timeout: 8000 });
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(2);
+    ask.mockRestore();
+  },
+};
+
+/** They turn it in late with the page open. From then on nothing takes typing, in either language. */
+export const ClosingWhileOpen: Story = {
+  args: { ...Code.args, updatedAt: "2027-02-01T12:00:00.000Z", hints: { hints: [], block: null } },
+  render: function Closing(args) {
+    const [mode, setMode] = useState(args.mode);
+    return (
+      <div className="grid gap-4">
+        <button type="button" onClick={() => setMode("closed")}>
+          Close it
+        </button>
+        <Answer {...args} mode={mode} />
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = () => canvas.getByRole("textbox", { name: "Your code" });
+    await userEvent.click(box());
+    await userEvent.keyboard("// mine ");
+    await waitFor(() => expect(box()).toHaveTextContent("// mine"));
+    await userEvent.click(canvas.getByRole("button", { name: "Close it" }));
+    await expect(canvas.queryByRole("button", { name: "Get a hint" })).toBeNull();
+    for (const language of ["TypeScript", "Python"]) {
+      await userEvent.click(canvas.getByRole("button", { name: language }));
+      const before = box().textContent;
+      await userEvent.click(box());
+      await userEvent.keyboard("too late");
+      await expect(box().textContent).toBe(before);
+      await expect(box()).toHaveAttribute("aria-readonly", "true");
+    }
   },
 };
 
