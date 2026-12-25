@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { createDraftSaver, type DraftSaver, type SaveState, type Send } from "@/lib/homework/draft-saver";
+import { leftWork } from "@/lib/homework/last-saved";
 
 /** Whose page this is, and the version it shows. Both go with every save. */
 export type DraftOwner = { itemId: string; versionId: string; userId: string };
@@ -54,7 +55,7 @@ export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send }
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("beforeunload", onLeave);
-      void made.flush();
+      leftWork(userId, itemId, () => made.updatedAt, made.flush());
       made.dispose();
       first.current.updatedAt = made.updatedAt;
       saver.current = null;
