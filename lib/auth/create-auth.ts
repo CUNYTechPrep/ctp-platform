@@ -6,7 +6,7 @@
 
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { magicLink } from "better-auth/plugins/magic-link";
 
 import { createCloudflareMailer, createDevMailer, createUnconfiguredMailer, magicLinkMessage, MailerError, type Mailer } from "../email";
@@ -23,7 +23,7 @@ import {
 } from "./hooks";
 import { recordEventSafely } from "../events/record";
 import { emailFailureRefusal } from "./messages";
-import { normalizeLogin } from "./policy";
+import { normalizeLogin, REFUSAL_MESSAGES } from "./policy";
 import { safeNextPath } from "./redirect";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
@@ -40,6 +40,18 @@ export type CreateAuthOptions = {
 };
 
 const MAGIC_LINK_TTL_SECONDS = 15 * 60;
+
+/**
+ * Better Auth's own paths that a suspended person may still reach: the ways in,
+ * which have checks of their own, and the way out. Every other one is for a
+ * person with a session, so a path that a new version adds is closed to them too.
+ */
+const OPEN_WHEN_SUSPENDED = new Set(["/sign-in/magic-link", "/magic-link/verify", "/sign-in/social", "/callback/:id", "/sign-out", "/get-session", "/error", "/ok"]);
+
+const isSuspended = (session: unknown) => {
+  const status = (session as { user?: { status?: unknown } } | null | undefined)?.user?.status;
+  return status !== undefined && status !== "ACTIVE";
+};
 
 export function mailerFor(config: AuthConfig, kv: KeyValueStore | null): Mailer {
   switch (config.mailer.kind) {
@@ -202,6 +214,15 @@ export function createAuth(options: CreateAuthOptions) {
           }
           return;
         }
+
+        // The app's own pages ask loadSession(). These paths don't go through it.
+        if (!OPEN_WHEN_SUSPENDED.has(ctx.path) && isSuspended(await getSessionFromCtx(ctx))) {
+          throw new APIError("FORBIDDEN", { code: "account_suspended", message: REFUSAL_MESSAGES.account_suspended });
+        }
+      }),
+      // Suspended is the same as signed out, for whoever asks who is signed in.
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/get-session" && isSuspended(ctx.context.returned)) return ctx.json(null);
       }),
     },
     rateLimit: { enabled: false },

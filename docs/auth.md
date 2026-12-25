@@ -24,7 +24,7 @@ enforced, setup for each service, and the threat notes.
 - **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
 - **Uninvited magic-link sign-in** creates a `GUEST`.
 - A user who already holds a role other than `GUEST` keeps it. A later invitation does not change it (role changes are a later admin step).
-- **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request.
+- **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request, on our pages and on Better Auth's own paths. Only signing out still works.
 
 The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy.test.ts`.
 
@@ -37,6 +37,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
 | GitHub sign-in to a linked account | `user.validateUserInfo` (`sign-in`) | Refused with the fresh GitHub profile. |
+| Better Auth's other paths under `/api/auth` (sessions, linked accounts, tokens…) | `hooks.before`, and `hooks.after` for `/get-session` | Suspended users get a 403, and `/get-session` answers `null`. The paths that stay open are in `OPEN_WHEN_SUSPENDED`. |
 | Any session creation | `databaseHooks.session.create.before` | Last check: suspended users, method not allowed for the role, uninvited GitHub logins. |
 | Successful sign-in | `databaseHooks.session.create.after` | Applies the grant: sets the role, accepts the invitation, memberships, audit rows. |
 | Client writes to `githubLogin` | `databaseHooks.user.update.before` | Refused unless the write comes from the GitHub callback. |
