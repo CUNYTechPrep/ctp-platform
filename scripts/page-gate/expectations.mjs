@@ -127,6 +127,7 @@ export const PAGES = {
     variants: [
       { name: "a code problem", path: "/homework/week/1/longest-name", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a writing exercise", path: "/homework/week/1/library-hold", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
   },

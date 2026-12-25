@@ -169,6 +169,42 @@ describe("what Haiku sends back", () => {
     expect(checkChanges({ changes: [back] }, start, "add them", [{ text: "arrow from pets to people", used: true }, ...before])).toEqual({ changes: [], leftOut: true });
   });
 
+  describe("for a system", () => {
+    const piece = (table: string, kind: string) => ({ ...change({ do: "add_piece", table }), piece: kind, both_ways: false });
+    const to = (table: string, to: string, more = {}) => ({ ...change({ do: "add_arrow", table, to }), piece: "", both_ways: false, ...more });
+    const got = (text: string, ...changes: object[]) => {
+      const { changes: kept, leftOut } = checkChanges({ changes }, EMPTY, text, [], true)!;
+      return [kept.map(changeToText), leftOut];
+    };
+    const [browser, server, database] = [piece("browser", "browser"), piece("server", "server"), piece("database", "database")];
+
+    it("draws the pieces they named and what goes between them, and no more", () => {
+      expect(got("The browser sends the photo to the server.", browser, server, database, to("browser", "server", { label: "photo" }))).toEqual([["Add browser", "Add server", "Add an arrow from browser to server: “photo”"], true]);
+      expect(got("A browser. A server.", browser, server, to("browser", "server"))).toEqual([["Add browser", "Add server"], true]);
+      expect(got("The browser and server talk both ways", browser, server, to("browser", "server", { both_ways: true }))).toEqual([["Add browser", "Add server", "Add an arrow both ways between browser and server"], false]);
+      expect(got("The browser calls the server", browser, server, to("browser", "server", { both_ways: true }))[0]).toContain("Add an arrow from browser to server");
+    });
+
+    it("numbers a piece only when they said there are several", () => {
+      expect(got("two servers", piece("server 1", "server"), piece("server 2", "server"))).toEqual([["Add server 1 (server)", "Add server 2 (server)"], false]);
+      expect(got("a server", piece("server 2", "server"))).toEqual([[], true]);
+    });
+
+    it("changes a piece and an arrow that are there", () => {
+      const start = applyChanges(EMPTY, checkChanges({ changes: [browser, server, to("browser", "server")] }, EMPTY, "browser calls server", [], true)!.changes);
+      const next = applyChanges(start, [{ ...change({ do: "change_kind", table: "server" }), piece: "queue" }, change({ do: "rename_piece", table: "server", to: "jobs" }), change({ do: "add_arrow", table: "browser", to: "jobs", label: "photo" })]);
+      expect(next.nodes[1]!.data).toEqual({ label: "jobs", kind: "queue" });
+      expect(next.edges).toEqual([{ ...start.edges[0], label: "photo" }]);
+      expect(diagramSchema.safeParse(next).data).toEqual(next);
+      expect(applyChange(next, change({ do: "add_columns", table: "jobs", columns: ["id"] }))).toBeNull();
+      expect(applyChange(next, change({ do: "remove_piece", table: "jobs" }))).toMatchObject({ nodes: [{ id: "browser" }], edges: [] });
+    });
+
+    it("isn't offered where only tables are drawn", () => {
+      expect(checkChanges({ changes: [server] }, EMPTY, "a server")).toEqual({ changes: [], leftOut: true });
+    });
+  });
+
   it("isn't trusted to have the right shape", () => {
     expect(checkChanges(null, EMPTY, "pets")).toBeNull();
     expect(checkChanges({ changes: "pets" }, EMPTY, "pets")).toBeNull();

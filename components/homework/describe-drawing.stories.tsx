@@ -159,6 +159,31 @@ export const CantDrawThat: Story = {
   },
 };
 
+/** A system: the pieces, and what goes between them. */
+export const DescribeASystem: Story = {
+  args: { initial: { nodes: [], edges: [] }, kinds: ["box", "browser", "server", "database", "table"] },
+  beforeEach: () => {
+    const none = { columns: [], to: "", label: "", from_column: "", to_column: "" };
+    onDescribe.mockResolvedValue({
+      changes: [
+        { ...none, do: "add_piece", table: "browser", piece: "browser" },
+        { ...none, do: "add_piece", table: "chat server", piece: "server" },
+        { ...none, do: "add_arrow", table: "browser", to: "chat server", label: "message" },
+      ],
+      leftOut: false,
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/the browser sends a message to the chat server/)).toBeVisible();
+    await userEvent.type(canvas.getByLabelText(BOX), "The browser sends a message to the chat server{Enter}");
+    await expect(await canvas.findByText("Add chat server (server)")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(onChange.mock.lastCall![0]).toMatchObject({ nodes: [{ data: { kind: "browser" } }, { data: { kind: "server" } }], edges: [{ label: "message" }] }));
+    await expect(canvas.getByText("Arrow: browser to chat server: message")).toBeInTheDocument();
+  },
+};
+
 /** With nobody to describe it to, the forms come back, so the homework can still be done. */
 export const Out: Story = {
   beforeEach: () => {
