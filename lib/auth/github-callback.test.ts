@@ -9,6 +9,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
+import { ensureProfile, saveProfile } from "../profiles/service";
+import { profileSchema } from "../profiles/validation";
 import { type AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
 import { createMemoryStore } from "./rate-limit";
@@ -36,7 +38,7 @@ const auth = createAuth({ db, config, kv: createMemoryStore(), mailer: { send: a
 
 let staffId = "";
 
-type SimProfile = { id: number; login: string; email: string; emailVerified: boolean };
+type SimProfile = { id: number; login: string; email: string; emailVerified: boolean; name?: string };
 let profile: SimProfile = { id: 0, login: "", email: "", emailVerified: false };
 
 const realFetch = globalThis.fetch;
@@ -51,7 +53,7 @@ function stubGitHub() {
       return Response.json({
         id: profile.id,
         login: profile.login,
-        name: `Sim ${profile.login}`,
+        name: profile.name ?? `Sim ${profile.login}`,
         email: profile.email,
         avatar_url: null,
       });
@@ -171,6 +173,22 @@ describe("GitHub callback (real Better Auth route, simulated GitHub)", () => {
     const response = await completeCallback("code-unverified");
     expect(locationOf(response).searchParams.get("error")).toBe("sign_in_not_invited");
     expect(await db.user.findUnique({ where: { email } })).toBeNull();
+  });
+
+  it.each([
+    ["a name", "Ada Lovelace", "Ada Lovelace"],
+    ["a blank name", " ", "Kept Name"],
+  ])("links GitHub with %s to an account that has one, and a profile editor left open can't undo it", async (label, githubName, kept) => {
+    const email = simulate(`link-${label.replaceAll(" ", "-")}-${RUN}`);
+    profile.name = githubName;
+    const user = await db.user.create({ data: { name: "Kept Name", email, emailVerified: true, role: Role.MENTOR } });
+    const open = await ensureProfile(db, user);
+    stubGitHub();
+    expect(locationOf(await completeCallback("code-link")).pathname).toBe("/me");
+    expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({ name: kept, githubLogin: profile.login.toLowerCase() });
+
+    const values = profileSchema.parse({ name: "Kept Name", slug: open.slug, headline: "", bio: "", pronouns: "", location: "", websiteUrl: "", linkedinUrl: "", githubUrl: "", skills: [], visibility: "PLATFORM" });
+    expect(await saveProfile(db, { userId: user.id, values, expectedUpdatedAt: open.updatedAt })).toMatchObject({ ok: false, reason: "stale" });
   });
 
   it("refuses a GitHub sign-in for a recruiter whose account is magic-link only", async () => {

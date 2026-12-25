@@ -271,7 +271,7 @@ describe("names", () => {
     const github = { path: "/callback/:id", params: { id: "github" } } as never;
     expect(await create!.before!({ name: " Ada \n Lovelace " } as never, github)).toMatchObject({ data: { name: "Ada Lovelace" } });
     expect(await update!.before!({ name: "Ada", image: "a" }, github)).toEqual({ data: { name: "Ada", image: "a" } });
-    expect(await update!.before!({ name: " ", image: "a" }, github)).toEqual({ data: { image: "a" } });
+    expect(await update!.before!({ name: " ", image: "a" }, github)).toStrictEqual({ data: { name: undefined, image: "a" } });
   });
 });
 
