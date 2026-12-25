@@ -204,8 +204,8 @@ and `beside` puts a control next to **Send** that can fill the message box. Both
 meet in `InterviewBox` in `components/homework/answer.tsx`.
 
 On a code problem the interviewer is on the left, under the problem and its app map,
-and the code is on the right. A phone shows them in that order. On a design exercise it's under
-the drawing.
+and the code is on the right. A phone shows them in that order. On a design exercise
+it's to the right of the problem, and the chat that draws is to the right of the drawing.
 
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
