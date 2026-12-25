@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const MAX_BYTES = DIAGRAM_MAX_BYTES + MAX_DESCRIPTION_CHARS * 6 * (MAX_EARLIER + 1) + 2_000;
 const text = z.string().trim().min(1).max(MAX_DESCRIPTION_CHARS);
 const bodySchema = z.object({ openedBy: z.string().min(1).max(100), text, diagram: diagramSchema, earlier: z.array(z.object({ text, used: z.boolean() }).strict()).max(MAX_EARLIER) }).strict();
-const OUT = "This can't draw right now. Try again in a minute, or use the forms.";
+const OUT = "This can't draw right now. Try again in a minute, or use the forms under your drawing.";
 
 // POST /api/homework/items/[id]/drawing: turns a fellow's description into changes
 // to their tables. It saves nothing in the drawing: the page shows the changes first.
@@ -38,7 +38,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const answer = await describeDrawing(db, { place, userId, itemId: id, now: new Date() }, asked, router);
     if (answer.result === "missing") return nothingHere();
     if (answer.result === "closed") return errorResponse(409, "conflict", "This is turned in and past due, so it can't change anymore.");
-    if (answer.result === "limit") return errorResponse(409, "conflict", `That's all ${DRAWINGS_A_DAY} for today. They come back tomorrow, and the forms still work.`);
+    if (answer.result === "limit") return errorResponse(409, "conflict", `That's all ${DRAWINGS_A_DAY} for today. They come back tomorrow, and until then you can use the forms under your drawing.`);
     return answer.result === "ok" ? jsonResponse(answer.drawn) : errorResponse(503, "unavailable", OUT);
   });
 }
