@@ -121,7 +121,8 @@ when the tab is hidden (`lib/homework/draft-saver.ts`). If saving
 isn't working, the page asks before a link or the Back button takes them away from it
 (`ask-before-leaving.ts`). Safari and Firefox before 2026 can't ask on Back. Each save names the one
 it builds on, so a tab that is behind gets a 409 and a message, and never writes
-over newer work. When an answer gets lost on bad wifi, the next try has the same
+over newer work. When the server refuses a save (a 422), the page shows the
+server's own reason. When an answer gets lost on bad wifi, the next try has the same
 name and a higher number, so the page isn't taken for another tab. A save also
 says who opened the page and which version it shows. Work starts on that version,
 even if a newer one came out since.

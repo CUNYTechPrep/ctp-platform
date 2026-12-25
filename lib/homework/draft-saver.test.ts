@@ -57,7 +57,7 @@ describe("createDraftSaver", () => {
     expect(send).toHaveBeenLastCalledWith({ body: "c", expectedUpdatedAt: "1", saveId: "save-2.1" });
   });
 
-  it.each([[409, "stale"], [401, "signed-out"], [403, "closed"]] as const)("stops for good after a %s", async (status, state) => {
+  it.each([[409, "stale"], [401, "signed-out"], [403, "closed"], [404, "gone"]] as const)("stops for good after a %s", async (status, state) => {
     const { saver, send, states } = setup([{ status }]);
     saver.change({ body: "a" });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
@@ -70,13 +70,14 @@ describe("createDraftSaver", () => {
   });
 
   it("tries again after the next change when something was too long", async () => {
-    const { saver, send, states } = setup([{ status: 422 }, { updatedAt: "1" }]);
+    const { saver, send, states } = setup([{ status: 422, message: "Too long." }, { updatedAt: "1" }]);
     saver.change({ body: "long" });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS + RETRY_AFTER_MS);
     expect([send.mock.calls.length, states.at(-1)]).toEqual([1, "refused"]);
+    expect(saver.why).toBe("Too long.");
     saver.change({ body: "short" });
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
-    expect(states.at(-1)).toBe("saved");
+    expect([states.at(-1), saver.why]).toEqual(["saved", undefined]);
   });
 
   it("saves right away when asked, and says whether it all got through", async () => {
