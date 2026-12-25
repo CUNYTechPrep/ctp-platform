@@ -199,6 +199,10 @@ Speaking and listening go in from outside: `onReply` hands over each new reply,
 and `beside` puts a control next to **Send** that can fill the message box. Both
 meet in `InterviewBox` in `components/homework/answer.tsx`.
 
+On a code problem the interviewer is on the left, under the problem and its app map,
+and the code is on the right. A phone shows them in that order. On a design exercise it's under
+the drawing.
+
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
@@ -215,7 +219,9 @@ import a new one.
 
 **Describing a drawing** is another way to fill in the editor, on exercises with
 `diagrams: tables`. A fellow types what they want, Haiku turns it into changes, and
-the page shows them before they go in. Undo takes the last one back.
+the page shows them before they go in. Undo takes the last one back. It's a chat to
+the right of the drawing, and under it on a phone. The last few messages go along, so
+“call it visits instead” works. The log is only on the page and goes when they leave.
 
 - It draws only what they say, because choosing the tables is the exercise. The
   prompt says so, and code checks it (`lib/homework/describe-drawing.ts`): a new name has to be
