@@ -25,6 +25,7 @@ import { recordEventSafely } from "../events/record";
 import { emailFailureRefusal } from "./messages";
 import { normalizeLogin } from "./policy";
 import { safeNextPath } from "./redirect";
+import { signInLinkUrl } from "./sign-in-link";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
 import { readVerificationEmail } from "./verification";
@@ -97,7 +98,7 @@ export function createAuth(options: CreateAuthOptions) {
         expiresIn: MAGIC_LINK_TTL_SECONDS,
         sendMagicLink: async ({ email, url }) => {
           try {
-            await mailer.send(magicLinkMessage({ to: email, url }));
+            await mailer.send(magicLinkMessage({ to: email, url: signInLinkUrl(url) }));
           } catch (error) {
             throw magicLinkSendError(error);
           }

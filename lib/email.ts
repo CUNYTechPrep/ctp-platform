@@ -46,7 +46,7 @@ export function magicLinkMessage(input: { to: string; url: string }): MailMessag
     "",
     input.url,
     "",
-    "The link works once and expires in 15 minutes.",
+    "Open the link, then press Sign in. It works once and expires in 15 minutes.",
     "If you did not ask for it, you can ignore this email.",
     "",
     "CUNY Tech Prep",
@@ -58,7 +58,7 @@ export function magicLinkMessage(input: { to: string; url: string }): MailMessag
     "<p>Sign in to the CUNY Tech Prep Spring Platform.</p>",
     `<p><a href="${escapeHtml(input.url)}" style="display:inline-block;padding:10px 16px;background:#1d3f8a;color:#ffffff;text-decoration:none;border-radius:6px">Sign in</a></p>`,
     `<p style="font-size:13px;color:#4a5160">If the button does not work, open this link: <a href="${escapeHtml(input.url)}">${escapeHtml(input.url)}</a></p>`,
-    '<p style="font-size:13px;color:#4a5160">The link works once and expires in 15 minutes. If you did not ask for it, you can ignore this email.</p>',
+    '<p style="font-size:13px;color:#4a5160">Press Sign in on the page that opens. The link works once and expires in 15 minutes. If you did not ask for it, you can ignore this email.</p>',
     "</body></html>",
   ].join("");
   return { to: input.to, subject, text, html };
