@@ -111,6 +111,10 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
     get unsaved() {
       return !isEmpty(pending) || going !== null;
     },
+    /** Something isn't saved, and one more try as they leave most likely won't help. */
+    get stuck() {
+      return !isEmpty(pending) && (over || state === "retrying" || state === "refused");
+    },
     get updatedAt() {
       return latest;
     },
