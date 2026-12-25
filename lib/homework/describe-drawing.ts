@@ -12,8 +12,8 @@ import type { Diagram } from "./diagram";
 import { diagramToText } from "./diagram-text";
 import { canStillChange, openTo } from "./fellow";
 import { lockFellow } from "./hints";
-import { saidIn, withoutCopied } from "./own-words";
-import { applyChange, CHANGE_KINDS, MAX_COLUMNS, PIECE_KINDS, SYSTEM_CHANGE_KINDS, type TableChange } from "./table-changes";
+import { almostSame, saidIn, typedLike, withoutCopied } from "./own-words";
+import { applyChange, CHANGE_KINDS, findTable, MAX_COLUMNS, PIECE_KINDS, SYSTEM_CHANGE_KINDS, type TableChange } from "./table-changes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
 import { theirWords } from "./work-text";
 
@@ -42,7 +42,8 @@ Each change has every field. Leave the ones a change doesn't use empty ("" or []
 Rules:
 - Draw only what they said, in the order they said it. No id, foreign key, date or anything else they didn't name, even when it's clearly missing. If they named a table and no columns, it has no columns.
 - Use their words for names, in their order. Several words become one with underscores: "phone number" is phone_number. Never use another word that means the same.
-- For a table or column that's already drawn, use its name exactly as it is in the drawing.
+- Spell a new name the way they did, even when it looks misspelled.
+- For a table or column that's already drawn, use its name exactly as it is in the drawing. A small misspelling still means that one.
 - An arrow only when they say that two tables connect, or that one points at or belongs to another. A column such as owner_id is no arrow by itself.
 - Which columns an arrow connects is theirs to say. Fill in from_column or to_column only when they named that column as an end of the arrow: "pets.owner_id points to owners.id" names both, "owner_id in pets points to owners" names one, and "pets points to owners" names none, even when the columns look obvious.
 - When they ask you what to draw, or name a situation without its tables, give no changes. "Draw the tables for a library" and "what am I missing?" both get an empty list.
@@ -70,7 +71,8 @@ Rules:
 - Every piece they say does something, or has something done to it, gets drawn if it isn't yet. "The browser sends the photo to the server" is a browser, a server, and an arrow from the browser to the server that says "photo".
 - Things that travel, such as a photo, a message or a request, are labels and not pieces. People are not pieces.
 - Use their words for names, as short as they can be: "a server that shrinks photos" is server, and "the upload server" is upload server. No underscores. When they say there are several of one piece, number them: "two servers" is server 1 and server 2.
-- For a piece that's already drawn, use its name exactly as it is in the drawing.
+- Spell a new name the way they did, even when it looks misspelled.
+- For a piece that's already drawn, use its name exactly as it is in the drawing. A small misspelling still means that one.
 - When they say what moves, the arrow goes the way it moves, and says what it is. "The worker takes the job from the queue" and "the worker reads the job from the queue" both go from the queue to the worker and say "job". "The worker saves the photo in storage" goes from the worker to storage and says "photo".
 - When they don't say what moves, the arrow goes from the piece that acts to the other one, with no label: "the server checks the cache" goes from the server to the cache.
 - Every sentence about two pieces gets its arrow. When a piece both takes something from another one and puts something back, that's two arrows, one each way.
@@ -118,41 +120,87 @@ const SEVERAL = /\b(two|three|four|five|six|seven|eight|nine|ten|\d+|another|sec
 /** Without one of these, a primary key is Haiku's idea. A foreign key isn't one. */
 const SAYS_KEY = /\b(primar\w*|pks?|clave|llave)\b|(?<!foreign[ _-])\bkeys?\b/i;
 
+/** The name that's drawn, for one that is the same or one slip away. Unchanged when none is, or when it could be two of them. */
+function drawnName(name: string, drawn: readonly string[]): string {
+  if (!name || drawn.some((other) => other.toLowerCase() === name.toLowerCase())) return name;
+  const close = drawn.filter((other) => almostSame(name, other));
+  return close.length === 1 ? close[0]! : name;
+}
+
 /** The changes that can be made to this drawing with only names the fellow said. Null when the reply isn't changes at all. */
 export function checkChanges(json: unknown, diagram: Diagram, text: string, earlier: readonly Earlier[] = [], system = false): Drawn | null {
   const sent = (json as { changes?: unknown } | null)?.changes;
   if (!Array.isArray(sent)) return null;
   const everything = [...earlier.map((message) => message.text), text].join("\n");
   const said = saidIn(everything);
+  const slip = typedLike(everything);
   // "Two servers" are server 1 and server 2.
   const saidPiece = (piece: string) => said(piece) || (SEVERAL.test(everything) && said(piece.replace(/ \d+$/, "")));
   // "The other way around" is about the message right before it.
   const recent = `${earlier.at(-1)?.text ?? ""}\n${text}`;
   const connects = CONNECTS.test(recent) || (system && TALKS.test(recent));
-  const saidLately = saidIn(recent);
+  /** Said, or misspelled by one letter, for a column that's drawn. Not when what they typed is as close to another column. */
+  const orMisspelled = (text: string) => {
+    const [exactly, nearly] = [saidIn(text), typedLike(text)];
+    return (column: string, columns: readonly string[]) => {
+      if (exactly(column)) return true;
+      const typed = nearly(column);
+      return typed !== null && columns.includes(column) && drawnName(typed, columns) === column;
+    };
+  };
+  const saidLately = orMisspelled(recent);
   // A column is an end of an arrow when they said so where they talked about the arrow, or right after it.
   const sentences = (typed: string) => typed.split(/[.;!?](?=\s|$)|\n/).filter((sentence) => CONNECTS.test(sentence));
-  const saidAsEnd = saidIn([...sentences(earlier.at(-1)?.text ?? ""), ...(CONNECTS.test(text) ? sentences(text) : [text])].join("\n"));
+  const saidAsEnd = orMisspelled([...sentences(earlier.at(-1)?.text ?? ""), ...(CONNECTS.test(text) ? sentences(text) : [text])].join("\n"));
+  /** New names Haiku spelled better than they did, and how they typed them. The drawing gets theirs, also where a later change uses the name. */
+  const spelled = new Map<string, string>();
+  const asTyped = (name: string) => spelled.get(name) ?? name;
+  /** A new name as they typed it, or null when it isn't theirs. */
+  const theirName = (name: string, isTheirs: (name: string) => boolean = said, between = "_") => {
+    if (isTheirs(name)) return name;
+    const typed = slip(name)?.replaceAll("_", between);
+    if (typed) spelled.set(name, typed);
+    return typed ?? null;
+  };
   const changes: TableChange[] = [];
   let leftOut = sent.length > MAX_CHANGES;
   let now = diagram;
   for (const one of sent.slice(0, MAX_CHANGES)) {
     const parsed = (system ? systemChangeSchema : changeSchema).safeParse(one);
     let change: TableChange | null = parsed.success ? parsed.data : null;
+    if (change) {
+      const names = now.nodes.map(({ data }) => data.label);
+      const isNew = change.do === "add_table" || change.do === "add_piece";
+      const table = isNew ? change.table : drawnName(asTyped(change.table), names);
+      const columnsOf = (label: string) => findTable(now, label)?.data.columns ?? [];
+      const drawnColumns = columnsOf(table);
+      const to = change.do === "add_arrow" || change.do === "remove_arrow" ? drawnName(asTyped(change.to), names) : change.to;
+      change = {
+        ...change,
+        table,
+        to,
+        columns: isNew || change.do === "add_columns" ? change.columns : change.columns.map((column) => drawnName(asTyped(column), drawnColumns)),
+        from_column: drawnName(asTyped(change.from_column), drawnColumns),
+        to_column: drawnName(asTyped(change.to_column), columnsOf(to)),
+      };
+    }
     if (change?.do === "add_table" || change?.do === "add_columns") {
-      const columns = change.columns.filter(said);
+      const columns = change.columns.flatMap((column) => theirName(column) ?? []);
       leftOut ||= columns.length < change.columns.length;
-      change = change.do === "add_table" && !said(change.table) ? null : { ...change, columns };
+      const table = change.do === "add_table" ? theirName(change.table) : change.table;
+      change = table === null ? null : { ...change, table, columns };
     } else if (change?.do === "add_piece") {
-      if (!saidPiece(change.table)) change = null;
-    } else if (change?.do === "rename_piece") {
-      if (!saidPiece(change.to)) change = null;
-    } else if (change?.do === "rename_table" || change?.do === "rename_column") {
-      if (!said(change.to)) change = null;
+      const table = theirName(change.table, saidPiece, " ");
+      change = table === null ? null : { ...change, table };
+    } else if (change?.do === "rename_piece" || change?.do === "rename_table" || change?.do === "rename_column") {
+      const to = change.do === "rename_piece" ? theirName(change.to, saidPiece, " ") : theirName(change.to);
+      change = to === null ? null : { ...change, to };
     } else if (change?.do === "set_primary_key") {
-      if (!SAYS_KEY.test(recent) || !change.columns.every(saidLately)) change = null;
+      const drawnColumns = findTable(now, change.table)?.data.columns ?? [];
+      if (!SAYS_KEY.test(recent) || !change.columns.every((column) => saidLately(column, drawnColumns))) change = null;
     } else if (change?.do === "add_arrow") {
-      const ends = { from_column: change.from_column && saidAsEnd(change.from_column) ? change.from_column : "", to_column: change.to_column && saidAsEnd(change.to_column) ? change.to_column : "" };
+      const end = (column: string, table: string) => (column && saidAsEnd(column, findTable(now, table)?.data.columns ?? []) ? column : "");
+      const ends = { from_column: end(change.from_column, change.table), to_column: end(change.to_column, change.to) };
       leftOut ||= ends.from_column !== change.from_column || ends.to_column !== change.to_column;
       change = connects ? { ...change, ...ends, ...(change.both_ways && !BOTH_WAYS.test(recent) ? { both_ways: undefined } : {}), label: change.label && change.label.split(",").every((part) => said(part)) ? change.label : "" } : null;
     }
