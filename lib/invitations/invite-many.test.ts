@@ -16,7 +16,7 @@ import { createSignInPath } from "../auth/verification";
 import { createAdapter } from "../db";
 import { MailerError, type MailMessage, type Mailer } from "../email";
 import { importInvitations } from "./import";
-import { emailForInvitationToken, invitationLink, readInvitationToken } from "./link";
+import { invitationForToken, invitationLink, readInvitationToken } from "./link";
 import type { ImportInput } from "./schema";
 import { emailInvitations } from "./send";
 import { listEmailableInvitations, revokeInvitation } from "./service";
@@ -161,7 +161,7 @@ describe("someone who already has an account", () => {
     expect(sent).toEqual([]);
     expect((await listEmailableInvitations(db, new Date())).some((row) => row.email === address)).toBe(false);
     const token = invitationLink(config, invitation.id).split("/invite/")[1]!;
-    expect(await emailForInvitationToken(db, config.secret, token, new Date())).toBeNull();
+    expect(await invitationForToken(db, config.secret, token, new Date())).toBeNull();
   });
 });
 
@@ -183,28 +183,60 @@ describe("an email whose audit row can't be saved", () => {
 
 describe("the link in the email", () => {
   const tokenOf = (id: string) => invitationLink(config, id).split("/invite/")[1]!;
+  const auth = createAuth({ db, config, kv: createMemoryStore(), mailer: testMailer().mailer });
+  const open = (path: string) => auth.handler(new Request(`${BASE}${path}`));
+
+  /** What the button on the link's page does (POST /api/invite). */
+  async function press(token: string) {
+    const invitation = await invitationForToken(db, config.secret, token, new Date());
+    if (!invitation) throw new Error("the link has ended");
+    return createSignInPath((await auth.$context).internalAdapter, invitation, new Date());
+  }
+
+  /** Staff can invite someone again one at a time, so two can be open at once. */
+  async function invitedTwice(name: string) {
+    const address = email(name);
+    const invite = (role: Role, createdAt: Date) =>
+      db.invitation.create({ data: { email: address, role, createdAt, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) } });
+    return { address, older: await invite(Role.MENTOR, new Date(Date.now() - 60_000)), newer: await invite(Role.ALUMNI, new Date()) };
+  }
 
   it("signs the person in with their role, and then has ended", async () => {
     const address = email("link");
     await upload([address]);
     const token = tokenOf((await invitationFor(address)).id);
-    expect(await emailForInvitationToken(db, config.secret, token, new Date())).toBe(address);
-
-    const auth = createAuth({ db, config, kv: createMemoryStore(), mailer: testMailer().mailer });
-    const path = await createSignInPath((await auth.$context).internalAdapter, address, new Date());
-    const response = await auth.handler(new Request(`${BASE}${path}`));
+    const response = await open(await press(token));
     expect(response.status).toBe(302);
     expect(new URL(response.headers.get("location") ?? "", BASE).pathname).toBe("/");
     expect(response.headers.get("set-cookie")).toContain("better-auth.session_token");
     expect(await db.user.findUniqueOrThrow({ where: { email: address } })).toMatchObject({ role: "MENTOR", emailVerified: true });
-    expect(await emailForInvitationToken(db, config.secret, token, new Date())).toBeNull();
+    expect(await invitationForToken(db, config.secret, token, new Date())).toBeNull();
+  });
+
+  it("uses the invitation it was made for, not an older one for the same person", async () => {
+    const { address, older, newer } = await invitedTwice("two-links");
+    expect((await open(await press(tokenOf(newer.id)))).headers.get("set-cookie")).toContain("better-auth.session_token");
+    expect((await db.user.findUniqueOrThrow({ where: { email: address } })).role).toBe("ALUMNI");
+    expect((await db.invitation.findUniqueOrThrow({ where: { id: newer.id } })).acceptedAt).toBeInstanceOf(Date);
+    expect((await db.invitation.findUniqueOrThrow({ where: { id: older.id } })).acceptedAt).toBeNull();
+  });
+
+  it("doesn't fall back on another invitation when its own is revoked after the button was pressed", async () => {
+    const { address, older, newer } = await invitedTwice("revoked-mid-way");
+    const path = await press(tokenOf(newer.id));
+    await revokeInvitation(db, { actorId: staffId, invitationId: newer.id, now: new Date() });
+    const response = await open(path);
+    expect(new URL(response.headers.get("location") ?? "", BASE).searchParams.get("error")).toBe("sign_in_not_invited");
+    expect(await db.user.findUnique({ where: { email: address } })).toBeNull();
+    // The other link still works.
+    expect((await open(await press(tokenOf(older.id)))).headers.get("set-cookie")).toContain("better-auth.session_token");
   });
 
   it("is refused when it was changed, made with another secret, revoked, past its end, or for a role that uses GitHub", async () => {
     await upload([email("link-a"), email("link-b")]);
     await upload([email("link-fellow")], { role: "FELLOW" });
     const [a, b, fellow] = [await invitationFor(email("link-a")), await invitationFor(email("link-b")), await invitationFor(email("link-fellow"))];
-    const read = (token: string, now = new Date()) => emailForInvitationToken(db, config.secret, token, now);
+    const read = (token: string, now = new Date()) => invitationForToken(db, config.secret, token, now);
 
     expect(readInvitationToken(config.secret, tokenOf(a.id).replace(a.id, b.id))).toBeNull();
     expect(readInvitationToken("another-secret", tokenOf(a.id))).toBeNull();
@@ -213,6 +245,6 @@ describe("the link in the email", () => {
     expect(await read(tokenOf(fellow.id))).toBeNull();
     await revokeInvitation(db, { actorId: staffId, invitationId: b.id, now: new Date() });
     expect(await read(tokenOf(b.id))).toBeNull();
-    expect(await read(tokenOf(a.id))).toBe(email("link-a"));
+    expect(await read(tokenOf(a.id))).toEqual({ id: a.id, email: email("link-a") });
   });
 });

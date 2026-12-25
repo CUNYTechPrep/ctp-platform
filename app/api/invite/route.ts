@@ -2,7 +2,7 @@ import { readBodyLimited } from "@/lib/api/body";
 import { sameOriginOrResponse } from "@/lib/api/respond";
 import { withAuth } from "@/lib/auth/runtime";
 import { createSignInPath } from "@/lib/auth/verification";
-import { emailForInvitationToken } from "@/lib/invitations/link";
+import { invitationForToken } from "@/lib/invitations/link";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +20,8 @@ export async function POST(request: Request) {
 
   return withAuth(async (auth, db, { config }) => {
     const now = new Date();
-    const email = await emailForInvitationToken(db, config.secret, token, now);
-    if (!email) return goTo("/sign-in?error=invitation_ended");
-    return goTo(await createSignInPath((await auth.$context).internalAdapter, email, now));
+    const invitation = await invitationForToken(db, config.secret, token, now);
+    if (!invitation) return goTo("/sign-in?error=invitation_ended");
+    return goTo(await createSignInPath((await auth.$context).internalAdapter, invitation, now));
   });
 }

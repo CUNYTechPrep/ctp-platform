@@ -659,6 +659,37 @@ describe("grant: sessions", () => {
   });
 });
 
+describe("a session from before accounts were by invitation only", () => {
+  const DAY = 86_400_000;
+
+  /** Visits with a session that is old enough for Better Auth to move its end date. */
+  async function endDateAfterAVisit(name: string, role: Role) {
+    const address = email(name);
+    await invite(address);
+    await requestMagicLink(address);
+    const cookie = (await followLink(await latestLinkFor(address))).headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+    const user = await db.user.update({ where: { email: address }, data: { role } });
+    const { id } = await db.session.findFirstOrThrow({ where: { userId: user.id } });
+    const end = new Date(Date.now() + 2 * DAY);
+    await db.session.update({ where: { id }, data: { expiresAt: end } });
+    const response = await auth.handler(new Request(`${BASE}/api/auth/get-session`, { headers: { origin: BASE, cookie } }));
+    expect(((await response.json()) as { user: { id: string } } | null)?.user.id).toBe(user.id);
+    return { end, after: (await db.session.findUniqueOrThrow({ where: { id } })).expiresAt };
+  }
+
+  it("still ends on the day it had, for a guest or a recruiter, however often they come back", async () => {
+    for (const role of [Role.GUEST, Role.RECRUITER]) {
+      const { end, after } = await endDateAfterAVisit(`old-${role.toLowerCase()}`, role);
+      expect(after).toEqual(end);
+    }
+  });
+
+  it("goes on for someone who has an account", async () => {
+    const { end, after } = await endDateAfterAVisit("still-here", Role.MENTOR);
+    expect(after.getTime()).toBeGreaterThan(end.getTime() + 4 * DAY);
+  });
+});
+
 describe("grant: refusal at claim time", () => {
   it("returns a refusal when the invitation expires mid-grant and a GitHub sign-in has no other grant", async () => {
     const login = `expires-gh-${RUN}`;

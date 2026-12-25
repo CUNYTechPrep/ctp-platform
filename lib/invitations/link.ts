@@ -29,12 +29,12 @@ export function readInvitationToken(secret: string, token: string): string | nul
   return given.length === expected.length && timingSafeEqual(given, expected) ? id : null;
 }
 
-/** The email this link signs in, or null when the link isn't ours or has ended. */
-export async function emailForInvitationToken(db: Db, secret: string, token: string, now: Date): Promise<string | null> {
+/** The invitation behind this link, or null when the link isn't ours or has ended. */
+export async function invitationForToken(db: Db, secret: string, token: string, now: Date): Promise<{ id: string; email: string } | null> {
   const id = readInvitationToken(secret, token);
   if (!id) return null;
   const invitation = await db.invitation.findFirst({ where: { id, ...statusWhere("pending", now) }, select: { email: true, role: true } });
   if (!invitation?.email || !canSignIn(invitation.role, "magic-link")) return null;
   // An invitation for someone who has an account is never accepted, so without this its link would go on working.
-  return (await emailsWithAccount(db, [invitation.email])).has(invitation.email) ? null : invitation.email;
+  return (await emailsWithAccount(db, [invitation.email])).has(invitation.email) ? null : { id, email: invitation.email };
 }

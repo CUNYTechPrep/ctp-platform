@@ -48,11 +48,11 @@ export async function emailsWithAccount(db: Pick<Db, "user">, emails: string[]):
 /**
  * The open invitation for this person: not accepted, not revoked, not expired,
  * for a role that comes with an account, and matching the email or the GitHub
- * login. Earliest first when several match.
+ * login. Earliest first when several match. With invitationId, only that one will do.
  */
 export async function findOpenInvitation(
   db: Db,
-  input: { email: string | null; githubLogin: string | null; now: Date },
+  input: { email: string | null; githubLogin: string | null; now: Date; invitationId?: string | null },
 ): Promise<InvitationRow | null> {
   const matches: Array<{ email: string } | { githubLogin: string }> = [];
   if (input.email) matches.push({ email: input.email });
@@ -60,6 +60,7 @@ export async function findOpenInvitation(
   if (matches.length === 0) return null;
   return db.invitation.findFirst({
     where: {
+      ...(input.invitationId ? { id: input.invitationId } : {}),
       acceptedAt: null,
       revokedAt: null,
       expiresAt: { gt: input.now },
