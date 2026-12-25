@@ -34,6 +34,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
             <TableRow key={row.memberId}>
               <th scope="row" className="sticky left-0 z-10 bg-background px-2 py-3 text-left align-middle font-medium">
                 {row.name}
+                {row.left && <span className="block text-xs font-normal text-muted-foreground">Not in this section anymore</span>}
                 {!row.signedIn && <span className="block text-xs font-normal text-muted-foreground">Hasn&apos;t signed in yet</span>}
               </th>
               {row.cells.map((cell, index) => (
@@ -41,7 +42,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   {cell.progress === null ? (
                     <span className="text-muted-foreground">
                       <span aria-hidden="true">–</span>
-                      <span className="sr-only">Not on interview prep</span>
+                      <span className="sr-only">{row.left ? "Nothing here from them" : "Not on interview prep"}</span>
                     </span>
                   ) : cell.progress === "waiting" ? (
                     <span className="text-sm text-muted-foreground">Opens after Part 1</span>

@@ -437,6 +437,57 @@ describe("the section grid", () => {
   });
 });
 
+describe("after a fellow moves to the other section", () => {
+  const move = (who: string, from: string, to: string) =>
+    db.section.findFirstOrThrow({ where: { cohortId, slug: to } }).then(({ id }) => db.sectionMember.updateMany({ where: { githubLogin: `${who}-${RUN}`, section: { cohortId, slug: from } }, data: { sectionId: id } }));
+  const theirs = async (who: string, week: number | null = 1, now = BEFORE_DUE) => {
+    const [section] = await reviewSections(db, await viewerOf("ta"));
+    const grid = await loadSectionGrid(db, section!, week, now);
+    const row = grid.rows.find(({ name }) => name === who);
+    return { row, excuses: grid.excuses.map(({ id }) => id), progress: row?.cells.map(({ progress }) => progress) };
+  };
+
+  it("keeps what they did for the old section only with its TA", async () => {
+    await submit("cy", "library-hold", await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" }));
+    await submit("cy", "longest-name", await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python", code: { python: "x = 1" } }));
+    const idOf = async (slug: string) => (await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, itemId: await itemId(slug) } })).id;
+    const [only, shared] = [await idOf("library-hold"), await idOf("longest-name")];
+    const ta = await viewerOf("ta");
+    await move("cy", "tuesday", "friday");
+    try {
+      // Read against Tuesday's dates, with a link back to Tuesday's grid.
+      expect(await loadReviewedWork(db, ta, only, BEFORE_DUE)).toMatchObject({ fellow: "cy", sectionSlug: "tuesday", due: WEEK_2 });
+      expect(await loadReviewedWork(db, ta, shared, BEFORE_DUE)).toBeNull();
+      expect(await theirs("cy", 1, AFTER_DUE)).toMatchObject({ row: { left: true, signedIn: true, settled: 1, open: 1, pastDue: 0 }, progress: [null, null, "turned-in", null, null] });
+      // Nothing of theirs in that week.
+      expect((await theirs("cy", 2)).row).toBeUndefined();
+
+      expect(await flagToShare(db, ta, only, "Nice.")).toBe("saved");
+      expect(await flagToShare(db, ta, shared, "Nice.")).toBe("missing");
+      const [section] = await reviewSections(db, ta);
+      expect((await loadFlagged(db, section!, null)).map(({ submissionId }) => submissionId)).toEqual([only]);
+    } finally {
+      await move("cy", "friday", "tuesday");
+    }
+  });
+
+  it("lets the old section's TA answer an excuse for it, and drops a draft", async () => {
+    await save("cy", "library-hold", { expectedUpdatedAt: null, body: "half" });
+    const ask = async (slug: string) => db.excuseRequest.create({ data: { itemId: await itemId(slug), userId: people.cy!.id, reason: "I was sick.", askedAt: BEFORE_DUE } });
+    await move("cy", "tuesday", "friday");
+    try {
+      expect((await theirs("cy")).row).toBeUndefined();
+      const [only, shared] = [await ask("library-hold"), await ask("longest-name")];
+      expect(await theirs("cy")).toMatchObject({ excuses: [only.id], progress: [null, null, "excuse-asked", null, null] });
+      const answer = async (id: string) => answerExcuse(db, await viewerOf("ta"), id, { approve: true, askedAt: BEFORE_DUE }, BEFORE_DUE);
+      expect([await answer(only.id), await answer(shared.id)]).toEqual(["answered", "missing"]);
+      expect((await theirs("cy")).progress).toEqual([null, null, "excused", null, null]);
+    } finally {
+      await move("cy", "friday", "tuesday");
+    }
+  });
+});
+
 describe("the weekly entry", () => {
   it("is turned in with a claim for each dimension, and nothing less", async () => {
     const claims = claimsOf("I found a bug before it went out.");

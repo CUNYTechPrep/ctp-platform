@@ -60,13 +60,14 @@ export async function reviewSections(db: Db, viewer: HomeworkViewer): Promise<Re
 /**
  * May read this submission: its author, an instructor of the homework's cohort,
  * or a TA of the section its author is a fellow in. An instructor doesn't need
- * the author to still be in a section. Homework for one section stays with that
- * section's TA, also after its author moves. `sectionId` is that section, or null.
+ * the author to still be in a section. Homework for one section is that section's
+ * TA's to read, wherever its author is now. `sectionId` is that section, or null.
  */
 export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: string; cohortId: string; sectionId: string | null; authorSections: { id: string; cohortId: string }[] }): boolean {
   const { userId, cohortId, sectionId, authorSections } = submission;
   if (userId === viewer.userId || viewer.places.some((place) => place.role === "INSTRUCTOR" && place.cohortId === cohortId)) return true;
-  return authorSections.some((section) => section.cohortId === cohortId && (sectionId === null || sectionId === section.id) && canReviewSection(viewer, section));
+  if (sectionId !== null) return canReviewSection(viewer, { id: sectionId, cohortId });
+  return authorSections.some((section) => section.cohortId === cohortId && canReviewSection(viewer, section));
 }
 
 /** May preview drafts and publish them. */

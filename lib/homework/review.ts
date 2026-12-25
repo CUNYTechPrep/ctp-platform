@@ -15,7 +15,7 @@ import { toWork, workSelect } from "./work";
 
 export type GridColumn = { itemId: string; week: number; title: string; /** Only interview prep gets it. */ interviewPrep: boolean; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null };
 export type GridCell = { /** "waiting" until their Part 1 is in, which is never late. Null when it isn't for them. */ progress: Progress | "waiting" | null; submissionId: string | null; submittedAt: Date | null; /** A weekly entry that is turned in, with “No one this week” for who helped. Not a mistake, but a reason to check in. */ noOneHelped: boolean };
-export type GridRow = { memberId: string; name: string; signedIn: boolean; cells: GridCell[]; /** Turned in or excused. */ settled: number; /** How many they have by now. */ open: number; pastDue: number };
+export type GridRow = { memberId: string; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused. */ settled: number; /** How many they have by now. */ open: number; pastDue: number };
 export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now. */ excuses: ExcuseToRead[] };
 
 /**
@@ -27,7 +27,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
     db.homeworkItem.findMany({
       where: { cohort: { sections: { some: { id: section.id } } }, OR: [{ sectionId: null }, { sectionId: section.id }], versions: { some: { publishedAt: { not: null } } } },
       orderBy: [{ week: "asc" }, { position: "asc" }],
-      select: { id: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } },
+      select: { id: true, sectionId: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } },
     }),
     db.classSession.findMany({ where: { sectionId: section.id }, select: { week: true, startsAt: true } }),
     db.sectionMember.findMany({ where: { sectionId: section.id, role: "FELLOW" }, select: { id: true, githubLogin: true, userId: true, interviewPrep: true, user: { select: { name: true } } } }),
@@ -35,7 +35,18 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const shown = items.filter((item) => week === null || item.week === week);
   const columns = shown.map((item) => ({ itemId: item.id, week: item.week, interviewPrep: item.interviewPrep, title: item.versions[0]!.title, sheetHeading: item.sheetHeading, due: dueAt(classes, item.week) }));
 
-  const userIds = members.flatMap(({ userId }) => (userId ? [userId] : []));
+  // Homework for this section only stays here when its fellow moves. Their new section doesn't have it.
+  const ownItems = new Set(shown.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id));
+  const hasLeft = { itemId: { in: [...ownItems] }, user: { sectionMemberships: { none: { sectionId: section.id } } } };
+  const who = { userId: true, user: { select: { name: true, githubLogin: true } } } as const;
+  const [leftWork, leftAsking] = await Promise.all([
+    db.submission.findMany({ where: { ...hasLeft, status: "SUBMITTED" }, select: who }),
+    db.excuseRequest.findMany({ where: { ...hasLeft, status: { not: "DECLINED" } }, select: who }),
+  ]);
+  const left = [...new Map([...leftWork, ...leftAsking].map((row) => [row.userId, row])).values()].map(({ userId, user }) => ({ id: userId, userId, githubLogin: user.githubLogin ?? "No name", interviewPrep: true, user, left: true }));
+  const everyone = [...members.map((member) => ({ ...member, left: false })), ...left];
+
+  const userIds = everyone.flatMap(({ userId }) => (userId ? [userId] : []));
   const inGrid = { itemId: { in: columns.map(({ itemId }) => itemId) }, userId: { in: userIds } };
   const firstParts = shown.flatMap(({ opensAfterId }) => (opensAfterId ? [opensAfterId] : []));
   const [submissions, excuses, firsts] = await Promise.all([
@@ -48,24 +59,26 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const byCell = new Map(submissions.map((submission) => [cellOf(submission), submission]));
   const firstsIn = new Set(firsts.map(cellOf));
   const excuseByCell = new Map(excuses.map((excuse) => [cellOf(excuse), excuse]));
-  const nameOf = ({ user, githubLogin }: (typeof members)[number]) => user?.name.trim() || githubLogin;
+  const nameOf = ({ user, githubLogin }: (typeof everyone)[number]) => user?.name.trim() || githubLogin;
 
-  const rows = members.map((member) => {
+  const rows = everyone.map((member) => {
     const { id, userId } = member;
     const cells = columns.map(({ itemId, due, interviewPrep }, index): GridCell => {
       const submission = byCell.get(cellOf({ userId, itemId }));
+      // What they never turned in or asked about here isn't theirs to do anymore.
+      if (member.left && !(ownItems.has(itemId) && (submission?.status === "SUBMITTED" || excuseByCell.has(cellOf({ userId, itemId }))))) return { progress: null, submissionId: null, submittedAt: null, noOneHelped: false };
       const first = shown[index]!.opensAfterId;
       // What they turned in always shows, also after someone left interview prep. A draft doesn't: they can't open it anymore, so it can't be late.
       const closed = submission?.status === "SUBMITTED" ? undefined : interviewPrep && !member.interviewPrep ? null : first && !firstsIn.has(cellOf({ userId, itemId: first })) ? "waiting" : undefined;
       return { progress: closed === undefined ? progressOf({ submission, excuse: excuseByCell.get(cellOf({ userId, itemId })), due, now }) : closed, submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null, noOneHelped: submission?.status === "SUBMITTED" && toClaims(submission.claims).kudos.noOne };
     });
-    return { memberId: id, name: nameOf(member), signedIn: userId !== null, cells, open: cells.filter(({ progress }) => progress !== null && progress !== "waiting").length, settled: cells.filter(({ progress }) => progress !== null && progress !== "waiting" && isSettled(progress)).length, pastDue: cells.filter(({ progress }) => progress === "past-due").length };
+    return { memberId: id, name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: cells.filter(({ progress }) => progress !== null && progress !== "waiting").length, settled: cells.filter(({ progress }) => progress !== null && progress !== "waiting" && isSettled(progress)).length, pastDue: cells.filter(({ progress }) => progress === "past-due").length };
   });
   const toRead = excuses
-    .filter((excuse) => byCell.get(cellOf(excuse))?.status !== "SUBMITTED")
+    .filter((excuse) => byCell.get(cellOf(excuse))?.status !== "SUBMITTED" && (ownItems.has(excuse.itemId) || members.some(({ userId }) => userId === excuse.userId)))
     .map(({ id, itemId, userId, status, reason, askedAt }) => {
       const { week, title } = columns.find((column) => column.itemId === itemId)!;
-      return { id, status, reason, askedAt: askedAt.toISOString(), week, title, fellow: nameOf(members.find((member) => member.userId === userId)!) };
+      return { id, status, reason, askedAt: askedAt.toISOString(), week, title, fellow: nameOf(everyone.find((member) => member.userId === userId)!) };
     });
   rows.sort((a, b) => a.name.localeCompare(b.name, "en"));
   return { section, weeks: [...new Set(items.map((item) => item.week))], columns, rows, excuses: toRead };
@@ -102,6 +115,8 @@ export type ReviewedWork = {
   hints: { tier: number; text: string }[];
 };
 
+const sectionSelect = { id: true, slug: true, cohortId: true, classSessions: { select: { week: true, startsAt: true } } } as const;
+
 /** One fellow's work, or null when it isn't there or isn't this person's to read. */
 export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissionId: string, now: Date): Promise<ReviewedWork | null> {
   const submission = await db.submission.findUnique({
@@ -114,8 +129,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
       shareFlag: { select: { note: true } },
       version: { select: { title: true, prompt: true, appMap: true } },
-      item: { select: { week: true, kind: true, diagrams: true, cohortId: true, sectionId: true, excuses: { select: { userId: true, status: true } } } },
-      user: { select: { name: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, slug: true, cohortId: true, classSessions: { select: { week: true, startsAt: true } } } } } } } },
+      item: { select: { week: true, kind: true, diagrams: true, cohortId: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
+      user: { select: { name: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
     },
   });
   if (!submission) return null;
@@ -125,7 +140,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   if (!mayRead(item.sectionId)) return null;
 
   const work = toWork(submission);
-  const section = sections.find((candidate) => canReviewSection(viewer, candidate)) ?? sections[0];
+  const section = item.section ?? sections.find((candidate) => canReviewSection(viewer, candidate)) ?? sections[0];
   const due = section ? dueAt(section.classSessions, item.week) : null;
   const own = viewer.userId === submission.userId;
   return {
