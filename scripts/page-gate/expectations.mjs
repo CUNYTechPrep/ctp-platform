@@ -61,6 +61,12 @@ export const PAGES = {
     // A link we didn't make. A signed-in viewer is sent on from there to the home page.
     variants: [{ name: "invitation link that isn't ours", path: "/invite/gate-nothing", expect: everyone(redirect("/sign-in")) }],
   },
+  "/sign-in/confirm": {
+    variants: [
+      { name: "finish signing in", path: "/sign-in/confirm?token=gate&callbackURL=%2F", matrix: ["desktop-dark", "mobile-light"], expect: everyone(page()) },
+      { name: "finish signing in, without a token", path: "/sign-in/confirm", expect: { "signed-out": redirect("/sign-in"), guest: redirect("/sign-in"), fellow: redirect("/sign-in"), staff: redirect("/sign-in") } },
+    ],
+  },
   "/me": {
     variants: [{ name: "my account", path: "/me", expect: SIGNED_IN_ONLY }],
   },
@@ -180,6 +186,8 @@ export const APIS = [
     path: "/api/auth/sign-in/magic-link",
     expect: everyone(status(400)),
   },
+  // The gate sends no form, so this ends on the sign-in page, or on the home page for someone who's signed in.
+  { route: "/api/sign-in-link", method: "POST", path: "/api/sign-in-link", expect: everyone(status(303)) },
   {
     route: "/api/dev/outbox",
     method: "GET",

@@ -11,6 +11,7 @@ import { PrismaClient } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
 import { MailerError, type MailMessage, type Mailer } from "../email";
+import { readSignInLink, verifyRequest } from "./sign-in-link";
 import { type AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
 import { EMAIL_DAILY_LIMIT_MESSAGE, EMAIL_UNAVAILABLE_MESSAGE, SIGN_IN_BUSY_MESSAGE } from "./messages";
@@ -80,8 +81,11 @@ function linkFrom(message: MailMessage): string {
   return match[0];
 }
 
+/** Opens the link from the email and presses the button there. */
 async function followLink(url: string) {
-  return auth.handler(new Request(url, { method: "GET", headers: { origin: BASE } }));
+  const link = readSignInLink((name) => new URL(url).searchParams.get(name));
+  if (!link) throw new Error("the email's link has no token");
+  return auth.handler(verifyRequest(new Request(`${BASE}/api/sign-in-link`, { method: "POST", headers: { origin: BASE } }), link));
 }
 
 async function latestLinkFor(address: string): Promise<string> {
@@ -440,6 +444,21 @@ describe("magic link: invitations", () => {
     });
     await requestMagicLink(address);
     expect(sent.some((m) => m.to === address)).toBe(false);
+  });
+});
+
+describe("magic link: opened by something else first", () => {
+  it("still works after a mail system has opened it", async () => {
+    const address = email("scanned");
+    await invite(address);
+    await requestMagicLink(address);
+    const link = await latestLinkFor(address);
+    // Better Auth has nothing at the address in the email, so opening it can't use it up.
+    expect(new URL(link).pathname).toBe("/sign-in/confirm");
+    expect((await auth.handler(new Request(link))).status).toBe(404);
+    expect((await followLink(link)).headers.getSetCookie().join()).toContain("session_token");
+    // Once is still once.
+    expect((await followLink(link)).headers.get("location")).toContain("error=INVALID_TOKEN");
   });
 });
 
