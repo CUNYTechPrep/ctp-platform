@@ -36,7 +36,8 @@ Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`
 when only one section has it, and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts).
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
-from its `neverSay` list (`lib/homework/hint-rules.ts`).
+from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
+covers "hashmap" and "hash-map" too, and the other way around.
 
 With `interviewer: true`, `staff/facts.md` has three parts:
 
