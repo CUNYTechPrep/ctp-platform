@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
 import { askForChanges, checkChanges } from "./describe-drawing";
 import { diagramSchema, type Diagram } from "./diagram";
-import { saidIn, withoutCopied } from "./own-words";
+import { almostSame, saidIn, typedLike, withoutCopied } from "./own-words";
 import { applyChange, applyChanges, changeToText, type TableChange } from "./table-changes";
 
 const EMPTY: Diagram = { nodes: [], edges: [] };
@@ -36,6 +36,17 @@ describe("a name has to be words they typed next to each other", () => {
     ["who to call", "phone"],
     ["anything", "_"],
   ])("%s: not %s", (text, name) => expect(saidIn(text)(name)).toBe(false));
+});
+
+describe("a small misspelling", () => {
+  it.each([["pett_id", "pet_id"], ["persn", "person"], ["vists", "visits"], ["onwer_id", "owner_id"], ["phone_nmber", "phone_number"]])("%s is almost %s", (typed, name) => expect(almostSame(typed, name)).toBe(true));
+  // Another name, too short to tell, another number, and two slips.
+  it.each([["vet_id", "pet_id"], ["cat", "cut"], ["server 1", "server 2"], ["owner", "person"], ["vsts", "visits"], ["pet_id", "pet_id"]])("%s isn't almost %s", (typed, name) => expect(almostSame(typed, name)).toBe(false));
+  it("is found in what they typed, the way they typed it", () => {
+    expect(typedLike("a vists table with phne number")("visits")).toBe("vists");
+    expect(typedLike("a vists table with phne number")("phone_number")).toBe("phne_number");
+    expect(typedLike("a visits table")("owners")).toBeNull();
+  });
 });
 
 describe("text copied from the problem", () => {
@@ -154,6 +165,32 @@ describe("what Haiku sends back", () => {
     expect(checkChanges(sent, TWO, "id in people is a primary key")).toEqual({ changes: sent.changes, leftOut: false });
     expect(checkChanges(sent, TWO, "give people a primary key")).toEqual({ changes: [], leftOut: true });
     expect(checkChanges(sent, TWO, "id is a foreign key")).toEqual({ changes: [], leftOut: true });
+  });
+
+  describe("when they misspelled a name", () => {
+    const start = applyChanges(EMPTY, [people, change({ do: "add_table", table: "visits", columns: ["pet_id", "person_id"] })]);
+    const key = (column: string) => change({ do: "set_primary_key", table: "visits", columns: [column] });
+
+    it("finds the one that's drawn, whoever fixed the spelling", () => {
+      for (const column of ["pet_id", "pett_id"]) expect(checkChanges({ changes: [key(column)] }, start, "pett_id in visits is the primary key")).toEqual({ changes: [key("pet_id")], leftOut: false });
+      const link = change({ do: "add_arrow", table: "visits", to: "people", from_column: "person_id", to_column: "id" });
+      expect(checkChanges({ changes: [{ ...link, table: "vists", from_column: "persn_id" }] }, start, "vists.persn_id points to people.id")).toEqual({ changes: [link], leftOut: false });
+    });
+
+    it("doesn't pick another name, or one of two that are as close", () => {
+      expect(checkChanges({ changes: [key("pet_id")] }, start, "vet_id in visits is the primary key")).toEqual({ changes: [], leftOut: true });
+      const two = applyChanges(EMPTY, [change({ do: "add_table", table: "visits", columns: ["place", "plane"] })]);
+      expect(checkChanges({ changes: [key("place")] }, two, "plate in visits is the primary key")).toEqual({ changes: [], leftOut: true });
+      // "plane" is a column, so that's the one they mean.
+      expect(checkChanges({ changes: [key("place")] }, two, "plane in visits is the primary key")).toEqual({ changes: [], leftOut: true });
+    });
+
+    it("keeps their spelling for a new name, also in the changes after it", () => {
+      const sent = { changes: [change({ do: "add_table", table: "owners", columns: ["phone_number"] }), change({ do: "add_arrow", table: "visits", to: "owners" })] };
+      const { changes, leftOut } = checkChanges(sent, start, "add ownrs with phne number, and visits points to ownrs")!;
+      expect(changes).toEqual([change({ do: "add_table", table: "ownrs", columns: ["phne_number"] }), change({ do: "add_arrow", table: "visits", to: "ownrs" })]);
+      expect(leftOut).toBe(false);
+    });
   });
 
   it("passes on that something can't be drawn", () => {

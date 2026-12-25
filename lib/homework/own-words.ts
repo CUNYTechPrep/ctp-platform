@@ -11,7 +11,7 @@ const singular = (word: string) => {
 };
 
 /** One word of something they typed. "owner_id" is two words and one piece, so it doesn't say "id". */
-type Word = { word: string; starts: boolean; ends: boolean };
+type Word = { word: string; /** Before "pets" became "pet". */ typed: string; starts: boolean; ends: boolean };
 
 /** "ownerId", "owner_id" and "the owner's id" are all owner, id. */
 const wordsOf = (text: string): Word[] =>
@@ -24,7 +24,7 @@ const wordsOf = (text: string): Word[] =>
         .toLowerCase()
         .split(/[\s_]+/)
         .filter((word) => word && !FILLER.has(word))
-        .map((word, at, all) => ({ word: singular(word), starts: at === 0, ends: at === all.length - 1 })),
+        .map((word, at, all) => ({ word: singular(word), typed: word, starts: at === 0, ends: at === all.length - 1 })),
     );
 
 /** Answers whether a name is words they typed next to each other. "a pet and an id" doesn't say "pet_id". */
@@ -47,6 +47,44 @@ export function saidIn(text: string): (name: string) => boolean {
         return false;
       }),
     );
+  };
+}
+
+/** One letter too many, missing or different, or two swapped. */
+function oneSlip(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let at = 0;
+  while (at < a.length && a[at] === b[at]) at += 1;
+  const [restA, restB] = [a.slice(at), b.slice(at)];
+  return restA.slice(1) === restB || restA === restB.slice(1) || restA.slice(1) === restB.slice(1) || (restA[0] === restB[1] && restA[1] === restB[0] && restA.slice(2) === restB.slice(2));
+}
+
+/** Shorter names than this are too close to other names: "pet" and "vet". */
+const SHORT = 4;
+
+/** Whether two names are one slip apart, such as "pett_id" and "pet_id". Never by meaning, and never where a number or the first letter differs: vet_id isn't pet_id, and server 1 isn't server 2. */
+export function almostSame(one: string, other: string): boolean {
+  const [a, b] = [one, other].map((name) => wordsOf(name).map(({ word }) => word).join("")) as [string, string];
+  return a !== b && Math.min(a.length, b.length) >= SHORT && a[0] === b[0] && a.replace(/\D/g, "") === b.replace(/\D/g, "") && oneSlip(a, b);
+}
+
+/** What they typed that is one slip away from a name: "vists" for "visits". Null when there isn't any. */
+export function typedLike(text: string): (name: string) => string | null {
+  const parts = text.split(/[,.;:!?()[\]\n]+/).map(wordsOf);
+  return (name) => {
+    const size = wordsOf(name).length;
+    for (const words of parts) {
+      for (let start = 0; start < words.length; start += 1) {
+        if (!words[start]!.starts) continue;
+        // "phonenumber" is one word and "phone number" is two.
+        for (let count = Math.max(1, size - 1); count <= size + 1; count += 1) {
+          const run = words.slice(start, start + count);
+          const typed = run.map((word) => word.typed).join("_");
+          if (run.length === count && run.at(-1)!.ends && almostSame(typed, name)) return typed;
+        }
+      }
+    }
+    return null;
   };
 }
 
