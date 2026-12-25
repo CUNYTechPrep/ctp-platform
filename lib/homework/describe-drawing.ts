@@ -71,7 +71,11 @@ Rules:
 - Things that travel, such as a photo, a message or a request, are labels and not pieces. People are not pieces.
 - Use their words for names, as short as they can be: "a server that shrinks photos" is server, and "the upload server" is upload server. No underscores. When they say there are several of one piece, number them: "two servers" is server 1 and server 2.
 - For a piece that's already drawn, use its name exactly as it is in the drawing.
-- An arrow goes from the piece that starts it to the piece it reaches: "the server reads from the cache" goes from the server to the cache. Draw one only between two pieces they said talk to each other. An answer coming back is an arrow only when they say so.
+- When they say what moves, the arrow goes the way it moves, and says what it is. "The worker takes the job from the queue" and "the worker reads the job from the queue" both go from the queue to the worker and say "job". "The worker saves the photo in storage" goes from the worker to storage and says "photo".
+- When they don't say what moves, the arrow goes from the piece that acts to the other one, with no label: "the server checks the cache" goes from the server to the cache.
+- Every sentence about two pieces gets its arrow. When a piece both takes something from another one and puts something back, that's two arrows, one each way.
+- There's one arrow from a piece to another in each direction. When two things go the same way, put both on it: "photo, name".
+- Draw an arrow only between two pieces they said talk to each other. An answer coming back is an arrow only when they say so.
 - When they ask you what to draw, or name a situation without its pieces, give no changes. "Draw a system for a photo app" and "what am I missing?" both get an empty list.
 - cant_draw is true when they clearly said something that none of these changes can show, such as how fast it has to be or what happens when a piece breaks. Leave that part out and do the rest. It's false when they ask you to decide.
 - When part of it is clear and part asks you to decide, do the clear part.
@@ -150,7 +154,7 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
     } else if (change?.do === "add_arrow") {
       const ends = { from_column: change.from_column && saidAsEnd(change.from_column) ? change.from_column : "", to_column: change.to_column && saidAsEnd(change.to_column) ? change.to_column : "" };
       leftOut ||= ends.from_column !== change.from_column || ends.to_column !== change.to_column;
-      change = connects ? { ...change, ...ends, ...(change.both_ways && !BOTH_WAYS.test(recent) ? { both_ways: undefined } : {}), label: change.label && said(change.label) ? change.label : "" } : null;
+      change = connects ? { ...change, ...ends, ...(change.both_ways && !BOTH_WAYS.test(recent) ? { both_ways: undefined } : {}), label: change.label && change.label.split(",").every((part) => said(part)) ? change.label : "" } : null;
     }
     const next = change && applyChange(now, change);
     if (!change || !next) {
