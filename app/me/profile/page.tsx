@@ -35,7 +35,7 @@ export default async function ProfileSettingsPage() {
       <Card className="max-w-3xl">
         <CardHeader>
           <CardTitle>Profile picture</CardTitle>
-          <CardDescription>Shown in the header and on your profile. Only people who can see your profile see the picture.</CardDescription>
+          <CardDescription>Shown in the header and on your profile. Only people who can see your profile see the picture. We take out where and when it was taken.</CardDescription>
         </CardHeader>
         <CardContent>
           <AvatarUploader name={displayName} currentUrl={avatarSrc({ avatarKey: profile.avatarKey })} />

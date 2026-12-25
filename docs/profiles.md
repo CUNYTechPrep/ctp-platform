@@ -110,6 +110,9 @@ to create them. Local `pnpm start` simulates `ctp-avatars-local` with miniflare.
   name or the browser's declared type. PNG (`89 50 4E 47 0D 0A 1A 0A`), JPEG
   (`FF D8 FF`) and WebP (`RIFF....WEBP`) pass. Anything else, including SVG and
   HTML and a text file named `.png`, is refused with 415.
+- The place, the time, the camera and every other note in the file are taken out before
+  it's stored (`lib/avatars/strip.ts`). Only which way up it goes stays. The picture isn't
+  saved again, so it looks the same. A file that can't be read to the end is refused with 415.
 - Key: `<random UUID>.<png|jpg|webp>`, from `crypto.randomUUID()`. It is not
   derived from the user id or the name, so it cannot be guessed.
 - Writes the object, then sets `Profile.avatarKey`, then deletes the previous
