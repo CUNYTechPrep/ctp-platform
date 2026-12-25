@@ -89,7 +89,7 @@ describe("the seed on staging", () => {
     expect(refused.said).toContain("may hold real people");
   }, MINUTE);
 
-  it("refuses a database that somebody real was in first, whatever the settings say", async () => {
+  it("refuses a database that somebody real was in first, in the staging deploy too", async () => {
     await signIn("a-real-fellow", "-1 day");
     const refused = await seed({ SEED_STAGING: "1" });
     expectOk(refused, false);

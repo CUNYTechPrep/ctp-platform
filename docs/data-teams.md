@@ -54,11 +54,13 @@ Don't set it anywhere else.
 
 This checks the people already in the database, not which database it is: an
 empty production database would pass. So never point the seed at production,
-and use the override below only on your own laptop. If it ever happens, the next
-production deploy stops, because it looks for the seed's people first
-(`pnpm db:check-production`). If you signed in to your own local database with your real
-email or GitHub account, run `SEED_ALLOW_REAL_USERS=1 pnpm db:seed`. Only do
-that on a database on your own machine.
+and use the override below only on your own laptop. If production is ever seeded by
+mistake, its next deploy stops, because it looks for the seed's people first
+(`pnpm db:check-production`).
+
+If you signed in to your own local database with your real email or GitHub account,
+run `SEED_ALLOW_REAL_USERS=1 pnpm db:seed`. Only do that on a database on your own
+machine.
 
 ## Masked views for the Data teams
 

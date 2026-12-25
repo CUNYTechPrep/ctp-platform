@@ -26,8 +26,8 @@ export const hasSeededPeople = (emails: readonly string[]) => emails.some((email
  * May the seed write here?
  * - Only made-up people, or nobody yet: yes.
  * - Real people too: only on staging, and only when every one of them came after
- *   the made-up people did. A database that real people were in first is refused,
- *   whatever the settings say.
+ *   the made-up people did. A database that real people were in first is refused
+ *   there too.
  */
 export function decideSeed(people: readonly PersonRow[], { staging }: { staging: boolean }): SeedDecision {
   const real = countRealEmails(people.map(({ email }) => email));
