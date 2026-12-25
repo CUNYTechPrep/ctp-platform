@@ -19,7 +19,6 @@ import { nextHint } from "@/lib/homework/hints";
 import { loadInterview } from "@/lib/homework/interviewer";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Homework | CTP Spring Platform" };
 
@@ -52,6 +51,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       {problem.appMap && <AppMap map={problem.appMap} />}
     </div>
   );
+  const besideAnswer = code !== null || problem.diagrams !== "NONE";
   const answer = (
     <Answer
       // Nothing typed here stays on the page when someone else signs in.
@@ -77,7 +77,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         tick: problem.kind === "TICK",
         excuse: problem.excuse,
       }}
-      beside={code ? text : undefined}
+      beside={besideAnswer ? text : undefined}
       code={code && { drafts: { ...code.starters, ...work?.drafts }, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}
     />
   );
@@ -98,10 +98,10 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         </Alert>
       )}
       {problem.shared && <SharedNotice shared={problem.shared} />}
-      {code ? (
+      {besideAnswer ? (
         answer
       ) : (
-        <div className={cn("grid gap-8", problem.diagrams === "NONE" ? "max-w-3xl" : "max-w-5xl")}>
+        <div className="grid max-w-3xl gap-8">
           {text}
           {answer}
         </div>

@@ -297,3 +297,19 @@ export const WithTheInterviewer: Story = {
     if (window.innerWidth >= 1024) await expect(chat!.right).toBeLessThan(turnIn!.left);
   },
 };
+
+/** A design problem: each chat is to the right of what it's about. */
+export const DrawingWithTheInterviewer: Story = {
+  args: { ...WithTheInterviewer.args, code: null, drawing: { answers: [], kinds: ["table"] }, beside: <p>Draw the tables for a library.</p> },
+  decorators: WithTheInterviewer.decorators,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const place = (part: HTMLElement) => part.getBoundingClientRect();
+    const [problem, chat, drawing, draw] = [canvas.getByText("Draw the tables for a library."), canvas.getByRole("log", { name: "Chat with the interviewer" }), canvas.getByRole("group", { name: /^Your diagram/ }), canvas.getByRole("log", { name: "What you asked to draw" })].map(place);
+    await expect(drawing!.top).toBeGreaterThan(chat!.bottom);
+    if (window.innerWidth >= 1024) {
+      await expect(chat!.left).toBeGreaterThan(problem!.right - 1);
+      await expect(draw!.left).toBeGreaterThan(drawing!.right);
+    }
+  },
+};
