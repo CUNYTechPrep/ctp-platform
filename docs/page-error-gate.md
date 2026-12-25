@@ -42,6 +42,14 @@ Route handlers under `app/api` are not visited as pages. Each one is called
 with each viewer's session, and its status code is checked against the
 expectation.
 
+### A whole class at once
+
+Last, the gate opens one homework problem 45 times at the same moment, as the
+seeded fellow, and all 45 have to get the page (`scripts/page-gate/crowd.mjs`).
+Postgres takes 100 connections, locally and in CI, so this fails when a page view
+starts to hold more than two. The rule is in
+[data-model.md](data-model.md#per-request-client-rule-workers).
+
 ## How routes and viewers are found
 
 **Routes** are discovered from `app/` on every run:

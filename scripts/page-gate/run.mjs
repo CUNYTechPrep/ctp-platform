@@ -14,6 +14,7 @@ import { COMBOS, SEEDED_WORK, VIEWERS, REQUIRED_PROFILES } from "./config.mjs";
 import { buildApiJobs, buildPageJobs, discoverRoutes, validateExpectations } from "./discover.mjs";
 import { UNKNOWN_URL } from "./expect.mjs";
 import { judgeApi, judgePage } from "./checks.mjs";
+import { judgeCrowd, openAtOnce } from "./crowd.mjs";
 import { launchChromium, visit } from "./browse.mjs";
 import { checkSeed, closeSessions, connect, fillWork, findSeededWork, gateUserAgent, openSessions, removeStaleGateSessions } from "./database.mjs";
 import { writeReport } from "./report.mjs";
@@ -43,6 +44,7 @@ export class GateSetupError extends Error {}
  *   root          repo root (or the self-test copy); app/ and dist/ live here
  *   pages, apis   expectation tables
  *   include       (pattern) => boolean, to limit the run to some routes
+ *   crowd         the page a whole class opens at once (crowd.mjs), if any
  *   only          substring; keeps checks whose route, name or path contains it
  *   reportDir     where report.txt, report.json, screenshots and worker.log go
  *   concurrency   browser contexts in flight
@@ -56,6 +58,7 @@ export async function runGate(options) {
     root,
     pages,
     apis,
+    crowd = null,
     include = () => true,
     only = "",
     reportDir,
@@ -85,7 +88,9 @@ export async function runGate(options) {
   let pageJobs = buildPageJobs(pageTable).filter((job) => matches(`${job.route} ${job.name} ${job.path}`));
   const apiJobs = buildApiJobs(apiChecks).filter((job) => matches(`${job.method} ${job.path}`));
 
-  if (pageJobs.length + apiJobs.length === 0) {
+  const crowdJob = crowd && matches(`${crowd.route} ${crowd.path} crowd`) ? crowd : null;
+
+  if (pageJobs.length + apiJobs.length === 0 && !crowdJob) {
     throw new GateSetupError(`no checks match${only ? ` --only "${only}"` : ""}; nothing would be verified`);
   }
 
@@ -204,6 +209,14 @@ export async function runGate(options) {
       }
     });
     await runPool(tasks, concurrency);
+
+    // Last, and alone, so the number of people is the only thing it depends on.
+    if (crowdJob) {
+      const { route, path, viewer, size } = crowdJob;
+      const { cookieName, cookieValue } = sessionFor(viewer);
+      const answers = await openAtOnce(`${worker.origin}${path}`, { size, cookie: `${cookieName}=${cookieValue}` });
+      results.push({ kind: "crowd", route, path, viewer, size, ...judgeCrowd(answers) });
+    }
   } catch (error) {
     if (worker) error.message += `\n${logTail(workerLog, 20)}`;
     runError = error;

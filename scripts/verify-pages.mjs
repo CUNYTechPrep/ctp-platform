@@ -2,7 +2,8 @@
 // Page-error gate. Runs the built Worker (dist/, from `pnpm build:bundle`) and
 // visits every page in Chromium as each viewer. Fails on console errors,
 // uncaught page errors, hydration errors, failed or unexpected requests, error
-// boundaries, unexpected not-found pages, and wrong statuses or redirects.
+// boundaries, unexpected not-found pages, wrong statuses or redirects, and a
+// page that can't take a whole class at once.
 //
 //   node scripts/verify-pages.mjs [--only <text>] [--concurrency <n>]
 //
@@ -14,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { loadLocalEnv } from "./page-gate/env.mjs";
 import { newestSourceTime } from "./page-gate/freshness.mjs";
+import { CROWD } from "./page-gate/crowd.mjs";
 import { APIS, PAGES } from "./page-gate/expectations.mjs";
 import { GateSetupError, runGate } from "./page-gate/run.mjs";
 
@@ -45,6 +47,7 @@ async function main() {
     root,
     pages: PAGES,
     apis: APIS,
+    crowd: CROWD,
     only: args.only,
     concurrency: args.concurrency,
     reportDir: join(root, "page-gate-report"),
