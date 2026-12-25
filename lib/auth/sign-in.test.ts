@@ -214,6 +214,53 @@ describe("magic link: request", () => {
   });
 });
 
+describe("suspended after they signed in", () => {
+  const ask = (path: string, cookie: string, body?: object) =>
+    auth.handler(new Request(`${BASE}/api/auth${path}`, { method: body ? "POST" : "GET", headers: { origin: BASE, cookie, ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body) }));
+
+  async function signedIn(name: string) {
+    const address = email(name);
+    await invite(address);
+    await requestMagicLink(address);
+    const verified = await followLink(await latestLinkFor(address));
+    const cookie = verified.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+    const user = await db.user.findUniqueOrThrow({ where: { email: address } });
+    const suspend = (status: "ACTIVE" | "SUSPENDED") => db.user.update({ where: { id: user.id }, data: { status } });
+    return { user, cookie, suspend };
+  }
+
+  const PATHS: [string, object?][] = [["/list-sessions"], ["/list-accounts"], ["/account-info"], ["/update-session", {}], ["/revoke-sessions", {}], ["/revoke-other-sessions", {}], ["/revoke-session", { token: "x" }], ["/unlink-account", { providerId: "github" }], ["/link-social", { provider: "github" }], ["/get-access-token", { providerId: "github" }], ["/refresh-token", { providerId: "github" }]];
+
+  it("closes every path that uses a session", async () => {
+    const { user, cookie, suspend } = await signedIn("closed-later");
+    expect((await ask("/list-sessions", cookie)).status).toBe(200);
+    await suspend("SUSPENDED");
+    for (const [path, body] of PATHS) {
+      const response = await ask(path, cookie, body);
+      expect([path, response.status, ((await response.json()) as { code?: string }).code]).toEqual([path, 403, "account_suspended"]);
+    }
+    expect(await db.session.count({ where: { userId: user.id } })).toBe(1);
+  });
+
+  it("says that nobody is signed in, and works again when they're let back in", async () => {
+    const { user, cookie, suspend } = await signedIn("back-again");
+    const who = async () => ((await (await ask("/get-session", cookie)).json()) as { user: { id: string } } | null)?.user.id ?? null;
+    expect(await who()).toBe(user.id);
+    await suspend("SUSPENDED");
+    expect(await who()).toBeNull();
+    expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).toBeNull();
+    await suspend("ACTIVE");
+    expect(await who()).toBe(user.id);
+  });
+
+  it("still lets them sign out", async () => {
+    const { user, cookie, suspend } = await signedIn("leaving");
+    await suspend("SUSPENDED");
+    expect((await ask("/sign-out", cookie, {})).status).toBe(200);
+    expect(await db.session.count({ where: { userId: user.id } })).toBe(0);
+  });
+});
+
 describe("magic link: email failures", () => {
   function authWithFailingMailer(error: unknown) {
     const failing: Mailer = {
