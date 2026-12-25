@@ -28,12 +28,13 @@ async function makeUser(label: string, role: Role, extra: { status?: "ACTIVE" | 
   const user = await db.user.create({
     data: { name: extra.name ?? named(label), email: email(label), role, emailVerified: true, status: extra.status ?? "ACTIVE" },
   });
-  const profile = await ensureProfile(db, { id: user.id, name: user.name, email: user.email, role: user.role });
+  const profile = await ensureProfile(db, { id: user.id, name: user.name, role: user.role });
   return { user, profile };
 }
 
 function input(overrides: Partial<ProfileInput> = {}): ProfileInput {
   return profileSchema.parse({
+    name: named("saved"),
     slug: "placeholder-slug",
     headline: "",
     bio: "",
@@ -63,7 +64,7 @@ describe("ensureProfile", () => {
     expect(profile.userId).toBe(user.id);
     expect(profile.slug).toBe(`profile-first-${RUN.toLowerCase()}`);
     expect(profile.visibility).toBe("PLATFORM");
-    const again = await ensureProfile(db, { id: user.id, name: user.name, email: user.email, role: Role.FELLOW });
+    const again = await ensureProfile(db, { id: user.id, name: user.name, role: Role.FELLOW });
     expect(again.id).toBe(profile.id);
     expect(await db.profile.count({ where: { userId: user.id } })).toBe(1);
   });
@@ -76,8 +77,8 @@ describe("ensureProfile", () => {
   it("adds a numeric suffix when the slug is taken", async () => {
     const a = await db.user.create({ data: { name: `Collide ${RUN}`, email: email("collide-a"), role: "FELLOW" } });
     const b = await db.user.create({ data: { name: `Collide ${RUN}`, email: email("collide-b"), role: "FELLOW" } });
-    const pa = await ensureProfile(db, { id: a.id, name: a.name, email: a.email, role: a.role });
-    const pb = await ensureProfile(db, { id: b.id, name: b.name, email: b.email, role: b.role });
+    const pa = await ensureProfile(db, { id: a.id, name: a.name, role: a.role });
+    const pb = await ensureProfile(db, { id: b.id, name: b.name, role: b.role });
     expect(pa.slug).toBe(`collide-${RUN.toLowerCase()}`);
     expect(pb.slug).toBe(`collide-${RUN.toLowerCase()}-2`);
   });
@@ -86,7 +87,7 @@ describe("ensureProfile", () => {
     // The loser's first slug lookup is served stale (as if the slug were free), so its
     // insert hits the unique constraint for a different user. It must allocate again.
     const holder = await db.user.create({ data: { name: `Racer ${RUN}`, email: email("race-holder"), role: "FELLOW" } });
-    const holderProfile = await ensureProfile(db, { id: holder.id, name: holder.name, email: holder.email, role: holder.role });
+    const holderProfile = await ensureProfile(db, { id: holder.id, name: holder.name, role: holder.role });
     const loser = await db.user.create({ data: { name: `Racer ${RUN}`, email: email("race-loser"), role: "FELLOW" } });
 
     let served = false;
@@ -103,21 +104,39 @@ describe("ensureProfile", () => {
       },
     } as unknown as Db;
 
-    const profile = await ensureProfile(staleDb, { id: loser.id, name: loser.name, email: loser.email, role: loser.role });
+    const profile = await ensureProfile(staleDb, { id: loser.id, name: loser.name, role: loser.role });
     expect(served).toBe(true);
     expect(profile.userId).toBe(loser.id);
     expect(profile.slug).toBe(`${holderProfile.slug}-2`);
     expect((await db.profile.findUniqueOrThrow({ where: { userId: holder.id } })).slug).toBe(holderProfile.slug);
   });
 
-  it("falls back to the email local part when the name is blank", async () => {
-    const user = await db.user.create({ data: { name: "", email: email("noname"), role: "FELLOW" } });
-    const profile = await ensureProfile(db, { id: user.id, name: "", email: user.email, role: user.role });
-    expect(profile.slug).toBe(`noname-${RUN.toLowerCase()}`);
+  it("gives someone with no name a random address, with nothing from their email in it", async () => {
+    const user = await db.user.create({ data: { name: "", email: email("noname"), role: "GUEST" } });
+    const profile = await ensureProfile(db, user);
+    expect(profile.slug).toMatch(/^member-[0-9a-f]{8}$/);
   });
 });
 
 describe("saveProfile", () => {
+  it("saves the name, and their first one gives them an address with it", async () => {
+    const { user, profile } = await makeUser("nameless", Role.GUEST, { name: "" });
+    const name = named("Newly Named");
+    const saved = await saveProfile(db, { userId: user.id, values: input({ slug: profile.slug, name }) });
+    expect(saved).toMatchObject({ ok: true, profile: { slug: `profile-newly-named-${RUN}` } });
+    expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).name).toBe(name);
+    // A later name doesn't move them, because people may have the link.
+    const again = await saveProfile(db, { userId: user.id, values: input({ slug: `profile-newly-named-${RUN}`, name: named("Other") }) });
+    expect(again).toMatchObject({ ok: true, profile: { slug: `profile-newly-named-${RUN}` } });
+  });
+
+  it("leaves the name alone when the save is refused", async () => {
+    const { user, profile } = await makeUser("kept-name", Role.FELLOW);
+    const stale = await saveProfile(db, { userId: user.id, values: input({ slug: profile.slug, name: "Someone Else" }), expectedUpdatedAt: new Date(0) });
+    expect(stale).toMatchObject({ ok: false, reason: "stale" });
+    expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).name).toBe(named("kept-name"));
+  });
+
   it("saves every field, stores blanks as null and normalises skills", async () => {
     const { user } = await makeUser("saver", Role.FELLOW);
     const slug = `saver-${RUN.toLowerCase()}-new`;
@@ -194,7 +213,7 @@ describe("directory query", () => {
   const slug = (label: string) => `dirq-${label}-${RUN.toLowerCase()}`;
   const fixture = async (label: string, role: Role, visibility: "PUBLIC" | "PLATFORM" | "PRIVATE", status: "ACTIVE" | "SUSPENDED" = "ACTIVE") => {
     const made = await makeUser(`dirq-${label}`, role, { status, name: `${DIRQ} ${label}` });
-    await saveProfile(db, { userId: made.user.id, values: input({ slug: slug(label), visibility }) });
+    await saveProfile(db, { userId: made.user.id, values: input({ name: made.user.name, slug: slug(label), visibility }) });
     return { id: made.user.id, role };
   };
 
@@ -243,6 +262,15 @@ describe("directory query", () => {
 
   it("never lists suspended users, even to staff", async () => {
     expect((await slugsFor({ userId: staff.id, role: "STAFF" })).slugs).not.toContain(slug("suspended"));
+  });
+
+  it("leaves out someone who has no name yet", async () => {
+    const { user } = await makeUser("dirq-nameless", Role.GUEST, { name: "" });
+    await db.profile.update({ where: { userId: user.id }, data: { visibility: "PUBLIC" } });
+    const { rows } = await listDirectory(db, { userId: staff.id, role: "STAFF" }, {});
+    expect(rows.filter((row) => row.user.name === "")).toEqual([]);
+    // Names sort first when they're blank, so page one would have had it.
+    expect(rows.length).toBeGreaterThan(0);
   });
 
   it("searches names case-insensitively", async () => {

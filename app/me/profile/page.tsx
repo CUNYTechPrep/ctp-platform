@@ -50,6 +50,7 @@ export default async function ProfileSettingsPage() {
           <ProfileEditor
             updatedAt={profile.updatedAt.toISOString()}
             initial={{
+              name: user.name,
               slug: profile.slug,
               headline: profile.headline ?? "",
               bio: profile.bio ?? "",

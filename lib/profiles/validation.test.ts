@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isHttpUrl, LIMITS, normalizeSkills, profileData, profileSchema } from "./validation";
 
 const valid = {
+  name: "Maya Okafor",
   slug: "maya-okafor",
   headline: "Web development fellow",
   bio: "Building things.",

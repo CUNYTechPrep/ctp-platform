@@ -274,6 +274,9 @@ other roles.
   marked `input: true`, so `githubLogin` is `input: true`. The update hook
   refuses any write that does not come from `/callback/*`, so a client cannot
   claim another person's login.
+- **Names.** Only GitHub sign-in and `PUT /api/me/profile` set a name, and both go
+  through `lib/profiles/name.ts`. Better Auth's `/update-user` is off, and a name
+  sent with a request for a link is dropped, because anyone can ask for a link to any address.
 - **Session cookies.** Better Auth sessions live in the database
   (`storeSessionInDatabase` default). They are `HttpOnly`, `SameSite=Lax`, and
   `Secure` on HTTPS. Better Auth's default lifetime applies.
@@ -286,7 +289,7 @@ other roles.
 - `githubLogin` is written when a GitHub account is created or linked (with
   `updateUserInfoOnLink`). Later GitHub sign-ins do not refresh it, so a changed
   GitHub login is not picked up.
-- Linking GitHub also overwrites the name and avatar from GitHub, once, at link time.
+- Linking GitHub also overwrites the name and avatar from GitHub, once, at link time. A blank GitHub name is ignored.
 - An invitation for a person who already holds a role is not applied. Changing an
   existing role is part of the admin step.
 - If two sign-ins race to accept one invitation, or to grant one `GUEST`, one
