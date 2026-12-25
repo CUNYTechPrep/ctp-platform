@@ -51,8 +51,8 @@ export function isUntouched({ kind, diagrams }: { kind: HomeworkKindName; diagra
 
 /** What a drawing says, without where its boxes sit. */
 const shapeOf = ({ nodes, edges }: Diagram) => [
-  nodes.map(({ id, data }) => [id, data.kind, squeeze(data.label), (data.columns ?? []).map(squeeze)]),
-  // Columns only when there are some, so older drawings keep the hash they had.
+  nodes.map(({ id, data }) => [id, data.kind, squeeze(data.label), (data.columns ?? []).map(squeeze), ...(data.keys?.length ? [data.keys.map(squeeze)] : [])]),
+  // Only when there are some, like the keys above, so older drawings keep the hash they had.
   edges.map(({ source, target, sourceColumn, targetColumn, bothWays, label }) => [source, target, Boolean(bothWays), squeeze(label ?? ""), ...(sourceColumn || targetColumn ? [squeeze(sourceColumn ?? ""), squeeze(targetColumn ?? "")] : [])]),
 ];
 

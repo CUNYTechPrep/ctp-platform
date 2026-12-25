@@ -4,6 +4,9 @@ import type { Diagram } from "./diagram";
 
 export type DiagramText = { parts: string[]; arrows: string[]; youAreHere: string | null };
 
+/** A table's columns, and which are its primary key. */
+export const columnsInWords = ({ columns = [], keys = [] }: Diagram["nodes"][number]["data"]) => columns.map((column) => (keys.includes(column) ? `${column} (primary key)` : column)).join(", ") || "no columns yet";
+
 /** The same diagram as short lists, for screen readers (and later for hints). */
 export function diagramToText(diagram: Diagram): DiagramText {
   const name = (nodeId: string) => diagram.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
@@ -11,7 +14,7 @@ export function diagramToText(diagram: Diagram): DiagramText {
   return {
     parts: diagram.nodes.map(({ data }) => {
       const kind =
-        data.kind === "box" ? "" : data.kind === "store" ? " (stored data)" : data.kind === "table" ? ` (table: ${(data.columns ?? []).join(", ") || "no columns yet"})` : ` (${data.kind.replaceAll("-", " ")})`;
+        data.kind === "box" ? "" : data.kind === "store" ? " (stored data)" : data.kind === "table" ? ` (table: ${columnsInWords(data)})` : ` (${data.kind.replaceAll("-", " ")})`;
       return `${data.label}${kind}${data.alreadyWritten ? ", already written" : ""}`;
     }),
     arrows: diagram.edges.map((edge) => {

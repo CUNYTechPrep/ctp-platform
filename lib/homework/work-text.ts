@@ -4,7 +4,7 @@
 
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
-import { diagramToText } from "./diagram-text";
+import { columnsInWords, diagramToText } from "./diagram-text";
 import type { Work } from "./work";
 
 /** Far more than any answer needs. */
@@ -21,7 +21,7 @@ function describeAnswer({ title, diagram, explanation }: DesignAnswer, index: nu
   return [
     `Diagram ${index + 1}${title.trim() ? `: ${title.trim()}` : ""}`,
     ...(boxes.length > 0 ? [`Boxes: ${boxes.join(", ")}`] : []),
-    ...diagram.nodes.filter(isTable).map(({ data }) => `Table ${data.label}: ${(data.columns ?? []).join(", ") || "no columns yet"}`),
+    ...diagram.nodes.filter(isTable).map(({ data }) => `Table ${data.label}: ${columnsInWords(data)}`),
     ...arrows.map((arrow) => `- ${arrow}`),
     ...(alone.length > 0 ? [`Not connected: ${alone.join(", ")}`] : []),
     ...(diagram.nodes.length === 0 ? ["Nothing drawn yet."] : []),

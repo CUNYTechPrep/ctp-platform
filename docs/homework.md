@@ -223,7 +223,8 @@ import a new one.
 
 An arrow between tables can be on a column at each end (`sourceColumn` and
 `targetColumn`), which is how a foreign key is drawn: the column it leaves gets an FK
-tag, and the one it points at a key. Without columns the arrow is dashed. Nothing puts
+tag, and the one it points at is highlighted. A table's primary key (`keys`) gets a PK tag, only when
+the fellow says which column it is. Without columns the arrow is dashed. Nothing puts
 an arrow on a column because their names match. Seeing that is part of the exercise.
 
 **Describing a drawing** is how fellows draw on exercises with `diagrams: tables`,
