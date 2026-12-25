@@ -24,7 +24,8 @@
 .ctp-diagram .react-flow__edge-textbg {
   transform: translateY(-14px);
 }
-.ctp-diagram--view .react-flow__handle {
+.ctp-diagram--view .react-flow__handle,
+.ctp-diagram--moving .react-flow__handle {
   opacity: 0;
   pointer-events: none;
 }
@@ -32,6 +33,11 @@
   width: 10px;
   height: 10px;
   border: 2px solid var(--background);
+}
+/* Two on every row, so they're small until the table is under the mouse. */
+.ctp-diagram .react-flow__handle[data-handleid*=":"] {
+  width: 8px;
+  height: 8px;
 }
 .ctp-diagram .react-flow__node:focus-visible {
   outline: none;

@@ -10,22 +10,30 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Drawn, Earlier } from "@/lib/homework/describe-drawing";
 import { MAX_DESCRIPTION_CHARS, MAX_EARLIER } from "@/lib/homework/design-limits";
 import type { Diagram } from "@/lib/homework/diagram";
+import { fromFlow, toFlow } from "@/lib/homework/diagram-flow";
 import { applyChanges, changeToText } from "@/lib/homework/table-changes";
 
 /** Asks for the changes a message makes to a drawing. `problem` says why there are none. */
-export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => Promise<Drawn | { problem: string }>;
+export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => Promise<Drawn | { problem: string; /** Nothing can be described right now, so they need the forms. */ out?: boolean }>;
 
 const NOTHING = "There's nothing to draw in that yet. Say which tables you want and what goes in each one. Working out which ones you need is your part.";
-const NOT_YOURS = "That didn't turn into anything we can draw. Name each table and column the way you want it written. For an arrow, say which table points at which.";
+const NOT_YOURS = "That didn't turn into anything we can draw. Name each table and column the way you want it written. For an arrow, say what points at what, such as books.shelf_id points to shelves.id.";
 const LEFT_OUT = "Something came back that you didn't say, so it's left out. If a name is missing, type it the way you want it written.";
 const DONE = { used: "It's in your drawing.", "not-used": "Not used.", undone: "Undone." };
+
+/** What a drawing says, as the editor hands it back. Moving a table around changes nothing here. */
+const meaningOf = (diagram: Diagram) => {
+  const flow = toFlow(diagram);
+  const { nodes, edges } = fromFlow(flow.nodes, flow.edges);
+  return JSON.stringify([nodes.map(({ id, data }) => [id, data]), edges]);
+};
 
 type Message = { text: string; /** Null while it's being drawn. */ answer: Drawn | { problem: string } | null; state: "open" | keyof typeof DONE };
 
 const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
 
 /** A chat beside the drawing: say what to draw, see it, and then put it in. The log goes when they leave the page. */
-export function DescribeDrawing({ diagram, onAsk, onReplace }: { diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void }) {
+export function DescribeDrawing({ diagram, onAsk, onReplace, onOut }: { diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void; /** Opens the forms. */ onOut: () => void }) {
   const id = useId();
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -37,7 +45,7 @@ export function DescribeDrawing({ diagram, onAsk, onReplace }: { diagram: Diagra
   const busy = last?.answer === null;
   const lastUsed = messages.map(({ state }) => state).lastIndexOf("used");
   // Once they change something by hand, undoing would take that away too.
-  const canUndo = undo !== null && undo.after === JSON.stringify(diagram);
+  const canUndo = undo !== null && undo.after === meaningOf(diagram);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -53,7 +61,9 @@ export function DescribeDrawing({ diagram, onAsk, onReplace }: { diagram: Diagra
     // Only the newest one can go in, so an older one can't undo it by surprise.
     setMessages((all) => [...all.map((message) => (message.state === "open" ? { ...message, state: "not-used" as const } : message)), { text: said, answer: null, state: "open" }]);
     setText("");
-    mark(at, { answer: await onAsk(said, diagram, earlier) });
+    const answer = await onAsk(said, diagram, earlier);
+    mark(at, { answer });
+    if ("problem" in answer && answer.out) onOut();
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -64,7 +74,7 @@ export function DescribeDrawing({ diagram, onAsk, onReplace }: { diagram: Diagra
   }
 
   function put(at: number, next: Diagram) {
-    setUndo({ before: diagram, after: JSON.stringify(next) });
+    setUndo({ before: diagram, after: meaningOf(next) });
     onReplace(next, "Your drawing is changed.");
     mark(at, { state: "used" });
     box.current?.focus();
@@ -72,7 +82,9 @@ export function DescribeDrawing({ diagram, onAsk, onReplace }: { diagram: Diagra
 
   function takeBack(at: number) {
     if (!undo) return;
-    onReplace(undo.before, "The last change is undone.");
+    // Tables they moved since then stay where they put them.
+    const places = new Map(diagram.nodes.map((node) => [node.id, node.position]));
+    onReplace({ ...undo.before, nodes: undo.before.nodes.map((node) => ({ ...node, position: places.get(node.id) ?? node.position })) }, "The last change is undone.");
     setUndo(null);
     mark(at, { state: "undone" });
     box.current?.focus();
@@ -125,7 +137,7 @@ export function DescribeDrawing({ diagram, onAsk, onReplace }: { diagram: Diagra
         <ol className="grid gap-3 break-words">
           <li className={BUBBLE}>
             <p>Say what to add, change or remove. I draw only what you say, and you see it before it goes in.</p>
-            <p className="text-sm">For example: a books table with title and author.</p>
+            <p className="text-sm">For example: a books table with title and shelf_id. A shelves table with id and room. books.shelf_id points to shelves.id.</p>
           </li>
           {messages.map((message, at) => (
             <li key={at} className="grid gap-3">

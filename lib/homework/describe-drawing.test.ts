@@ -7,7 +7,7 @@ import { saidIn, withoutCopied } from "./own-words";
 import { applyChange, applyChanges, changeToText, type TableChange } from "./table-changes";
 
 const EMPTY: Diagram = { nodes: [], edges: [] };
-const change = (some: Partial<TableChange> & Pick<TableChange, "do" | "table">): TableChange => ({ columns: [], to: "", label: "", ...some });
+const change = (some: Partial<TableChange> & Pick<TableChange, "do" | "table">): TableChange => ({ columns: [], to: "", label: "", from_column: "", to_column: "", ...some });
 const people = change({ do: "add_table", table: "people", columns: ["id", "name"] });
 const pets = change({ do: "add_table", table: "pets", columns: ["name"] });
 const arrow = change({ do: "add_arrow", table: "pets", to: "people" });
@@ -30,6 +30,8 @@ describe("a name has to be words they typed next to each other", () => {
     ["each visit has a pet", "pet_id"],
     ["visits: pet, id, date", "pet_id"],
     ["pets have an id", "pet_id"],
+    ["pets has an owner_id", "id"],
+    ["pets has an ownerId", "owner"],
     ["owners and pets", "visits"],
     ["who to call", "phone"],
     ["anything", "_"],
@@ -69,6 +71,25 @@ describe("changes to the tables", () => {
     expect(applyChanges(TWO, [change({ do: "remove_arrow", table: "pets", to: "people" })]).edges).toEqual([]);
   });
 
+  it("puts an arrow on columns, and keeps it there when they change", () => {
+    const start = applyChanges(EMPTY, [people, change({ do: "add_table", table: "pets", columns: ["name", "owner_id", "vet_id"] }), arrow]);
+    const link = (from_column: string, to_column: string) => ({ ...arrow, from_column, to_column });
+    const on = applyChange(start, link("OWNER_ID", "id"))!;
+    // The arrow that was there, now on its columns.
+    expect(on.edges).toEqual([{ ...start.edges[0], sourceColumn: "owner_id", targetColumn: "id" }]);
+    expect(applyChange(on, link("owner_id", "id"))).toBeNull();
+    expect(applyChange(on, link("", ""))).toBeNull();
+    expect(applyChange(on, link("person", "id"))).toBeNull();
+    const both = applyChange(on, link("vet_id", "id"))!;
+    expect(both.edges).toHaveLength(2);
+    expect(applyChange(both, { ...link("vet_id", ""), do: "remove_arrow" })!.edges).toEqual(on.edges);
+    expect(applyChange(on, change({ do: "rename_column", table: "pets", columns: ["owner_id"], to: "person_id" }))!.edges[0]).toMatchObject({ sourceColumn: "person_id", targetColumn: "id" });
+    const gone = applyChange(on, change({ do: "remove_columns", table: "pets", columns: ["owner_id"] }))!;
+    expect(gone.edges).toEqual([{ ...start.edges[0], targetColumn: "id" }]);
+    expect(diagramSchema.safeParse(both).data).toEqual(both);
+    expect(changeToText(link("owner_id", "id"))).toBe("Add an arrow from pets.owner_id to people.id");
+  });
+
   it("refuses what doesn't fit the drawing", () => {
     for (const no of [people, arrow, change({ do: "add_columns", table: "visits", columns: ["date"] }), change({ do: "rename_table", table: "pets", to: "people" }), change({ do: "add_arrow", table: "pets", to: "pets" }), change({ do: "remove_arrow", table: "people", to: "pets" })]) expect(applyChange(TWO, no)).toBeNull();
   });
@@ -99,6 +120,19 @@ describe("what Haiku sends back", () => {
     expect(checkChanges(sent, start, "pets has an owner_id")).toEqual({ changes: [], leftOut: true });
     expect(checkChanges(sent, start, "pets belongs to people")).toEqual({ changes: [{ ...arrow, label: "belongs to" }], leftOut: false });
     expect(checkChanges(sent, start, "arrow from pets to people")).toEqual({ changes: [arrow], leftOut: false });
+  });
+
+  it("puts an arrow only on columns they said are its ends", () => {
+    const start = { ...applyChanges(EMPTY, [people, change({ do: "add_table", table: "pets", columns: ["owner_id"] })]) };
+    const sent = { changes: [{ ...arrow, from_column: "owner_id", to_column: "id" }] };
+    const got = (text: string, before = "") => {
+      const { changes, leftOut } = checkChanges(sent, start, text, before ? [{ text: before, used: true }] : [])!;
+      return [changes[0]?.from_column, changes[0]?.to_column, leftOut];
+    };
+    expect(got("pets.owner_id points to people.id")).toEqual(["owner_id", "id", false]);
+    expect(got("owner_id in pets points to people")).toEqual(["owner_id", "", true]);
+    expect(got("Pets has owner_id. People has id. Pets points to people.")).toEqual(["", "", true]);
+    expect(got("on owner_id and id", "pets points to people")).toEqual(["owner_id", "id", false]);
   });
 
   it("may use names from earlier messages, and an arrow from the one right before", () => {

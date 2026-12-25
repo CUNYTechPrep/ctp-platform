@@ -106,3 +106,33 @@ export const EveryPiece: Story = {
     await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(3));
   },
 };
+
+/** A foreign key: the arrow is on two columns, and it lets go of one that's gone. */
+export const ColumnToColumn: Story = {
+  args: { initial: { nodes: [cards.nodes[0]!, { ...cards.nodes[1]!, data: { ...cards.nodes[1]!.data, columns: ["id", "person_id"] } }], edges: [] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pick = async (box: string, option: string) => {
+      await userEvent.click(await canvas.findByRole("combobox", { name: box }));
+      await userEvent.click(await within(document.body).findByRole("option", { name: option }));
+      await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+    };
+    await pick("From", "pets");
+    await pick("From column", "person_id");
+    await pick("To", "people");
+    await pick("To column", "id");
+    await userEvent.click(canvas.getByRole("button", { name: "Add arrow" }));
+    await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", sourceColumn: "person_id", targetColumn: "id" }]));
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1));
+    await expect(canvas.getByText("FK")).toBeVisible();
+    await expect(canvas.getByText("pets.person_id to people.id")).toBeVisible();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Change pets" }));
+    await userEvent.clear(canvas.getByLabelText("Columns, one on each line"));
+    await userEvent.type(canvas.getByLabelText("Columns, one on each line"), "id");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", targetColumn: "id" }]));
+    await waitFor(() => expect(canvas.queryByText("FK")).toBeNull());
+    await expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1);
+  },
+};

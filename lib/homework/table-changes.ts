@@ -7,7 +7,7 @@ import { freshId } from "./fresh-id";
 
 export const CHANGE_KINDS = ["add_table", "add_columns", "rename_table", "rename_column", "remove_table", "remove_columns", "add_arrow", "remove_arrow"] as const;
 /** Every change has every field, because that's the shape Haiku fills in. What a kind doesn't use is empty. */
-export type TableChange = { do: (typeof CHANGE_KINDS)[number]; table: string; columns: string[]; /** The new name, or where an arrow points. */ to: string; /** What an arrow says. */ label: string };
+export type TableChange = { do: (typeof CHANGE_KINDS)[number]; table: string; columns: string[]; /** The new name, or where an arrow points. */ to: string; /** What an arrow says. */ label: string; /** The columns an arrow connects. */ from_column: string; to_column: string };
 
 export const MAX_COLUMNS = 40;
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -23,7 +23,7 @@ function freePlace({ nodes }: Diagram): { x: number; y: number } {
 }
 
 /** The drawing with one change made, or null when that change can't be made to it. */
-export function applyChange(diagram: Diagram, { do: kind, table, columns, to, label }: TableChange): Diagram | null {
+export function applyChange(diagram: Diagram, { do: kind, table, columns, to, label, from_column, to_column }: TableChange): Diagram | null {
   const { nodes, edges } = diagram;
   if (kind === "add_table") {
     if (!table.trim() || findTable(diagram, table) || nodes.length >= MAX_PIECES) return null;
@@ -34,6 +34,14 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
   const from = findTable(diagram, table);
   if (!from) return null;
   const now = from.data.columns ?? [];
+  type Arrow = Diagram["edges"][number];
+  /** Moves the arrows on this table's columns along with them. Undefined takes an arrow off its column, and it stays on the table. */
+  const onColumns = (move: (column: string) => string | undefined): Arrow[] =>
+    edges.map(({ sourceColumn, targetColumn, ...edge }) => {
+      const out = sourceColumn && edge.source === from.id ? move(sourceColumn) : sourceColumn;
+      const into = targetColumn && edge.target === from.id ? move(targetColumn) : targetColumn;
+      return { ...edge, ...(out ? { sourceColumn: out } : {}), ...(into ? { targetColumn: into } : {}) };
+    });
   const change = (data: Partial<typeof from.data>): Diagram => ({ nodes: nodes.map((node) => (node === from ? { ...node, data: { ...node.data, ...data } } : node)), edges });
 
   switch (kind) {
@@ -42,7 +50,7 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
       return fresh.length > 0 && now.length + fresh.length <= MAX_COLUMNS ? change({ columns: [...now, ...fresh] }) : null;
     }
     case "remove_columns":
-      return now.some((column) => hasColumn(columns, column)) ? change({ columns: now.filter((column) => !hasColumn(columns, column)) }) : null;
+      return now.some((column) => hasColumn(columns, column)) ? { ...change({ columns: now.filter((column) => !hasColumn(columns, column)) }), edges: onColumns((column) => (hasColumn(columns, column) ? undefined : column)) } : null;
     case "rename_table": {
       const taken = findTable(diagram, to);
       return to.trim() && (!taken || taken === from) ? change({ label: to.trim() }) : null;
@@ -50,18 +58,30 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
     case "rename_column": {
       const old = columns[0] ?? "";
       if (!to.trim() || !hasColumn(now, old) || (hasColumn(now, to) && !same(old, to))) return null;
-      return change({ columns: now.map((column) => (same(column, old) ? to.trim() : column)) });
+      const renamed = (column: string) => (same(column, old) ? to.trim() : column);
+      return { ...change({ columns: now.map(renamed) }), edges: onColumns(renamed) };
     }
     case "remove_table":
       return { nodes: nodes.filter((node) => node !== from), edges: edges.filter(({ source, target }) => source !== from.id && target !== from.id) };
     case "add_arrow": {
       const target = findTable(diagram, to);
-      if (!target || target === from || edges.length >= MAX_ARROWS || edges.some((edge) => edge.source === from.id && edge.target === target.id)) return null;
-      return { nodes, edges: [...edges, { id: freshId(`${from.id} to ${target.id}`, edges), source: from.id, target: target.id, ...(label.trim() ? { label: label.trim() } : {}) }] };
+      if (!target || target === from) return null;
+      const sourceColumn = now.find((column) => same(column, from_column));
+      const targetColumn = target.data.columns?.find((column) => same(column, to_column));
+      // It said a column that isn't there.
+      if ((from_column && !sourceColumn) || (to_column && !targetColumn)) return null;
+      const ends = { ...(sourceColumn ? { sourceColumn } : {}), ...(targetColumn ? { targetColumn } : {}) };
+      const between = edges.filter((edge) => edge.source === from.id && edge.target === target.id);
+      if (between.some((edge) => edge.sourceColumn === sourceColumn && edge.targetColumn === targetColumn)) return null;
+      // Saying which columns puts the arrow that's there on them. A second one is for a second pair of columns.
+      const there = between.find((edge) => (!edge.sourceColumn || edge.sourceColumn === sourceColumn) && (!edge.targetColumn || edge.targetColumn === targetColumn));
+      if (there) return { nodes, edges: edges.map((edge) => (edge === there ? { ...edge, ...ends, ...(label.trim() ? { label: label.trim() } : {}) } : edge)) };
+      if (edges.length >= MAX_ARROWS || (between.length > 0 && !sourceColumn)) return null;
+      return { nodes, edges: [...edges, { id: freshId(`${from.id} to ${target.id}`, edges), source: from.id, target: target.id, ...ends, ...(label.trim() ? { label: label.trim() } : {}) }] };
     }
     case "remove_arrow": {
       const target = findTable(diagram, to);
-      const left = edges.filter((edge) => edge.source !== from.id || edge.target !== target?.id);
+      const left = edges.filter((edge) => edge.source !== from.id || edge.target !== target?.id || (from_column !== "" && !same(edge.sourceColumn ?? "", from_column)));
       return left.length < edges.length ? { nodes, edges: left } : null;
     }
   }
@@ -71,8 +91,9 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
 export const applyChanges = (diagram: Diagram, changes: readonly TableChange[]): Diagram => changes.reduce((now, change) => applyChange(now, change) ?? now, diagram);
 
 /** One change, as a line to read before it goes in. */
-export function changeToText({ do: kind, table, columns, to, label }: TableChange): string {
+export function changeToText({ do: kind, table, columns, to, label, from_column, to_column }: TableChange): string {
   const list = columns.join(", ");
+  const [start, end] = [from_column ? `${table}.${from_column}` : table, to_column ? `${to}.${to_column}` : to];
   switch (kind) {
     case "add_table":
       return `Add the table ${table}${list ? `: ${list}` : ", with no columns yet"}`;
@@ -87,8 +108,8 @@ export function changeToText({ do: kind, table, columns, to, label }: TableChang
     case "remove_columns":
       return `Remove from ${table}: ${list}`;
     case "add_arrow":
-      return `Add an arrow from ${table} to ${to}${label ? `: “${label}”` : ""}`;
+      return `Add an arrow from ${start} to ${end}${label ? `: “${label}”` : ""}`;
     case "remove_arrow":
-      return `Remove the arrow from ${table} to ${to}`;
+      return `Remove the arrow from ${start} to ${end}`;
   }
 }

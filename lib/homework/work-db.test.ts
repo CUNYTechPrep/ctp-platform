@@ -834,7 +834,7 @@ describe("a second cohort", () => {
 
 describe("describing a drawing", () => {
   const says = (json: object): RouterAnswer => ({ ok: true, json, tokensIn: 700, tokensOut: 60 });
-  const pets = { do: "add_table", table: "pets", columns: ["name"], to: "", label: "" };
+  const pets = { do: "add_table", table: "pets", columns: ["name"], to: "", label: "", from_column: "", to_column: "" };
   const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answers.shift()!);
   const draw = async (ask: AskRouter, text = "a pets table with name", slug = "vet-office", now = BEFORE_DUE) =>
     describeDrawing(db, { place: people.cy!.place, userId: people.cy!.id, itemId: await itemId(slug), now }, { text, diagram: { nodes: [], edges: [] }, earlier: [] }, ask);

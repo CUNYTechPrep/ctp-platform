@@ -10,30 +10,41 @@ const singular = (word: string) => {
   return /[^sui]s$/.test(word) ? word.slice(0, -1) : word;
 };
 
+/** One word of something they typed. "owner_id" is two words and one piece, so it doesn't say "id". */
+type Word = { word: string; starts: boolean; ends: boolean };
+
 /** "ownerId", "owner_id" and "the owner's id" are all owner, id. */
-const wordsOf = (text: string) =>
+const wordsOf = (text: string): Word[] =>
   text
     .replace(/['’]s\b/g, "")
-    .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word && !FILLER.has(word))
-    .map(singular);
+    .split(/[^\p{L}\p{N}_]+/u)
+    .flatMap((piece) =>
+      piece
+        .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2")
+        .toLowerCase()
+        .split(/[\s_]+/)
+        .filter((word) => word && !FILLER.has(word))
+        .map((word, at, all) => ({ word: singular(word), starts: at === 0, ends: at === all.length - 1 })),
+    );
 
 /** Answers whether a name is words they typed next to each other. "a pet and an id" doesn't say "pet_id". */
 export function saidIn(text: string): (name: string) => boolean {
   const parts = text.split(/[,.;:!?()[\]\n]+/).map(wordsOf);
   // "First and last name" says "first name" too.
-  const shared = parts.flatMap((words) => words.flatMap((word, at) => ((word === "and" || word === "or") && at > 0 && at + 2 < words.length ? [[words[at - 1]!, words[at + 2]!]] : [])));
+  const shared = parts.flatMap((words) => words.flatMap(({ word }, at) => ((word === "and" || word === "or") && at > 0 && at + 2 < words.length ? [[words[at - 1]!, words[at + 2]!]] : [])));
   const all = [...parts, ...shared];
   return (name) => {
-    const wanted = wordsOf(name).join("");
+    const wanted = wordsOf(name).map(({ word }) => word).join("");
     if (!wanted) return false;
     return all.some((words) =>
-      words.some((_, start) => {
+      words.some(({ starts }, start) => {
+        if (!starts) return false;
         let so = "";
-        for (let at = start; at < words.length && so.length < wanted.length; at += 1) so += words[at];
-        return so === wanted;
+        for (let at = start; at < words.length && so.length < wanted.length; at += 1) {
+          so += words[at]!.word;
+          if (so === wanted) return words[at]!.ends;
+        }
+        return false;
       }),
     );
   };
