@@ -10,7 +10,7 @@ describe("judgeCrowd", () => {
   it("counts each other answer", () => {
     expect(judgeCrowd([200, 500, 500, "TimeoutError"])).toEqual({
       ok: false,
-      reasons: ["2 of 4 people got HTTP 500", "1 of 4 people got TimeoutError instead of the problem"],
+      reasons: ["2 of 4 people got HTTP 500", "1 of 4 people got TimeoutError"],
     });
   });
 });
