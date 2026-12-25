@@ -158,7 +158,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   }
 
   // Tables only, for now. The other pieces can't be described yet.
-  const canDescribe = mode === "work" && toClaude && drawing !== null && drawing.kinds.every((kind) => kind === "table");
+  const canDescribe = mode === "work" && toClaude && drawing !== null;
   const describe: AskToDraw = async (text, diagram, earlier) => {
     const answer = await post(`${api}/drawing`, { openedBy: userId, text, diagram, earlier });
     if (answer?.status === 200) return answer.data as Drawn;

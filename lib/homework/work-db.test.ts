@@ -434,7 +434,7 @@ describe("the section grid", () => {
       ["cy", true, 1, ["started", "not-started", "turned-in", "not-started", null]],
       [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started", "not-started", null]],
     ]);
-    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2]);
+    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
   });
 });
 
@@ -800,6 +800,14 @@ describe("describing a drawing", () => {
     expect(await db.submission.count({ where: { userId: people.cy!.id, item: { slug: "vet-office", cohortId } } })).toBe(0);
   });
 
+  it("draws a system on an exercise with every piece", async () => {
+    const server = { ...pets, do: "add_piece", table: "server", columns: [], piece: "server", both_ways: false };
+    const ask = router(says({ changes: [server] }), says({ changes: [server] }), says({ changes: [server] }));
+    expect(await draw(ask, "a server", "photo-wall")).toMatchObject({ result: "ok", drawn: { changes: [{ do: "add_piece", table: "server", piece: "server" }] } });
+    expect(ask.mock.calls[0]![0].reply.name).toBe("system_changes");
+    expect(await draw(ask, "a server")).toMatchObject({ result: "ok", drawn: { changes: [], leftOut: true } });
+  });
+
   it("doesn't ask Haiku about the problem's own text", async () => {
     const { prompt } = await db.homeworkVersion.findFirstOrThrow({ where: { itemId: await itemId("vet-office") } });
     const ask = router();
@@ -819,7 +827,7 @@ describe("describing a drawing", () => {
     expect((await draw(ask, undefined, undefined, AFTER_DUE)).result).toBe("ok");
   });
 
-  it("is only there for an exercise drawn with tables, while it can change", async () => {
+  it("is only there for an exercise with a drawing, while it can change", async () => {
     expect(await draw(router(), "pets", "library-hold")).toEqual({ result: "missing" });
     const id = await itemId("vet-office");
     const row = await db.submission.create({ data: { itemId: id, userId: people.cy!.id, versionId: await newest("vet-office"), status: "SUBMITTED", submittedAt: BEFORE_DUE } });

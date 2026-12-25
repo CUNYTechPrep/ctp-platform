@@ -17,7 +17,7 @@ const bodySchema = z.object({ openedBy: z.string().min(1).max(100), text, diagra
 const OUT = "This can't draw right now. Try again in a minute, or use the forms under your drawing.";
 
 // POST /api/homework/items/[id]/drawing: turns a fellow's description into changes
-// to their tables. It saves nothing in the drawing: the page shows the changes first.
+// to their drawing. It saves nothing in the drawing: the page shows the changes first.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return withFellow(request, async ({ db, userId, place }) => {

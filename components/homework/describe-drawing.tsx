@@ -16,10 +16,20 @@ import { applyChanges, changeToText } from "@/lib/homework/table-changes";
 /** Asks for the changes a message makes to a drawing. `problem` says why there are none. */
 export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => Promise<Drawn | { problem: string; /** Nothing can be described right now, so they need the forms. */ out?: boolean }>;
 
-const NOTHING = "There's nothing to draw in that yet. Say which tables you want and what goes in each one. Working out which ones you need is your part.";
-const NOT_YOURS = "That didn't turn into anything we can draw. Name each table and column the way you want it written. For an arrow, say what points at what, such as books.shelf_id points to shelves.id.";
 const LEFT_OUT = "Something came back that you didn't say, so it's left out. If a name is missing, type it the way you want it written.";
-const CANT_DRAW = "I can't draw all of that. I can draw tables, columns, primary keys, and arrows with a few words on them. Anything else can go in what you write under your drawing.";
+/** What the chat says about tables, and about a system. */
+const TABLE_WORDS = {
+  example: "a books table with title and shelf_id. A shelves table with id and room. books.shelf_id points to shelves.id.",
+  nothing: "There's nothing to draw in that yet. Say which tables you want and what goes in each one. Working out which ones you need is your part.",
+  notYours: "That didn't turn into anything we can draw. Name each table and column the way you want it written. For an arrow, say what points at what, such as books.shelf_id points to shelves.id.",
+  cantDraw: "I can't draw all of that. I can draw tables, columns, primary keys, and arrows with a few words on them. Anything else can go in what you write under your drawing.",
+};
+const SYSTEM_WORDS: typeof TABLE_WORDS = {
+  example: "the browser sends a message to the chat server. The chat server saves the message in a database.",
+  nothing: "There's nothing to draw in that yet. Say which pieces your system has and what goes between them. Working out which ones you need is your part.",
+  notYours: "That didn't turn into anything we can draw. Name each piece, and say what it does to another one, such as the chat server saves the message in a database.",
+  cantDraw: "I can't draw all of that. I can draw the pieces, and arrows with a few words on them. Anything else can go in what you write under your drawing.",
+};
 const DONE = { used: "It's in your drawing.", "not-used": "Not used.", undone: "Undone." };
 
 /** What a drawing says, as the editor hands it back. Moving a table around changes nothing here. */
@@ -34,8 +44,9 @@ type Message = { text: string; /** Null while it's being drawn. */ answer: Drawn
 const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
 
 /** A chat beside the drawing: say what to draw, see it, and then put it in. The log goes when they leave the page. */
-export function DescribeDrawing({ diagram, onAsk, onReplace, onOut }: { diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void; /** Opens the forms. */ onOut: () => void }) {
+export function DescribeDrawing({ system = false, diagram, onAsk, onReplace, onOut }: { /** Pieces of a system, and not only tables. */ system?: boolean; diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void; /** Opens the forms. */ onOut: () => void }) {
   const id = useId();
+  const words = system ? SYSTEM_WORDS : TABLE_WORDS;
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   /** The drawing before the last change that went in, and what it became. */
@@ -95,7 +106,7 @@ export function DescribeDrawing({ diagram, onAsk, onReplace, onOut }: { diagram:
     if (answer === null) return <p>Drawing…</p>;
     if ("problem" in answer) return <p>{answer.problem}</p>;
     const { changes, leftOut, cantDraw } = answer;
-    if (changes.length === 0) return <p>{cantDraw ? CANT_DRAW : leftOut ? NOT_YOURS : NOTHING}</p>;
+    if (changes.length === 0) return <p>{cantDraw ? words.cantDraw : leftOut ? words.notYours : words.nothing}</p>;
     const next = state === "open" ? applyChanges(diagram, changes) : null;
     return (
       <>
@@ -104,7 +115,7 @@ export function DescribeDrawing({ diagram, onAsk, onReplace, onOut }: { diagram:
             <li key={index}>{changeToText(change)}</li>
           ))}
         </ul>
-        {(cantDraw || leftOut) && <p className="text-sm">{cantDraw ? CANT_DRAW : LEFT_OUT}</p>}
+        {(cantDraw || leftOut) && <p className="text-sm">{cantDraw ? words.cantDraw : LEFT_OUT}</p>}
         {next ? (
           <>
             <DiagramView diagram={next} caption="How it would look" className="h-44" />
@@ -138,7 +149,7 @@ export function DescribeDrawing({ diagram, onAsk, onReplace, onOut }: { diagram:
         <ol className="grid gap-3 break-words">
           <li className={BUBBLE}>
             <p>Say what to add, change or remove. I draw only what you say, and you see it before it goes in.</p>
-            <p className="text-sm">For example: a books table with title and shelf_id. A shelves table with id and room. books.shelf_id points to shelves.id.</p>
+            <p className="text-sm">For example: {words.example}</p>
           </li>
           {messages.map((message, at) => (
             <li key={at} className="grid gap-3">

@@ -223,8 +223,8 @@ tag, and the one it points at is highlighted. A table's primary key (`keys`) get
 the fellow says which column it is. Without columns the arrow is dashed. Nothing puts
 an arrow on a column because their names match. Seeing that is part of the exercise.
 
-**Describing a drawing** is how fellows draw on exercises with `diagrams: tables`,
-because saying what you want to build is the practice. By hand they only move tables. A fellow types what they want, Haiku turns it into changes, and
+**Describing a drawing** is how fellows draw on every design exercise, with tables or with the
+pieces of a system, because saying what you want to build is the practice. By hand they only move things. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
 the right of the drawing, and under it on a phone. The last few messages go along, so
 “call it visits instead” works. The log is only on the page and goes when they leave.
@@ -238,6 +238,8 @@ the right of the drawing, and under it on a phone. The last few messages go alon
 - A fellow can still list the wrong tables, and it draws those.
 - What they type isn't saved. `drawing_asks` has a row for each time, for the limit of
   30 a day and what it cost in tokens.
+- In a system (`diagrams: true`), saying what one piece does to another draws both and the
+  arrow. It never adds a cache, a queue or anything else they didn't mention.
 - An arrow is on a column only when they said that column is its end.
 - With no Haiku, the chat isn't there and the mouse and the forms do everything. When Haiku
   stops answering or the day's limit is reached, the forms open under the drawing.
