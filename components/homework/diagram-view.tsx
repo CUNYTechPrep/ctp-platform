@@ -6,6 +6,7 @@ import "./diagram.css";
 import { ConnectionMode, ReactFlow, ReactFlowProvider } from "@xyflow/react";
 import { useMemo } from "react";
 
+import { diagramEdgeTypes } from "@/components/homework/diagram-edge";
 import { diagramNodeTypes } from "@/components/homework/diagram-node";
 import type { Diagram } from "@/lib/homework/diagram";
 import { toFlow } from "@/lib/homework/diagram-flow";
@@ -25,6 +26,7 @@ export function DiagramView({ diagram, caption, className }: { diagram: Diagram;
             nodes={nodes}
             edges={edges}
             nodeTypes={diagramNodeTypes}
+            edgeTypes={diagramEdgeTypes}
             // Every side of a box can start or end an arrow. Without this, arrows that end on one aren't drawn.
             connectionMode={ConnectionMode.Loose}
             fitView
