@@ -15,7 +15,7 @@ const drawn = {
   ],
   leftOut: false,
 };
-const BOX = "Describe it, and we'll draw it";
+const BOX = "What to draw";
 
 /** Describing a drawing, inside the editor it changes. */
 const meta = {
@@ -44,7 +44,7 @@ export const DescribeUseAndUndo: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await expect(await canvas.findByText("Add the table pets: id, name")).toBeVisible();
-    await expect(onDescribe).toHaveBeenCalledWith("pets with id and name, and an arrow from pets to people", people);
+    await expect(onDescribe).toHaveBeenCalledWith("pets with id and name, and an arrow from pets to people", people, []);
     await expect(onChange).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
     await waitFor(() => expect(onChange.mock.lastCall![0]).toMatchObject({ nodes: [{ id: "people" }, { id: "pets" }], edges: [{ source: "pets", target: "people" }] }));
@@ -52,6 +52,20 @@ export const DescribeUseAndUndo: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(onChange.mock.lastCall![0]).toEqual(people));
     await expect(canvas.queryByRole("button", { name: "Undo" })).toBeNull();
+    // The log keeps what was asked, and what became of it.
+    await expect(within(canvas.getByRole("log")).getByText("Undone.")).toBeVisible();
+  },
+};
+
+/** The next message goes with the ones before it, and takes the place of a change they didn't use. */
+export const SayingItBetter: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = await describeIt(canvasElement);
+    await canvas.findByRole("button", { name: "Use this" });
+    await userEvent.type(canvas.getByLabelText(BOX), "call it animals{Enter}");
+    await waitFor(() => expect(onDescribe).toHaveBeenLastCalledWith("call it animals", people, [{ text: "pets with id and name, and an arrow from pets to people", used: false }]));
+    await expect(await canvas.findByText("Not used.")).toBeVisible();
+    await waitFor(() => expect(canvas.getAllByRole("button", { name: "Use this" })).toHaveLength(1));
   },
 };
 
@@ -81,9 +95,8 @@ export const NotUsed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Don't use it" }));
-    await expect(canvas.queryByText("This would change:")).toBeNull();
-    // What they typed stays, so they can say it better.
-    await expect(canvas.getByLabelText(BOX)).not.toHaveValue("");
+    await expect(canvas.queryByRole("button", { name: "Use this" })).toBeNull();
+    await expect(canvas.getByText("Not used.")).toBeVisible();
     await expect(onChange).not.toHaveBeenCalled();
   },
 };
@@ -95,7 +108,7 @@ export const AskedWhatToDraw: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("which ones you need is your part");
+    await expect(await canvas.findByText(/which ones you need is your part/)).toBeVisible();
   },
 };
 
@@ -105,6 +118,6 @@ export const Out: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("use the forms");
+    await expect(await canvas.findByText(/use the forms/)).toBeVisible();
   },
 };

@@ -20,6 +20,7 @@ import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
 import { fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
 import { PIECES } from "@/lib/homework/diagram-pieces";
 import { freshId } from "@/lib/homework/fresh-id";
+import { cn } from "@/lib/utils";
 
 export type DiagramEditorProps = {
   initial: Diagram;
@@ -248,28 +249,30 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
 
   return (
     <div className="grid gap-4">
-      {onDescribe && <DescribeDrawing diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} />}
-      <div className="ctp-diagram h-96 overflow-hidden rounded-lg border border-border bg-background" role="group" aria-label={`${label}. Everything here can also be done with the forms below.`}>
-        <ReactFlow
-          nodes={nodes}
-          edges={drawn}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={({ source, target }) => addArrow({ source, target })}
-          onNodeDoubleClick={(_event, node) => setEditingId(node.id)}
-          onDelete={(gone) => say(`Removed ${[...gone.nodes.map(({ data }) => data.label), ...(gone.nodes.length === 0 ? gone.edges.map(({ source, target }) => `the arrow from ${nameOf(source)} to ${nameOf(target)}`) : [])].join(", ")}.`)}
-          nodeTypes={diagramNodeTypes}
-          connectionMode={ConnectionMode.Loose}
-          deleteKeyCode={["Backspace", "Delete"]}
-          fitView
-          fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
-          minZoom={0.2}
-          preventScrolling={false}
-          zoomOnScroll={false}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Controls showInteractive={false} />
-        </ReactFlow>
+      <div className={cn("grid gap-4", onDescribe && "lg:h-144 lg:grid-cols-[minmax(0,1fr)_22rem]")}>
+        <div className={cn("ctp-diagram h-96 overflow-hidden rounded-lg border border-border bg-background", onDescribe && "lg:h-full")} role="group" aria-label={`${label}. Everything here can also be done with the forms below.`}>
+          <ReactFlow
+            nodes={nodes}
+            edges={drawn}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={({ source, target }) => addArrow({ source, target })}
+            onNodeDoubleClick={(_event, node) => setEditingId(node.id)}
+            onDelete={(gone) => say(`Removed ${[...gone.nodes.map(({ data }) => data.label), ...(gone.nodes.length === 0 ? gone.edges.map(({ source, target }) => `the arrow from ${nameOf(source)} to ${nameOf(target)}`) : [])].join(", ")}.`)}
+            nodeTypes={diagramNodeTypes}
+            connectionMode={ConnectionMode.Loose}
+            deleteKeyCode={["Backspace", "Delete"]}
+            fitView
+            fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+            minZoom={0.2}
+            preventScrolling={false}
+            zoomOnScroll={false}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Controls showInteractive={false} />
+          </ReactFlow>
+        </div>
+        {onDescribe && <DescribeDrawing diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} />}
       </div>
       <p className="text-sm text-muted-foreground">Drag a box to move it. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse.</p>
       {refused && (

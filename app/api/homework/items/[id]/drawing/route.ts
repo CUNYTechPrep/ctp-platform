@@ -4,15 +4,16 @@ import { getRouter } from "@/lib/ai/classroom-router";
 import { readBodyLimited } from "@/lib/api/body";
 import { errorResponse, jsonResponse } from "@/lib/api/respond";
 import { describeDrawing, DRAWINGS_A_DAY } from "@/lib/homework/describe-drawing";
-import { MAX_DESCRIPTION_CHARS } from "@/lib/homework/design-limits";
+import { MAX_DESCRIPTION_CHARS, MAX_EARLIER } from "@/lib/homework/design-limits";
 import { DIAGRAM_MAX_BYTES, diagramSchema } from "@/lib/homework/diagram";
 import { nothingHere, withFellow } from "@/lib/homework/fellow-request";
 
 export const dynamic = "force-dynamic";
 
 /** JSON can take six bytes for one character. */
-const MAX_BYTES = DIAGRAM_MAX_BYTES + MAX_DESCRIPTION_CHARS * 6 + 1_000;
-const bodySchema = z.object({ openedBy: z.string().min(1).max(100), text: z.string().trim().min(1).max(MAX_DESCRIPTION_CHARS), diagram: diagramSchema }).strict();
+const MAX_BYTES = DIAGRAM_MAX_BYTES + MAX_DESCRIPTION_CHARS * 6 * (MAX_EARLIER + 1) + 2_000;
+const text = z.string().trim().min(1).max(MAX_DESCRIPTION_CHARS);
+const bodySchema = z.object({ openedBy: z.string().min(1).max(100), text, diagram: diagramSchema, earlier: z.array(z.object({ text, used: z.boolean() }).strict()).max(MAX_EARLIER) }).strict();
 const OUT = "This can't draw right now. Try again in a minute, or use the forms.";
 
 // POST /api/homework/items/[id]/drawing: turns a fellow's description into changes
@@ -29,7 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return errorResponse(400, "bad_request", "The body isn't JSON.");
     }
     const body = bodySchema.safeParse(json);
-    if (!body.success) return errorResponse(422, "validation", `Send { openedBy, text, diagram }, with up to ${MAX_DESCRIPTION_CHARS.toLocaleString("en-US")} characters of text.`);
+    if (!body.success) return errorResponse(422, "validation", `Send { openedBy, text, diagram, earlier }, with up to ${MAX_DESCRIPTION_CHARS.toLocaleString("en-US")} characters of text.`);
     const { openedBy, ...asked } = body.data;
     if (openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
     const router = await getRouter();
