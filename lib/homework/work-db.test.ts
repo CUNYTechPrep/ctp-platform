@@ -837,7 +837,7 @@ describe("describing a drawing", () => {
   const pets = { do: "add_table", table: "pets", columns: ["name"], to: "", label: "" };
   const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answers.shift()!);
   const draw = async (ask: AskRouter, text = "a pets table with name", slug = "vet-office", now = BEFORE_DUE) =>
-    describeDrawing(db, { place: people.cy!.place, userId: people.cy!.id, itemId: await itemId(slug), now }, { text, diagram: { nodes: [], edges: [] } }, ask);
+    describeDrawing(db, { place: people.cy!.place, userId: people.cy!.id, itemId: await itemId(slug), now }, { text, diagram: { nodes: [], edges: [] }, earlier: [] }, ask);
 
   beforeEach(async () => {
     await db.drawingAsk.deleteMany({ where: { item: { cohortId } } });
