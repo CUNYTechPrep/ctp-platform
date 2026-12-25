@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 
 import type { Diagram } from "@/lib/homework/diagram";
 import { rowHandle } from "@/lib/homework/diagram-flow";
-import { PIECES } from "@/lib/homework/diagram-pieces";
+import { PIECES, type Shape } from "@/lib/homework/diagram-pieces";
 import { cn } from "@/lib/utils";
 
 export type DiagramFlowNode = Node<Diagram["nodes"][number]["data"], "diagram">;
@@ -85,33 +85,51 @@ function TableNode({ id, label, columns = [], keys = [], here, alreadyWritten }:
   );
 }
 
+type Outline = { /** Drawn in order, so a later one covers an earlier one. */ paths: string[]; /** Keeps the name off the lines. */ room: string };
+
+/** Each shape in a 152 x 48 box, touching the middle of all four sides, where arrows end. */
+const OUTLINES: Partial<Record<Shape, Outline>> = {
+  cylinder: { paths: ["M1 7v34a75 6 0 0 0 150 0V7a75 6 0 0 0-150 0a75 6 0 0 0 150 0"], room: "pt-3" },
+  // A cylinder on its side.
+  pipe: { paths: ["M145 1H7a6 23 0 0 0 0 46H145a6 23 0 0 0 0-46a6 23 0 0 0 0 46"], room: "pl-3 pr-5" },
+  window: { paths: ["M7 1H145a6 6 0 0 1 6 6V41a6 6 0 0 1-6 6H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6Z", "M1 12H151", "M8 6.5h.01M14 6.5h.01M20 6.5h.01"], room: "pt-4" },
+  pages: { paths: ["M13 1H147a4 4 0 0 1 4 4V37H13Z", "M7 5H143a4 4 0 0 1 4 4V42H7Z", "M5 9H139a4 4 0 0 1 4 4V43a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V13a4 4 0 0 1 4-4Z"], room: "pt-3 pr-4" },
+  cloud: { paths: ["M22 47C-6 47-5 17 17 17C20 6 38 3 48 9C58-2 94-2 103 8C114 2 133 6 135 17C157 17 158 47 130 47Z"], room: "px-5 pt-[18px]" },
+};
+
 /** A table with its columns, or a piece of a system. Pieces are 152 x 48, so an app map's positions fit. A long name makes one taller, because a TA has to be able to read it. */
 export function DiagramNode({ id, data }: NodeProps<DiagramFlowNode>) {
   const here = Boolean(data.youAreHere);
   const { icon: Icon, shape } = PIECES[data.kind];
   if (shape === "table") return <TableNode id={id} label={data.label} columns={data.columns} keys={data.keys} here={here} alreadyWritten={Boolean(data.alreadyWritten)} />;
-  const cylinder = shape === "cylinder";
+  const outline = OUTLINES[shape];
+  const dashed = Boolean(data.alreadyWritten) && !here;
   return (
-    <div data-slot="diagram-node" className="relative">
+    <div data-slot="diagram-node" data-shape={shape} className="relative">
       <Handles />
       {here && <HereBadge />}
-      {cylinder && (
+      {outline && (
         <svg viewBox="0 0 152 48" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full">
-          <path
-            d="M1 7v34a75 6 0 0 0 150 0V7a75 6 0 0 0-150 0a75 6 0 0 0 150 0"
-            className={here ? "fill-accent stroke-primary" : "fill-card stroke-muted-foreground"}
-            strokeWidth={here ? 2 : 1.25}
-            vectorEffect="non-scaling-stroke"
-          />
+          {outline.paths.map((path) => (
+            <path
+              key={path}
+              d={path}
+              className={here ? "fill-accent stroke-primary" : "fill-card stroke-muted-foreground"}
+              strokeWidth={path.includes("h.01") ? 3 : here ? 2 : 1.25}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={dashed && !path.includes("h.01") ? "4 3" : undefined}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
         </svg>
       )}
       <div
         className={cn(
           "relative flex min-h-12 w-[152px] flex-col items-center justify-center px-2 py-1 text-center text-sm leading-tight",
-          !cylinder && "rounded-lg border",
-          !cylinder && (here ? "border-2 border-primary bg-accent" : "border-muted-foreground bg-card"),
-          !cylinder && data.alreadyWritten && !here && "border-dashed",
-          cylinder && "pt-3",
+          outline ? outline.room : "rounded-lg border",
+          !outline && (here ? "border-2 border-primary bg-accent" : "border-muted-foreground bg-card"),
+          !outline && dashed && "border-dashed",
           here ? "text-accent-foreground" : "text-card-foreground",
         )}
       >
