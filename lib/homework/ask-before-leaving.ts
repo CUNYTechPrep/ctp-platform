@@ -1,0 +1,40 @@
+// The browser asks before a tab closes on unsaved work. It doesn't when they
+// follow a link in the app or go back, because then the tab stays open. This does.
+
+const QUESTION = "Your last changes here aren't saved, and leaving loses them. Leave anyway?";
+
+/** Whether this click opens another page of the app in this tab. */
+export function opensAnotherPage(event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, link: Pick<HTMLAnchorElement, "href" | "target" | "download">, here: string): boolean {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+  if ((link.target && link.target !== "_self") || link.download) return false;
+  const [to, from] = [new URL(link.href, here), new URL(here)];
+  // The browser asks by itself when they leave for another site.
+  return to.origin === from.origin && (to.pathname !== from.pathname || to.search !== from.search);
+}
+
+/** The part of the browser's Navigation API that this needs. Its types aren't in the DOM's yet. */
+type Navigate = Event & { navigationType: string; hashChange: boolean };
+type Navigation = Pick<EventTarget, "removeEventListener"> & { addEventListener(type: "navigate", listener: (event: Navigate) => void): void };
+
+/** Asks for as long as `losing` says that something would be lost. Returns how to stop. */
+export function askBeforeLeaving(losing: () => boolean, ask: (question: string) => boolean = (question) => window.confirm(question)): () => void {
+  const onClick = (event: MouseEvent) => {
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!link || !opensAnotherPage(event, link, window.location.href) || !losing() || ask(QUESTION)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  // Back and Forward can only be stopped where the browser has the Navigation API. A Back that follows no click on the page can't be.
+  const onNavigate = (event: Navigate) => {
+    if (event.navigationType !== "traverse" || !event.cancelable || event.hashChange || !losing() || ask(QUESTION)) return;
+    event.preventDefault();
+  };
+  const { navigation } = window as { navigation?: Navigation };
+  // On the window and on the way down, so it's before the app's own links hear of it.
+  window.addEventListener("click", onClick, true);
+  navigation?.addEventListener("navigate", onNavigate);
+  return () => {
+    window.removeEventListener("click", onClick, true);
+    navigation?.removeEventListener("navigate", onNavigate as (event: Event) => void);
+  };
+}
