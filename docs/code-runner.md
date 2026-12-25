@@ -36,7 +36,10 @@ page (components/homework)
 3. Prints, errors and test results come back as plain text. The page never
    renders them as HTML.
 4. If the clock runs out, the frame ends the worker. Python starts again right away.
-5. If the frame goes quiet too, the page replaces the frame. While a run waits to
+5. A Python that is already loaded has 2 seconds to start a run. Code from the run
+   before can still be busy in there, such as an async task that never ends. If so,
+   the frame ends that Python and gives the run to a new one.
+6. If the frame goes quiet too, the page replaces the frame. While a run waits to
    start, the page asks the frame every 3 seconds if it is still there, and gives
    the run to a new frame if it isn't.
 
@@ -48,6 +51,7 @@ A run is over when the code has finished and no timer it set is still waiting.
 | --- | --- |
 | Cookies, storage, the page | The frame is sandboxed without `allow-same-origin`, so it has an origin of its own |
 | Platform addresses, other sites | The frame's Content-Security-Policy only allows `/_next/static/runner/`, and workers inherit it |
+| Looping after its run is over (Python) | The next run gets a new Python after 2 seconds |
 | Looping or printing forever | The frame's clock, and the output limit in `lib/runner/output.ts` |
 | Filling the memory | The frame's clock. If the browser ends the frame first, the page puts up a new one |
 

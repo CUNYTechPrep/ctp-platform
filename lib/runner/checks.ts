@@ -66,6 +66,11 @@ const DEEP_RECURSION = {
   typescript: `const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nconsole.log(depth(500));\n`,
   python: `def depth(n):\n    return 0 if n == 0 else 1 + depth(n - 1)\n\n\nprint(depth(500))\n`,
 };
+/** Each of these is over at once, and then loops forever. */
+const LEFT_RUNNING = {
+  "an async task": `import asyncio\n\nasync def later():\n    while True:\n        pass\n\nasyncio.ensure_future(later())\n`,
+  "a browser timer": `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later():\n    while True:\n        pass\n\njs.setTimeout(create_once_callable(later), 50)\n`,
+};
 const HELLO = { typescript: `console.log("hello");\n`, python: `print("hello")\n` };
 
 /** Each line printed is "<what it tried>: blocked" or "<what it tried>: GOT ...". */
@@ -232,6 +237,19 @@ export async function runChecks({ memory, onResult }: CheckOptions = {}): Promis
           time(`${label}, next run after ${what}`, done.ms);
           return { ok: done.output === "hello\n" && done.end.status === "finished", detail: `${endText(done.end)} in ${Math.round(done.ms)} ms` };
         });
+      }
+
+      if (language === "python") {
+        for (const [what, code] of Object.entries(LEFT_RUNNING)) {
+          await check(`${label}: the next run works after ${what} was left running`, async () => {
+            const first = await run(code);
+            // Long enough for it to have started.
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            const done = await run(HELLO.python);
+            time(`${label}, next run after ${what}`, done.ms);
+            return { ok: first.end.status === "finished" && done.output === "hello\n" && done.end.status === "finished" && done.ms < 30_000, detail: `${endText(first.end)}, then ${endText(done.end)} in ${Math.round(done.ms)} ms` };
+          });
+        }
       }
 
       await check(`${label}: a typo shows its line`, async () => {
