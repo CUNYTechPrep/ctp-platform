@@ -15,7 +15,9 @@ import { cn } from "@/lib/utils";
 
 /** A drawing to look at. Screen readers get it as a list. */
 export function DiagramView({ diagram, caption, className }: { diagram: Diagram; caption: string; className?: string }) {
-  const { nodes, edges } = useMemo(() => toFlow(diagram), [diagram]);
+  // Finding the arrows' ways takes a moment, and the chat makes the same drawing again on every key.
+  const json = JSON.stringify(diagram);
+  const { nodes, edges } = useMemo(() => toFlow(JSON.parse(json) as Diagram), [json]);
   const text = useMemo(() => diagramToText(diagram), [diagram]);
   return (
     <figure className="grid gap-2 rounded-lg border border-border bg-background p-3">

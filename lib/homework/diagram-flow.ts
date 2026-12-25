@@ -3,16 +3,9 @@
 import { MarkerType, type Edge } from "@xyflow/react";
 
 import type { Diagram } from "./diagram";
+import { routeArrows, type Box, type Point } from "./diagram-routes";
 
-type Point = { x: number; y: number };
 const ARROW = { type: MarkerType.ArrowClosed, width: 18, height: 18, color: "var(--muted-foreground)" };
-
-/** The sides an arrow leaves and enters by, from where the two boxes sit. Every box is the same size, so their corners are enough. */
-export function sidesFor(from: Point, to: Point): [string, string] {
-  const [dx, dy] = [to.x - from.x, to.y - from.y];
-  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? ["right", "left"] : ["left", "right"];
-  return dy >= 0 ? ["bottom", "top"] : ["top", "bottom"];
-}
 
 /** Tables are this wide (w-44 in diagram-node.tsx), so closer than this they're above each other. */
 const TABLE_WIDTH = 176;
@@ -28,24 +21,38 @@ export const rowHandle = (side: "left" | "right", column: string) => `${side}:${
 /** The column a handle is on. Undefined for one on the whole box. */
 export const columnOf = (handle: string | null | undefined) => (handle?.includes(":") ? handle.slice(handle.indexOf(":") + 1) : undefined);
 
-type Placed = { id: string; position: Point; data?: Partial<Diagram["nodes"][number]["data"]> };
+type Placed = { id: string; position: Point; measured?: { width?: number; height?: number }; data?: Partial<Diagram["nodes"][number]["data"]> };
 
-/** The same arrows, on the nearest sides of where the boxes are now, and on the rows they belong to. */
+/** How big a box is on the page (diagram-node.tsx). A guess until it has been measured. */
+function boxOf({ position, measured, data }: Placed): Box {
+  const table = data?.kind === "table";
+  const lines = Math.ceil((data?.label?.length ?? 0) / 14);
+  return { ...position, width: measured?.width ?? (table ? TABLE_WIDTH : 152), height: measured?.height ?? (table ? 33 + 29 * Math.max(1, data?.columns?.length ?? 0) : Math.max(48, 8 + 18 * lines)) };
+}
+
+/** The same arrows, going around the boxes where they are now, and on the rows they belong to. */
 export function onNearestSides(edges: Edge[], nodes: Placed[]): Edge[] {
   const places = new Map(nodes.map((node) => [node.id, node]));
   const fellowDrew = !nodes.some(({ data }) => data?.youAreHere);
-  const ways = new Set(edges.map(({ source, target }) => `${source}\n${target}`));
+  const row = (node: Placed | undefined, column: unknown) => (typeof column === "string" && node?.data?.columns?.includes(column) ? column : undefined);
+  const rowsOf = (edge: Edge) => [row(places.get(edge.source), edge.data?.sourceColumn), row(places.get(edge.target), edge.data?.targetColumn)] as const;
+  const routes = routeArrows(
+    edges.filter((edge) => !rowsOf(edge).some(Boolean)).map(({ id, source, target, label }) => ({ id, source, target, label: typeof label === "string" ? label : undefined })),
+    new Map(nodes.map((node) => [node.id, boxOf(node)])),
+  );
   return edges.map((edge) => {
     const [from, to] = [places.get(edge.source), places.get(edge.target)];
     if (!from || !to) return edge;
-    const row = ({ data }: Placed, column: unknown) => (typeof column === "string" && data?.columns?.includes(column) ? column : undefined);
-    const [out, into] = [row(from, edge.data?.sourceColumn), row(to, edge.data?.targetColumn)];
-    const [sourceSide, targetSide] = (out ?? into) ? rowSidesFor(from.position, to.position) : sidesFor(from.position, to.position);
+    const [out, into] = rowsOf(edge);
+    if (out ?? into) {
+      const [sourceSide, targetSide] = rowSidesFor(from.position, to.position);
+      return { ...edge, type: "smoothstep", sourceHandle: out ? `${sourceSide}:${out}` : sourceSide, targetHandle: into ? `${targetSide}:${into}` : targetSide };
+    }
+    const route = routes.get(edge.id);
+    if (!route) return edge;
     // Dashed until it's on a column.
-    const loose = fellowDrew && from.data?.kind === "table" && to.data?.kind === "table" && !out && !into;
-    // Another one goes the other way, so they're drawn next to each other (diagram-edge.tsx).
-    const apart = !out && !into && ways.has(`${edge.target}\n${edge.source}`);
-    return { ...edge, type: apart ? "apart" : "smoothstep", sourceHandle: out ? `${sourceSide}:${out}` : sourceSide, targetHandle: into ? `${targetSide}:${into}` : targetSide, ...(loose ? { style: { strokeDasharray: "6 4" } } : {}) };
+    const loose = fellowDrew && from.data?.kind === "table" && to.data?.kind === "table";
+    return { ...edge, type: "routed", sourceHandle: route.sides[0], targetHandle: route.sides[1], data: { ...edge.data, route }, ...(loose ? { style: { strokeDasharray: "6 4" } } : {}) };
   });
 }
 
