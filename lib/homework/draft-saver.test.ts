@@ -121,3 +121,26 @@ describe("createDraftSaver", () => {
     expect(send).toHaveBeenCalledTimes(tries);
   });
 });
+
+describe("stuck", () => {
+  it.each([
+    ["can't be reached", null],
+    ["refuses it", { status: 409 }],
+    ["finds it too long", { status: 422 }],
+  ])("is stuck while the server %s, and not while it's only waiting", async (_, answer) => {
+    const { saver } = setup([answer]);
+    expect(saver.stuck).toBe(false);
+    saver.change({ body: "a" });
+    expect(saver.stuck).toBe(false);
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(saver.stuck).toBe(true);
+    saver.dispose();
+  });
+
+  it("isn't stuck anymore once it's saved", async () => {
+    const { saver } = setup([null, { updatedAt: "1" }]);
+    saver.change({ body: "a" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS + RETRY_AFTER_MS);
+    expect(saver.stuck).toBe(false);
+  });
+});

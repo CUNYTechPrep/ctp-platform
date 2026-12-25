@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
 import { createDraftSaver, type DraftSaver, type SaveState, type Send } from "@/lib/homework/draft-saver";
 import { leftWork } from "@/lib/homework/last-saved";
 
@@ -50,9 +51,11 @@ export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send }
     const onLeave = (event: BeforeUnloadEvent) => {
       if (made.unsaved) event.preventDefault();
     };
+    const stopAsking = askBeforeLeaving(() => made.stuck);
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("beforeunload", onLeave);
     return () => {
+      stopAsking();
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("beforeunload", onLeave);
       leftWork(userId, itemId, () => made.updatedAt, made.flush());
