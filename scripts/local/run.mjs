@@ -68,6 +68,11 @@ const inUse = (port) =>
       resolve(true);
     });
     socket.on("error", () => resolve(false));
+    // On WSL with mirrored networking, a port nobody uses never answers instead of refusing.
+    socket.setTimeout(2_000, () => {
+      socket.destroy();
+      resolve(false);
+    });
   });
 
 const ready = () => console.log(`\nThe platform is ready: ${origin}\nSign in at ${origin}/sign-in as one of the made-up people.\nCtrl+C stops it, or pnpm local --stop in another terminal.\n`);
