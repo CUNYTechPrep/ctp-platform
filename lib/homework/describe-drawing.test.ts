@@ -185,6 +185,12 @@ describe("what Haiku sends back", () => {
       expect(got("The browser calls the server", browser, server, to("browser", "server", { both_ways: true }))[0]).toContain("Add an arrow from browser to server");
     });
 
+    it("puts two things that go the same way on one arrow, when they said both", () => {
+      const label = (words: string) => got("The browser sends the photo and the caption to the server.", browser, server, to("browser", "server", { label: words }))[0];
+      expect(label("photo, caption")).toContain("Add an arrow from browser to server: “photo, caption”");
+      expect(label("photo, password")).toContain("Add an arrow from browser to server");
+    });
+
     it("numbers a piece only when they said there are several", () => {
       expect(got("two servers", piece("server 1", "server"), piece("server 2", "server"))).toEqual([["Add server 1 (server)", "Add server 2 (server)"], false]);
       expect(got("a server", piece("server 2", "server"))).toEqual([[], true]);
