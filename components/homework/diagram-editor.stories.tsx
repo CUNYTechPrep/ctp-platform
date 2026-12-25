@@ -28,6 +28,34 @@ const system: Diagram = {
   ],
 };
 
+/** One of every shape, with more arrows than there are straight ways for. */
+const everyShape: Diagram = {
+  nodes: [
+    { id: "phone", position: { x: 0, y: 0 }, data: { label: "phone", kind: "browser" } },
+    { id: "upload", position: { x: 280, y: 0 }, data: { label: "upload server", kind: "server" } },
+    { id: "files", position: { x: 560, y: 0 }, data: { label: "file storage", kind: "file-storage" } },
+    { id: "queue", position: { x: 0, y: 190 }, data: { label: "queue", kind: "queue" } },
+    { id: "worker", position: { x: 280, y: 190 }, data: { label: "worker", kind: "server" } },
+    { id: "wall", position: { x: 560, y: 190 }, data: { label: "wall page", kind: "browser" } },
+    { id: "email", position: { x: 0, y: 380 }, data: { label: "email service", kind: "outside-service" } },
+    { id: "names", position: { x: 280, y: 380 }, data: { label: "database", kind: "database" } },
+    { id: "long", position: { x: 560, y: 380 }, data: { label: "the outside service that checks every photo", kind: "outside-service" } },
+  ],
+  edges: [
+    { id: "1", source: "phone", target: "upload", label: "photo" },
+    { id: "2", source: "upload", target: "files", label: "photo" },
+    { id: "3", source: "upload", target: "queue", label: "job" },
+    { id: "4", source: "queue", target: "worker", label: "job" },
+    { id: "5", source: "files", target: "worker", label: "photo" },
+    { id: "6", source: "worker", target: "files", label: "small photo" },
+    { id: "7", source: "files", target: "wall", label: "small photos" },
+    { id: "8", source: "worker", target: "email", label: "done" },
+    { id: "9", source: "phone", target: "files" },
+    { id: "10", source: "worker", target: "names", bothWays: true },
+    { id: "11", source: "wall", target: "long" },
+  ],
+};
+
 const meta = {
   title: "Homework/DiagramEditor",
   component: DiagramEditor,
@@ -136,5 +164,15 @@ export const ColumnToColumn: Story = {
     await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", targetColumn: "id" }]));
     await waitFor(() => expect(canvas.queryByText("FK")).toBeNull());
     await expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1);
+  },
+};
+
+/** Queues, pages, files and outside services look like what they are, and no arrow goes behind a box. */
+export const EveryShape: Story = {
+  args: { initial: everyShape, kinds: DIAGRAM_KINDS.filter((kind) => kind !== "store") },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(everyShape.edges.length));
+    const shapes = [...canvasElement.querySelectorAll<HTMLElement>("[data-shape]")].map(({ dataset }) => dataset.shape);
+    await expect(shapes).toEqual(["window", "box", "pages", "pipe", "box", "window", "cloud", "cylinder", "cloud"]);
   },
 };

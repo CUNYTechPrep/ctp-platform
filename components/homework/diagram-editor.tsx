@@ -336,7 +336,7 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
             zoomOnScroll={false}
             proOptions={{ hideAttribution: true }}
           >
-            <Controls showInteractive={false} />
+            <Controls showInteractive={false} fitViewOptions={{ padding: 0.2, maxZoom: 1 }} />
           </ReactFlow>
         </div>
         {onDescribe && <DescribeDrawing system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
