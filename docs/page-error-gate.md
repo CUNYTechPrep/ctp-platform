@@ -47,7 +47,7 @@ expectation.
 Last, the gate opens one homework problem 45 times at the same moment, as the
 seeded fellow, and all 45 have to get the page (`scripts/page-gate/crowd.mjs`).
 Postgres takes 100 connections, locally and in CI, so this fails when a page view
-starts to hold more than two. The rule is in
+holds more than two of them. The rule is in
 [data-model.md](data-model.md#per-request-client-rule-workers).
 
 ## How routes and viewers are found

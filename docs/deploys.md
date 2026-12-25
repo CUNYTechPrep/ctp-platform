@@ -51,11 +51,16 @@ Do these in order. Nothing here is in the repo.
 
 ### Neon
 
-1. Production: the project's main branch. Note its direct connection string.
+Each database has two addresses, and you need both: the pooled one for the Worker
+(Cloudflare, step 6) and the direct one for GitHub. **Connect** in the Neon console
+shows them, with **Connection pooling** on and off.
+[data-model.md](data-model.md#running-against-neon) says why.
+
+1. Production: the project's main branch. Note its two connection strings.
 2. Staging: a **separate root branch or project with no production data**. Do
    not create staging as a child of the production branch: a child branch
-   copies every real person into a database fellows can reach. Note its
-   connection string.
+   copies every real person into a database fellows can reach. Note its two
+   connection strings.
 
 ### Cloudflare
 
@@ -78,7 +83,7 @@ Do these in order. Nothing here is in the repo.
 6. Worker secrets for each environment (`--env staging`, then `--env production`):
 
    ```bash
-   pnpm exec wrangler secret put DATABASE_URL --env staging
+   pnpm exec wrangler secret put DATABASE_URL --env staging            # the pooled address, with -pooler in the host
    pnpm exec wrangler secret put BETTER_AUTH_SECRET --env staging      # openssl rand -base64 48
    pnpm exec wrangler secret put BETTER_AUTH_URL --env staging         # https://ctp-platform-staging.<subdomain>.workers.dev
    pnpm exec wrangler secret put GITHUB_CLIENT_ID --env staging
@@ -104,8 +109,8 @@ In the repo's **Settings → Environments**:
 | Environment | Secrets | Protection |
 | --- | --- | --- |
 | `preview` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | **Required reviewers** (you, or each sprint's TPMs) |
-| `staging` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (staging) | Deployment branches: `main` only |
-| `production` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (production) | **Required reviewers** (you); deployment branches: `main` only |
+| `staging` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (staging, the direct address) | Deployment branches: `main` only |
+| `production` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (production, the direct address) | **Required reviewers** (you); deployment branches: `main` only |
 | `tpm-brief` | The TPM brief's, not a deploy ([tpm-brief.md](tpm-brief.md#turn-it-on-ryan)) | Deployment branches: `main` only |
 
 Why reviewers on `preview`: a PR from a branch in this repo runs that PR's own
@@ -119,4 +124,11 @@ to `.github/`. Keep secrets in environments, never at repo level.
 1. Push a branch and open a PR: CI waits for your approval on `preview`, then
    comments a `pr-<number>` URL.
 2. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in.
-3. Run **Deploy to production** from the Actions tab and approve it.
+3. Still signed in there, open **Homework** and paste this into the browser's
+   console. It opens the page 45 times at once, and every answer should be 200:
+
+   ```js
+   (await Promise.all(Array.from({ length: 45 }, () => fetch(location.href).then((r) => r.status)))).join(" ")
+   ```
+
+4. Run **Deploy to production** from the Actions tab and approve it.
