@@ -7,6 +7,9 @@ import { REFUSAL_MESSAGES, type RefusalReason } from "./policy";
 
 export const RATE_LIMIT_MESSAGE = "Too many sign-in links were requested. Wait 15 minutes, then try again.";
 
+/** The limit could not be counted. They did nothing wrong, so it does not say that they did. */
+export const SIGN_IN_BUSY_MESSAGE = "A lot of people are signing in right now. Wait a few seconds, then try again.";
+
 export const EMAIL_DAILY_LIMIT_MESSAGE =
   "We have sent as many sign-in emails as we can today. Ask CTP staff for help, or try again tomorrow.";
 export const EMAIL_BUSY_MESSAGE = "A lot of sign-in emails are going out right now. Wait a minute, then try again.";
@@ -42,6 +45,7 @@ export function emailFailureRefusal(failure: MailFailure): EmailRefusal {
 
 const OTHER_MESSAGES: Record<string, string> = {
   rate_limited: RATE_LIMIT_MESSAGE,
+  sign_in_busy: SIGN_IN_BUSY_MESSAGE,
   INVALID_TOKEN: "This sign-in link is invalid or has already been used. Request a new one.",
   token_expired: "This sign-in link has expired. Request a new one.",
 };

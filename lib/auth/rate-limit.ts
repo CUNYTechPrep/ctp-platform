@@ -15,7 +15,8 @@ export interface KeyValueStore {
 
 export type RateRule = { max: number; windowSeconds: number };
 
-export type RateDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number };
+/** `busy` when the counter could not be saved, so the request was refused without being over a limit. */
+export type RateDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number; busy?: true };
 
 const DEFAULT_MAX_MEMORY_ENTRIES = 10_000;
 
@@ -70,9 +71,9 @@ export function createMemoryStore(
     // No await between the read and the write, so concurrent requests cannot both
     // see the same count and both be admitted.
     consume(key, rule) {
-      const decision = decideCount(live(key), rule);
-      if (!decision.allowed) return refused(rule);
-      write(key, decision.next, rule.windowSeconds);
+      const decision = decideCount(live(key), rule, now());
+      if (!decision.allowed) return decision;
+      write(key, decision.next, decision.ttlSeconds);
       return { allowed: true };
     },
   };
@@ -87,39 +88,52 @@ export function createKvStore(kv: KVNamespace): KeyValueStore {
 }
 
 /**
- * Fixed-window-style counter. Each allowed request stores count+1 with a TTL of
- * the window, so the window runs from the last counted request. A refused
- * request is not counted, so the TTL is not extended by abuse.
- */
-/**
  * Retry hint when the store fails. KV throttles writes to about one per key per
  * second, so a short wait is enough for a legitimate retry.
  */
 const STORE_ERROR_RETRY_SECONDS = 1;
 
-export async function consumeRateLimit(store: KeyValueStore, key: string, rule: RateRule): Promise<RateDecision> {
+/** Waits before each new try at a store that failed. Many people at one venue share a key, and KV refuses the second write in a second. */
+const STORE_RETRY_WAITS_MS = [1_100, 1_700];
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Fixed window: it starts with the first counted request and ends windowSeconds
+ * later, however many come in between. A refused request is not counted.
+ */
+export async function consumeRateLimit(
+  store: KeyValueStore,
+  key: string,
+  rule: RateRule,
+  { now = Date.now, wait = sleep }: { now?: () => number; wait?: (ms: number) => Promise<void> } = {},
+): Promise<RateDecision> {
   if (store.consume) return store.consume(key, rule);
-  // If the counter cannot be read or written, the request cannot be counted, so refuse it.
-  // Admitting it would let a throttled key stop counting entirely.
-  try {
-    const decision = decideCount(await store.get(key), rule);
-    if (!decision.allowed) return refused(rule);
-    await store.put(key, decision.next, rule.windowSeconds);
-    return { allowed: true };
-  } catch {
-    return { allowed: false, retryAfterSeconds: STORE_ERROR_RETRY_SECONDS };
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const decision = decideCount(await store.get(key), rule, now());
+      if (!decision.allowed) return decision;
+      await store.put(key, decision.next, decision.ttlSeconds);
+      return { allowed: true };
+    } catch {
+      // If the counter cannot be read or written, the request cannot be counted, so refuse it.
+      // Admitting it would let a throttled key stop counting entirely.
+      const pause = STORE_RETRY_WAITS_MS[attempt];
+      if (pause === undefined) return { allowed: false, retryAfterSeconds: STORE_ERROR_RETRY_SECONDS, busy: true };
+      await wait(pause);
+    }
   }
 }
 
-function refused(rule: RateRule): RateDecision {
-  return { allowed: false, retryAfterSeconds: rule.windowSeconds };
-}
-
-/** The count decision for a stored value: refused at the limit, otherwise the next value to store. */
-function decideCount(raw: string | null, rule: RateRule): { allowed: true; next: string } | { allowed: false } {
-  const count = raw === null ? 0 : Number.parseInt(raw, 10);
-  if (Number.isFinite(count) && count >= rule.max) return { allowed: false };
-  return { allowed: true, next: String((Number.isFinite(count) ? count : 0) + 1) };
+/** The decision for a stored value, "count:when the window ends". Refused at the limit, otherwise the next value to store and for how long. */
+function decideCount(raw: string | null, rule: RateRule, now: number): { allowed: true; next: string; ttlSeconds: number } | { allowed: false; retryAfterSeconds: number } {
+  const [count, endsAt] = (raw ?? "").split(":").map(Number);
+  // The end is in the value too, because KV keeps nothing for less than a minute. A value from before it was there starts a new window.
+  const open = Number.isFinite(count) && Number.isFinite(endsAt) && endsAt! > now;
+  const [used, end] = open ? [count!, endsAt!] : [0, now + rule.windowSeconds * 1000];
+  const left = Math.ceil((end - now) / 1000);
+  if (used >= rule.max) return { allowed: false, retryAfterSeconds: left };
+  return { allowed: true, next: `${used + 1}:${end}`, ttlSeconds: left };
 }
 
 /** SHA-256 hex digest, so emails and IPs are not stored in KV key names. */
@@ -130,8 +144,8 @@ export async function hashKeyPart(value: string): Promise<string> {
 }
 
 export const MAGIC_LINK_EMAIL_RULE: RateRule = { max: 5, windowSeconds: 15 * 60 };
-/** Per client IP. Generous because demo-night visitors share one venue network. */
-export const MAGIC_LINK_IP_RULE: RateRule = { max: 30, windowSeconds: 15 * 60 };
+/** Per client IP. Generous because everyone at demo night shares one venue network, and they all sign in when the doors open. */
+export const MAGIC_LINK_IP_RULE: RateRule = { max: 300, windowSeconds: 15 * 60 };
 
 /** Used when no KV binding is present. Per isolate, so it is weaker than KV. */
 let fallbackStore: KeyValueStore | null = null;
