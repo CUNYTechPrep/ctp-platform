@@ -12,6 +12,11 @@ export const RUNNER_LANGUAGE_LABELS: Record<RunnerLanguage, string> = {
 
 /** How long a run, or one test, may take. Loading Python is not counted. */
 export const RUN_LIMIT_MS = 5_000;
+/**
+ * How long a Python that is already loaded has to start a run. It's ready, so it
+ * starts at once, unless code from the last run is still busy in there.
+ */
+export const START_LIMIT_MS = 2_000;
 /** How long loading a language may take before the page says it could not load. */
 export const LOAD_LIMIT_MS = 90_000;
 export const MAX_OUTPUT_LINES = 1_000;
