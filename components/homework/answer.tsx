@@ -99,7 +99,9 @@ function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
 export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
-  const [hints, setHints] = useState(firstHints);
+  const [given, setHints] = useState(firstHints);
+  // Turning it in late closes the hints too, with the page still open.
+  const hints: HintState | null = given && mode === "closed" && given.block !== "done" ? { ...given, block: "closed" } : given;
   const [changed, setChanged] = useState(false);
   /** Counts changes, so an answer about older work doesn't hide a newer one. */
   const edits = useRef(0);
