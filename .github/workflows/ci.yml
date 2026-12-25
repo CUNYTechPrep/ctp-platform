@@ -105,25 +105,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  migrations:
-    name: Migration rules
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Check out with history (to compare with the base branch)
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up Node 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: No edits to applied migrations, new ones in order
-        run: node scripts/check-migrations.mjs "origin/${{ github.base_ref }}"
-
   # ---------------------------------------------------------------------------
   # Deploys (docs/deploys.md). Each job runs only after `check` passes, and
   # skips with a notice until the Cloudflare secrets exist in its GitHub
@@ -159,21 +140,25 @@ jobs:
             echo "go=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Skip when the PR changes migrations
+      - name: Check out with history (to compare with main)
+        if: steps.ready.outputs.go == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Skip when there are migrations that main doesn't have
         id: migrations
         if: steps.ready.outputs.go == 'true'
         # Previews share the staging database, which only gets migrations from main.
+        # Compared with main and not the PR's base, which may be another PR with a migration.
         run: |
-          if gh api "repos/${{ github.repository }}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' | grep -q '^prisma/migrations/'; then
-            echo "::notice::Preview skipped: this PR changes prisma/migrations, and previews use the staging database. Check it locally; staging gets it after merge."
+          changed="$(git diff --name-only origin/main...HEAD -- prisma/migrations)"
+          if [ -n "$changed" ]; then
+            echo "::notice::Preview skipped: prisma/migrations is ahead of main, and previews use the staging database. Check it locally; staging gets it after merge."
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Check out
-        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
-        uses: actions/checkout@v4
 
       - name: Set up pnpm (version from package.json)
         if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'

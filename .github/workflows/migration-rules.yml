@@ -1,0 +1,34 @@
+name: Migration rules
+
+# On its own, and not in ci.yml, because of "edited": a PR that was opened on
+# another PR's branch gets a new base when that one merges, and has to be checked
+# against it. Nothing else has to run again for that.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migration-rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations:
+    name: Migration rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out with history (to compare with the base branch)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: No edits to applied migrations, new ones in order
+        run: node scripts/check-migrations.mjs "origin/${{ github.base_ref }}"
