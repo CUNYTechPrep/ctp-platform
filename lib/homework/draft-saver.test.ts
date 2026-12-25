@@ -13,6 +13,23 @@ function setup(answers: SaveAnswer[]) {
 }
 
 describe("createDraftSaver", () => {
+  it("names its saves where the browser has no crypto.randomUUID, as on plain http", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      const names = new Set<string>();
+      for (let i = 0; i < 2; i++) {
+        const send = vi.fn<Send>(async () => ({ updatedAt: "1" }));
+        createDraftSaver({ updatedAt: null, send, onState: () => {} }).change({ body: "a" });
+        await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+        names.add(send.mock.calls[0]![0].saveId);
+      }
+      expect(names.size).toBe(2);
+      for (const name of names) expect(name).toMatch(/^[0-9a-f]{32}\.1$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("waits for a pause, then sends everything typed so far", async () => {
     const { saver, send, states } = setup([{ updatedAt: "1" }]);
     saver.change({ code: { typescript: "a" } });
