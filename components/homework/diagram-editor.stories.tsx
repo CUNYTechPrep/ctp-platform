@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { DiagramEditor, type DiagramEditorProps } from "@/components/homework/diagram-editor";
+import { DiagramView } from "@/components/homework/diagram-view";
 import { DIAGRAM_KINDS, type Diagram } from "@/lib/homework/diagram";
 
 const onChange = fn<DiagramEditorProps["onChange"]>();
+const first = fn<DiagramEditorProps["onChange"]>();
 const latest = () => onChange.mock.lastCall![0];
 
 const cards: Diagram = {
@@ -122,6 +124,47 @@ export const ChangingAndRemoving: Story = {
     await waitFor(() => expect(latest().nodes[1]).toEqual({ ...cards.nodes[1], data: { ...cards.nodes[1]!.data, label: "animals" } }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove people" }));
     await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "pets" }], edges: [] }));
+  },
+};
+
+/** The Delete key only takes away from the drawing they're in. */
+export const TwoDrawings: Story = {
+  args: { initial: cards },
+  render: (args) => (
+    <div className="grid gap-6">
+      <DiagramEditor {...args} label="First" onChange={first} />
+      <DiagramEditor {...args} label="Second" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    first.mockReset();
+    const [one, two] = ["First", "Second"].map((name) => canvasElement.querySelector<HTMLElement>(`[role="group"][aria-label^="${name}."]`)!);
+    const pets = (drawing: HTMLElement) => drawing.querySelector<HTMLElement>('[data-id="pets"]')!;
+    await waitFor(() => expect(pets(two!)).toBeVisible());
+    await userEvent.click(pets(one!));
+    await userEvent.click(pets(two!));
+    await waitFor(() => expect(pets(one!)).toHaveClass("selected"));
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "people" }], edges: [] }));
+    await expect(pets(one!)).toBeVisible();
+    await expect(first).not.toHaveBeenCalled();
+    await expect(two).toHaveFocus();
+  },
+};
+
+/** A drawing to look at lets a finger scroll past it, and opens bigger. */
+export const LookingAtOne: Story = {
+  render: () => <DiagramView diagram={everyShape} caption="The photo wall" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelector(".react-flow__pane")).not.toBeNull());
+    await expect(getComputedStyle(canvasElement.querySelector(".react-flow__pane")!).touchAction).toBe("auto");
+    await userEvent.click(canvas.getByRole("button", { name: "See it bigger: The photo wall" }));
+    const bigger = await within(document.body).findByRole("dialog", { name: "The photo wall" });
+    await waitFor(() => expect(bigger.querySelectorAll(".react-flow__edge-path")).toHaveLength(everyShape.edges.length));
+    // Here a finger moves the drawing.
+    await expect(getComputedStyle(bigger.querySelector(".react-flow__pane")!).touchAction).toBe("none");
+    await waitFor(() => expect(within(bigger).getByRole("button", { name: /zoom in/i })).toBeVisible());
   },
 };
 
