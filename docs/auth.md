@@ -27,7 +27,7 @@ enforced, setup for each service, and the threat notes.
 - **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
 - **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted. A session that was already open ends on the date it had, a week away at most, because visits no longer move that date (delete its row in `sessions` to end it sooner). If staff invite the person, their next sign-in gives them the invited role.
 - A user who already holds one of the other roles keeps it. A later invitation does not change it (role changes are a later admin step).
-- **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request.
+- **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request, on our pages and on Better Auth's own paths. Only signing out still works.
 
 The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy.test.ts`.
 
@@ -40,6 +40,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
 | GitHub sign-in to a linked account | `user.validateUserInfo` (`sign-in`) | Refused with the fresh GitHub profile. |
+| Better Auth's other paths under `/api/auth` (sessions, linked accounts, tokens…) | `hooks.before`, and `hooks.after` for `/get-session` | Suspended users get a 403, and `/get-session` answers `null`. The paths that stay open are in `OPEN_WHEN_SUSPENDED`. |
 | Any session creation | `databaseHooks.session.create.before` | Last check: suspended users, method not allowed for the role, uninvited GitHub logins. |
 | Successful sign-in | `databaseHooks.session.create.after` | Applies the grant: sets the role, accepts the invitation, memberships, audit rows. |
 | Client writes to `githubLogin` | `databaseHooks.user.update.before` | Refused unless the write comes from the GitHub callback. |
