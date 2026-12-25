@@ -159,7 +159,8 @@ is in `wrangler.jsonc`. The app sends through it only when `EMAIL_FROM` is set.
    the `EMAIL` binding in `wrangler.jsonc`, because environments don't inherit
    bindings. With `EMAIL_FROM` set and no binding, the auth config refuses to
    start.
-5. Deploy (`pnpm run deploy`). The binding is created from `wrangler.jsonc`.
+5. Run **Deploy to production** in GitHub Actions ([deploys.md](deploys.md)). The
+   binding is created from `wrangler.jsonc`.
 6. Request a sign-in link for an outside mailbox (not one on the sending domain)
    and check that it arrives and is not in spam.
 7. Only after that works, delete any old `RESEND_API_KEY` secret. Nothing in
@@ -199,13 +200,9 @@ recipients, so use test addresses.
 ## KV (rate limits and dev outbox)
 
 `AUTH_KV` is bound in `wrangler.jsonc` with a placeholder id, which works for
-`wrangler dev`. Before the first deploy:
-
-```bash
-wrangler kv namespace create AUTH_KV
-# paste the returned id into wrangler.jsonc ("kv_namespaces"), then:
-pnpm types
-```
+`wrangler dev`. Staging and production each have their own namespace, and its id goes
+under `env.staging` or `env.production` before the first deploy
+([deploys.md](deploys.md#cloudflare)). The one at the top level stays a placeholder.
 
 KV is eventually consistent. Limits are approximate across regions, which is
 acceptable for abuse control. Without the binding the limits use memory in each
