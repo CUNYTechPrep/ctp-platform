@@ -7,6 +7,7 @@ import { ConnectionMode, Controls, ReactFlow, ReactFlowProvider, useEdgesState, 
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
+import { DescribeDrawing, type AskToDraw } from "@/components/homework/describe-drawing";
 import { diagramNodeTypes, type DiagramFlowNode } from "@/components/homework/diagram-node";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,8 +17,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_ARROWS, MAX_PIECES } from "@/lib/homework/design-limits";
 import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
-import { freshId, fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
+import { fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
 import { PIECES } from "@/lib/homework/diagram-pieces";
+import { freshId } from "@/lib/homework/fresh-id";
 
 export type DiagramEditorProps = {
   initial: Diagram;
@@ -26,6 +28,8 @@ export type DiagramEditorProps = {
   /** Names the drawing for screen readers. */
   label: string;
   onChange: (diagram: Diagram) => void;
+  /** Draws what they describe. Left out where that isn't offered. */
+  onDescribe?: AskToDraw;
 };
 
 /** One column on each line. Blank lines and repeats are dropped. */
@@ -154,7 +158,7 @@ function ArrowForm({ nodes, onAdd }: { nodes: DiagramFlowNode[]; onAdd: (arrow: 
   );
 }
 
-function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
+function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorProps) {
   const [start] = useState(() => toFlow(initial));
   const [nodes, setNodes, onNodesChange] = useNodesState<DiagramFlowNode>(start.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
@@ -225,6 +229,16 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
     return true;
   }
 
+  /** Puts in a whole drawing, from what they described or from Undo. */
+  function replaceWith(diagram: Diagram, text: string) {
+    const next = toFlow(diagram);
+    setNodes(next.nodes);
+    setEdges(next.edges);
+    setEditingId(null);
+    say(text);
+    setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1 }), 50);
+  }
+
   function removePiece(id: string) {
     say(`Removed ${nameOf(id)}.`);
     setNodes((all) => all.filter((node) => node.id !== id));
@@ -234,6 +248,7 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
 
   return (
     <div className="grid gap-4">
+      {onDescribe && <DescribeDrawing diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} />}
       <div className="ctp-diagram h-96 overflow-hidden rounded-lg border border-border bg-background" role="group" aria-label={`${label}. Everything here can also be done with the forms below.`}>
         <ReactFlow
           nodes={nodes}

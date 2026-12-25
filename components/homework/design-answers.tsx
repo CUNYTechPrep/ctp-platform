@@ -3,6 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 
+import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
 import { DiagramView } from "@/components/homework/diagram-view";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ type Row = DesignAnswer & { key: number };
 const blank = (): DesignAnswer => ({ title: "", diagram: { nodes: [], edges: [] }, explanation: "" });
 
 /** A design answer to fill in: one to five drawings, each with a title and what it shows. */
-export function DesignAnswerEditor({ initial, kinds, onChange }: { initial: DesignAnswer[]; kinds: DiagramKind[]; onChange: (answers: DesignAnswer[]) => void }) {
+export function DesignAnswerEditor({ initial, kinds, onChange, onDescribe }: { initial: DesignAnswer[]; kinds: DiagramKind[]; onChange: (answers: DesignAnswer[]) => void; onDescribe?: AskToDraw }) {
   const nextKey = useRef(Math.max(initial.length, 1));
   const [rows, setRows] = useState<Row[]>(() => (initial.length > 0 ? initial : [blank()]).map((answer, key) => ({ ...answer, key })));
   // Drawings report on their own time, so each change starts from the newest rows.
@@ -48,7 +49,7 @@ export function DesignAnswerEditor({ initial, kinds, onChange }: { initial: Desi
               <Label htmlFor={`title-${row.key}`}>Title</Label>
               <Input id={`title-${row.key}`} value={row.title} maxLength={120} onChange={(event) => change(row.key, { title: event.target.value })} />
             </div>
-            <DiagramEditor initial={row.diagram} kinds={kinds} label={name} onChange={(diagram) => change(row.key, { diagram })} />
+            <DiagramEditor initial={row.diagram} kinds={kinds} label={name} onChange={(diagram) => change(row.key, { diagram })} onDescribe={onDescribe} />
             <div className="grid gap-1.5">
               <Label htmlFor={`explanation-${row.key}`}>What it shows, and why you drew it this way</Label>
               <Textarea id={`explanation-${row.key}`} rows={5} value={row.explanation} maxLength={MAX_EXPLANATION_CHARS} onChange={(event) => change(row.key, { explanation: event.target.value })} />
