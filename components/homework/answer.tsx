@@ -49,7 +49,7 @@ export type AnswerProps = DraftOwner & {
   /** Whether Haiku is there, so a hint sends their work to Claude. */
   toClaude: boolean;
   turnIn: TurnInView;
-  /** The problem, to the left of the answer with the interviewer under it. Left out when it goes above. */
+  /** The problem, when the interviewer goes next to it: under it for code, and to its right for a drawing. */
   beside?: ReactNode;
   /** Stories pass their own. */
   send?: Send;
@@ -201,11 +201,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
-  // As wide as the drawing above it, when there's a chat to the right of that.
   const interviewer = interview && mode !== "look" && (
-    <div className={cn(canDescribe && "lg:max-w-[calc(100%-23rem)]")}>
-      <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
-    </div>
+    <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -256,6 +253,17 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     </div>
   );
   if (!beside) return work;
+  // A drawing has its own chat to the right of it, so the interviewer goes on the right too, next to the problem.
+  if (drawing)
+    return (
+      <div className="grid gap-8">
+        <div className={cn("grid gap-4", interviewer && "lg:grid-cols-[minmax(0,1fr)_22rem]")}>
+          <div className="min-w-0">{beside}</div>
+          {interviewer && <div className="min-w-0">{interviewer}</div>}
+        </div>
+        {work}
+      </div>
+    );
   return (
     <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
       <div className="grid min-w-0 content-start gap-6">
