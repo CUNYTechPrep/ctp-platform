@@ -219,7 +219,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               <Textarea id="answer" rows={16} defaultValue={body} maxLength={maxLength} readOnly={mode === "closed"} onChange={(event) => change({ body: event.target.value })} />
             </div>
           )}
-          {mode === "work" && <SaveNote state={draft.state} />}
+          {mode === "work" && <SaveNote state={draft.state} why={draft.why} />}
         </div>
       )}
       {entry && mode === "work" && (

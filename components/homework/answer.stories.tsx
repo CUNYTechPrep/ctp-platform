@@ -66,6 +66,33 @@ export const Code: Story = {
   args: { code: { drafts: SAMPLE_STARTER, tests: SAMPLE_TESTS, language: "typescript", testsFolded: false } },
 };
 
+/** They changed sections, for example, or the problem was taken down. */
+export const NotOpenAnymore: Story = {
+  args: { body: "My answer" },
+  play: async ({ canvasElement }) => {
+    send.mockResolvedValue({ status: 404, message: "There's no homework here." });
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your answer"), "!");
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("isn't open to you anymore"), { timeout: 4000 });
+    await expect(canvas.getByLabelText("Your answer")).toHaveValue("My answer!");
+  },
+};
+
+/** The server says why, and the next change tries again. */
+export const Refused: Story = {
+  args: { body: "My answer" },
+  play: async ({ canvasElement }) => {
+    const message = "This exercise can't be answered that way. Copy your work and reload the page.";
+    send.mockResolvedValue({ status: 422, message });
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your answer"), "!");
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent(message), { timeout: 4000 });
+    send.mockResolvedValue({ updatedAt: "2027-02-01T12:00:00.000Z" });
+    await userEvent.type(canvas.getByLabelText("Your answer"), "?");
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"), { timeout: 4000 });
+  },
+};
+
 /** Another tab saved something newer. */
 export const Behind: Story = {
   args: { body: "An older answer" },

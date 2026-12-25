@@ -21,7 +21,10 @@ function sendTo({ itemId, versionId, userId }: DraftOwner, leaving: () => boolea
         // Lets the last save finish while the page closes. A bigger one is sent the usual way, which works as long as the tab stays open.
         keepalive: leaving() && new TextEncoder().encode(body).length <= KEEPALIVE_MAX_BYTES,
       });
-      if (!response.ok) return { status: response.status };
+      if (!response.ok) {
+        const said = (await response.json().catch(() => null)) as { message?: string } | null;
+        return { status: response.status, message: said?.message };
+      }
       return (await response.json()) as { updatedAt: string };
     } catch {
       return null;
@@ -30,15 +33,15 @@ function sendTo({ itemId, versionId, userId }: DraftOwner, leaving: () => boolea
 }
 
 /** Saves work as it's typed, and once more when the page is hidden. Null when nothing here is to be saved. */
-export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send }: DraftOwner & { updatedAt: string | null; enabled: boolean; send?: Send }): { saver: DraftSaver | null; state: SaveState } {
-  const [state, setState] = useState<SaveState>("idle");
+export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send }: DraftOwner & { updatedAt: string | null; enabled: boolean; send?: Send }): { saver: DraftSaver | null; state: SaveState; why: string | undefined } {
+  const [{ state, why }, setState] = useState<{ state: SaveState; why?: string }>({ state: "idle" });
   const saver = useRef<DraftSaver | null>(null);
   const first = useRef({ updatedAt, send });
 
   useEffect(() => {
     if (!enabled) return;
     let leaving = false;
-    const made = createDraftSaver({ updatedAt: first.current.updatedAt, send: first.current.send ?? sendTo({ itemId, versionId, userId }, () => leaving), onState: setState });
+    const made = createDraftSaver({ updatedAt: first.current.updatedAt, send: first.current.send ?? sendTo({ itemId, versionId, userId }, () => leaving), onState: (next) => setState({ state: next, why: made.why }) });
     saver.current = made;
     const onHide = () => {
       if (document.visibilityState !== "hidden") return;
@@ -66,5 +69,7 @@ export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send }
       return saver.current;
     },
     state,
+    /** The server's reason, when it refused what they wrote. */
+    why,
   };
 }
