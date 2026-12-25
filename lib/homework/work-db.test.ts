@@ -12,6 +12,7 @@ import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "./access";
+import { describeDrawing, DRAWINGS_A_DAY } from "./describe-drawing";
 import { saveDraft, type DraftInput } from "./drafts";
 import { NO_CLAIMS, type Claim, type Claims } from "./entry";
 import { loadProblem, loadWeeks } from "./fellow";
@@ -828,5 +829,55 @@ describe("a second cohort", () => {
     } finally {
       await db.cohort.delete({ where: { id: next.id } });
     }
+  });
+});
+
+describe("describing a drawing", () => {
+  const says = (json: object): RouterAnswer => ({ ok: true, json, tokensIn: 700, tokensOut: 60 });
+  const pets = { do: "add_table", table: "pets", columns: ["name"], to: "", label: "" };
+  const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answers.shift()!);
+  const draw = async (ask: AskRouter, text = "a pets table with name", slug = "vet-office", now = BEFORE_DUE) =>
+    describeDrawing(db, { place: people.cy!.place, userId: people.cy!.id, itemId: await itemId(slug), now }, { text, diagram: { nodes: [], edges: [] } }, ask);
+
+  beforeEach(async () => {
+    await db.drawingAsk.deleteMany({ where: { item: { cohortId } } });
+  });
+
+  it("gives the changes, and saves only that they asked", async () => {
+    expect(await draw(router(says({ changes: [pets] })))).toEqual({ result: "ok", drawn: { changes: [pets], leftOut: false } });
+    const rows = await db.drawingAsk.findMany({ where: { item: { cohortId } } });
+    expect(rows).toMatchObject([{ tokensIn: 700, tokensOut: 60 }]);
+    expect(JSON.stringify(rows)).not.toContain("pets");
+    expect(await db.submission.count({ where: { userId: people.cy!.id, item: { slug: "vet-office", cohortId } } })).toBe(0);
+  });
+
+  it("doesn't ask Haiku about the problem's own text", async () => {
+    const { prompt } = await db.homeworkVersion.findFirstOrThrow({ where: { itemId: await itemId("vet-office") } });
+    const ask = router();
+    expect(await draw(ask, prompt.slice(0, 900))).toMatchObject({ result: "ok", drawn: { changes: [] } });
+    expect(ask).not.toHaveBeenCalled();
+    expect(await db.drawingAsk.count({ where: { item: { cohortId } } })).toBe(0);
+  });
+
+  it("has a daily limit, and one that Haiku couldn't answer doesn't count", async () => {
+    expect(await draw(router({ ok: false, reason: "unavailable", tokensIn: 0, tokensOut: 0 }))).toEqual({ result: "unavailable" });
+    expect(await db.drawingAsk.count({ where: { item: { cohortId } } })).toBe(0);
+    const id = await itemId("vet-office");
+    await db.drawingAsk.createMany({ data: Array.from({ length: DRAWINGS_A_DAY }, () => ({ itemId: id, userId: people.cy!.id, createdAt: BEFORE_DUE })) });
+    const ask = router(says({ changes: [pets] }));
+    expect(await draw(ask)).toEqual({ result: "limit" });
+    expect(ask).not.toHaveBeenCalled();
+    expect((await draw(ask, undefined, undefined, AFTER_DUE)).result).toBe("ok");
+  });
+
+  it("is only there for an exercise drawn with tables, while it can change", async () => {
+    expect(await draw(router(), "pets", "library-hold")).toEqual({ result: "missing" });
+    const id = await itemId("vet-office");
+    const row = await db.submission.create({ data: { itemId: id, userId: people.cy!.id, versionId: await newest("vet-office"), status: "SUBMITTED", submittedAt: BEFORE_DUE } });
+    // Week 2 is due when week 3's class starts.
+    const week3 = await db.classSession.create({ data: { sectionId: people.cy!.place.sectionId, week: 3, startsAt: AFTER_DUE } });
+    expect(await draw(router(), "pets", "vet-office", AFTER_DUE)).toEqual({ result: "closed" });
+    await db.classSession.delete({ where: { id: week3.id } });
+    await db.submission.delete({ where: { id: row.id } });
   });
 });

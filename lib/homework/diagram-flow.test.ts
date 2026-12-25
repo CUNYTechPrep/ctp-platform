@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { freshId, fromFlow, onNearestSides, sidesFor, toFlow } from "./diagram-flow";
+import { fromFlow, onNearestSides, sidesFor, toFlow } from "./diagram-flow";
+import { freshId } from "./fresh-id";
 
 describe("sidesFor", () => {
   it.each([
