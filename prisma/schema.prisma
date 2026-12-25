@@ -110,6 +110,7 @@ model User {
   sectionMemberships      SectionMember[]
   submissions             Submission[]
   logReads                LogRead[]
+  drawingAsks             DrawingAsk[]
   excuseRequests          ExcuseRequest[]          @relation("asksToBeExcused")
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
   shareFlags              ShareFlag[]
@@ -563,6 +564,7 @@ model HomeworkItem {
   submissions Submission[]
   excuses     ExcuseRequest[]
   logReads    LogRead[]
+  drawingAsks DrawingAsk[]
   chat        ChatMessage[]
 
   @@unique([cohortId, slug])
@@ -794,6 +796,24 @@ model LogRead {
   @@index([userId, createdAt])
   @@index([itemId])
   @@map("log_reads")
+}
+
+/// A fellow described a change to their tables, and Haiku drew it. What they typed
+/// isn't saved. This is only for the daily limit and what it cost.
+model DrawingAsk {
+  id        String   @id @default(cuid())
+  itemId    String
+  userId    String
+  tokensIn  Int      @default(0)
+  tokensOut Int      @default(0)
+  createdAt DateTime @default(now())
+
+  item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([itemId])
+  @@map("drawing_asks")
 }
 
 /// A fellow asked to be excused from one piece of homework. The reason can be
