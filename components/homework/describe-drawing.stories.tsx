@@ -184,6 +184,22 @@ export const DescribeASystem: Story = {
   },
 };
 
+/** Two arrows that go opposite ways, beside, across from and above each other. The words on all of them can be read. */
+export const OppositeWays: Story = {
+  args: {
+    kinds: ["box", "server"],
+    initial: {
+      nodes: [["worker", 0, 190], ["file storage", 280, 0], ["wall page", 560, 0], ["list", 280, 190]].map(([label, x, y]) => ({ id: String(label), position: { x: Number(x), y: Number(y) }, data: { label: String(label), kind: "server" as const } })),
+      edges: [["worker", "file storage", "small photo"], ["file storage", "worker", "photo"], ["wall page", "file storage", "ask"], ["file storage", "wall page", "answer"], ["list", "file storage", "up"], ["file storage", "list", "down"]].map(([source, target, label]) => ({ id: `${source}-${target}`, source: source!, target: target!, label })),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-textwrapper")).toHaveLength(6));
+    const boxes = [...canvasElement.querySelectorAll(".react-flow__edge-text")].map((words) => words.getBoundingClientRect());
+    for (const [at, a] of boxes.entries()) for (const b of boxes.slice(at + 1)) await expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+  },
+};
+
 /** With nobody to describe it to, the forms come back, so the homework can still be done. */
 export const Out: Story = {
   beforeEach: () => {

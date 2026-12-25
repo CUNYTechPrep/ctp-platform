@@ -8,6 +8,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { DescribeDrawing, type AskToDraw } from "@/components/homework/describe-drawing";
+import { diagramEdgeTypes } from "@/components/homework/diagram-edge";
 import { diagramNodeTypes, type DiagramFlowNode } from "@/components/homework/diagram-node";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -325,6 +326,7 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
             onNodeDoubleClick={(_event, node) => byHand && setEditingId(node.id)}
             onDelete={(gone) => say(`Removed ${[...gone.nodes.map(({ data }) => data.label), ...(gone.nodes.length === 0 ? gone.edges.map(({ source, target }) => `the arrow from ${nameOf(source)} to ${nameOf(target)}`) : [])].join(", ")}.`)}
             nodeTypes={diagramNodeTypes}
+            edgeTypes={diagramEdgeTypes}
             connectionMode={ConnectionMode.Loose}
             deleteKeyCode={byHand ? ["Backspace", "Delete"] : null}
             fitView
