@@ -156,8 +156,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
 
   // Tables only, for now. The other pieces can't be described yet.
   const canDescribe = mode === "work" && toClaude && drawing !== null && drawing.kinds.every((kind) => kind === "table");
-  const describe: AskToDraw = async (text, diagram) => {
-    const answer = await post(`${api}/drawing`, { openedBy: userId, text, diagram });
+  const describe: AskToDraw = async (text, diagram, earlier) => {
+    const answer = await post(`${api}/drawing`, { openedBy: userId, text, diagram, earlier });
     if (answer?.status === 200) return answer.data as Drawn;
     return { problem: (answer?.data as { message?: string } | undefined)?.message ?? "The platform can't be reached right now. Try again in a moment, or use the forms." };
   };

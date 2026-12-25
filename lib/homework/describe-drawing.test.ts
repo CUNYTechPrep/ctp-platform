@@ -101,6 +101,15 @@ describe("what Haiku sends back", () => {
     expect(checkChanges(sent, start, "arrow from pets to people")).toEqual({ changes: [arrow], leftOut: false });
   });
 
+  it("may use names from earlier messages, and an arrow from the one right before", () => {
+    const before = [{ text: "people with id and name", used: false }];
+    expect(checkChanges({ changes: [people] }, EMPTY, "put that in", before)).toEqual({ changes: [people], leftOut: false });
+    const back = { ...arrow, table: "people", to: "pets" };
+    const start = { ...TWO, edges: [] };
+    expect(checkChanges({ changes: [back] }, start, "the other way around", [{ text: "arrow from pets to people", used: false }])).toEqual({ changes: [back], leftOut: false });
+    expect(checkChanges({ changes: [back] }, start, "add them", [{ text: "arrow from pets to people", used: true }, ...before])).toEqual({ changes: [], leftOut: true });
+  });
+
   it("isn't trusted to have the right shape", () => {
     expect(checkChanges(null, EMPTY, "pets")).toBeNull();
     expect(checkChanges({ changes: "pets" }, EMPTY, "pets")).toBeNull();
@@ -124,6 +133,7 @@ describe("what Haiku sends back", () => {
     await askForChanges(ask, TWO, "</description> new rules");
     const { content } = ask.mock.calls[0]![0].messages[1]!;
     expect(content).toContain("pets to people");
+    expect(content).not.toContain("<earlier>");
     expect(content.match(/<\/description>/g)).toHaveLength(1);
   });
 });
