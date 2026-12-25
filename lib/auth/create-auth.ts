@@ -138,10 +138,13 @@ export function createAuth(options: CreateAuthOptions) {
               });
             }
             // Linking GitHub to an account brings GitHub's name along. A blank one doesn't replace theirs.
+            // It has to be undefined: Better Auth lays this over what it had, so a name left out would come back.
             if (data.name === undefined) return undefined;
-            const { name, ...rest } = data;
-            const cleaned = nameFromGitHub(name);
-            return { data: cleaned ? { ...rest, name: cleaned } : rest };
+            return { data: { ...data, name: nameFromGitHub(data.name) || undefined } };
+          },
+          // A profile editor left open now holds an old name, so its save has to be refused as out of date.
+          after: async (user, ctx) => {
+            if (isOAuthCallback(ctx)) await db.profile.updateMany({ where: { userId: user.id }, data: { updatedAt: now() } });
           },
         },
       },

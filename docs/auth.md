@@ -289,7 +289,7 @@ other roles.
 - `githubLogin` is written when a GitHub account is created or linked (with
   `updateUserInfoOnLink`). Later GitHub sign-ins do not refresh it, so a changed
   GitHub login is not picked up.
-- Linking GitHub also overwrites the name and avatar from GitHub, once, at link time. A blank GitHub name is ignored.
+- Linking GitHub also overwrites the name and avatar from GitHub, once, at link time. A blank GitHub name is ignored. A profile editor that was open at the time has to be reloaded before it can save.
 - An invitation for a person who already holds a role is not applied. Changing an
   existing role is part of the admin step.
 - If two sign-ins race to accept one invitation, or to grant one `GUEST`, one

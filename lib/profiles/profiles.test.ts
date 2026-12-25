@@ -130,6 +130,13 @@ describe("saveProfile", () => {
     expect(again).toMatchObject({ ok: true, profile: { slug: `profile-newly-named-${RUN}` } });
   });
 
+  it("leaves someone with a name at an address that looks random", async () => {
+    const { user } = await makeUser("looks-random", Role.FELLOW);
+    const slug = `member-${randomUUID().slice(0, 8)}`;
+    const saved = await saveProfile(db, { userId: user.id, values: input({ slug }) });
+    expect(saved).toMatchObject({ ok: true, profile: { slug } });
+  });
+
   it("leaves the name alone when the save is refused", async () => {
     const { user, profile } = await makeUser("kept-name", Role.FELLOW);
     const stale = await saveProfile(db, { userId: user.id, values: input({ slug: profile.slug, name: "Someone Else" }), expectedUpdatedAt: new Date(0) });

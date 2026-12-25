@@ -17,4 +17,6 @@ it("cuts a GitHub name to fit", () => {
   expect(nameFromGitHub("Ada Lovelace")).toBe("Ada Lovelace");
   expect(nameFromGitHub("a".repeat(500))).toHaveLength(NAME_MAX);
   expect(nameFromGitHub(undefined)).toBe("");
+  const kept = nameFromGitHub("😀".repeat(500));
+  expect(nameSchema.parse(kept)).toBe(kept);
 });
