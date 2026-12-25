@@ -212,9 +212,9 @@ export async function runGate(options) {
 
     // Last, and alone, so the number of people is the only thing it depends on.
     if (crowdJob) {
-      const { route, path, viewer, size } = crowdJob;
+      const { route, path, heading, viewer, size } = crowdJob;
       const { cookieName, cookieValue } = sessionFor(viewer);
-      const answers = await openAtOnce(`${worker.origin}${path}`, { size, cookie: `${cookieName}=${cookieValue}` });
+      const answers = await openAtOnce(`${worker.origin}${path}`, { size, heading, cookie: `${cookieName}=${cookieValue}` });
       results.push({ kind: "crowd", route, path, viewer, size, ...judgeCrowd(answers) });
     }
   } catch (error) {

@@ -124,11 +124,14 @@ to `.github/`. Keep secrets in environments, never at repo level.
 1. Push a branch and open a PR: CI waits for your approval on `preview`, then
    comments a `pr-<number>` URL.
 2. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in.
-3. Still signed in there, open **Homework** and paste this into the browser's
-   console. It opens the page 45 times at once, and every answer should be 200:
+3. Put your GitHub login in a section on staging
+   ([homework.md](homework.md#sections-and-dates)) and open
+   `/homework/week/2/coat-check` there. When you see the problem, paste this into the
+   browser's console. It asks for the page 45 times at once and counts the answers
+   that have the problem in them, so it should say 45:
 
    ```js
-   (await Promise.all(Array.from({ length: 45 }, () => fetch(location.href).then((r) => r.status)))).join(" ")
+   (await Promise.all(Array.from({ length: 45 }, async () => { const page = await fetch(location.href); return page.ok && (await page.text()).includes("Coat check</h1>"); }))).filter(Boolean).length
    ```
 
 4. Run **Deploy to production** from the Actions tab and approve it.
