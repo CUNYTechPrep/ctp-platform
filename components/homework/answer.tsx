@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { DiagramKind } from "@/lib/homework/diagram";
-import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
+import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
@@ -134,7 +134,15 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   /** False when there's no room for all of it. */
   function addQuote(quote: string, dimension: Dimension): boolean {
     const claim = claims[dimension];
-    const text = `${claim.text.trimEnd()}${claim.text.trim() ? "\n\n" : ""}“${quote}”`;
+    const after = (text: string, added: string) => `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${added}`;
+    // A quote is from the log, and Agents has a box for that.
+    if (dimension === "agents") {
+      const turns = after(claims.agents.turns ?? claims.agents.link, quote);
+      if (turns.length > MAX_TURNS_CHARS) return false;
+      saveClaims({ ...claims, agents: { ...claims.agents, turns, link: "" } });
+      return true;
+    }
+    const text = after(claim.text, `“${quote}”`);
     if (text.length > MAX_CLAIM_CHARS) return false;
     saveClaims({ ...claims, [dimension]: { ...claim, text } });
     return true;

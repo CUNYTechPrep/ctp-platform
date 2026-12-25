@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { claimsSchema, isEmptyEntry, namedKudos, NO_CLAIMS, safeLink, toClaims, unfinishedEntry, type Claim, type Claims, type Kudos } from "./entry";
+import { claimsSchema, isEmptyEntry, MAX_TURNS_CHARS, namedKudos, NO_CLAIMS, safeClaims, safeLink, toClaims, unfinishedEntry, type Claim, type Claims, type Kudos } from "./entry";
 
 const LINK = "https://example.com/1";
 const claim: Claim = { text: "I fixed it.", link: LINK };
@@ -21,6 +21,24 @@ it("needs something for each dimension, and no broken link", () => {
 
 it("takes what they did and what's next, with no link, where there's nothing strong to claim", () => {
   expect(unfinishedEntry({ ...full, collaboration: { text: "I paired twice. Next I'm leading a review.", link: " " } })).toBeNull();
+});
+
+it("takes turns from the agent log for Agents, and no one else", () => {
+  const agents = { text: "I asked again.", link: "", turns: "You: Why?\n\nAgent: Because." };
+  expect(toClaims({ ...full, agents }).agents).toEqual(agents);
+  expect(unfinishedEntry({ ...full, agents })).toBeNull();
+  expect(unfinishedEntry({ ...full, agents: { ...claim, link: "soon" } })).toBeNull();
+  expect(isEmptyEntry({ ...NO_CLAIMS, agents: { text: "", link: "", turns: "You: Why?" } })).toBe(false);
+  expect(claimsSchema.safeParse({ ...full, execution: agents }).success).toBe(false);
+});
+
+it("saves turns without keys, and never longer than it can read back", () => {
+  const saved = (turns: string) => safeClaims({ ...full, agents: { text: "", link: "", turns } });
+  expect(saved("You: my password: hunter2 and maya@example.com").agents.turns).toBe("You: my password: [hidden] and [email]");
+  const long = saved("PORT=1\n".repeat(MAX_TURNS_CHARS / 7));
+  expect(long.agents.turns).toHaveLength(MAX_TURNS_CHARS);
+  expect(toClaims(long)).toEqual(long);
+  expect(safeClaims(full)).toEqual(full);
 });
 
 it("asks who helped them, and takes no one for an answer", () => {

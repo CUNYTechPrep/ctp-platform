@@ -245,6 +245,26 @@ export const WeeklyEntry: Story = {
   },
 };
 
+/** Agents takes pasted turns, not a link, and hides a key at once. */
+export const WeeklyEntryAgentTurns: Story = {
+  args: { hints: null, entry: { ...entry, before: [{ submissionId: "e2", week: 1, claims: { ...before, agents: { text: "I asked for a test first.", link: "", turns: "You: Write the test first.\n\nAgent: Here it is, and it fails." } } }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const agents = within(canvas.getByRole("group", { name: "Agents" }));
+    await expect(agents.queryByLabelText("A link that shows it")).toBeNull();
+    const turns = agents.getByLabelText("A few turns from your agent log");
+    await userEvent.click(turns);
+    await userEvent.paste("You: Why did it fail?\nAgent: The password: hunter2 was wrong.");
+    await expect(turns).toHaveValue("You: Why did it fail?\nAgent: The password: [hidden] was wrong.");
+    await userEvent.type(turns, " token: abc");
+    await userEvent.tab();
+    const hidden = "You: Why did it fail?\nAgent: The password: [hidden] was wrong. token: [hidden]";
+    await expect(turns).toHaveValue(hidden);
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: hidden } } })), { timeout: 3_000 });
+    await expect(canvas.getByText(/Agent: Here it is, and it fails/)).toBeVisible();
+  },
+};
+
 /** No one helped: it takes the place of the list, and unticking it brings back what they typed. */
 export const WeeklyEntryNoOneHelped: Story = {
   args: { hints: null, entry: { claims: before, before: [] } },

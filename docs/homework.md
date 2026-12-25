@@ -215,8 +215,10 @@ import a new one.
 
 **The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
 claim for each dimension (Agents, Execution, Ownership and Collaboration), with a
-sentence or two on why it's strong and a link. Where a fellow has nothing strong to
-claim, they say what they did and what's next, and they can leave the link out, so
+sentence or two on why it's strong and something that shows it: a link, or for Agents a
+few turns pasted from their agent log (`turns`). The page and the save both hide what looks
+like a key, a password or an email address in those. Where a fellow has nothing strong to
+claim, they say what they did and what's next, and they can leave that out, so
 turning in only stops for a missing sentence or a broken link. The platform counts
 nothing and promotes nobody. It has no hints and no interviewer, so it's one
 `problem.md` a week with `hints: false`. It's turned in like everything else, as one
