@@ -159,6 +159,14 @@ pnpm db:seed                    # idempotent: safe to run again
 pnpm dev                        # then open http://localhost:5173/api/health?check=db
 ```
 
+### The tests' own database
+
+`pnpm test` never writes to the database in `DATABASE_URL`. It uses one beside it with
+`_test` after the name (`ctp_dev_test`), makes it when it isn't there, and applies the
+migrations first (`scripts/test-database/`). It has to be on your own computer. With a
+`DATABASE_URL` anywhere else, such as Neon, the tests that need a database fail and
+nothing is written. You can drop the test database at any time.
+
 The seed exits with `DATABASE_URL is not set` if `.env` has no value.
 
 The local role is a superuser, as in CI. `prisma migrate dev` creates a shadow
