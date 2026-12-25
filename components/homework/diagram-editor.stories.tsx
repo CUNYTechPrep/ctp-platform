@@ -81,7 +81,7 @@ export const DrawingTables: Story = {
       await userEvent.click(canvas.getByRole("button", { name: "Add" }));
     };
     await add("people", "id{enter}phone", "ID");
-    await add("pets", "id{enter}name{enter}{enter}name");
+    await add("pets", "id{enter}name{enter}{enter}");
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
     await expect(latest().nodes.map(({ id, data }) => [id, data.columns])).toEqual([["people", ["id", "phone"]], ["pets", ["id", "name"]]]);
     await expect(latest().nodes.map(({ data }) => data.keys)).toEqual([["id"], undefined]);
@@ -106,6 +106,31 @@ export const DrawingTables: Story = {
     // And what they picked is still there.
     await expect(canvas.getByRole("combobox", { name: "To" })).toHaveTextContent("people");
     await expect(latest().edges).toHaveLength(1);
+  },
+};
+
+/** What can't be kept is said, and stays in the form. */
+export const NothingDropped: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [name, columns, key] = ["Name", "Columns, one on each line", "Primary key (optional)"].map((label) => canvas.getByLabelText<HTMLInputElement>(label)) as [HTMLInputElement, HTMLInputElement, HTMLInputElement];
+    const add = () => userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await userEvent.type(name, "pets");
+    await userEvent.type(columns, "id{enter}name{enter}name");
+    await userEvent.type(key, "pet_id");
+    await add();
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("“name” is there twice");
+    await expect([name.value, columns.value, key.value]).toEqual(["pets", "id\nname\nname", "pet_id"]);
+    await userEvent.type(columns, "s");
+    await add();
+    await expect(canvas.getByRole("alert")).toHaveTextContent("“pet_id” is in the primary key, but it isn't one of the columns.");
+    await expect(onChange).not.toHaveBeenCalled();
+    await userEvent.clear(key);
+    await userEvent.type(key, "id");
+    await add();
+    await waitFor(() => expect(latest().nodes[0]!.data).toMatchObject({ columns: ["id", "name", "names"], keys: ["id"] }));
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(columns).toHaveValue("");
   },
 };
 
