@@ -6,9 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { InvitationView } from "@/lib/invitations/service";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { EmailableInvitation, InvitationView } from "@/lib/invitations/service";
 import { INVITATION_STATUSES, type InvitationStatus } from "@/lib/invitations/status";
 
+import { EmailInvitations } from "./email-invitations";
+import { ImportForm } from "./import-form";
 import { InvitationForm } from "./invitation-form";
 import { RevokeInvitationButton } from "./revoke-invitation-button";
 
@@ -34,20 +37,22 @@ export type InvitationsViewProps = {
   status: InvitationStatus | undefined;
   list: { total: number; page: number; rows: InvitationView[] };
   pageCount: number;
+  /** Open invitations that staff can email. */
+  emailable: EmailableInvitation[];
   options: { cohorts: { id: string; name: string }[]; organizations: { id: string; name: string }[] };
 };
 
 // The admin invitations page's content: the create form, the status filter and the
 // list. The page checks the role and loads the data; this component only lays it out
 // (also used in Storybook).
-export function InvitationsView({ status, list, pageCount, options }: InvitationsViewProps) {
+export function InvitationsView({ status, list, pageCount, emailable, options }: InvitationsViewProps) {
   const linkFor = invitationsHref;
 
 return (
   <div className="flex flex-col gap-8">
     <PageHeader
       title="Invitations"
-      description="Invitations give a person a role when they first sign in. Every create and revoke is recorded in the audit log."
+      description="Only people with an invitation can sign in. It gives them their role the first time. Every create, email and revoke is recorded in the audit log."
       actions={
         <Button asChild variant="outline">
           <Link href="/admin">Back to admin</Link>
@@ -58,10 +63,33 @@ return (
     <Card>
       <CardHeader>
         <CardTitle>Create an invitation</CardTitle>
-        <CardDescription>Give an email, a GitHub login, or both. Blocking problems stop the invitation; warnings are shown before you send.</CardDescription>
+        <CardDescription>For one person, or for everyone in a CSV file. This sends no email.</CardDescription>
       </CardHeader>
       <CardContent>
-        <InvitationForm cohorts={options.cohorts} organizations={options.organizations} />
+        <Tabs defaultValue="one">
+          <TabsList>
+            <TabsTrigger value="one">One person</TabsTrigger>
+            <TabsTrigger value="csv">From a CSV file</TabsTrigger>
+          </TabsList>
+          <TabsContent value="one" className="pt-4">
+            <InvitationForm cohorts={options.cohorts} organizations={options.organizations} />
+          </TabsContent>
+          <TabsContent value="csv" className="pt-4">
+            <ImportForm cohorts={options.cohorts} organizations={options.organizations} />
+          </TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardTitle>Email invitations</CardTitle>
+        <CardDescription>
+          Choose who gets an email with their sign-in link. Fellows and staff get a link to the sign-in page, because they use GitHub.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <EmailInvitations invitations={emailable} />
       </CardContent>
     </Card>
 
