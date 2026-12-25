@@ -53,7 +53,9 @@ and route has a profile, and so does every account, including seeded ones.
 Creating it in a sign-in hook would have covered only new sign-ins.
 
 The slug comes from the name (`slugFromName`: ASCII, lowercase, hyphens, at most
-40 characters, a fallback when nothing usable remains). A taken slug gets a
+40 characters, a fallback when nothing usable remains). Someone who signed in by
+email has no name yet, so theirs is random (`member-3f9a1c2e`) and never comes from
+the email. The first name they save gives them an address with it. A taken slug gets a
 numeric suffix: `maya-okafor`, `maya-okafor-2`, up to 200. When all of those are
 taken, a random 8-character suffix is tried (`maya-okafor-3f9a1c2e`). Two requests
 racing to create the same user's profile are resolved by the unique constraint: the
@@ -63,7 +65,7 @@ before giving up.
 
 ## Editing (`/me/profile`)
 
-- Fields: headline (120), bio (1000), pronouns (40), location (80), website,
+- Fields: name (80, needed), headline (120), bio (1000), pronouns (40), location (80), website,
   LinkedIn and GitHub URLs (200, `http://` or `https://` only), skills (up to 15,
   each up to 30, case-insensitive duplicates removed), public address (slug)
   and visibility.
@@ -82,7 +84,7 @@ before giving up.
 
 ## Public profile (`/people/[slug]`)
 
-Avatar, name, role badge, headline, pronouns and location, bio, skills, links,
+Avatar, name ("New member" when there is none), role badge, headline, pronouns and location, bio, skills, links,
 and cohort and organization memberships. The owner also sees a "Visible to"
 line and an edit link. Signed-out visitors can open PUBLIC profiles.
 
@@ -92,6 +94,7 @@ Platform members (not guests) see every profile the rule allows, ordered by name
 24 per page. Filters: name (case-insensitive substring), role and cohort. They
 are a plain GET form, so the page works without JavaScript. Parameters that do
 not parse are dropped rather than producing an error (`lib/profiles/directory-params.ts`).
+Someone with no name isn't listed, and a line under the header asks them to add one.
 
 ## Avatars
 

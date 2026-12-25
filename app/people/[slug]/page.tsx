@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { withViewer, viewerOf } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { recordEventSafely } from "@/lib/events/record";
+import { NO_NAME } from "@/lib/profiles/name";
 import { findProfileBySlug } from "@/lib/profiles/service";
 import { isValidSlug } from "@/lib/profiles/slug";
 import { isHttpUrl } from "@/lib/profiles/validation";
@@ -54,7 +55,7 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
 
   return (
     <PublicProfileView
-      name={user.name}
+      name={user.name.trim() || NO_NAME}
       role={user.role}
       headline={row.headline}
       pronouns={row.pronouns}

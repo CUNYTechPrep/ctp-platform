@@ -6,6 +6,7 @@ import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 
 const initial = {
+  name: "Maya Okafor",
   slug: "maya-okafor",
   headline: "Web development fellow",
   bio: "Building accessible web apps.",
@@ -81,6 +82,22 @@ export const ServerRejectsAddress: Story = {
     );
     await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
     await expect(await canvas.findByText("That public address is already taken.")).toBeVisible();
+  },
+};
+
+/** Someone who signed in by email. They can't save without a name. */
+export const NoNameYet: Story = {
+  args: { initial: { ...initial, name: "", slug: "member-3f9a1c2e", headline: "", bio: "", pronouns: "", location: "", githubUrl: "", skills: [] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
+    await expect(await canvas.findByText("Add your name, so people know who you are.")).toBeVisible();
+    await expect(save.spy).not.toHaveBeenCalled();
+    await userEvent.type(canvas.getByLabelText("Name"), "Maya Okafor");
+    await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(save.spy).toHaveBeenCalledTimes(1));
+    const [, init] = save.spy.mock.calls[0] as unknown as [string, RequestInit];
+    await expect(JSON.parse(String(init.body))).toMatchObject({ name: "Maya Okafor" });
   },
 };
 

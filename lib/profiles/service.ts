@@ -5,7 +5,7 @@
 import { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import type { Role } from "../roles";
-import { pickAvailableSlug, slugFromName } from "./slug";
+import { isSlugWithoutName, pickAvailableSlug, slugFromName, slugWithoutName } from "./slug";
 import type { ProfileInput } from "./validation";
 import { profileData } from "./validation";
 import { defaultVisibilityFor, visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
@@ -44,11 +44,6 @@ const PROFILE_SELECT = {
   updatedAt: true,
 } as const;
 
-/** Local part of an email, used for a slug when the name is blank. */
-function fallbackName(name: string, email: string): string {
-  return name.trim() !== "" ? name : (email.split("@")[0] ?? "member");
-}
-
 async function isSlugTaken(db: Db, slug: string): Promise<boolean> {
   const found = await db.profile.findUnique({ where: { slug }, select: { id: true } });
   return found !== null;
@@ -60,21 +55,20 @@ const ENSURE_PROFILE_ATTEMPTS = 3;
 
 /**
  * The profile for a user, created if it does not exist. Slug comes from the
- * name, with a numeric suffix on collision. Visibility follows defaultVisibilityFor.
+ * name, with a numeric suffix on collision, and is random until they have one. Visibility follows defaultVisibilityFor.
  * Two racing calls for the same user: the loser's unique-violation reads the
  * winner's row. Two users racing for the same free slug: the loser's insert
  * fails, and allocation is retried (bounded) against the now-taken slug.
  */
 export async function ensureProfile(
   db: Db,
-  user: { id: string; name: string; email: string; role: Role },
+  user: { id: string; name: string; role: Role },
 ): Promise<ProfileRow> {
   const existing = await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT });
   if (existing) return existing;
 
-  const base = slugFromName(fallbackName(user.name, user.email));
   for (let attempt = 1; attempt <= ENSURE_PROFILE_ATTEMPTS; attempt += 1) {
-    const slug = await pickAvailableSlug(base, (candidate) => isSlugTaken(db, candidate));
+    const slug = user.name.trim() ? await pickAvailableSlug(slugFromName(user.name), (candidate) => isSlugTaken(db, candidate)) : slugWithoutName();
     try {
       return await db.profile.create({
         data: { userId: user.id, slug, visibility: defaultVisibilityFor(user.role) },
@@ -119,6 +113,8 @@ export async function saveProfile(
   input: { userId: string; values: ProfileInput; expectedUpdatedAt?: Date },
 ): Promise<SaveResult> {
   const data = profileData(input.values);
+  // Their first name also gives them an address with it, unless they typed one.
+  if (isSlugWithoutName(data.slug)) data.slug = await pickAvailableSlug(slugFromName(input.values.name), (candidate) => isSlugTaken(db, candidate));
   const clash = await db.profile.findFirst({
     where: { slug: data.slug, NOT: { userId: input.userId } },
     select: { id: true },
@@ -126,17 +122,14 @@ export async function saveProfile(
   if (clash) return { ok: false, reason: "slug", field: "slug", message: SLUG_TAKEN_MESSAGE };
 
   try {
-    if (input.expectedUpdatedAt) {
-      const swapped = await db.profile.updateMany({
-        where: { userId: input.userId, updatedAt: input.expectedUpdatedAt },
-        data,
-      });
-      if (swapped.count !== 1) return { ok: false, reason: "stale", message: STALE_MESSAGE };
-      const profile = await db.profile.findUniqueOrThrow({ where: { userId: input.userId }, select: PROFILE_SELECT });
-      return { ok: true, profile };
-    }
-    const profile = await db.profile.update({ where: { userId: input.userId }, data, select: PROFILE_SELECT });
-    return { ok: true, profile };
+    // The name is on the user and the rest on the profile, so both are saved or neither.
+    const profile = await db.$transaction(async (tx) => {
+      const { count } = await tx.profile.updateMany({ where: { userId: input.userId, ...(input.expectedUpdatedAt ? { updatedAt: input.expectedUpdatedAt } : {}) }, data });
+      if (count !== 1) return null;
+      await tx.user.update({ where: { id: input.userId }, data: { name: input.values.name } });
+      return tx.profile.findUniqueOrThrow({ where: { userId: input.userId }, select: PROFILE_SELECT });
+    });
+    return profile ? { ok: true, profile } : { ok: false, reason: "stale", message: STALE_MESSAGE };
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, reason: "slug", field: "slug", message: SLUG_TAKEN_MESSAGE };
     throw error;
@@ -183,7 +176,7 @@ export const DIRECTORY_PAGE_SIZE = 24;
 
 /**
  * One page of the directory for a viewer: profiles the viewer may see (the same
- * rule as canViewProfile), owners that are ACTIVE, optionally filtered by name,
+ * rule as canViewProfile), owners that are ACTIVE and have a name, optionally filtered by name,
  * role and cohort. Ordered by name.
  */
 export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFilters) {
@@ -194,6 +187,8 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
       {
         user: {
           status: "ACTIVE",
+          // Someone who hasn't said their name yet can't be found by it. The header asks them for it.
+          NOT: { name: "" },
           ...(filters.role ? { role: filters.role } : {}),
           ...(filters.q ? { name: { contains: filters.q, mode: "insensitive" } } : {}),
           ...(filters.cohort

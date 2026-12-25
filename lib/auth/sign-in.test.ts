@@ -244,6 +244,37 @@ describe("magic link: per-IP limit", () => {
   });
 });
 
+describe("names", () => {
+  it("does not take a name from whoever asked for the link", async () => {
+    const address = email("named-by-stranger");
+    await auth.handler(
+      new Request(`${BASE}/api/auth/sign-in/magic-link`, { method: "POST", headers: { "content-type": "application/json", origin: BASE }, body: JSON.stringify({ email: address, name: "x".repeat(5000), callbackURL: "/" }) }),
+    );
+    await followLink(await latestLinkFor(address));
+    expect((await db.user.findUniqueOrThrow({ where: { email: address } })).name).toBe("");
+  });
+
+  it("does not answer Better Auth's own update endpoint", async () => {
+    const address = email("updater");
+    await requestMagicLink(address);
+    const verified = await followLink(await latestLinkFor(address));
+    const cookie = verified.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+    const update = await auth.handler(
+      new Request(`${BASE}/api/auth/update-user`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, cookie }, body: JSON.stringify({ name: "Someone Else", image: "https://example.com/x.png" }) }),
+    );
+    expect(update.status).toBe(404);
+    expect(await db.user.findUniqueOrThrow({ where: { email: address } })).toMatchObject({ name: "", image: null });
+  });
+
+  it("takes GitHub's name, and a blank one does not replace theirs", async () => {
+    const { create, update } = auth.options.databaseHooks!.user!;
+    const github = { path: "/callback/:id", params: { id: "github" } } as never;
+    expect(await create!.before!({ name: " Ada \n Lovelace " } as never, github)).toMatchObject({ data: { name: "Ada Lovelace" } });
+    expect(await update!.before!({ name: "Ada", image: "a" }, github)).toEqual({ data: { name: "Ada", image: "a" } });
+    expect(await update!.before!({ name: " ", image: "a" }, github)).toEqual({ data: { image: "a" } });
+  });
+});
+
 describe("magic link: limit order", () => {
   it("checks the source IP before the address, so a blocked IP cannot use up an address's allowance", async () => {
     const victim = email("ip-first-victim");
