@@ -337,10 +337,10 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>
-        {onDescribe && <DescribeDrawing diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
+        {onDescribe && <DescribeDrawing system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
       </div>
       <p className="text-sm text-muted-foreground">
-        {byHand ? "Drag a box to move it. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : "Drag a table to move it. For everything else, say what you want in the chat."}
+        {byHand ? "Drag a box to move it. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : `Drag a ${kinds.length > 1 ? "piece" : "table"} to move it. For everything else, say what you want in the chat.`}
         {kinds.includes("table") && " An arrow between two tables is dashed until it's on a column."}
       </p>
       {refused && (
