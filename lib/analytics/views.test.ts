@@ -17,6 +17,13 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the analytics v
  */
 const client = new pg.Client({ connectionString: DATABASE_URL });
 
+const ONE_FELLOW = `
+  insert into public.users (id, name, email, role, "updatedAt") values ('views-test', 'Views Test', 'views-test@ctp-test.example', 'FELLOW', now());
+  insert into public.profiles (id, "userId", slug, "updatedAt") values ('views-test', 'views-test', 'views-test', now());
+  insert into public.cohorts (id, name, slug, season, year, "updatedAt") values ('views-test', 'Views Test', 'views-test', 'SPRING', 2099, now());
+  insert into public.cohort_memberships (id, "userId", "cohortId", role, track, "updatedAt") values ('views-test', 'views-test', 'views-test', 'FELLOW', 'WEB_DEV', now());
+`;
+
 beforeAll(async () => {
   await client.connect();
 });
@@ -25,10 +32,11 @@ afterAll(async () => {
   await client.end();
 });
 
-/** Runs fn inside a transaction as ctp_data_reader, then rolls back. */
+/** Runs fn inside a transaction as ctp_data_reader, then rolls back. There's one fellow to read, who is only there in this transaction. */
 async function asReader<T>(fn: () => Promise<T>): Promise<T> {
   await client.query("BEGIN");
   try {
+    await client.query(ONE_FELLOW);
     await client.query("SET LOCAL ROLE ctp_data_reader");
     return await fn();
   } finally {
@@ -78,7 +86,6 @@ describe("analytics schema", () => {
       );
       return result.rows;
     });
-    // The seed gives every generated fellow a profile and a membership.
     expect(rows.length).toBeGreaterThan(0);
   });
 

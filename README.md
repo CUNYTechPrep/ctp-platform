@@ -68,7 +68,7 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm db:generate` / `db:studio` | Regenerate the Prisma clients / open Prisma Studio          |
 | `pnpm storybook`  | Storybook dev server on port 6006 (component and page stories)      |
 | `pnpm build-storybook` | Static Storybook in `storybook-static/` (fails on story build errors) |
-| `pnpm test`       | Vitest unit tests (`lib/`, `scripts/`)                              |
+| `pnpm test`       | Vitest unit tests (`lib/`, `scripts/`), in a database of their own    |
 | `pnpm test:stories` | Every story as a browser test, in light and dark, with axe and interactions |
 | `pnpm test:all`   | `pnpm test`, then `pnpm test:stories`                               |
 
