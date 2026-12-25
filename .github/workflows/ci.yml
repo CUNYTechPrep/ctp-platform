@@ -184,9 +184,15 @@ jobs:
         if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
         # A version upload does not change what staging serves; it only adds a preview URL.
         run: |
+          # Without this, tee's success hides a failed upload.
+          set -o pipefail
           pnpm exec wrangler versions upload --preview-alias "pr-${PR_NUMBER}" \
             --message "PR #${PR_NUMBER} at ${GITHUB_SHA::7}" 2>&1 | tee upload.log
-          url="$(grep -Eo 'https://pr-[0-9]+-[a-z0-9.-]+\.workers\.dev' upload.log | head -n 1)"
+          url="$(grep -Eo 'https://pr-[0-9]+-[a-z0-9.-]+\.workers\.dev' upload.log | head -n 1 || true)"
+          if [ -z "$url" ]; then
+            echo "::error::The upload finished, but wrangler printed no preview URL. See its output above."
+            exit 1
+          fi
           echo "url=${url}" >> "$GITHUB_OUTPUT"
 
       - name: Comment the preview URL on the PR
