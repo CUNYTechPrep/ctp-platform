@@ -2,23 +2,46 @@
 
 import { BaseEdge, getSmoothStepPath, Position, type EdgeProps } from "@xyflow/react";
 
-/** Half the space between two arrows that go opposite ways. */
-const APART = 9;
-/** How far along each one bends and has its words, from where it starts. Less than half, so the two never meet. */
-const ALONG = 0.32;
+import type { Point, Route } from "@/lib/homework/diagram-routes";
 
-/** One of two arrows between the same boxes that go opposite ways. On one line, only one of them could be read. */
-function ApartEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, markerEnd, markerStart, style, interactionWidth }: EdgeProps) {
-  const sideways = sourcePosition === Position.Left || sourcePosition === Position.Right;
-  const forward = sideways ? targetX > sourceX : targetY > sourceY;
-  const shift = forward ? -APART : APART;
-  const [fromX, fromY, toX, toY] = sideways ? [sourceX, sourceY + shift, targetX, targetY + shift] : [sourceX + shift, sourceY, targetX + shift, targetY];
-  const centerX = sideways ? fromX + (toX - fromX) * ALONG : (fromX + toX) / 2;
-  const centerY = sideways ? (fromY + toY) / 2 : fromY + (toY - fromY) * ALONG;
-  const [path] = getSmoothStepPath({ sourceX: fromX, sourceY: fromY, targetX: toX, targetY: toY, sourcePosition, targetPosition, centerX, centerY });
-  // Words sit above their arrow (diagram.css). On the lower of two flat ones that's on top of the other, so they go under it.
-  const under = sideways && !forward && Math.abs(toY - fromY) < 30 ? 28 : 0;
-  return <BaseEdge id={id} path={path} label={label} labelX={centerX} labelY={centerY + under} labelShowBg markerEnd={markerEnd} markerStart={markerStart} style={style} interactionWidth={interactionWidth} />;
+const CORNER = 6;
+
+/** A line through the points, with round corners. */
+function pathThrough(points: Point[]): string {
+  return points
+    .map((point, at) => {
+      const [before, after] = [points[at - 1], points[at + 1]];
+      if (!before) return `M${point.x} ${point.y}`;
+      if (!after) return `L${point.x} ${point.y}`;
+      const toward = (other: Point) => {
+        const length = Math.hypot(other.x - point.x, other.y - point.y) || 1;
+        const step = Math.min(CORNER, length / 2) / length;
+        return `${point.x + (other.x - point.x) * step} ${point.y + (other.y - point.y) * step}`;
+      };
+      return `L${toward(before)}Q${point.x} ${point.y} ${toward(after)}`;
+    })
+    .join("");
 }
 
-export const diagramEdgeTypes = { apart: ApartEdge };
+/** The route, moved to where the box really is. A long name can make one a bit taller than the route thought. */
+function onTheBoxes({ points, shifts }: Route, start: Point & { position: Position }, end: Point & { position: Position }): Point[] {
+  const moved = points.map((point) => ({ ...point }));
+  const move = (tip: Point, next: Point, { x, y, position }: typeof start, shift: number) => {
+    const sideways = position === Position.Left || position === Position.Right;
+    Object.assign(tip, sideways ? { x, y: y + shift } : { x: x + shift, y });
+    if (moved.length > 2) Object.assign(next, sideways ? { y: tip.y } : { x: tip.x });
+  };
+  move(moved[0]!, moved[1]!, start, shifts[0]);
+  move(moved.at(-1)!, moved.at(-2)!, end, shifts[1]);
+  return moved;
+}
+
+/** An arrow that goes around the other boxes and arrows (diagram-routes.ts). */
+function RoutedEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, markerEnd, markerStart, style, interactionWidth, data }: EdgeProps) {
+  const route = data?.route as Route | undefined;
+  const [plain, x, y] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const path = route ? pathThrough(onTheBoxes(route, { x: sourceX, y: sourceY, position: sourcePosition }, { x: targetX, y: targetY, position: targetPosition })) : plain;
+  return <BaseEdge id={id} path={path} label={label} labelX={route?.label.x ?? x} labelY={route?.label.y ?? y} labelShowBg markerEnd={markerEnd} markerStart={markerStart} style={style} interactionWidth={interactionWidth} />;
+}
+
+export const diagramEdgeTypes = { routed: RoutedEdge };
