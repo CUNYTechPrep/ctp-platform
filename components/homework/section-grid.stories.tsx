@@ -21,9 +21,9 @@ const meta = {
         { itemId: "d", week: 1, title: "Self-advocacy, week 1", interviewPrep: false, sheetHeading: "W1 Self-advocacy", due },
       ],
       rows: [
-        { memberId: "1", name: "Maya Okafor", signedIn: true, settled: 3, open: 4, pastDue: 0, cells: [cell("turned-in", "1a"), cell("turned-in-late", "1b"), cell("started", "1c"), { ...cell("turned-in", "1d"), noOneHelped: true }] },
-        { memberId: "2", name: "example-new-fellow", signedIn: false, settled: 0, open: 4, pastDue: 0, cells: [cell("not-started"), cell("not-started"), cell("not-started"), cell("not-started")] },
-        { memberId: "3", name: "Theo Brandt", signedIn: true, settled: 1, open: 4, pastDue: 1, cells: [cell("excused"), cell("excuse-asked"), cell("past-due"), cell("not-started")] },
+        { memberId: "1", name: "Maya Okafor", signedIn: true, left: false, settled: 3, open: 4, pastDue: 0, cells: [cell("turned-in", "1a"), cell("turned-in-late", "1b"), cell("started", "1c"), { ...cell("turned-in", "1d"), noOneHelped: true }] },
+        { memberId: "2", name: "example-new-fellow", signedIn: false, left: false, settled: 0, open: 4, pastDue: 0, cells: [cell("not-started"), cell("not-started"), cell("not-started"), cell("not-started")] },
+        { memberId: "3", name: "Theo Brandt", signedIn: true, left: false, settled: 1, open: 4, pastDue: 1, cells: [cell("excused"), cell("excuse-asked"), cell("past-due"), cell("not-started")] },
       ],
       excuses: [],
     },
@@ -46,6 +46,17 @@ export const Default: StoryObj<typeof meta> = {
   },
 };
 
+/** Homework for this section only stays with its TA, also after its fellow moves. */
+export const SomeoneMoved: StoryObj<typeof meta> = {
+  args: { grid: { ...meta.args.grid, rows: [...meta.args.grid.rows, { memberId: "4", name: "Ana Reyes", signedIn: true, left: true, settled: 1, open: 1, pastDue: 0, cells: [cell(null), cell(null), cell("turned-in", "4c"), cell(null)] }] } },
+  play: async ({ canvasElement }) => {
+    const row = within(within(canvasElement).getByRole("row", { name: /Ana Reyes/ }));
+    await expect(row.getByText("Not in this section anymore")).toBeVisible();
+    await expect(row.getAllByRole("link")).toHaveLength(1);
+    await expect(row.getByText("1 of 1")).toBeVisible();
+  },
+};
+
 /** Maya turned in Part 1, Theo hasn't yet, and Ana isn't on interview prep. Only Part 1 can be past due for Theo. */
 export const TwoParts: StoryObj<typeof meta> = {
   args: {
@@ -57,9 +68,9 @@ export const TwoParts: StoryObj<typeof meta> = {
         { itemId: "p2", week: 2, title: "Two notebooks", interviewPrep: true, sheetHeading: "W2 Small task: Two notebooks", due },
       ],
       rows: [
-        { memberId: "0", name: "Ana Reyes", signedIn: true, settled: 0, open: 0, pastDue: 0, cells: [cell(null), cell(null)] },
-        { memberId: "1", name: "Maya Okafor", signedIn: true, settled: 1, open: 2, pastDue: 0, cells: [cell("turned-in", "1a"), cell("not-started")] },
-        { memberId: "3", name: "Theo Brandt", signedIn: true, settled: 0, open: 1, pastDue: 1, cells: [cell("past-due"), cell("waiting")] },
+        { memberId: "0", name: "Ana Reyes", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [cell(null), cell(null)] },
+        { memberId: "1", name: "Maya Okafor", signedIn: true, left: false, settled: 1, open: 2, pastDue: 0, cells: [cell("turned-in", "1a"), cell("not-started")] },
+        { memberId: "3", name: "Theo Brandt", signedIn: true, left: false, settled: 0, open: 1, pastDue: 1, cells: [cell("past-due"), cell("waiting")] },
       ],
     },
   },

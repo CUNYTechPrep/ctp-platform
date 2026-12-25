@@ -82,6 +82,8 @@ describe("sections and access", () => {
     expect(canReadSubmission(ta!, { ...work, cohortId: "another-cohort" })).toBe(false);
     // Homework for the other section only, by someone who moved to this one.
     expect([ta, teacher].map((who) => canReadSubmission(who!, { ...work, sectionId: friday.id }))).toEqual([false, true]);
+    // Homework for this section only, by someone who moved to the other one, or left.
+    for (const authorSections of [[friday], []]) expect([ta, teacher, fri].map((who) => canReadSubmission(who!, { ...work, sectionId: tuesday.id, authorSections }))).toEqual([true, true, false]);
     // Someone who isn't in a section anymore.
     expect([tue, ta, teacher].map((who) => canReadSubmission(who!, { ...work, authorSections: [] }))).toEqual([true, false, true]);
     expect([canReviewSection(ta!, tuesday), canReviewSection(ta!, friday)]).toEqual([true, false]);

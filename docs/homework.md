@@ -324,8 +324,10 @@ Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
 Homework for one section stays with that section's TA, also after a fellow moves
-to the other one. Work of someone who isn't in a section anymore leaves the grid.
-An instructor can still open it by its link.
+to the other one or leaves. What they turned in or asked to be excused from for that
+section only keeps a row in its grid, marked “Not in this section anymore”. The rest
+of their work goes along to their new section. For someone who isn't in any section,
+an instructor can still open that by its link.
 
 Only the fellow sees which hints they asked for, so nobody pays for asking.
 Instructors see how many each problem took, on `/admin/homework`.

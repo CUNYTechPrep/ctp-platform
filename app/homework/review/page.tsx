@@ -31,12 +31,13 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
     return { sections, grid: await loadSectionGrid(db, section, week, new Date()) };
   });
   const { section, weeks, columns, rows, excuses } = grid;
+  const fellows = rows.filter(({ left }) => !left).length;
 
   return (
     <div>
       <PageHeader
         title="Who turned in what"
-        description={`${section.name}: ${rows.length} ${rows.length === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`}
+        description={`${section.name}: ${fellows} ${fellows === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`}
         actions={
           <Button asChild variant="outline">
             <Link href={`/homework/share?section=${section.slug}`}>Homework review</Link>

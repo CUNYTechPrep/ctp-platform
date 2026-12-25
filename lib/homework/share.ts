@@ -33,8 +33,9 @@ export async function loadFlagged(db: Db, section: ReviewSection, review: Homewo
   const rows = await db.shareFlag.findMany({
     where: {
       submission: {
-        user: { sectionMemberships: { some: { sectionId: section.id, role: "FELLOW" } } },
-        item: { cohortId: section.cohortId, OR: [{ sectionId: null }, { sectionId: section.id }], ...(review && { kind: review.kind, week: { gte: review.from, lte: review.to } }) },
+        // Homework for this section only stays on its list when its fellow moves.
+        OR: [{ item: { sectionId: section.id } }, { item: { sectionId: null }, user: { sectionMemberships: { some: { sectionId: section.id, role: "FELLOW" } } } }],
+        item: { cohortId: section.cohortId, ...(review && { kind: review.kind, week: { gte: review.from, lte: review.to } }) },
       },
     },
     orderBy: [{ submission: { item: { week: "asc" } } }, { submission: { item: { position: "asc" } } }, { submission: { user: { name: "asc" } } }],
