@@ -217,8 +217,13 @@ until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
 
-**Describing a drawing** is another way to fill in the editor, on exercises with
-`diagrams: tables`. A fellow types what they want, Haiku turns it into changes, and
+An arrow between tables can be on a column at each end (`sourceColumn` and
+`targetColumn`), which is how a foreign key is drawn: the column it leaves gets an FK
+tag, and the one it points at a key. Without columns the arrow is dashed. Nothing puts
+an arrow on a column because their names match. Seeing that is part of the exercise.
+
+**Describing a drawing** is how fellows draw on exercises with `diagrams: tables`,
+because saying what you want to build is the practice. By hand they only move tables. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
 the right of the drawing, and under it on a phone. The last few messages go along, so
 “call it visits instead” works. The log is only on the page and goes when they leave.
@@ -232,7 +237,9 @@ the right of the drawing, and under it on a phone. The last few messages go alon
 - A fellow can still list the wrong tables, and it draws those.
 - What they type isn't saved. `drawing_asks` has a row for each time, for the limit of
   30 a day and what it cost in tokens.
-- With no Haiku, the box isn't there. The mouse and the forms work the same.
+- An arrow is on a column only when they said that column is its end.
+- With no Haiku, the chat isn't there and the mouse and the forms do everything. When Haiku
+  stops answering or the day's limit is reached, the forms open under the drawing.
 
 **The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
 claim for each dimension (Agents, Execution, Ownership and Collaboration), with a

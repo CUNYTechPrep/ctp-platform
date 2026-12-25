@@ -33,6 +33,9 @@ const edgeSchema = z.object({
   id,
   source: id,
   target: id,
+  /** The column an arrow leaves from and the one it points at, between two tables. Without one, that end is on the whole table. */
+  sourceColumn: z.string().trim().min(1).max(80).optional(),
+  targetColumn: z.string().trim().min(1).max(80).optional(),
   bothWays: z.boolean().optional(),
   label: z.string().trim().max(80).optional(),
 });

@@ -162,7 +162,9 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const describe: AskToDraw = async (text, diagram, earlier) => {
     const answer = await post(`${api}/drawing`, { openedBy: userId, text, diagram, earlier });
     if (answer?.status === 200) return answer.data as Drawn;
-    return { problem: (answer?.data as { message?: string } | undefined)?.message ?? "The platform can't be reached right now. Try again in a moment, or use the forms." };
+    // The day's limit is a 409. A turned in answer is one too, and then the page is about to say so.
+    const out = !answer || answer.status === 409 || answer.status >= 500;
+    return { out, problem: (answer?.data as { message?: string } | undefined)?.message ?? "The platform can't be reached right now. Try again in a moment, or use the forms under your drawing." };
   };
 
   // The interviewer reads the saved work too.

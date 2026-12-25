@@ -52,7 +52,8 @@ export function isUntouched({ kind, diagrams }: { kind: HomeworkKindName; diagra
 /** What a drawing says, without where its boxes sit. */
 const shapeOf = ({ nodes, edges }: Diagram) => [
   nodes.map(({ id, data }) => [id, data.kind, squeeze(data.label), (data.columns ?? []).map(squeeze)]),
-  edges.map(({ source, target, bothWays, label }) => [source, target, Boolean(bothWays), squeeze(label ?? "")]),
+  // Columns only when there are some, so older drawings keep the hash they had.
+  edges.map(({ source, target, sourceColumn, targetColumn, bothWays, label }) => [source, target, Boolean(bothWays), squeeze(label ?? ""), ...(sourceColumn || targetColumn ? [squeeze(sourceColumn ?? ""), squeeze(targetColumn ?? "")] : [])]),
 ];
 
 /** Changes when the work does. Spaces, and dragging a box somewhere else, don't count, so they don't open the next hint. */

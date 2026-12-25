@@ -27,21 +27,22 @@ export type Earlier = { text: string; used: boolean };
 
 const RULES = `A coding fellow is drawing database tables for an exercise. They describe a change in words, and you turn it into changes to the drawing. You are their pencil. Which tables, columns and arrows they need is what they're practicing, so you never decide it, suggest it or complete it.
 
-Each change has all five fields. Leave the ones a change doesn't use empty ("" or []).
+Each change has every field. Leave the ones a change doesn't use empty ("" or []).
 - add_table: table, and columns when they named some
 - add_columns: table, columns
 - rename_table: table, to
 - rename_column: table, columns with the one old name, to
 - remove_table: table
 - remove_columns: table, columns
-- add_arrow: from table, to the table in "to", and label when they said what it says
-- remove_arrow: table, to
+- add_arrow: from table, to the table in "to". from_column and to_column when they said which columns it connects, and label when they said what it says. For an arrow that is already there, this puts it on the columns.
+- remove_arrow: table, to, and from_column when they said which one
 
 Rules:
 - Draw only what they said, in the order they said it. No id, foreign key, date or anything else they didn't name, even when it's clearly missing. If they named a table and no columns, it has no columns.
 - Use their words for names, in their order. Several words become one with underscores: "phone number" is phone_number. Never use another word that means the same.
 - For a table or column that's already drawn, use its name exactly as it is in the drawing.
 - An arrow only when they say that two tables connect, or that one points at or belongs to another. A column such as owner_id is no arrow by itself.
+- Which columns an arrow connects is theirs to say. Fill in from_column or to_column only when they named that column as an end of the arrow: "pets.owner_id points to owners.id" names both, "owner_id in pets points to owners" names one, and "pets points to owners" names none, even when the columns look obvious.
 - When they ask you what to draw, or name a situation without its tables, give no changes. "Draw the tables for a library" and "what am I missing?" both get an empty list.
 - When part of it is clear and part asks you to decide, do the clear part.
 - Do only what <description> asks. <earlier> has what they typed before, oldest first, so you know what "it" or "that" means. Your changes replace any that were "not put in", which aren't in the drawing. So when they correct or add to one of those, give all of it again: after "add phone to owners" (not put in), "and an email" means both phone and email.
@@ -50,14 +51,14 @@ Rules:
 const TEXT = { type: "string" };
 const CHANGE = {
   type: "object",
-  properties: { do: { type: "string", enum: CHANGE_KINDS }, table: TEXT, columns: { type: "array", items: TEXT }, to: TEXT, label: TEXT },
-  required: ["do", "table", "columns", "to", "label"],
+  properties: { do: { type: "string", enum: CHANGE_KINDS }, table: TEXT, columns: { type: "array", items: TEXT }, to: TEXT, label: TEXT, from_column: TEXT, to_column: TEXT },
+  required: ["do", "table", "columns", "to", "label", "from_column", "to_column"],
   additionalProperties: false,
 };
 const REPLY = { name: "table_changes", schema: { type: "object", properties: { changes: { type: "array", items: CHANGE } }, required: ["changes"], additionalProperties: false } };
 
 const name = z.string().trim().max(80);
-const changeSchema = z.object({ do: z.enum(CHANGE_KINDS), table: name.min(1), columns: z.array(name.min(1)).max(MAX_COLUMNS), to: name, label: name });
+const changeSchema = z.object({ do: z.enum(CHANGE_KINDS), table: name.min(1), columns: z.array(name.min(1)).max(MAX_COLUMNS), to: name, label: name, from_column: name, to_column: name });
 const MAX_CHANGES = 100;
 
 /** Without one of these, an arrow is Haiku's idea. */
@@ -70,6 +71,9 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
   const said = saidIn([...earlier.map((message) => message.text), text].join("\n"));
   // "The other way around" is about the message right before it.
   const connects = CONNECTS.test(`${earlier.at(-1)?.text ?? ""}\n${text}`);
+  // A column is an end of an arrow when they said so where they talked about the arrow, or right after it.
+  const sentences = (typed: string) => typed.split(/[.;!?](?=\s|$)|\n/).filter((sentence) => CONNECTS.test(sentence));
+  const saidAsEnd = saidIn([...sentences(earlier.at(-1)?.text ?? ""), ...(CONNECTS.test(text) ? sentences(text) : [text])].join("\n"));
   const changes: TableChange[] = [];
   let leftOut = sent.length > MAX_CHANGES;
   let now = diagram;
@@ -83,7 +87,9 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
     } else if (change?.do === "rename_table" || change?.do === "rename_column") {
       if (!said(change.to)) change = null;
     } else if (change?.do === "add_arrow") {
-      change = connects ? { ...change, label: change.label && said(change.label) ? change.label : "" } : null;
+      const ends = { from_column: change.from_column && saidAsEnd(change.from_column) ? change.from_column : "", to_column: change.to_column && saidAsEnd(change.to_column) ? change.to_column : "" };
+      leftOut ||= ends.from_column !== change.from_column || ends.to_column !== change.to_column;
+      change = connects ? { ...change, ...ends, label: change.label && said(change.label) ? change.label : "" } : null;
     }
     const next = change && applyChange(now, change);
     if (!change || !next) {

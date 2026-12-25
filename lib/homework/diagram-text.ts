@@ -7,6 +7,7 @@ export type DiagramText = { parts: string[]; arrows: string[]; youAreHere: strin
 /** The same diagram as short lists, for screen readers (and later for hints). */
 export function diagramToText(diagram: Diagram): DiagramText {
   const name = (nodeId: string) => diagram.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
+  const end = (nodeId: string, column?: string) => (column ? `${name(nodeId)}.${column}` : name(nodeId));
   return {
     parts: diagram.nodes.map(({ data }) => {
       const kind =
@@ -14,7 +15,8 @@ export function diagramToText(diagram: Diagram): DiagramText {
       return `${data.label}${kind}${data.alreadyWritten ? ", already written" : ""}`;
     }),
     arrows: diagram.edges.map((edge) => {
-      const line = edge.bothWays ? `${name(edge.source)} and ${name(edge.target)}, both ways` : `${name(edge.source)} to ${name(edge.target)}`;
+      const [from, to] = [end(edge.source, edge.sourceColumn), end(edge.target, edge.targetColumn)];
+      const line = edge.bothWays ? `${from} and ${to}, both ways` : `${from} to ${to}`;
       return edge.label ? `${line}: ${edge.label}` : line;
     }),
     youAreHere: diagram.nodes.find((node) => node.data.youAreHere)?.data.label ?? null,

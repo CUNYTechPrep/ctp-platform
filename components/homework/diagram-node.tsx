@@ -1,9 +1,11 @@
 "use client";
 
-import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { Check } from "lucide-react";
+import { Handle, Position, useEdges, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
+import { Check, KeyRound } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import type { Diagram } from "@/lib/homework/diagram";
+import { rowHandle } from "@/lib/homework/diagram-flow";
 import { PIECES } from "@/lib/homework/diagram-pieces";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +31,30 @@ function HereBadge() {
   );
 }
 
-function TableNode({ label, columns = [], here, alreadyWritten }: { label: string; columns?: string[]; here: boolean; alreadyWritten: boolean }) {
+/** One column. An arrow can be on it, and then it says which end of the link it is. */
+function ColumnRow({ column, pointsAway, pointedAt }: { column: string; pointsAway: boolean; pointedAt: boolean }) {
+  return (
+    <li className={cn("relative flex items-center gap-1.5 px-3 py-1 font-mono text-[13px]", (pointsAway || pointedAt) && "bg-accent text-accent-foreground")}>
+      <Handle id={rowHandle("left", column)} type="source" position={Position.Left} />
+      <Handle id={rowHandle("right", column)} type="source" position={Position.Right} />
+      <span className="min-w-0 flex-1 wrap-anywhere">{column}</span>
+      {pointedAt && <KeyRound className="size-3.5 shrink-0" aria-hidden="true" />}
+      {pointsAway && <span className="shrink-0 rounded border border-current px-1 font-sans text-[10px] leading-4 font-semibold">FK</span>}
+    </li>
+  );
+}
+
+function TableNode({ id, label, columns = [], here, alreadyWritten }: { id: string; label: string; columns?: string[]; here: boolean; alreadyWritten: boolean }) {
+  const edges = useEdges();
+  const measure = useUpdateNodeInternals();
+  const names = columns.join("\n");
+  const measured = useRef(names);
+  // React Flow finds the rows once by itself, and has to look again when they change.
+  useEffect(() => {
+    if (measured.current === names) return;
+    measured.current = names;
+    measure(id);
+  }, [measure, id, names]);
   return (
     <div data-slot="diagram-node" className={cn("relative w-44 rounded-lg border bg-card text-sm text-card-foreground", here ? "border-2 border-primary" : "border-muted-foreground", alreadyWritten && !here && "border-dashed")}>
       <Handles />
@@ -40,9 +65,12 @@ function TableNode({ label, columns = [], here, alreadyWritten }: { label: strin
           <li className="px-3 py-1 text-muted-foreground">No columns yet</li>
         ) : (
           columns.map((column, index) => (
-            <li key={index} className="px-3 py-1 font-mono wrap-anywhere text-[13px]">
-              {column}
-            </li>
+            <ColumnRow
+              key={index}
+              column={column}
+              pointsAway={edges.some((edge) => edge.source === id && edge.data?.sourceColumn === column)}
+              pointedAt={edges.some((edge) => edge.target === id && edge.data?.targetColumn === column)}
+            />
           ))
         )}
       </ul>
@@ -51,10 +79,10 @@ function TableNode({ label, columns = [], here, alreadyWritten }: { label: strin
 }
 
 /** A table with its columns, or a piece of a system. Pieces are 152 x 48, so an app map's positions fit. A long name makes one taller, because a TA has to be able to read it. */
-export function DiagramNode({ data }: NodeProps<DiagramFlowNode>) {
+export function DiagramNode({ id, data }: NodeProps<DiagramFlowNode>) {
   const here = Boolean(data.youAreHere);
   const { icon: Icon, shape } = PIECES[data.kind];
-  if (shape === "table") return <TableNode label={data.label} columns={data.columns} here={here} alreadyWritten={Boolean(data.alreadyWritten)} />;
+  if (shape === "table") return <TableNode id={id} label={data.label} columns={data.columns} here={here} alreadyWritten={Boolean(data.alreadyWritten)} />;
   const cylinder = shape === "cylinder";
   return (
     <div data-slot="diagram-node" className="relative">

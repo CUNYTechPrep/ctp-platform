@@ -10,11 +10,12 @@ const onChange = fn<(diagram: Diagram) => void>();
 const people: Diagram = { nodes: [{ id: "people", position: { x: 0, y: 0 }, data: { label: "people", kind: "table", columns: ["id", "name"] } }], edges: [] };
 const drawn = {
   changes: [
-    { do: "add_table" as const, table: "pets", columns: ["id", "name"], to: "", label: "" },
-    { do: "add_arrow" as const, table: "pets", columns: [], to: "people", label: "" },
+    { do: "add_table" as const, table: "pets", columns: ["id", "name", "person_id"], to: "", label: "", from_column: "", to_column: "" },
+    { do: "add_arrow" as const, table: "pets", columns: [], to: "people", label: "", from_column: "person_id", to_column: "id" },
   ],
   leftOut: false,
 };
+const ASKED = "pets with id, name and person_id. pets.person_id points to people.id";
 const BOX = "What to draw";
 
 /** Describing a drawing, inside the editor it changes. */
@@ -34,7 +35,7 @@ type Story = StoryObj<typeof meta>;
 
 async function describeIt(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
-  await userEvent.type(canvas.getByLabelText(BOX), "pets with id and name, and an arrow from pets to people");
+  await userEvent.type(canvas.getByLabelText(BOX), ASKED);
   await userEvent.click(canvas.getByRole("button", { name: "Draw it" }));
   return canvas;
 }
@@ -43,12 +44,15 @@ async function describeIt(canvasElement: HTMLElement) {
 export const DescribeUseAndUndo: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
-    await expect(await canvas.findByText("Add the table pets: id, name")).toBeVisible();
-    await expect(onDescribe).toHaveBeenCalledWith("pets with id and name, and an arrow from pets to people", people, []);
+    await expect(await canvas.findByText("Add the table pets: id, name, person_id")).toBeVisible();
+    await expect(onDescribe).toHaveBeenCalledWith(ASKED, people, []);
     await expect(onChange).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
-    await waitFor(() => expect(onChange.mock.lastCall![0]).toMatchObject({ nodes: [{ id: "people" }, { id: "pets" }], edges: [{ source: "pets", target: "people" }] }));
+    await waitFor(() => expect(onChange.mock.lastCall![0]).toMatchObject({ nodes: [{ id: "people" }, { id: "pets" }], edges: [{ source: "pets", target: "people", sourceColumn: "person_id", targetColumn: "id" }] }));
     await expect(canvas.getByLabelText(BOX)).toHaveValue("");
+    // The arrow is on the two columns, and each says which end it is.
+    await expect(await canvas.findByText("FK")).toBeVisible();
+    await expect(canvas.getByText("Arrow: pets.person_id to people.id")).toBeInTheDocument();
     await userEvent.click(await canvas.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(onChange.mock.lastCall![0]).toEqual(people));
     await expect(canvas.queryByRole("button", { name: "Undo" })).toBeNull();
@@ -63,20 +67,38 @@ export const SayingItBetter: Story = {
     const canvas = await describeIt(canvasElement);
     await canvas.findByRole("button", { name: "Use this" });
     await userEvent.type(canvas.getByLabelText(BOX), "call it animals{Enter}");
-    await waitFor(() => expect(onDescribe).toHaveBeenLastCalledWith("call it animals", people, [{ text: "pets with id and name, and an arrow from pets to people", used: false }]));
+    await waitFor(() => expect(onDescribe).toHaveBeenLastCalledWith("call it animals", people, [{ text: ASKED, used: false }]));
     await expect(await canvas.findByText("Not used.")).toBeVisible();
     await waitFor(() => expect(canvas.getAllByRole("button", { name: "Use this" })).toHaveLength(1));
   },
 };
 
-/** Undo would take their own change away too, so it goes. */
-export const NoUndoAfterAChangeByHand: Story = {
+/** Moving a table is tidying up. It stays where they put it, and Undo is still there. */
+export const UndoAfterMovingATable: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
-    await expect(await canvas.findByRole("button", { name: "Undo" })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Remove people" }));
-    await waitFor(() => expect(canvas.queryByRole("button", { name: "Undo" })).toBeNull());
+    await canvas.findByRole("button", { name: "Undo" });
+    const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
+    await userEvent.click(table);
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.position.y).toBeGreaterThan(0));
+    const { position } = onChange.mock.lastCall![0].nodes[0]!;
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(onChange.mock.lastCall![0]).toEqual({ nodes: [{ ...people.nodes[0], position }], edges: [] }));
+  },
+};
+
+/** They draw by saying it. */
+export const NoForms: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("form")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Remove people" })).toBeNull();
+    await userEvent.click(canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!);
+    await userEvent.keyboard("{Backspace}");
+    await expect(canvas.getByText("people (table: id, name)")).toBeInTheDocument();
+    await expect(onChange).not.toHaveBeenCalled();
   },
 };
 
@@ -112,12 +134,15 @@ export const AskedWhatToDraw: Story = {
   },
 };
 
+/** With nobody to describe it to, the forms come back, so the homework can still be done. */
 export const Out: Story = {
   beforeEach: () => {
-    onDescribe.mockResolvedValue({ problem: "This can't draw right now. Try again in a minute, or use the forms." });
+    onDescribe.mockResolvedValue({ problem: "This can't draw right now. Try again in a minute, or use the forms under your drawing.", out: true });
   },
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await expect(await canvas.findByText(/use the forms/)).toBeVisible();
+    await expect(canvas.getByRole("form", { name: "Add a table" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Remove people" })).toBeVisible();
   },
 };
