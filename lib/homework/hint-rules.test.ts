@@ -8,6 +8,27 @@ describe("saysNever", () => {
     expect(saysNever("a hash-map", ["hash map"])).toBe("hash map");
     expect(saysNever("two hash maps", ["hash map"])).toBe("hash map");
   });
+  it.each([
+    ["Use a hashmap here?", "hash map"],
+    ["a HashMap, maybe", "hash map"],
+    ["two hashmaps", "hash map"],
+    ["a hash_map", "hash map"],
+    ["a hash\u2011map", "hash map"],
+    ["a hash map", "hashmap"],
+    ["a look-up table", "lookup table"],
+    ["a lookup table", "look-up table"],
+    ["what does count+=1 do", "count += 1"],
+    ["the ownerid", "owner_id"],
+    ["one to many", "one-to-many"],
+  ])("finds %j when the list has %j", (text, phrase) => expect(saysNever(text, [phrase])).toBe(phrase));
+  it.each([
+    ["put the coat away", "a way"],
+    ["a rehash mapped out", "hash map"],
+    ["row 21", "row 2 1"],
+    ["Which hash, and which map?", "hash map"],
+    ["the longest name. Length matters", "longest.length"],
+    ["set it up", "setup"],
+  ])("leaves %j alone when the list has %j", (text, phrase) => expect(saysNever(text, [phrase])).toBeNull());
   it("only finds whole words", () => expect(saysNever("unlock the clock", ["lock"])).toBeNull());
   it("counts the signs in a piece of code", () => {
     expect(saysNever("count them all", ["count++", "count += 1"])).toBeNull();
