@@ -4,7 +4,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
-import { EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useId, useRef } from "react";
@@ -37,6 +37,9 @@ const languageExtensions: Record<RunnerLanguage, Extension> = {
   typescript: [javascript({ typescript: true }), indentUnit.of("  ")],
   python: [python(), indentUnit.of("    ")],
 };
+
+/** Turning it in late closes the box while it's open, so this part can change. */
+const canType = new Compartment();
 
 export type CodeDrafts = Record<RunnerLanguage, string>;
 
@@ -83,7 +86,7 @@ export function CodeEditor({ initialDrafts, language, onLanguageChange, onChange
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           languageExtensions[forLanguage],
           theme,
-          EditorState.readOnly.of(readOnly),
+          canType.of(EditorState.readOnly.of(readOnly)),
           EditorView.contentAttributes.of({ "aria-labelledby": labelId, "aria-describedby": helpId }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) changed.current?.(update.state.doc.toString(), forLanguage);
@@ -107,6 +110,12 @@ export function CodeEditor({ initialDrafts, language, onLanguageChange, onChange
     shown.current = language;
     view.current.setState(states.current[language]!);
   }, [language]);
+
+  useEffect(() => {
+    const effects = canType.reconfigure(EditorState.readOnly.of(readOnly));
+    for (const each of RUNNER_LANGUAGES) if (each !== shown.current) states.current[each] = states.current[each]!.update({ effects }).state;
+    view.current?.dispatch({ effects });
+  }, [readOnly]);
 
   return (
     <div className={cn("grid min-w-0 gap-2", className)}>
