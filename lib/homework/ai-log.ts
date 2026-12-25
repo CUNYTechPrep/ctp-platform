@@ -14,17 +14,25 @@ export const MAX_FILE_BYTES = 30_000_000;
 const HIDDEN = "[hidden]";
 
 // Wide on purpose. A name hidden by mistake costs nothing, and a key that gets through can.
+// What is hidden already stays as it is, because the server does this once more.
 // Each one reads a long word once, not again from every letter, because a file can be big.
 const SECRETS: [RegExp, string][] = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN],
   // Keys that start in a way everyone knows, and signed tokens.
-  [/\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|npm_\w{30,}|hf_\w{20,}|whsec_\w{16,}|[rs]k_(?:live|test)_\w{10,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g, HIDDEN],
+  [/\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|npm_\w{30,}|hf_\w{20,}|npg_\w{8,}|napi_\w{20,}|whsec_\w{16,}|[rs]k_(?:live|test)_\w{10,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g, HIDDEN],
   // postgres://name:password@host
   [/(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]*:[^\s/@]+@/gi, `$1${HIDDEN}@`],
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{12,}/g, `$1 ${HIDDEN}`],
-  // Lines of an .env file.
-  [/^([ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]{2,}\s*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
-  [/((?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)(["']?\s*(?:[:=]|\bis\b)\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1$2${HIDDEN}`],
+  // curl -u name:password, and a key with nothing after the colon.
+  [/(?<![\w-])(-[a-zA-Z]{0,8}[uU]|--(?:proxy-)?user)([ \t]*=?[ \t]*)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"':]+:[^\s"']*)/g, `$1$2${HIDDEN}`],
+  // Lines of an .env file, also in a diff or a quote, or with a line number in front.
+  [/^([ \t]*(?:\d{1,6}[ \t]*[:|→\t][ \t]*)?[ \t+>$|-]*(?:(?:export|set|ENV|ARG)[ \t]+)?[A-Z][A-Z0-9_]{2,}[ \t]*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
+  // OPENAI_KEY: or DB_PASS= anywhere in a line. The first look finds the word, so a long name is only read once.
+  [/(\b(?=[A-Z0-9_]*_(?:KEY|PASS|PWD|PW|PASSPHRASE|SECRET|TOKEN|DSN|CREDS?)(?:_|\b))[A-Z][A-Z0-9_]*["']?[ \t]*(?::|={1,3})[ \t]*)(?:\[hidden\]|"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/g, `$1${HIDDEN}`],
+  // db_pass and dbPass always. stripe_key and stripeKey only when the value looks like a key, because sortKey is a word too.
+  [/(\b(?:(?=\w*(?:_pass|_pwd|_pw|[a-z]Pass|[a-z]Pwd)\b)\w+|pwd|passphrase)["']?[ \t]*[:=][ \t]*)(?:\[hidden\]|"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/g, `$1${HIDDEN}`],
+  [/(\b(?=\w*(?:_key|[a-z]Key)\b)\w+["']?[ \t]*[:=][ \t]*)(["'`]?)(?=[\w./+=-]*\d)(?=[\w./+=-]*[a-zA-Z])[\w./+=-]{12,}\2/g, `$1${HIDDEN}`],
+  [/((?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)(["']?\s*(?:[:=]|\bis\b)\s*)(?:\[hidden\]|"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1$2${HIDDEN}`],
   // Anything long with letters and numbers mixed.
   [/\b(?=\w*\d)(?=\w*[a-zA-Z])\w{32,}/g, HIDDEN],
   [/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
