@@ -25,7 +25,7 @@ import {
   type RefusalReason,
   type SignInDecision,
 } from "./policy";
-import { RATE_LIMIT_MESSAGE } from "./messages";
+import { RATE_LIMIT_MESSAGE, SIGN_IN_BUSY_MESSAGE } from "./messages";
 import type { Role } from "../roles";
 import {
   MAGIC_LINK_EMAIL_RULE,
@@ -131,6 +131,11 @@ export async function screenMagicLinkEmail(deps: HookDeps, email: string): Promi
   return refusalFor(decision.reason, decision.role);
 }
 
+const overLimit = ({ busy }: { busy?: true }): Refusal =>
+  busy
+    ? { code: "sign_in_busy", message: SIGN_IN_BUSY_MESSAGE, status: "TOO_MANY_REQUESTS" }
+    : { code: "rate_limited", message: RATE_LIMIT_MESSAGE, status: "TOO_MANY_REQUESTS" };
+
 /**
  * Magic-link request. Rate limits per email and (when Cloudflare supplies it) per
  * IP, then applies the policy. A refused request sends no email.
@@ -147,14 +152,10 @@ export async function screenMagicLinkRequest(
   // before it can debit the per-address allowance of someone else's email.
   if (input.clientIp) {
     const ipLimit = await consumeRateLimit(store, `rl:magic-link:ip:${await hashKeyPart(input.clientIp)}`, MAGIC_LINK_IP_RULE);
-    if (!ipLimit.allowed) {
-      return { code: "rate_limited", message: RATE_LIMIT_MESSAGE, status: "TOO_MANY_REQUESTS" };
-    }
+    if (!ipLimit.allowed) return overLimit(ipLimit);
   }
   const emailLimit = await consumeRateLimit(store, `rl:magic-link:email:${await hashKeyPart(email)}`, MAGIC_LINK_EMAIL_RULE);
-  if (!emailLimit.allowed) {
-    return { code: "rate_limited", message: RATE_LIMIT_MESSAGE, status: "TOO_MANY_REQUESTS" };
-  }
+  if (!emailLimit.allowed) return overLimit(emailLimit);
   return screenMagicLinkEmail(deps, email);
 }
 

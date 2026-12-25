@@ -32,7 +32,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 
 | Entry point | Hook (`lib/auth/create-auth.ts`) | What it refuses |
 | --- | --- | --- |
-| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 30 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. |
+| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 300 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. |
 | Magic-link verify `GET /api/auth/magic-link/verify` | `hooks.before` | Refusals that appeared after the link was sent (for example a role change). Redirects to the sign-in page with `error=<code>`. The token is not consumed. |
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
@@ -250,10 +250,14 @@ other roles.
   or is suspended. We accept that: the sign-in page must tell a fellow to use
   GitHub, and the per-email rate limit bounds how fast an address can be probed.
   The rate limiter counts refused requests too.
-- **Rate limits.** 5 magic-link requests per email per 15 minutes, and 30 per
+- **Rate limits.** 5 magic-link requests per email per 15 minutes, and 300 per
   client IP per 15 minutes. The IP limit only applies when Cloudflare sets
   `cf-connecting-ip` (production), and it is generous because demo-night
-  visitors share one venue network. The 6th request for an address gets HTTP 429. Better Auth's built-in limiter is off, because it stores counts
+  visitors share one venue network. The 15 minutes start with the first request and
+  don't move, so people who keep coming can't hold a limit shut. The 6th request for
+  an address gets HTTP 429 (`rate_limited`). KV takes about one write a second for a
+  key, so a count that can't be saved is tried again for about three seconds. After
+  that the page says to wait a few seconds (`sign_in_busy`, 429). Better Auth's built-in limiter is off, because it stores counts
   per isolate.
 - **Magic-link tokens** are valid for 15 minutes and for one use. They are stored
   in the `verifications` table in plain text (Better Auth's default `storeToken:
