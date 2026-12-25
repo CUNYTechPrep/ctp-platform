@@ -42,8 +42,8 @@ the setup below leaves CI green.
 - Sign-in on a preview URL sends you back to staging, because
   `BETTER_AUTH_URL` and the GitHub OAuth callback are the staging URL. Check
   signed-out pages on the preview, and signed-in pages on staging after merge.
-- A PR that adds a migration gets no preview. Test it locally with
-  `pnpm db:migrate`.
+- A PR that adds a migration gets no preview, and neither does one on top of it.
+  Test it locally with `pnpm db:migrate`.
 
 ## One-time setup (Ryan)
 
