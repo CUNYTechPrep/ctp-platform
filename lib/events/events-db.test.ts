@@ -45,6 +45,27 @@ describe("events table", () => {
     }
   });
 
+  it("doesn't let a reader match a page they opened to the person whose page it is", async () => {
+    const make = (name: string) => db.user.create({ data: { name, email: `${name}-${SUBJECT}@ctp-test.example`, profile: { create: { slug: `${name}-${SUBJECT}`.slice(0, 40) } } }, include: { profile: true } });
+    const [owner, viewer] = [await make("owner"), await make("viewer")];
+    try {
+      const about = { subjectId: owner.profile!.id };
+      await recordEvent(db, "core.profile.viewed", { ...about, actorId: viewer.id, properties: { viewerRole: "FELLOW" } });
+      await recordEvent(db, "core.profile.updated", { ...about, actorId: owner.id, properties: { visibility: "PLATFORM", skillCount: 0, hasBio: false, hasLinkedin: false } });
+      await sql.query("BEGIN");
+      await sql.query("SET LOCAL ROLE ctp_data_reader");
+      const { rows } = await sql.query("select event_name, person_id, subject_id from analytics.events where person_id = any($1) order by event_name", [[owner.id, viewer.id]]);
+      expect(rows).toEqual([
+        { event_name: "core.profile.updated", person_id: owner.id, subject_id: null },
+        { event_name: "core.profile.viewed", person_id: viewer.id, subject_id: owner.profile!.id },
+      ]);
+    } finally {
+      await sql.query("ROLLBACK");
+      await db.event.deleteMany({ where: { actorId: { in: [owner.id, viewer.id] } } });
+      await db.user.deleteMany({ where: { id: { in: [owner.id, viewer.id] } } });
+    }
+  });
+
   it.each([
     ["a name with two parts", "core.viewed", "core"],
     ["a module that does not match the name", "core.profile.viewed", "admin"],
