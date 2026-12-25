@@ -26,6 +26,12 @@ it("moves an arrow to the nearest sides when a box moves", () => {
   expect(onNearestSides(edges, at(0, 200))[1]).toBe(edges[1]);
 });
 
+it("draws two arrows that go opposite ways next to each other", () => {
+  const node = (id: string, x: number) => ({ id, position: { x, y: 0 }, data: { label: id, kind: "box" as const } });
+  const { edges } = toFlow({ nodes: [node("a", 0), node("b", 200), node("c", 400)], edges: [{ id: "1", source: "a", target: "b" }, { id: "2", source: "b", target: "a" }, { id: "3", source: "b", target: "c" }] });
+  expect(edges.map(({ type }) => type)).toEqual(["apart", "apart", "smoothstep"]);
+});
+
 it("comes back the same after a trip through React Flow", () => {
   const diagram = {
     nodes: [

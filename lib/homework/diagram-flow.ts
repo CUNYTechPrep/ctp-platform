@@ -34,6 +34,7 @@ type Placed = { id: string; position: Point; data?: Partial<Diagram["nodes"][num
 export function onNearestSides(edges: Edge[], nodes: Placed[]): Edge[] {
   const places = new Map(nodes.map((node) => [node.id, node]));
   const fellowDrew = !nodes.some(({ data }) => data?.youAreHere);
+  const ways = new Set(edges.map(({ source, target }) => `${source}\n${target}`));
   return edges.map((edge) => {
     const [from, to] = [places.get(edge.source), places.get(edge.target)];
     if (!from || !to) return edge;
@@ -42,7 +43,9 @@ export function onNearestSides(edges: Edge[], nodes: Placed[]): Edge[] {
     const [sourceSide, targetSide] = (out ?? into) ? rowSidesFor(from.position, to.position) : sidesFor(from.position, to.position);
     // Dashed until it's on a column.
     const loose = fellowDrew && from.data?.kind === "table" && to.data?.kind === "table" && !out && !into;
-    return { ...edge, sourceHandle: out ? `${sourceSide}:${out}` : sourceSide, targetHandle: into ? `${targetSide}:${into}` : targetSide, ...(loose ? { style: { strokeDasharray: "6 4" } } : {}) };
+    // Another one goes the other way, so they're drawn next to each other (diagram-edge.tsx).
+    const apart = !out && !into && ways.has(`${edge.target}\n${edge.source}`);
+    return { ...edge, type: apart ? "apart" : "smoothstep", sourceHandle: out ? `${sourceSide}:${out}` : sourceSide, targetHandle: into ? `${targetSide}:${into}` : targetSide, ...(loose ? { style: { strokeDasharray: "6 4" } } : {}) };
   });
 }
 
