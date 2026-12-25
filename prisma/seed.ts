@@ -30,14 +30,13 @@ import type { Db } from "../lib/auth/store";
 import { createAdapter } from "../lib/db";
 import {
   CURRENT_COHORT_SLUG,
-  FAKE_LOGIN_PREFIX,
   FAKE_ORGANIZATIONS,
   PAST_COHORT_SLUG,
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
-import { fakeSections, withTesters } from "../lib/dev-data/fake-sections";
+import { fakeSections } from "../lib/dev-data/fake-sections";
 import { decideSeed } from "../lib/dev-data/seed-guard";
 import type { Diagram } from "../lib/homework/diagram";
 import { checkSolutions } from "../scripts/homework/check-solutions";
@@ -356,13 +355,10 @@ async function seedHomework(): Promise<number> {
   const isWebDevFellow = (person: (typeof people)[number]) => person.role === "FELLOW" && person.cohortMemberships.some(({ track, cohort }) => track === "WEB_DEV" && cohort.slug === COHORT_SLUG);
   const maya = "example-maya-okafor";
   const fellows = people.filter(isWebDevFellow).map(({ githubLogin }) => githubLogin!).filter((login) => login !== maya);
-  const testers = await db.sectionMember.findMany({
-    where: { section: { cohort: { slug: COHORT_SLUG } }, NOT: { githubLogin: { startsWith: FAKE_LOGIN_PREFIX } } },
-    select: { githubLogin: true, role: true, interviewPrep: true, section: { select: { slug: true } } },
-    orderBy: { githubLogin: "asc" },
-  });
-  const sections = withTesters(fakeSections({ fellows: [maya, ...fellows], fridayTa: "example-priya-nair", tuesdayTa: "example-daniel-park", instructor: "example-carlos-benitez" }, new Date()), testers.map(({ section, githubLogin, ...rest }) => ({ section: section.slug, github: githubLogin, ...rest })));
-  const saved = await saveSections(db as unknown as Db, sections);
+  const sections = fakeSections({ fellows: [maya, ...fellows], fridayTa: "example-priya-nair", tuesdayTa: "example-daniel-park", instructor: "example-carlos-benitez" }, new Date());
+  // Whoever tests with their own account stays in their section, whatever their GitHub login looks like.
+  const madeUp = people.map(({ githubLogin }) => githubLogin!);
+  const saved = await saveSections(db as unknown as Db, sections, { mayRemove: madeUp });
   if (!saved.ok) throw new Error(saved.message);
 
   const folder = process.env.HOMEWORK_DIR || fileURLToPath(new URL("../examples/homework", import.meta.url));
@@ -379,7 +375,7 @@ async function seedHomework(): Promise<number> {
     if (published !== "published" && published !== "already") throw new Error(`${slug} couldn't be published: ${published}.`);
   }
 
-  await seedSubmissions(maya);
+  await seedSubmissions(maya, madeUp);
   return result.problems.length;
 }
 
@@ -396,10 +392,10 @@ const SEED_DRAWING = {
  * the Friday section gets a different mix. Work someone did by hand on the same
  * item is left alone, and so is everyone who isn't made up.
  */
-async function seedSubmissions(maya: string): Promise<void> {
+async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
   const [items, members] = await Promise.all([
     db.homeworkItem.findMany({ where: { cohort: { slug: COHORT_SLUG }, week: 1, slug: { in: ["longest-name", "thirsty-plants", "library-hold"] } }, orderBy: { position: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, include: { starters: true } } } }),
-    db.sectionMember.findMany({ where: { role: "FELLOW", githubLogin: { startsWith: FAKE_LOGIN_PREFIX }, section: { slug: "friday", cohort: { slug: COHORT_SLUG } } }, orderBy: { githubLogin: "asc" } }),
+    db.sectionMember.findMany({ where: { role: "FELLOW", githubLogin: { in: madeUp }, section: { slug: "friday", cohort: { slug: COHORT_SLUG } } }, orderBy: { githubLogin: "asc" } }),
   ]);
   const people = await db.user.findMany({ where: { githubLogin: { in: members.map(({ githubLogin }) => githubLogin) } }, select: { id: true, githubLogin: true } });
   const due = await db.classSession.findFirstOrThrow({ where: { week: 2, section: { slug: "friday", cohort: { slug: COHORT_SLUG } } } });

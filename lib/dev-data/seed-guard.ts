@@ -19,14 +19,18 @@ export type SeedDecision = {
 
 const SEEDED = new Set<string>(SAMPLE_PEOPLE.map(({ email }) => email));
 
-/** True when the seed's own made-up people are in the database. Nobody can sign in as one of them on a deployed Worker. */
-export const hasSeededPeople = (emails: readonly string[]) => emails.some((email) => SEEDED.has(email));
+/**
+ * True when anybody in the database is made up. It looks for the kind of address
+ * and not for the seed's own people, so it still finds the rest after somebody
+ * deleted a few of them. Real people can't have such an address.
+ */
+export const hasMadeUpPeople = (emails: readonly string[]) => emails.some(isReservedEmail);
 
 /**
  * May the seed write here?
  * - Only made-up people, or nobody yet: yes.
  * - Real people too: only on staging, and only when every one of them came after
- *   the made-up people did. A database that real people were in first is refused
+ *   the first of the seed's people did. A database that real people were in first is refused
  *   there too.
  */
 export function decideSeed(people: readonly PersonRow[], { staging }: { staging: boolean }): SeedDecision {

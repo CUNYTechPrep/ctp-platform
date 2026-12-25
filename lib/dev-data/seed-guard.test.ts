@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideSeed, hasSeededPeople } from "./seed-guard";
+import { decideSeed, hasMadeUpPeople } from "./seed-guard";
 
 const person = (email: string, day: number) => ({ email, createdAt: new Date(Date.UTC(2027, 0, day)) });
 const maya = person("maya.okafor@example.com", 5);
@@ -34,10 +34,11 @@ describe("decideSeed", () => {
   });
 });
 
-describe("hasSeededPeople", () => {
-  it("finds the seed's own people, and nobody else", () => {
-    expect(hasSeededPeople(["a@ctp.internal", "maya.okafor@example.com"])).toBe(true);
-    expect(hasSeededPeople(["a@ctp.internal", "someone@example.com"])).toBe(false);
-    expect(hasSeededPeople([])).toBe(false);
+describe("hasMadeUpPeople", () => {
+  it("finds anybody made up, also when only one of them is left", () => {
+    expect(hasMadeUpPeople(["a@ctp.internal", "maya.okafor@example.com"])).toBe(true);
+    expect(hasMadeUpPeople(["a@ctp.internal", "aiden.abara.01@example.com"])).toBe(true);
+    expect(hasMadeUpPeople(["a@ctp.internal"])).toBe(false);
+    expect(hasMadeUpPeople([])).toBe(false);
   });
 });

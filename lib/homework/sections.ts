@@ -51,8 +51,11 @@ export type SectionsInput = z.infer<typeof sectionsSchema>;
 /**
  * Makes the sections in the file match the file. A person who is no longer in
  * it loses their place in the section, and their submissions stay.
+ *
+ * With `mayRemove`, only those GitHub logins can lose their place, and anybody
+ * else who is in a section stays as they are. The seed uses it for its made-up people.
  */
-export async function saveSections(db: Db, input: SectionsInput): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function saveSections(db: Db, input: SectionsInput, { mayRemove }: { mayRemove?: readonly string[] } = {}): Promise<{ ok: true } | { ok: false; message: string }> {
   const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
   if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
   const fellows = input.sections.flatMap(({ members }) => members.filter(({ role }) => role === "FELLOW").map(({ github }) => github));
@@ -76,7 +79,7 @@ export async function saveSections(db: Db, input: SectionsInput): Promise<{ ok: 
       for (const { week, startsAt } of classes) {
         await tx.classSession.upsert({ where: { sectionId_week: { sectionId: section.id, week } }, update: { startsAt }, create: { sectionId: section.id, week, startsAt } });
       }
-      await tx.sectionMember.deleteMany({ where: { sectionId: section.id, githubLogin: { notIn: members.map(({ github }) => github) } } });
+      await tx.sectionMember.deleteMany({ where: { sectionId: section.id, githubLogin: { notIn: members.map(({ github }) => github), ...(mayRemove && { in: [...mayRemove] }) } } });
       for (const { github: githubLogin, role, interviewPrep } of members) {
         const values = { role, interviewPrep: interviewPrep ?? false, userId: userIds.get(githubLogin) };
         await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: values, create: { sectionId: section.id, githubLogin, ...values } });

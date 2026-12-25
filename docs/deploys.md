@@ -31,7 +31,7 @@ and the page-error gate) on every push and PR. After it passes:
 
 `.github/workflows/deploy-production.yml` runs only by hand from `main`. It
 checks that CI passed on that commit, runs `pnpm db:deploy` against production
-(never the seed), stops if the seed's made-up people are in that database, builds
+(never the seed), stops if made-up people are in that database, builds
 for production and deploys.
 
 Each job skips with a notice until its secrets exist, so merging this before

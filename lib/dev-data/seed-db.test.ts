@@ -69,18 +69,26 @@ describe("the seed on staging", () => {
 
   it("runs again after somebody signed in, and leaves their place and work alone", async () => {
     await signIn("a-tester", "1 second");
-    await sql.query(`insert into section_members (id, "sectionId", "githubLogin", role, "updatedAt") select 'a-tester', id, 'a-tester', 'FELLOW', now() from sections where slug = 'friday'`);
+    // A real GitHub login can start the way the made-up ones do.
+    await signIn("example-tester", "1 second");
+    await sql.query(`insert into section_members (id, "sectionId", "githubLogin", "userId", role, "updatedAt") select 'a-tester', id, 'a-tester', 'a-tester', 'FELLOW', now() from sections where slug = 'friday'`);
+    await sql.query(`insert into section_members (id, "sectionId", "githubLogin", "userId", role, "interviewPrep", "updatedAt") select 'example-tester', id, 'example-tester', 'example-tester', 'FELLOW', true, now() from sections where slug = 'friday'`);
     await sql.query(`insert into submissions (id, "itemId", "userId", "versionId", body, "updatedAt") select 'a-tester', i.id, 'a-tester', v.id, 'My own answer', now() from homework_items i join homework_versions v on v."itemId" = i.id where i.slug = 'library-hold'`);
     await sql.query(`update section_members set role = 'TA' where "githubLogin" = 'example-maya-okafor'`);
+    // Maya belongs in the Friday section only, so the seed has to take her out of this one again.
+    await sql.query(`insert into section_members (id, "sectionId", "githubLogin", role, "updatedAt") select 'moved', s.id, 'example-maya-okafor', 'TA', now() from sections s where s.slug = 'tuesday'`);
 
     const again = await seed({ SEED_STAGING: "1" });
     expectOk(again, true);
-    expect(again.said).toContain("1 user(s) signed in here after it was seeded");
+    expect(again.said).toContain("2 user(s) signed in here after it was seeded");
 
-    const { rows } = await sql.query(`select m."githubLogin", m.role, (select array_agg(s.body) from submissions s where s."userId" = m."userId") as work from section_members m where m."githubLogin" in ('a-tester', 'example-maya-okafor') order by 1`);
-    expect(rows[0]).toEqual({ githubLogin: "a-tester", role: "FELLOW", work: ["My own answer"] });
-    // And the made-up people are back to how they began.
-    expect(rows[1]).toMatchObject({ githubLogin: "example-maya-okafor", role: "FELLOW" });
+    const { rows } = await sql.query(`select m."githubLogin", m.role, m."interviewPrep", (select array_agg(s.body) from submissions s where s."userId" = m."userId") as work from section_members m where m."githubLogin" in ('a-tester', 'example-tester', 'example-maya-okafor') order by 1`);
+    expect(rows).toEqual([
+      { githubLogin: "a-tester", role: "FELLOW", interviewPrep: false, work: ["My own answer"] },
+      // And the made-up people are back to how they began.
+      expect.objectContaining({ githubLogin: "example-maya-okafor", role: "FELLOW" }),
+      { githubLogin: "example-tester", role: "FELLOW", interviewPrep: true, work: null },
+    ]);
   }, 2 * MINUTE);
 
   it("refuses the same database anywhere but in the staging deploy", async () => {

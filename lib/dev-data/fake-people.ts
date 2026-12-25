@@ -53,9 +53,6 @@ export const DEFAULT_COUNTS: FakeCounts = {
   eplPartners: 4,
 };
 
-/** Every made-up GitHub login starts with this. */
-export const FAKE_LOGIN_PREFIX = "example-";
-
 export const CURRENT_COHORT_SLUG = "spring-2027";
 export const PAST_COHORT_SLUG = "spring-2026";
 /** Organizations the generated recruiters and partners work at. prisma/seed.ts creates them. */
@@ -175,7 +172,7 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
     return {
       name,
       email: `${base.replace(/-/g, ".")}.${number}@example.com`,
-      githubLogin: `${FAKE_LOGIN_PREFIX}${base}-${number}`,
+      githubLogin: `example-${base}-${number}`,
       slug: `${base}-${number}`,
     };
   };

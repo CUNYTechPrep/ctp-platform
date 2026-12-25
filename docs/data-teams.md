@@ -47,15 +47,19 @@ seed failed: This database has 3 user(s) whose email is not at a reserved domain
 
 **Staging** is the exception, because staff and testers sign in there. CI runs the
 seed with `SEED_STAGING=1` on each deploy, and then it goes on when every real
-person came after the made-up ones (`lib/dev-data/seed-guard.ts`). It leaves their
-accounts, their work and their place in a section alone. A database that real
-people were in first is still refused, so that setting can't open production.
-Don't set it anywhere else.
+person came after the first of the seed's people (`lib/dev-data/seed-guard.ts`). It
+leaves their accounts, their work and their place in a section alone. A database
+that real people were in first is still refused, so that setting can't open
+production. Don't set it anywhere else.
+
+The class dates of the two made-up sections still move forward on each deploy, so
+there's always a week open to try. A due date there can move after you turned
+something in, so late work can turn up as on time.
 
 This checks the people already in the database, not which database it is: an
 empty production database would pass. So never point the seed at production,
 and use the override below only on your own laptop. If production is ever seeded by
-mistake, its next deploy stops, because it looks for the seed's people first
+mistake, its next deploy stops, because it looks for made-up people first
 (`pnpm db:check-production`).
 
 If you signed in to your own local database with your real email or GitHub account,
