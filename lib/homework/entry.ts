@@ -43,8 +43,8 @@ export type Claims = z.infer<typeof claimsSchema>;
 const EMPTY: Claim = { text: "", link: "" };
 export const NO_CLAIMS: Claims = { agents: EMPTY, execution: EMPTY, ownership: EMPTY, collaboration: EMPTY, kudos: { noOne: false, people: [] } };
 
-/** Turns that are fine to keep: without what looks like a key or a password, and no longer than what fits. Hiding can make a text longer. */
-export const safeTurns = (text: string) => hideSecrets(text).slice(0, MAX_TURNS_CHARS);
+/** Turns that are fine to keep: without what looks like a key or a password, and no longer than what fits. Hiding can make a text longer. The database refuses a zero character, and half of an emoji where it was cut. */
+export const safeTurns = (text: string) => hideSecrets(text.replaceAll("\0", "")).slice(0, MAX_TURNS_CHARS).replace(/\p{Surrogate}/gu, "…");
 
 /** The entry as it's saved. The page hides secrets too, but a save can go out before it does. */
 export const safeClaims = ({ agents, ...claims }: Claims): Claims => ({ ...claims, agents: agents.turns === undefined ? agents : { ...agents, turns: safeTurns(agents.turns) } });

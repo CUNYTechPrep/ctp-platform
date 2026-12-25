@@ -37,6 +37,9 @@ it("saves turns without keys, and never longer than it can read back", () => {
   expect(saved("You: my password: hunter2 and maya@example.com").agents.turns).toBe("You: my password: [hidden] and [email]");
   const long = saved("PORT=1\n".repeat(MAX_TURNS_CHARS / 7));
   expect(long.agents.turns).toHaveLength(MAX_TURNS_CHARS);
+  // An emoji across the cut, and a zero character: the database takes neither.
+  expect(saved(`${"a".repeat(MAX_TURNS_CHARS - 1)}🤖`).agents.turns).toBe(`${"a".repeat(MAX_TURNS_CHARS - 1)}…`);
+  expect(saved("You:\0 ok 🤖").agents.turns).toBe("You: ok 🤖");
   expect(toClaims(long)).toEqual(long);
   expect(safeClaims(full)).toEqual(full);
 });
