@@ -1,6 +1,8 @@
-// Reads the email behind a magic-link token without consuming it. The plugin
-// stores the token under the identifier "magic-link:<token>" (storeToken is
+// Reads the email behind a magic-link token without consuming it, and makes a
+// token for an email that has already been checked. The plugin stores the token under the identifier "magic-link:<token>" (storeToken is
 // "plain" in our config) with a JSON value that includes the email.
+
+import { randomBytes } from "node:crypto";
 
 export type VerificationReader = {
   findVerificationValue(identifier: string): Promise<{ value: string } | null>;
@@ -15,4 +17,26 @@ export async function readVerificationEmail(reader: VerificationReader, token: s
   } catch {
     return null;
   }
+}
+
+export type VerificationWriter = {
+  createVerificationValue(data: { identifier: string; value: string; expiresAt: Date }): Promise<unknown>;
+};
+
+const PRESSED_LINK_SECONDS = 60;
+
+/**
+ * The path that signs this email in, for a browser that is sent there right
+ * away. The email must be proven already (lib/invitations/link.ts). The sign-in
+ * policy still runs when the path is opened, as it does for an emailed link.
+ */
+export async function createSignInPath(writer: VerificationWriter, email: string, now: Date): Promise<string> {
+  const token = randomBytes(32).toString("hex");
+  await writer.createVerificationValue({
+    identifier: `magic-link:${token}`,
+    value: JSON.stringify({ type: "magic-link", email }),
+    expiresAt: new Date(now.getTime() + PRESSED_LINK_SECONDS * 1000),
+  });
+  const query = new URLSearchParams({ token, callbackURL: "/", errorCallbackURL: "/sign-in" });
+  return `/api/auth/magic-link/verify?${query.toString()}`;
 }

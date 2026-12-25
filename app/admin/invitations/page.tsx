@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { requireRole, withViewer } from "@/lib/auth/session";
-import { INVITATION_PAGE_SIZE, invitationFormOptions, listInvitations } from "@/lib/invitations/service";
+import { INVITATION_PAGE_SIZE, invitationFormOptions, listEmailableInvitations, listInvitations } from "@/lib/invitations/service";
 import { INVITATION_STATUSES, type InvitationStatus } from "@/lib/invitations/status";
 
 import { InvitationsView, invitationsHref } from "./invitations-view";
@@ -31,9 +31,10 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
 
   const data = await withViewer(async (_session, db) => ({
     list: await listInvitations(db, { status, now, page }),
+    emailable: await listEmailableInvitations(db, now),
     options: await invitationFormOptions(db),
   }));
-  const { list, options } = data;
+  const { list, emailable, options } = data;
   const pageCount = Math.max(1, Math.ceil(list.total / INVITATION_PAGE_SIZE));
   // Past the last page (for example after revoking the only row on the last page): go to the last page with rows.
   if (list.total > 0 && list.rows.length === 0) redirect(invitationsHref(status, pageCount));
@@ -43,6 +44,7 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
       status={status}
       list={list}
       pageCount={pageCount}
+      emailable={emailable}
       options={options}
     />
   );

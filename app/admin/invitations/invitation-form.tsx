@@ -10,21 +10,16 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { checkInvitationTarget } from "@/lib/invitations/policy";
 import {
   EXPIRY_DEFAULT_DAYS,
-  EXPIRY_MAX_DAYS,
   invitationSchema,
   normalizeEmailInput,
   normalizeGithubInput,
   type InvitationInput,
 } from "@/lib/invitations/schema";
-import { ROLE_LABELS, ROLES } from "@/lib/roles";
 
-const NONE = "none";
-
-type Option = { id: string; name: string };
+import { GrantFields, type Option } from "./grant-fields";
 
 // Create-invitation form. Live hints come from checkInvitationTarget (the same
 // rule the server applies): a blocking problem disables submit, a warning does
@@ -64,11 +59,7 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
       const response = await fetch("/api/admin/invitations", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          ...values,
-          cohortId: values.cohortId === NONE ? "" : values.cohortId,
-          organizationId: values.organizationId === NONE ? "" : values.organizationId,
-        }),
+        body: JSON.stringify(values),
       });
       const body = (await response.json().catch(() => null)) as
         | { warnings?: string[]; message?: string; fieldErrors?: Record<string, string> }
@@ -126,104 +117,7 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
             </FormItem>
           )}
         />
-        <FormField
-          control={form.control}
-          name="role"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Role</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value}>
-                <FormControl>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Choose a role" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  {ROLES.map((role) => (
-                    <SelectItem key={role} value={role}>
-                      {ROLE_LABELS[role]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="expiresInDays"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Expires after (days)</FormLabel>
-              <FormControl>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={EXPIRY_MAX_DAYS}
-                  name={field.name}
-                  ref={field.ref}
-                  onBlur={field.onBlur}
-                  value={Number.isNaN(field.value) ? "" : field.value}
-                  onChange={(event) => field.onChange(event.target.valueAsNumber)}
-                />
-              </FormControl>
-              <FormDescription>Default {EXPIRY_DEFAULT_DAYS} days, up to {EXPIRY_MAX_DAYS}.</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="cohortId"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Cohort (optional)</FormLabel>
-              <Select onValueChange={(value) => field.onChange(value === NONE ? "" : value)} value={field.value || NONE}>
-                <FormControl>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="No cohort" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  <SelectItem value={NONE}>No cohort</SelectItem>
-                  {cohorts.map((cohort) => (
-                    <SelectItem key={cohort.id} value={cohort.id}>
-                      {cohort.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="organizationId"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Organization (optional)</FormLabel>
-              <Select onValueChange={(value) => field.onChange(value === NONE ? "" : value)} value={field.value || NONE}>
-                <FormControl>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="No organization" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  <SelectItem value={NONE}>No organization</SelectItem>
-                  {organizations.map((org) => (
-                    <SelectItem key={org.id} value={org.id}>
-                      {org.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        <GrantFields cohorts={cohorts} organizations={organizations} />
         {hasTarget && (check.errors.length > 0 || check.warnings.length > 0) ? (
           <div className="md:col-span-2 flex flex-col gap-3">
             {check.errors.length > 0 ? (

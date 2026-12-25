@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import { InvitationsView } from "../../app/admin/invitations/invitations-view";
-import type { InvitationView } from "../../lib/invitations/service";
+import type { EmailableInvitation, InvitationView } from "../../lib/invitations/service";
 
 const base = {
   cohort: null,
@@ -17,8 +17,10 @@ const rows: InvitationView[] = [
   { ...base, id: "inv-1", email: "ada@example.org", githubLogin: null, role: "FELLOW", status: "pending", cohort: { name: "Spring 2027 cohort", slug: "spring-2027" }, expiresAt: new Date("2027-01-15T00:00:00Z") },
   { ...base, id: "inv-2", email: null, githubLogin: "octocat", role: "MENTOR", status: "accepted", acceptedAt: new Date("2026-12-03T00:00:00Z"), expiresAt: new Date("2026-12-20T00:00:00Z") },
   { ...base, id: "inv-3", email: "lena@partner.example", githubLogin: null, role: "EPL_PARTNER", status: "revoked", revokedAt: new Date("2026-12-05T00:00:00Z"), organization: { name: "Partner Co" }, expiresAt: new Date("2027-01-01T00:00:00Z") },
-  { ...base, id: "inv-4", email: "guest@example.org", githubLogin: null, role: "GUEST", status: "expired", expiresAt: new Date("2026-12-10T00:00:00Z") },
+  { ...base, id: "inv-4", email: "alum@example.org", githubLogin: null, role: "ALUMNI", status: "expired", expiresAt: new Date("2026-12-10T00:00:00Z") },
 ];
+
+const emailable: EmailableInvitation[] = [{ id: "inv-1", email: "ada@example.org", role: "FELLOW", emailedAt: null }];
 
 const meta = {
   title: "Pages/Admin invitations",
@@ -27,6 +29,7 @@ const meta = {
     status: undefined,
     list: { total: rows.length, page: 1, rows },
     pageCount: 1,
+    emailable,
     options: {
       cohorts: [{ id: "c1", name: "Spring 2027 cohort" }],
       organizations: [{ id: "o1", name: "Partner Co" }],
@@ -46,6 +49,9 @@ export const AllInvitations: Story = {
     // Only pending invitations can be revoked.
     await expect(canvas.getAllByRole("button", { name: /^Revoke invitation for/ })).toHaveLength(1);
     await expect(canvas.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("checkbox", { name: "ada@example.org" })).not.toBeChecked();
+    await userEvent.click(canvas.getByRole("tab", { name: "From a CSV file" }));
+    await expect(canvas.getByLabelText("CSV file")).toBeVisible();
   },
 };
 

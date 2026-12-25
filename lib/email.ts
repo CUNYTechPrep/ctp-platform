@@ -1,4 +1,4 @@
-// Mailer interface for magic-link email. Production sends through Cloudflare
+// Mailer interface for sign-in and invitation email. Production sends through Cloudflare
 // Email Service with the Worker's `EMAIL` send_email binding (docs/auth.md).
 // Local development logs the message and keeps the last message per address in
 // an outbox, which the dev-only route /api/dev/outbox reads.
@@ -38,30 +38,77 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-/** The sign-in email. Plain text first; the HTML version carries the same link. */
-export function magicLinkMessage(input: { to: string; url: string }): MailMessage {
-  const subject = "Your CTP sign-in link";
-  const text = [
-    "Sign in to the CUNY Tech Prep Spring Platform.",
-    "",
-    input.url,
-    "",
-    "The link works once and expires in 15 minutes.",
-    "If you did not ask for it, you can ignore this email.",
-    "",
-    "CUNY Tech Prep",
-  ].join("\n");
+/** An email around one link. Plain text first; the HTML version carries the same link and words. */
+function linkMessage(input: { to: string; subject: string; lead: string[]; button: string; url: string; notes: string[] }): MailMessage {
+  const { to, subject, lead, button, url, notes } = input;
+  const text = [...lead, "", url, "", ...notes, "", "CUNY Tech Prep"].join("\n");
+  const href = escapeHtml(url);
   const html = [
     "<!doctype html>",
     '<html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#1b1f2a;line-height:1.5">',
     '<p style="font-weight:bold;color:#1d3f8a">CUNY Tech Prep</p>',
-    "<p>Sign in to the CUNY Tech Prep Spring Platform.</p>",
-    `<p><a href="${escapeHtml(input.url)}" style="display:inline-block;padding:10px 16px;background:#1d3f8a;color:#ffffff;text-decoration:none;border-radius:6px">Sign in</a></p>`,
-    `<p style="font-size:13px;color:#4a5160">If the button does not work, open this link: <a href="${escapeHtml(input.url)}">${escapeHtml(input.url)}</a></p>`,
-    '<p style="font-size:13px;color:#4a5160">The link works once and expires in 15 minutes. If you did not ask for it, you can ignore this email.</p>',
+    ...lead.map((line) => `<p>${escapeHtml(line)}</p>`),
+    `<p><a href="${href}" style="display:inline-block;padding:10px 16px;background:#1d3f8a;color:#ffffff;text-decoration:none;border-radius:6px">${escapeHtml(button)}</a></p>`,
+    `<p style="font-size:13px;color:#4a5160">If the button does not work, open this link: <a href="${href}">${href}</a></p>`,
+    `<p style="font-size:13px;color:#4a5160">${notes.map(escapeHtml).join(" ")}</p>`,
     "</body></html>",
   ].join("");
-  return { to: input.to, subject, text, html };
+  return { to, subject, text, html };
+}
+
+/** The sign-in email. */
+export function magicLinkMessage(input: { to: string; url: string }): MailMessage {
+  return linkMessage({
+    ...input,
+    subject: "Your CTP sign-in link",
+    lead: ["Sign in to the CUNY Tech Prep Spring Platform."],
+    button: "Sign in",
+    notes: ["The link works once and expires in 15 minutes.", "If you did not ask for it, you can ignore this email."],
+  });
+}
+
+const endDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "America/New_York" });
+
+export type InvitationMail = {
+  to: string;
+  /** The role's label, for example "Mentor". */
+  role: string;
+  expiresAt: Date;
+  signInUrl: string;
+  /** The person's own link, for a role that may sign in by email. Null for a role that uses GitHub. */
+  link: string | null;
+  githubLogin: string | null;
+};
+
+/** The invitation email that staff choose to send. */
+export function invitationMessage(input: InvitationMail): MailMessage {
+  const { to, role, link, signInUrl, githubLogin } = input;
+  const ends = endDate.format(input.expiresAt);
+  const lead = ["You're invited to the CUNY Tech Prep Spring Platform.", `Your role: ${role}.`];
+  const subject = "Your invitation to the CUNY Tech Prep platform";
+  if (link) {
+    return linkMessage({
+      to,
+      subject,
+      lead,
+      button: "Sign in",
+      url: link,
+      notes: [
+        `The link signs you in as ${to}, so please don't forward it.`,
+        `It works until you first sign in, or until ${ends}.`,
+        `After that, get a new link any time at ${signInUrl}`,
+      ],
+    });
+  }
+  const account = githubLogin ? `Use your GitHub account @${githubLogin}.` : `Use the GitHub account that has ${to} as a verified email.`;
+  return linkMessage({
+    to,
+    subject,
+    lead: [...lead, "You sign in with GitHub."],
+    button: "Go to sign-in",
+    url: signInUrl,
+    notes: [account, `The invitation ends on ${ends}.`],
+  });
 }
 
 /** A sender: a bare address, or a display name with an address. */

@@ -5,6 +5,7 @@ import {
   createCloudflareMailer,
   createDevMailer,
   createUnconfiguredMailer,
+  invitationMessage,
   isEmailBinding,
   magicLinkMessage,
   MailerError,
@@ -28,6 +29,21 @@ describe("magicLinkMessage", () => {
     const message = magicLinkMessage({ to: "a@example.com", url: 'http://x/"><script>' });
     expect(message.html).not.toContain("<script>");
     expect(message.html).toContain("&quot;&gt;&lt;script&gt;");
+  });
+});
+
+describe("invitationMessage", () => {
+  const invitation = { to: "ana@example.com", role: "Mentor", expiresAt: new Date("2027-01-15T17:00:00Z"), signInUrl: "http://x/sign-in", githubLogin: null };
+
+  it("gives the person their own link, when it ends, and how to sign in after", () => {
+    const { text, html } = invitationMessage({ ...invitation, link: "http://x/invite/abc" });
+    for (const words of ["Your role: Mentor.", "http://x/invite/abc", "ana@example.com", "January 15, 2027", "http://x/sign-in"]) expect(text).toContain(words);
+    expect(html).toContain('href="http://x/invite/abc"');
+  });
+
+  it("sends someone who uses GitHub to the sign-in page, and names the account", () => {
+    expect(invitationMessage({ ...invitation, link: null }).text).toContain("the GitHub account that has ana@example.com as a verified email");
+    expect(invitationMessage({ ...invitation, link: null, githubLogin: "ana-gh" }).text).toContain("your GitHub account @ana-gh");
   });
 });
 
