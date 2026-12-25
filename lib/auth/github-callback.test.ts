@@ -191,12 +191,12 @@ describe("GitHub callback (real Better Auth route, simulated GitHub)", () => {
     expect(await saveProfile(db, { userId: user.id, values, expectedUpdatedAt: open.updatedAt })).toMatchObject({ ok: false, reason: "stale" });
   });
 
-  it("refuses a GitHub sign-in for a recruiter whose account is magic-link only", async () => {
-    const login = `recruiter-gh-${RUN}`;
+  it("refuses a GitHub sign-in for an EPL partner, whose account is magic-link only", async () => {
+    const login = `partner-gh-${RUN}`;
     const email = simulate(login);
-    await db.user.create({ data: { name: "recruiter", email, emailVerified: true, role: Role.RECRUITER, githubLogin: login } });
+    await db.user.create({ data: { name: "partner", email, emailVerified: true, role: Role.EPL_PARTNER, githubLogin: login } });
     stubGitHub();
-    const response = await completeCallback("code-recruiter");
+    const response = await completeCallback("code-partner");
     expect(locationOf(response).searchParams.get("error")).toBe("sign_in_method_not_allowed");
   });
 });
