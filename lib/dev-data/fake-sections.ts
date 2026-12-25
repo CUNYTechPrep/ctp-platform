@@ -16,6 +16,13 @@ function inNewYork(year: number, month: number, day: number, [hour, minute]: [nu
 
 export type SectionPeople = { fellows: string[]; tuesdayTa: string; fridayTa: string; instructor: string };
 
+export type Tester = { section: string; github: string; role: "FELLOW" | "TA" | "INSTRUCTOR"; interviewPrep: boolean };
+
+/** The sections with the people added who aren't made up: whoever tests the homework on staging with their own account. */
+export function withTesters(input: SectionsInput, testers: readonly Tester[]): SectionsInput {
+  return { ...input, sections: input.sections.map((section) => ({ ...section, members: [...section.members, ...testers.filter((tester) => tester.section === section.slug).map(({ github, role, interviewPrep }) => ({ github, role, interviewPrep }))] })) };
+}
+
 /** `fellows` are GitHub logins, first one to Friday, next to Tuesday, and so on. The first of each, and every third after, is on interview prep. */
 export function fakeSections({ fellows, tuesdayTa, fridayTa, instructor }: SectionPeople, now: Date): SectionsInput {
   // Week 3's class is the next Friday or Tuesday, so week 2 has started and is due then.

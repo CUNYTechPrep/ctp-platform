@@ -67,6 +67,9 @@ jobs:
       - name: Migrate the production database (no seed)
         run: pnpm db:deploy
 
+      - name: No made-up people in the production database
+        run: pnpm db:check-production
+
       - name: Build for production
         run: pnpm build:production
 

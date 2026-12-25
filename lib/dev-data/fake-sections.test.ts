@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { sectionsSchema } from "../homework/sections";
 import { currentWeek, dueAt } from "../homework/weeks";
-import { fakeSections } from "./fake-sections";
+import { fakeSections, withTesters } from "./fake-sections";
 
 const people = { fellows: ["a", "b", "c"], fridayTa: "f", tuesdayTa: "t", instructor: "i" };
 
@@ -25,6 +25,15 @@ describe("fakeSections", () => {
       const { sections } = fakeSections(people, new Date(now));
       expect(sections.map(({ name, classes }) => [name, [...new Set(classes.map(({ startsAt }) => time.format(new Date(startsAt)).replace(/\u202f/g, " ")))]])).toEqual([["Friday 3:00 PM", ["3:00 PM"]], ["Tuesday 6:30 PM", ["6:30 PM"]]]);
     }
+  });
+
+  it("keeps the people who test with their own account in their section", () => {
+    const before = fakeSections(people, new Date("2026-12-25T17:00:00Z"));
+    const tester = { github: "a-tester", role: "TA" as const, interviewPrep: false };
+    const [friday, tuesday] = sectionsSchema.parse(withTesters(before, [{ section: "tuesday", ...tester }])).sections;
+    expect(friday!.members).toHaveLength(before.sections[0]!.members.length);
+    expect(tuesday!.members).toHaveLength(before.sections[1]!.members.length + 1);
+    expect(tuesday!.members.at(-1)).toEqual(tester);
   });
 
   it("splits the fellows between the two sections", () => {

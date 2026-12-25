@@ -4,7 +4,8 @@ Two rules keep fellows away from each other's private data:
 
 1. **Fellows build against fake people.** Every dev, preview and staging
    database is filled by `pnpm db:seed` with invented people. No real person's
-   row is ever copied into one.
+   row is ever copied into one. The only real people on staging are the ones who
+   signed in there to try it.
 2. **The Data teams read masked views.** When a Data team needs numbers from
    production, it signs in to Neon with a read-only role that can only see the
    `analytics` schema: views with every personal field removed.
@@ -44,9 +45,18 @@ in `.example`, `.test`, `.invalid` or `.localhost`). If there are any, it stops:
 seed failed: This database has 3 user(s) whose email is not at a reserved domain ...
 ```
 
+**Staging** is the exception, because staff and testers sign in there. CI runs the
+seed with `SEED_STAGING=1` on each deploy, and then it goes on when every real
+person came after the made-up ones (`lib/dev-data/seed-guard.ts`). It leaves their
+accounts, their work and their place in a section alone. A database that real
+people were in first is still refused, so that setting can't open production.
+Don't set it anywhere else.
+
 This checks the people already in the database, not which database it is: an
 empty production database would pass. So never point the seed at production,
-and use the override below only on your own laptop. If you signed in to your own local database with your real
+and use the override below only on your own laptop. If it ever happens, the next
+production deploy stops, because it looks for the seed's people first
+(`pnpm db:check-production`). If you signed in to your own local database with your real
 email or GitHub account, run `SEED_ALLOW_REAL_USERS=1 pnpm db:seed`. Only do
 that on a database on your own machine.
 

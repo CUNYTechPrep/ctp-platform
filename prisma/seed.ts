@@ -18,8 +18,9 @@
 //
 // Safety: the seed refuses to write into a database that already holds a real
 // person (any user whose email is not at a reserved domain such as
-// example.com). That keeps fake rows out of production and keeps real people
-// out of every dev and staging database. See docs/data-teams.md.
+// example.com). That keeps fake rows out of production. The one exception is
+// staging, where staff and testers sign in after it was seeded
+// (lib/dev-data/seed-guard.ts). See docs/data-teams.md.
 //
 // Run with `pnpm db:seed` (prisma.config.ts sets the command). Needs DATABASE_URL.
 import "dotenv/config";
@@ -29,14 +30,15 @@ import type { Db } from "../lib/auth/store";
 import { createAdapter } from "../lib/db";
 import {
   CURRENT_COHORT_SLUG,
+  FAKE_LOGIN_PREFIX,
   FAKE_ORGANIZATIONS,
   PAST_COHORT_SLUG,
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
-import { fakeSections } from "../lib/dev-data/fake-sections";
-import { countRealEmails } from "../lib/dev-data/reserved-email";
+import { fakeSections, withTesters } from "../lib/dev-data/fake-sections";
+import { decideSeed } from "../lib/dev-data/seed-guard";
 import type { Diagram } from "../lib/homework/diagram";
 import { checkSolutions } from "../scripts/homework/check-solutions";
 import { importProblems } from "../lib/homework/import";
@@ -199,14 +201,18 @@ const USERS: SeedUser[] = [
 ];
 
 /**
- * Stops the seed when the database holds anyone who is not fake. Local
- * developers who signed in with their own email or GitHub account can set
- * SEED_ALLOW_REAL_USERS=1 for a database on their own machine only.
+ * Stops the seed when the database holds real people. CI sets SEED_STAGING=1
+ * when it deploys to staging, which lets in whoever signed in there after it was
+ * seeded. Local developers who signed in with their own email or GitHub account
+ * can set SEED_ALLOW_REAL_USERS=1 for a database on their own machine only.
  */
-async function assertFakePeopleOnly(): Promise<void> {
-  const rows = await db.user.findMany({ select: { email: true } });
-  const real = countRealEmails(rows.map((row) => row.email));
-  if (real === 0) return;
+async function assertNoRealPeoplesDatabase(): Promise<void> {
+  const people = await db.user.findMany({ select: { email: true, createdAt: true } });
+  const { ok, real } = decideSeed(people, { staging: process.env.SEED_STAGING === "1" });
+  if (ok) {
+    if (real > 0) console.log(`seed: ${real} user(s) signed in here after it was seeded. Their accounts and work stay as they are.`);
+    return;
+  }
   if (process.env.SEED_ALLOW_REAL_USERS === "1") {
     console.warn(`seed: ${real} user(s) with a real email domain; continuing because SEED_ALLOW_REAL_USERS=1.`);
     return;
@@ -350,7 +356,12 @@ async function seedHomework(): Promise<number> {
   const isWebDevFellow = (person: (typeof people)[number]) => person.role === "FELLOW" && person.cohortMemberships.some(({ track, cohort }) => track === "WEB_DEV" && cohort.slug === COHORT_SLUG);
   const maya = "example-maya-okafor";
   const fellows = people.filter(isWebDevFellow).map(({ githubLogin }) => githubLogin!).filter((login) => login !== maya);
-  const sections = fakeSections({ fellows: [maya, ...fellows], fridayTa: "example-priya-nair", tuesdayTa: "example-daniel-park", instructor: "example-carlos-benitez" }, new Date());
+  const testers = await db.sectionMember.findMany({
+    where: { section: { cohort: { slug: COHORT_SLUG } }, NOT: { githubLogin: { startsWith: FAKE_LOGIN_PREFIX } } },
+    select: { githubLogin: true, role: true, interviewPrep: true, section: { select: { slug: true } } },
+    orderBy: { githubLogin: "asc" },
+  });
+  const sections = withTesters(fakeSections({ fellows: [maya, ...fellows], fridayTa: "example-priya-nair", tuesdayTa: "example-daniel-park", instructor: "example-carlos-benitez" }, new Date()), testers.map(({ section, githubLogin, ...rest }) => ({ section: section.slug, github: githubLogin, ...rest })));
   const saved = await saveSections(db as unknown as Db, sections);
   if (!saved.ok) throw new Error(saved.message);
 
@@ -383,12 +394,12 @@ const SEED_DRAWING = {
 /**
  * Some made-up work, so the section grid has something in it: every fellow in
  * the Friday section gets a different mix. Work someone did by hand on the same
- * item is left alone.
+ * item is left alone, and so is everyone who isn't made up.
  */
 async function seedSubmissions(maya: string): Promise<void> {
   const [items, members] = await Promise.all([
     db.homeworkItem.findMany({ where: { cohort: { slug: COHORT_SLUG }, week: 1, slug: { in: ["longest-name", "thirsty-plants", "library-hold"] } }, orderBy: { position: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, include: { starters: true } } } }),
-    db.sectionMember.findMany({ where: { role: "FELLOW", section: { slug: "friday", cohort: { slug: COHORT_SLUG } } }, orderBy: { githubLogin: "asc" } }),
+    db.sectionMember.findMany({ where: { role: "FELLOW", githubLogin: { startsWith: FAKE_LOGIN_PREFIX }, section: { slug: "friday", cohort: { slug: COHORT_SLUG } } }, orderBy: { githubLogin: "asc" } }),
   ]);
   const people = await db.user.findMany({ where: { githubLogin: { in: members.map(({ githubLogin }) => githubLogin) } }, select: { id: true, githubLogin: true } });
   const due = await db.classSession.findFirstOrThrow({ where: { week: 2, section: { slug: "friday", cohort: { slug: COHORT_SLUG } } } });
@@ -453,7 +464,7 @@ async function seedSubmissions(maya: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  await assertFakePeopleOnly();
+  await assertNoRealPeoplesDatabase();
 
   const cohort = await db.cohort.upsert({
     where: { slug: COHORT_SLUG },
