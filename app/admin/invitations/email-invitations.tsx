@@ -16,7 +16,7 @@ import { ROLE_LABELS } from "@/lib/roles";
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
 const people = (count: number) => (count === 1 ? "1 person" : `${count} people`);
 
-type Outcome = { sent: number; failed: { email: string; message: string }[]; stopped: string | null };
+type Outcome = { sent: number; failed: { email: string; message: string }[]; stopped: string | null; /** An answer was lost, so more may have been emailed than we counted. */ unsure: boolean };
 
 // Staff choose which open invitations to email. Nobody is chosen to begin with.
 export function EmailInvitations({ invitations }: { invitations: EmailableInvitation[] }) {
@@ -41,7 +41,7 @@ export function EmailInvitations({ invitations }: { invitations: EmailableInvita
   async function send() {
     const emailOf = new Map(invitations.map(({ id, email }) => [id, email]));
     const left = new Set(ids);
-    const result: Outcome = { sent: 0, failed: [], stopped: null };
+    const result: Outcome = { sent: 0, failed: [], stopped: null, unsure: false };
     setOutcome(null);
     setProgress(0);
     try {
@@ -54,6 +54,7 @@ export function EmailInvitations({ invitations }: { invitations: EmailableInvita
         const body = (await response.json().catch(() => null)) as (EmailInvitationsResult & { message?: string }) | null;
         if (!response.ok || !body) {
           result.stopped = body?.message ?? "Something went wrong. Reload the page to see who was emailed before you try again.";
+          result.unsure = !body?.message;
           break;
         }
         for (const id of body.sent) left.delete(id);
@@ -64,6 +65,7 @@ export function EmailInvitations({ invitations }: { invitations: EmailableInvita
       }
     } catch {
       result.stopped = "The connection dropped. Reload the page to see who was emailed before you try again.";
+      result.unsure = true;
     }
     // Those who were not emailed stay chosen.
     setChosen(left);
@@ -110,7 +112,9 @@ export function EmailInvitations({ invitations }: { invitations: EmailableInvita
       </ul>
       {outcome && (outcome.failed.length > 0 || outcome.stopped) ? (
         <Alert variant="destructive">
-          <AlertTitle>{outcome.sent > 0 ? `${people(outcome.sent)} emailed, but not everyone` : "Nobody was emailed"}</AlertTitle>
+          <AlertTitle>
+            {outcome.unsure ? "We can't tell who was emailed" : outcome.sent > 0 ? `${people(outcome.sent)} emailed, but not everyone` : "Nobody was emailed"}
+          </AlertTitle>
           <AlertDescription>
             {outcome.stopped ? <p>{outcome.stopped}</p> : null}
             {outcome.failed.map(({ email, message }) => (

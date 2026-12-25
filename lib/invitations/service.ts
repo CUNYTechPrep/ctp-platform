@@ -2,7 +2,7 @@
 // AuditLog row, so an invitation can never be created or revoked without a trail.
 // Callers check the actor is STAFF (route handlers do this before calling here).
 
-import type { Db } from "../auth/store";
+import { emailsWithAccount, type Db } from "../auth/store";
 import { ACCOUNT_ROLES, ROLE_LABELS, canHaveAccount, type Role } from "../roles";
 import { checkInvitationTarget } from "./policy";
 import { invitationExpiry, normalizeEmailInput, normalizeGithubInput, type InvitationInput } from "./schema";
@@ -238,19 +238,19 @@ export async function invitationFormOptions(db: Db) {
   return { cohorts, organizations };
 }
 
-/** Open invitations that can be emailed, for the page's list. More than this would be slow to show. */
-const EMAILABLE_MAX = 1_000;
-
 export type EmailableInvitation = { id: string; email: string; role: Role; emailedAt: Date | null };
 
-/** Every open invitation with an email address, newest first, and when it was last emailed. */
+/**
+ * Every open invitation with an email address, newest first, and when it was last
+ * emailed. People who already have an account are left out: it would do nothing for them.
+ */
 export async function listEmailableInvitations(db: Db, now: Date): Promise<EmailableInvitation[]> {
   const rows = await db.invitation.findMany({
     where: { ...statusWhere("pending", now), email: { not: null }, role: { in: [...ACCOUNT_ROLES] } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: EMAILABLE_MAX,
     select: { id: true, email: true, role: true },
   });
+  const hasAccount = await emailsWithAccount(db, rows.flatMap(({ email }) => email ?? []));
   const sends = await db.auditLog.findMany({
     where: { action: "invitation.emailed", targetType: "invitation", targetId: { in: rows.map((row) => row.id) } },
     orderBy: { createdAt: "asc" },
@@ -258,5 +258,5 @@ export async function listEmailableInvitations(db: Db, now: Date): Promise<Email
   });
   // Oldest first, so the last send of each invitation is the one that stays.
   const emailedAt = new Map(sends.map((send) => [send.targetId, send.createdAt]));
-  return rows.flatMap(({ id, email, role }) => (email ? [{ id, email, role, emailedAt: emailedAt.get(id) ?? null }] : []));
+  return rows.flatMap(({ id, email, role }) => (email && !hasAccount.has(email) ? [{ id, email, role, emailedAt: emailedAt.get(id) ?? null }] : []));
 }

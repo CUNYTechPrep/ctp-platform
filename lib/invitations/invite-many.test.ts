@@ -101,6 +101,12 @@ describe("importInvitations", () => {
     expect(audit[0]).toMatchObject({ action: "invitation.created", actorId: staffId, metadata: { email: email("new"), role: "MENTOR", source: "csv" } });
   });
 
+  it("invites someone once when the same file is uploaded twice at the same moment", async () => {
+    const results = await Promise.all([upload([email("twice")]), upload([email("twice")])]);
+    expect(results.map((result) => (result.ok ? result.invited.length : -1)).sort()).toEqual([0, 1]);
+    expect(await db.invitation.count({ where: { email: email("twice") } })).toBe(1);
+  });
+
   it("invites nobody when the cohort isn't there", async () => {
     expect(await upload([email("no-cohort")], { cohortId: "does-not-exist" })).toEqual({ ok: false, message: "Choose a cohort from the list." });
     expect(await db.invitation.count({ where: { email: email("no-cohort") } })).toBe(0);
@@ -138,6 +144,39 @@ describe("emailInvitations", () => {
     const limited = await sendTo(addresses, testMailer({ to: email("bad-box"), error: new MailerError("daily_limit", "E_DAILY_LIMIT_EXCEEDED") }).mailer);
     expect(limited.result).toMatchObject({ sent: [], failed: [], stopped: expect.stringMatching(/tomorrow/) });
     expect(JSON.stringify(log.mock.calls)).not.toContain(DOMAIN);
+    log.mockRestore();
+  });
+});
+
+describe("someone who already has an account", () => {
+  it("isn't listed or emailed, and a link for them doesn't work, however they got the invitation", async () => {
+    const address = email("has-both");
+    await db.user.create({ data: { name: "", email: address, role: Role.MENTOR, emailVerified: true } });
+    const invitation = await db.invitation.create({
+      data: { email: address, role: Role.ALUMNI, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+    const { sent, mailer } = testMailer();
+    const { result } = await sendTo([address], mailer);
+    expect(result).toMatchObject({ sent: [], failed: [{ id: invitation.id, message: expect.stringMatching(/already has an account/) }] });
+    expect(sent).toEqual([]);
+    expect((await listEmailableInvitations(db, new Date())).some((row) => row.email === address)).toBe(false);
+    const token = invitationLink(config, invitation.id).split("/invite/")[1]!;
+    expect(await emailForInvitationToken(db, config.secret, token, new Date())).toBeNull();
+  });
+});
+
+describe("an email whose audit row can't be saved", () => {
+  it("still counts as sent, and stops there", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await upload([email("no-audit"), email("no-audit-next")]);
+    const ids = [(await invitationFor(email("no-audit"))).id, (await invitationFor(email("no-audit-next"))).id];
+    const noAudit = new Proxy(db, {
+      get: (target, prop) => (prop === "auditLog" ? { create: () => Promise.reject(new Error("down")) } : Reflect.get(target, prop)),
+    }) as unknown as Db;
+    const { sent, mailer } = testMailer();
+    const result = await emailInvitations(noAudit, { actorId: staffId, ids, mailer, config, now: new Date() });
+    expect(result).toMatchObject({ sent: [ids[0]], failed: [], stopped: expect.stringMatching(/couldn't save/) });
+    expect(sent).toHaveLength(1);
     log.mockRestore();
   });
 });

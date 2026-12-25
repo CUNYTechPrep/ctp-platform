@@ -155,12 +155,12 @@ signed out, 403 for other roles), and so does each route handler under
   addresses, all with the same role, cohort, organization and expiry. The browser
   reads the file (`lib/invitations/csv.ts`) and shows who it found, which lines it
   can't use and how many repeats it left out. It takes the column headed "Email" or
-  "Email address", else the first one that mentions email. A file with no headings
-  works too. Someone who has an account or an open invitation is left as they are and
+  "Email address", else the first one that mentions email. A file without such a
+  heading works too, if it has addresses. Someone who has an account or an open invitation is left as they are and
   named in the result. The invitations and their audit rows are written together.
 - **Email the ones you choose** (`POST /api/admin/invitations/email`): creating
   invitations sends nothing. "Email invitations" lists every open one with an address
-  and when it was last emailed. What each person gets is in
+  and when it was last emailed, except for people who already have an account. What each person gets is in
   [auth.md](auth.md#invitation-emails). The page sends 20 per request. An address that
   can't get email is skipped and named. A limit or an outage stops the rest, and those
   stay ticked.

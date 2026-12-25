@@ -17,6 +17,15 @@ describe("readCsvEmails", () => {
     expect(readCsvEmails("email.me@example.org\nb@example.org")).toMatchObject({ column: null, emails: ["email.me@example.org", "b@example.org"] });
   });
 
+  it("finds the addresses under a heading it doesn't know, and says it left the heading out", () => {
+    expect(readCsvEmails("Name,Contact\nAda,ada@example.org")).toEqual({
+      column: null,
+      emails: ["ada@example.org"],
+      repeated: 0,
+      invalid: [{ line: 1, value: "Contact" }],
+    });
+  });
+
   it("counts repeats, skips blank rows, and names the line of anything it can't use", () => {
     const text = 'email,note\na@example.org,\n\nA@example.org,"two\nlines"\nnot-an-email,x\n,no address\n';
     expect(readCsvEmails(text)).toEqual({

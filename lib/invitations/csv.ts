@@ -72,7 +72,7 @@ export function readCsvEmails(text: string): CsvEmails | { error: string } {
   if (!first) return { error: "This file is empty." };
 
   const heading = emailHeading(first.cells);
-  const index = heading >= 0 ? heading : first.cells.findIndex((cell) => isSignInEmail(cell));
+  const index = heading >= 0 ? heading : (rows.map(({ cells }) => cells.findIndex((cell) => isSignInEmail(cell))).find((at) => at >= 0) ?? -1);
   if (index < 0) return { error: "We could not find the email addresses. Put the heading “Email” above their column, then choose the file again." };
 
   const emails = new Set<string>();
