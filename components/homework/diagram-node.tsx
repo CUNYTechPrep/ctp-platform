@@ -31,20 +31,26 @@ function HereBadge() {
   );
 }
 
-/** One column. An arrow can be on it, and then it says which end of the link it is. */
-function ColumnRow({ column, pointsAway, pointedAt }: { column: string; pointsAway: boolean; pointedAt: boolean }) {
+const TAG = "flex shrink-0 items-center gap-0.5 rounded border border-current px-1 font-sans text-[10px] leading-4 font-semibold";
+
+/** One column. It says when it's the primary key, and when an arrow leaves from it. One that is only pointed at isn't called a key, because they didn't say so. */
+function ColumnRow({ column, isKey, pointsAway, pointedAt }: { column: string; isKey: boolean; pointsAway: boolean; pointedAt: boolean }) {
   return (
     <li className={cn("relative flex items-center gap-1.5 px-3 py-1 font-mono text-[13px]", (pointsAway || pointedAt) && "bg-accent text-accent-foreground")}>
       <Handle id={rowHandle("left", column)} type="source" position={Position.Left} />
       <Handle id={rowHandle("right", column)} type="source" position={Position.Right} />
       <span className="min-w-0 flex-1 wrap-anywhere">{column}</span>
-      {pointedAt && <KeyRound className="size-3.5 shrink-0" aria-hidden="true" />}
-      {pointsAway && <span className="shrink-0 rounded border border-current px-1 font-sans text-[10px] leading-4 font-semibold">FK</span>}
+      {isKey && (
+        <span className={TAG}>
+          <KeyRound className="size-2.5" aria-hidden="true" /> PK
+        </span>
+      )}
+      {pointsAway && <span className={TAG}>FK</span>}
     </li>
   );
 }
 
-function TableNode({ id, label, columns = [], here, alreadyWritten }: { id: string; label: string; columns?: string[]; here: boolean; alreadyWritten: boolean }) {
+function TableNode({ id, label, columns = [], keys = [], here, alreadyWritten }: { id: string; label: string; columns?: string[]; keys?: string[]; here: boolean; alreadyWritten: boolean }) {
   const edges = useEdges();
   const measure = useUpdateNodeInternals();
   const names = columns.join("\n");
@@ -68,6 +74,7 @@ function TableNode({ id, label, columns = [], here, alreadyWritten }: { id: stri
             <ColumnRow
               key={index}
               column={column}
+              isKey={keys.includes(column)}
               pointsAway={edges.some((edge) => edge.source === id && edge.data?.sourceColumn === column)}
               pointedAt={edges.some((edge) => edge.target === id && edge.data?.targetColumn === column)}
             />
@@ -82,7 +89,7 @@ function TableNode({ id, label, columns = [], here, alreadyWritten }: { id: stri
 export function DiagramNode({ id, data }: NodeProps<DiagramFlowNode>) {
   const here = Boolean(data.youAreHere);
   const { icon: Icon, shape } = PIECES[data.kind];
-  if (shape === "table") return <TableNode id={id} label={data.label} columns={data.columns} here={here} alreadyWritten={Boolean(data.alreadyWritten)} />;
+  if (shape === "table") return <TableNode id={id} label={data.label} columns={data.columns} keys={data.keys} here={here} alreadyWritten={Boolean(data.alreadyWritten)} />;
   const cylinder = shape === "cylinder";
   return (
     <div data-slot="diagram-node" className="relative">

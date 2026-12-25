@@ -134,6 +134,31 @@ export const AskedWhatToDraw: Story = {
   },
 };
 
+export const PrimaryKey: Story = {
+  beforeEach: () => {
+    onDescribe.mockResolvedValue({ changes: [{ do: "set_primary_key", table: "people", columns: ["id"], to: "", label: "", from_column: "", to_column: "" }], leftOut: false });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await describeIt(canvasElement);
+    await expect(await canvas.findByText("Make id the primary key of people")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.data.keys).toEqual(["id"]));
+    await expect(await canvas.findByText("PK")).toBeVisible();
+    await expect(canvas.getByText("people (table: id (primary key), name)")).toBeInTheDocument();
+  },
+};
+
+/** It says so, instead of saying they didn't describe anything. */
+export const CantDrawThat: Story = {
+  beforeEach: () => {
+    onDescribe.mockResolvedValue({ changes: [], leftOut: false, cantDraw: true });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await describeIt(canvasElement);
+    await expect(await canvas.findByText(/I can't draw all of that/)).toBeVisible();
+  },
+};
+
 /** With nobody to describe it to, the forms come back, so the homework can still be done. */
 export const Out: Story = {
   beforeEach: () => {

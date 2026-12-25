@@ -19,6 +19,7 @@ export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => 
 const NOTHING = "There's nothing to draw in that yet. Say which tables you want and what goes in each one. Working out which ones you need is your part.";
 const NOT_YOURS = "That didn't turn into anything we can draw. Name each table and column the way you want it written. For an arrow, say what points at what, such as books.shelf_id points to shelves.id.";
 const LEFT_OUT = "Something came back that you didn't say, so it's left out. If a name is missing, type it the way you want it written.";
+const CANT_DRAW = "I can't draw all of that. I can draw tables, columns, primary keys, and arrows with a few words on them. Anything else can go in what you write under your drawing.";
 const DONE = { used: "It's in your drawing.", "not-used": "Not used.", undone: "Undone." };
 
 /** What a drawing says, as the editor hands it back. Moving a table around changes nothing here. */
@@ -93,8 +94,8 @@ export function DescribeDrawing({ diagram, onAsk, onReplace, onOut }: { diagram:
   function reply({ answer, state }: Message, at: number) {
     if (answer === null) return <p>Drawing…</p>;
     if ("problem" in answer) return <p>{answer.problem}</p>;
-    const { changes, leftOut } = answer;
-    if (changes.length === 0) return <p>{leftOut ? NOT_YOURS : NOTHING}</p>;
+    const { changes, leftOut, cantDraw } = answer;
+    if (changes.length === 0) return <p>{cantDraw ? CANT_DRAW : leftOut ? NOT_YOURS : NOTHING}</p>;
     const next = state === "open" ? applyChanges(diagram, changes) : null;
     return (
       <>
@@ -103,7 +104,7 @@ export function DescribeDrawing({ diagram, onAsk, onReplace, onOut }: { diagram:
             <li key={index}>{changeToText(change)}</li>
           ))}
         </ul>
-        {leftOut && <p className="text-sm">{LEFT_OUT}</p>}
+        {(cantDraw || leftOut) && <p className="text-sm">{cantDraw ? CANT_DRAW : LEFT_OUT}</p>}
         {next ? (
           <>
             <DiagramView diagram={next} caption="How it would look" className="h-44" />

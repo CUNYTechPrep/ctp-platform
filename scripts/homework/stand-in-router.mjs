@@ -23,7 +23,7 @@ const REPLIES = {
   // A table named after the first word they typed, because names have to be theirs.
   table_changes: ({ messages }) => {
     const table = messages[1].content.split("<description>")[1]?.match(/[a-z]+/i)?.[0];
-    return { changes: table ? [{ do: "add_table", table, columns: [], to: "", label: "", from_column: "", to_column: "" }] : [] };
+    return { changes: table ? [{ do: "add_table", table, columns: [], to: "", label: "", from_column: "", to_column: "" }] : [], cant_draw: false };
   },
   // Quotes the start of their work and of their first message, because a quote has to be theirs.
   feedback: ({ schema, messages }) => {

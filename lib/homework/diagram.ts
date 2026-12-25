@@ -22,6 +22,8 @@ const nodeSchema = z.object({
     label,
     kind: z.enum(DIAGRAM_KINDS),
     columns: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
+    /** The columns of a table's primary key. More than one is one key made of all of them. */
+    keys: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
     /** The part the fellow writes, on an app map. */
     youAreHere: z.boolean().optional(),
     /** A part that is already in the code they start from. */
