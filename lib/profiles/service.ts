@@ -113,8 +113,9 @@ export async function saveProfile(
   input: { userId: string; values: ProfileInput; expectedUpdatedAt?: Date },
 ): Promise<SaveResult> {
   const data = profileData(input.values);
-  // Their first name also gives them an address with it, unless they typed one.
-  if (isSlugWithoutName(data.slug)) data.slug = await pickAvailableSlug(slugFromName(input.values.name), (candidate) => isSlugTaken(db, candidate));
+  // Their first name also gives them an address with it, unless they typed one. Later names don't, because people may have the link.
+  const hadNoName = async () => (await db.user.findUnique({ where: { id: input.userId }, select: { name: true } }))?.name.trim() === "";
+  if (isSlugWithoutName(data.slug) && (await hadNoName())) data.slug = await pickAvailableSlug(slugFromName(input.values.name), (candidate) => isSlugTaken(db, candidate));
   const clash = await db.profile.findFirst({
     where: { slug: data.slug, NOT: { userId: input.userId } },
     select: { id: true },

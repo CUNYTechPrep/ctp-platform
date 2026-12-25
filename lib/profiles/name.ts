@@ -18,7 +18,8 @@ export const nameSchema = z
     z
       .string()
       .min(1, "Add your name, so people know who you are.")
-      .max(NAME_MAX, `Name must be ${NAME_MAX} characters or fewer.`),
+      // Counted as nameFromGitHub cuts, so a name it kept can always be saved again.
+      .refine((name) => Array.from(name).length <= NAME_MAX, `Name must be ${NAME_MAX} characters or fewer.`),
   );
 
 /** A name from GitHub, as we keep it. Nobody can fix it on the way in, so it is cut to fit. */
