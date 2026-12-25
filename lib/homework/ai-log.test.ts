@@ -27,6 +27,41 @@ describe("hideSecrets", () => {
     expect(hideSecrets("DATABASE_URL=here\nexport PORT=8787\nconst port = 8787;")).toBe("DATABASE_URL=[hidden]\nexport PORT=[hidden]\nconst port = 8787;");
   });
 
+  it.each([
+    ["a key setting in the middle of a line", `then run OPENAI_KEY=${long(9)} pnpm dev`],
+    ["a password setting", `DB_PASS: ${long(8)}`],
+    ["one in JSON", `{"MY_APP_KEY": "${long(9)} and more"}`],
+    ["one with more after it", `use SECRET_KEY_BASE=${long(9)} here`],
+    ["one from code", `process.env.STRIPE_KEY === "${long(9)}"`],
+    ["a small one", `db_pass = "${long(8)}"`],
+    ["one in camel case", `{ dbPass: '${long(8)}' }`],
+    ["a small key", `stripe_key: ${long(16)}`],
+    ["a key in camel case", `const c = { stripeKey: "${long(16)}" }`],
+    ["a Neon password", `it's ${"np"}g_${long(12)} on staging`],
+    ["a Neon key", `${"na"}pi_${long(40)}`],
+    ["an added line", `+OPENAI=${long(9)}`],
+    ["a removed line", `-  export OPENAI=${long(9)}`],
+    ["a line in a quote", `> OPENAI=${long(9)}`],
+    ["a line with its number", `   12→OPENAI=${long(9)}`],
+    ["a Dockerfile", `ENV OPENAI=${long(9)}`],
+    ["curl -u", `curl -u maya:${long(8)} https://example.com`],
+    ["curl -u with quotes", `curl -s -u "maya:${long(8)} x" https://example.com`],
+    ["curl with letters together", `curl -su maya:${long(8)} https://example.com`],
+    ["curl -u without a space", `curl -umaya:${long(8)} https://example.com`],
+    ["curl --user", `curl --user=${long(12)}: https://example.com`],
+  ])("hides %s", (_name, text) => {
+    const hidden = hideSecrets(text);
+    expect(hidden).toContain("[hidden]");
+    expect(hidden).not.toContain("a1B2");
+    expect(hidden).not.toContain("and more");
+    // The browser does it and the server does it again.
+    expect(hideSecrets(hidden)).toBe(hidden);
+  });
+
+  it("keeps the names, and the rest of the line", () => {
+    expect(hideSecrets(`+DB_PASS=${long(8)}\ncurl -u maya:${long(8)} https://example.com/a`)).toBe("+DB_PASS=[hidden]\ncurl -u [hidden] https://example.com/a");
+  });
+
   it("hides email addresses and the name in a home folder", () => {
     expect(hideSecrets("maya@example.com ran /Users/maya/app and /home/maya/x and C:\\Users\\maya\\x")).toBe("[email] ran /Users/me/app and /home/me/x and C:\\Users\\me\\x");
   });
@@ -34,13 +69,13 @@ describe("hideSecrets", () => {
   it("reads a big file in one go", () => {
     const long = 200_000;
     const start = performance.now();
-    for (const text of ["a".repeat(long), "a.".repeat(long / 2), "\n".repeat(long), "a-".repeat(long / 2), "A1".repeat(long / 2)]) hideSecrets(text);
+    for (const text of ["a".repeat(long), "a.".repeat(long / 2), "\n".repeat(long), "a-".repeat(long / 2), "A1".repeat(long / 2), "A_KEY".repeat(long / 5), "a_key".repeat(long / 5), "aPass".repeat(long / 5), "-u".repeat(long / 2), "-u ".repeat(long / 3), " +".repeat(long / 2), "A_KEY ".repeat(long / 6), "1 ".repeat(long / 2)]) hideSecrets(text);
     // Going over it again from every letter would take minutes.
     expect(performance.now() - start).toBeLessThan(5_000);
   });
 
   it("leaves talk about code alone", () => {
-    for (const text of ["The keyboard shortcut is broken.", "Add an index on user_id, then run the 12 tests.", "for (const item of items) total += item.price;", "See https://example.com/docs/a-very-long-page-name-that-goes-on-and-on"]) expect(hideSecrets(text)).toBe(text);
+    for (const text of ["The keyboard shortcut is broken.", "Add an index on user_id, then run the 12 tests.", "for (const item of items) total += item.price;", "See https://example.com/docs/a-very-long-page-name-that-goes-on-and-on", "All 12 tests pass: nice.", "bypass: true", "primary_key: id, foreign_key: user_id", "sort({ sortKey: createdAt, key: item.id })", "- The first one works.\n+ The second doesn't.", "git push -u origin main", "docker run --user node app", "- [ ] MAX is 5"]) expect(hideSecrets(text)).toBe(text);
   });
 });
 
