@@ -20,6 +20,11 @@ const REPLIES = {
     const quote = messages[1].content.split("\n").find((line) => line.length > 20 && !line.includes("[hidden]"))?.slice(0, 120).trim();
     return { moments: quote ? [{ quote, why: "This is a made-up reason why it shows good work." }] : [], advice: "This is made-up advice for next time." };
   },
+  // A table named after the first word they typed, because names have to be theirs.
+  table_changes: ({ messages }) => {
+    const table = messages[1].content.split("<description>")[1]?.match(/[a-z]+/i)?.[0];
+    return { changes: table ? [{ do: "add_table", table, columns: [], to: "", label: "" }] : [] };
+  },
   // Quotes the start of their work and of their first message, because a quote has to be theirs.
   feedback: ({ schema, messages }) => {
     const words = (tag) => messages[1].content.split(`<${tag}>`)[1]?.trim().split("\n").map((line) => line.replace(/^(Diagram \d+|Explanation):? ?/, "")).find(Boolean)?.slice(0, 60).trim() ?? "";

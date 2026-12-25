@@ -4,3 +4,4 @@ export const MAX_DIAGRAMS = 5;
 export const MAX_PIECES = 60;
 export const MAX_ARROWS = 120;
 export const MAX_EXPLANATION_CHARS = 5_000;
+export const MAX_DESCRIPTION_CHARS = 1_000;
