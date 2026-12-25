@@ -100,13 +100,16 @@ export function ImportForm({ cohorts, organizations }: { cohorts: Option[]; orga
   const count = found?.emails.length ?? 0;
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const input = event.target;
+    const file = input.files?.[0];
     setFound(null);
     setImported(null);
     form.setValue("emails", []);
     form.clearErrors("emails");
     if (!file) return;
     const result = file.size > CSV_MAX_BYTES ? { error: "This file is over 1 MB. Save only the email column and try again." } : readCsvEmails(await file.text());
+    // They chose another file while this one was being read.
+    if (input.files?.[0] !== file) return;
     if ("error" in result) {
       form.setError("emails", { type: "file", message: result.error });
       return;

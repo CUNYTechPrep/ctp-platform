@@ -96,7 +96,8 @@ export function invitationMessage(input: InvitationMail): MailMessage {
       notes: [
         `The link signs you in as ${to}, so please don't forward it.`,
         `It works until you first sign in, or until ${ends}.`,
-        `After that, get a new link any time at ${signInUrl}`,
+        "If it ends before you use it, ask CTP staff for a new invitation.",
+        `Once you have signed in, you can get a new link any time at ${signInUrl}`,
       ],
     });
   }

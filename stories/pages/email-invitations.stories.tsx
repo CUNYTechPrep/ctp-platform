@@ -80,6 +80,18 @@ export const StoppedByTheDailyLimit: Story = {
   },
 };
 
+export const AnswerLost: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    send.spy.mockImplementation(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await userEvent.click(canvas.getByRole("checkbox", { name: "ada@example.org" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Email 1 person" }));
+    await expect(await canvas.findByText("We can't tell who was emailed")).toBeVisible();
+  },
+};
+
 export const NobodyWaiting: Story = {
   args: { invitations: [] },
   play: async ({ canvasElement }) => {

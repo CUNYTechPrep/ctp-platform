@@ -39,6 +39,12 @@ export async function findUserByEmail(db: Db, email: string): Promise<UserRow | 
   return db.user.findUnique({ where: { email }, select: USER_SELECT });
 }
 
+/** Which of these addresses have an account they can sign in to. A stored guest or recruiter doesn't count. */
+export async function emailsWithAccount(db: Pick<Db, "user">, emails: string[]): Promise<Set<string>> {
+  const users = await db.user.findMany({ where: { email: { in: emails }, role: { in: [...ACCOUNT_ROLES] } }, select: { email: true } });
+  return new Set(users.map((user) => user.email));
+}
+
 /**
  * The open invitation for this person: not accepted, not revoked, not expired,
  * for a role that comes with an account, and matching the email or the GitHub

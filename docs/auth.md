@@ -23,7 +23,7 @@ enforced, setup for each service, and the threat notes.
 - **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still the one the decision was made on, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
 - **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
 - **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
-- **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted, and a session that was already open runs until its cookie ends, a week at most. If staff invite the person, their next sign-in gives them the invited role.
+- **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted, and a session that was already open isn't ended (delete its row in `sessions` to end it). If staff invite the person, their next sign-in gives them the invited role.
 - A user who already holds one of the other roles keeps it. A later invitation does not change it (role changes are a later admin step).
 - **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request.
 
@@ -74,8 +74,8 @@ page (`lib/invitations/send.ts`).
   makes a one-minute magic-link token and sends the browser to Better Auth's verify
   route, so every check above still runs.
 - **Fellows and staff** get a link to the sign-in page, and the GitHub account to use.
-- The link works while the invitation is open: until the first sign-in, a revoke or
-  its end date. It isn't stored. The signature is an HMAC of the invitation's id with
+- The link works while the invitation is open and the person has no account: until the
+  first sign-in, a revoke or the end date. It isn't stored. The signature is an HMAC of the invitation's id with
   `BETTER_AUTH_SECRET` (`lib/invitations/link.ts`), so a new secret ends every link.
 - Opening the link changes nothing, so a mail scanner that opens it can't use it up.
 - Each email writes an `invitation.emailed` audit row, which is also where the page's
@@ -264,7 +264,9 @@ other roles.
   staff-only, or suspended is refused with the reason, and the message says
   which sign-in method the role uses. An address with no invitation, or any role
   that allows magic links, gets the same "check your email" page. (An invited address
-  takes a little longer to answer, because an email goes out.) So the
+  takes a little longer to answer, because an email goes out. While email is failing it
+  gets an error, which an uninvited one doesn't, so that someone who was invited knows to
+  try later.) So the
   refusal reveals that an account (or invitation) exists with a GitHub-only role
   or is suspended. We accept that: the sign-in page must tell a fellow to use
   GitHub, and the per-email rate limit bounds how fast an address can be probed.

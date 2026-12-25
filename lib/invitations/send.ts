@@ -3,7 +3,7 @@
 // goes to the sign-in page and says which GitHub account to use.
 
 import { canSignIn } from "../auth/policy";
-import type { Db } from "../auth/store";
+import { emailsWithAccount, type Db } from "../auth/store";
 import { MailerError, invitationMessage, type MailFailure, type Mailer } from "../email";
 import { ROLE_LABELS, canHaveAccount } from "../roles";
 import { invitationLink } from "./link";
@@ -37,6 +37,7 @@ export async function emailInvitations(
     where: { id: { in: ids }, ...statusWhere("pending", now) },
     select: { id: true, email: true, githubLogin: true, role: true, expiresAt: true },
   });
+  const hasAccount = await emailsWithAccount(db, rows.flatMap(({ email }) => email ?? []));
   const open = new Map(rows.map((row) => [row.id, row]));
   const result: EmailInvitationsResult = { sent: [], failed: [], stopped: null };
 
@@ -47,6 +48,10 @@ export async function emailInvitations(
       continue;
     }
     const { email, role, githubLogin, expiresAt } = invitation;
+    if (hasAccount.has(email)) {
+      result.failed.push({ id, message: "This person already has an account." });
+      continue;
+    }
     try {
       await mailer.send(
         invitationMessage({
@@ -69,8 +74,14 @@ export async function emailInvitations(
       result.stopped = STOPPED[failure];
       break;
     }
-    await db.auditLog.create({ data: { actorId, action: "invitation.emailed", targetType: "invitation", targetId: id, metadata: { role, email } } });
     result.sent.push(id);
+    try {
+      await db.auditLog.create({ data: { actorId, action: "invitation.emailed", targetType: "invitation", targetId: id, metadata: { role, email } } });
+    } catch {
+      console.error("invitations: an email was sent, but its audit row was not saved");
+      result.stopped = "The last email went out, but the platform couldn't save that it did. Send the rest in a few minutes.";
+      break;
+    }
   }
   return result;
 }
