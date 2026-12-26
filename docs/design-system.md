@@ -10,7 +10,8 @@ light and dark mode.
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
 | `components/ui/` | shadcn/ui components. Generated code; change only what is needed to compile or lint |
-| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `RouteList`, `SiteHeader`, `SiteFooter`, `ThemeProvider`, `ThemeToggle` |
+| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `RouteList`, `ProfileCard`, `Combobox`, `TagInput`, `NameNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
+| `components/homework/` | The homework pieces: code editor, hints, interviewer chat, drawings, the TA's grid ([homework.md](homework.md)) |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
 | `components.json` | shadcn configuration (new-york style, RSC, Tailwind v4 CSS variables, lucide icons) |
@@ -104,7 +105,7 @@ component to diff against upstream.
 - **shadcn stays generated.** Put CTP-specific wrappers in `components/ctp/`, not in `components/ui/`.
 - **Colours come from tokens.** Use `bg-primary`, `text-muted-foreground` and the role classes. Do not hard-code hex or oklch values in components.
 - **Literal Tailwind class names.** Do not build class names with template strings, because Tailwind cannot see them.
-- **Roles use `lib/roles.ts`.** The schema step should map its Prisma `Role` enum onto the same union.
+- **Roles use `lib/roles.ts`.** It has to match the Prisma `Role` enum, and `lib/roles.test.ts` checks that.
 - **Icons:** lucide-react. Mark decorative icons `aria-hidden="true"`. Give icon-only buttons an `aria-label`.
 - **Overlays:** dialog, sheet, dropdown and tooltip are shadcn primitives. Sheet and Dialog content need a title, even a visually hidden one.
 - **Toasts:** Sonner, through `components/ui/sonner.tsx` and the `Toaster` in the root layout.
