@@ -85,7 +85,7 @@ afterAll(async () => {
 });
 
 describe("what's in the feed", () => {
-  it("has what was turned in and asked, newest first, and no drafts", async () => {
+  it("has what was turned in and asked, newest first", async () => {
     await submit("code", day(3));
     await submit("design", day(6));
     await submit("other", day(4), "DRAFT");
@@ -129,6 +129,51 @@ describe("what's in the feed", () => {
   });
 });
 
+describe("what's still to do", () => {
+  const todo = async (reader: string, now = NOW) => (await loadHomeworkFeed(db, await viewer(reader), ids.ana!, now))?.todo.map(({ title, state }) => `${title}: ${state}`) ?? null;
+
+  it("has assigned and started homework, for the fellow and the people who read their work", async () => {
+    await submit("code", day(3));
+    await submit("design", day(3), "DRAFT");
+    await ask("entry", "ASKED", day(3));
+    for (const reader of ["ana", "frita", "teacher"]) {
+      expect(await todo(reader, day(4))).toEqual(["design: started", "other: not-started", "friday-only: not-started"]);
+      expect(await todo(reader)).toEqual(["design: past-due", "other: past-due", "friday-only: past-due"]);
+      expect(await short(reader)).toEqual(["entry: excuse-asked", "code: turned-in"]);
+    }
+    for (const reader of ["bo", "cy", "tuta", "staff", "partner"]) expect(await todo(reader)).toBeNull();
+    expect(JSON.stringify(await feed("frita"))).not.toContain("What they wrote");
+  });
+
+  it("has the due date, and a page each reader can open", async () => {
+    const first = async (reader: string) => (await feed(reader))!.todo[0]!;
+    expect(await first("ana")).toMatchObject({ at: new Date(CLASSES[1]!.startsAt), href: "/homework/week/1/code" });
+    expect((await first("frita")).href).toBe("/homework/review?section=friday&week=1");
+  });
+
+  it("starts with what's due first, and ends with what has no date", async () => {
+    const later = await db.homeworkItem.create({ data: { cohortId, week: 2, position: 1, slug: "later", kind: "CODE", sheetHeading: "later", versions: { create: { number: 1, title: "later", prompt: "Say it", contentHash: "later", publishedAt: day(1) } } } });
+    try {
+      expect((await feed("ana"))!.todo.at(-1)).toMatchObject({ title: "later", state: "not-started", at: null });
+    } finally {
+      await db.homeworkItem.delete({ where: { id: later.id } });
+    }
+  });
+
+  it("says nothing about homework that isn't open to them", async () => {
+    const add = (slug: string, rest: { opensAfterId?: string; interviewPrep?: boolean }, publishedAt: Date | null) =>
+      db.homeworkItem.create({ data: { cohortId, week: 1, position: 9, slug, kind: "CODE", sheetHeading: slug, ...rest, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt } } } });
+    const added = [await add("part-2", { opensAfterId: items.code!.id }, day(1)), await add("prep", { interviewPrep: true }, day(1)), await add("draft", {}, null)];
+    try {
+      for (const reader of ["ana", "teacher"]) expect(await todo(reader)).toEqual(["code: past-due", "design: past-due", "entry: past-due", "other: past-due", "friday-only: past-due"]);
+      await submit("code", day(3));
+      expect(await todo("ana")).toContain("part-2: past-due");
+    } finally {
+      await db.homeworkItem.deleteMany({ where: { id: { in: added.map(({ id }) => id) } } });
+    }
+  });
+});
+
 describe("who gets it", () => {
   it("is the fellow, their TA and the instructor, and nobody else", async () => {
     await submit("code", day(3));
@@ -138,9 +183,9 @@ describe("who gets it", () => {
     for (const reader of ["bo", "cy", "tuta", "staff", "partner"]) expect(await feed(reader)).toBeNull();
   });
 
-  it("tells their own people that there's nothing yet, and nobody else", async () => {
-    expect(await feed("ana")).toEqual({ own: true, items: [] });
-    expect(await feed("frita")).toEqual({ own: false, items: [] });
+  it("tells their own people that nothing is turned in yet, and nobody else", async () => {
+    expect(await feed("ana")).toMatchObject({ own: true, items: [] });
+    expect(await feed("frita")).toMatchObject({ own: false, items: [] });
     expect(await feed("tuta")).toBeNull();
   });
 
