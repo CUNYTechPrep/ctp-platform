@@ -57,11 +57,29 @@ export type SaveResult = { ok: true } | { ok: false; status: 422 | 502 | 503; me
 export async function saveRouterLimits(db: Db, router: Router | null, { actorId, limits }: { actorId: string } & z.infer<typeof limitsSchema>, fetcher: typeof fetch = fetch): Promise<SaveResult> {
   const address = router && addressOf(router);
   if (!router || !address) return { ok: false, status: 503, message: "Setting limits isn't set up yet." };
+  // Written down before the router is asked, so there's no change without a record of who asked for it.
+  // What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
+  const write = (action: string, more: { asked?: string } = {}) => db.auditLog.create({ data: { actorId, action, targetType: "router_limits", targetId: "all", metadata: { limits, ...more } }, select: { id: true } });
+  let asked: string;
+  try {
+    asked = (await write("router_limits.change_asked")).id;
+  } catch {
+    console.error("classroom router: the limits weren't sent, because the change couldn't be written down");
+    return { ok: false, status: 503, message: "We couldn't write this change down, so nothing changed. Try again in a moment." };
+  }
+  const record = async (action: "router_limits.changed" | "router_limits.change_refused") => {
+    try {
+      await write(action, { asked });
+    } catch {
+      console.error(`classroom router: ${action} couldn't be written down, for audit entry ${asked}`);
+    }
+  };
   try {
     const response = await ask(router, address, 10_000, fetcher, { limits });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
       console.error(`classroom router: the limits didn't change, status ${response.status}`);
+      if (response.status < 500) await record("router_limits.change_refused");
       if (response.status === 400) return { ok: false, status: 422, message: "The classroom router didn't take one of these limits. Nothing changed." };
       if (response.status < 500) return { ok: false, status: 502, message: "The classroom router refused. Check its settings." };
       throw new Error("no clear answer");
@@ -71,6 +89,6 @@ export async function saveRouterLimits(db: Db, router: Router | null, { actorId,
     console.error("classroom router: no clear answer about the limits");
     return { ok: false, status: 502, message: "We couldn't tell if that worked. Reload the page to see the limits." };
   }
-  await db.auditLog.create({ data: { actorId, action: "router_limits.changed", targetType: "router_limits", targetId: "all", metadata: { limits } } });
+  await record("router_limits.changed");
   return { ok: true };
 }
