@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
@@ -49,6 +49,57 @@ export const TwoDiagrams: Story = {
     await expect(onChange.mock.lastCall![0]).toHaveLength(2);
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 2" }));
     await expect(onChange.mock.lastCall![0]).toEqual([answer]);
+  },
+};
+
+const KEY = "ctp-drawing-chat:me:story";
+const said = (text: string) => ({ text, state: "used", answer: { changes: [], leftOut: false } });
+const keptTexts = () => (JSON.parse(localStorage.getItem(KEY) ?? "[]") as { text: string }[][]).map((chat) => chat.map(({ text }) => text));
+
+/** The chat about each drawing is still there after a reload or a new sign-in, until they clear it. */
+export const KeepsTheChats: Story = {
+  args: { initial: [answer, { ...answer, title: "Another way" }], chatKey: KEY, onDescribe: async () => ({ changes: [], leftOut: false }) },
+  beforeEach: () => {
+    localStorage.setItem(KEY, JSON.stringify([[said("a pets table")], [said("a vets table")]]));
+    return () => localStorage.removeItem(KEY);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const second = within(canvas.getByRole("region", { name: "Diagram 2" }));
+    await expect(await second.findByText("a vets table")).toBeVisible();
+    await expect(canvas.getByText("a pets table")).toBeVisible();
+    await userEvent.type(second.getByLabelText("What to draw"), "a visits table{Enter}");
+    await waitFor(() => expect(keptTexts()).toEqual([["a pets table"], ["a vets table", "a visits table"]]));
+
+    // Without the first drawing, the other one is the first, and its chat goes along.
+    await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
+    await waitFor(() => expect(keptTexts()).toEqual([["a vets table", "a visits table"]]));
+    await expect(canvas.getByText("a vets table")).toBeVisible();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Clear this chat" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    // It fades in.
+    await waitFor(() => expect(dialog.getByText(/Your drawing stays/)).toBeVisible());
+    await userEvent.click(dialog.getByRole("button", { name: "Clear it" }));
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+    await expect(canvas.queryByText("a vets table")).toBeNull();
+  },
+};
+
+/** A browser that keeps nothing says so, and the chat still works. */
+export const BrowserRefuses: Story = {
+  args: { ...KeepsTheChats.args, initial: [answer] },
+  beforeEach: () => {
+    spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/This chat is only in this browser/)).toBeVisible();
+    await userEvent.type(canvas.getByLabelText("What to draw"), "a visits table{Enter}");
+    await expect(await canvas.findByText(/This chat goes when you leave the page/)).toBeVisible();
+    await expect(canvas.getByText("a visits table")).toBeVisible();
   },
 };
 

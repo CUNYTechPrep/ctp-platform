@@ -6,7 +6,7 @@ import { chatKey, mergeChat, readChat } from "./kept-chat";
 const line = (position: number, text = "Hi"): ChatLine => ({ position, kind: "MESSAGE", text, tier: null });
 
 it("keeps one chat for each fellow and problem", () => {
-  expect(new Set([chatKey("ana", "a"), chatKey("ana", "b"), chatKey("bo", "a")]).size).toBe(3);
+  expect(new Set([chatKey("ana", "a"), chatKey("ana", "b"), chatKey("bo", "a"), chatKey("ana", "a", true)]).size).toBe(4);
 });
 
 it("reads back what it kept, and nothing else", () => {

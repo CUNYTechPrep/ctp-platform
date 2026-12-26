@@ -6,6 +6,7 @@ import { withDb } from "../db";
 import { readRuntimeEnv, type RuntimeEnv } from "../env";
 import { readAuthConfig, type AuthConfig } from "./config";
 import { createAuth, type AuthInstance } from "./create-auth";
+import { localSignInOn } from "./local-sign-in";
 import { createKvStore, type KeyValueStore } from "./rate-limit";
 import type { Db } from "./store";
 
@@ -35,5 +36,5 @@ export async function withAuth<T>(
   const env = await readRuntimeEnv();
   const config = readAuthConfig(env);
   const kv = kvFromEnv(env);
-  return withDb((db) => fn(createAuth({ db, config, kv }), db, { config, kv }));
+  return withDb((db) => fn(createAuth({ db, config, kv, openedAtAnyAddress: localSignInOn(env) }), db, { config, kv }));
 }

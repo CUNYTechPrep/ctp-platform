@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { Drawn } from "@/lib/homework/describe-drawing";
+import { drawChatKey } from "@/lib/homework/kept-draw-chat";
 import type { DiagramKind } from "@/lib/homework/diagram";
 import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
@@ -73,10 +74,10 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ title, opening, changed, ready, ...chat }: { title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
+function InterviewBox({ looking, title, opening, changed, ready, ...chat }: { looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
-  const talk = useInterview(chat);
-  return <InterviewChat title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
+  const talk = useInterview({ looking, ...chat });
+  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
 }
 
 /** The work is in a repo, so they only turn in its link. */
@@ -216,8 +217,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
-  const interviewer = interview && mode !== "look" && (
-    <InterviewBox title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+  const interviewer = interview && (
+    <InterviewBox looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -242,7 +243,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               mode === "closed" ? (
                 <DesignAnswerView answers={drawing.answers} />
               ) : (
-                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
+                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />
               )
             ) : entry ? (
               <EntryBox

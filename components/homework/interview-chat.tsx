@@ -3,13 +3,13 @@
 import { ArrowUp, Download, LifeBuoy, MessagesSquare, Send } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { ClearChat } from "@/components/homework/clear-chat";
 import { WHY_NO_HINT } from "@/components/homework/hint-panel";
 import { InlineCode } from "@/components/homework/inline-code";
 import { saveText } from "@/components/homework/save-text";
 import type { Talk } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { chatFile, whoSaid } from "@/lib/homework/chat-file";
@@ -20,6 +20,13 @@ const OUT: Record<NonNullable<Interview["out"]>, string> = {
   off: "The interviewer is out right now. The buttons still work, and here's what people usually ask.",
   "problem-limit": "That's all the messages for this problem. The buttons still work, and here's what people usually ask.",
   "day-limit": "That's all the messages for today. They come back tomorrow, when you reload the page. The buttons still work, and here's what people usually ask.",
+};
+
+/** The same for a TA or an instructor, who has no buttons. */
+const OUT_LOOKING: typeof OUT = {
+  off: "The interviewer is out right now. Here's what people usually ask.",
+  "problem-limit": "That's all your messages for this problem. Here's what people usually ask.",
+  "day-limit": "That's all your messages for today. They come back tomorrow, when you reload the page. Here's what people usually ask.",
 };
 
 const WHY_NOT_DONE: Record<NonNullable<Interview["done"]>, string> = {
@@ -72,44 +79,11 @@ function Line({ line }: { line: ChatLine }) {
   );
 }
 
-/** There's no other copy, so it asks first. */
-function ClearChat({ onClear, disabled }: { onClear: () => void; disabled: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm" disabled={disabled}>
-          Clear this chat
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Clear this chat?</DialogTitle>
-          <DialogDescription>There&apos;s no other copy, so download it first if you want to keep it. A file you download stays on this computer until you delete it. Hints you&apos;ve had stay, and the messages you sent still count.</DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => setOpen(false)}>
-            Keep it
-          </Button>
-          <Button
-            onClick={() => {
-              setOpen(false);
-              onClear();
-            }}
-          >
-            Clear it
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /**
  * The chat with the interviewer, who starts it by giving them the problem. `beside` puts a control next to Send that can
  * fill the message box, for example a microphone.
  */
-export function InterviewChat({ title, opening, talk, changed, ready = true, beside }: { /** The problem's title, for the file they can download. */ title: string; /** The problem, as the interviewer's first turn. */ opening: ReactNode; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; /** False until the page can send anything. */ ready?: boolean; beside?: (box: MessageBox) => ReactNode }) {
+export function InterviewChat({ looking = false, title, opening, talk, changed, ready = true, beside }: { /** A TA or an instructor, who talks with it but has no work here. */ looking?: boolean; /** The problem's title, for the file they can download. */ title: string; /** The problem, as the interviewer's first turn. */ opening: ReactNode; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; /** False until the page can send anything. */ ready?: boolean; beside?: (box: MessageBox) => ReactNode }) {
   const { interview, lines, kept, sending, problem, help, say } = talk;
   const { out, common, closed } = interview;
   const elsewhere = kept.ready ? interview.sent - lines.filter(({ kind }) => kind === "MESSAGE").length : 0;
@@ -210,7 +184,7 @@ export function InterviewChat({ title, opening, talk, changed, ready = true, bes
               {out === null && (
                 <div className="grid gap-2">
                   <p id="message-note" className="max-w-prose text-sm text-muted-foreground">
-                    What you write here and your work go to Claude the way you wrote them. Your account isn&apos;t sent.
+                    {looking ? "What you write here goes to Claude the way you wrote it. Your account isn't sent, and neither is anything you try in the answer or anything a fellow wrote." : "What you write here and your work go to Claude the way you wrote them. Your account isn't sent."}
                   </p>
                   <Label htmlFor="message">Your message</Label>
                   <Textarea id="message" rows={2} value={text} maxLength={MAX_MESSAGE_CHARS} aria-describedby="message-note message-keys" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
@@ -225,24 +199,28 @@ export function InterviewChat({ title, opening, talk, changed, ready = true, bes
                   </div>
                 </div>
               )}
-              <div className="grid gap-2 border-t border-border pt-4">
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" disabled={sending || stuck !== null} onClick={() => void say({ action: "stuck" })}>
-                    I&apos;m stuck
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" disabled={sending || done !== null} onClick={() => void say({ action: "done" })}>
-                    {interview.next === "question" ? <>I&apos;m done</> : lines.some(({ kind }) => kind === "FEEDBACK") ? "Get feedback again" : "Get my feedback"}
-                  </Button>
+              {looking ? (
+                <p className="border-t border-border pt-4 text-sm text-muted-foreground">Fellows also have “I&apos;m stuck” and “I&apos;m done” here. Those go by the work they saved, so you don&apos;t have them.</p>
+              ) : (
+                <div className="grid gap-2 border-t border-border pt-4">
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" disabled={sending || stuck !== null} onClick={() => void say({ action: "stuck" })}>
+                      I&apos;m stuck
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" disabled={sending || done !== null} onClick={() => void say({ action: "done" })}>
+                      {interview.next === "question" ? <>I&apos;m done</> : lines.some(({ kind }) => kind === "FEEDBACK") ? "Get feedback again" : "Get my feedback"}
+                    </Button>
+                  </div>
+                  {stuck && <p className="text-sm text-muted-foreground">{stuck === "locked" && out === null ? "Give it another try, or tell me what you tried. Then the next hint opens." : WHY_NO_HINT[stuck]}</p>}
+                  {interview.next === "feedback" && !done && <p className="text-sm text-muted-foreground">Feedback is on your work and on how you talked it through. If you change your work, you can ask again.</p>}
+                  {done && done !== stuck && <p className="text-sm text-muted-foreground">{WHY_NOT_DONE[done]}</p>}
                 </div>
-                {stuck && <p className="text-sm text-muted-foreground">{stuck === "locked" && out === null ? "Give it another try, or tell me what you tried. Then the next hint opens." : WHY_NO_HINT[stuck]}</p>}
-                {interview.next === "feedback" && !done && <p className="text-sm text-muted-foreground">Feedback is on your work and on how you talked it through. If you change your work, you can ask again.</p>}
-                {done && done !== stuck && <p className="text-sm text-muted-foreground">{WHY_NOT_DONE[done]}</p>}
-              </div>
+              )}
             </>
           )}
           {common && !closed && (
             <section aria-label="What people usually ask" className="grid gap-3 rounded-lg border border-border p-4">
-              {out && <p>{OUT[out]}</p>}
+              {out && <p>{(looking ? OUT_LOOKING : OUT)[out]}</p>}
               <dl className="grid gap-3">
                 {common.map(({ question, answer }) => (
                   <div key={question}>
@@ -258,7 +236,7 @@ export function InterviewChat({ title, opening, talk, changed, ready = true, bes
             </section>
           )}
           <div className="grid gap-2 border-t border-border pt-4">
-            <p className="max-w-prose text-sm text-muted-foreground">{out === "off" ? "You don't have to talk to turn in your work." : "This is practice. You aren't graded by AI, and nothing you say here has any bearing on the FE ladder. Your TA can't read it. You don't have to talk to turn in your work."}</p>
+            <p className="max-w-prose text-sm text-muted-foreground">{looking ? "This chat is yours, and only you can read it. You can't read a fellow's chat, and they can't read yours." : out === "off" ? "You don't have to talk to turn in your work." : "This is practice. You aren't graded by AI, and nothing you say here has any bearing on the FE ladder. Your TA can't read it. You don't have to talk to turn in your work."}</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
                 {kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."} CTP counts your messages, and doesn&apos;t save what they say.
@@ -268,7 +246,7 @@ export function InterviewChat({ title, opening, talk, changed, ready = true, bes
                   <Button type="button" variant="outline" size="sm" onClick={() => saveText(chatFile({ title, lines, now: new Date() }))}>
                     <Download aria-hidden="true" /> Download this chat
                   </Button>
-                  {kept.lines.length > 0 && <ClearChat onClear={kept.clear} disabled={sending} />}
+                  {kept.lines.length > 0 && <ClearChat note={looking ? "The messages you sent still count." : "Hints you've had stay, and the messages you sent still count."} onClear={kept.clear} disabled={sending} />}
                 </div>
               )}
             </div>

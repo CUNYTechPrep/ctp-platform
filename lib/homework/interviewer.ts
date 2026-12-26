@@ -2,6 +2,9 @@
 // decides what may come next. Haiku only writes the words, and there's something
 // an instructor wrote for every time it can't. What was said stays in the
 // fellow's browser. The platform keeps what happened, and none of the words.
+//
+// A TA or an instructor can talk with it too, in a chat of their own. It works from
+// the problem alone: no fellow's work, and no chat but theirs, is read for it.
 
 import { createHash } from "node:crypto";
 
@@ -11,7 +14,7 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
-import { canStillChange, openTo } from "./fellow";
+import { canStillChange, openTo, outIn } from "./fellow";
 import { giveHint, hintBlock, lockFellow } from "./hints";
 import { CLOSING_QUESTIONS, FEEDBACK_A_PROBLEM, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, type KeptWords, type Say, type TestsRun } from "./interview-state";
 import { saysSomething, soundsLikeTrouble } from "./reply-rules";
@@ -20,7 +23,7 @@ import { dueAt, startOfDayInNewYork } from "./weeks";
 import { byLanguage, isUntouched, toWork, workHash, workSelect, type Work } from "./work";
 import { writeFeedback } from "./write-feedback";
 
-type Who = { place: HomeworkPlace; userId: string; itemId: string; now: Date };
+type Who = { place: HomeworkPlace; userId: string; itemId: string; now: Date; /** A TA or an instructor, who has no work here. */ looking?: boolean };
 
 /** A second tab waits this long for the first one's reply. After that the reply was lost, and they can go on. */
 const REPLY_WITHIN_MS = 60_000;
@@ -49,28 +52,28 @@ type Chat = {
 
 const versionText = { id: true, prompt: true, appMap: true, starters: { select: { language: true, code: true } } } as const satisfies Prisma.HomeworkVersionSelect;
 
-const messagesToday = (db: Pick<Db, "chatMessage">, userId: string, now: Date) =>
-  db.chatMessage.count({ where: { userId, kind: { in: ["MESSAGE", "STUCK", "DONE"] }, createdAt: { gte: startOfDayInNewYork(now) } } });
+const messagesToday = (db: Pick<Db, "chatMessage">, userId: string, looking: boolean, now: Date) =>
+  db.chatMessage.count({ where: { userId, looking, kind: { in: ["MESSAGE", "STUCK", "DONE"] }, createdAt: { gte: startOfDayInNewYork(now) } } });
 
-async function readChat(db: Db, { place, userId, itemId, now }: Who): Promise<Chat | null> {
+async function readChat(db: Db, { place, userId, itemId, now, looking = false }: Who): Promise<Chat | null> {
   const item = await db.homeworkItem.findFirst({
-    where: { ...openTo(place, userId), id: itemId, interviewerOn: true },
+    where: { ...(looking ? outIn(place) : openTo(place, userId)), id: itemId, interviewerOn: true },
     select: {
       kind: true,
       diagrams: true,
       week: true,
       versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: versionText },
       submissions: { where: { userId }, select: { id: true, status: true, ...workSelect, hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, source: true, workHash: true } }, version: { select: versionText } } },
-      chat: { where: { userId }, orderBy: { position: "asc" }, select: rowSelect },
+      chat: { where: { userId, looking }, orderBy: { position: "asc" }, select: rowSelect },
     },
   });
   if (!item) return null;
-  const submission = item.submissions[0] ?? null;
+  const submission = looking ? null : (item.submissions[0] ?? null);
   const version = submission?.version ?? item.versions[0]!;
   const [notes, classes, today] = await Promise.all([
     readStaffNotes(db, version.id),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
-    messagesToday(db, userId, now),
+    messagesToday(db, userId, looking, now),
   ]);
   // A version from before the interviewer was turned on has nothing for it to work from.
   if (!notes?.interview) return null;
@@ -180,7 +183,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   // Another tab got the last question, so this press meant something else. The page shows the new button.
   if (say.action === "done" && say.next && say.next !== interview.next) return { result: "ok", interview, said: [] };
 
-  const { itemId, userId, now } = who;
+  const { itemId, userId, now, looking = false } = who;
   const last = chat.lines.at(-1);
   if (last && isTheirs(last.kind) && now.getTime() - last.createdAt.getTime() < REPLY_WITHIN_MS) return { result: "busy" };
 
@@ -190,22 +193,22 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   const { placed, spent } = await db.$transaction(async (tx) => {
     // One at a time for each fellow, so two problems at once can't go over the daily limit.
     await lockFellow(tx, userId);
-    const spent = (await messagesToday(tx, userId, now)) >= MESSAGES_A_DAY;
+    const spent = (await messagesToday(tx, userId, looking, now)) >= MESSAGES_A_DAY;
     if (spent && say.action === "message") return { placed: false, spent };
-    const line = { itemId, userId, position, kind: theirs.kind, opensHint: say.action === "message" && saysSomething(say.text), createdAt: now };
+    const line = { itemId, userId, looking, position, kind: theirs.kind, opensHint: say.action === "message" && saysSomething(say.text), createdAt: now };
     return { placed: (await tx.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 1, spent };
   });
   if (spent && say.action === "message") return { result: "not-taken", interview: toInterview({ ...chat, today: MESSAGES_A_DAY }, router !== null) };
   if (!placed) return { result: "busy" };
-  const takeBack = () => db.chatMessage.deleteMany({ where: { itemId, userId, position } });
+  const takeBack = () => db.chatMessage.deleteMany({ where: { itemId, userId, looking, position } });
 
   // Past the limits the buttons still work, with what an instructor wrote. Feedback has its own limit.
   const usable = interview.out === null && !spent ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
-    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : say.action === "done" && interview.next === "feedback" ? await feedbackReply(chat, router, say.tests, soFar(chat, kept)) : await chatReply(chat, usable, theirs, soFar(chat, kept));
+    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : say.action === "done" && interview.next === "feedback" ? await feedbackReply(chat, router, say.tests, soFar(chat, kept)) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking);
     // Another tab went on after waiting a minute, so there's no place left for this reply. A hint comes back the next time they ask.
-    if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, position: position + 1, now }, reply))) reply = "unavailable";
+    if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, looking, position: position + 1, now }, reply))) reply = "unavailable";
   } catch (error) {
     await takeBack();
     throw error;
@@ -224,7 +227,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
 }
 
 /** False when another tab has taken the reply's place. */
-async function saveReply(db: Db, { now, ...place }: { itemId: string; userId: string; position: number; now: Date }, { text, ...reply }: Reply): Promise<boolean> {
+async function saveReply(db: Db, { now, ...place }: { itemId: string; userId: string; looking: boolean; position: number; now: Date }, { text, ...reply }: Reply): Promise<boolean> {
   const line = { ...place, ...reply, replyHash: fingerprint(text), createdAt: new Date(Math.max(Date.now(), now.getTime())) };
   return (await db.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 1;
 }
@@ -243,7 +246,7 @@ async function feedbackReply(chat: Chat, router: AskRouter | null, tests: TestsR
   return { kind: "FEEDBACK", ...(await writeFeedback(router, { ...chat, lines, tests })) };
 }
 
-async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[]): Promise<Reply | "trouble" | "unavailable"> {
+async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean): Promise<Reply | "trouble" | "unavailable"> {
   const asked = howMany("CLOSING", chat);
   const written = (tokens = {}): Reply => (now.kind === "MESSAGE" ? { kind: "ANSWER", text: NO_GOOD_REPLY, source: "WRITTEN", ...tokens } : { kind: "CLOSING", text: chat.notes.interview!.closingQuestions[asked]!, source: "WRITTEN", ...tokens });
   if (!router) return written();
@@ -254,6 +257,7 @@ async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MES
     lines: before,
     now,
     closing,
+    looking,
     allowed: now.kind === "DONE" ? ["CLOSING"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],
   });
   const tokens = { tokensIn: answer.tokensIn, tokensOut: answer.tokensOut };

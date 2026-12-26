@@ -187,6 +187,12 @@ hint button's place when a problem has `interviewer: true`.
   plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also with no Haiku. Haiku notices more, so that message has gone to Claude.
 - A hint whose reply was lost comes back the next time they press the button.
 
+**A TA or an instructor** who opens the problem can talk with it too, in a chat of their
+own (`withTalker`). It works from the problem alone, and reads no fellow's work and no
+other chat. They don't have the two buttons, which go by saved work. Their rows in
+`chat_messages` have `looking` set. So they have 30 messages for a problem and 60 a day
+of their own, and aren't in the totals instructors see. They still can't read a fellow's chat.
+
 **What was said stays in the fellow's browser** (`lib/homework/kept-chat.ts`),
 and the platform doesn't save it. So nobody on staff can read a chat. A fellow
 who changes computers or clears their browser doesn't have it anymore.
@@ -258,7 +264,8 @@ Both tabs stay on the page, so nothing half typed is lost.
 pieces of a system. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
 the right of the drawing, and under it on a phone. The last few messages go along, so
-“call it visits instead” works. The log is only on the page and goes when they leave.
+“call it visits instead” works. The chat stays in the browser, for each account and exercise (`kept-draw-chat.ts`), so it's there after a
+reload or a new sign-in, until they press **Clear this chat**. The platform doesn't save it. Undo works until they leave the page.
 **Download this chat** saves it as a text file (`chat-file.ts`), made on the page like the interviewer's.
 
 - It draws only what they say, because choosing the tables is the exercise. The

@@ -240,6 +240,18 @@ saved before that.
   transaction, with who did it, whose badge it is and which one.
 - Staff see every badge here, also the ones a fellow doesn't show.
 
+### Badges (`/admin/badges`)
+
+Fellows and whoever still has a badge, by name, 50 per page, with a search by name or
+GitHub login. **Change** opens a window: pick a badge, then confirm it by name. Nothing is
+saved before that.
+
+- `POST /api/admin/badges` makes one change, for staff only. It says what the page
+  showed, so a change based on an old page answers 409 and writes nothing.
+- Each change writes `badge.given` or `badge.taken_away` to the audit log in the same
+  transaction, with who did it, whose badge it is and which one.
+- Staff see every badge here, also the ones a fellow doesn't show.
+
 ## Same-origin check
 
 State-changing routes (profile, avatar, admin) refuse a request whose `Origin`

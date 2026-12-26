@@ -587,3 +587,17 @@ export const LookingAtADrawing: Story = {
     await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
   },
 };
+
+/** A TA or an instructor talks with the interviewer in a chat of their own, and has nothing to turn in. */
+export const LookingWithTheInterviewer: Story = {
+  args: { ...WithTheInterviewer.args, mode: "look", toClaude: true },
+  decorators: WithTheInterviewer.decorators,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/You can't read a fellow's chat/)).toBeVisible();
+    await expect(canvas.getByText(/neither is anything you try in the answer/)).toBeVisible();
+    for (const name of [/^I'm stuck/, /^I'm done/, /^Turn in/]) await expect(canvas.queryByRole("button", { name })).toBeNull();
+    await userEvent.type(canvas.getByLabelText("Your message"), "What if the list is empty?");
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled();
+  },
+};

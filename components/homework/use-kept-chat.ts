@@ -58,8 +58,8 @@ export type KeptChat = {
 };
 
 /** A fellow's chat on one problem, kept in this browser and nowhere else. */
-export function useKeptChat(userId: string, itemId: string): KeptChat {
-  const key = chatKey(userId, itemId);
+export function useKeptChat(userId: string, itemId: string, looking = false): KeptChat {
+  const key = chatKey(userId, itemId, looking);
   const stored = useSyncExternalStore(subscribe, () => read(key), () => null);
   const lines = useMemo(() => readChat(stored), [stored]);
   return {
