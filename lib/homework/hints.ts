@@ -37,7 +37,9 @@ const submissionSelect = {
   version: { select: { prompt: true, appMap: true, starters: { select: { language: true, code: true } } } },
 } as const satisfies Prisma.SubmissionSelect;
 
-const hintsSince = (db: Pick<Db, "hint">, userId: string, now: Date) => db.hint.count({ where: { submission: { userId }, createdAt: { gte: startOfDayInNewYork(now) } } });
+/** The hints that count for today. The limit and the page that shows it (limits-today.ts) both use this. */
+export const hintsOfToday = (userId: string, now: Date) => ({ submission: { userId }, createdAt: { gte: startOfDayInNewYork(now) } }) satisfies Prisma.HintWhereInput;
+const hintsSince = (db: Pick<Db, "hint">, userId: string, now: Date) => db.hint.count({ where: hintsOfToday(userId, now) });
 
 /** Two requests from the same fellow wait for each other until the transaction ends. */
 export const lockFellow = (tx: Pick<Prisma.TransactionClient, "$executeRaw">, userId: string) => tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;

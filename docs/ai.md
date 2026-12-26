@@ -113,6 +113,9 @@ and tries once more. After that the fellow gets the written version.
 
 ### What it used
 
+Fellows see their daily limits on `/homework` (`lib/homework/limits-today.ts`), counted with the
+same filters that enforce them. `lib/homework/quota.ts` has the projection and when it warns.
+
 `lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens`,
 and instructors see each piece of homework at the bottom of `/homework`. A fellow sees
 only their own there (`loadOwnTokens`). A hint from the

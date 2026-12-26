@@ -21,14 +21,17 @@ export const toPeriod = (value: string | undefined): Period => PERIODS.find((day
 export type Used = { requests: number; tokensIn: number; tokensOut: number; people: number };
 export const total = ({ tokensIn, tokensOut }: Pick<Used, "tokensIn" | "tokensOut">) => tokensIn + tokensOut;
 
+/** Tokens in and out together, for each kind of help that was used. */
+export type PerFeature = Partial<Record<TokenFeature, number>>;
+
 export type PlatformTokens = {
   all: Used;
   /** Every day of the period, also the ones with nothing. */
-  days: { day: string; used: Used }[];
+  days: { day: string; used: Used; features: PerFeature }[];
   features: { feature: TokenFeature; used: Used }[];
-  items: { itemId: string; week: number; title: string; used: Used }[];
+  items: { itemId: string; week: number; title: string; used: Used; features: PerFeature }[];
   /** The ten who used the most. */
   people: { userId: string; name: string | null; used: Used }[];
 };
 
-export type HomeworkTokens = { itemId: string; week: number; title: string; used: Used; features: Partial<Record<TokenFeature, number>> };
+export type HomeworkTokens = { itemId: string; week: number; title: string; used: Used; features: PerFeature };

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
+import { loadLimitsToday } from "../homework/limits-today";
 import { loadHomeworkTokens, loadOwnTokens, loadPlatformTokens, startOfPeriod } from "./token-use";
 import { toPeriod } from "./tokens";
 
@@ -70,6 +71,12 @@ describe("tokens on the whole platform", () => {
     expect(days.map(({ day, used }) => [day, used.requests])).toEqual([["2090-03-14", 0], ["2090-03-15", 0], ["2090-03-16", 0], ["2090-03-17", 0], ["2090-03-18", 0], ["2090-03-19", 1], ["2090-03-20", 6]]);
   });
 
+  it("splits each day and each piece of homework by kind of help", async () => {
+    const { days, items } = await loadPlatformTokens(db, 7, NOW);
+    expect(days.slice(-3).map(({ features }) => features)).toEqual([{}, { INTERVIEWER: 220 }, { INTERVIEWER: 5020, FEEDBACK: 220, HINTS: 110, DRAWING: 330, LOG: 440, TRYING: 220 }]);
+    for (const { used, features } of [...days, ...items]) expect(Object.values(features).reduce((sum, part) => sum + part, 0)).toBe(used.tokensIn + used.tokensOut);
+  });
+
   it("puts whoever and whatever used the most first", async () => {
     const { items, people } = await loadPlatformTokens(db, 30, NOW);
     expect(items.map(({ title, week }) => [title, week])).toEqual([["Title of otherItem", 3], ["Title of item", 3]]);
@@ -107,6 +114,24 @@ describe("a fellow's own tokens", () => {
     await prisma.homeworkVersion.create({ data: { itemId: ids.item, number: 2, title: "A draft", prompt: "", contentHash: `${RUN}-2` } });
     expect((await loadOwnTokens(db, ids.cohort, ids.ana))[0]!.title).toBe("Title of item");
     expect((await loadHomeworkTokens(db, [ids.cohort]))[0]!.title).toBe("A draft");
+  });
+});
+
+describe("today's limits", () => {
+  it("count what the limits count, for one fellow", async () => {
+    const used = async (userId: string) => Object.fromEntries((await loadLimitsToday(db, userId, NOW)).map(({ name, quota }) => [name, `${quota.used} of ${quota.limit}`]));
+    // Replies and hints in the chat aren't messages. Both hints count, also the written one.
+    expect(await used(ids.ana)).toEqual({ "Interviewer messages": "0 of 60", Hints: "2 of 12", "Drawings you describe": "0 of 30", "Agent logs": "0 of 5" });
+    expect(await used(ids.ben)).toEqual({ "Interviewer messages": "0 of 60", Hints: "0 of 12", "Drawings you describe": "1 of 30", "Agent logs": "1 of 5" });
+    await prisma.chatMessage.createMany({ data: [{ itemId: ids.item, userId: ids.ana, position: 20, kind: "MESSAGE", createdAt: NOW }, { itemId: ids.item, userId: ids.tia, position: 20, kind: "MESSAGE", looking: true, createdAt: NOW }] });
+    expect((await used(ids.ana))["Interviewer messages"]).toBe("1 of 60");
+    // Trying it out as a TA has a limit of its own.
+    expect((await used(ids.tia))["Interviewer messages"]).toBe("0 of 60");
+  });
+
+  it("go from midnight to midnight in New York, also when the clocks change", async () => {
+    const [{ quota }] = (await loadLimitsToday(db, ids.ana, new Date("2027-03-14T16:00:00Z"))) as [Awaited<ReturnType<typeof loadLimitsToday>>[number]];
+    expect([quota.start.toISOString(), quota.end.toISOString()]).toEqual(["2027-03-14T05:00:00.000Z", "2027-03-15T04:00:00.000Z"]);
   });
 });
 

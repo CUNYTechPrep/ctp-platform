@@ -11,8 +11,10 @@ import { loadHomeworkTokens, loadOwnTokens } from "@/lib/ai/token-use";
 import { newestPlaces } from "@/lib/homework/access";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
+import { loadLimitsToday } from "@/lib/homework/limits-today";
 import { cohortsToPublish } from "@/lib/homework/publishing";
 
+import { DayLimits } from "./day-limits";
 import { OwnTokens, TokenTable } from "./token-table";
 
 export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
@@ -22,7 +24,7 @@ export const dynamic = "force-dynamic";
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
   const picked = firstOf((await searchParams).section);
-  const { place, sections, inSection, canWork, weeks, login, reviews, tokens, ownTokens } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
+  const { place, sections, inSection, canWork, weeks, login, reviews, tokens, ownTokens, limits } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
     const publishes = cohortsToPublish(viewer);
     return {
     place,
@@ -33,6 +35,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
     // Null for everyone who isn't an instructor.
     tokens: publishes.length > 0 ? await loadHomeworkTokens(db, publishes) : null,
     ownTokens: place && canWork ? await loadOwnTokens(db, place.cohortId, session.user.id) : [],
+    limits: place && canWork ? await loadLimitsToday(db, session.user.id, new Date()) : null,
     login: session.user.githubLogin,
     weeks: place ? await loadWeeks(db, place, session.user.id, new Date(), !canWork) : [],
     };
@@ -90,6 +93,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
           ))}
         </div>
       )}
+      {limits && <DayLimits limits={limits} />}
       {ownTokens.length > 0 && <OwnTokens items={ownTokens} />}
       {tokens && <TokenTable items={tokens} />}
     </div>

@@ -4,7 +4,7 @@
 
 import type { Db } from "../auth/store";
 import { startOfDayInNewYork } from "../homework/weeks";
-import { total, type HomeworkTokens, type Period, type PlatformTokens, type TokenFeature, type Used } from "./tokens";
+import { total, type HomeworkTokens, type PerFeature, type Period, type PlatformTokens, type TokenFeature, type Used } from "./tokens";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Midnight in New York, so many days ago that today is the last of them. */
@@ -49,8 +49,10 @@ export async function loadPlatformTokens(db: Db, days: Period, now: Date): Promi
       FROM used WHERE "tokensIn" + "tokensOut" > 0 AND "createdAt" >= ($1::timestamptz AT TIME ZONE 'UTC') AND "createdAt" <= ($2::timestamptz AT TIME ZONE 'UTC')
     )
     SELECT GROUPING(day, feature, "itemId", "userId")::int AS by, day, feature, "itemId", "userId", ${SUMS}
-    FROM counted GROUP BY GROUPING SETS ((day), (feature), ("itemId"), ("userId"), ())`, since.toISOString(), now.toISOString());
+    FROM counted GROUP BY GROUPING SETS ((day), (day, feature), (feature), ("itemId"), ("itemId", feature), ("userId"), ())`, since.toISOString(), now.toISOString());
   const grouped = (by: number) => rows.filter((row) => row.by === by);
+  const perFeature = (parts: Row[]): PerFeature => Object.fromEntries(parts.map((part) => [part.feature!, total(part)]));
+  const [dayParts, itemParts] = [grouped(0b0011), grouped(0b1001)];
   const perItem = grouped(0b1101);
   const perPerson = mostFirst(grouped(0b1110).map((row) => ({ userId: row.userId!, used: toUsed(row) }))).slice(0, 10);
   const [titles, users] = await Promise.all([titlesOf(db, perItem.map(({ itemId }) => itemId!)), db.user.findMany({ where: { id: { in: perPerson.map(({ userId }) => userId) } }, select: { id: true, name: true, githubLogin: true } })]);
@@ -59,9 +61,9 @@ export async function loadPlatformTokens(db: Db, days: Period, now: Date): Promi
   const all = grouped(0b1111)[0];
   return {
     all: all && all.requests > 0 ? toUsed(all) : NOTHING,
-    days: everyDay.map((day) => ({ day, used: perDay.get(day) ?? NOTHING })),
+    days: everyDay.map((day) => ({ day, used: perDay.get(day) ?? NOTHING, features: perFeature(dayParts.filter((part) => part.day === day)) })),
     features: mostFirst(grouped(0b1011).map((row) => ({ feature: row.feature!, used: toUsed(row) }))),
-    items: mostFirst(perItem.map((row) => ({ itemId: row.itemId!, week: titles.get(row.itemId!)!.week, title: titles.get(row.itemId!)!.title, used: toUsed(row) }))),
+    items: mostFirst(perItem.map((row) => ({ itemId: row.itemId!, week: titles.get(row.itemId!)!.week, title: titles.get(row.itemId!)!.title, used: toUsed(row), features: perFeature(itemParts.filter(({ itemId }) => itemId === row.itemId)) }))),
     people: perPerson.map((row) => {
       const user = users.find(({ id }) => id === row.userId);
       return { ...row, name: user?.name.trim() || user?.githubLogin || null };
