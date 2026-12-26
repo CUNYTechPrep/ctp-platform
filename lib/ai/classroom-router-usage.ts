@@ -14,15 +14,18 @@ const answerSchema = z.object({
   keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), state: z.enum(["paused", "off"]).optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().nonnegative().optional(), budgets: z.record(z.string(), z.unknown()).optional().catch(undefined), prompt_tokens: z.object({ limit: z.number().int().positive(), own: z.number().int().positive().nullable() }).optional().catch(undefined) })),
 });
 /** Only null is no limit. Anything else that isn't a number is something we don't know. */
-const budgetSchema = z.object({ used: z.number().nonnegative(), limit: z.number().nonnegative().nullable(), unit: z.enum(["usd", "credits"]), period: z.enum(["month", "hour"]) });
+const budgetSchema = z.object({ used: z.number().nonnegative(), limit: z.number().nonnegative().nullable(), unit: z.enum(["usd", "credits"]), period: z.enum(["month", "hour"]), own: z.literal(true).optional().catch(undefined) });
 
 /** What a key used of each part it works for. Undefined when the router left one out, because a list with a gap looks complete. */
 function toParts(scopes: string[], budgets: Record<string, unknown> | undefined): KeyPart[] | undefined {
   const parts: KeyPart[] = [];
   for (const name of partsOf(scopes)) {
+    // An older router doesn't have this one.
+    if (name === "claude_month" && budgets?.[name] === undefined) continue;
     const { success, data } = budgetSchema.safeParse(budgets?.[name]);
     if (!success) return undefined;
-    parts.push({ name, ...data });
+    const { own, ...rest } = data;
+    parts.push({ name, ...rest, ...(own ? { own } : {}) });
   }
   return parts.length > 0 ? parts : undefined;
 }

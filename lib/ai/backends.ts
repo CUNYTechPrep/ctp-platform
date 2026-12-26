@@ -1,0 +1,83 @@
+// Where the money for the models goes, in the words of staff's pages. A backend is one of the
+// router's accounts at Anthropic, Workers AI or ElevenLabs. No server code, so the forms and
+// their stories can use it.
+
+import { limitAmount } from "./limit-names";
+
+/** What an account can be the one for. A key with an account of its own uses that one for all three. */
+export const USE_NAMES = { claude_code: "Claude Code", claude: "Fellows' app keys", batch: "Batches" } as const;
+export type Use = keyof typeof USE_NAMES;
+/** In the middle of a sentence. */
+export const useInText = (use: Use) => (use === "claude_code" ? USE_NAMES[use] : USE_NAMES[use].toLowerCase());
+export const USE_ORDER = Object.keys(USE_NAMES) as Use[];
+
+export type Unit = "usd" | "credits";
+/** Only an account at Anthropic has these. */
+export type Account = { /** An EPL partner pays for it. */ partner: boolean; /** The router's ids of the keys that staff gave it. */ keys: string[]; failover: string | null; failoverMax: number | null; failoverReady: boolean };
+export type Backend = {
+  id: string;
+  name: string | null;
+  unit: Unit;
+  /** Whether the router has its key. */
+  ready: boolean;
+  uses: Use[];
+  limit: number | null;
+  ownerLimit: number | null;
+  /** The lower one of the two. */
+  holds: number | null;
+  /** From how many percent on it warns. */
+  warn: number;
+  used: number;
+  /** When the limit is reached at this pace, if that's this month. */
+  runsOut: string | null;
+  account: Account | null;
+  /** What all keys could spend in a month. Null is without an end. */
+  keysTotal: number | null;
+  /** The limit and what the failover adds. */
+  withFailover: number | null;
+  /** False when a key has no monthly limit, because then there's no total to compare. */
+  checked: boolean;
+  over: number;
+  near: boolean;
+  onlyWithFailover: boolean;
+  keysWithoutLimit: number;
+};
+export type Backends = { state: "off" } | { state: "unavailable" } | { state: "ok"; backends: Backend[]; uses: Record<Use, string> };
+
+export const MAIN_ACCOUNT = "anthropic:main";
+const NAMES: Record<string, string> = { [MAIN_ACCOUNT]: "Main Claude account", "workers-ai": "Workers AI", elevenlabs: "ElevenLabs" };
+/** Without a name from staff, the part of the id that says which one it is. */
+export const backendName = ({ id, name }: { id: string; name?: string | null }) => name ?? NAMES[id] ?? `Claude account ${id.split(":")[1] ?? id}`;
+export const unitOf = (id: string): Unit => (id === "elevenlabs" ? "credits" : "usd");
+
+/** How all keys together fit in a backend after a change. "over" and "no_monthly_limit" stop the change. */
+export type Fit = { backend: string; name: string; kind: "over" | "no_monthly_limit" | "still_over" | "near" | "only_with_failover"; keysTotal: number | null; limit: number | null; withFailover: number | null; over: number };
+
+export function fitInWords({ backend, name, kind, keysTotal, limit, withFailover, over }: Fit): string {
+  const amount = (value: number | null) => (value === null ? "any amount" : limitAmount(value, unitOf(backend)));
+  switch (kind) {
+    case "over":
+      return `${name}: all keys together could use ${amount(keysTotal)} a month. It has ${amount(withFailover)}, so that's ${amount(over)} too much.`;
+    case "no_monthly_limit":
+      return `${name}: a key could use the Claude models without a monthly limit, so nothing keeps all keys within its ${amount(limit)}.`;
+    case "still_over":
+      return `${name}: all keys together could use ${amount(keysTotal)} a month, which is ${amount(over)} more than it has. Everything on it stops when its ${amount(withFailover)} is used.`;
+    case "only_with_failover":
+      return `${name}: all keys together could use ${amount(keysTotal)} a month. Its own limit is ${amount(limit)}, so the rest would come from its failover.`;
+    case "near":
+      return `${name}: all keys together could use ${amount(keysTotal)} of its ${amount(withFailover)} a month.`;
+  }
+}
+
+/** What a backend's own numbers say now, in the same words. Null when it all fits. */
+export function fitOf({ id, name, keysTotal, holds, withFailover, over, near, onlyWithFailover, checked }: Backend): Fit | null {
+  const kind = over > 0 ? "still_over" : onlyWithFailover ? "only_with_failover" : near ? "near" : holds !== null && !checked ? "no_monthly_limit" : null;
+  return kind && { backend: id, name: backendName({ id, name }), kind, keysTotal, limit: holds, withFailover, over };
+}
+
+/** "Main Claude account has room for $40.00 a month more in limits." Null without a limit to compare with. */
+export function roomFor(backends: Backends, use: Use): string | null {
+  const backend = backends.state === "ok" && backends.backends.find(({ id }) => id === backends.uses[use]);
+  if (!backend || !backend.checked || backend.withFailover === null || backend.keysTotal === null) return null;
+  return `${backendName(backend)} has room for limits of ${limitAmount(Math.max(backend.withFailover - backend.keysTotal, 0), backend.unit)} a month more.`;
+}

@@ -8,6 +8,7 @@ import type { Db } from "../auth/store";
 import { stringVar, type RuntimeEnv } from "../env";
 import { stopsAfter } from "./key-dates";
 import { setKeyState } from "./stop-router-key";
+import { checkChange, tooMuch, type Refused, type SaveResult } from "./router-change";
 import { KEY_KINDS, linkKey, refusalFor, routerIdSchema, type KeyKind } from "./router-keys";
 
 const TIMEOUT_MS = 10_000;
@@ -19,7 +20,7 @@ const answerSchema = z.object({ id: routerIdSchema, key: z.string().regex(/^sk-[
 export type Router = { url: string; token: string };
 
 /** The router with one of its tokens, each of which can do one thing. Null when it isn't set up. The address is the one that has the numbers too. */
-export function routerWith(env: RuntimeEnv, tokenName: "CLASSROOM_ROUTER_CREATE_TOKEN" | "CLASSROOM_ROUTER_PAUSE_TOKEN" | "CLASSROOM_ROUTER_LIMITS_TOKEN"): Router | null {
+export function routerWith(env: RuntimeEnv, tokenName: "CLASSROOM_ROUTER_CREATE_TOKEN" | "CLASSROOM_ROUTER_PAUSE_TOKEN" | "CLASSROOM_ROUTER_LIMITS_TOKEN" | "CLASSROOM_ROUTER_BACKENDS_TOKEN" | "CLASSROOM_ROUTER_USAGE_TOKEN"): Router | null {
   const [url, token] = ["CLASSROOM_ROUTER_USAGE_URL", tokenName].map((name) => stringVar(env, name));
   if (!url || !token || !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(url)) return null;
   return { url, token };
@@ -27,7 +28,14 @@ export function routerWith(env: RuntimeEnv, tokenName: "CLASSROOM_ROUTER_CREATE_
 
 export const keyMaker = (env: RuntimeEnv) => routerWith(env, "CLASSROOM_ROUTER_CREATE_TOKEN");
 
-type Made = { made: "yes"; id: string; key: string; expires: string | null } | { made: "no" } | { made: "unknown" };
+type Made = { made: "yes"; id: string; key: string; expires: string | null } | { made: "no"; over: Refused | null } | { made: "unknown" };
+
+/** What a key can do. Without scopes the router gives every model but code. */
+const scopesOf = (kind: KeyKind) => (kind === "CODE" ? { scopes: ["code"] } : {});
+
+/** Whether one more key of this kind fits in what there is. Only for a router that knows `check`: an older one would make the key. */
+export const checkNewKey = (router: Router, kind: KeyKind, fetcher: typeof fetch = fetch): Promise<SaveResult> =>
+  checkChange(router, { address: router.url.replace(/\/+$/, ""), body: { name: "check", ...scopesOf(kind) }, problems: { 400: "The classroom router didn't take this." } }, fetcher, "POST");
 
 /** "no" only when the router said so. Without a clear answer there may be a key. */
 async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expires: Date | null, fetcher: typeof fetch): Promise<Made> {
@@ -35,16 +43,16 @@ async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expi
     const response = await fetcher(url, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
-      // Without scopes the router gives every model but code.
-      body: JSON.stringify({ name, ...(kind === "CODE" ? { scopes: ["code"] } : {}), ...(expires ? { expires: expires.toISOString() } : {}) }),
+      body: JSON.stringify({ name, ...scopesOf(kind), ...(expires ? { expires: expires.toISOString() } : {}) }),
       // A redirect could take the token to another address.
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {
+      const over = response.status === 409 ? await tooMuch(response) : null;
       await response.body?.cancel().catch(() => {});
       console.error(`classroom router: no new key, status ${response.status}`);
-      return { made: response.status >= 500 ? "unknown" : "no" };
+      return response.status >= 500 ? { made: "unknown" } : { made: "no", over };
     }
     const { id, key, scopes, expires: end = null } = answerSchema.parse(await response.json());
     if (kind === "CODE" ? scopes.join() !== "code" : scopes.length === 0 || scopes.includes("code")) throw new Error("other scopes");
@@ -56,7 +64,7 @@ async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expi
   }
 }
 
-export type CreateResult = { ok: true; key: string; linked: boolean; /** False when the key exists, but only the request for it is in the audit log. */ recorded: boolean; /** From the router, so it's only here when the key really stops. */ expires: string | null } | { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string };
+export type CreateResult = { ok: true; key: string; linked: boolean; /** False when the key exists, but only the request for it is in the audit log. */ recorded: boolean; /** From the router, so it's only here when the key really stops. */ expires: string | null } | Refused;
 
 export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, kind, lastDay }: { actorId: string; userId: string; kind: KeyKind; lastDay: string | null }, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
@@ -90,6 +98,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   const made = await makeKey(router, name, kind, expires, fetcher);
   if (made.made === "no") {
     await record("router_key.create_refused");
+    if (made.over) return { ...made.over, message: "All keys together could spend more than there is, so no key was made." };
     return { ok: false, status: 502, message: "The classroom router refused to make a key. Check its settings." };
   }
   if (made.made === "unknown") return { ok: false, status: 502, message: "We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again." };

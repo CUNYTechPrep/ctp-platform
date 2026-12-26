@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { SectionRole } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import { hasRole, rolesOf } from "../roles";
+import { recordNewHolder } from "./backend-keys";
 
 /** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
 export const KEY_KINDS = ["CODE", "MODELS"] as const;
@@ -81,6 +82,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { act
     if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId } });
     else if (before) await tx.routerKey.delete({ where: { id } });
     else if (userId) id = (await tx.routerKey.create({ data: { routerId, kind, userId }, select: { id: true } })).id;
+    await recordNewHolder(tx, routerId);
     const metadata = { keyId: id, routerId };
     await tx.auditLog.createMany({
       data: [

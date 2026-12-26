@@ -3,10 +3,10 @@
 
 import { z } from "zod";
 
-import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import type { Router } from "./create-router-key";
 import { LIMIT_ORDER, TOKEN_ORDER, type LimitName, type RouterLimit, type RouterLimits, type TokenLimit, type TokenName } from "./limit-names";
+import { ask, checkChange, makeChange, nextToKeys, ofKey, type Change, type SaveResult } from "./router-change";
 import { routerIdSchema } from "./router-keys";
 
 const amount = z.number().nonnegative();
@@ -26,21 +26,10 @@ export const limitsSchema = z
     tokens: z.partialRecord(z.enum(TOKEN_ORDER as [TokenName, ...TokenName[]]), count.max(MOST_TOKENS).nullable()).refine(notEmpty).optional(),
   })
   .refine(({ limits, tokens }) => limits ?? tokens);
+/** Limits for one key alone. Null goes back to the one for every key. */
+export const keyLimitsSchema = z.object({ routerId: routerIdSchema, limits: z.partialRecord(z.enum(LIMIT_ORDER as [LimitName, ...LimitName[]]), amount.max(1_000_000).nullable()).refine(notEmpty) });
 /** A higher prompt limit for one key. Null goes back to the one for every key. */
 export const promptLimitSchema = z.object({ routerId: routerIdSchema, tokens: count.max(MOST_TOKENS).nullable() });
-
-/** The limits are next to the list of keys, which is the address in the settings. */
-const addressOf = (router: Router) => (/\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, "/limits") : null);
-
-const ask = (router: Router, address: string, timeout: number, fetcher: typeof fetch, body?: unknown) =>
-  fetcher(address, {
-    method: body ? "PUT" : "GET",
-    headers: { authorization: `Bearer ${router.token}`, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    // A redirect could take the token to another address.
-    redirect: "manual",
-    signal: AbortSignal.timeout(timeout),
-  });
 
 function toLimits(answer: unknown): { limits: RouterLimit[]; tokens?: TokenLimit[] } {
   const { limits, tokens } = answerSchema.parse(answer);
@@ -50,7 +39,7 @@ function toLimits(answer: unknown): { limits: RouterLimit[]; tokens?: TokenLimit
 }
 
 export async function readRouterLimits(router: Router | null, fetcher: typeof fetch = fetch): Promise<RouterLimits> {
-  const address = router && addressOf(router);
+  const address = nextToKeys(router, "limits");
   if (!router || !address) return { state: "off" };
   try {
     const response = await ask(router, address, 3_000, fetcher);
@@ -66,67 +55,16 @@ export async function readRouterLimits(router: Router | null, fetcher: typeof fe
   }
 }
 
-export type SaveResult = { ok: true } | { ok: false; status: 404 | 422 | 502 | 503; message: string };
-
 const NOT_SET_UP = { ok: false, status: 503, message: "Setting limits isn't set up yet." } as const;
+/** With `check`, it only says what the change would do. */
+type Asked = { actorId: string; check?: boolean };
+const send = (db: Db, router: Router, check: boolean | undefined, change: Change, fetcher: typeof fetch) => (check ? checkChange(router, change, fetcher) : makeChange(db, router, change, fetcher));
 
-type Change = {
-  address: string;
-  body: Prisma.InputJsonObject;
-  /** For the audit log. */
-  audit: { actorId: string; targetType: string; targetId: string; metadata: Prisma.InputJsonObject };
-  actions: { asked: string; changed: string; refused: string };
-  problems: { 400: string; 404?: string };
-  /** Throws when the answer isn't the one for this change. */
-  check: (answer: unknown) => unknown;
-};
-
-/**
- * Written down before the router is asked, so there's no change without a record of who asked for it.
- * What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
- */
-async function change(db: Db, router: Router, { address, body, audit, actions, problems, check }: Change, fetcher: typeof fetch): Promise<SaveResult> {
-  const { metadata, ...who } = audit;
-  const write = (action: string, more: { asked?: string } = {}) => db.auditLog.create({ data: { ...who, action, metadata: { ...metadata, ...more } }, select: { id: true } });
-  let asked: string;
-  try {
-    asked = (await write(actions.asked)).id;
-  } catch {
-    console.error("classroom router: the limits weren't sent, because the change couldn't be written down");
-    return { ok: false, status: 503, message: "We couldn't write this change down, so nothing changed. Try again in a moment." };
-  }
-  const record = async (action: string) => {
-    try {
-      await write(action, { asked });
-    } catch {
-      console.error(`classroom router: ${action} couldn't be written down, for audit entry ${asked}`);
-    }
-  };
-  try {
-    const response = await ask(router, address, 10_000, fetcher, body);
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      console.error(`classroom router: the limits didn't change, status ${response.status}`);
-      if (response.status < 500) await record(actions.refused);
-      if (response.status === 400) return { ok: false, status: 422, message: problems[400] };
-      if (response.status === 404 && problems[404]) return { ok: false, status: 404, message: problems[404] };
-      if (response.status < 500) return { ok: false, status: 502, message: "The classroom router refused. Check its settings." };
-      throw new Error("no clear answer");
-    }
-    check(await response.json());
-  } catch {
-    console.error("classroom router: no clear answer about the limits");
-    return { ok: false, status: 502, message: "We couldn't tell if that worked. Reload the page to see the limits." };
-  }
-  await record(actions.changed);
-  return { ok: true };
-}
-
-export async function saveRouterLimits(db: Db, router: Router | null, { actorId, limits, tokens }: { actorId: string } & z.infer<typeof limitsSchema>, fetcher: typeof fetch = fetch): Promise<SaveResult> {
-  const address = router && addressOf(router);
+export async function saveRouterLimits(db: Db, router: Router | null, { actorId, check, limits, tokens }: Asked & z.infer<typeof limitsSchema>, fetcher: typeof fetch = fetch): Promise<SaveResult> {
+  const address = nextToKeys(router, "limits");
   if (!router || !address) return NOT_SET_UP;
   const body = { ...(limits ? { limits } : {}), ...(tokens ? { tokens } : {}) };
-  return change(db, router, {
+  return send(db, router, check, {
     address,
     body,
     audit: { actorId, targetType: "router_limits", targetId: "all", metadata: body },
@@ -137,13 +75,25 @@ export async function saveRouterLimits(db: Db, router: Router | null, { actorId,
 }
 
 export async function savePromptLimit(db: Db, router: Router | null, { actorId, routerId, tokens }: { actorId: string } & z.infer<typeof promptLimitSchema>, fetcher: typeof fetch = fetch): Promise<SaveResult> {
-  if (!router || !addressOf(router)) return NOT_SET_UP;
-  return change(db, router, {
-    address: `${router.url.replace(/\/+$/, "")}/${encodeURIComponent(routerId)}/prompt-limit`,
+  if (!router || !nextToKeys(router, "limits")) return NOT_SET_UP;
+  return makeChange(db, router, {
+    address: ofKey(router, routerId, "prompt-limit"),
     body: { tokens },
     audit: { actorId, targetType: "router_key", targetId: routerId, metadata: { routerId, tokens } },
     actions: { asked: "router_key.prompt_limit_change_asked", changed: "router_key.prompt_limit_changed", refused: "router_key.prompt_limit_change_refused" },
     problems: { 400: "It has to be higher than the limit for every key, and not over the router's highest.", 404: "The classroom router doesn't have that key." },
+    check: (answer) => z.object({ id: z.literal(routerId) }).parse(answer),
+  }, fetcher);
+}
+
+export async function saveKeyLimits(db: Db, router: Router | null, { actorId, check, routerId, limits }: Asked & z.infer<typeof keyLimitsSchema>, fetcher: typeof fetch = fetch): Promise<SaveResult> {
+  if (!router || !nextToKeys(router, "limits")) return NOT_SET_UP;
+  return send(db, router, check, {
+    address: ofKey(router, routerId, "limits"),
+    body: { limits },
+    audit: { actorId, targetType: "router_key", targetId: routerId, metadata: { routerId, limits } },
+    actions: { asked: "router_key.limits_change_asked", changed: "router_key.limits_changed", refused: "router_key.limits_change_refused" },
+    problems: { 400: "The classroom router didn't take one of these limits. Nothing changed.", 404: "The classroom router doesn't have that key." },
     check: (answer) => z.object({ id: z.literal(routerId) }).parse(answer),
   }, fetcher);
 }
