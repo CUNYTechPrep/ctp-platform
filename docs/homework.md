@@ -120,7 +120,8 @@ seed, so Week 2 is always open.
 A TA or an instructor sees the fellows' pages with a note that nothing is saved.
 
 **Saving.** The page saves a second after someone stops typing, and once more
-when the tab is hidden (`lib/homework/draft-saver.ts`). If saving
+when the tab is hidden (`lib/homework/draft-saver.ts`). Until its scripts have loaded nothing
+could save, so the boxes don't take any typing yet and the page says so (`use-ready.ts`). If saving
 isn't working, the page asks before a link or the Back button takes them away from it
 (`ask-before-leaving.ts`). Safari and Firefox before 2026 can't ask on Back. Each save names the one
 it builds on, so a tab that is behind gets a 409 and a message, and never writes

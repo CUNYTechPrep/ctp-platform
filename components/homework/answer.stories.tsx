@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -60,6 +62,24 @@ export const Writing: Story = {
     await expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "The desk gets a note.", expectedUpdatedAt: null }));
     // The first save turns "Not started" into "Started" at the top of the page.
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalledTimes(1));
+  },
+};
+
+/** The page is on the screen before its scripts run, and nothing could save what's typed then. */
+export const BeforeItCanSave: Story = {
+  render: () => <div data-testid="from-server" />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const page = canvas.getByTestId("from-server");
+    page.innerHTML = renderToString(<Answer {...args} />);
+    await expect(canvas.getByLabelText("Your answer").closest("[inert]")).not.toBeNull();
+    await expect(canvas.getByTestId("save-note")).toHaveTextContent("You can start once this has loaded.");
+    const root = hydrateRoot(page, <Answer {...args} />);
+    await waitFor(() => expect(canvas.getByLabelText("Your answer").closest("[inert]")).toBeNull());
+    await userEvent.type(canvas.getByLabelText("Your answer"), "Now it counts.");
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"), { timeout: 4000 });
+    await expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Now it counts." }));
+    root.unmount();
   },
 };
 
