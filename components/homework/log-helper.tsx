@@ -1,16 +1,16 @@
 "use client";
 
-import { EyeOff, ScanSearch } from "lucide-react";
-import { useState, type ChangeEvent } from "react";
+import { ChevronDown, EyeOff, ScanSearch } from "lucide-react";
+import { useId, useState, type ChangeEvent } from "react";
 
 import type { Post } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { hiddenIn, hideSecrets, LOOK_FOR, MAX_FILE_BYTES, MAX_LOG_CHARS, MIN_LOG_CHARS, prepareLog, type LogAdvice } from "@/lib/homework/ai-log";
 import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
+import { cn } from "@/lib/utils";
 
 /** Puts a quote in the claim for one dimension. False when there's no room. */
 export type OnUse = (quote: string, dimension: Dimension) => boolean;
@@ -86,8 +86,10 @@ function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAd
   );
 }
 
-/** Paste a log, see what would be sent, cut what's private, and get suggestions for the weekly entry. */
+/** Paste a log, see what would be sent, cut what's private, and get suggestions for the weekly entry. It sits closed above the box for the turns, and opens there. */
 export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: string; userId: string; /** False when Haiku isn't set up. */ toClaude: boolean; post: Post; onUse: OnUse }) {
+  const panel = useId();
+  const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
   const [ready, setReady] = useState<{ text: string; shortened: boolean } | null>(null);
   const [advice, setAdvice] = useState<LogAdvice | null>(null);
@@ -139,16 +141,18 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <ScanSearch className="size-5 text-primary" aria-hidden="true" /> What&apos;s worth turning in from your AI log?
-        </CardTitle>
-        <CardDescription>
-          {toClaude && "Paste a session with your coding agent, and get suggestions for what to turn in. You choose. "}You aren&apos;t graded by AI, and what it says has no bearing on the FE ladder.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
+    <div className="grid min-w-0 gap-3">
+      <Button type="button" size="sm" variant="outline" className="w-fit" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+        <ScanSearch aria-hidden="true" /> {toClaude ? "Help me pick a part" : "What to look for"}
+        <ChevronDown className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
+      </Button>
+      {/* Only hidden when it's closed, so a log they pasted is still there. */}
+      <div id={panel} hidden={!open} className={cn("min-w-0 gap-4 rounded-lg border border-border bg-muted/40 p-4", open && "grid")}>
+        {toClaude && (
+          <p className="text-sm text-muted-foreground">
+            Paste a whole session with your coding agent, and get suggestions for what to turn in. You choose. You aren&apos;t graded by AI, and what it says has no bearing on the FE ladder.
+          </p>
+        )}
         {!toClaude ? (
           <LookYourself />
         ) : ready ? (
@@ -176,7 +180,7 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
         ) : (
           <div className="grid gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="log-raw">Your log</Label>
+              <Label htmlFor="log-raw">The whole session</Label>
               <Textarea id="log-raw" rows={4} className="max-h-64 font-mono text-sm" value={raw} aria-describedby="log-raw-note" onChange={(event) => setRaw(event.target.value)} />
               <p id="log-raw-note" className="text-sm text-muted-foreground">
                 Nothing is sent yet. First you see what would go, and you can cut it down.
@@ -200,7 +204,7 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
         <div aria-live="polite" className="empty:hidden">
           {advice && <Advice advice={advice} onUse={onUse} />}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

@@ -406,6 +406,27 @@ export const WeeklyEntryAgentTurns: Story = {
   },
 };
 
+/** The help with picking turns is in Agents, right above the box it fills. */
+export const WeeklyEntryPickTurns: Story = {
+  args: { hints: null, toClaude: true, entry: { claims: NO_CLAIMS, helpers, before: [] } },
+  play: async ({ canvasElement }) => {
+    const quote = "No, only touch the search file.";
+    post.mockResolvedValue({ status: 200, data: { advice: { moments: [{ quote, why: "You kept the change small." }], advice: "Say which files it may touch first.", written: false } } });
+    const canvas = within(canvasElement);
+    const agents = within(canvas.getByRole("group", { name: "Agents" }));
+    await userEvent.click(agents.getByRole("button", { name: "Help me pick a part" }));
+    await userEvent.click(agents.getByLabelText("The whole session"));
+    await userEvent.paste(`You: ${"Add a search box to the list of parts. ".repeat(6)}\n\nYou: ${quote}`);
+    await userEvent.click(agents.getByRole("button", { name: "Look it over" }));
+    await userEvent.click(await agents.findByRole("button", { name: "Send it and get suggestions" }));
+    const addTo = within(await agents.findByRole("group", { name: "Add to your entry" }));
+    await userEvent.click(addTo.getByRole("button", { name: "Agents" }));
+    await expect(agents.getByLabelText("A few turns from your agent log")).toHaveValue(quote);
+    await expect(agents.getByText("Added to Agents.")).toBeVisible();
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: quote } } })), { timeout: 3_000 });
+  },
+};
+
 /** A link from before there was a box for turns. Hiding would break it, because its id looks like a key. */
 export const WeeklyEntryWithAnOldLink: Story = {
   args: { hints: null, entry: { claims: { ...before, agents: claim("I asked for a check.", OLD_LINK) }, helpers, before: [] } },

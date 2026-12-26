@@ -288,8 +288,9 @@ the cohort (`loadHelpers`), takes any other name they type, and has “No one th
 and `/homework/review` says “No one helped” under that entry for the section's TA and the
 instructors. No other fellow sees it.
 
-**The AI log helper** is under the weekly entry. A fellow pastes a session with their
-coding agent, or picks its file, and Haiku suggests up to three moments and one thing
+**The AI log helper** is in the Agents part of the weekly entry, right above the box for
+the turns. It's closed until a fellow presses “Help me pick a part”. They paste a session with
+their coding agent, or pick its file, and Haiku suggests up to three moments and one thing
 to try next time. They choose what goes in their entry.
 
 - `lib/homework/ai-log.ts` gets the log ready in the browser. From a session file it
