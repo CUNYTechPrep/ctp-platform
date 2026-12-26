@@ -22,6 +22,7 @@ import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
 import { columnOf, fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
 import { GRID, onGrid, placeAt } from "@/lib/homework/diagram-grid";
 import { diagramToText } from "@/lib/homework/diagram-text";
+import type { KeptDrawChat } from "@/lib/homework/kept-draw-chat";
 import { PIECES } from "@/lib/homework/diagram-pieces";
 import { readTableForm } from "@/lib/homework/table-form";
 import { freshId } from "@/lib/homework/fresh-id";
@@ -38,6 +39,8 @@ export type DiagramEditorProps = {
   onChange: (diagram: Diagram) => void;
   /** Draws what they describe, in a chat next to the drawing. The forms are then in a tab beside it. Left out where describing isn't offered. */
   onDescribe?: AskToDraw;
+  /** Where the browser keeps that chat. */
+  keptChat?: KeptDrawChat;
 };
 
 /** Keeps what they changed in an open form. False when it can't be kept the way they typed it, and the form says why. */
@@ -316,7 +319,7 @@ const hasMouse = () => window.matchMedia("(pointer: fine)").matches;
 /** The same one each time, or React Flow would start over on every render. */
 const SNAP: [number, number] = [GRID, GRID];
 
-function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: DiagramEditorProps) {
+function Editor({ initial, kinds, label, title = label, onChange, onDescribe, keptChat }: DiagramEditorProps) {
   const [start] = useState(() => toFlow(onGrid(initial)));
   const [nodes, setNodes, onNodesChange] = useNodesState<DiagramFlowNode>(start.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
@@ -600,7 +603,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
             </TabsList>
             {/* Both stay on the page, so nothing they typed in one goes when they look at the other. */}
             <TabsContent value="chat" forceMount className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
-              <DescribeDrawing title={title} system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} />
+              <DescribeDrawing title={title} system={kinds.length > 1} diagram={fromFlow(nodes, edges)} kept={keptChat} onAsk={onDescribe} onReplace={replaceWith} />
             </TabsContent>
             <TabsContent value="palette" forceMount className="mt-0 grid min-h-0 flex-1 content-start gap-4 data-[state=inactive]:hidden lg:overflow-y-auto">
               {forms}

@@ -91,3 +91,12 @@ export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: 
 export function canPublish(viewer: HomeworkViewer, cohortId: string): boolean {
   return viewer.places.some((place) => place.role === "INSTRUCTOR" && place.cohortId === cohortId);
 }
+
+/** Where someone talks with the interviewer about a problem: a fellow in their section, and a TA or an instructor in one they look after that has it. */
+export async function placeToTalk(db: Db, viewer: HomeworkViewer, itemId: string): Promise<{ place: HomeworkPlace; looking: boolean } | null> {
+  const own = fellowPlace(viewer);
+  if (own) return { place: own, looking: false };
+  const [sections, item] = await Promise.all([reviewSections(db, viewer), db.homeworkItem.findUnique({ where: { id: itemId }, select: { cohortId: true, sectionId: true } })]);
+  const section = item && sections.find(({ id, cohortId }) => cohortId === item.cohortId && (item.sectionId === null || item.sectionId === id));
+  return section ? { place: { sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId }, looking: true } : null;
+}
