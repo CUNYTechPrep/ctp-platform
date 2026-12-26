@@ -3,8 +3,11 @@ import { CircleAlert, CloudCheck, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SaveState } from "@/lib/homework/draft-saver";
 
-const QUIET: Partial<Record<SaveState, string>> = { idle: "Saves as you go", saving: "Saving…", saved: "Saved" };
-const LOUD: Partial<Record<SaveState, string>> = {
+/** "loading" is before the page can save, so before anyone can type. */
+type Shown = SaveState | "loading";
+
+const QUIET: Partial<Record<Shown, string>> = { loading: "One moment. You can start once this has loaded.", idle: "Saves as you go", saving: "Saving…", saved: "Saved" };
+const LOUD: Partial<Record<Shown, string>> = {
   retrying: "Can't save right now. Keep this page open and it'll keep trying.",
   stale: "You changed this somewhere else, maybe in another tab. Copy anything you need from here, then reload.",
   closed: "This is turned in and past due, so it can't change anymore.",
@@ -14,7 +17,7 @@ const LOUD: Partial<Record<SaveState, string>> = {
 };
 
 /** Whether the work on the page is saved. `why` is the server's reason for refusing it, which knows more than we do here. */
-export function SaveNote({ state, why }: { state: SaveState; why?: string }) {
+export function SaveNote({ state, why }: { state: Shown; why?: string }) {
   const problem = (state === "refused" && why) || LOUD[state];
   return (
     <div role="status" data-testid="save-note" className="text-sm">
@@ -30,7 +33,7 @@ export function SaveNote({ state, why }: { state: SaveState; why?: string }) {
         </span>
       ) : (
         <span className="flex items-center gap-2 text-muted-foreground">
-          {state === "saving" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CloudCheck className="size-4" aria-hidden="true" />}
+          {state === "saving" || state === "loading" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CloudCheck className="size-4" aria-hidden="true" />}
           {QUIET[state]}
         </span>
       )}
