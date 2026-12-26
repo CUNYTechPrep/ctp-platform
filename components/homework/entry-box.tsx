@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ChangeEvent } from "react";
+import { useId, type ChangeEvent, type ReactNode } from "react";
 
 import { KudosBox, KudosToRead, type Helper } from "@/components/homework/kudos-box";
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,7 @@ export function EntryList({ title, entries }: { title: string; entries: Entry[] 
 const BY_HAND = /^(insertText|insertCompositionText|insertLineBreak|delete)/;
 
 /** Turns pasted from a session with a coding agent. A link saved here before there was a box for them stays next to it, because hiding would break one with a long id. */
-function TurnsBox({ id, example, claim: { turns, link }, readOnly, onChange }: { id: string; example: string; claim: Claim; readOnly: boolean; onChange: (patch: Partial<Claim>) => void }) {
+function TurnsBox({ id, example, claim: { turns, link }, readOnly, logHelper, onChange }: { id: string; example: string; claim: Claim; readOnly: boolean; logHelper?: ReactNode; onChange: (patch: Partial<Claim>) => void }) {
   const value = turns ?? "";
   const save = (next: string) => onChange({ turns: next });
 
@@ -90,6 +90,8 @@ function TurnsBox({ id, example, claim: { turns, link }, readOnly, onChange }: {
   }
   return (
     <div className="grid gap-2">
+      {/* Above the label, so an open helper doesn't come between the label and its box. */}
+      {logHelper}
       <Label htmlFor={`${id}-turns`}>A few turns from your agent log</Label>
       <Textarea
         id={`${id}-turns`}
@@ -128,7 +130,7 @@ function TurnsBox({ id, example, claim: { turns, link }, readOnly, onChange }: {
   );
 }
 
-function ClaimBox({ dimension, name, example, claim, readOnly, onChange }: { dimension: Dimension; name: string; example: string; claim: Claim; readOnly: boolean; onChange: (patch: Partial<Claim>) => void }) {
+function ClaimBox({ dimension, name, example, claim, readOnly, logHelper, onChange }: { dimension: Dimension; name: string; example: string; claim: Claim; readOnly: boolean; logHelper?: ReactNode; onChange: (patch: Partial<Claim>) => void }) {
   const id = useId();
   const { text, link } = claim;
   return (
@@ -139,7 +141,7 @@ function ClaimBox({ dimension, name, example, claim, readOnly, onChange }: { dim
         <Textarea id={`${id}-text`} rows={3} value={text} maxLength={MAX_CLAIM_CHARS} readOnly={readOnly} onChange={(event) => onChange({ text: event.target.value })} />
       </div>
       {dimension === "agents" ? (
-        <TurnsBox id={id} example={example} claim={claim} readOnly={readOnly} onChange={onChange} />
+        <TurnsBox id={id} example={example} claim={claim} readOnly={readOnly} logHelper={logHelper} onChange={onChange} />
       ) : (
       <div className="grid gap-2">
         <Label htmlFor={`${id}-link`}>A link that shows it</Label>
@@ -154,7 +156,7 @@ function ClaimBox({ dimension, name, example, claim, readOnly, onChange }: { dim
 }
 
 /** One claim for each dimension: a sentence or two, and a link or turns from their agent log. Then who helped them. */
-export function EntryBox({ claims, helpers, readOnly, onChange }: { claims: Claims; /** The fellows who may have helped them. */ helpers: Helper[]; readOnly: boolean; onChange: (claims: Claims) => void }) {
+export function EntryBox({ claims, helpers, readOnly, logHelper, onChange }: { claims: Claims; /** The fellows who may have helped them. */ helpers: Helper[]; readOnly: boolean; /** Helps them pick the turns, right above the box for them. */ logHelper?: ReactNode; onChange: (claims: Claims) => void }) {
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 text-sm text-muted-foreground">
@@ -162,7 +164,7 @@ export function EntryBox({ claims, helpers, readOnly, onChange }: { claims: Clai
         <p>Nothing strong to claim in one of them? Say what you did there and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
       {DIMENSIONS.map(({ id, name, example }) => (
-        <ClaimBox key={id} dimension={id} name={name} example={example} claim={claims[id]} readOnly={readOnly} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />
+        <ClaimBox key={id} dimension={id} name={name} example={example} claim={claims[id]} readOnly={readOnly} logHelper={logHelper} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />
       ))}
       <KudosBox kudos={claims.kudos} helpers={helpers} readOnly={readOnly} onChange={(kudos) => onChange({ ...claims, kudos })} />
     </div>

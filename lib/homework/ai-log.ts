@@ -110,7 +110,8 @@ export function prepareLog(raw: string): { text: string; shortened: boolean } {
   return { text: lastPart(hidden).trim(), shortened: hidden.length > MAX_LOG_CHARS };
 }
 
-export type Moment = { quote: string; why: string };
+/** `turns` is a short exchange from the log, the way it goes in their entry. */
+export type Moment = { turns: string; why: string };
 /** `moments` is empty when nothing stood out, and `advice` is there either way. */
 export type LogAdvice = { moments: Moment[]; advice: string; written: boolean };
 

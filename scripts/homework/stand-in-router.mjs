@@ -15,10 +15,13 @@ const REPLIES = {
     const reply = kind === "answer" ? "This is a made-up answer. The real one comes from the facts." : "This is a made-up question. What would you try first?";
     return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger") };
   },
-  // Quotes the first long line of the log.
+  // Takes the first thing each one said, because the turns have to be in the log.
   log_moments: ({ messages }) => {
-    const quote = messages[1].content.split("\n").find((line) => line.length > 20 && !line.includes("[hidden]"))?.slice(0, 120).trim();
-    return { moments: quote ? [{ quote, why: "This is a made-up reason why it shows good work." }] : [], advice: "This is made-up advice for next time." };
+    const lines = messages[1].content.split("\n");
+    const mine = lines.findIndex((line) => line.startsWith("You: ") && !line.includes("[hidden]"));
+    const next = lines.findIndex((line, at) => at > mine && line.startsWith("Agent: ") && !line.includes("[hidden]"));
+    const turn = (who, at) => ({ who, said: lines[at].slice(who.length + 2).slice(0, 120).trim() });
+    return { moments: mine >= 0 && next >= 0 ? [{ turns: [turn("You", mine), turn("Agent", next)], why: "This is a made-up reason why it shows good work." }] : [], advice: "This is made-up advice for next time." };
   },
   // A table named after the first word they typed, because names have to be theirs.
   table_changes: ({ messages }) => {

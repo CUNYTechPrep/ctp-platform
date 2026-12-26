@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { hydrateRoot } from "react-dom/client";
+import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
@@ -65,21 +65,29 @@ export const Writing: Story = {
   },
 };
 
+let hydrated: Root | undefined;
+
 /** The page is on the screen before its scripts run, and nothing could save what's typed then. */
 export const BeforeItCanSave: Story = {
   render: () => <div data-testid="from-server" />,
+  // Not at the end of play, because the accessibility check comes after it and needs the page.
+  beforeEach: () => () => {
+    hydrated?.unmount();
+    hydrated = undefined;
+  },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const page = canvas.getByTestId("from-server");
     page.innerHTML = renderToString(<Answer {...args} />);
     await expect(canvas.getByLabelText("Your answer").closest("[inert]")).not.toBeNull();
     await expect(canvas.getByTestId("save-note")).toHaveTextContent("You can start once this has loaded.");
-    const root = hydrateRoot(page, <Answer {...args} />);
+    // A screen reader can't read anything in an inert part of the page.
+    await expect(canvas.getByTestId("save-note").closest("[inert]")).toBeNull();
+    hydrated = hydrateRoot(page, <Answer {...args} />);
     await waitFor(() => expect(canvas.getByLabelText("Your answer").closest("[inert]")).toBeNull());
     await userEvent.type(canvas.getByLabelText("Your answer"), "Now it counts.");
     await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"), { timeout: 4000 });
     await expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Now it counts." }));
-    root.unmount();
   },
 };
 
@@ -398,6 +406,31 @@ export const WeeklyEntryAgentTurns: Story = {
   },
 };
 
+/** The help with picking turns is in Agents, right above the box it fills. */
+export const WeeklyEntryPickTurns: Story = {
+  args: { hints: null, toClaude: true, entry: { claims: NO_CLAIMS, helpers, before: [] } },
+  play: async ({ canvasElement }) => {
+    const picked = "Agent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.";
+    post.mockResolvedValue({ status: 200, data: { advice: { moments: [{ turns: picked, why: "You kept the change small." }], advice: "Say which files it may touch first.", written: false } } });
+    const canvas = within(canvasElement);
+    const agents = within(canvas.getByRole("group", { name: "Agents" }));
+    await userEvent.click(agents.getByRole("button", { name: "Find good turns with AI" }));
+    const top = (element: HTMLElement) => element.getBoundingClientRect().top;
+    const turns = agents.getByLabelText("A few turns from your agent log");
+    await expect(top(agents.getByLabelText("The whole session"))).toBeLessThan(top(agents.getByText("A few turns from your agent log")));
+    await expect(top(agents.getByText("A few turns from your agent log"))).toBeLessThan(top(turns));
+    await userEvent.click(agents.getByLabelText("The whole session"));
+    await userEvent.paste(`You: ${"Add a search box to the list of parts. ".repeat(6)}\n\n${picked}`);
+    await userEvent.click(agents.getByRole("button", { name: "Look it over" }));
+    await userEvent.click(await agents.findByRole("button", { name: "Send it and get suggestions" }));
+    const addTo = within(await agents.findByRole("group", { name: "Add to your entry" }));
+    await userEvent.click(addTo.getByRole("button", { name: "Agents" }));
+    await expect(turns).toHaveValue(picked);
+    await expect(agents.getByText("Added to Agents.")).toBeVisible();
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: picked } } })), { timeout: 3_000 });
+  },
+};
+
 /** A link from before there was a box for turns. Hiding would break it, because its id looks like a key. */
 export const WeeklyEntryWithAnOldLink: Story = {
   args: { hints: null, entry: { claims: { ...before, agents: claim("I asked for a check.", OLD_LINK) }, helpers, before: [] } },
@@ -447,7 +480,14 @@ export const WeeklyEntryNoOneHelped: Story = {
   },
 };
 
-export const WeeklyEntryClosed: Story = { args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } } };
+export const WeeklyEntryClosed: Story = {
+  args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } },
+  play: async ({ canvasElement }) => {
+    const agents = within(within(canvasElement).getByRole("group", { name: "Agents" }));
+    await expect(agents.getByLabelText("A few turns from your agent log")).toHaveAttribute("readonly");
+    await expect(agents.queryByRole("button", { name: /Find good turns with AI|What to look for/ })).toBeNull();
+  },
+};
 
 /** A small task: the work is in a repo, and only its link is turned in. */
 export const RepoLink: Story = {
