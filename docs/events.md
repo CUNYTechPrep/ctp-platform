@@ -1,7 +1,7 @@
 # Product events
 
 One shared `events` table records what happens in every module, so the Data
-teams, the staff dashboard and the experiments framework read the same data.
+teams' counts, the staff dashboard and the experiments framework come from the same data.
 
 ## Writing an event
 
@@ -58,7 +58,7 @@ instead (`showcase.project.viewed` stays; add `showcase.project.shared`).
 
 ## No personal data in properties
 
-Properties are read by the software factory teams, so they hold ids, enums, counts and
+Properties hold ids, enums, counts and
 yes/no flags only. No names, emails, logins, free text, links or anything a
 person typed. `recordEvent` refuses a property whose name looks personal
 (`lib/analytics/personal-fields.ts`), and the catalog schemas refuse unknown
@@ -77,11 +77,10 @@ fellow's message would get past a name check.
 
 ## Reading events
 
-- Software factory teams: `analytics.events` (`event_id`, `event_name`, `module`,
-  `person_id`, `subject_type`, `subject_id`, `properties`, `occurred_at`). See
-  [data-teams.md](data-teams.md). For a profile, `subject_id` is a code
-  that's the same for every visit to that page, and it's empty when someone changed their own.
-  So it can't be matched to a person.
+- Software factory teams: `analytics.event_counts` (`day`, `event_name`, `module`, `role`, `events`, `people`),
+  and `analytics.experiment_results` for what came of an experiment. See [data-teams.md](data-teams.md). Both are
+  counts. A new event is counted from its first row. A team that needs another count, like views for each project,
+  adds a view for it in the same PR as the event.
 - App code: `db.event.findMany(...)` with the indexes on `(name, occurredAt)`,
   `(module, occurredAt)`, `actorId`, `(subjectType, subjectId)` and `occurredAt`.
 

@@ -1,8 +1,7 @@
 // The events table against the local Postgres (DATABASE_URL): recordEvent
-// writes a row the Data teams can read through analytics.events, and the
+// writes a row that analytics.event_counts counts, and the
 // database refuses a name that breaks the convention even if the app check is
 // bypassed. Rows are removed in afterAll.
-import { createHash } from "node:crypto";
 import "dotenv/config";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -28,43 +27,24 @@ afterAll(async () => {
 });
 
 describe("events table", () => {
-  it("stores a recorded event and shows it to the Data team reader", async () => {
-    await recordEvent(db, "core.profile.viewed", { subjectId: SUBJECT, properties: { viewerRole: "MENTOR" } });
-
-    await sql.query("BEGIN");
+  it("stores a recorded event, and shows the software factory teams how many there were that day", async () => {
+    // Far back, so nothing else is counted on these days.
+    const day = "1999-03-04";
+    const viewer = await db.user.create({ data: { name: "viewer", email: `viewer-${SUBJECT}@ctp-test.example`, role: "MENTOR" } });
     try {
-      await sql.query("SET LOCAL ROLE ctp_data_reader");
-      const { rows } = await sql.query(
-        "select event_name, module, subject_type, properties from analytics.events where subject_id = md5($1)",
-        [SUBJECT],
-      );
-      expect(rows).toEqual([
-        { event_name: "core.profile.viewed", module: "core", subject_type: "profile", properties: { viewerRole: "MENTOR" } },
-      ]);
-    } finally {
-      await sql.query("ROLLBACK");
-    }
-  });
-
-  it("doesn't let a reader match a page they opened to the person whose page it is", async () => {
-    const make = (name: string) => db.user.create({ data: { name, email: `${name}-${SUBJECT}@ctp-test.example`, profile: { create: {} } }, include: { profile: true } });
-    const [owner, viewer] = [await make("owner"), await make("viewer")];
-    try {
-      const about = { subjectId: owner.profile!.id };
-      await recordEvent(db, "core.profile.viewed", { ...about, actorId: viewer.id, properties: { viewerRole: "FELLOW" } });
-      await recordEvent(db, "core.profile.updated", { ...about, actorId: owner.id, properties: { visibility: "PLATFORM", skillCount: 0, hasBio: false, hasLinkedin: false } });
+      for (const actorId of [viewer.id, viewer.id, undefined]) await recordEvent(db, "core.profile.viewed", { subjectId: SUBJECT, actorId, properties: { viewerRole: actorId ? "MENTOR" : null } });
+      await db.event.updateMany({ where: { subjectId: SUBJECT }, data: { occurredAt: new Date(`${day}T15:00:00Z`) } });
       await sql.query("BEGIN");
       await sql.query("SET LOCAL ROLE ctp_data_reader");
-      const { rows } = await sql.query("select event_name, person_id, subject_id from analytics.events where person_id = any($1) order by event_name", [[owner.id, viewer.id]]);
-      // The id itself holds the moment the profile was made, which analytics.profiles shows next to its owner.
+      const { rows } = await sql.query("select event_name, module, role, events::int, people::int from analytics.event_counts where day = $1 order by role nulls last", [day]);
       expect(rows).toEqual([
-        { event_name: "core.profile.updated", person_id: owner.id, subject_id: null },
-        { event_name: "core.profile.viewed", person_id: viewer.id, subject_id: createHash("md5").update(owner.profile!.id).digest("hex") },
+        { event_name: "core.profile.viewed", module: "core", role: "MENTOR", events: 2, people: 1 },
+        { event_name: "core.profile.viewed", module: "core", role: null, events: 1, people: 0 },
       ]);
     } finally {
       await sql.query("ROLLBACK");
-      await db.event.deleteMany({ where: { actorId: { in: [owner.id, viewer.id] } } });
-      await db.user.deleteMany({ where: { id: { in: [owner.id, viewer.id] } } });
+      await db.event.deleteMany({ where: { subjectId: SUBJECT } });
+      await db.user.delete({ where: { id: viewer.id } });
     }
   });
 
