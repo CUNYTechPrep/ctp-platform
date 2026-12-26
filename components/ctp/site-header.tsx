@@ -18,13 +18,17 @@ export const SITE_NAV = [
 /** For fellows, staff, TAs and instructors (lib/auth/program.ts). Whoever isn't in a section yet reads there what to do about it. */
 const HOMEWORK_NAV = { href: "/homework", label: "Homework" } as const;
 
-const DESIGN_NAV = { href: "/design-system", label: "Design System" } as const;
+const DESIGN_NAV = { href: "/docs/design-system", label: "Design System" } as const;
 
 /** For everyone who's signed in, except guests. */
 const HELP_NAV = { href: "/docs", label: "Help" } as const;
 
 function isActive(pathname: string | null, href: string) {
   if (!pathname) return false;
+  // The design system is part of the help pages, with a link of its own.
+  const inDesign = /^\/(docs\/design-|design-system)/.test(pathname);
+  if (href === DESIGN_NAV.href) return inDesign;
+  if (href === HELP_NAV.href && inDesign) return false;
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 

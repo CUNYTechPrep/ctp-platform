@@ -17,7 +17,7 @@ export default async function HomePage() {
         actions={
           inProgram && (
             <Button asChild variant="outline">
-              <Link href="/design-system">Design system</Link>
+              <Link href="/docs/design-system">Design system</Link>
             </Button>
           )
         }
@@ -27,11 +27,11 @@ export default async function HomePage() {
           <Card>
             <CardHeader>
               <CardTitle>Design system</CardTitle>
-              <CardDescription>shadcn/ui components, CTP colour tokens, dark mode and typography, all on one page.</CardDescription>
+              <CardDescription>Every component, colour and size of type, with what each one is for.</CardDescription>
             </CardHeader>
             <CardFooter>
               <Button asChild variant="secondary">
-                <Link href="/design-system">Open the showcase</Link>
+                <Link href="/docs/design-system">Open the design system</Link>
               </Button>
             </CardFooter>
           </Card>

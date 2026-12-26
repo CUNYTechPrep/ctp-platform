@@ -65,7 +65,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 ## Conventions
 
 - **Small commits.** One focused change per commit, conventional-commit messages (`feat(auth): …`, `fix(ui): …`, `docs: …`). Don't mix refactors with features.
-- **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and `/design-system` first, not into one page.
+- **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and the design system pages (`content/docs/design-*.mdx`) first, not into one page. A component with stories needs its explanation there; a test checks.
 - **Server components by default.** Add `"use client"` only where a component needs state, effects or browser APIs.
 - **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
 - **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema. Never edit an applied migration; CI checks order and drift. Shared paths need a code owner's review (`.github/CODEOWNERS`). See `docs/migrations.md`.

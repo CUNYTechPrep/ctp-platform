@@ -36,8 +36,8 @@ export const OnAndDisabled: Story = {
         <Label htmlFor="on">Email notifications</Label>
       </div>
       <div className="flex items-center gap-3">
-        <Switch id="locked" disabled defaultChecked />
-        <Label htmlFor="locked">Managed by staff</Label>
+        <Switch id="locked-switch" disabled defaultChecked />
+        <Label htmlFor="locked-switch">Managed by staff</Label>
       </div>
     </div>
   ),

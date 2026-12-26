@@ -1,9 +1,10 @@
 # Design system
 
 The CTP design system is shadcn/ui on Tailwind v4, with CTP colour tokens and
-three bundled fonts. The look is called Five Boroughs Line. The showcase
-at `/design-system` shows every piece in both light and dark mode. It's for fellows,
-staff, TAs and instructors (`requireProgram` in `lib/auth/program.ts`).
+three bundled fonts. The look is called Five Boroughs Line. It's in
+the help pages, from `/docs/design-system`: every component with what it's for and its
+live examples. Those pages are only for fellows, staff, TAs and instructors
+(`requireProgram` in `lib/auth/program.ts`).
 
 ## Where things live
 
@@ -17,7 +18,34 @@ staff, TAs and instructors (`requireProgram` in `lib/auth/program.ts`).
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
 | `components.json` | shadcn configuration (new-york style, RSC, Tailwind v4 CSS variables, lucide icons) |
 | `scripts/check-contrast.mjs` | Contrast check for the tokens in `globals.css` (`pnpm check:contrast`) |
-| `app/design-system/` | The showcase page and its client demo components |
+| `content/docs/design-*.mdx` | The pages: what each component is for, with `<Stories of="button" />` under it |
+| `components/docs/story-examples.tsx` | Shows the stories on those pages |
+| `app/design-system/code-runner/` | The code runner, to try it and to check a browser |
+
+## Adding a component to the pages
+
+1. Write its stories, beside the component ([storybook.md](storybook.md)).
+2. In the `design-*.mdx` page for its folder, add a heading, a few lines on what it's for and when
+   not to use it, and `<Stories of="its-file-name" />`. A test fails until it's there.
+3. If the component saves something, asks the platform for something or signs people out, leave it
+   out in `components/docs/story-examples.tsx` instead. The same test finds those.
+
+What to know about the examples:
+
+- They're the real stories, without their tests. `storybook/test` is a stand-in in the app
+  (`scripts/stories/plugin.ts`), and `beforeEach` still runs.
+- A file with a `beforeEach`, or with more than five stories, shows one at a time.
+- **Show code** has the import and the JSX, made from the story when the app is built
+  (`scripts/stories/code.ts`). Tests and stand-ins are left out, and long data becomes `declare const`
+  with its type, so give the data in a story a type.
+- `parameters: { about: "…" }` is a line above the example. Say what to try, and say it when a
+  reply is written already or when nothing is meant to change.
+- Tests don't run here, so an example has to work by itself. Set written replies in `beforeEach`,
+  not in `play`. A test fails when two examples in a file start the same.
+- A story that's only a test gets `tags: ["!design-system"]`. One that changes the browser itself
+  to get ready, with `spyOn`, has to have it.
+- Links to made-up people or homework use `AppLink` (`components/ctp/app-link.tsx`), so nothing is
+  loaded for them.
 
 ## Tokens
 
