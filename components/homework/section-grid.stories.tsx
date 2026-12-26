@@ -15,10 +15,10 @@ const meta = {
       section: { id: "s", name: "Friday 3:00 PM", slug: "friday", cohortId: "c" },
       weeks: [1],
       columns: [
-        { itemId: "a", week: 1, title: "The longest name on the list", interviewPrep: false, sheetHeading: "W1 Problem 1: longest name", due },
-        { itemId: "b", week: 1, title: "Which plants are thirsty?", interviewPrep: false, sheetHeading: "W1 Problem 2: thirsty plants", due },
-        { itemId: "c", week: 1, title: "Holding a library book", interviewPrep: false, sheetHeading: "W1 Exercise: library holds", due },
-        { itemId: "d", week: 1, title: "Self-advocacy, week 1", interviewPrep: false, sheetHeading: "W1 Self-advocacy", due },
+        { itemId: "a", slug: "item-a", week: 1, title: "The longest name on the list", interviewPrep: false, sheetHeading: "W1 Problem 1: longest name", due },
+        { itemId: "b", slug: "item-b", week: 1, title: "Which plants are thirsty?", interviewPrep: false, sheetHeading: "W1 Problem 2: thirsty plants", due },
+        { itemId: "c", slug: "item-c", week: 1, title: "Holding a library book", interviewPrep: false, sheetHeading: "W1 Exercise: library holds", due },
+        { itemId: "d", slug: "item-d", week: 1, title: "Self-advocacy, week 1", interviewPrep: false, sheetHeading: "W1 Self-advocacy", due },
       ],
       rows: [
         { memberId: "1", name: "Maya Okafor", signedIn: true, left: false, settled: 3, open: 4, pastDue: 0, cells: [cell("turned-in", "1a"), cell("turned-in-late", "1b"), cell("started", "1c"), { ...cell("turned-in", "1d"), noOneHelped: true }] },
@@ -36,8 +36,17 @@ export const Default: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Maya Okafor, Which plants are thirsty?: Turned in late" })).toHaveAttribute("href", "/homework/review/1b");
+    // One heading for the week, over its four items.
+    await expect(canvas.getAllByText("Week 1")).toHaveLength(1);
+    await expect(canvas.getByRole("columnheader", { name: /^Week 1\s*Due Friday, February 5/ })).toHaveAttribute("colspan", "4");
+    await expect(canvas.getByRole("link", { name: "Holding a library book" })).toHaveAttribute("href", "/homework/week/1/item-c?section=friday");
+    // The whole cell opens the work, and not only its badge.
+    const work = canvas.getByRole("link", { name: "Maya Okafor, Which plants are thirsty?: Turned in late" });
+    work.scrollIntoView({ block: "center", inline: "center" });
+    const box = work.closest("td")!.getBoundingClientRect();
+    await expect(work.contains(document.elementFromPoint(box.right - 4, box.bottom - 4))).toBe(true);
     // Nothing to open where nothing was started.
-    await expect(canvas.getAllByRole("link")).toHaveLength(4);
+    await expect(within(canvas.getAllByRole("rowgroup")[1]!).getAllByRole("link")).toHaveLength(4);
     await expect(canvas.getByText("3 of 4")).toBeVisible();
     // Quiet, next to the badge, and never late or wrong.
     await expect(canvas.getByText("No one helped")).toBeVisible();
@@ -64,8 +73,8 @@ export const TwoParts: StoryObj<typeof meta> = {
       ...meta.args.grid,
       weeks: [1, 2],
       columns: [
-        { itemId: "p1", week: 1, title: "Notes that go missing", interviewPrep: true, sheetHeading: "W1 Small task: Notes that go missing", due },
-        { itemId: "p2", week: 2, title: "Two notebooks", interviewPrep: true, sheetHeading: "W2 Small task: Two notebooks", due },
+        { itemId: "p1", slug: "item-p1", week: 1, title: "Notes that go missing", interviewPrep: true, sheetHeading: "W1 Small task: Notes that go missing", due },
+        { itemId: "p2", slug: "item-p2", week: 2, title: "Two notebooks", interviewPrep: true, sheetHeading: "W2 Small task: Two notebooks", due },
       ],
       rows: [
         { memberId: "0", name: "Ana Reyes", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [cell(null), cell(null)] },
@@ -76,6 +85,7 @@ export const TwoParts: StoryObj<typeof meta> = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("columnheader").slice(0, 4).map((heading) => heading.textContent)).toEqual(["Fellow", expect.stringMatching(/^Week 1/), expect.stringMatching(/^Week 2/), "Turned in or excused"]);
     await expect(canvas.getAllByText("Not on interview prep")).toHaveLength(2);
     await expect(canvas.getByText("Opens after Part 1")).toBeVisible();
     await expect(canvas.getByText("0 of 1")).toBeVisible();

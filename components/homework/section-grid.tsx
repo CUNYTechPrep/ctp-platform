@@ -1,32 +1,57 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { PROGRESS, ProgressBadge } from "@/components/homework/progress-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { SectionGrid as Grid } from "@/lib/homework/review";
+import type { GridColumn, SectionGrid as Grid } from "@/lib/homework/review";
 import { formatClassTime } from "@/lib/homework/weeks";
+import { cn } from "@/lib/utils";
 
-/** Who turned in what: one row per fellow, one column per item. A cell with work in it opens it. */
+/** Each week with its columns, in order. Everything in a week is due at the same class. */
+function byWeek(columns: GridColumn[]) {
+  const weeks: { week: number; due: Date | null; columns: GridColumn[] }[] = [];
+  for (const column of columns) {
+    if (weeks.at(-1)?.week !== column.week) weeks.push({ week: column.week, due: column.due, columns: [] });
+    weeks.at(-1)!.columns.push(column);
+  }
+  return weeks;
+}
+
+/** Who turned in what: one row per fellow, one column per item, under its week. An item's name opens the item, and a cell with work in it opens the work, wherever it's clicked. */
 export function SectionGrid({ grid }: { grid: Grid }) {
   const { columns, rows } = grid;
+  /** A line down the table where a week starts. */
+  const weekLine = (index: number) => columns[index]!.week !== columns[index - 1]?.week && "border-l border-border";
   return (
     <div className="relative overflow-x-auto rounded-lg border border-border" role="region" aria-label={`Homework of the ${grid.section.name} section`} tabIndex={0}>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead scope="col" className="sticky left-0 z-10 min-w-40 bg-background">
+            <TableHead scope="col" rowSpan={2} className="sticky left-0 z-10 min-w-40 bg-background py-2 align-bottom">
               Fellow
             </TableHead>
-            {columns.map((column) => (
-              <TableHead key={column.itemId} scope="col" className="min-w-44 py-3 align-bottom">
-                <span className="block text-xs font-normal">Week {column.week}</span>
-                <span className="block text-foreground">{column.title}</span>
-                {column.interviewPrep && <span className="block text-xs font-normal">Interview prep only</span>}
-                {column.due && <span className="block text-xs font-normal">Due {formatClassTime(column.due)}</span>}
+            {byWeek(columns).map(({ week, due, columns: items }) => (
+              <TableHead key={week} scope="colgroup" colSpan={items.length} className="border-l border-border py-2">
+                {/* Stays in view beside the names while its week is scrolled past. */}
+                <span className="sticky left-42 inline-block">
+                  <span className="block font-semibold text-foreground">Week {week}</span>
+                  {due && <span className="block text-xs font-normal">Due {formatClassTime(due)}</span>}
+                </span>
               </TableHead>
             ))}
-            <TableHead scope="col" className="min-w-28">
+            <TableHead scope="col" rowSpan={2} className="min-w-28 border-l border-border py-2 align-bottom">
               Turned in or excused
             </TableHead>
+          </TableRow>
+          <TableRow>
+            {columns.map((column, index) => (
+              <TableHead key={column.itemId} scope="col" className={cn("min-w-44 py-2 align-bottom", weekLine(index))}>
+                <Link href={`/homework/week/${column.week}/${encodeURIComponent(column.slug)}?section=${encodeURIComponent(grid.section.slug)}`} className="block w-fit text-primary underline underline-offset-4">
+                  {column.title}
+                </Link>
+                {column.interviewPrep && <span className="block text-xs font-normal">Interview prep only</span>}
+              </TableHead>
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -38,7 +63,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 {!row.signedIn && <span className="block text-xs font-normal text-muted-foreground">Hasn&apos;t signed in yet</span>}
               </th>
               {row.cells.map((cell, index) => (
-                <TableCell key={columns[index]!.itemId}>
+                <TableCell key={columns[index]!.itemId} className={cn("relative", weekLine(index), cell.submissionId && "hover:bg-accent")}>
                   {cell.progress === null ? (
                     <span className="text-muted-foreground">
                       <span aria-hidden="true">–</span>
@@ -47,8 +72,9 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   ) : cell.progress === "waiting" ? (
                     <span className="text-sm text-muted-foreground">Opens after Part 1</span>
                   ) : cell.submissionId ? (
-                    <Link href={`/homework/review/${cell.submissionId}`} className="inline-block rounded-md hover:underline hover:underline-offset-4" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}`}>
+                    <Link href={`/homework/review/${cell.submissionId}`} className="flex items-center gap-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}`}>
                       <ProgressBadge progress={cell.progress} />
+                      <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
                     </Link>
                   ) : (
                     <ProgressBadge progress={cell.progress} />
@@ -56,7 +82,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   {cell.noOneHelped && <span className="mt-1 block text-xs text-muted-foreground">No one helped</span>}
                 </TableCell>
               ))}
-              <TableCell className="tabular-nums">
+              <TableCell className="border-l border-border tabular-nums">
                 <span>{`${row.settled} of ${row.open}`}</span>
                 {row.pastDue > 0 && <span className="block font-medium text-destructive">{row.pastDue} past due</span>}
               </TableCell>
