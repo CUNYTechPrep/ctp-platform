@@ -155,7 +155,7 @@ const accountUses = ({ fields }: About) => {
   const [uses, platform] = [fieldsOf(fields.uses), fieldsOf(fields.platform)];
   return [
     ...Object.entries(USE_NAMES).flatMap(([use, label]) => detail(label, accountName(textIn(uses, use)))),
-    ...detail("The platform's own key", platform.routerId === null ? "Not picked" : notAKey(textIn(platform, "routerId"))),
+    ...detail("The platform's own key", notAKey(textIn(platform, "routerId"))),
     ...detail("Its account", platform.routerId ? (platform.backend === null ? "The usual one" : accountName(textIn(platform, "backend"))) : null),
   ];
 };

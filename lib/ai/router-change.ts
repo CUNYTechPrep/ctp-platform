@@ -8,7 +8,7 @@ import type { Db } from "../auth/store";
 import { backendName, type Fit } from "./backends";
 import type { Router } from "./create-router-key";
 
-export type Refused = { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[] };
+export type Refused = { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true };
 export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[] } | Refused;
 
 /** The list of keys is the address in the settings, and the rest is next to it. */

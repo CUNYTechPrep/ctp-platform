@@ -47,7 +47,7 @@ export function AddOwner({ backend, name, partners }: { backend: string; name: s
       <DialogContent className="grid-cols-1" onEscapeKeyDown={closeListFirst}>
         <DialogHeader>
           <DialogTitle>Add an owner of {name}</DialogTitle>
-          <DialogDescription>They see what the account spent, and the names of the fellows who use it. They can set a monthly limit of their own.</DialogDescription>
+          <DialogDescription>They see the names of the fellows who use it, and about how much of its monthly limit is used once at least five fellows use it. They can set a monthly limit of their own.</DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => void add(event)} className="grid gap-4">
           <Combobox label="EPL partner" placeholder="Type a name" value={text} onChange={setText} options={partners.map((partner) => ({ value: textOf(partner) }))} noMatch="Nobody by that name. An owner has an account with the EPL Partner role." readOnly={busy} />

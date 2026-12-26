@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Db } from "../auth/store";
 import { recordBackendOf } from "./backend-keys";
 import type { Router } from "./create-router-key";
+import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { tooMuch, type Refused } from "./router-change";
 import { routerIdSchema } from "./router-keys";
 
@@ -23,11 +24,12 @@ const NOT_WRITTEN = {
 
 export const keyStateSchema = z.object({ routerId: routerIdSchema, state: z.enum(["active", "paused", "off"]) });
 type Asked = z.infer<typeof keyStateSchema>;
-/** With `over`, a 409 is about the money and not about a key that's off for good. */
+/** With `over` a 409 is about the money, and with `platform` about the platform's own key. Any other is a key that's off for good. */
 export type StateResult = { ok: true } | Refused;
 
 export async function setKeyState(db: Db, router: Router | null, { actorId, routerId, state }: { actorId: string } & Asked, fetcher: typeof fetch = fetch): Promise<StateResult> {
   if (!router) return { ok: false, status: 503, message: "Pausing keys isn't set up yet." };
+  if (state !== "active" && (await platformKeyOf(db)) === routerId) return PLATFORM_KEY;
   // Written down before the router is asked, so there's no change without a record of who asked for it.
   // What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
   const write = (action: string, more: { asked?: string } = {}) => db.auditLog.create({ data: { actorId, action, targetType: "router_key", targetId: routerId, metadata: { routerId, state, ...more } }, select: { id: true } });

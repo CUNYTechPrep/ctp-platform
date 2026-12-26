@@ -74,7 +74,7 @@ function Accounts({ backends, uses, keys, owners, partners, platformKey }: Props
         </div>
         <ul className="grid min-w-0 gap-4">
           {backends.map((backend) => (
-            <AccountCard key={backend.id} backend={backend} backends={backends} keys={keys} owners={owners.filter((owner) => owner.backend === backend.id)} partners={partners} />
+            <AccountCard key={backend.id} backend={backend} backends={backends} keys={keys} owners={owners.filter((owner) => owner.backend === backend.id)} partners={partners} platformKey={platformKey} />
           ))}
         </ul>
       </section>
@@ -97,7 +97,7 @@ const Fact = ({ name, children, more }: { name: string; children: ReactNode; mor
   </div>
 );
 
-function AccountCard({ backend, backends, keys, owners, partners }: { backend: Backend; backends: Backend[]; keys: KeyRow[]; owners: Owner[]; partners: Partner[] }) {
+function AccountCard({ backend, backends, keys, owners, partners, platformKey }: { backend: Backend; backends: Backend[]; keys: KeyRow[]; owners: Owner[]; partners: Partner[]; platformKey: string | null }) {
   const { id, unit, ready, uses, limit, ownerLimit, holds, used, runsOut, account, keysTotal, withFailover, warn } = backend;
   const name = backendName(backend);
   const heading = `account-${id.replace(":", "-")}`;
@@ -142,7 +142,7 @@ function AccountCard({ backend, backends, keys, owners, partners }: { backend: B
       <p className="text-sm">{uses.length > 0 ? `It's the usual account for ${new Intl.ListFormat("en", { type: "conjunction" }).format(USE_ORDER.filter((use) => uses.includes(use)).map(useInText))}.` : account ? "Only keys that staff gave this account use it." : `${id === "elevenlabs" ? "Speech uses" : "The models that aren't Claude use"} it.`}</p>
       {account && (
         <div className="grid min-w-0 gap-6 border-t border-border pt-4 md:grid-cols-2">
-          <People title={`Keys with this account${account.keys.length > 0 ? ` (${account.keys.length})` : ""}`} none="No key has it as its own." action={ready && <GiveKey backend={id} name={name} keys={keys.filter((key) => key.works && !account.keys.includes(key.id))} />}>
+          <People title={`Keys with this account${account.keys.length > 0 ? ` (${account.keys.length})` : ""}`} none="No key has it as its own." action={ready && <GiveKey backend={id} name={name} keys={keys.filter((key) => key.works && !account.keys.includes(key.id) && !(account.partner && key.id === platformKey))} />}>
             {account.keys.map((key) => {
               const row = keys.find((one) => one.id === key);
               const text = row ? keyText(row) : `Key ${key}`;
@@ -159,7 +159,7 @@ function AccountCard({ backend, backends, keys, owners, partners }: { backend: B
               {owners.map((owner) => (
                 <Line key={owner.id} action={<TakeOwnerOff backend={id} userId={owner.id} who={owner.name} name={name} />}>
                   {owner.name}
-                  {!owner.active && <span className="block text-muted-foreground">Not an EPL partner anymore, so they can&apos;t open it</span>}
+                  {!owner.active && <span className="block text-muted-foreground">Their account is suspended, so they can&apos;t open it</span>}
                 </Line>
               ))}
             </People>

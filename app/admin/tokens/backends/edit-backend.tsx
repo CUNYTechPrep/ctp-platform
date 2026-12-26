@@ -43,7 +43,7 @@ export function EditBackend({ backend, others }: { backend: Backend; /** The acc
     "name" in changed && `Name: ${next.name ?? `${backendName({ id })}, as before staff named it`}`,
     "limit" in changed && `CTP's limit: ${amount(next.limit)}`,
     "warn" in changed && `Warns from ${next.warn}%`,
-    "partner" in changed && (typed.partner ? "An EPL partner pays for it. Only keys that staff give it can use it." : `No partner pays for it. Its owners can't see it anymore${ownerLimit === null ? "" : ", and their limit goes away"}.`),
+    "partner" in changed && (typed.partner ? "An EPL partner pays for it. Only keys that staff give it can use it." : `No partner pays for it. Its owners are removed${ownerLimit === null ? "" : ", and their limit goes away"}.`),
     "failover" in changed && (other ? `When it's full: goes on with ${backendName(other)}` : "When it's full: it stops"),
     "failoverMax" in changed && failover && `At most for that: ${amount(failoverMax)}`,
   ].filter((change) => typeof change === "string");
