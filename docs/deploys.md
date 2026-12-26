@@ -98,7 +98,7 @@ shows them, with **Connection pooling** on and off.
 
    Plus the email settings from `docs/auth.md`, and `HOMEWORK_IMPORT_TOKEN` in
    production only ([homework.md](homework.md)), and the three `CLASSROOM_ROUTER_`
-   settings for Haiku ([ai.md](ai.md#the-classroom-router)), and the four for
+   settings for Haiku ([ai.md](ai.md#the-classroom-router)), and the ones for
    [the router's keys](ai.md#what-claude-code-spent). Never set
    `DEV_OUTBOX` on a deployed Worker.
 
