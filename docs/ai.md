@@ -188,6 +188,10 @@ create-only token, and links the new key to them. Somebody can have more than on
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
   refuses the key from then on. It can't be changed later. A router without support for `expires` makes a key
   without an end, and staff see that (`lib/ai/key-dates.ts`)
+- For **No last day** the router gets `expires: null`. Without `expires` it picks a last day itself, so a key can't
+  go on forever by mistake
+- The router makes only so many keys with this token in a day, and lets only so many work at once. Above that it
+  answers 429, and staff see that there's no new key for now
 - The platform can't delete a key. Turn it off instead
 - Without `CLASSROOM_ROUTER_CREATE_TOKEN` there's no button
 
