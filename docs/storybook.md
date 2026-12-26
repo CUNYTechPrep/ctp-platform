@@ -169,8 +169,10 @@ component with fixture data:
 | `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
 | `app/invite/[token]` | `app/invite/[token]/invite-view.tsx` | `pages/invite` |
-| `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx`, `badge-switches.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader`, `pages/badge-switches` |
+| `app/me` | `app/me/dashboard-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
+| `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
+| `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
 | `app/admin/invitations` | `invitations-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
 | `app/admin/people` | `people-view.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |

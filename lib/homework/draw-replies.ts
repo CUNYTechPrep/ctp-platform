@@ -1,5 +1,5 @@
 // What the chat beside a drawing answers, in words. The page beside the drawing, the file
-// and the list on the profile all say the same. No server code, so a page can use it.
+// and the list on the dashboard all say the same. No server code, so a page can use it.
 
 import type { Drawn } from "./describe-drawing";
 import type { DrawMessage } from "./kept-draw-chat";

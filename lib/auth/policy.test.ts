@@ -13,11 +13,20 @@ import {
   normalizeLogin,
   parseLoginList,
   resolveRoleForNewUser,
+  signInWords,
   type AuthMethod,
   type InvitationGrant,
 } from "./policy";
 
 const NO_INVITE: InvitationGrant | null = null;
+
+it("says on the dashboard how someone signs in", () => {
+  expect(signInWords(["FELLOW"], "maya")).toBe("You sign in with GitHub as maya.");
+  expect(signInWords(["MENTOR"], null)).toBe("You sign in with GitHub or a link we email you.");
+  expect(signInWords(["MENTOR", "STAFF"], null)).toBe("You sign in with GitHub.");
+  expect(signInWords(["EPL_PARTNER"], null)).toBe("You sign in with a link we email you.");
+  expect(signInWords(["GUEST"], null)).toBeNull();
+});
 
 describe("allowedMethods / canSignIn (PLAN.md table)", () => {
   it.each<[Role, string[]]>([

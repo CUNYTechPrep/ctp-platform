@@ -35,7 +35,7 @@ export const Fellow: Story = {
       await page.viewport(innerWidth, innerHeight);
     }
     await userEvent.click(canvas.getByRole("button", { name: "Account menu for MO Maya Okafor" }));
-    const item = await screen.findByRole("menuitem", { name: "Your account" });
+    const item = await screen.findByRole("menuitem", { name: "Your dashboard" });
     await waitFor(() => expect(item).toBeVisible());
     await expect(screen.getByRole("menuitem", { name: "Edit your profile" })).toBeVisible();
     await expect(screen.getByRole("menuitem", { name: "Your profile" })).toBeVisible();

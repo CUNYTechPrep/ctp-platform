@@ -26,7 +26,7 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
 - `visibleProfilesWhere(viewer)` is the same rule as a Prisma filter. The
   directory uses it. `lib/profiles/visibility.test.ts` checks that the two agree
   for every viewer role, every visibility and both owner and non-owner.
-- Every read goes through one of the two: the public profile page, the
+- Every read goes through one of the two: the public profile page, a fellow's private page, the
   directory, the avatar route and the admin people list (which shows profile
   links only, never the profile content).
 
@@ -77,16 +77,37 @@ same user's profile are resolved by the unique constraint: the loser reads the w
 ## Public profile (`/people/[id]`)
 
 Avatar, name ("New member" when there is none), role badge, headline, pronouns and location, bio, skills, links,
-and cohort and organization memberships. The owner also sees a "Visible to"
-line and an edit link. Signed-out visitors can open PUBLIC profiles.
+cohort and organization memberships, and the badges the owner shows. Signed-out visitors can open PUBLIC profiles.
 
-A fellow's profile also has what they used of Claude's help, and what's left of their limits. Only
-that fellow and staff get it (`lib/ai/help-use.ts`), whatever the profile's visibility is.
+- **Only what other people can see is loaded**, for the owner too. A new private thing goes on the dashboard.
+- The owner sees the same page, plus a line that says who can see it, and links to the dashboard and the editor.
+- Whoever looks after a fellow also gets a link to that fellow's private page.
 
-A fellow's profile also has their homework, for that fellow, their TA and the
-instructors only. The visibility setting doesn't open it to anyone else: see
-[who sees what](homework.md#who-sees-what). They have to be able to open the profile
-too, so on a `PRIVATE` one a TA or an instructor only has it when they're also `STAFF`.
+## Dashboard (`/me`)
+
+Everything private to the person who's signed in. There's no id in the address, so it's never about anyone else.
+
+- Their account and how they sign in.
+- A card for each role, and one for a TA or an instructor (`lib/dashboard/role-cards.ts`). A team adds its links there.
+- For a fellow in a section: homework, what they used of Claude's help and what's left, and their agent logs.
+- The switches for which badges the profile shows.
+
+## A fellow's private page (`/people/[id]/private`)
+
+The fellow's homework and AI help, for the people who look after them. `lib/people/private-page.ts` puts it together:
+
+| Reader | Homework | AI help |
+| --- | --- | --- |
+| Their TA, and the instructors of their cohort | yes | no |
+| `STAFF` | only as their TA or instructor | yes |
+| The fellow | on their dashboard, where the page sends them | on their dashboard |
+| Anyone else | 404 | 404 |
+
+- Homework goes by [who sees what](homework.md#who-sees-what), and AI help by `lib/ai/help-use.ts`.
+- The reader has to be able to open the profile too. On a `PRIVATE` one, a TA or an instructor only has
+  the page when they're also `STAFF`.
+- The profile and `/admin/people` link to it, and the link names the parts that the reader finds.
+- Why it's apart from the profile: [the decision](adr/2026-12-26-dashboard-apart-from-profile.md).
 
 Fellows also have their agent logs on their own profile. Nobody else gets that part,
 staff included, because their browser keeps the logs ([homework.md](homework.md#who-sees-what)).
@@ -100,7 +121,7 @@ why is in [the decision](adr/2026-12-26-badges.md).
 - **Every fellow starts at FE1**, and nobody gives it to them. They can show it like any other badge. It has a
   row only while it's shown. Someone who was a fellow in a cohort has it too, and other people don't.
 - **One level at a time.** Giving FE3 takes the place of FE2. Role badges add up.
-- **The fellow decides which ones others see**, with a switch for each in the profile editor
+- **The fellow decides which ones others see**, with a switch for each on the dashboard
   (`PUT /api/me/badges`, only for the signed-in person's own). A new badge is off, and
   another level keeps the switch as it was. `badgesOnProfile()` leaves the hidden ones out on the server, so they
   aren't in the page's data either. Everyone who can open the profile sees the others.
@@ -215,7 +236,7 @@ visitors go to `/sign-in`, other roles get a 403), and so does each staff route 
 ### People (`/admin/people`)
 
 Every open account, newest first (50 per page), with a search by name, email or GitHub login: name, email, roles, status (active or
-suspended), cohort names, and a link to the public profile where one exists. **Closed** (`?show=closed`) has the accounts that
+suspended), cohort names, a link to the public profile where one exists, and one to a fellow's private page. **Closed** (`?show=closed`) has the accounts that
 were removed, each with a link to what's kept.
 
 **Remove** closes an account, after a window that says what goes and what stays ([auth.md](auth.md#removing-an-account)).
@@ -258,6 +279,7 @@ is a second layer.
 | Visibility rule and its query | `lib/profiles/visibility.test.ts` | unit |
 | Profile input rules | `lib/profiles/validation.test.ts` | unit |
 | Directory parameters | `lib/profiles/directory-params.test.ts` | unit |
+| What each reader gets on the profile, the dashboard and the private page | `lib/people/person-pages-db.test.ts` | integration (local Postgres) |
 | Avatar magic bytes, size, keys | `lib/avatars/validate.test.ts` | unit |
 | Invitation policy, schema, status | `lib/invitations/*.test.ts` | unit |
 | Same-origin check | `lib/api/respond.test.ts` | unit |

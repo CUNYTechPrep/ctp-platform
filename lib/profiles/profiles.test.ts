@@ -93,6 +93,12 @@ describe("findProfile", () => {
     expect((await findProfile(db, profile.publicId))?.userId).toBe(user.id);
     for (const other of [randomUUID(), profile.id, user.id, "maya-okafor", "", `${profile.publicId}x`]) expect(await findProfile(db, other)).toBeNull();
   });
+
+  it("has only the badges they show", async () => {
+    const { user, profile } = await makeUser("badges", Role.FELLOW);
+    await db.badge.createMany({ data: [{ userId: user.id, kind: "TPM", shown: true }, { userId: user.id, kind: "DEVOPS", shown: false }] });
+    expect((await findProfile(db, profile.publicId))?.user.badges.map(({ kind }) => kind)).toEqual(["TPM"]);
+  });
 });
 
 describe("saveProfile", () => {

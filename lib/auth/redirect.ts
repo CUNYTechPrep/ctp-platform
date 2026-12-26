@@ -8,8 +8,14 @@
 const PROBE_ORIGIN = "http://ctp-probe.invalid";
 const MAX_LENGTH = 2048;
 
-/** The page that sends each person on to their own profile. Signing in ends there when they weren't on their way to another page. */
+/** What's private: their homework, their limits, their badges. */
+export const DASHBOARD = "/me";
+
+/** The page that sends each person on to their own profile. */
 export const OWN_PROFILE = "/people/me";
+
+/** Where signing in ends for someone who wasn't on their way to another page. OWN_PROFILE works here too. */
+export const AFTER_SIGN_IN: typeof DASHBOARD | typeof OWN_PROFILE = DASHBOARD;
 
 /** Tab, newline, carriage return, other C0 controls, and DEL. */
 function hasControlCharacter(value: string): boolean {

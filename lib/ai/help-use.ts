@@ -1,6 +1,5 @@
-// What a fellow used of Claude's help, for their profile. Only for that fellow and
-// staff, whatever the profile's visibility is. Anyone else gets null, and the page
-// then says nothing about it.
+// What a fellow used of Claude's help, for their dashboard and their private page. Only
+// for that fellow and staff. Anyone else gets null, and the page then says nothing about it.
 
 import type { Db } from "../auth/store";
 import { fellowPlace, loadHomeworkViewer } from "../homework/access";
@@ -24,6 +23,11 @@ export type HelpUse = {
 type Reader = { id: string; roles: readonly Role[] };
 
 export const maySeeHelpUse = (reader: Reader | null, fellowId: string) => reader !== null && (reader.id === fellowId || reader.roles.includes("STAFF"));
+
+/** Whether loadHelpUse has anything for this reader, without loading it. */
+export async function hasHelpUse(db: Db, reader: Reader | null, fellowId: string, now: Date): Promise<boolean> {
+  return maySeeHelpUse(reader, fellowId) && fellowPlace(await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }, now)) !== null;
+}
 
 export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: string, now: Date, readCodeUse: () => Promise<CodeUse>): Promise<HelpUse | null> {
   if (!maySeeHelpUse(reader, fellowId)) return null;

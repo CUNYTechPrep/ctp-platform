@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { AFTER_SIGN_IN } from "./redirect";
 import { readSignInLink, signInLinkUrl, verifyRequest } from "./sign-in-link";
 
 const VERIFY = "http://localhost:8787/api/auth/magic-link/verify?token=abcDEF&callbackURL=%2Fdirectory&errorCallbackURL=%2Fsign-in%3Fnext%3D%252Fdirectory";
@@ -16,7 +17,7 @@ describe("the link in a sign-in email", () => {
   });
 
   it("only goes to our own pages afterwards", () => {
-    expect(read("http://localhost/?token=abc&callbackURL=https%3A%2F%2Fevil.example&errorCallbackURL=%2F%2Fevil.example")).toEqual({ token: "abc", callbackURL: "/people/me", errorCallbackURL: "/sign-in" });
+    expect(read("http://localhost/?token=abc&callbackURL=https%3A%2F%2Fevil.example&errorCallbackURL=%2F%2Fevil.example")).toEqual({ token: "abc", callbackURL: AFTER_SIGN_IN, errorCallbackURL: "/sign-in" });
   });
 
   it("is nothing without a token", () => {

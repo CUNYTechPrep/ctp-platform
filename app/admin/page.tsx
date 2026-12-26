@@ -23,7 +23,7 @@ const SECTIONS = [
   {
     href: "/admin/people",
     title: "People",
-    body: "Everyone with an account: role, status and cohort, with a link to each profile.",
+    body: "Everyone with an account: role, status and cohort, with a link to each profile and each fellow's AI help.",
     icon: Users,
   },
   {

@@ -79,10 +79,7 @@ export function UserMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/me">Your account</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/me/profile">Edit your profile</Link>
+          <Link href="/me">Your dashboard</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href={`/people/${publicId}`}>Your profile</Link>
@@ -92,6 +89,9 @@ export function UserMenu({
             <Link href="/partner">Your Claude account</Link>
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem asChild>
+          <Link href="/me/profile">Edit your profile</Link>
+        </DropdownMenuItem>
         {roles.includes("STAFF") ? (
           <DropdownMenuItem asChild>
             <Link href="/admin">Admin</Link>
