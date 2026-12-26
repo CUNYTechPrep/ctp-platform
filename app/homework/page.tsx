@@ -11,9 +11,12 @@ import { loadHomeworkTokens, loadOwnTokens } from "@/lib/ai/token-use";
 import { newestPlaces } from "@/lib/homework/access";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
+import { getCodeUse } from "@/lib/ai/classroom-router-usage";
+import { keyOf } from "@/lib/ai/code-keys";
 import { loadLimitsToday } from "@/lib/homework/limits-today";
 import { cohortsToPublish } from "@/lib/homework/publishing";
 
+import { OwnCodeUse } from "./code-use";
 import { DayLimits } from "./day-limits";
 import { OwnTokens, TokenTable } from "./token-table";
 
@@ -24,7 +27,7 @@ export const dynamic = "force-dynamic";
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
   const picked = firstOf((await searchParams).section);
-  const { place, sections, inSection, canWork, weeks, login, reviews, tokens, ownTokens, limits } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
+  const { place, sections, inSection, canWork, weeks, login, reviews, tokens, ownTokens, limits, codeKey } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
     const publishes = cohortsToPublish(viewer);
     return {
     place,
@@ -36,6 +39,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
     tokens: publishes.length > 0 ? await loadHomeworkTokens(db, publishes) : null,
     ownTokens: place && canWork ? await loadOwnTokens(db, place.cohortId, session.user.id) : [],
     limits: place && canWork ? await loadLimitsToday(db, session.user.id, new Date()) : null,
+    codeKey: place && canWork ? await keyOf(db, session.user.id) : null,
     login: session.user.githubLogin,
     weeks: place ? await loadWeeks(db, place, session.user.id, new Date(), !canWork) : [],
     };
@@ -66,6 +70,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
       )}
     </>
   ) : undefined;
+  const codeUse = codeKey && (await getCodeUse());
   const ordered = [...weeks.filter(({ current }) => current), ...weeks.filter(({ current }) => !current).reverse()];
   return (
     <div>
@@ -94,6 +99,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
         </div>
       )}
       {limits && <DayLimits limits={limits} />}
+      {codeKey && codeUse && <OwnCodeUse use={codeUse} keyId={codeKey} now={new Date()} />}
       {ownTokens.length > 0 && <OwnTokens items={ownTokens} />}
       {tokens && <TokenTable items={tokens} />}
     </div>

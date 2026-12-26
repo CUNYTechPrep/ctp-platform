@@ -56,10 +56,23 @@ const TROUBLE = {
   slow: (reply) => new Promise((done) => setTimeout(done, 5_000, reply)),
 };
 
+/** Made-up Claude Code spending. The first six ids are given to made-up fellows by the seed. */
+const CODE_KEYS = [4.2, 1.35, 5, 2.6, 0.4, 0, 3.1].map((used, index) => ({
+  id: `0000000${index + 1}`,
+  name: `code-${index + 1}`,
+  scopes: ["code"],
+  code_usd_used_this_month: used,
+  code_usd_per_month: 5,
+}));
+
 createServer(async (request, response) => {
   let body = "";
   for await (const chunk of request) body += chunk;
   response.setHeader("content-type", "application/json");
+  if (request.method === "GET" && request.url === "/admin/keys") {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    return response.end(JSON.stringify({ keys: CODE_KEYS }));
+  }
   if (request.method !== "POST" || !request.url?.endsWith("/chat/completions")) return response.writeHead(404).end("{}");
   if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
 
@@ -76,5 +89,5 @@ createServer(async (request, response) => {
     JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content) } }),
   );
 }).listen(PORT, () => {
-  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\n`);
+  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\n`);
 });

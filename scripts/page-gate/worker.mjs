@@ -196,6 +196,7 @@ export async function startWorker({ root, port, logPath, databaseUrl, secret, ti
     LOCAL_SIGN_IN: "",
     // And it never asks Haiku.
     CLASSROOM_ROUTER_KEY: "",
+    CLASSROOM_ROUTER_USAGE_TOKEN: "",
   });
   try {
     const envFiles = [...(existsSync(devVars) ? [devVars] : []), overrides.file];
