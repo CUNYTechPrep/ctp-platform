@@ -38,6 +38,7 @@ function playback(events: RunEvent[]): () => Runner {
 }
 
 const passed = (index: number, got: string): RunEvent => ({ type: "test-finished", index, result: { status: "passed", got, expected: got } });
+const ALL_PASS: RunEvent[] = [{ type: "started" }, passed(0, `"Benjamin"`), passed(1, `"Dee"`), passed(2, "null"), { type: "ended", end: { status: "finished" } }];
 
 const meta = {
   title: "Homework/CodeRunner",
@@ -61,6 +62,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Fresh: Story = {
+  tags: ["!design-system"],
   args: { makeRunner: playback([]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -71,6 +73,7 @@ export const Fresh: Story = {
 
 // Switching languages keeps both drafts, starts Python early, and runs the draft that is showing.
 export const SwitchesLanguage: Story = {
+  tags: ["!design-system"],
   args: { makeRunner: playback([{ type: "ended", end: { status: "finished" } }]), onChange: fn() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -93,6 +96,7 @@ export const SwitchesLanguage: Story = {
 };
 
 export const TestsMixed: Story = {
+  parameters: { about: "Press Run tests. The result is played back, whatever the code says: one passes, one fails and one stops with an error." },
   args: {
     makeRunner: playback([
       { type: "loading" },
@@ -116,7 +120,8 @@ export const TestsMixed: Story = {
 };
 
 export const AllTestsPass: Story = {
-  args: { makeRunner: playback([{ type: "started" }, passed(0, `"Benjamin"`), passed(1, `"Dee"`), passed(2, "null"), { type: "ended", end: { status: "finished" } }]) },
+  parameters: { about: "Press Run tests. The result is played back, whatever the code says: all three pass." },
+  args: { makeRunner: playback(ALL_PASS) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
@@ -131,6 +136,7 @@ export const AllTestsPass: Story = {
 
 // The code itself never ended, so no test ever started and none of them is to blame.
 export const OutOfTimeBeforeTheTests: Story = {
+  parameters: { about: "Press Run tests. The result is played back, whatever the code says: the code never ends, so no test starts." },
   args: { makeRunner: playback([{ type: "started" }, { type: "ended", end: { status: "timeout" } }]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -144,6 +150,7 @@ export const OutOfTimeBeforeTheTests: Story = {
 
 // The second test never finished, so it ran out of time and the third never started.
 export const TestOutOfTime: Story = {
+  parameters: { about: "Press Run tests. The result is played back, whatever the code says: the second test never ends." },
   args: { makeRunner: playback([{ type: "started" }, passed(0, `"Benjamin"`), { type: "test-started", index: 1 }, { type: "ended", end: { status: "timeout" } }]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -154,6 +161,7 @@ export const TestOutOfTime: Story = {
 };
 
 export const EndlessPrinting: Story = {
+  parameters: { about: "Press Run. The output is played back: it prints too much, so the rest is cut off." },
   args: {
     tests: undefined,
     makeRunner: playback([
@@ -172,6 +180,7 @@ export const EndlessPrinting: Story = {
 };
 
 export const StopWhileRunning: Story = {
+  parameters: { about: "Press Run tests. It goes on until you press Stop." },
   args: { makeRunner: playback([{ type: "started" }, { type: "output", stream: "err", text: "careful\n" }]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -185,6 +194,7 @@ export const StopWhileRunning: Story = {
 };
 
 export const RunnerUnavailable: Story = {
+  parameters: { about: "Press Run tests. The runner can't be loaded, and it says what to do." },
   args: { makeRunner: playback([{ type: "loading" }, { type: "ended", end: { status: "unavailable", reason: "Loading took too long" } }]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -194,9 +204,11 @@ export const RunnerUnavailable: Story = {
 };
 
 export const TestsFolded: Story = {
-  args: { testsFolded: true, makeRunner: playback([]) },
+  parameters: { about: "The tests start closed. Open them, or press Run tests." },
+  args: { testsFolded: true, makeRunner: playback(ALL_PASS) },
 };
 
 export const ReadOnlyForStaff: Story = {
-  args: { readOnly: true, label: "Maya's code", makeRunner: playback([]) },
+  parameters: { about: "What a TA sees. They can run the code and not change it." },
+  args: { readOnly: true, label: "Maya's code", makeRunner: playback(ALL_PASS) },
 };

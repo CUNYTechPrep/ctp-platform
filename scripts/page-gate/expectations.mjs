@@ -183,11 +183,9 @@ export const PAGES = {
       { name: "help, drawing", path: "/docs/drawings", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_ONLY },
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: PLATFORM_ONLY },
+      ...["design-system", "design-basics", "design-ctp", "design-homework"].map((name) => ({ name: `help, ${name}`, path: `/docs/${name}`, matrix: ALL_COMBOS, expect: PROGRAM_ONLY })),
       { name: "help page that isn't there", path: "/docs/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), guest: status(403), fellow: status(404), staff: status(404) } },
     ],
-  },
-  "/design-system": {
-    variants: [{ name: "design system", path: "/design-system", matrix: ALL_COMBOS, expect: PROGRAM_ONLY }],
   },
   "/design-system/code-runner": {
     variants: [{ name: "code runner", path: "/design-system/code-runner", matrix: ALL_COMBOS, expect: PROGRAM_ONLY }],

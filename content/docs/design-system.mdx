@@ -1,0 +1,40 @@
+---
+title: Design system
+description: Build pages from the pieces on these pages, and take every colour from a token. Then the platform looks like one thing, in light and in dark.
+for: program
+---
+
+## How to use it
+
+- Look here before you build something. If a piece fits, use it.
+- [Basics](/docs/design-basics) are the small parts: buttons, fields, dialogs. They're from shadcn/ui, in `components/ui`.
+- [CTP pieces](/docs/design-ctp) are built from the basics, in `components/ctp`.
+- [Homework pieces](/docs/design-homework) are the code box, the drawings and the chat, in `components/homework`.
+- The examples are the real components with made-up people and homework. You can click and type in them. Nothing is saved, and links in them don't go anywhere.
+- Each example is a story, in a `.stories.tsx` file beside the component. The same stories are tests, in light and in dark.
+
+If you need something new, add it here first, and then use it on your page.
+
+## Colours
+
+Use the name, never a hex value: `bg-primary`, `text-muted-foreground`. Each one has a light and a dark value in `app/globals.css`, so your page works in both without extra work. Most have a partner for the text on top, like `text-primary-foreground` on `bg-primary`.
+
+<ColorTokens />
+
+- `primary` is for the one thing you most want people to do.
+- `highlight` is for one callout on a page. Two of them cancel each other out.
+- `destructive`, `success`, `warning` and `info` always come with words or an icon. Some people can't tell the colours apart.
+
+## Role colours
+
+Each role has one colour, and it's the same in light and dark, so people learn it. Use the [role badge](/docs/design-ctp#role-badge), not the colours themselves.
+
+<RoleColors />
+
+## Type
+
+Outfit is for headings, Inter is for everything you read, and JetBrains Mono is for code. They come with the app, so nothing is loaded from another site.
+
+<TypeScale />
+
+Go down one heading level at a time. Screen reader users move through a page by its headings.

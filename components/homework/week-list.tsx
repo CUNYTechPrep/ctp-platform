@@ -1,6 +1,6 @@
 import { Braces, Flag, GitBranch, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
-import Link from "next/link";
 
+import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
@@ -38,9 +38,9 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
                 {label}
                 {item.interviewPrep && ", interview prep"}
               </p>
-              <Link href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+              <AppLink href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                 {item.title}
-              </Link>
+              </AppLink>
               {item.shared && (
                 <p className="flex items-center gap-1.5 text-sm">
                   <Flag className="size-3.5 text-primary" aria-hidden="true" /> Picked to share in class
@@ -58,9 +58,9 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
             <p className="text-sm text-muted-foreground">Not open yet</p>
             <p>
               Part 2 opens here once you turn in{" "}
-              <Link href={`/homework/week/${first.week}/${first.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+              <AppLink href={`/homework/week/${first.week}/${first.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                 {first.title}
-              </Link>
+              </AppLink>
               .
             </p>
           </div>

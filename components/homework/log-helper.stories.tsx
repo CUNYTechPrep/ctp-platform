@@ -25,6 +25,7 @@ const meta = {
   ],
   beforeEach: () => {
     post.mockReset();
+    post.mockResolvedValue({ status: 200, data: { advice } });
     onUse.mockReset();
     onUse.mockReturnValue(true);
   },
@@ -35,8 +36,8 @@ type Story = StoryObj<typeof meta>;
 
 /** Nothing goes anywhere until they've seen what would be sent. */
 export const FromLogToEntry: Story = {
+  parameters: { about: "Open it, paste any text of a few hundred characters, and send it. Nothing leaves this page, and the suggestion is written already. Add a line like PASSWORD=abc to see it hidden." },
   play: async ({ canvasElement }) => {
-    post.mockResolvedValue({ status: 200, data: { advice } });
     const canvas = within(canvasElement);
     await open(canvas);
     await userEvent.click(canvas.getByLabelText("The whole session"));
@@ -59,6 +60,7 @@ export const FromLogToEntry: Story = {
 };
 
 export const FromAFile: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await open(canvas);
@@ -70,6 +72,7 @@ export const FromAFile: Story = {
 };
 
 export const TooShort: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await open(canvas);
@@ -81,9 +84,12 @@ export const TooShort: Story = {
 
 /** An exchange goes in whole or not at all. */
 export const NoRoom: Story = {
-  play: async ({ canvasElement }) => {
+  parameters: { about: "Open it, paste any text of a few hundred characters, and send it. The entry is full, so a suggestion can't be added." },
+  beforeEach: () => {
     post.mockResolvedValue({ status: 200, data: { advice } });
     onUse.mockReturnValue(false);
+  },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await open(canvas);
     await userEvent.click(canvas.getByLabelText("The whole session"));
@@ -98,8 +104,11 @@ export const NoRoom: Story = {
 
 /** What they had ready is still there when it couldn't be read, with what to look for in the meantime. */
 export const CantAnswer: Story = {
-  play: async ({ canvasElement }) => {
+  parameters: { about: "Open it, paste any text of a few hundred characters, and send it. It can't be read right now, and what you pasted is still there." },
+  beforeEach: () => {
     post.mockResolvedValue({ status: 503, data: { message: "The helper can't answer right now. Try again in a minute." } });
+  },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await open(canvas);
     await userEvent.click(canvas.getByLabelText("The whole session"));
@@ -120,8 +129,11 @@ export const CantAnswer: Story = {
 
 /** The answer came, and nothing in it could be shown. The log is still there to send again. */
 export const NothingUsable: Story = {
-  play: async ({ canvasElement }) => {
+  parameters: { about: "Open it, paste any text of a few hundred characters, and send it. Nothing good comes back, and it says what to look for yourself." },
+  beforeEach: () => {
     post.mockResolvedValue({ status: 200, data: { advice: { moments: [], advice: "", written: true } } });
+  },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await open(canvas);
     await userEvent.click(canvas.getByLabelText("The whole session"));
@@ -136,6 +148,7 @@ export const NothingUsable: Story = {
 
 /** They can close it and write on. The button says when the answer is there, and the keyboard stays where they are. */
 export const ClosedWhileReading: Story = {
+  tags: ["!design-system"],
   render: (args) => (
     <>
       <LogHelper {...args} />
@@ -164,6 +177,7 @@ export const ClosedWhileReading: Story = {
 
 /** Closed until they ask for it, and closing it doesn't lose what they pasted. */
 export const Closed: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const button = canvas.getByRole("button", { name: "Find good turns with AI" });
@@ -180,6 +194,7 @@ export const Closed: Story = {
 };
 
 export const Out: Story = {
+  parameters: { about: "There's no AI here at all, so it only says what to look for." },
   args: { toClaude: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

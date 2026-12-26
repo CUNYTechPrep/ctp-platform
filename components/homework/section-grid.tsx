@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 
+import { AppLink } from "@/components/ctp/app-link";
 import { PROGRESS, ProgressBadge } from "@/components/homework/progress-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { GridColumn, SectionGrid as Grid } from "@/lib/homework/review";
@@ -46,9 +46,9 @@ export function SectionGrid({ grid }: { grid: Grid }) {
           <TableRow>
             {columns.map((column, index) => (
               <TableHead key={column.itemId} scope="col" className={cn("min-w-44 py-2 align-bottom", weekLine(index))}>
-                <Link href={`/homework/week/${column.week}/${encodeURIComponent(column.slug)}?section=${encodeURIComponent(grid.section.slug)}`} className="block w-fit text-primary underline underline-offset-4">
+                <AppLink href={`/homework/week/${column.week}/${encodeURIComponent(column.slug)}?section=${encodeURIComponent(grid.section.slug)}`} className="block w-fit text-primary underline underline-offset-4">
                   {column.title}
-                </Link>
+                </AppLink>
                 {column.interviewPrep && <span className="block text-xs font-normal">Interview prep only</span>}
               </TableHead>
             ))}
@@ -72,10 +72,10 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   ) : cell.progress === "waiting" ? (
                     <span className="text-sm text-muted-foreground">Opens after Part 1</span>
                   ) : cell.submissionId ? (
-                    <Link href={`/homework/review/${cell.submissionId}`} className="flex items-center gap-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}`}>
+                    <AppLink href={`/homework/review/${cell.submissionId}`} className="flex items-center gap-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}`}>
                       <ProgressBadge progress={cell.progress} />
                       <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
-                    </Link>
+                    </AppLink>
                   ) : (
                     <ProgressBadge progress={cell.progress} />
                   )}

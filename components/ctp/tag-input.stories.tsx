@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { expect, fn, userEvent, within } from "storybook/test";
 
 import { TagInput } from "@/components/ctp/tag-input";
@@ -16,10 +16,11 @@ type Story = StoryObj<typeof meta>;
 // Controlled by a small wrapper, the way the profile form controls it.
 function Controlled({ initial = [], maxTags }: { initial?: string[]; maxTags?: number }) {
   const [value, setValue] = useState(initial);
+  const id = useId();
   return (
     <div className="max-w-md">
       <TagInput
-        id="skills"
+        id={id}
         value={value}
         onChange={setValue}
         placeholder="Type a skill and press Enter"
