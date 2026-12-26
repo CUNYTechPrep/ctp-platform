@@ -5,6 +5,7 @@
 import {
   LOAD_LIMIT_MS,
   RUN_LIMIT_MS,
+  START_LIMIT_MS,
   type FrameToPage,
   type FrameToWorker,
   type PageToFrame,
@@ -140,30 +141,51 @@ async function run(request: RunRequest) {
     timer = setTimeout(() => finish({ status: "timeout" }, false), RUN_LIMIT_MS);
   };
 
-  toPage({ type: "event", id, event: { type: "loading" } });
-  try {
-    const starting = language === "python" ? await pythonWorker() : await startWorker(language);
-    await starting.ready;
-    if (over) {
+  /** Null when it can't load, or when the run was over first. */
+  const load = async (): Promise<Loaded | null> => {
+    try {
+      const starting = language === "python" ? await pythonWorker() : await startWorker(language);
+      await starting.ready;
+      if (!over) return starting;
       if (language !== "python") starting.worker.terminate();
-      return;
+    } catch (error) {
+      finish({ status: "unavailable", reason: error instanceof Error ? error.message : String(error) }, false);
     }
-    loaded = starting;
-  } catch (error) {
-    finish({ status: "unavailable", reason: error instanceof Error ? error.message : String(error) }, false);
-    return;
-  }
-
-  loaded.handlers.crash = (reason) => finish({ status: "unavailable", reason }, false);
-  loaded.handlers.message = (message) => {
-    if (message.type !== "event" || over) return;
-    // Printing never restarts the clock. Only the start of the code and of each test does.
-    if (message.event.type === "started" || message.event.type === "test-started") startClock();
-    if (message.event.type === "ended") finish(message.event.end, !message.broken);
-    else event(message);
+    return null;
   };
-  const message: FrameToWorker = { type: "run", request };
-  loaded.worker.postMessage(message);
+
+  const giveTo = (worker: Loaded) => {
+    loaded = worker;
+    worker.handlers.crash = (reason) => finish({ status: "unavailable", reason }, false);
+    worker.handlers.message = (message) => {
+      if (message.type !== "event" || over || loaded !== worker) return;
+      // Printing never restarts the clock. Only the start of the code and of each test does.
+      if (message.event.type === "started" || message.event.type === "test-started") startClock();
+      if (message.event.type === "ended") finish(message.event.end, !message.broken);
+      else event(message);
+    };
+    const message: FrameToWorker = { type: "run", request };
+    worker.worker.postMessage(message);
+  };
+
+  toPage({ type: "event", id, event: { type: "loading" } });
+  const first = await load();
+  if (!first) return;
+  if (language === "python") {
+    // Code can leave something for later, like an async task, and that can loop
+    // forever after its run is over, with no clock on it. Then this run never
+    // starts. Nothing of it has happened yet, so a new Python gets it.
+    timer = setTimeout(async () => {
+      first.worker.terminate();
+      loaded = null;
+      python = null;
+      const second = await load();
+      if (!second) return;
+      startClock();
+      giveTo(second);
+    }, START_LIMIT_MS);
+  }
+  giveTo(first);
 }
 
 window.addEventListener("message", ({ source, data }: MessageEvent<PageToFrame>) => {
