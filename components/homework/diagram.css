@@ -24,6 +24,10 @@
 .ctp-diagram .react-flow__edge-textbg {
   transform: translateY(-14px);
 }
+/* A finger on a drawing that doesn't move scrolls the page. */
+.ctp-diagram--still .react-flow__pane {
+  touch-action: auto;
+}
 .ctp-diagram--view .react-flow__handle,
 .ctp-diagram--moving .react-flow__handle {
   opacity: 0;

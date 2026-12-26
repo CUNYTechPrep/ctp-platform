@@ -159,6 +159,47 @@ export const CantDrawThat: Story = {
   },
 };
 
+/** A system: the pieces, and what goes between them. */
+export const DescribeASystem: Story = {
+  args: { initial: { nodes: [], edges: [] }, kinds: ["box", "browser", "server", "database", "table"] },
+  beforeEach: () => {
+    const none = { columns: [], to: "", label: "", from_column: "", to_column: "" };
+    onDescribe.mockResolvedValue({
+      changes: [
+        { ...none, do: "add_piece", table: "browser", piece: "browser" },
+        { ...none, do: "add_piece", table: "chat server", piece: "server" },
+        { ...none, do: "add_arrow", table: "browser", to: "chat server", label: "message" },
+      ],
+      leftOut: false,
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/the browser sends a message to the chat server/)).toBeVisible();
+    await userEvent.type(canvas.getByLabelText(BOX), "The browser sends a message to the chat server{Enter}");
+    await expect(await canvas.findByText("Add chat server (server)")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(onChange.mock.lastCall![0]).toMatchObject({ nodes: [{ data: { kind: "browser" } }, { data: { kind: "server" } }], edges: [{ label: "message" }] }));
+    await expect(canvas.getByText("Arrow: browser to chat server: message")).toBeInTheDocument();
+  },
+};
+
+/** Two arrows that go opposite ways, beside, across from and above each other. The words on all of them can be read. */
+export const OppositeWays: Story = {
+  args: {
+    kinds: ["box", "server"],
+    initial: {
+      nodes: [["worker", 0, 190], ["file storage", 280, 0], ["wall page", 560, 0], ["list", 280, 190]].map(([label, x, y]) => ({ id: String(label), position: { x: Number(x), y: Number(y) }, data: { label: String(label), kind: "server" as const } })),
+      edges: [["worker", "file storage", "small photo"], ["file storage", "worker", "photo"], ["wall page", "file storage", "ask"], ["file storage", "wall page", "answer"], ["list", "file storage", "up"], ["file storage", "list", "down"]].map(([source, target, label]) => ({ id: `${source}-${target}`, source: source!, target: target!, label })),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-textwrapper")).toHaveLength(6));
+    const boxes = [...canvasElement.querySelectorAll(".react-flow__edge-text")].map((words) => words.getBoundingClientRect());
+    for (const [at, a] of boxes.entries()) for (const b of boxes.slice(at + 1)) await expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+  },
+};
+
 /** With nobody to describe it to, the forms come back, so the homework can still be done. */
 export const Out: Story = {
   beforeEach: () => {
@@ -167,7 +208,7 @@ export const Out: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await expect(await canvas.findByText(/use the forms/)).toBeVisible();
-    await expect(canvas.getByRole("form", { name: "Add a table" })).toBeVisible();
+    await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Remove people" })).toBeVisible();
   },
 };

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
 import { askForChanges, checkChanges } from "./describe-drawing";
 import { diagramSchema, type Diagram } from "./diagram";
-import { saidIn, withoutCopied } from "./own-words";
+import { almostSame, saidIn, typedLike, withoutCopied } from "./own-words";
 import { applyChange, applyChanges, changeToText, type TableChange } from "./table-changes";
 
 const EMPTY: Diagram = { nodes: [], edges: [] };
@@ -36,6 +36,17 @@ describe("a name has to be words they typed next to each other", () => {
     ["who to call", "phone"],
     ["anything", "_"],
   ])("%s: not %s", (text, name) => expect(saidIn(text)(name)).toBe(false));
+});
+
+describe("a small misspelling", () => {
+  it.each([["pett_id", "pet_id"], ["persn", "person"], ["vists", "visits"], ["onwer_id", "owner_id"], ["phone_nmber", "phone_number"]])("%s is almost %s", (typed, name) => expect(almostSame(typed, name)).toBe(true));
+  // Another name, too short to tell, another number, and two slips.
+  it.each([["vet_id", "pet_id"], ["cat", "cut"], ["server 1", "server 2"], ["owner", "person"], ["vsts", "visits"], ["pet_id", "pet_id"]])("%s isn't almost %s", (typed, name) => expect(almostSame(typed, name)).toBe(false));
+  it("is found in what they typed, the way they typed it", () => {
+    expect(typedLike("a vists table with phne number")("visits")).toBe("vists");
+    expect(typedLike("a vists table with phne number")("phone_number")).toBe("phne_number");
+    expect(typedLike("a visits table")("owners")).toBeNull();
+  });
 });
 
 describe("text copied from the problem", () => {
@@ -156,6 +167,32 @@ describe("what Haiku sends back", () => {
     expect(checkChanges(sent, TWO, "id is a foreign key")).toEqual({ changes: [], leftOut: true });
   });
 
+  describe("when they misspelled a name", () => {
+    const start = applyChanges(EMPTY, [people, change({ do: "add_table", table: "visits", columns: ["pet_id", "person_id"] })]);
+    const key = (column: string) => change({ do: "set_primary_key", table: "visits", columns: [column] });
+
+    it("finds the one that's drawn, whoever fixed the spelling", () => {
+      for (const column of ["pet_id", "pett_id"]) expect(checkChanges({ changes: [key(column)] }, start, "pett_id in visits is the primary key")).toEqual({ changes: [key("pet_id")], leftOut: false });
+      const link = change({ do: "add_arrow", table: "visits", to: "people", from_column: "person_id", to_column: "id" });
+      expect(checkChanges({ changes: [{ ...link, table: "vists", from_column: "persn_id" }] }, start, "vists.persn_id points to people.id")).toEqual({ changes: [link], leftOut: false });
+    });
+
+    it("doesn't pick another name, or one of two that are as close", () => {
+      expect(checkChanges({ changes: [key("pet_id")] }, start, "vet_id in visits is the primary key")).toEqual({ changes: [], leftOut: true });
+      const two = applyChanges(EMPTY, [change({ do: "add_table", table: "visits", columns: ["place", "plane"] })]);
+      expect(checkChanges({ changes: [key("place")] }, two, "plate in visits is the primary key")).toEqual({ changes: [], leftOut: true });
+      // "plane" is a column, so that's the one they mean.
+      expect(checkChanges({ changes: [key("place")] }, two, "plane in visits is the primary key")).toEqual({ changes: [], leftOut: true });
+    });
+
+    it("keeps their spelling for a new name, also in the changes after it", () => {
+      const sent = { changes: [change({ do: "add_table", table: "owners", columns: ["phone_number"] }), change({ do: "add_arrow", table: "visits", to: "owners" })] };
+      const { changes, leftOut } = checkChanges(sent, start, "add ownrs with phne number, and visits points to ownrs")!;
+      expect(changes).toEqual([change({ do: "add_table", table: "ownrs", columns: ["phne_number"] }), change({ do: "add_arrow", table: "visits", to: "ownrs" })]);
+      expect(leftOut).toBe(false);
+    });
+  });
+
   it("passes on that something can't be drawn", () => {
     expect(checkChanges({ changes: [], cant_draw: true }, TWO, "name is required")).toEqual({ changes: [], leftOut: false, cantDraw: true });
   });
@@ -167,6 +204,48 @@ describe("what Haiku sends back", () => {
     const start = { ...TWO, edges: [] };
     expect(checkChanges({ changes: [back] }, start, "the other way around", [{ text: "arrow from pets to people", used: false }])).toEqual({ changes: [back], leftOut: false });
     expect(checkChanges({ changes: [back] }, start, "add them", [{ text: "arrow from pets to people", used: true }, ...before])).toEqual({ changes: [], leftOut: true });
+  });
+
+  describe("for a system", () => {
+    const piece = (table: string, kind: string) => ({ ...change({ do: "add_piece", table }), piece: kind, both_ways: false });
+    const to = (table: string, to: string, more = {}) => ({ ...change({ do: "add_arrow", table, to }), piece: "", both_ways: false, ...more });
+    const got = (text: string, ...changes: object[]) => {
+      const { changes: kept, leftOut } = checkChanges({ changes }, EMPTY, text, [], true)!;
+      return [kept.map(changeToText), leftOut];
+    };
+    const [browser, server, database] = [piece("browser", "browser"), piece("server", "server"), piece("database", "database")];
+
+    it("draws the pieces they named and what goes between them, and no more", () => {
+      expect(got("The browser sends the photo to the server.", browser, server, database, to("browser", "server", { label: "photo" }))).toEqual([["Add browser", "Add server", "Add an arrow from browser to server: “photo”"], true]);
+      expect(got("A browser. A server.", browser, server, to("browser", "server"))).toEqual([["Add browser", "Add server"], true]);
+      expect(got("The browser and server talk both ways", browser, server, to("browser", "server", { both_ways: true }))).toEqual([["Add browser", "Add server", "Add an arrow both ways between browser and server"], false]);
+      expect(got("The browser calls the server", browser, server, to("browser", "server", { both_ways: true }))[0]).toContain("Add an arrow from browser to server");
+    });
+
+    it("puts two things that go the same way on one arrow, when they said both", () => {
+      const label = (words: string) => got("The browser sends the photo and the caption to the server.", browser, server, to("browser", "server", { label: words }))[0];
+      expect(label("photo, caption")).toContain("Add an arrow from browser to server: “photo, caption”");
+      expect(label("photo, password")).toContain("Add an arrow from browser to server");
+    });
+
+    it("numbers a piece only when they said there are several", () => {
+      expect(got("two servers", piece("server 1", "server"), piece("server 2", "server"))).toEqual([["Add server 1 (server)", "Add server 2 (server)"], false]);
+      expect(got("a server", piece("server 2", "server"))).toEqual([[], true]);
+    });
+
+    it("changes a piece and an arrow that are there", () => {
+      const start = applyChanges(EMPTY, checkChanges({ changes: [browser, server, to("browser", "server")] }, EMPTY, "browser calls server", [], true)!.changes);
+      const next = applyChanges(start, [{ ...change({ do: "change_kind", table: "server" }), piece: "queue" }, change({ do: "rename_piece", table: "server", to: "jobs" }), change({ do: "add_arrow", table: "browser", to: "jobs", label: "photo" })]);
+      expect(next.nodes[1]!.data).toEqual({ label: "jobs", kind: "queue" });
+      expect(next.edges).toEqual([{ ...start.edges[0], label: "photo" }]);
+      expect(diagramSchema.safeParse(next).data).toEqual(next);
+      expect(applyChange(next, change({ do: "add_columns", table: "jobs", columns: ["id"] }))).toBeNull();
+      expect(applyChange(next, change({ do: "remove_piece", table: "jobs" }))).toMatchObject({ nodes: [{ id: "browser" }], edges: [] });
+    });
+
+    it("isn't offered where only tables are drawn", () => {
+      expect(checkChanges({ changes: [server] }, EMPTY, "a server")).toEqual({ changes: [], leftOut: true });
+    });
   });
 
   it("isn't trusted to have the right shape", () => {

@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { DiagramEditor, type DiagramEditorProps } from "@/components/homework/diagram-editor";
+import { DiagramView } from "@/components/homework/diagram-view";
 import { DIAGRAM_KINDS, type Diagram } from "@/lib/homework/diagram";
 
 const onChange = fn<DiagramEditorProps["onChange"]>();
+const first = fn<DiagramEditorProps["onChange"]>();
 const latest = () => onChange.mock.lastCall![0];
 
 const cards: Diagram = {
@@ -25,6 +27,34 @@ const system: Diagram = {
     { id: "1", source: "phone", target: "api", bothWays: true },
     { id: "2", source: "api", target: "photos", label: "saves" },
     { id: "3", source: "api", target: "albums" },
+  ],
+};
+
+/** One of every shape, with more arrows than there are straight ways for. */
+const everyShape: Diagram = {
+  nodes: [
+    { id: "phone", position: { x: 0, y: 0 }, data: { label: "phone", kind: "browser" } },
+    { id: "upload", position: { x: 280, y: 0 }, data: { label: "upload server", kind: "server" } },
+    { id: "files", position: { x: 560, y: 0 }, data: { label: "file storage", kind: "file-storage" } },
+    { id: "queue", position: { x: 0, y: 190 }, data: { label: "queue", kind: "queue" } },
+    { id: "worker", position: { x: 280, y: 190 }, data: { label: "worker", kind: "server" } },
+    { id: "wall", position: { x: 560, y: 190 }, data: { label: "wall page", kind: "browser" } },
+    { id: "email", position: { x: 0, y: 380 }, data: { label: "email service", kind: "outside-service" } },
+    { id: "names", position: { x: 280, y: 380 }, data: { label: "database", kind: "database" } },
+    { id: "long", position: { x: 560, y: 380 }, data: { label: "the outside service that checks every photo", kind: "outside-service" } },
+  ],
+  edges: [
+    { id: "1", source: "phone", target: "upload", label: "photo" },
+    { id: "2", source: "upload", target: "files", label: "photo" },
+    { id: "3", source: "upload", target: "queue", label: "job" },
+    { id: "4", source: "queue", target: "worker", label: "job" },
+    { id: "5", source: "files", target: "worker", label: "photo" },
+    { id: "6", source: "worker", target: "files", label: "small photo" },
+    { id: "7", source: "files", target: "wall", label: "small photos" },
+    { id: "8", source: "worker", target: "email", label: "done" },
+    { id: "9", source: "phone", target: "files" },
+    { id: "10", source: "worker", target: "names", bothWays: true },
+    { id: "11", source: "wall", target: "long" },
   ],
 };
 
@@ -51,7 +81,7 @@ export const DrawingTables: Story = {
       await userEvent.click(canvas.getByRole("button", { name: "Add" }));
     };
     await add("people", "id{enter}phone", "ID");
-    await add("pets", "id{enter}name{enter}{enter}name");
+    await add("pets", "id{enter}name{enter}{enter}");
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
     await expect(latest().nodes.map(({ id, data }) => [id, data.columns])).toEqual([["people", ["id", "phone"]], ["pets", ["id", "name"]]]);
     await expect(latest().nodes.map(({ data }) => data.keys)).toEqual([["id"], undefined]);
@@ -79,6 +109,31 @@ export const DrawingTables: Story = {
   },
 };
 
+/** What can't be kept is said, and stays in the form. */
+export const NothingDropped: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [name, columns, key] = ["Name", "Columns, one on each line", "Primary key (optional)"].map((label) => canvas.getByLabelText<HTMLInputElement>(label)) as [HTMLInputElement, HTMLInputElement, HTMLInputElement];
+    const add = () => userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await userEvent.type(name, "pets");
+    await userEvent.type(columns, "id{enter}name{enter}name");
+    await userEvent.type(key, "pet_id");
+    await add();
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("“name” is there twice");
+    await expect([name.value, columns.value, key.value]).toEqual(["pets", "id\nname\nname", "pet_id"]);
+    await userEvent.type(columns, "s");
+    await add();
+    await expect(canvas.getByRole("alert")).toHaveTextContent("“pet_id” is in the primary key, but it isn't one of the columns.");
+    await expect(onChange).not.toHaveBeenCalled();
+    await userEvent.clear(key);
+    await userEvent.type(key, "id");
+    await add();
+    await waitFor(() => expect(latest().nodes[0]!.data).toMatchObject({ columns: ["id", "name", "names"], keys: ["id"] }));
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(columns).toHaveValue("");
+  },
+};
+
 /** Removing a box takes its arrows with it. */
 export const ChangingAndRemoving: Story = {
   args: { initial: cards },
@@ -94,6 +149,47 @@ export const ChangingAndRemoving: Story = {
     await waitFor(() => expect(latest().nodes[1]).toEqual({ ...cards.nodes[1], data: { ...cards.nodes[1]!.data, label: "animals" } }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove people" }));
     await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "pets" }], edges: [] }));
+  },
+};
+
+/** The Delete key only takes away from the drawing they're in. */
+export const TwoDrawings: Story = {
+  args: { initial: cards },
+  render: (args) => (
+    <div className="grid gap-6">
+      <DiagramEditor {...args} label="First" onChange={first} />
+      <DiagramEditor {...args} label="Second" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    first.mockReset();
+    const [one, two] = ["First", "Second"].map((name) => canvasElement.querySelector<HTMLElement>(`[role="group"][aria-label^="${name}."]`)!);
+    const pets = (drawing: HTMLElement) => drawing.querySelector<HTMLElement>('[data-id="pets"]')!;
+    await waitFor(() => expect(pets(two!)).toBeVisible());
+    await userEvent.click(pets(one!));
+    await userEvent.click(pets(two!));
+    await waitFor(() => expect(pets(one!)).toHaveClass("selected"));
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "people" }], edges: [] }));
+    await expect(pets(one!)).toBeVisible();
+    await expect(first).not.toHaveBeenCalled();
+    await expect(two).toHaveFocus();
+  },
+};
+
+/** A drawing to look at lets a finger scroll past it, and opens bigger. */
+export const LookingAtOne: Story = {
+  render: () => <DiagramView diagram={everyShape} caption="The photo wall" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelector(".react-flow__pane")).not.toBeNull());
+    await expect(getComputedStyle(canvasElement.querySelector(".react-flow__pane")!).touchAction).toBe("auto");
+    await userEvent.click(canvas.getByRole("button", { name: "See it bigger: The photo wall" }));
+    const bigger = await within(document.body).findByRole("dialog", { name: "The photo wall" });
+    await waitFor(() => expect(bigger.querySelectorAll(".react-flow__edge-path")).toHaveLength(everyShape.edges.length));
+    // Here a finger moves the drawing.
+    await expect(getComputedStyle(bigger.querySelector(".react-flow__pane")!).touchAction).toBe("none");
+    await waitFor(() => expect(within(bigger).getByRole("button", { name: /zoom in/i })).toBeVisible());
   },
 };
 
@@ -136,5 +232,15 @@ export const ColumnToColumn: Story = {
     await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", targetColumn: "id" }]));
     await waitFor(() => expect(canvas.queryByText("FK")).toBeNull());
     await expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1);
+  },
+};
+
+/** Queues, pages, files and outside services look like what they are, and no arrow goes behind a box. */
+export const EveryShape: Story = {
+  args: { initial: everyShape, kinds: DIAGRAM_KINDS.filter((kind) => kind !== "store") },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(everyShape.edges.length));
+    const shapes = [...canvasElement.querySelectorAll<HTMLElement>("[data-shape]")].map(({ dataset }) => dataset.shape);
+    await expect(shapes).toEqual(["window", "box", "pages", "pipe", "box", "window", "cloud", "cylinder", "cloud"]);
   },
 };
