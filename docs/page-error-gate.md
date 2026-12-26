@@ -130,7 +130,7 @@ The kinds of expectation (`scripts/page-gate/expect.mjs`):
 | `status(code)` | the first response has this status (a refusal such as 403, or a hidden profile's 404) |
 | `redirect(to)` | the first response is a 3xx to `to` (path only), and the target loads |
 | `skip(reason)` | not checked for this viewer; the reason is printed in the report |
-| `everyone(e)` | the same expectation for all four viewers |
+| `everyone(e)` | the same expectation for all five viewers |
 
 Example, a staff-only page:
 

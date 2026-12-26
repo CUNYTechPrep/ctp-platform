@@ -79,6 +79,7 @@ describe("validateExpectations", () => {
 describe("buildPageJobs", () => {
   it("makes one job per variant, viewport/theme and viewer", () => {
     const jobs = buildPageJobs({ "/": { variants: [{ name: "home", path: "/", matrix: ["desktop-light", "mobile-dark"], expect: everyone(page()) }] } });
-    expect(jobs).toHaveLength(8);
+    // Two viewports, five viewers.
+    expect(jobs).toHaveLength(10);
   });
 });
