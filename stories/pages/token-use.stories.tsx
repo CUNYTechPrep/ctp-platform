@@ -15,7 +15,8 @@ const tokens: PlatformTokens = {
   days,
   features: [
     { feature: "INTERVIEWER", used: used(402_000, 38_200, 310, 33) },
-    { feature: "HINTS", used: used(118_000, 9_100, 121, 28) },
+    { feature: "HINTS", used: used(88_000, 7_100, 91, 28) },
+    { feature: "DRAWING", used: used(30_000, 2_000, 30, 11) },
     { feature: "TRYING", used: used(92_400, 14_000, 117, 4) },
   ],
   items: [
@@ -89,7 +90,7 @@ export const LimitsToday: Story = {
     await expect(says[0]).toContain("12 of 60 used, 48 left");
     await expect(says[0]).not.toMatch(/runs out|running out/);
     await expect(says[1]).toMatch(/At this pace it runs out around \d+ PM/);
-    await expect(says[2]).toContain("You're close to running out. It starts over at midnight.");
+    await expect(says[2]).toContain("Close to running out. It starts over at midnight.");
     await expect(says[3]).toContain("That's all of it.");
   },
 };

@@ -28,7 +28,7 @@ export function QuotaGraph({ name, quota, steps, amount, moment, again }: Props)
     warning === "out"
       ? `That's all of it. It starts over ${again}.`
       : warning === "close"
-        ? `You're close to running out. It starts over ${again}.`
+        ? `Close to running out. It starts over ${again}.`
         : warning === "on-pace" && runsOut
           ? `At this pace it runs out around ${moment(runsOut)}. It starts over ${again}.`
           : null;
