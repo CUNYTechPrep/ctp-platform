@@ -4,6 +4,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { useInterview, type Post } from "@/components/homework/use-interview";
+import { ProblemText } from "@/components/homework/problem-text";
 import { Button } from "@/components/ui/button";
 import type { ChatLine, Interview } from "@/lib/homework/interview-state";
 import { chatKey } from "@/lib/homework/kept-chat";
@@ -44,6 +45,7 @@ const feedback: ChatLine[] = [
     tier: null,
   },
 ];
+const PROBLEM = "A party app prints name tags, and the printer needs to know how much room to leave.\n\nReturn the longest name:\n\n- If two are the same length, return the first.\n- If nobody is coming, return `null`.\n\nThe loop is already there.";
 /** What this browser kept from before. */
 const keep = (chat: ChatLine[]) => () => localStorage.setItem(chatKey("me", "sample"), JSON.stringify(chat));
 
@@ -59,7 +61,7 @@ function Chat({ itemId, first, changed, withMicrophone }: ChatProps) {
         </Button>
       )
     : undefined;
-  return <InterviewChat title="The longest name" talk={talk} changed={changed} beside={beside} />;
+  return <InterviewChat title="The longest name" opening={<ProblemText>{PROBLEM}</ProblemText>} talk={talk} changed={changed} beside={beside} />;
 }
 
 const meta = {
@@ -84,6 +86,30 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+/** The interviewer starts with the problem, and it stays one press away. */
+export const StartsWithTheProblem: Story = {
+  beforeEach: keep(finished),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const log = canvas.getByRole("log", { name: "Chat with the interviewer" });
+    await expect(log.querySelector("li")).toHaveTextContent(/^InterviewerA party app prints name tags/);
+    await waitFor(() => expect(log.scrollTop).toBeGreaterThan(0));
+    await userEvent.click(canvas.getByRole("button", { name: "Back to the problem" }));
+    await waitFor(() => expect(log.scrollTop).toBe(0));
+    await expect(log).toHaveFocus();
+  },
+};
+
+/** Before anyone has said anything there's nowhere to go back from. */
+export const BeforeTheFirstMessage: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/A party app prints name tags/)).toBeVisible();
+    await expect(canvas.getByRole("log").scrollTop).toBe(0);
+    await expect(canvas.queryByRole("button", { name: "Back to the problem" })).toBeNull();
+  },
+};
 
 export const Asking: Story = {
   play: async ({ canvasElement }) => {
