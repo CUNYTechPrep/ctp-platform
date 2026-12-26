@@ -41,8 +41,8 @@ function hasSessionCookie(cookieHeader: string | null): boolean {
 // the proxy, which can forward set-cookie.
 
 /**
- * The session for these request headers, or null. Suspended users and unknown
- * roles are treated as signed out. The user's profile is created here if it is
+ * The session for these request headers, or null. Suspended users, and accounts
+ * without a role, are treated as signed out. The user's profile is created here if it is
  * missing (see ensureProfile), so every signed-in request has one.
  */
 export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: Headers): Promise<CurrentSession | null> {
@@ -81,13 +81,6 @@ export async function requireUser(next: string): Promise<CurrentSession> {
 export async function requireRole(next: string, ...roles: Role[]): Promise<CurrentSession> {
   const session = await requireUser(next);
   if (!session.user.roles.some((role) => roles.includes(role))) forbidden();
-  return session;
-}
-
-/** Requires a session whose role may see platform-only pages (not GUEST). */
-export async function requirePlatformUser(next: string): Promise<CurrentSession> {
-  const session = await requireUser(next);
-  if (session.user.roles.includes("GUEST")) forbidden();
   return session;
 }
 

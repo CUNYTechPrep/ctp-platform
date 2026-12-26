@@ -1,10 +1,7 @@
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PageHeader } from "@/components/ctp/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import type { Owner, Partner } from "@/lib/ai/backend-owners";
 import { backendName, fitInWords, fitOf, USE_NAMES, USE_ORDER, useInText, type Backend, type Backends } from "@/lib/ai/backends";
 import { dayInUtc } from "@/lib/ai/code-use";
@@ -27,15 +24,6 @@ const WHY = {
 export function BackendsView({ backends: use, ...rest }: Props & { backends: Backends }) {
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Model accounts"
-        description="Where the money for Claude and the other models comes from, how much there is each month, and what uses it."
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/admin/tokens">Back to tokens</Link>
-          </Button>
-        }
-      />
       {use.state === "ok" ? <Accounts {...rest} backends={use.backends} uses={use.uses} /> : <p className="max-w-prose text-muted-foreground">{WHY[use.state]}</p>}
     </div>
   );

@@ -50,6 +50,18 @@ export const OnYourOwnComputer: Story = {
   },
 };
 
+/** The home page, for whoever isn't signed in. */
+export const OnTheHomePage: Story = {
+  args: { title: "CTP Engineering Platform" },
+  parameters: { pathname: "/" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1, name: "CTP Engineering Platform" })).toBeVisible();
+    await expect(canvas.getByRole("button", GITHUB)).toBeEnabled();
+    await expect(canvas.queryByText("Roles")).toBeNull();
+  },
+};
+
 // Email path: validation first, then a request, then the check-email page.
 export const EmailInvalidThenFixed: Story = {
   play: async ({ canvasElement }) => {
@@ -111,7 +123,7 @@ export const EmailRequestPending: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     authClient.signIn.magicLink.mockImplementationOnce(() => new Promise(() => undefined));
-    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "guest@example.org");
+    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "sam@example.org");
     await userEvent.click(canvas.getByRole("button", SEND));
     const pending = await canvas.findByRole("button", { name: "Sending your link…" });
     await expect(pending).toBeDisabled();
@@ -122,7 +134,7 @@ export const EmailRequestRefused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     authClient.signIn.magicLink.mockImplementationOnce(async () => ({ error: { message: RATE_LIMIT_MESSAGE } }));
-    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "guest@example.org");
+    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "sam@example.org");
     await userEvent.click(canvas.getByRole("button", SEND));
     await expect(await canvas.findByText(RATE_LIMIT_MESSAGE)).toBeVisible();
     await expect(routerMock.push).not.toHaveBeenCalled();

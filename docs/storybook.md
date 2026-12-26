@@ -41,7 +41,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import { Button } from "@/components/ui/button";
 
 const meta = {
-  title: "UI/Button",              // "UI/…" components/ui, "CTP/…" components/ctp, "Homework/…" components/homework, "Pages/…" pages
+  title: "UI/Button",              // "UI/…" components/ui, "CTP/…" components/ctp, "Homework/…" components/homework, "Docs/…" components/docs, "Pages/…" pages
   component: Button,
   args: { children: "Save profile" },
 } satisfies Meta<typeof Button>;
@@ -169,10 +169,14 @@ component with fixture data:
 | `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
 | `app/invite/[token]` | `app/invite/[token]/invite-view.tsx` | `pages/invite` |
-| `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
+| `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx`, `badge-switches.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader`, `pages/badge-switches` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
 | `app/admin/invitations` | `invitations-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
+| `app/admin/people` | `people-view.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
+| `app/admin/badges` | `badges-view.tsx` | `pages/admin-badges` |
+| `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/model-accounts` |
+| `app/admin/audit` | `audit-view.tsx` | `pages/admin-audit` |
 | `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |
 

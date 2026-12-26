@@ -4,7 +4,7 @@
 
 import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
 import { emailsWithAccount, forGitHubAccount, hasAccount, type Db } from "../auth/store";
-import { ACCOUNT_ROLES, rolesOf, type Role } from "../roles";
+import { rolesOf, type Role } from "../roles";
 import { placementProblem } from "./placement";
 import { checkInvitationTarget } from "./policy";
 import { invitationExpiry, normalizeEmailInput, normalizeGithubInput, type InvitationInput } from "./schema";
@@ -263,7 +263,7 @@ export type EmailableInvitation = { id: string; email: string; role: Role; email
  */
 export async function listEmailableInvitations(db: Db, now: Date): Promise<EmailableInvitation[]> {
   const rows = await db.invitation.findMany({
-    where: { ...statusWhere("pending", now), email: { not: null }, role: { in: [...ACCOUNT_ROLES] } },
+    where: { ...statusWhere("pending", now), email: { not: null } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { id: true, email: true, role: true },
   });

@@ -17,7 +17,6 @@ export const FIXTURE_PAGES = {
   "/gate-fixture/not-found": pageEntry("/gate-fixture/not-found"),
   "/gate-fixture/refused": pageEntry("/gate-fixture/refused", {
     "signed-out": redirect("/sign-in"),
-    guest: status(403),
     fellow: status(403),
     staff: status(403),
     partner: status(403),

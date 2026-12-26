@@ -4,14 +4,14 @@
 import { z } from "zod";
 
 import { canCombine, methodsFor } from "../auth/policy";
-import { ACCOUNT_ROLES, canHaveAccount, ROLES, type Role } from "../roles";
+import { ROLES, type Role } from "../roles";
 
 /** A change says what the page showed, so nobody undoes a change they haven't seen. A cohort and an organization are only ever added. */
 export const roleChangeSchema = z
   .object({
     userId: z.string().min(1).max(64),
-    from: z.array(z.enum(ROLES)).min(1).max(ROLES.length),
-    to: z.array(z.enum(ACCOUNT_ROLES)).min(1, "Everyone needs at least one role.").max(ACCOUNT_ROLES.length),
+    from: z.array(z.enum(ROLES)).max(ROLES.length),
+    to: z.array(z.enum(ROLES)).min(1, "Everyone needs at least one role.").max(ROLES.length),
     cohortId: z.string().trim().max(64).default(""),
     organizationId: z.string().trim().max(64).default(""),
   })
@@ -32,10 +32,10 @@ export function roleChangeProblem({ from, to, isSelf }: { from: readonly Role[];
 
 /**
  * Whether the change signs them out: they lose a way of signing in, and may have come in that
- * way. A stored guest or recruiter can't sign in now, but may still have a session from before,
- * and nobody knows how that one started.
+ * way. An account without a role can't sign in, but may still have a session from before, and
+ * nobody knows how that one started.
  */
-export const signsOut = (from: readonly Role[], to: readonly Role[]) => !from.every(canHaveAccount) || methodsFor(from).some((method) => !methodsFor(to).includes(method));
+export const signsOut = (from: readonly Role[], to: readonly Role[]) => from.length === 0 || methodsFor(from).some((method) => !methodsFor(to).includes(method));
 
 /** What staff should know about signing in after the change, or null. */
 export function signInNote(from: readonly Role[], to: readonly Role[], email: string): string | null {

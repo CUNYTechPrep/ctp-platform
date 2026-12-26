@@ -10,7 +10,7 @@ import { inProgram, newestPlaces, type HomeworkViewer } from "../homework/access
 import type { Role } from "../roles";
 
 export const AUDIENCES = [
-  /** Everyone with an account, except guests. */
+  /** Everyone who's signed in. */
   "members",
   /** Anyone in a section: fellows, TAs and instructors. */
   "homework",
@@ -28,7 +28,7 @@ export type Audience = (typeof AUDIENCES)[number];
 
 export function audiencesOf(roles: readonly Role[], viewer: HomeworkViewer): ReadonlySet<Audience> {
   const mine = new Set<Audience>();
-  if (roles.includes("GUEST")) return mine;
+  if (roles.length === 0) return mine;
   mine.add("members");
   if (roles.includes("STAFF")) mine.add("staff");
   if (roles.includes("EPL_PARTNER")) mine.add("partners");

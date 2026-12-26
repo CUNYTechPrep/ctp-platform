@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { roleChangeProblem, signInNote, STAFF_NOTE } from "@/lib/admin/role-change";
 import type { AccountFound } from "@/lib/invitations/service";
-import { canHaveAccount, ROLE_LABELS, rolesInWords, type AccountRole } from "@/lib/roles";
+import { ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
 
 import { saveRoles } from "../people/save-roles";
 
-export type RoleToAdd = { account: AccountFound; role: AccountRole; cohortId: string; organizationId: string };
+export type RoleToAdd = { account: AccountFound; role: Role; cohortId: string; organizationId: string };
 
 /** For an invitation to someone who has an account: adds the role to the account, once staff have seen whose it is. */
 export function AddRole({ asked, onClose }: { asked: RoleToAdd; onClose: (added: boolean) => void }) {
@@ -20,7 +20,7 @@ export function AddRole({ asked, onClose }: { asked: RoleToAdd; onClose: (added:
   const { account, role, cohortId, organizationId } = asked;
   const name = account.name.trim() || account.email;
   const has = account.roles.includes(role);
-  const to = [...new Set([...account.roles.filter(canHaveAccount), role])];
+  const to = [...new Set([...account.roles, role])];
   const place = cohortId || organizationId;
   const problem = has && !place ? `They are ${ROLE_LABELS[role]} already, so there's nothing to add.` : roleChangeProblem({ from: account.roles, to, isSelf: false });
   const note = signInNote(account.roles, to, account.email);

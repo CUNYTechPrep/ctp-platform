@@ -47,14 +47,14 @@ async function viewer(name: string): Promise<HomeworkViewer> {
   const user = await db.user.upsert({
     where: { email: `${login(name)}@ctp-test.example` },
     update: {},
-    create: { name, email: `${login(name)}@ctp-test.example`, emailVerified: true, githubLogin: login(name) },
+    create: { name, role: "FELLOW", email: `${login(name)}@ctp-test.example`, emailVerified: true, githubLogin: login(name) },
   });
   return loadHomeworkViewer(db, user);
 }
 
 beforeAll(async () => {
   cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
-  actorId = (await db.user.create({ data: { name: "Publisher", email: `${login("publisher")}@ctp-test.example`, emailVerified: true } })).id;
+  actorId = (await db.user.create({ data: { name: "Publisher", role: "FELLOW", email: `${login("publisher")}@ctp-test.example`, emailVerified: true } })).id;
   const folders = readProblemFolders(join(root, "examples/homework")).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files }));
   const parsed = parseProblems(folders);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
@@ -147,7 +147,7 @@ describe("sections and access", () => {
     };
     const save = (name: string, number: string) => saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections: [{ ...sections([]).sections[0], members: [{ github: login(name), role: "FELLOW" }] }] }), { findGitHub: findGitHub(number) });
     const signIn = async (email: string, githubLogin: string, number: string) => {
-      const user = await db.user.create({ data: { name: email, email: `${login(email)}@ctp-test.example`, emailVerified: true, githubLogin, accounts: { create: { providerId: "github", accountId: `${number}-${RUN}` } } } });
+      const user = await db.user.create({ data: { name: email, role: "FELLOW", email: `${login(email)}@ctp-test.example`, emailVerified: true, githubLogin, accounts: { create: { providerId: "github", accountId: `${number}-${RUN}` } } } });
       return { user, slugs: (await loadHomeworkViewer(db, user)).places.map(({ sectionSlug }) => sectionSlug) };
     };
     expect(await save("moving", "100")).toMatchObject({ ok: true, lookedUp: [{ login: login("moving"), id: `100-${RUN}` }] });

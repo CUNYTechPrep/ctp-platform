@@ -7,8 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse, type ModelKey } from "@/lib/ai/code-use";
 import { lastDay, stopped, works } from "@/lib/ai/key-dates";
 import { tokenAmount, type RouterLimit, type TokenLimit } from "@/lib/ai/limit-names";
+import { paceInWords } from "@/lib/ai/near-limit";
 import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
-import type { Quota } from "@/lib/homework/quota";
 
 import { ChooseWho } from "./choose-who";
 import { CreateKey } from "./create-key";
@@ -16,12 +16,10 @@ import { KeyLimitsButton } from "./key-limits-button";
 import { PromptLimitButton } from "./prompt-limit";
 import { StopKey } from "./stop-key";
 
-const inWords = ({ warning, runsOut }: Quota) => (warning === "out" ? "Used up" : warning === "close" ? "Close to running out" : warning === "on-pace" && runsOut ? `Runs out around ${dayInUtc(runsOut)}` : null);
-
 /** What every Claude Code key spent this month, the ones nearest to their budget first. */
 export function CodeUseView({ use, people, now, canCreate = false, canStop = false, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; people: KeyHolder[]; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   return (
-    <section aria-labelledby="code-use" className="mt-12 grid min-w-0 gap-4">
+    <section aria-labelledby="code-use" className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 id="code-use" className="font-heading text-xl font-semibold">Claude Code this month</h2>
@@ -154,7 +152,7 @@ function Keys({ keys, people, now, canStop, prompt, limits }: { keys: CodeSpend[
           <TableBody>
             {rows.map(({ key, quota, who }) => {
               const on = works(key, now);
-              const warning = on ? inWords(quota) : null;
+              const warning = on ? paceInWords(quota) : null;
               // Claude Code is in the row itself.
               const others = key.parts?.filter(({ name }) => name !== "code") ?? [];
               return (

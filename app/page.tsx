@@ -5,17 +5,25 @@ import { RoleBadge } from "@/components/ctp/role-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { isInProgram } from "@/lib/auth/program";
-import { ACCOUNT_ROLES } from "@/lib/roles";
+import { OWN_PROFILE } from "@/lib/auth/redirect";
+import { getSession } from "@/lib/auth/session";
+import { runsLocally, signInOptions } from "@/lib/auth/sign-in-options";
+import { ROLES } from "@/lib/roles";
+
+import { SignInView } from "./sign-in/sign-in-view";
 
 export default async function HomePage() {
-  const inProgram = await isInProgram();
+  if (!(await getSession())) return <SignInView title="CTP Engineering Platform" next={OWN_PROFILE} errorMessage={null} {...await signInOptions()} />;
+
+  // On the live site, the design system is in the help pages.
+  const showDesign = (await runsLocally()) && (await isInProgram());
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
         title="CTP Engineering Platform"
         description="The CUNY Tech Prep engineering platform for fellows, mentors, alumni, staff and employer partners."
         actions={
-          inProgram && (
+          showDesign && (
             <Button asChild variant="outline">
               <Link href="/docs/design-system">Design system</Link>
             </Button>
@@ -23,7 +31,7 @@ export default async function HomePage() {
         }
       />
       <div className="grid gap-6 md:grid-cols-2">
-        {inProgram && (
+        {showDesign && (
           <Card>
             <CardHeader>
               <CardTitle>Design system</CardTitle>
@@ -42,7 +50,7 @@ export default async function HomePage() {
             <CardDescription>An account can have several roles. Each role keeps its colour across the whole platform.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            {ACCOUNT_ROLES.map((role) => (
+            {ROLES.map((role) => (
               <RoleBadge key={role} role={role} />
             ))}
           </CardContent>

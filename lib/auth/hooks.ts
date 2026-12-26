@@ -260,9 +260,9 @@ type GrantAttemptInput = {
  * One grant attempt, in a single transaction. Returns false when a conditional
  * write lost a race, so the caller can re-read and decide again.
  * - The invitation is claimed only while it is still open, and not expired at claim time.
- * - The role changes only while the stored role is still the one the decision saw (GUEST for a new person).
+ * - The role changes only while the stored role is still the one the decision saw (none for a new person).
  *   This is the first-grant rule. Two sign-ins cannot each take a different invitation.
- * - A role change retires the person's other sessions, so an earlier GUEST session
+ * - A role change retires the person's other sessions, so an earlier session
  *   does not satisfy the new role's checks. The session being created is kept.
  */
 async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<boolean> {
