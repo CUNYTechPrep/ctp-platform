@@ -10,6 +10,12 @@ export const RATE_LIMIT_MESSAGE = "Too many sign-in links were requested. Wait 1
 /** The limit could not be counted. They did nothing wrong, so it does not say that they did. */
 export const SIGN_IN_BUSY_MESSAGE = "A lot of people are signing in right now. Wait a few seconds, then try again.";
 
+/** Turnstile said no, or didn't answer. */
+export const HUMAN_CHECK_MESSAGE = "We couldn't check that you're a person. Try again, or ask CTP staff for help.";
+
+/** The codes that Better Auth's captcha plugin answers with. */
+export const isHumanCheckCode = (code: unknown) => code === "VERIFICATION_FAILED" || code === "MISSING_RESPONSE" || code === "UNKNOWN_ERROR";
+
 export const EMAIL_DAILY_LIMIT_MESSAGE =
   "We have sent as many sign-in emails as we can today. Ask CTP staff for help, or try again tomorrow.";
 export const EMAIL_BUSY_MESSAGE = "A lot of sign-in emails are going out right now. Wait a minute, then try again.";

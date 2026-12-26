@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 
@@ -10,6 +10,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
+import { HUMAN_CHECK_MESSAGE, isHumanCheckCode } from "@/lib/auth/messages";
+import { startHumanCheck, type HumanCheck } from "@/lib/auth/turnstile";
 
 const emailSchema = z.email({ error: "Enter an email address, for example name@example.org." }).max(254, {
   error: "Enter an email address that is 254 characters or fewer.",
@@ -20,7 +22,7 @@ const GENERIC_ERROR = "We could not complete that request. Try again.";
 // Two paths: GitHub for fellows, staff, mentors and alumni; an email link for
 // partners, mentors and alumni. Both are for invited people only. The server applies the role policy (lib/auth/policy.ts), so
 // these options only choose the method.
-export function SignInOptions({ next, errorMessage }: { next: string; errorMessage: string | null }) {
+export function SignInOptions({ next, errorMessage, turnstileSiteKey }: { next: string; errorMessage: string | null; turnstileSiteKey?: string }) {
   const router = useRouter();
   const emailId = useId();
   const emailErrorId = useId();
@@ -32,6 +34,16 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
   const [emailError, setEmailError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [emailPending, setEmailPending] = useState(false);
+
+  const checkPlace = useRef<HTMLDivElement>(null);
+  const check = useRef<HumanCheck | null>(null);
+
+  useEffect(() => {
+    if (!turnstileSiteKey || !checkPlace.current) return;
+    const started = startHumanCheck(checkPlace.current, turnstileSiteKey);
+    check.current = started;
+    return () => started.stop();
+  }, [turnstileSiteKey]);
 
   // A failed attempt comes back here with the same sanitized destination.
   const retryPath = `/sign-in?next=${encodeURIComponent(next)}`;
@@ -65,13 +77,19 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
     setEmailError(null);
     setEmailPending(true);
     try {
+      const token = turnstileSiteKey ? await check.current?.token() : undefined;
+      if (turnstileSiteKey && !token) {
+        setFormError(HUMAN_CHECK_MESSAGE);
+        return;
+      }
       const { error } = await authClient.signIn.magicLink({
         email: parsed.data,
         callbackURL: next,
         errorCallbackURL: retryPath,
+        ...(token ? { fetchOptions: { headers: { "x-captcha-response": token } } } : {}),
       });
       if (error) {
-        setFormError(error.message || GENERIC_ERROR);
+        setFormError(isHumanCheckCode(error.code) ? HUMAN_CHECK_MESSAGE : error.message || GENERIC_ERROR);
         return;
       }
       router.push(`/sign-in/check-email?next=${encodeURIComponent(next)}`);
@@ -140,6 +158,7 @@ export function SignInOptions({ next, errorMessage }: { next: string; errorMessa
                   {emailError}
                 </p>
               ) : null}
+              {turnstileSiteKey ? <div ref={checkPlace} /> : null}
               {formError ? (
                 <Alert variant="destructive" role="alert" id={formErrorId}>
                   <AlertDescription>{formError}</AlertDescription>

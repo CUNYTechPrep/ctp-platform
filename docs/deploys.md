@@ -96,7 +96,7 @@ shows them, with **Connection pooling** on and off.
    pnpm exec wrangler secret put BOOTSTRAP_STAFF_GITHUB_LOGINS --env staging
    ```
 
-   Plus the email settings from `docs/auth.md`, and `HOMEWORK_IMPORT_TOKEN` in
+   Plus the email settings and [Turnstile's keys](auth.md#cloudflare-turnstile-the-check-on-the-email-form) from `docs/auth.md`, and `HOMEWORK_IMPORT_TOKEN` in
    production only ([homework.md](homework.md)), and the three `CLASSROOM_ROUTER_`
    settings for Haiku ([ai.md](ai.md#the-classroom-router)), and the three for
    [the router's keys](ai.md#what-claude-code-spent). Never set
