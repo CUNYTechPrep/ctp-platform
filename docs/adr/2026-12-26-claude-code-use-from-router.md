@@ -14,7 +14,8 @@ spending and its monthly budget. Fellows and staff want to see how close a key i
   needs it, keeps the answer for a minute, and saves none of the sums.
 - `code_keys` says which key is whose: the router's **id** for the key and the fellow. The key
   itself never gets here. Staff link them, because key names are typed by hand.
-- The address and its token are settings of their own, apart from the ones for Haiku.
+- The address and its token are settings of their own, apart from the ones for Haiku. The token is
+  the router's read-only one, which can list the keys and do nothing else.
 - A fellow's page gets only the sums of their own key. All `STAFF` see everyone's.
 - Without an answer the pages say so. They never show zero instead.
 
@@ -23,11 +24,11 @@ spending and its monthly budget. Fellows and staff want to see how close a key i
 ### Positive
 
 - The numbers can't disagree with what the router enforces.
-- When the router gets a token that can only read, two settings change and no code.
+- The platform can't make, change or delete a key, also if its token leaks.
 
 ### Negative
 
-- Until then the setting is the router's admin token, which can also make and delete keys.
+- The router has to be deployed with its read-only token before the platform has numbers.
 - There's one total for the month and none for each day, so the graph shows an average pace.
 
 ## Alternatives considered

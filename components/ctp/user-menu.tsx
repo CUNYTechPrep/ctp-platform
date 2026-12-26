@@ -85,7 +85,7 @@ export function UserMenu({
           <Link href="/me/profile">Edit your profile</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href={`/people/${publicId}`}>Your public profile</Link>
+          <Link href={`/people/${publicId}`}>Your profile</Link>
         </DropdownMenuItem>
         {roles.includes("STAFF") ? (
           <DropdownMenuItem asChild>
