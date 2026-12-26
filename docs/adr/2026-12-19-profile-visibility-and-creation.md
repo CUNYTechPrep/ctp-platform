@@ -1,6 +1,6 @@
 # Profile visibility, profile creation and 404 for hidden profiles
 
-- **Status:** Accepted
+- **Status:** Accepted. The parts about slugs are replaced by [Profile addresses are random UUIDs](2026-12-26-profile-uuid-addresses.md)
 - **Date:** 2026-12-19
 
 ## Context
@@ -24,7 +24,7 @@ see one (403 or 404).
   unique constraint (the loser reads the winner's row). A race between two users for the
   same free slug is retried a bounded number of times; it is not resolved in one pass.
 - **Guests start `PRIVATE`.** Other roles start `PLATFORM`, the schema default.
-- **Hidden profiles answer 404**, on `/people/[slug]` and on the avatar route. The
+- **Hidden profiles answer 404**, on `/people/[id]` and on the avatar route. The
   directory and admin pages answer 403 for roles they exclude, as before.
 - **Saves carry the version they were loaded at.** A details save is applied only if
   the profile's `updatedAt` is unchanged; otherwise it is refused with 409, so a stale
@@ -52,7 +52,7 @@ see one (403 or 404).
   intended, but it means the directory can lag behind the user list.
 - Every signed-in request performs a profile lookup (and, once, an insert). This
   is one indexed query per request.
-- A guest with a PUBLIC profile can view that profile page (`/people/[slug]`), but
+- A guest with a PUBLIC profile can view that profile page (`/people/[id]`), but
   not the directory: `/directory` requires a platform (non-guest) user and refuses
   guests. This is by design: `PUBLIC` means public.
 

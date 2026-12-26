@@ -28,7 +28,7 @@ const TEXT = new TextEncoder().encode("not an image at all, just text");
 
 async function makeUser(label: string, role: Role) {
   const user = await db.user.create({ data: { name: `Avatar ${label} ${RUN}`, email: `${label}-${RUN}@${DOMAIN}`, role, emailVerified: true } });
-  const profile = await ensureProfile(db, { id: user.id, name: user.name, roles: [role] });
+  const profile = await ensureProfile(db, { id: user.id, roles: [role] });
   return { user, profile };
 }
 

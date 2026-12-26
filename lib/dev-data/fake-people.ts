@@ -23,7 +23,6 @@ export type FakePerson = {
   /** Organization slug and job title, when the person works at a seeded organization. */
   organization: { slug: string; title: string } | null;
   profile: {
-    slug: string;
     headline: string;
     bio: string;
     pronouns: string;
@@ -150,7 +149,7 @@ function toSlugPart(value: string): string {
 
 /**
  * Generates the fake people. Names are unique within one call; emails, GitHub
- * logins and profile slugs carry a two-digit number so they never collide with
+ * logins carry a two-digit number so they never collide with
  * the hand-written seed users.
  */
 export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COUNTS): FakePerson[] {
@@ -173,7 +172,6 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       name,
       email: `${base.replace(/-/g, ".")}.${number}@example.com`,
       githubLogin: `example-${base}-${number}`,
-      slug: `${base}-${number}`,
     };
   };
 
@@ -189,7 +187,6 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       cohort: { slug: CURRENT_COHORT_SLUG, role: "FELLOW", track },
       organization: null,
       profile: {
-        slug: id.slug,
         headline: `${track === "WEB_DEV" ? "Web development" : "Data science"} fellow, ${campus}`,
         bio: `Building ${pick(random, PROJECT_IDEAS)}.`,
         pronouns: pick(random, PRONOUNS),
@@ -214,7 +211,6 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       cohort: { slug: CURRENT_COHORT_SLUG, role: "MENTOR", track: null },
       organization: null,
       profile: {
-        slug: id.slug,
         headline: `${title} and CTP mentor`,
         bio: `Happy to help with ${pickSome(random, MENTOR_TOPICS, 1, 2).join(" and ")}.`,
         pronouns: pick(random, PRONOUNS),
@@ -240,7 +236,6 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       cohort: { slug: PAST_COHORT_SLUG, role: "FELLOW", track },
       organization: employer ? { slug: employer.slug, title: "Junior developer" } : null,
       profile: {
-        slug: id.slug,
         headline: employer ? `Junior developer at ${employer.name}` : "CTP alum",
         bio: "Finished the program last year.",
         pronouns: pick(random, PRONOUNS),
@@ -261,7 +256,6 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       cohort: { slug: CURRENT_COHORT_SLUG, role: "STAFF", track: null },
       organization: null,
       profile: {
-        slug: id.slug,
         headline: pick(random, ["Career coach", "Program manager", "Instructor"]),
         bio: "Works with the spring cohort.",
         pronouns: pick(random, PRONOUNS),
@@ -284,7 +278,6 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       cohort: null,
       organization: { slug: org.slug, title },
       profile: {
-        slug: id.slug,
         headline: `${title} at ${org.name}`,
         bio: "",
         pronouns: pick(random, PRONOUNS),

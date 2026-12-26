@@ -12,7 +12,7 @@ const meta = {
     email: "maya.okafor@example.com",
     image: null,
     roles: ["FELLOW"],
-    profileSlug: "maya-okafor",
+    publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
   },
 } satisfies Meta<typeof UserMenu>;
 
@@ -49,7 +49,7 @@ export const Fellow: Story = {
 };
 
 export const Staff: Story = {
-  args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", roles: ["STAFF"], profileSlug: "carlos-benitez" },
+  args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", roles: ["STAFF"], publicId: "2f9a5e6c-7b48-4d1e-a0c3-9d2b7f6e1044" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(document.body);

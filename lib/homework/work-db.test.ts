@@ -541,7 +541,7 @@ describe("the weekly entry", () => {
     const late = await db.user.create({ data: { name: "late", email: `late-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `new-${RUN}` } });
     try {
       expect(await named()).toEqual(["ana", "bo", "late"]);
-      await db.profile.createMany({ data: [{ userId: late.id, slug: `late-${RUN}`, visibility: "PRIVATE" }, { userId: people.ana!.id, slug: `ana-${RUN}`, visibility: "PLATFORM" }] });
+      await db.profile.createMany({ data: [{ userId: late.id, visibility: "PRIVATE" }, { userId: people.ana!.id, visibility: "PLATFORM" }] });
       expect(await named()).toEqual(["ana", "bo"]);
       await db.profile.update({ where: { userId: people.ana!.id }, data: { visibility: "PRIVATE" } });
       expect(await named()).toEqual(["bo"]);

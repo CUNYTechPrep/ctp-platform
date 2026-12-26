@@ -188,7 +188,7 @@ describe("GitHub callback (real Better Auth route, simulated GitHub)", () => {
     expect(locationOf(await completeCallback("code-link")).pathname).toBe("/me");
     expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({ name: kept, githubLogin: profile.login.toLowerCase() });
 
-    const values = profileSchema.parse({ name: "Kept Name", slug: open.slug, headline: "", bio: "", pronouns: "", location: "", websiteUrl: "", linkedinUrl: "", githubUrl: "", skills: [], visibility: "PLATFORM" });
+    const values = profileSchema.parse({ name: "Kept Name", headline: "", bio: "", pronouns: "", location: "", websiteUrl: "", linkedinUrl: "", githubUrl: "", skills: [], visibility: "PLATFORM" });
     expect(await saveProfile(db, { userId: user.id, values, expectedUpdatedAt: open.updatedAt })).toMatchObject({ ok: false, reason: "stale" });
   });
 

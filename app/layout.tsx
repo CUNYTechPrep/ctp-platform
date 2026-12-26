@@ -25,7 +25,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       email={session.user.email}
       image={avatarSrc(session.profile, session.user.image)}
       roles={session.user.roles}
-      profileSlug={session.profile.slug}
+      publicId={session.profile.publicId}
     />
   ) : undefined;
 

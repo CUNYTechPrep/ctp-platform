@@ -16,7 +16,7 @@ describe("the link in a sign-in email", () => {
   });
 
   it("only goes to our own pages afterwards", () => {
-    expect(read("http://localhost/?token=abc&callbackURL=https%3A%2F%2Fevil.example&errorCallbackURL=%2F%2Fevil.example")).toEqual({ token: "abc", callbackURL: "/", errorCallbackURL: "/sign-in" });
+    expect(read("http://localhost/?token=abc&callbackURL=https%3A%2F%2Fevil.example&errorCallbackURL=%2F%2Fevil.example")).toEqual({ token: "abc", callbackURL: "/people/me", errorCallbackURL: "/sign-in" });
   });
 
   it("is nothing without a token", () => {

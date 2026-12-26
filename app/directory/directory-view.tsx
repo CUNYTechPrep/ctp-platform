@@ -86,7 +86,7 @@ export function DirectoryView({ params, cohorts, result, pageCount, from, to, fi
         </p>
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="People">
           {result.rows.map((profile) => (
-            <li key={profile.slug}>
+            <li key={profile.publicId}>
               <ProfileCard profile={profile} />
             </li>
           ))}

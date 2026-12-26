@@ -1,6 +1,6 @@
 import { sameOriginOrResponse } from "@/lib/api/respond";
 import { localSignInOn, signInAsSample } from "@/lib/auth/local-sign-in";
-import { safeNextPath } from "@/lib/auth/redirect";
+import { OWN_PROFILE, safeNextPath } from "@/lib/auth/redirect";
 import { withDb } from "@/lib/db";
 import { readRuntimeEnv } from "@/lib/env";
 
@@ -21,5 +21,5 @@ export async function POST(request: Request) {
   const email = form?.get("email");
   const cookie = typeof email === "string" ? await withDb((db) => signInAsSample(db, env, email)) : null;
   if (!cookie) return say(422, "That isn't one of the made-up people. Run pnpm db:seed if they're missing.");
-  return new Response(null, { status: 303, headers: { Location: safeNextPath(form?.get("next")), "Set-Cookie": cookie, "Cache-Control": "no-store" } });
+  return new Response(null, { status: 303, headers: { Location: safeNextPath(form?.get("next"), OWN_PROFILE), "Set-Cookie": cookie, "Cache-Control": "no-store" } });
 }

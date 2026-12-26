@@ -75,7 +75,7 @@ export async function connect(databaseUrl) {
 export async function checkSeed(client, viewers, requiredProfiles) {
   const emails = viewers.filter((v) => v.email).map((v) => v.email);
   const users = await client.query("select id, email, role, status from users where email = any($1)", [emails]);
-  const profiles = await client.query("select slug from profiles where slug = any($1)", [requiredProfiles]);
+  const profiles = await client.query(`select "publicId" from profiles where "publicId" = any($1::uuid[])`, [requiredProfiles]);
 
   const missing = [];
   for (const email of emails) {
@@ -83,8 +83,8 @@ export async function checkSeed(client, viewers, requiredProfiles) {
     if (!row) missing.push(`user ${email}`);
     else if (row.status !== "ACTIVE") missing.push(`user ${email} is ${row.status}, not ACTIVE`);
   }
-  for (const slug of requiredProfiles) {
-    if (!profiles.rows.some((p) => p.slug === slug)) missing.push(`profile ${slug}`);
+  for (const id of requiredProfiles) {
+    if (!profiles.rows.some((p) => p.publicId === id)) missing.push(`profile ${id}`);
   }
   if (missing.length) {
     throw new Error(`The seed data the page-error gate needs is missing: ${missing.join(", ")}. Run pnpm db:seed.`);

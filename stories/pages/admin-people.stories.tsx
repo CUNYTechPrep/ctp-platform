@@ -10,7 +10,7 @@ const post = createFetchStub(() => jsonResponse({ ok: true }));
 const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their roles changed since you opened this page." }, 409));
 
 const createdAt = new Date("2027-01-25");
-const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: "ACTIVE" | "SUSPENDED" = "ACTIVE") => ({ id, name, email: `${id}@example.com`, roles, status, createdAt, profileSlug: id, cohorts: ["Spring 2027"] });
+const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: "ACTIVE" | "SUSPENDED" = "ACTIVE") => ({ id, name, email: `${id}@example.com`, roles, status, createdAt, publicId: id, cohorts: ["Spring 2027"] });
 const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
 
 const meta = {

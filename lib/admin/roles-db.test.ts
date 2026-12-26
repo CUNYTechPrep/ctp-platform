@@ -27,7 +27,7 @@ const ours = { email: { endsWith: `-${RUN}@ctp-test.example` } };
 let staff = "";
 
 const make = async (name: string, role: Role, extraRoles: Role[] = []) =>
-  (await db.user.create({ data: { name: `${name} ${RUN}`, email: email(name), githubLogin: `roles-${name}-${RUN}`, role, extraRoles, emailVerified: true, profile: { create: { slug: `roles-${name}-${RUN}` } } } })).id;
+  (await db.user.create({ data: { name: `${name} ${RUN}`, email: email(name), githubLogin: `roles-${name}-${RUN}`, role, extraRoles, emailVerified: true, profile: { create: {} } } })).id;
 const signIn = (userId: string) => db.session.create({ data: { userId, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
 const sessions = (userId: string) => db.session.count({ where: { userId } });
 const now = async (id: string) => rolesOf(await db.user.findUniqueOrThrow({ where: { id } }));

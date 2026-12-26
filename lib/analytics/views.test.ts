@@ -19,7 +19,7 @@ const client = new pg.Client({ connectionString: DATABASE_URL });
 
 const ONE_FELLOW = `
   insert into public.users (id, name, email, role, "updatedAt") values ('views-test', 'Views Test', 'views-test@ctp-test.example', 'FELLOW', now());
-  insert into public.profiles (id, "userId", slug, "updatedAt") values ('views-test', 'views-test', 'views-test', now());
+  insert into public.profiles (id, "userId", "updatedAt") values ('views-test', 'views-test', now());
   insert into public.cohorts (id, name, slug, season, year, "updatedAt") values ('views-test', 'Views Test', 'views-test', 'SPRING', 2099, now());
   insert into public.cohort_memberships (id, "userId", "cohortId", role, track, "updatedAt") values ('views-test', 'views-test', 'views-test', 'FELLOW', 'WEB_DEV', now());
 `;

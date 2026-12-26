@@ -54,7 +54,7 @@ erDiagram
   sessions { text id PK text token UK text userId FK timestamp expiresAt }
   accounts { text id PK text providerId text accountId text userId FK }
   verifications { text id PK text identifier timestamp expiresAt }
-  profiles { text id PK text userId UK text slug UK enum visibility text[] skills }
+  profiles { text id PK text userId UK uuid publicId UK enum visibility text[] skills }
   cohorts { text id PK text slug UK enum season int year date startsOn date endsOn }
   cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track }
   organizations { text id PK text slug UK enum kind text websiteUrl }
@@ -69,7 +69,7 @@ erDiagram
 | --- | --- |
 | `users` | One row per person who can sign in. `role` is the main platform role, and `extraRoles` has any others. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in. |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
-| `profiles` | One per user. Public fields shown on `/people/[slug]`. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
+| `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level (FE2 to FE4) and one row per role badge. Who gave them is in `audit_logs`. Not in an analytics view. |
 | `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
 | `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). |

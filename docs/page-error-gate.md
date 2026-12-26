@@ -117,7 +117,7 @@ tests in `lib/auth/`, not by the gate.
 
 `scripts/page-gate/expectations.mjs` holds two tables:
 
-- `PAGES`: keyed by route pattern (`"/people/[slug]"`). Each entry has
+- `PAGES`: keyed by route pattern (`"/people/[id]"`). Each entry has
   `variants`: concrete URLs with the expectation for each viewer.
 - `APIS`: one entry per route handler method, with a concrete path and the
   expected status for each viewer.
@@ -160,7 +160,7 @@ say who may see it.
    expectation for each of the four viewers. Use `everyone(page())` for a public
    page. Add `matrix` if the page needs a theme or width beyond the default.
 3. For a dynamic route, add one variant per case that matters (a public profile,
-   a hidden one, ...). Use seeded slugs; if the seed lacks one, add it to
+   a hidden one, ...). Use seeded profiles (`PROFILES` in `config.mjs`); if the seed lacks one, add it to
    `prisma/seed.ts` first and to `REQUIRED_PROFILES` in `config.mjs`.
 4. If a route is intentionally not checked for one viewer (for example it would
    change data), use `skip("reason")`. Skips are listed in the report, so they

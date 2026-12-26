@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { safeNextPath } from "@/lib/auth/redirect";
+import { OWN_PROFILE, safeNextPath } from "@/lib/auth/redirect";
 
 import { CheckEmailView } from "./check-email-view";
 
@@ -21,7 +21,7 @@ export default async function CheckEmailPage({
   searchParams: Promise<{ next?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const next = safeNextPath(first(params.next), "/");
+  const next = safeNextPath(first(params.next), OWN_PROFILE);
 
   return <CheckEmailView next={next} />;
 }
