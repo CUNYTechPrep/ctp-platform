@@ -4,13 +4,15 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ctp/page-header";
 import { CodeRunner } from "@/components/homework/code-runner";
 import { Button } from "@/components/ui/button";
+import { requireProgramOrChecks } from "@/lib/auth/program";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 
 export const metadata: Metadata = {
   title: "Code runner | CTP Engineering Platform",
 };
 
-export default function CodeRunnerPage() {
+export default async function CodeRunnerPage() {
+  await requireProgramOrChecks("/design-system/code-runner");
   return (
     <div className="flex flex-col gap-8">
       <PageHeader

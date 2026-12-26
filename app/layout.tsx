@@ -7,29 +7,18 @@ import { SiteHeader } from "@/components/ctp/site-header";
 import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { getSession, withViewer } from "@/lib/auth/session";
+import { isInProgram } from "@/lib/auth/program";
+import { getSession } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
-import { loadHomeworkViewer } from "@/lib/homework/access";
-import type { Role } from "@/lib/roles";
 
 export const metadata: Metadata = {
   title: "CTP Engineering Platform",
   description: "CUNY Tech Prep engineering platform: core and design system.",
 };
 
-/** Who gets the Homework link. What they see there depends on their section. */
-const HOMEWORK_ROLES = new Set<Role>(["FELLOW", "STAFF"]);
-
-/** Alumni, mentors and partners only get it when they look after a section now. */
-async function hasHomework(role: Role): Promise<boolean> {
-  if (HOMEWORK_ROLES.has(role)) return true;
-  if (role === "GUEST") return false;
-  return withViewer(async (session, db) => session !== null && (await loadHomeworkViewer(db, session.user)).places.length > 0);
-}
-
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
-  const showHomework = session !== null && (await hasHomework(session.user.role));
+  const inProgram = await isInProgram();
   const userMenu = session ? (
     <UserMenu
       name={session.user.name}
@@ -51,12 +40,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             >
               Skip to content
             </a>
-            <SiteHeader userMenu={userMenu} showHomework={showHomework} showHelp={session !== null && session.user.role !== "GUEST"} />
+            <SiteHeader userMenu={userMenu} inProgram={inProgram} showHelp={session !== null && session.user.role !== "GUEST"} />
             {session && !session.user.name.trim() && <NameNotice />}
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}
             </main>
-            <SiteFooter />
+            <SiteFooter inProgram={inProgram} />
           </div>
           <Toaster />
         </ThemeProvider>
