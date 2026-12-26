@@ -86,7 +86,10 @@ function TurnsBox({ id, example, claim: { turns, link }, readOnly, logHelper, on
     if (next === typed) return;
     // React puts the cursor at the end when the text isn't what they typed.
     const at = Math.max(0, next.length - (typed.length - box.selectionEnd));
-    requestAnimationFrame(() => box.setSelectionRange(at, at));
+    // On a slow computer they can have typed on by then, and it would move them back.
+    requestAnimationFrame(() => {
+      if (box.value === next) box.setSelectionRange(at, at);
+    });
   }
   return (
     <div className="grid gap-2">
