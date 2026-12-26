@@ -29,7 +29,7 @@ function loadScript(): Promise<void> {
       script.remove();
       reject(new Error("turnstile did not load"));
     };
-    document.head.append(script);
+    document.head.appendChild(script);
   });
   return loading;
 }
