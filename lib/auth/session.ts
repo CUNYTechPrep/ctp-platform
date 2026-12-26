@@ -9,6 +9,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 
+import { can, type Permission } from "@/lib/permissions";
 import { isRole, rolesOf, type Role } from "@/lib/roles";
 import { signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
@@ -81,6 +82,13 @@ export async function requireUser(next: string): Promise<CurrentSession> {
 export async function requireRole(next: string, ...roles: Role[]): Promise<CurrentSession> {
   const session = await requireUser(next);
   if (!session.user.roles.some((role) => roles.includes(role))) forbidden();
+  return session;
+}
+
+/** Requires a session of someone who may do this. Redirects when signed out; shows 403 to everyone else. */
+export async function requirePermission(next: string, permission: Permission): Promise<CurrentSession> {
+  const session = await requireUser(next);
+  if (!can(session.user, permission)) forbidden();
   return session;
 }
 

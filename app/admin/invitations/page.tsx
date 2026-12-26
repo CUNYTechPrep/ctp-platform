@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { requireRole, withViewer } from "@/lib/auth/session";
+import { requirePermission, withViewer } from "@/lib/auth/session";
 import { INVITATION_PAGE_SIZE, invitationFormOptions, listEmailableInvitations, listInvitations } from "@/lib/invitations/service";
 import { INVITATION_STATUSES, type InvitationStatus } from "@/lib/invitations/status";
 
@@ -22,7 +22,7 @@ function statusFilter(value: string | undefined): InvitationStatus | undefined {
 }
 
 export default async function InvitationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireRole("/admin/invitations", "STAFF");
+  await requirePermission("/admin/invitations", "people.invite");
   const params = await searchParams;
   const status = statusFilter(first(params.status));
   const pageRaw = Number.parseInt(first(params.page) ?? "1", 10);

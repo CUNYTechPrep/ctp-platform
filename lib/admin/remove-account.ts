@@ -15,7 +15,7 @@ import { setKeyState } from "../ai/stop-router-key";
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { AvatarStore } from "../avatars/store";
 import { statusWhere } from "../invitations/status";
-import { lockAsStaff, NOT_STAFF_NOW } from "./roles";
+import { lockFor, NOT_STAFF_NOW } from "./roles";
 
 export const removeAccountSchema = z.object({ userId: z.string().min(1).max(64) }).strict();
 
@@ -63,7 +63,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   // The same lock as linkKey, and before the one on the accounts as it does. So a key is linked before this
   // and found here, or after this and refused.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-  if (!(await lockAsStaff(tx, actorId, [userId]))) return stillOpen(403, NOT_STAFF_NOW, off);
+  if (!(await lockFor(tx, "people.remove", actorId, [userId]))) return stillOpen(403, NOT_STAFF_NOW, off);
   const user = await tx.user.findUnique({
     where: { id: userId },
     select: {

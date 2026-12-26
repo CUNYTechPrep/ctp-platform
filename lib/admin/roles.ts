@@ -6,6 +6,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { endOwners } from "../ai/owner-rows";
 import type { Db } from "../auth/store";
 import { placementProblem } from "../invitations/placement";
+import { can, type Permission } from "../permissions";
 import { rolesOf, storedRoles, type Role } from "../roles";
 import { signsOut, roleChangeProblem, sameRoles } from "./role-change";
 
@@ -14,15 +15,15 @@ export type RoleSource = "admin" | "csv";
 
 /**
  * Holds these accounts until the transaction ends, so two changes can't cross. Then it
- * looks again whether the person who asks is staff, because someone may just have
- * taken that away. So whoever makes a change is staff when it's made, and since nobody can
- * take it from themselves, there's always someone left on staff.
+ * looks again whether the person who asks may do this, because someone may just have
+ * taken that away. So whoever makes a change may make it when it's made, and since nobody can
+ * take Staff from themselves, there's always someone left on staff.
  */
-export async function lockAsStaff(tx: Tx, actorId: string, userIds: string[]): Promise<boolean> {
+export async function lockFor(tx: Tx, permission: Permission, actorId: string, userIds: string[]): Promise<boolean> {
   // In one order, so two of these never wait for each other.
   await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${[...new Set([actorId, ...userIds])]}) ORDER BY id FOR UPDATE`;
   const actor = await tx.user.findUnique({ where: { id: actorId }, select: { role: true, extraRoles: true, status: true } });
-  return actor?.status === "ACTIVE" && rolesOf(actor).includes("STAFF");
+  return actor?.status === "ACTIVE" && can({ roles: rolesOf(actor) }, permission);
 }
 
 export type RolesWritten = { userId: string; from: readonly Role[]; to: readonly Role[] };
@@ -73,7 +74,7 @@ export async function changeRoles(
   if (wrongPlace) return { ok: false, status: 400, message: wrongPlace };
 
   return db.$transaction(async (tx): Promise<RoleChangeResult> => {
-    if (!(await lockAsStaff(tx, actorId, [userId]))) return { ok: false, status: 403, message: NOT_STAFF_NOW };
+    if (!(await lockFor(tx, "people.roles", actorId, [userId]))) return { ok: false, status: 403, message: NOT_STAFF_NOW };
     const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, status: true } });
     if (!user) return { ok: false, status: 404, message: "There's no such account." };
     if (user.status === "CLOSED") return { ok: false, status: 409, message: "This account is closed, so its roles stay as they are." };

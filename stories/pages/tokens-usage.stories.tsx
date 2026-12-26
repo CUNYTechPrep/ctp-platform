@@ -26,7 +26,7 @@ type Story = StoryObj<typeof meta>;
 /** With the menu beside it, or folded up above it on a phone. */
 export const EachModel: Story = {
   render: (args) => (
-    <TokensFrame current="/admin/tokens/usage" title="Usage" description="What every key used, the platform's own too.">
+    <TokensFrame who={{ roles: ["STAFF"] }} current="/admin/tokens/usage" title="Usage" description="What every key used, the platform's own too.">
       <UsageView {...args} />
     </TokensFrame>
   ),

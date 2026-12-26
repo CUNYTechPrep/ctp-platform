@@ -1,4 +1,4 @@
-import { withStaff } from "@/lib/admin/staff-request";
+import { withPermission } from "@/lib/admin/staff-request";
 import { errorResponse, fieldErrorsFrom, jsonResponse, readJson } from "@/lib/api/respond";
 import { importPeople } from "@/lib/invitations/import";
 import { importSchema } from "@/lib/invitations/schema";
@@ -11,7 +11,7 @@ const CODES = { 400: "validation", 403: "forbidden", 409: "conflict" } as const;
 // file, which the page has already read. With `seen: null` it only answers what
 // would happen. Sends no email.
 export async function POST(request: Request) {
-  return withStaff(request, async ({ db, actorId }) => {
+  return withPermission(request, "people.invite", async ({ db, actorId }) => {
     const parsed = importSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Check the highlighted fields.", fieldErrorsFrom(parsed.error));
     const result = await importPeople(db, { actorId, values: parsed.data, now: new Date() });

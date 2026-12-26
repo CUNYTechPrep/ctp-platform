@@ -1,4 +1,4 @@
-import { withStaff } from "@/lib/admin/staff-request";
+import { withPermission } from "@/lib/admin/staff-request";
 import { checkNewKey, createKeySchema, createRouterKey, keyMaker } from "@/lib/ai/create-router-key";
 import { forgetRouter, isCheck, notChecked, refusalResponse, routerCanCheck, saveResponse } from "@/lib/ai/router-answer";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // POST /api/admin/router-keys/create: staff only. Makes a key for a fellow, a TA, an instructor or staff. The
 // answer is the only time that anyone sees the key. With ?check=1 it makes none, and only says whether one more fits in what there is.
 export async function POST(request: Request) {
-  return withStaff(request, async ({ db, actorId }) => {
+  return withPermission(request, "keys.manage", async ({ db, actorId }) => {
     const body = await readJson(request);
     const router = keyMaker(await readRuntimeEnv());
     if (isCheck(request)) {

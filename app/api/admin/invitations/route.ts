@@ -4,6 +4,7 @@ import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
 import { createInvitation } from "@/lib/invitations/service";
 import { invitationSchema } from "@/lib/invitations/schema";
+import { can } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
   return withAuth(async (auth, db, { config }) => {
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to continue.");
-    if (!session.user.roles.includes("STAFF")) return errorResponse(403, "forbidden", "Only CTP staff can create invitations.");
+    if (!can(session.user, "people.invite")) return errorResponse(403, "forbidden", "Only CTP staff can create invitations.");
 
     const parsed = invitationSchema.safeParse(await readJson(request));
     if (!parsed.success) {

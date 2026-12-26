@@ -24,7 +24,7 @@ export function peopleHref(q: string, page: number, closed = false): string {
 }
 
 /** Every open account, with buttons to change its roles and to remove it, or every closed one. `myId` is the staff member who's looking. */
-export function PeopleView({ list, q, closed = false, pageCount, myId }: { list: PeopleList; q: string; closed?: boolean; pageCount: number; myId: string }) {
+export function PeopleView({ list, q, closed = false, pageCount, myId, may = { roles: true, remove: true } }: { list: PeopleList; q: string; closed?: boolean; pageCount: number; myId: string; /** What the one who looks may do to an account. */ may?: { roles: boolean; remove: boolean } }) {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
@@ -76,8 +76,8 @@ export function PeopleView({ list, q, closed = false, pageCount, myId }: { list:
                   <TableCell>
                     {!closed && (
                       <div className="flex gap-1">
-                        <ChangeRoles person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />
-                        {person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
+                        {may.roles && <ChangeRoles person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />}
+                        {may.remove && person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
                       </div>
                     )}
                   </TableCell>
