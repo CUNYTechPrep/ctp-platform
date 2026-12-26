@@ -58,7 +58,7 @@ export function PeopleView({ list, q, closed = false, pageCount, myId }: { list:
                 <TableHead>Email</TableHead>
                 <TableHead>Roles</TableHead>
                 <TableHead>
-                  <span className="sr-only">Change</span>
+                  <span className="sr-only">Change or remove</span>
                 </TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Cohorts</TableHead>

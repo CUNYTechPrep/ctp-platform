@@ -22,6 +22,7 @@ const Section = ({ id, title, children }: { id: string; title: string; children:
   </section>
 );
 
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "long" });
 const KEY_KIND = { CODE: "Claude Code", MODELS: "Other models" } as const;
 
 /** What's kept of a removed account. Staff only. */
@@ -31,7 +32,7 @@ export function ClosedAccountView({ account: { name, email, githubLogin, roles, 
     <div className="flex flex-col gap-8">
       <PageHeader
         title={name.trim() || NO_NAME}
-        description={closed ? `This account was removed on ${formatClassTime(closed.at)}${closed.by ? ` by ${closed.by}` : ""}. Only staff see this page.` : "This account was removed. Only staff see this page."}
+        description={closed ? `This account was removed on ${DAY.format(closed.at)}${closed.by ? ` by ${closed.by}` : ""}. Only staff see this page.` : "This account was removed. Only staff see this page."}
         actions={
           <Button asChild variant="outline">
             <Link href="/admin/people?show=closed">Back to closed accounts</Link>

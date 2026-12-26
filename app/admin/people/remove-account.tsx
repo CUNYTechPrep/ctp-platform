@@ -60,7 +60,7 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
             <p className="font-medium">What goes</p>
             <ul className="list-disc pl-5">
               <li>{keys === 0 ? "They have no router keys to turn off." : `${keys === 1 ? "Their router key is" : `Their ${keys} router keys are`} turned off first, for good.`}</li>
-              <li>They&apos;re signed out and can&apos;t sign in again, also not with a new invitation.</li>
+              <li>They&apos;re signed out and can&apos;t sign in again, not even with a new invitation.</li>
               <li>Their profile, picture and badges are deleted.</li>
               <li>They leave the directory, their cohorts and their sections.</li>
             </ul>
