@@ -55,7 +55,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               body=""
               maxLength={MAX_ANSWER_CHARS}
               repo={version.kind === "REPO"}
-              entry={version.kind === "ENTRY" ? { claims: NO_CLAIMS, before: [] } : null}
+              entry={version.kind === "ENTRY" ? { claims: NO_CLAIMS, before: [], helpers: [] } : null}
               code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}
               interview={null}
               hints={null}
