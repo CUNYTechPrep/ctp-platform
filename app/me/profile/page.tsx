@@ -4,11 +4,13 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireUser } from "@/lib/auth/session";
+import { requireUser, withViewer } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
+import { badgesOnProfile } from "@/lib/badges/badges";
 import type { ProfileVisibility } from "@/lib/profiles/visibility";
 
 import { AvatarUploader } from "./avatar-uploader";
+import { BadgeSwitches } from "./badge-switches";
 import { ProfileEditor } from "./profile-editor";
 
 export const metadata: Metadata = {
@@ -19,6 +21,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ProfileSettingsPage() {
   const { user, profile } = await requireUser("/me/profile");
+  const badges = badgesOnProfile(await withViewer((_session, db) => db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } })), true);
   const displayName = user.name.trim() || user.email;
 
   return (
@@ -41,6 +44,17 @@ export default async function ProfileSettingsPage() {
           <AvatarUploader name={displayName} currentUrl={avatarSrc({ avatarKey: profile.avatarKey })} />
         </CardContent>
       </Card>
+      {badges.length > 0 ? (
+        <Card className="max-w-3xl">
+          <CardHeader>
+            <CardTitle>Badges</CardTitle>
+            <CardDescription>Turn on the ones your profile shows. Everyone who can see your profile sees them then. This saves right away.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <BadgeSwitches badges={badges} />
+          </CardContent>
+        </Card>
+      ) : null}
       <Card className="max-w-4xl">
         <CardHeader>
           <CardTitle>Details</CardTitle>

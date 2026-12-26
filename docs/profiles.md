@@ -93,6 +93,21 @@ instructors only. The visibility setting doesn't open it to anyone else: see
 [who sees what](homework.md#who-sees-what). They have to be able to open the profile
 too, so on a `PRIVATE` one a TA or an instructor only has it when they're also `STAFF`.
 
+## Badges
+
+What a fellow has earned: a level on the FE ladder (FE1 to FE4) and a badge for each
+role they took on (TPM, DevOps, Security, Platform). The rules are in `lib/badges/`, and
+why is in [the decision](adr/2026-12-26-badges.md).
+
+- **Everyone starts at FE1.** It has no row, and a profile doesn't show it.
+- **One level at a time.** Giving FE3 takes the place of FE2. Role badges add up.
+- **The fellow decides which ones others see**, with a switch for each in the profile editor
+  (`PUT /api/me/badges`, only for the signed-in person's own). A new badge is off, and so
+  is a new level. `badgesOnProfile()` leaves the hidden ones out on the server, so they
+  aren't in the page's data either. Everyone who can open the profile sees the others.
+- They keep their badges when they stop being a fellow. Only a fellow can be given one.
+- Pictures are in `public/badges/`. Anyone can open those files, and they don't say who has one.
+
 ## Directory (`/directory`)
 
 Platform members (not guests) see every profile the rule allows, ordered by name,
@@ -197,6 +212,18 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 Every account, newest first (50 per page): name, email, role, status (active or
 suspended), cohort names, and a link to the public profile where one exists.
 Read only. Role changes are a later step.
+
+### Badges (`/admin/badges`)
+
+Fellows and whoever still has a badge, by name, 50 per page, with a search by name or
+GitHub login. **Change** opens a window: pick a badge, then confirm it by name. Nothing is
+saved before that.
+
+- `POST /api/admin/badges` makes one change, for staff only. It says what the page
+  showed, so a change based on an old page answers 409 and writes nothing.
+- Each change writes `badge.given` or `badge.taken_away` to the audit log in the same
+  transaction, with who did it, whose badge it is and which one.
+- Staff see every badge here, also the ones a fellow doesn't show.
 
 ## Same-origin check
 

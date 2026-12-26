@@ -1,0 +1,77 @@
+// Giving badges and taking them away. The route checks that it's staff who asks.
+
+import type { Db } from "../auth/store";
+import { badgesFrom, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
+
+export const BADGES_PAGE_SIZE = 50;
+
+const BADGE_SELECT = { kind: true, level: true } as const;
+
+export type ChangeResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
+
+const CHANGED_MEANWHILE = "Their badges changed since you opened this page. It shows the latest now, so look again.";
+
+/** Makes one change and writes it to the audit log, or does neither. */
+export async function changeBadge(db: Db, { actorId, userId, change }: { actorId: string; userId: string; change: BadgeChange }): Promise<ChangeResult> {
+  return db.$transaction(async (tx): Promise<ChangeResult> => {
+    // Two people can press the button at once. The second waits here, and then sees what the first did.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, badges: { select: BADGE_SELECT } } });
+    if (!user) return { ok: false, status: 404, message: "There's no such account." };
+
+    const now = badgesFrom(user.badges);
+    const gives = change.kind === "LEVEL" ? change.to > change.from : change.give;
+    if (gives && user.role !== "FELLOW") return { ok: false, status: 409, message: "Only fellows can be given a badge." };
+    if (change.kind === "LEVEL" ? now.level !== change.from : now.roles.includes(change.kind) === change.give) return { ok: false, status: 409, message: CHANGED_MEANWHILE };
+
+    const { kind } = change;
+    const level = change.kind === "LEVEL" ? change.to : null;
+    if (level === 1 || (level === null && !gives)) await tx.badge.deleteMany({ where: { userId, kind } });
+    // A new level is a new badge, so they choose again whether to show it.
+    else await tx.badge.upsert({ where: { userId_kind: { userId, kind } }, update: { level, shown: false }, create: { userId, kind, level } });
+
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: gives ? "badge.given" : "badge.taken_away",
+        targetType: "user",
+        targetId: userId,
+        metadata: change.kind === "LEVEL" ? { badge: kind, from: levelLabel(change.from), to: levelLabel(change.to) } : { badge: kind },
+      },
+    });
+    return { ok: true };
+  });
+}
+
+/** Shows someone's own badge on their profile, or hides it. False when they don't have it, or not anymore. */
+export async function setBadgeShown(db: Db, { userId, badge, shown }: { userId: string; badge: string; shown: boolean }): Promise<boolean> {
+  const level = LEVELS.find((each) => levelLabel(each) === badge);
+  const role = ROLE_BADGES.find((each) => each === badge);
+  if (!level && !role) return false;
+  const { count } = await db.badge.updateMany({ where: { userId, ...(role ? { kind: role } : { kind: "LEVEL", level }) }, data: { shown } });
+  return count === 1;
+}
+
+/** Every fellow, and whoever still has a badge from when they were one, by name. */
+export async function listBadgeHolders(db: Db, { q, page: asked = 1 }: { q?: string; page?: number }) {
+  const page = Math.max(1, asked);
+  const where = {
+    OR: [{ role: "FELLOW" as const, status: "ACTIVE" as const }, { badges: { some: {} } }],
+    ...(q ? { AND: { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] } } : {}),
+  };
+  const [total, rows] = await Promise.all([
+    db.user.count({ where }),
+    db.user.findMany({
+      where,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      skip: (page - 1) * BADGES_PAGE_SIZE,
+      take: BADGES_PAGE_SIZE,
+      select: { id: true, name: true, githubLogin: true, role: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: { createdAt: "asc" }, select: { cohort: { select: { name: true } } } } },
+    }),
+  ]);
+  return {
+    total,
+    page,
+    rows: rows.map(({ badges, cohortMemberships, ...person }) => ({ ...person, badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name) })),
+  };
+}
