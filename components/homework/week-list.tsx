@@ -1,6 +1,7 @@
 import { Braces, Flag, GitBranch, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
 import Link from "next/link";
 
+import { RouteList, RouteStop } from "@/components/ctp/route-list";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
 import type { HomeworkKindName } from "@/lib/homework/problem-files";
@@ -22,14 +23,14 @@ export function weekSummary({ due, items }: HomeworkWeek, showProgress: boolean)
   return showProgress && items.length > 0 ? `${when} ${items.filter(({ progress }) => SETTLED.includes(progress)).length} of ${items.length} turned in or excused.` : when;
 }
 
-/** The things to do in one week, each a link to its page. */
+/** The things to do in one week, each a link to its page. A stop fills in once it's turned in or excused. */
 export function WeekItems({ week, showProgress = true, inSection = "" }: { week: HomeworkWeek; showProgress?: boolean; /** For staff, the section they picked. */ inSection?: string }) {
   return (
-    <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+    <RouteList>
       {week.items.map((item) => {
         const { label, icon: Icon } = KIND[item.kind];
         return (
-          <li key={item.slug} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 p-4 hover:bg-muted/60">
+          <RouteStop key={item.slug} done={showProgress && SETTLED.includes(item.progress)} className="hover:bg-muted/60">
             <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm text-muted-foreground">
@@ -46,11 +47,11 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
               )}
             </div>
             {showProgress && <ProgressBadge progress={item.progress} />}
-          </li>
+          </RouteStop>
         );
       })}
       {week.waiting.map((first) => (
-        <li key={`${first.week} ${first.slug}`} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 p-4 hover:bg-muted/60">
+        <RouteStop key={`${first.week} ${first.slug}`} className="hover:bg-muted/60">
           <Lock className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <div className="min-w-0 flex-1 basis-56">
             <p className="text-sm text-muted-foreground">Not open yet</p>
@@ -62,8 +63,8 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
               .
             </p>
           </div>
-        </li>
+        </RouteStop>
       ))}
-    </ul>
+    </RouteList>
   );
 }

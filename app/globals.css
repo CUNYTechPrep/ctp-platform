@@ -2,7 +2,8 @@
 @import "tw-animate-css";
 /* Fonts are bundled from npm (no request to Google Fonts or any CDN). */
 @import "@fontsource-variable/inter/wght.css";
-@import "@fontsource-variable/space-grotesk/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "@fontsource-variable/outfit/wght.css";
 
 /*
  * Dark mode is class based: the `dark` class on <html> switches every token
@@ -12,48 +13,56 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * CTP palette, expressed as shadcn/ui CSS variables in oklch.
+ * The Five Boroughs Line look, expressed as shadcn/ui CSS variables.
  * Contrast of every text/background pair is checked by
  * scripts/check-contrast.mjs and listed in docs/design-system.md.
  */
 :root {
   color-scheme: light;
 
-  --background: oklch(0.99 0.003 255);
-  --foreground: oklch(0.2 0.03 262);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.03 262);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.03 262);
+  --background: #ffffff;
+  --foreground: #111418;
+  --card: #ffffff;
+  --card-foreground: #111418;
+  --popover: #ffffff;
+  --popover-foreground: #111418;
 
-  /* Confident deep blue */
-  --primary: oklch(0.38 0.14 262);
-  --primary-foreground: oklch(0.99 0 0);
+  /* Subway line blue */
+  --primary: #1f5fd1;
+  --primary-hover: #1a4fb0;
+  --primary-foreground: #ffffff;
 
-  --secondary: oklch(0.955 0.015 255);
-  --secondary-foreground: oklch(0.25 0.04 262);
-  --muted: oklch(0.96 0.008 255);
-  --muted-foreground: oklch(0.45 0.02 255);
+  --secondary: #f0f2f5;
+  --secondary-foreground: #111418;
+  --muted: #f0f2f5;
+  --muted-foreground: #545b66;
 
   /* Warm accent: hover and tint surfaces */
-  --accent: oklch(0.96 0.03 75);
-  --accent-foreground: oklch(0.3 0.06 55);
-  /* Warm accent: solid highlight (amber) for badges, callouts, marks */
-  --highlight: oklch(0.8 0.16 72);
-  --highlight-foreground: oklch(0.22 0.04 55);
+  --accent: #fdeee4;
+  --accent-foreground: #6b2e0b;
+  /* Warm accent: solid highlight (yellow) for badges, callouts, marks */
+  --highlight: #f2b705;
+  --highlight-foreground: #1a1400;
 
-  --destructive: oklch(0.5 0.2 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.45 0.12 152);
-  --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.82 0.15 85);
-  --warning-foreground: oklch(0.25 0.04 60);
-  --info: oklch(0.5 0.13 240);
-  --info-foreground: oklch(0.99 0 0);
+  --destructive: #c62f2f;
+  --destructive-foreground: #ffffff;
+  --success: #1a7a43;
+  --success-foreground: #ffffff;
+  --warning: #f2b705;
+  --warning-foreground: #1a1400;
+  --info: #0b6e99;
+  --info-foreground: #ffffff;
 
-  --border: oklch(0.91 0.01 255);
-  --input: oklch(0.65 0.01 255);
-  --ring: oklch(0.5 0.15 262);
+  --border: #e3e6ea;
+  --input: #8a919c;
+  --ring: #1f5fd1;
+  --link: #1f5fd1;
+  --sidebar: #f7f8fa;
+  --chart-1: #1f5fd1;
+  --chart-2: #b84c0b;
+  --chart-3: #1a7a43;
+  --chart-4: #7b3fc4;
+  --chart-5: #a67c00;
 
   /* Role colours: identical in light and dark so a role always looks the same */
   --role-fellow: oklch(0.45 0.1 190);
@@ -72,46 +81,55 @@
   --role-guest-foreground: oklch(0.99 0 0);
 
   --font-sans-stack: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-heading-stack: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading-stack: "Outfit Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono-stack: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --radius: 0.625rem;
+  --radius: 0.75rem;
 }
 
 .dark {
   color-scheme: dark;
 
-  --background: oklch(0.16 0.02 262);
-  --foreground: oklch(0.96 0.005 255);
-  --card: oklch(0.21 0.025 262);
-  --card-foreground: oklch(0.96 0.005 255);
-  --popover: oklch(0.21 0.025 262);
-  --popover-foreground: oklch(0.96 0.005 255);
+  --background: #0e1116;
+  --foreground: #eef1f5;
+  --card: #161b22;
+  --card-foreground: #eef1f5;
+  --popover: #161b22;
+  --popover-foreground: #eef1f5;
 
-  --primary: oklch(0.72 0.13 250);
-  --primary-foreground: oklch(0.17 0.03 262);
+  --primary: #6ea0ff;
+  --primary-hover: #8db4ff;
+  --primary-foreground: #08142b;
 
-  --secondary: oklch(0.27 0.03 262);
-  --secondary-foreground: oklch(0.96 0.005 255);
-  --muted: oklch(0.25 0.02 262);
-  --muted-foreground: oklch(0.76 0.02 255);
+  --secondary: #1f2630;
+  --secondary-foreground: #eef1f5;
+  --muted: #1f2630;
+  --muted-foreground: #a7afbb;
 
-  --accent: oklch(0.32 0.06 60);
-  --accent-foreground: oklch(0.95 0.03 80);
-  --highlight: oklch(0.8 0.16 72);
-  --highlight-foreground: oklch(0.22 0.04 55);
+  --accent: #3a2414;
+  --accent-foreground: #ffd9bf;
+  --highlight: #f2b705;
+  --highlight-foreground: #1a1400;
 
-  --destructive: oklch(0.65 0.19 25);
-  --destructive-foreground: oklch(0.17 0.02 262);
-  --success: oklch(0.72 0.14 152);
-  --success-foreground: oklch(0.17 0.02 262);
-  --warning: oklch(0.82 0.15 85);
-  --warning-foreground: oklch(0.25 0.04 60);
-  --info: oklch(0.72 0.12 240);
-  --info-foreground: oklch(0.17 0.02 262);
+  --destructive: #ff7a73;
+  --destructive-foreground: #2a0705;
+  --success: #4cc27e;
+  --success-foreground: #04170b;
+  --warning: #f2b705;
+  --warning-foreground: #1a1400;
+  --info: #5cc8f0;
+  --info-foreground: #04182e;
 
-  --border: oklch(1 0 0 / 14%);
-  --input: oklch(1 0 0 / 35%);
-  --ring: oklch(0.7 0.13 250);
+  --border: #2a313b;
+  --input: #6b7584;
+  --ring: #6ea0ff;
+  --link: #6ea0ff;
+  --sidebar: #12161c;
+  --chart-1: #6ea0ff;
+  --chart-2: #ff9a57;
+  --chart-3: #4cc27e;
+  --chart-4: #b48cff;
+  --chart-5: #f2b705;
 
   --role-fellow: oklch(0.45 0.1 190);
   --role-fellow-foreground: oklch(0.99 0 0);
@@ -132,6 +150,7 @@
 @theme inline {
   --font-sans: var(--font-sans-stack);
   --font-heading: var(--font-heading-stack);
+  --font-mono: var(--font-mono-stack);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -146,6 +165,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -165,6 +185,13 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-link: var(--link);
+  --color-sidebar: var(--sidebar);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
   --color-role-fellow: var(--role-fellow);
   --color-role-fellow-foreground: var(--role-fellow-foreground);
@@ -196,5 +223,15 @@
   h3,
   h4 {
     @apply font-heading tracking-tight;
+  }
+
+  /* JetBrains Mono draws != and => as one symbol. Fellows need to see what they typed. */
+  code,
+  pre,
+  textarea,
+  input,
+  .font-mono,
+  .cm-editor {
+    font-variant-ligatures: none;
   }
 }

@@ -1,5 +1,5 @@
 // Checks WCAG 2.x contrast for the CTP colour tokens in app/globals.css.
-// Reads the oklch() values from the :root and .dark blocks, converts them to
+// Reads the hex and oklch() values from the :root and .dark blocks, converts them to
 // sRGB and prints the ratio for each pair. Text pairs must reach 4.5:1 (WCAG AA
 // for normal text); non-text pairs such as input borders must reach 3:1 (WCAG
 // 1.4.11). Translucent colours are composited over their background first.
@@ -20,15 +20,16 @@ function block(selector) {
   const end = css.indexOf("}", start);
   const body = css.slice(start, end);
   const vars = {};
-  for (const m of body.matchAll(/--([a-z0-9-]+):\s*oklch\(([^)]*)\)\s*;/g)) {
-    vars[m[1]] = m[2];
+  for (const m of body.matchAll(/--([a-z0-9-]+):\s*(?:oklch\(([^)]*)\)|(#[0-9a-f]{6}))\s*;/gi)) {
+    vars[m[1]] = m[2] ?? m[3];
   }
   return vars;
 }
 
-// Parses "L C H" or "L C H / alpha" (alpha as a number or a percentage).
+// Parses "#rrggbb", "L C H" or "L C H / alpha" (alpha as a number or a percentage).
 // Returns linear sRGB channels (clamped to gamut) and the alpha.
-function parseOklch(spec) {
+function parseColor(spec) {
+  if (spec.startsWith("#")) return { rgb: [1, 3, 5].map((i) => decode(parseInt(spec.slice(i, i + 2), 16) / 255)), alpha: 1 };
   const [main, alphaPart] = spec.split("/");
   const [Ls, Cs, Hs] = main.trim().split(/\s+/);
   const L = Ls.endsWith("%") ? parseFloat(Ls) / 100 : parseFloat(Ls);
@@ -59,9 +60,9 @@ const decode = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
 // Linear sRGB of `spec` as drawn over the opaque colour `bgSpec`.
 function resolve(spec, bgSpec) {
-  const fg = parseOklch(spec);
+  const fg = parseColor(spec);
   if (fg.alpha >= 1) return fg.rgb;
-  const bg = parseOklch(bgSpec).rgb;
+  const bg = parseColor(bgSpec).rgb;
   return fg.rgb.map((c, i) => {
     const mixed = fg.alpha * encode(c) + (1 - fg.alpha) * encode(bg[i]);
     return decode(mixed);
@@ -75,7 +76,7 @@ function luminance(rgb) {
 
 function ratio(fgSpec, bgSpec) {
   const a = luminance(resolve(fgSpec, bgSpec));
-  const b = luminance(parseOklch(bgSpec).rgb);
+  const b = luminance(parseColor(bgSpec).rgb);
   const [hi, lo] = a > b ? [a, b] : [b, a];
   return (hi + 0.05) / (lo + 0.05);
 }
@@ -92,22 +93,34 @@ const pairs = [
   ["popover-foreground", "popover", TEXT],
   ["muted-foreground", "background", TEXT],
   ["muted-foreground", "muted", TEXT],
+  ["muted-foreground", "card", TEXT],
   ["secondary-foreground", "secondary", TEXT],
   ["accent-foreground", "accent", TEXT],
   ["primary", "background", TEXT],
   ["primary-foreground", "primary", TEXT],
+  ["primary-foreground", "primary-hover", TEXT],
+  ["primary", "card", TEXT],
+  ["primary", "muted", TEXT],
+  ["link", "background", TEXT],
+  ["link", "card", TEXT],
+  ["link", "muted", TEXT],
+  ["foreground", "sidebar", TEXT],
   ["highlight-foreground", "highlight", TEXT],
   ["destructive", "background", TEXT],
+  ["destructive", "card", TEXT],
   ["destructive-foreground", "destructive", TEXT],
   ["success", "background", TEXT],
+  ["success", "card", TEXT],
   ["success-foreground", "success", TEXT],
   ["warning-foreground", "warning", TEXT],
   ["info", "background", TEXT],
+  ["info", "card", TEXT],
   ["info-foreground", "info", TEXT],
   ...roles.map((r) => [`role-${r}-foreground`, `role-${r}`, TEXT]),
   // Input borders (Input, Textarea, SelectTrigger) against their surfaces.
   ["input", "background", NON_TEXT],
   ["input", "card", NON_TEXT],
+  ...[1, 2, 3, 4, 5].map((n) => [`chart-${n}`, "card", NON_TEXT]),
 ];
 
 let failures = 0;
@@ -131,4 +144,4 @@ if (failures > 0) {
   console.error(`\n${failures} pair(s) below their minimum or missing`);
   process.exit(1);
 }
-console.log("\nAll text pairs meet WCAG AA and all input borders meet 3:1.");
+console.log("\nAll text pairs meet WCAG AA and all input borders and chart colours meet 3:1.");

@@ -41,7 +41,7 @@ export default async function HomeworkSharePage({ searchParams }: { searchParams
 
   return (
     <div className="max-w-3xl">
-      <Link href={`/homework/review?section=${section.slug}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+      <Link href={`/homework/review?section=${section.slug}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> Who turned in what
       </Link>
       <PageHeader title="Homework review" description={`${section.name}: ${review ? `Week ${review.week} goes over the ${review.name} of Weeks ${review.from} ${review.to === review.from + 1 ? "and" : "to"} ${review.to}.` : "everything that's flagged to share."}`} />

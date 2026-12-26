@@ -110,7 +110,7 @@ export function AvatarUploader({ name, currentUrl }: { name: string; currentUrl:
         <label
           htmlFor={inputId}
           aria-disabled={busy !== null}
-          className={`inline-flex h-9 items-center rounded-md border border-input bg-background px-4 text-sm font-medium shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50 ${busy !== null ? "pointer-events-none opacity-50" : "cursor-pointer hover:bg-accent hover:text-accent-foreground"}`}
+          className={`inline-flex h-9 items-center rounded-full border border-input bg-background px-4 text-sm font-medium shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50 ${busy !== null ? "pointer-events-none opacity-50" : "cursor-pointer hover:bg-accent hover:text-accent-foreground"}`}
         >
           Choose image
         </label>
