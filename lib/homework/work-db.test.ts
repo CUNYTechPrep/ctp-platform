@@ -15,7 +15,7 @@ import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } f
 import { describeDrawing, DRAWINGS_A_DAY } from "./describe-drawing";
 import { saveDraft, type DraftInput } from "./drafts";
 import { NO_CLAIMS, type Claim, type Claims } from "./entry";
-import { loadProblem, loadWeeks } from "./fellow";
+import { loadHelpers, loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
@@ -56,7 +56,7 @@ const newest = async (slug: string) => (await db.homeworkVersion.findFirst({ whe
 /** An entry with everything it needs. */
 const claimsOf = (text: string): Claims => {
   const claim: Claim = { text, link: "https://example.com/pull/7" };
-  return { agents: claim, execution: claim, ownership: claim, collaboration: claim, kudos: { noOne: false, people: [{ who: "Sam", how: "Showed me how to read the logs." }] } };
+  return { agents: claim, execution: claim, ownership: claim, collaboration: claim, kudos: { noOne: false, people: [{ who: "Sam", helpedWith: "reading the logs", now: "I check them first" }] } };
 };
 const save = async (who: string, slug: string, input: Partial<DraftInput> & Pick<DraftInput, "expectedUpdatedAt">, now = BEFORE_DUE) =>
   saveDraft(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), input: { openedBy: people[who]!.id, versionId: await newest(slug), ...input }, now });
@@ -522,6 +522,18 @@ describe("the weekly entry", () => {
     expect(await marked()).toEqual(["turned-in"]);
     expect(await submit("cy", "self-advocacy-2", await saved("cy", "self-advocacy-2", { expectedUpdatedAt: null, claims: claimsOf("Sam helped me.") }))).toMatchObject({ ok: true });
     expect(await marked()).toEqual(["turned-in"]);
+  });
+
+  it("lists the fellows in every section who may have helped, without staff or themselves", async () => {
+    const named = async () => (await loadHelpers(db, cohortId, people.cy!.id)).map(({ name, section }) => `${name}, ${section}`);
+    // One who never signed in has only a login.
+    expect(await named()).toEqual(["ana, Friday", "bo, Friday", `new-${RUN}, Tuesday`]);
+    await db.user.update({ where: { id: people.bo!.id }, data: { name: "ana" } });
+    try {
+      expect(await named()).toEqual([`ana (ana-${RUN}), Friday`, `ana (bo-${RUN}), Friday`, `new-${RUN}, Tuesday`]);
+    } finally {
+      await db.user.update({ where: { id: people.bo!.id }, data: { name: "bo" } });
+    }
   });
 
   it("shows the ones from other weeks to the fellow and at a review", async () => {

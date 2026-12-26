@@ -25,8 +25,9 @@ const agentsSchema = claimSchema.extend({ turns: z.string().max(MAX_TURNS_CHARS)
 /** Fellows can add as many as they want. This only keeps one save from getting huge. */
 export const MAX_KUDOS = 100;
 export const MAX_WHO_CHARS = 100;
-export const MAX_HOW_CHARS = 500;
-const kudoSchema = z.object({ who: z.string().max(MAX_WHO_CHARS), how: z.string().max(MAX_HOW_CHARS) }).strict();
+export const MAX_KUDO_CHARS = 500;
+/** The blanks in “[who] helped me with [helpedWith], and now [now].” */
+const kudoSchema = z.object({ who: z.string().max(MAX_WHO_CHARS), helpedWith: z.string().max(MAX_KUDO_CHARS), now: z.string().max(MAX_KUDO_CHARS) }).strict();
 /** `noOne` is an answer too, and then the list is empty. */
 const kudosSchema = z
   .object({ noOne: z.boolean(), people: z.array(kudoSchema).max(MAX_KUDOS) })
@@ -71,7 +72,13 @@ export const unfinishedLink = (text: string) => (safeLink(text) ? null : "That i
 const isBlank = (text: string) => text.trim() === "";
 
 /** The ones with something in them. A line they added and never used doesn't count. */
-export const namedKudos = ({ people }: Kudos) => people.filter(({ who, how }) => !isBlank(who + how));
+export const namedKudos = ({ people }: Kudos) => people.filter(({ who, helpedWith, now }) => !isBlank(who + helpedWith + now));
+
+/** One of them as the sentence. Someone who typed the period too doesn't get two. */
+export function kudoSentence({ who, helpedWith, now }: Kudo): string {
+  const [name, help, change] = [who, helpedWith, now].map((text) => text.trim().replace(/[.,;\s]+$/, "") || "___");
+  return `${name} helped me with ${help}, and now ${change}${/[!?]$/.test(change!) ? "" : "."}`;
+}
 
 export const isEmptyEntry = (claims: Claims) => DIMENSIONS.every(({ id }) => isBlank(claims[id].text + claims[id].link)) && isBlank(claims.agents.turns ?? "") && !claims.kudos.noOne && namedKudos(claims.kudos).length === 0;
 
@@ -85,10 +92,11 @@ export function unfinishedEntry(claims: Claims): string | null {
     if (id !== "agents" && !isBlank(link) && !safeLink(link)) return `The link for ${name} isn't a whole web address. It starts with https://.`;
   }
   const named = namedKudos(claims.kudos);
-  if (!claims.kudos.noOne && named.length === 0) return "Say who helped you this week and how, or tick “No one this week”.";
-  for (const { who, how } of named) {
+  if (!claims.kudos.noOne && named.length === 0) return "Say who helped you this week and how, or pick “No one this week”.";
+  for (const { who, helpedWith, now } of named) {
     if (isBlank(who)) return "One of the people who helped you has no name yet.";
-    if (isBlank(how)) return `Say how ${who.trim()} helped you.`;
+    if (isBlank(helpedWith)) return `Say what ${who.trim()} helped you with.`;
+    if (isBlank(now)) return `Say what's different now that ${who.trim()} helped you.`;
   }
   return null;
 }

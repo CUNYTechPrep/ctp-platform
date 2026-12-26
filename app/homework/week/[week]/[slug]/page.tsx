@@ -14,7 +14,7 @@ import { getRouter } from "@/lib/ai/classroom-router";
 import { allowedKinds } from "@/lib/homework/design-answers";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
-import { canStillChange, loadProblem, progressOf } from "@/lib/homework/fellow";
+import { canStillChange, loadHelpers, loadProblem, progressOf } from "@/lib/homework/fellow";
 import { nextHint } from "@/lib/homework/hints";
 import { loadInterview } from "@/lib/homework/interviewer";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
@@ -32,14 +32,15 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, interview, hints, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
+  const { problem, helpers, interview, hints, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
     const who = { place, userId, itemId: problem.itemId, now: new Date() };
     const interview = canWork ? await loadInterview(db, who, router !== null) : null;
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
-    return { problem, interview, hints, userId, sectionName: place.sectionName, inSection, canWork };
+    const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place.cohortId, userId) : [];
+    return { problem, helpers, interview, hints, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
@@ -66,7 +67,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
       repo={problem.kind === "REPO"}
-      entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries } : null}
+      entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries, helpers } : null}
       interview={interview}
       hints={hints}
       toClaude={router !== null}
