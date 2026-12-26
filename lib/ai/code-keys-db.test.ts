@@ -17,13 +17,13 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the code key te
 const RUN = randomUUID().slice(0, 8);
 const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
-const people: Record<"staff" | "ana" | "ben", string> = { staff: "", ana: "", ben: "" };
+const people: Record<"staff" | "ana" | "ben" | "both", string> = { staff: "", ana: "", ben: "", both: "" };
 const [KEY, OTHER] = [`${RUN}-1`, `${RUN}-2`];
 const set = (keyId: string, userId: string | null) => setCodeKey(db, { actorId: people.staff, keyId, userId });
 
 beforeAll(async () => {
-  for (const [name, role] of [["staff", "STAFF"], ["ana", "FELLOW"], ["ben", "FELLOW"]] as [keyof typeof people, Role][]) {
-    people[name] = (await db.user.create({ data: { name: `Key ${name} ${RUN}`, email: `key-${name}-${RUN}@ctp-test.example`, role } })).id;
+  for (const [name, role] of [["staff", "STAFF"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["both", "STAFF"]] as [keyof typeof people, Role][]) {
+    people[name] = (await db.user.create({ data: { name: `Key ${name} ${RUN}`, email: `key-${name}-${RUN}@ctp-test.example`, role, extraRoles: name === "both" ? ["FELLOW"] : [] } })).id;
   }
 });
 afterAll(async () => {
@@ -39,12 +39,19 @@ describe("code keys", () => {
     expect(await set(OTHER, people.ana)).toMatchObject({ ok: false, status: 409 });
     expect(await set(KEY, people.ben)).toEqual({ ok: true });
     expect([await keyOf(db, people.ana), await keyOf(db, people.ben)]).toEqual([null, KEY]);
-    expect((await listCodeKeyHolders(db)).filter(({ name }) => name.endsWith(RUN)).map(({ keyId }) => keyId)).toEqual([null, KEY]);
+    expect((await listCodeKeyHolders(db)).filter(({ name }) => name.endsWith(RUN)).map(({ keyId }) => keyId)).toEqual([null, KEY, null]);
     expect(await set(KEY, null)).toEqual({ ok: true });
     expect(await keyOf(db, people.ben)).toBeNull();
     const log = await db.auditLog.findMany({ where: { actorId: people.staff }, select: { action: true, targetId: true } });
     const count = (action: string, targetId: string) => log.filter((row) => row.action === action && row.targetId === targetId).length;
     expect([count("code_key.given", people.ana), count("code_key.taken_off", people.ana), count("code_key.given", people.ben), count("code_key.taken_off", people.ben)]).toEqual([1, 1, 1, 1]);
+  });
+
+  it("are for someone who is staff and a fellow too", async () => {
+    expect((await listCodeKeyHolders(db)).map(({ id }) => id)).toContain(people.both);
+    expect(await set(KEY, people.both)).toEqual({ ok: true });
+    expect(await keyOf(db, people.both)).toBe(KEY);
+    expect(await set(KEY, null)).toEqual({ ok: true });
   });
 
   it("are only for fellows", async () => {
