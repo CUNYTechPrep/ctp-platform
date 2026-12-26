@@ -3,9 +3,11 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadge } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
+import { HomeworkFeed } from "@/components/homework/homework-feed";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { HomeworkFeed as Feed } from "@/lib/homework/feed";
 import type { Role } from "@/lib/roles";
 
 export type PublicProfileViewProps = {
@@ -24,6 +26,8 @@ export type PublicProfileViewProps = {
   isOwner: boolean;
   /** Owner only: a short description of who can see the profile. */
   visibilityNote: string | null;
+  /** Only for a fellow's profile, and only for that fellow and the people who read their work. */
+  homework: Feed | null;
 };
 
 // The public profile's content. The page does the access check and loads the row;
@@ -42,6 +46,7 @@ export function PublicProfileView({
   organizations,
   isOwner,
   visibilityNote,
+  homework,
 }: PublicProfileViewProps) {
   return (
     <div className="flex flex-col gap-8">
@@ -126,6 +131,7 @@ export function PublicProfileView({
           </CardContent>
         </Card>
       </div>
+      {homework && <HomeworkFeed feed={homework} />}
     </div>
   );
 }
