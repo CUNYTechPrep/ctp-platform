@@ -74,6 +74,7 @@ function Outcome({ rows, role, done }: { rows: ImportRow[]; role: AccountRole; d
     { title: done ? "Added to the cohort or organization" : `Are ${label} already, and get added to the cohort or organization`, lines: rows.filter(({ will }) => will === "place").map(say) },
     { title: `Are ${label} already, so nothing changes`, lines: nothing("has-role").map(say) },
     { title: "Have an open invitation, which stays as it is", lines: nothing("invited").map(withRoles) },
+    { title: "Had their account removed, so nothing changes", lines: nothing("closed").map(say) },
     { title: `Can't be ${label} as well, so nothing changes`, lines: nothing("cannot-combine").map(withRoles) },
   ];
   return (
