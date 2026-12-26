@@ -3,6 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { CodeUseView } from "@/app/admin/tokens/code-use-view";
 import type { CodeUse } from "@/lib/ai/code-use";
+import type { KeyPart } from "@/lib/ai/limit-names";
 import type { KeyHolder } from "@/lib/ai/router-keys";
 
 const meta = { title: "Pages/CodeUse", parameters: { layout: "padded" } } satisfies Meta;
@@ -10,8 +11,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const now = new Date("2027-03-16T12:00:00Z");
-const key = (id: string, used: number) => ({ id, name: `code-${id}`, used, limit: 5 });
-const use: CodeUse = { state: "ok", keys: [{ ...key("1", 1.35), expires: "2027-05-16T04:00:00.000Z" }, { ...key("2", 3), expires: "2027-03-01T05:00:00.000Z" }, key("3", 5), key("4", 4.2), key("5", 0)], models: [{ id: "6", name: "models-6", state: "paused" }, { id: "7", name: "models-7" }] };
+const key = (id: string, used: number) => ({ id, name: `code-${id}`, used, limit: 10 });
+const use: CodeUse = { state: "ok", keys: [{ ...key("1", 2.7), expires: "2027-05-16T04:00:00.000Z" }, { ...key("2", 6), expires: "2027-03-01T05:00:00.000Z" }, key("3", 10), key("4", 8.4), key("5", 0)], models: [{ id: "6", name: "models-6", state: "paused" }, { id: "7", name: "models-7" }] };
 const person = (id: string, name: string, as: KeyHolder["as"], keys: string[]): KeyHolder => ({ id, name, handle: `example-${id}`, as, keys });
 const people = [person("ana", "Ana Ruiz", "Fellow", ["1", "6"]), person("ben", "Ben Cole", "TA", ["2"]), person("cy", "Cy Park", null, ["3"]), person("di", "Di Moss", "Staff", [])];
 const optionsIn = (screen: { getAllByRole: (role: "option") => HTMLElement[] }) => screen.getAllByRole("option").map(({ textContent }) => textContent);
@@ -56,6 +57,35 @@ export const Staff: Story = {
   },
 };
 
+const part = (name: KeyPart["name"], used: number, more: Partial<KeyPart> = {}): KeyPart => ({ name, used, limit: 1.5, unit: "usd", period: "month", ...more });
+
+/** Under each key, what it used of each part it works for. A key for Claude Code alone has that in its own row. */
+export const StaffSeesLimits: Story = {
+  render: () => (
+    <CodeUseView
+      use={{
+        state: "ok",
+        keys: [{ ...key("4", 4.2), limit: 8, parts: [part("code", 4.2, { limit: 8 })] }, { ...key("1", 1.35), limit: 8, parts: [part("code", 1.35, { limit: 8 }), part("safety", 0.004)] }],
+        models: [{ id: "6", name: "models-6", parts: [part("claude", 0.75, { limit: 0.8, period: "hour" }), part("generate", 0.31, { limit: null }), part("summarize", 1.5), part("image", 0, { limit: 3 }), part("embed", 0, { limit: 0 }), part("speak", 1200, { limit: 9000, unit: "credits" })] }, { id: "7", name: "models-7" }],
+      }}
+      people={people}
+      now={now}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const partsOf = (name: string) => within(canvas.getByRole("list", { name: `Limits of key ${name}` })).getAllByRole("listitem").map(({ textContent }) => textContent);
+    await expect(canvas.queryByRole("list", { name: "Limits of key code-4" })).toBeNull();
+    await expect(partsOf("code-1")).toEqual(["Safety checksless than $0.01 of $1.50 a month"]);
+    await expect(partsOf("models-6")).toEqual(["Claude models, all together$0.75 of $0.80 an hour Close to the limit", "Text$0.31 used this month, with no limit for the month", "Summaries$1.50 of $1.50 a month Used up", "Speech1,200 credits of 9,000 credits a month"]);
+    await userEvent.click(canvas.getByText(/^2 more, not used/));
+    await expect(partsOf("models-6 for what it didn't use")).toEqual(["Making images$0.00 of $3.00 a month", "Embeddings$0.00 used this month. Turned off now"]);
+    // Never a made-up number.
+    await expect(canvas.getByText("The classroom router didn't say what this key used, or its limits.")).toBeVisible();
+    await expect(canvas.getByText(/still stop at the hourly limit/)).toBeVisible();
+  },
+};
+
 export const StaffNotSetUp: Story = { render: () => <CodeUseView use={{ state: "off" }} people={people} now={now} /> };
 export const StaffNoAnswer: Story = { render: () => <CodeUseView use={{ state: "unavailable" }} people={people} now={now} /> };
 
@@ -91,7 +121,7 @@ async function createFor(canvasElement: HTMLElement, kind?: string, noLastDay = 
 
 /** It works on every key, also one that an app may be using. A key that's off for good has no button. */
 export const StaffStopsKey: Story = {
-  render: () => <CodeUseView use={{ ...use, keys: [key("4", 1), { ...key("2", 3), state: "off" }] }} people={people} now={now} canStop />,
+  render: () => <CodeUseView use={{ ...use, keys: [key("4", 2), { ...key("2", 6), state: "off" }] }} people={people} now={now} canStop />,
   play: async ({ canvasElement }) => {
     const send = spyOn(window, "fetch").mockImplementation(fn(answer({ ok: true }, 200)));
     const canvas = within(canvasElement);
@@ -126,7 +156,7 @@ export const StaffStopsKey: Story = {
 export const StaffCreatesKey: Story = {
   render: () => <CodeUseView use={use} people={people} now={now} canCreate />,
   play: async ({ canvasElement }) => {
-    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-1", linked: true, expires: "2027-05-16T04:00:00.000Z" }, 201)));
+    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-1", linked: true, recorded: true, expires: "2027-05-16T04:00:00.000Z" }, 201)));
     try {
       const screen = await createFor(canvasElement);
       const box = await screen.findByRole("textbox", { name: "The key" });
@@ -154,7 +184,7 @@ export const StaffCreatesKey: Story = {
 export const StaffKeyWithoutLastDay: Story = {
   render: () => <CodeUseView use={use} people={people} now={now} canCreate />,
   play: async ({ canvasElement }) => {
-    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-3", linked: true, expires: null }, 201)));
+    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-3", linked: true, recorded: true, expires: null }, 201)));
     try {
       const screen = await createFor(canvasElement, undefined, true);
       await expect(await screen.findByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-3");
@@ -169,11 +199,11 @@ export const StaffKeyWithoutLastDay: Story = {
 export const StaffKeyNotLinked: Story = {
   render: () => <CodeUseView use={use} people={people} now={now} canCreate />,
   play: async ({ canvasElement }) => {
-    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-2", linked: false }, 201)));
+    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-2", linked: false, recorded: false }, 201)));
     try {
       const screen = await createFor(canvasElement, "Models");
-      await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
-      await expect(screen.getAllByRole("alert").map(({ textContent }) => textContent)).toEqual([expect.stringContaining("It isn't linked to Di Moss"), expect.stringContaining("It has no last day")]);
+      await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(3));
+      await expect(screen.getAllByRole("alert").map(({ textContent }) => textContent)).toEqual([expect.stringContaining("It isn't linked to Di Moss"), expect.stringContaining("The audit log isn't complete"), expect.stringContaining("It has no last day")]);
       await expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body: JSON.stringify({ userId: "di", kind: "MODELS", lastDay: "2027-05-15" }) }));
       await expect(screen.getByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-2");
     } finally {

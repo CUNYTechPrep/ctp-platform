@@ -18,9 +18,10 @@ export async function changeBadge(db: Db, { actorId, userId, change }: { actorId
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     // The audit row needs the actor's row too, so both are locked, in the order lib/admin/roles.ts does it.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${[actorId, userId]}) ORDER BY id FOR UPDATE`;
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, badges: { select: BADGE_SELECT } } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, status: true, badges: { select: BADGE_SELECT } } });
     if (!user) return { ok: false, status: 404, message: "There's no such account." };
 
+    if (user.status === "CLOSED") return { ok: false, status: 409, message: "This account is closed." };
     const now = badgesFrom(user.badges);
     const gives = change.kind === "LEVEL" ? change.to > change.from : change.give;
     if (gives && !rolesOf(user).includes("FELLOW")) return { ok: false, status: 409, message: "Only fellows can be given a badge." };

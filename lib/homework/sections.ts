@@ -86,8 +86,10 @@ function sectionChanges(sectionId: string, before: SavedSection | null, after: S
  *
  * What changed goes to the audit log, with nobody as the one who did it: the
  * script doesn't know who runs it. A file that changes nothing writes nothing.
+ *
+ * Whoever had their account removed stays out, also when they are in the file. `leftOut` has their logins.
  */
-export async function saveSections(db: Db, input: SectionsInput, { mayRemove }: { mayRemove?: readonly string[] } = {}): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function saveSections(db: Db, input: SectionsInput, { mayRemove }: { mayRemove?: readonly string[] } = {}): Promise<{ ok: true; leftOut: string[] } | { ok: false; message: string }> {
   const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
   if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
   const fellows = input.sections.flatMap(({ members }) => members.filter(({ role }) => role === "FELLOW").map(({ github }) => github));
@@ -98,11 +100,13 @@ export async function saveSections(db: Db, input: SectionsInput, { mayRemove }: 
   if (elsewhere) return { ok: false, message: `${elsewhere.githubLogin} is already a fellow in ${elsewhere.section.slug}. Put that section in the file too.` };
   // Whoever has signed in already is connected now. The rest are when they first open the homework.
   const logins = input.sections.flatMap(({ members }) => members.map(({ github }) => github));
-  const users = await db.user.findMany({ where: { githubLogin: { in: logins } }, select: { id: true, githubLogin: true } });
+  const users = await db.user.findMany({ where: { githubLogin: { in: logins } }, select: { id: true, githubLogin: true, status: true } });
+  const leftOut = users.flatMap(({ githubLogin, status }) => (status === "CLOSED" && githubLogin ? [githubLogin] : []));
   const userIds = new Map(users.map(({ id, githubLogin }) => [githubLogin, id]));
   await db.$transaction(async (tx) => {
     const changes: Prisma.AuditLogCreateManyInput[] = [];
-    for (const { name, slug: sectionSlug, classes, members } of input.sections) {
+    for (const { name, slug: sectionSlug, classes, members: inFile } of input.sections) {
+      const members = inFile.filter(({ github }) => !leftOut.includes(github));
       const before = await tx.section.findUnique({ where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
       const section = await tx.section.upsert({
         where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } },
@@ -123,5 +127,5 @@ export async function saveSections(db: Db, input: SectionsInput, { mayRemove }: 
     }
     if (changes.length > 0) await tx.auditLog.createMany({ data: changes });
   }, LONG_WRITE);
-  return { ok: true };
+  return { ok: true, leftOut };
 }

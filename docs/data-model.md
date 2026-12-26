@@ -67,7 +67,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `users` | One row per person who can sign in. `role` is the main platform role, and `extraRoles` has any others. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in. |
+| `users` | One row per person who can sign in. `role` is the main platform role, and `extraRoles` has any others. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in for a while. `CLOSED` is an account staff removed: the row stays with their work, and only staff see it ([auth.md](auth.md#removing-an-account)). |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level (FE2 to FE4) and one row per role badge. Who gave them is in `audit_logs`. Not in an analytics view. |

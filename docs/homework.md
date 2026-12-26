@@ -105,6 +105,8 @@ same file again writes nothing.
 People are added by GitHub login, so they can be added before they first sign
 in. Never commit a file with real people in it.
 
+Someone whose account was removed stays out, also when they're still in the file. The script says who it left out.
+
 In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair is its
 TA, and Carlos Benitez is the instructor. The class dates move with the day you
 seed, so Week 2 is always open.
@@ -328,7 +330,8 @@ to try next time. They choose what goes in their entry.
   (`lib/homework/exchange.ts`). The fellow is always in it. Where something was left out it says “[…]”. Pasted text that
   doesn't say who said what can't be checked for that, so there Haiku says who it was. When nothing in the reply can be
   shown, the log stays on the page to send again. Nothing can grade them.
-- The log and the suggestions aren't saved. `log_reads` has a row for each one read,
+- The platform doesn't save the log or the suggestions. The fellow's browser keeps the cleaned log
+  (`kept-sessions.ts`, below). `log_reads` has a row for each one read,
   for the limit of five a day and what it cost in tokens.
 - With no Haiku, the button is “What to look for”, and opens a list of moments to find.
 
@@ -420,6 +423,12 @@ at once. If they're a TA or an instructor they keep that, until their cohort's l
 Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
+**When staff remove an account**, it turns around: its work is for platform staff and nobody
+else. It leaves the section grid, the excuses to answer and the review class, also for homework of one
+section, and its TA and the instructors get a 404. Staff open it from **Closed** on the People page
+([auth.md](auth.md#removing-an-account)). It says when something was turned in, but not if that was late, because the
+person is in no section anymore. Totals still count it: how many turned something in, and the tokens.
+
 Homework for one section stays with that section's TA, also after a fellow moves
 to the other one or leaves. What they turned in or asked to be excused from for that
 section only keeps a row in its grid, marked “Not in this section anymore”. A request
@@ -435,6 +444,26 @@ gets it, item by item: the fellow, their TA and the instructors. For anyone else
 profile. It has titles, dates, where each one stands and the note on an answer that was
 picked for class. It never has the work, a draft, a hint or the reason for a request.
 Someone who isn't in any section anymore has no feed.
+
+**The agent logs on a fellow's own profile** (`components/homework/agent-logs.tsx`) are what their
+browser keeps: chats with the interviewer (`kept-chat.ts`) and about drawings (`kept-draw-chat.ts`),
+and sessions with a coding agent from the log helper (`kept-sessions.ts`). They can read one, copy
+a message or all of it, and download it, for example to use in their self-advocacy.
+
+- The page reads the browser's storage under the signed-in account, so another account in the same
+  browser doesn't see them. Nothing about them goes to the server, not even which ones there are.
+- The server only gives the titles and links of homework in the fellow's own feed
+  (`load-agent-logs.ts`). For anyone else it gives null and there's no section, staff included.
+- A chat about homework they can't open anymore stays in the list, without its title or a link.
+- The storage has no times for chats, so the list doesn't either. Chats a TA or an instructor had
+  while looking aren't in it.
+- A session is kept when they press “Look it over”: only the cleaned text, at most 40,000
+  characters, and never what they pasted or picked. What they cut in that box goes from the kept
+  copy too. Cleaning can miss a secret, and the page says so.
+- Each account keeps its newest 10 sessions, for 30 days after the last change. They can delete one.
+- Sessions make room for everything else. When the storage is full, the oldest ones go so that a
+  chat or unsaved work fits (`setBeforeSessions`). A new session never pushes anything else out, and
+  the helper says when the browser didn't keep it.
 
 Only the fellow sees which hints they asked for, so nobody pays for asking.
 Instructors see how many each problem took, on `/admin/homework`.

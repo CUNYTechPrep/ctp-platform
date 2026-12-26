@@ -1,8 +1,10 @@
 import { TriangleAlert } from "lucide-react";
+import { Fragment } from "react";
 
+import { claudeNote, KeyLimits } from "@/components/ctp/key-limits";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse } from "@/lib/ai/code-use";
+import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse, type ModelKey } from "@/lib/ai/code-use";
 import { lastDay, stopped, works } from "@/lib/ai/key-dates";
 import type { KeyHolder } from "@/lib/ai/router-keys";
 import type { Quota } from "@/lib/homework/quota";
@@ -38,19 +40,52 @@ export function CodeUseView({ use, people, now, canCreate = false, canStop = fal
   );
 }
 
+/** How much of its budget a key used. A budget of 0 has nothing left. */
+const share = ({ used, limit }: CodeSpend) => (limit > 0 ? Math.min(used / limit, 1) : 1);
+
 const holderOf = (people: KeyHolder[], routerId: string) => people.find(({ keys }) => keys.includes(routerId)) ?? null;
 
 /** Keys that don't work anymore stay in the tables, under the ones that do. */
-const stoppedLast = (a: Omit<CodeSpend, "used" | "limit">, b: typeof a, now: Date) => Number(works(b, now)) - Number(works(a, now));
+const stoppedLast = (a: ModelKey, b: ModelKey, now: Date) => Number(works(b, now)) - Number(works(a, now));
 
-/** The keys for the other models. The router has no total for the month for them. */
-function ModelKeys({ keys, people, now, canStop }: { keys: Omit<CodeSpend, "used" | "limit">[]; people: KeyHolder[]; now: Date; canStop: boolean }) {
+/** A row of its own under a key, with what it used of each part. A key for Claude Code alone has that in its own row. */
+function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number }) {
+  // Every key has the same limits, so the parts it never used only take up room.
+  const used = parts?.filter((part) => part.used > 0) ?? [];
+  const unused = parts?.filter((part) => part.used === 0) ?? [];
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell colSpan={columns} className="pt-0 pb-4 whitespace-normal">
+        {/* On a phone the table is wider than the screen, and a bar that's cut off looks full. */}
+        <div className="grid gap-3 max-sm:max-w-[calc(100vw-7rem)]">
+          {!parts && <p className="text-sm text-muted-foreground">The classroom router didn&apos;t say what this key used, or its limits.</p>}
+          {used.length > 0 && <KeyLimits parts={used} label={`Limits of key ${name}`} />}
+          {unused.length > 0 && (
+            <details className="text-sm">
+              <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground">
+                {used.length > 0 ? `${unused.length} more, not used` : "Nothing used"}
+                <span className="sr-only"> with key {name}</span>. Show the limits
+              </summary>
+              <div className="pt-3">
+                <KeyLimits parts={unused} label={`Limits of key ${name} for what it didn't use`} />
+              </div>
+            </details>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+/** The keys for the other models. They have a limit for each part, and no total. */
+function ModelKeys({ keys, people, now, canStop }: { keys: ModelKey[]; people: KeyHolder[]; now: Date; canStop: boolean }) {
   const rows = keys.map((key) => ({ key, who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || (a.who?.name ?? "").localeCompare(b.who?.name ?? "") || a.key.name.localeCompare(b.key.name));
+  const note = claudeNote(keys.flatMap(({ parts }) => parts ?? []));
   return (
     <div className="mt-4 grid min-w-0 gap-3">
       <div>
         <h3 id="model-keys" className="font-heading text-base font-semibold">Keys for the models</h3>
-        <p className="text-sm text-muted-foreground">They don&apos;t work for Claude Code, and have no budget for the month.</p>
+        <p className="text-sm text-muted-foreground">They don&apos;t work for Claude Code, and each part has its own limit. Each key shows what it used so far{note ? ". " : "."}{note}</p>
       </div>
       <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Keys for the models" tabIndex={0}>
         <Table>
@@ -64,17 +99,20 @@ function ModelKeys({ keys, people, now, canStop }: { keys: Omit<CodeSpend, "used
           </TableHeader>
           <TableBody>
             {rows.map(({ key, who }) => (
-              <TableRow key={key.id}>
-                <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">{who ? who.name : "Not linked to anyone"}</TableHead>
-                <TableCell>
-                  {key.name} <span className="text-muted-foreground">{stopped(key, now)}</span>
-                </TableCell>
-                <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
-                <TableCell className="space-x-2 text-right whitespace-nowrap">
-                  <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people} />
-                  {canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
-                </TableCell>
-              </TableRow>
+              <Fragment key={key.id}>
+                <TableRow className="border-0">
+                  <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">{who ? who.name : "Not linked to anyone"}</TableHead>
+                  <TableCell>
+                    {key.name} <span className="text-muted-foreground">{stopped(key, now)}</span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
+                  <TableCell className="space-x-2 text-right whitespace-nowrap">
+                    <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people} />
+                    {canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
+                  </TableCell>
+                </TableRow>
+                <Parts of={key} columns={4} />
+              </Fragment>
             ))}
           </TableBody>
         </Table>
@@ -86,7 +124,7 @@ function ModelKeys({ keys, people, now, canStop }: { keys: Omit<CodeSpend, "used
 function Keys({ keys, people, now, canStop }: { keys: CodeSpend[]; people: KeyHolder[]; now: Date; canStop: boolean }) {
   // What's left of a key that doesn't work can't be used, but what it used counts.
   const everyone = monthQuota({ used: keys.reduce((all, { used }) => all + used, 0), limit: keys.reduce((all, key) => all + (works(key, now) ? key.limit : key.used), 0) }, now);
-  const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || b.key.used / b.key.limit - a.key.used / a.key.limit);
+  const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || share(b.key) - share(a.key) || b.key.used - a.key.used);
   return (
     <>
       <div className="max-w-xl">
@@ -108,29 +146,34 @@ function Keys({ keys, people, now, canStop }: { keys: CodeSpend[]; people: KeyHo
             {rows.map(({ key, quota, who }) => {
               const on = works(key, now);
               const warning = on ? inWords(quota) : null;
+              // Claude Code is in the row itself.
+              const others = key.parts?.filter(({ name }) => name !== "code") ?? [];
               return (
-                <TableRow key={key.id}>
-                  <TableHead scope="row" className="h-auto min-w-48 py-2 whitespace-normal text-foreground">
-                    {who ? who.name : "Not linked to anyone"}
-                    <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
-                      <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${Math.min(key.used / key.limit, 1) * 100}%` }} />
-                    </span>
-                    <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}</span>
-                    {warning && (
-                      <span className="flex items-center gap-1.5 text-sm font-medium">
-                        <TriangleAlert aria-hidden="true" className="size-4 shrink-0" /> {warning}
+                <Fragment key={key.id}>
+                  <TableRow className={others.length > 0 ? "border-0" : undefined}>
+                    <TableHead scope="row" className="h-auto min-w-48 py-2 whitespace-normal text-foreground">
+                      {who ? who.name : "Not linked to anyone"}
+                      <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
+                        <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${share(key) * 100}%` }} />
                       </span>
-                    )}
-                  </TableHead>
-                  <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
-                  <TableCell className="text-right tabular-nums"><strong className="font-medium">{dollars(key.used)}</strong> of {dollars(key.limit)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</TableCell>
-                  <TableCell className="text-right tabular-nums">{dollars(!on || quota.warning === "out" ? quota.used : quota.projected)}</TableCell>
-                  <TableCell className="space-x-2 text-right whitespace-nowrap">
-                    <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" who={who} people={people} />
-                    {canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
-                  </TableCell>
-                </TableRow>
+                      <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}</span>
+                      {warning && (
+                        <span className="flex items-center gap-1.5 text-sm font-medium">
+                          <TriangleAlert aria-hidden="true" className="size-4 shrink-0" /> {warning}
+                        </span>
+                      )}
+                    </TableHead>
+                    <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
+                    <TableCell className="text-right tabular-nums"><strong className="font-medium">{dollars(key.used)}</strong> of {dollars(key.limit)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</TableCell>
+                    <TableCell className="text-right tabular-nums">{dollars(!on || quota.warning === "out" ? quota.used : quota.projected)}</TableCell>
+                    <TableCell className="space-x-2 text-right whitespace-nowrap">
+                      <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" who={who} people={people} />
+                      {canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
+                    </TableCell>
+                  </TableRow>
+                  {others.length > 0 && <Parts of={{ ...key, parts: others }} columns={6} />}
+                </Fragment>
               );
             })}
           </TableBody>

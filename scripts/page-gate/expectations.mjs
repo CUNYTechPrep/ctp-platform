@@ -117,6 +117,13 @@ export const PAGES = {
     variants: [
       { name: "people", path: "/admin/people", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "somebody nobody has heard of", path: "/admin/people?q=gate-nobody", expect: STAFF_ONLY },
+      { name: "removed accounts", path: "/admin/people?show=closed", expect: STAFF_ONLY },
+    ],
+  },
+  "/admin/people/closed/[id]": {
+    variants: [
+      { name: "what's kept of a removed account", path: "/admin/people/closed/seed-closed-account", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "nobody", path: "/admin/people/closed/gate-nobody", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
   "/admin/badges": {
@@ -277,6 +284,13 @@ export const APIS = [
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {
+    // The gate sends no body, so nobody's account is removed.
+    route: "/api/admin/people/remove",
+    method: "POST",
+    path: "/api/admin/people/remove",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/badges",
     method: "POST",
     path: "/api/admin/badges",
@@ -286,6 +300,13 @@ export const APIS = [
     route: "/api/admin/router-keys",
     method: "POST",
     path: "/api/admin/router-keys",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no limit changes.
+    route: "/api/admin/router-limits",
+    method: "PUT",
+    path: "/api/admin/router-limits",
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {

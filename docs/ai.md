@@ -135,12 +135,17 @@ for the fellow's own profile.
 | `CLASSROOM_ROUTER_USAGE_TOKEN` | The router's read-only token, which the router calls `ADMIN_READ_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
-  `expires`, `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`. Of the other
-  keys it takes only `id`, `name` and `expires`
+  `expires`, `state` and `budgets`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
+  `code_usd_per_month`
+- `budgets` has what the key used of each part and its limit now. The pages show only the parts in the key's `scopes`,
+  and the hourly limit for Claude when one of them is text or images. A `limit` of null is no limit. When a part is
+  missing, the page says that it doesn't know, and never shows a zero
+- `loadHelpUse` gives a profile only that person's own keys, and only to them and staff
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
-  this list, the create-only one makes keys, and the pause-only one stops them. None can do anything else. They go in a
+  this list, the create-only one makes keys, the pause-only one stops them, and the limits one sets the limits. None can do anything else. They go in a
   header, from the server, never in the address
 - Staff say on `/admin/tokens` which key is whose. `router_keys` has a UUID of ours and
   the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
@@ -153,8 +158,11 @@ Staff press **Create key** on `/admin/tokens`, and pick a person, a last day and
 for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
 create-only token, and links the new key to them. Somebody can have more than one.
 
-- The key is in the answer to that one request, and staff see it once. It's never saved or logged, and `audit_logs`
-  has only ids (`router_key.created`)
+- The key is in the answer to that one request, and staff see it once. It's never saved or logged
+- `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router
+  and the last day (null for none). If that can't be written, no key is made. Then `router_key.created`, with the
+  key's id and the end the router gave it, or `router_key.create_refused`. Without one of those, the answer was
+  unclear, or the database stopped. Staff still get a key that was made, and see what's missing
 - Fellows, staff, and TAs and instructors of a cohort that's still going can have a key. Nobody else can, and
   the server checks it (`lib/ai/router-keys.ts`)
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
@@ -175,9 +183,26 @@ create-only token, and links the new key to them. Somebody can have more than on
 - `paused` can be resumed. `off` is for good: only the router's admin token can turn the key on again
 - Nothing is deleted. The key stays in the router's list and usage reports, in our tables and in `router_keys`, and
   what it used still counts. An expired key is the same
-- Each change is in `audit_logs`: `router_key.paused`, `router_key.resumed`, `router_key.turned_off`
+- `audit_logs` gets `router_key.change_asked` before the router is asked, and if that can't be written, nothing is sent and
+  staff see that the key still works. Then `router_key.paused`, `router_key.resumed`, `router_key.turned_off` or
+  `router_key.change_refused` says what came of it. Without one of those, the answer was unclear, or the database stopped
 - It can take a minute until every place the router runs in has the change
 - Without `CLASSROOM_ROUTER_PAUSE_TOKEN` there's no button
+- Removing someone's account turns off all their keys first, so for someone with keys it needs this token too ([auth.md](auth.md#removing-an-account))
+
+### Setting the limits
+
+**Limits for each key** on `/admin/tokens` sets what one key can spend on each part of the router. Every key has the
+same ones, and the router enforces them. `lib/ai/router-limits.ts` sends a `GET` or a `PUT` to `/admin/limits`, next to
+the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in `/keys`.
+
+- **Now** has the limits that hold at the moment, and says which ones staff set
+- An empty box is the router's default, and 0 turns that part off for everyone. The router says how high each can go
+- Only what changed is sent. `audit_logs` gets `router_limits.change_asked` before the router is asked, and if that can't be
+  written, nothing is sent. Then `router_limits.changed` or `router_limits.change_refused` says what came of it. Without
+  either, the answer was unclear, or the database stopped: look at the limits on the page
+- The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
+- Without `CLASSROOM_ROUTER_LIMITS_TOKEN` the page says it isn't set up
 
 ### Working on it without a key
 

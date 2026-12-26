@@ -20,8 +20,9 @@ const NOW = new Date("2027-02-10T17:00:00Z");
 const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
 const ids = { ana: "", ben: "", cohort: "", item: "" };
-const spend = (id: string, used: number) => ({ id: `${RUN}-${id}`, name: `code-${id}`, used, limit: 5 });
-const router = vi.fn(async (): Promise<CodeUse> => ({ state: "ok", keys: [spend("ana", 4), spend("ana2", 2), spend("ben", 1)], models: [] }));
+const spend = (id: string, used: number) => ({ id: `${RUN}-${id}`, name: `code-${id}`, used, limit: 10 });
+const model = (id: string) => ({ id: `${RUN}-${id}`, name: `models-${id}`, parts: [{ name: "image" as const, used: 0.5, limit: 3, unit: "usd" as const, period: "month" as const }] });
+const router = vi.fn(async (): Promise<CodeUse> => ({ state: "ok", keys: [spend("ana", 4), spend("ana2", 2), spend("ben", 1)], models: [model("models"), model("ben-models")] }));
 const load = (reader: Parameters<typeof loadHelpUse>[1], fellowId = ids.ana, read = router) => loadHelpUse(db, reader, fellowId, NOW, read);
 
 beforeAll(async () => {
@@ -43,8 +44,9 @@ describe("what a fellow used, on their profile", () => {
   it("is there for the fellow, with their own numbers", async () => {
     const use = await load({ id: ids.ana, roles: ["FELLOW"] });
     expect(use).toMatchObject({ own: true, tokens: [{ title: "A small problem", used: { tokensIn: 400, tokensOut: 40 } }], code: [{ id: `${RUN}-ana`, used: 4 }, { id: `${RUN}-ana2`, used: 2 }] });
+    expect(use!.models).toEqual([model("models")]);
     expect(use!.limits.map(({ name, quota }) => [name, quota.used])).toContainEqual(["Agent logs", 1]);
-    // Nothing about anyone else's key.
+    // Nothing about anyone else's keys, also not that they're there.
     expect(JSON.stringify(use)).not.toContain(`${RUN}-ben`);
   });
 
@@ -67,16 +69,19 @@ describe("what a fellow used, on their profile", () => {
     expect(await load({ id: ids.ben, roles: ["FELLOW"] }, ids.ben)).toBeNull();
   });
 
-  it("doesn't ask about a budget for someone with only a key for the models", async () => {
-    await db.routerKey.updateMany({ where: { userId: ids.ana }, data: { kind: "MODELS" } });
+  it("has only the kinds of key they have, and doesn't ask the router for someone with none", async () => {
+    const mine = { userId: ids.ana };
+    await db.routerKey.updateMany({ where: { ...mine, kind: "CODE" }, data: { userId: ids.ben } });
+    expect(await load({ id: ids.ana, roles: ["FELLOW"] })).toMatchObject({ code: null, models: [model("models")] });
+    await db.routerKey.updateMany({ where: { routerId: `${RUN}-models` }, data: { userId: ids.ben } });
     router.mockClear();
-    expect(await load({ id: ids.ana, roles: ["FELLOW"] })).toMatchObject({ code: null });
+    expect(await load({ id: ids.ana, roles: ["FELLOW"] })).toMatchObject({ code: null, models: null });
     expect(router).not.toHaveBeenCalled();
-    await db.routerKey.updateMany({ where: { routerId: { in: [`${RUN}-ana`, `${RUN}-ana2`] } }, data: { kind: "CODE" } });
+    await db.routerKey.updateMany({ where: { routerId: { in: ["ana", "ana2", "models"].map((id) => `${RUN}-${id}`) } }, data: mine });
   });
 
   it("says so when the router has no answer, or doesn't know the key", async () => {
     const answers: CodeUse[] = [{ state: "off" }, { state: "unavailable" }, { state: "ok", keys: [spend("ben", 1)], models: [] }];
-    for (const answer of answers) expect(await load({ id: ids.ana, roles: ["FELLOW"] }, ids.ana, vi.fn(async () => answer))).toMatchObject({ code: "unavailable" });
+    for (const answer of answers) expect(await load({ id: ids.ana, roles: ["FELLOW"] }, ids.ana, vi.fn(async () => answer))).toMatchObject({ code: "unavailable", models: "unavailable" });
   });
 });
