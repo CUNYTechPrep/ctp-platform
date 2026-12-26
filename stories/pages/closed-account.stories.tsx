@@ -25,7 +25,7 @@ const meta = {
         { itemId: "three", week: 2, position: 1, cohort, title: "Library hold", progress: "excused", submittedAt: null, submissionId: null },
         { itemId: "four", week: 2, position: 2, cohort, title: "Vet office", progress: "not-excused", submittedAt: null, submissionId: null },
       ],
-      tokens: [{ itemId: "one", week: 1, title: "The longest name", used: { requests: 3, tokensIn: 4200, tokensOut: 600, people: 1 }, features: { HINTS: 1800, INTERVIEWER: 3000 } }],
+      tokens: [{ itemId: "one", week: 1, title: "The longest name", used: { requests: 3, tokensIn: 4200, tokensOut: 600, tokensCached: null, tokensStored: null, cachedOf: 0, people: 1 }, features: { HINTS: 1800, INTERVIEWER: 3000 } }],
     },
   },
 } satisfies Meta<typeof ClosedAccountView>;
