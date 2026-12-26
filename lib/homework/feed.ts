@@ -1,8 +1,9 @@
-// The homework on a fellow's profile: what they still have to do, and what they
-// turned in or asked to be excused from. Only for that fellow and whoever may read their
-// work (lib/homework/access.ts), whatever the profile's visibility is. Anyone else
-// gets null, and the page then says nothing about it.
+// A fellow's homework, for their dashboard and their private page: what they still have
+// to do, and what they turned in or asked to be excused from. Only for that fellow and
+// whoever may read their work (lib/homework/access.ts). Anyone else gets null, and the
+// page then says nothing about it.
 
+import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { canReadSubmission, fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkViewer } from "./access";
 import { openTo, progressOf, type Progress } from "./fellow";
@@ -30,20 +31,39 @@ export type HomeworkFeed = { /** Whether it's the reader's own. */ own: boolean;
 
 const EXCUSE = { ASKED: "excuse-asked", APPROVED: "excused", DECLINED: "not-excused" } as const;
 
-/** The feed of `fellowId` in their newest cohort. Null for someone who isn't a fellow there, and for a reader it isn't for. */
-export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId: string, now: Date): Promise<HomeworkFeed | null> {
+/** Whose feed it is, what's in it, and which of that this reader may read. Null for a reader it isn't for. */
+async function feedFor(db: Db, viewer: HomeworkViewer, fellowId: string) {
   const own = viewer.userId === fellowId;
-  // Most people who open a profile are neither, so nothing more is looked up for them.
+  // Most people are neither, so nothing more is looked up for them.
   if (!own && !viewer.places.some(({ role }) => role !== "FELLOW")) return null;
   const place = fellowPlace(own ? viewer : await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }));
   // A closed account is in no section, so it has no feed.
   if (!place) return null;
   const { cohortId, sectionId } = place;
   const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, authorClosed: false, cohortId, sectionId: itemSectionId, authorSections: [{ id: sectionId, cohortId }] });
+  const where: Prisma.HomeworkItemWhereInput = { cohortId, OR: [{ submissions: { some: { userId: fellowId, status: "SUBMITTED" } } }, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] };
+  return { own, place, mayRead, where };
+}
+
+/** Whether loadHomeworkFeed has anything for this reader. It loads no homework, only which sections it's for, so a page that shows none of it can ask. */
+export async function hasHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId: string): Promise<boolean> {
+  const feed = await feedFor(db, viewer, fellowId);
+  if (!feed) return false;
+  if (feed.mayRead(null)) return true;
+  const items = await db.homeworkItem.findMany({ where: feed.where, distinct: ["sectionId"], select: { sectionId: true } });
+  return items.some(({ sectionId }) => feed.mayRead(sectionId));
+}
+
+/** The feed of `fellowId` in their newest cohort. Null for someone who isn't a fellow there, and for a reader it isn't for. */
+export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId: string, now: Date): Promise<HomeworkFeed | null> {
+  const feed = await feedFor(db, viewer, fellowId);
+  if (!feed) return null;
+  const { own, place, mayRead, where } = feed;
+  const { cohortId, sectionId } = place;
 
   const rows = (
     await db.homeworkItem.findMany({
-      where: { cohortId, OR: [{ submissions: { some: { userId: fellowId, status: "SUBMITTED" } } }, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] },
+      where,
       orderBy: [{ week: "asc" }, { position: "asc" }],
       select: {
         id: true,
