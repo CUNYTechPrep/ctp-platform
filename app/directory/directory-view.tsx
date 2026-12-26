@@ -7,7 +7,7 @@ import { ProfileCard, type ProfileCardData } from "@/components/ctp/profile-card
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { directoryHref, type DirectoryParams } from "@/lib/profiles/directory-params";
-import { ROLE_LABELS, ROLES } from "@/lib/roles";
+import { ACCOUNT_ROLES, ROLE_LABELS } from "@/lib/roles";
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50";
@@ -38,7 +38,7 @@ export function DirectoryView({ params, cohorts, result, pageCount, from, to, fi
         <label htmlFor="directory-role" className="text-sm font-medium">Role</label>
         <select id="directory-role" name="role" defaultValue={params.role ?? ""} className={selectClass}>
           <option value="">All roles</option>
-          {ROLES.map((role) => (
+          {ACCOUNT_ROLES.map((role) => (
             <option key={role} value={role}>
               {ROLE_LABELS[role]}
             </option>

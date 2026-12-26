@@ -73,12 +73,8 @@
   --role-alumni-foreground: oklch(0.99 0 0);
   --role-staff: oklch(0.28 0.05 262);
   --role-staff-foreground: oklch(0.99 0 0);
-  --role-recruiter: oklch(0.45 0.14 50);
-  --role-recruiter-foreground: oklch(0.99 0 0);
   --role-epl-partner: oklch(0.43 0.17 15);
   --role-epl-partner-foreground: oklch(0.99 0 0);
-  --role-guest: oklch(0.4 0.02 255);
-  --role-guest-foreground: oklch(0.99 0 0);
 
   --font-sans-stack: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-heading-stack: "Outfit Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
@@ -139,12 +135,8 @@
   --role-alumni-foreground: oklch(0.99 0 0);
   --role-staff: oklch(0.28 0.05 262);
   --role-staff-foreground: oklch(0.99 0 0);
-  --role-recruiter: oklch(0.45 0.14 50);
-  --role-recruiter-foreground: oklch(0.99 0 0);
   --role-epl-partner: oklch(0.43 0.17 15);
   --role-epl-partner-foreground: oklch(0.99 0 0);
-  --role-guest: oklch(0.4 0.02 255);
-  --role-guest-foreground: oklch(0.99 0 0);
 }
 
 @theme inline {
@@ -201,12 +193,8 @@
   --color-role-alumni-foreground: var(--role-alumni-foreground);
   --color-role-staff: var(--role-staff);
   --color-role-staff-foreground: var(--role-staff-foreground);
-  --color-role-recruiter: var(--role-recruiter);
-  --color-role-recruiter-foreground: var(--role-recruiter-foreground);
   --color-role-epl-partner: var(--role-epl-partner);
   --color-role-epl-partner-foreground: var(--role-epl-partner-foreground);
-  --color-role-guest: var(--role-guest);
-  --color-role-guest-foreground: var(--role-guest-foreground);
 }
 
 @layer base {

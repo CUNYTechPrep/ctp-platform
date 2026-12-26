@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadge } from "@/components/ctp/role-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { ROLES } from "@/lib/roles";
+import { ACCOUNT_ROLES } from "@/lib/roles";
 
 export default function HomePage() {
   return (
@@ -36,7 +36,7 @@ export default function HomePage() {
             <CardDescription>Every account has one role. Each role keeps its colour across the whole platform.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            {ROLES.map((role) => (
+            {ACCOUNT_ROLES.map((role) => (
               <RoleBadge key={role} role={role} />
             ))}
           </CardContent>

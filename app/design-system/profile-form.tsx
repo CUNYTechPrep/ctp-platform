@@ -12,12 +12,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { ROLE_LABELS, ROLES } from "@/lib/roles";
+import { ACCOUNT_ROLES, ROLE_LABELS } from "@/lib/roles";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Enter at least 2 characters.").max(60, "Keep it under 60 characters."),
   email: z.email("Enter a valid email address."),
-  role: z.enum(ROLES, { message: "Choose a role." }),
+  role: z.enum(ACCOUNT_ROLES, { message: "Choose a role." }),
   bio: z.string().max(280, "Keep the bio under 280 characters.").optional(),
   mentoring: z.boolean(),
   terms: z.boolean().refine((value) => value, "You must agree to continue."),
@@ -79,7 +79,7 @@ export function ProfileForm() {
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {ROLES.map((role) => (
+                  {ACCOUNT_ROLES.map((role) => (
                     <SelectItem key={role} value={role}>
                       {ROLE_LABELS[role]}
                     </SelectItem>

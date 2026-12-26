@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ROLE_LABELS, ROLES, type Role } from "@/lib/roles";
+import { ACCOUNT_ROLES, ROLE_LABELS, type AccountRole } from "@/lib/roles";
 import { DialogDemo, DropdownDemo, SheetDemo, ToastDemo, TooltipDemo } from "./overlays";
 import { ProfileForm } from "./profile-form";
 
@@ -55,14 +55,12 @@ const COLOR_SWATCHES = [
   { name: "chart-5", className: "bg-chart-5" },
 ] as const;
 
-const ROLE_SWATCHES: Record<Role, { token: string; className: string }> = {
+const ROLE_SWATCHES: Record<AccountRole, { token: string; className: string }> = {
   FELLOW: { token: "role-fellow", className: "bg-role-fellow text-role-fellow-foreground" },
   MENTOR: { token: "role-mentor", className: "bg-role-mentor text-role-mentor-foreground" },
   ALUMNI: { token: "role-alumni", className: "bg-role-alumni text-role-alumni-foreground" },
   STAFF: { token: "role-staff", className: "bg-role-staff text-role-staff-foreground" },
-  RECRUITER: { token: "role-recruiter", className: "bg-role-recruiter text-role-recruiter-foreground" },
   EPL_PARTNER: { token: "role-epl-partner", className: "bg-role-epl-partner text-role-epl-partner-foreground" },
-  GUEST: { token: "role-guest", className: "bg-role-guest text-role-guest-foreground" },
 };
 
 // A 1x1 SVG as a data URI, so the avatar image path is shown without any network request.
@@ -95,7 +93,7 @@ function Swatch({ name, className }: { name: string; className: string }) {
   );
 }
 
-function RoleSwatch({ role }: { role: Role }) {
+function RoleSwatch({ role }: { role: AccountRole }) {
   const swatch = ROLE_SWATCHES[role];
   return (
     <div className="flex flex-col gap-2">
@@ -127,7 +125,7 @@ export default function DesignSystemPage() {
         </div>
         <h3 className="font-heading text-lg font-semibold">Role colours</h3>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
-          {ROLES.map((role) => (
+          {ACCOUNT_ROLES.map((role) => (
             <RoleSwatch key={role} role={role} />
           ))}
         </div>
@@ -247,7 +245,7 @@ export default function DesignSystemPage() {
             <Badge variant="outline" className="border-transparent shadow bg-highlight text-highlight-foreground">Highlight</Badge>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {ROLES.map((role) => (
+            {ACCOUNT_ROLES.map((role) => (
               <RoleBadge key={role} role={role} />
             ))}
           </div>

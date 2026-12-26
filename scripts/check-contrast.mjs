@@ -81,7 +81,7 @@ function ratio(fgSpec, bgSpec) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const roles = ["fellow", "mentor", "alumni", "staff", "recruiter", "epl-partner", "guest"];
+const roles = ["fellow", "mentor", "alumni", "staff", "epl-partner"];
 
 // [foreground token, background token, minimum ratio]. Text pairs use 4.5:1.
 const TEXT = 4.5;
