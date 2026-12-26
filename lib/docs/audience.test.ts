@@ -27,10 +27,6 @@ describe("audiencesOf", () => {
     expect([...audiencesOf(["ALUMNI"], viewer(place("TA")))]).toEqual(["members", "homework", "reviewers"]);
     expect([...audiencesOf(["ALUMNI"], viewer())]).toEqual(["members"]);
   });
-  it("gives an alum who is a TA now the review pages, and any other alum none about homework", () => {
-    expect([...audiencesOf("ALUMNI", viewer(place("TA")))]).toEqual(["members", "homework", "reviewers"]);
-    expect([...audiencesOf("ALUMNI", viewer())]).toEqual(["members"]);
-  });
   it("gives a partner the pages about their account only, and a guest nothing", () => {
     expect([...audiencesOf(["EPL_PARTNER"], viewer())]).toEqual(["members"]);
     expect(audiencesOf(["GUEST"], viewer(place("FELLOW"))).size).toBe(0);

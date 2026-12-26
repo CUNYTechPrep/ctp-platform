@@ -64,7 +64,10 @@ async function showFirstLevel(db: Db, userId: string, shown: boolean): Promise<b
     // As in changeBadge, so a level that staff give right now isn't lost.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, cohortMemberships: { select: { role: true } }, badges: { select: BADGE_SELECT } } });
-    if (!user || !isOnLadder(rolesOf(user), user.cohortMemberships.map(({ role }) => role)) || badgesFrom(user.badges).level !== 1) return false;
+    if (!user || badgesFrom(user.badges).level !== 1) return false;
+    // Someone who lost the Fellow role while it was shown can still hide it.
+    const has = user.badges.some(({ kind }) => kind === "LEVEL");
+    if (!has && !isOnLadder(rolesOf(user), user.cohortMemberships.map(({ role }) => role))) return false;
     await tx.badge.deleteMany({ where: { userId, kind: "LEVEL" } });
     if (shown) await tx.badge.create({ data: { userId, kind: "LEVEL", level: 1, shown } });
     return true;
