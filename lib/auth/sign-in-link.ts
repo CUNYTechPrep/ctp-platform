@@ -2,7 +2,7 @@
 // in. Mail systems open links to check them, and Better Auth's own address uses
 // up the link the first time that anything opens it.
 
-import { OWN_PROFILE, safeNextPath } from "./redirect";
+import { AFTER_SIGN_IN, safeNextPath } from "./redirect";
 
 export const SIGN_IN_LINK_PAGE = "/sign-in/confirm";
 /** Where the button sends its form. */
@@ -15,7 +15,7 @@ export type SignInLink = Record<(typeof FIELDS)[number], string>;
 export function readSignInLink(get: (name: string) => unknown): SignInLink | null {
   const token = get("token");
   if (typeof token !== "string" || !/^[\w-]{1,200}$/.test(token)) return null;
-  return { token, callbackURL: safeNextPath(get("callbackURL"), OWN_PROFILE), errorCallbackURL: safeNextPath(get("errorCallbackURL"), "/sign-in") };
+  return { token, callbackURL: safeNextPath(get("callbackURL"), AFTER_SIGN_IN), errorCallbackURL: safeNextPath(get("errorCallbackURL"), "/sign-in") };
 }
 
 /** The address for the email, from the one that Better Auth made. */
