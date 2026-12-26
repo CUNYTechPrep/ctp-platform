@@ -32,13 +32,15 @@ Data team's queries. This is the process for any change under `prisma/`.
 
 | Rule | Why | Checked by |
 | --- | --- | --- |
-| Never edit or delete a migration that is already on the base branch | Staging and production have already run it; an edit never reaches them | `scripts/check-migrations.mjs` (CI job **Migration rules**) |
+| Never edit or delete a migration that is already on the base branch | Staging and production have already run it; an edit never reaches them | `scripts/check-migrations.mjs` (the **Migration rules** check) |
 | A new migration's timestamp is newer than every migration on the base | Migrations run in name order; an older name would run out of order | same |
 | A migration folder holds only `migration.sql` | Prisma reads only that file | same |
 | Every schema change has a migration, and every migration matches the schema | Otherwise the next `pnpm db:migrate` creates a surprise migration for someone else | `pnpm db:check` in the main CI job |
 | Views in `analytics` hide personal fields | The Data teams' rule | `lib/analytics/views.test.ts` |
 
-If someone merges a migration while your PR is open, the order check fails.
+The check only runs again when your PR changes. So if someone merges a migration
+while yours is open, it still looks green until you update the branch, which GitHub
+asks for before the merge once Ryan's setup below is done. Then the order check fails.
 Rebase, delete your migration folder, run `pnpm db:migrate --name …` again (it
 gets a new timestamp), and push.
 
@@ -76,5 +78,7 @@ has no owner, so teams review their own work.
 Ryan's setup: in **Settings → Branches**, add a rule (or ruleset) for `main`
 with **Require a pull request**, **Require review from Code Owners**, and the
 status checks **Typecheck, lint, test, build and page-error gate** and
-**Migration rules**. When a GitHub team for the Platform rotation exists, add
+**Migration rules**. Turn on **Require branches to be up to date before
+merging** there too. Without it, two PRs that each add a migration can both be
+green and still merge in the wrong order. When a GitHub team for the Platform rotation exists, add
 it to the lines in `CODEOWNERS`.
