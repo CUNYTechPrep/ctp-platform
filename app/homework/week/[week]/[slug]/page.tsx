@@ -51,7 +51,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       {problem.appMap && <AppMap map={problem.appMap} />}
     </div>
   );
-  const besideAnswer = code !== null || problem.diagrams !== "NONE";
+  const besideAnswer = code !== null || problem.diagrams !== "NONE" || interview !== null;
   const answer = (
     <LatestAnswer
       // Nothing typed here stays on the page when someone else signs in.

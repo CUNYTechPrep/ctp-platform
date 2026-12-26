@@ -49,7 +49,7 @@ export type AnswerProps = DraftOwner & {
   /** Whether Haiku is there, so a hint sends their work to Claude. */
   toClaude: boolean;
   turnIn: TurnInView;
-  /** The problem, when the interviewer goes next to it: under it for code, and to its right for a drawing. */
+  /** The problem, when this lays it out: as the first turn of the chat if there is an interviewer, and above or beside their work if not. */
   beside?: ReactNode;
   /** Stories pass their own. */
   send?: Send;
@@ -68,10 +68,10 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ title, changed, ...chat }: { title: string; itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
+function InterviewBox({ title, opening, changed, ...chat }: { title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const talk = useInterview(chat);
-  return <InterviewChat title={title} talk={talk} changed={changed} />;
+  return <InterviewChat title={title} opening={opening} talk={talk} changed={changed} />;
 }
 
 /** The work is in a repo, so they only turn in its link. */
@@ -212,7 +212,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   }
 
   const interviewer = interview && mode !== "look" && (
-    <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <InterviewBox title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -256,30 +256,25 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
           <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addQuote} />
         </div>
       )}
-      {!beside && interviewer}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
       {entry && <EntryList title="Your entries from other weeks" entries={entry.before} />}
     </div>
   );
   if (!beside) return work;
-  // A drawing has its own chat to the right of it, so the interviewer goes on the right too, next to the problem.
-  if (drawing)
+  // With an interviewer, the problem is the first thing said in the chat.
+  const problem = interviewer || beside;
+  if (code)
     return (
-      <div className="grid gap-8">
-        <div className={cn("grid gap-4", interviewer && "lg:grid-cols-[minmax(0,1fr)_22rem]")}>
-          <div className="min-w-0">{beside}</div>
-          {interviewer && <div className="min-w-0">{interviewer}</div>}
-        </div>
+      <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
+        <div className="min-w-0">{problem}</div>
         {work}
       </div>
     );
+  // A drawing has its own chat to the right of it, so it needs the whole width.
   return (
-    <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
-      <div className="grid min-w-0 content-start gap-6">
-        {beside}
-        {interviewer}
-      </div>
+    <div className={cn("grid gap-8", !drawing && "max-w-3xl")}>
+      <div className="min-w-0">{problem}</div>
       {work}
     </div>
   );
