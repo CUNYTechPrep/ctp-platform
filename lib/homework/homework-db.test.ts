@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
+import type { FindGitHubAccount } from "../auth/github-account";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { canPublish, canReadSubmission, canReviewSection, loadHomeworkViewer, reviewSections, type HomeworkViewer } from "./access";
@@ -101,6 +102,28 @@ describe("sections and access", () => {
     expect(rows.map(({ githubLogin, userId }) => [githubLogin, userId !== null])).toEqual([[login("new"), false], [login("tue"), true]]);
   });
 
+  it("writes down who came, left or changed, and nothing for a file that changes nothing", async () => {
+    const plan = sections([{ github: login("tue"), role: "FELLOW" }, { github: login("log"), role: "TA" }]);
+    await saveSections(db, plan);
+    const { id: sectionId, name } = await db.section.findFirstOrThrow({ where: { cohortId, slug: "tuesday" } });
+    const { userId: tueId } = await viewer("tue");
+    const added = { id: { notIn: (await db.auditLog.findMany({ select: { id: true } })).map(({ id }) => id) }, OR: [{ targetId: sectionId }, { metadata: { path: ["sectionId"], equals: sectionId } }] };
+    const since = async () => (await db.auditLog.findMany({ where: added, orderBy: { action: "asc" }, select: { actorId: true, action: true, targetType: true, targetId: true, metadata: true } }));
+    await saveSections(db, plan);
+    expect(await since()).toEqual([]);
+
+    const next = { ...plan, sections: plan.sections.map((section) => (section.slug === "tuesday" ? { ...section, name: "Tuesday night", classes: section.classes.slice(0, 1), members: [{ github: login("tue"), role: "FELLOW" as const, interviewPrep: true }, { github: login("late"), role: "TA" as const }] } : section)) };
+    const gone = plan.sections.find(({ slug }) => slug === "tuesday")!.classes.slice(1).map(({ week }) => week);
+    await saveSections(db, next);
+    expect(await since()).toEqual([
+      { actorId: null, action: "section.changed", targetType: "section", targetId: sectionId, metadata: { from: name, to: "Tuesday night", ...(gone.length > 0 ? { weeks: gone } : {}) } },
+      { actorId: null, action: "section.member_added", targetType: "github_login", targetId: login("late"), metadata: { sectionId, role: "TA", interviewPrep: false } },
+      { actorId: null, action: "section.member_changed", targetType: "user", targetId: tueId, metadata: { sectionId, from: "FELLOW", to: "FELLOW", interviewPrep: true } },
+      { actorId: null, action: "section.member_removed", targetType: "github_login", targetId: login("log"), metadata: { sectionId, role: "TA" } },
+    ]);
+    await saveSections(db, plan);
+  });
+
   it("connects someone who signed in before they were added", async () => {
     const { userId } = await viewer("early");
     await saveSections(db, sections([{ github: login("early"), role: "FELLOW" }]));
@@ -114,6 +137,29 @@ describe("sections and access", () => {
     expect(await saveSections(db, { ...both, sections: [{ ...friday, members: [...friday.members, mover] }] })).toEqual({ ok: false, message: expect.stringContaining("already a fellow in tuesday") });
     expect(await saveSections(db, { ...both, sections: [{ ...tuesday, members: [] }, { ...friday, members: [...friday.members, mover] }] })).toMatchObject({ ok: true });
     await saveSections(db, both);
+  });
+
+  it("keeps a place for the GitHub account it was given to, whatever its login is", async () => {
+    const lookups: string[] = [];
+    const findGitHub = (number: string): FindGitHubAccount => async (name) => {
+      lookups.push(name);
+      return { ok: true, account: { id: `${number}-${RUN}`, login: name, name: null } };
+    };
+    const save = (name: string, number: string) => saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections: [{ ...sections([]).sections[0], members: [{ github: login(name), role: "FELLOW" }] }] }), { findGitHub: findGitHub(number) });
+    const signIn = async (email: string, githubLogin: string, number: string) => {
+      const user = await db.user.create({ data: { name: email, email: `${login(email)}@ctp-test.example`, emailVerified: true, githubLogin, accounts: { create: { providerId: "github", accountId: `${number}-${RUN}` } } } });
+      return { user, slugs: (await loadHomeworkViewer(db, user)).places.map(({ sectionSlug }) => sectionSlug) };
+    };
+    expect(await save("moving", "100")).toMatchObject({ ok: true, lookedUp: [{ login: login("moving"), id: `100-${RUN}` }] });
+    // The number decides, and the login is only for people to read.
+    expect((await signIn("other", login("moving"), "200")).slugs).toEqual([]);
+    const { user, slugs } = await signIn("moved", login("moved"), "100");
+    expect(slugs).toEqual(["tuesday"]);
+    // The same file again asks GitHub nothing, and a file with the new login keeps them in.
+    expect(await save("moving", "200")).toMatchObject({ ok: true, lookedUp: [] });
+    expect(lookups).toEqual([login("moving")]);
+    expect(await save("moved", "100")).toMatchObject({ ok: true });
+    expect(await db.sectionMember.findMany({ where: { section: { cohortId, slug: "tuesday" } }, select: { githubLogin: true, userId: true } })).toEqual([{ githubLogin: login("moved"), userId: user.id }]);
   });
 
   it("refuses a fellow in two sections, and dates out of order", () => {

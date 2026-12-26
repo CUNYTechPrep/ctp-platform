@@ -138,6 +138,13 @@ export const PAGES = {
       { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
     ],
   },
+  "/admin/audit": {
+    variants: [
+      { name: "audit log", path: "/admin/audit", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "one kind, for some days", path: "/admin/audit?kind=sections&from=2026-01-01&to=2099-12-31", expect: STAFF_ONLY },
+      { name: "filters that aren't there", path: "/admin/audit?person=gate-nobody&kind=gate&from=2027-02-31&before=gate", expect: STAFF_ONLY },
+    ],
+  },
   "/homework": {
     // The guest isn't in a section, and reads what to do about it.
     variants: [
@@ -300,6 +307,13 @@ export const APIS = [
     route: "/api/admin/router-limits",
     method: "PUT",
     path: "/api/admin/router-limits",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no key's limit changes.
+    route: "/api/admin/router-keys/prompt-limit",
+    method: "PUT",
+    path: "/api/admin/router-keys/prompt-limit",
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {

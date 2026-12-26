@@ -8,6 +8,7 @@ import { z } from "zod";
 import { addTokens, noTokens, type AskRouter, type Tokens } from "../ai/classroom-router";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
+import { takeTry } from "./ai-tries";
 import type { Diagram } from "./diagram";
 import { diagramToText } from "./diagram-text";
 import { canStillChange, openTo } from "./fellow";
@@ -298,7 +299,7 @@ export async function askForChanges(ask: AskRouter, diagram: Diagram, text: stri
 
 type Asked = { place: HomeworkPlace; userId: string; itemId: string; now: Date };
 
-/** Only on an exercise with a drawing that they can still change. "unavailable" takes nothing from the day. */
+/** Only on an exercise with a drawing that they can still change. "unavailable" takes nothing from the 30 a day. */
 export async function describeDrawing(db: Db, { place, userId, itemId, now }: Asked, { text, diagram, earlier }: { text: string; diagram: Diagram; earlier: Earlier[] }, router: AskRouter): Promise<{ result: "ok"; drawn: Drawn } | { result: "limit" | "unavailable" | "missing" | "closed" }> {
   const [item, classes] = await Promise.all([
     db.homeworkItem.findFirst({
@@ -316,7 +317,7 @@ export async function describeDrawing(db: Db, { place, userId, itemId, now }: As
   // The row goes in first and takes a place in the day, so two tabs can't both take the last one.
   const id = await db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
-    if ((await tx.drawingAsk.count({ where: drawingsOfToday(userId, now) })) >= DRAWINGS_A_DAY) return null;
+    if ((await tx.drawingAsk.count({ where: drawingsOfToday(userId, now) })) >= DRAWINGS_A_DAY || !(await takeTry(tx, userId, now))) return null;
     return (await tx.drawingAsk.create({ data: { itemId, userId, createdAt: now }, select: { id: true } })).id;
   });
   if (!id) return { result: "limit" };

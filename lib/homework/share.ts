@@ -11,18 +11,26 @@ import { canBeShared, hasItem, type HomeworkReview } from "./share-state";
 export async function flagToShare(db: Db, viewer: HomeworkViewer, submissionId: string, note: string | null): Promise<"saved" | "missing" | "not-turned-in"> {
   const submission = await db.submission.findUnique({
     where: { id: submissionId },
-    select: { userId: true, status: true, item: { select: { kind: true, cohortId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
+    select: { userId: true, itemId: true, status: true, item: { select: { kind: true, cohortId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
   });
   if (!submission || submission.userId === viewer.userId || submission.user.status === "CLOSED") return "missing";
-  const { userId, status, item, user } = submission;
+  const { userId, itemId, status, item, user } = submission;
   if (!canBeShared(item.kind) || !canReadSubmission(viewer, { userId, authorClosed: false, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
-  if (note === null) {
-    await db.shareFlag.deleteMany({ where: { submissionId } });
-    return "saved";
-  }
-  if (status !== "SUBMITTED") return "not-turned-in";
-  const flag = { note, flaggedById: viewer.userId };
-  await db.shareFlag.upsert({ where: { submissionId }, update: flag, create: { submissionId, ...flag } });
+  if (note !== null && status !== "SUBMITTED") return "not-turned-in";
+  await db.$transaction(async (tx) => {
+    // Two people can press the button at once. The second waits here, and then sees what the first did.
+    await tx.$queryRaw`SELECT id FROM submissions WHERE id = ${submissionId} FOR NO KEY UPDATE`;
+    const before = await tx.shareFlag.findUnique({ where: { submissionId }, select: { note: true } });
+    if ((before?.note ?? null) === note) return;
+    if (note === null) await tx.shareFlag.delete({ where: { submissionId } });
+    else {
+      const flag = { note, flaggedById: viewer.userId };
+      await tx.shareFlag.upsert({ where: { submissionId }, update: flag, create: { submissionId, ...flag } });
+    }
+    // Only that there's a note or another one, never what it says.
+    const action = note === null ? "share_flag.removed" : before ? "share_flag.note_changed" : "share_flag.added";
+    await tx.auditLog.create({ data: { actorId: viewer.userId, action, targetType: "user", targetId: userId, metadata: { itemId, submissionId } } });
+  });
   return "saved";
 }
 

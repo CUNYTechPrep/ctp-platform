@@ -2,7 +2,8 @@
 // AuditLog row, so an invitation can never be created or revoked without a trail.
 // Callers check the actor is STAFF (route handlers do this before calling here).
 
-import { emailsWithAccount, hasAccount, type Db } from "../auth/store";
+import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
+import { emailsWithAccount, forGitHubAccount, hasAccount, type Db } from "../auth/store";
 import { ACCOUNT_ROLES, rolesOf, type Role } from "../roles";
 import { placementProblem } from "./placement";
 import { checkInvitationTarget } from "./policy";
@@ -29,16 +30,16 @@ export type InvitationView = {
 const CLOSED_ACCOUNT = "This person's account was removed, so an invitation wouldn't let them in. It's on the People page, under Closed.";
 
 export type CreateInvitationResult =
-  | { ok: true; invitation: InvitationView; warnings: string[] }
-  | { ok: false; status: 400 | 404 | 409; message: string; errors?: string[]; account?: AccountFound };
+  | { ok: true; invitation: InvitationView; warnings: string[]; /** Who has the GitHub login, so staff can see that it's the right person. */ gitHub: GitHubAccount | null }
+  | { ok: false; status: 400 | 404 | 409 | 422 | 503; message: string; errors?: string[]; account?: AccountFound; field?: "githubLogin" };
 
 /** Someone an invitation would be for who has an account already. They get the role added to it instead. */
 export type AccountFound = { id: string; name: string; email: string; roles: Role[]; suspended: boolean };
 
-/** The accounts with this email or this GitHub login: none, one, or two when they belong to different people. */
-async function findAccounts(db: Db, { email, githubLogin }: { email: string | null; githubLogin: string | null }): Promise<(AccountFound & { closed: boolean })[]> {
+/** The accounts with this email or this GitHub account: none, one, or two when they belong to different people. */
+async function findAccounts(db: Db, { email, gitHub }: { email: string | null; gitHub: GitHubAccount | null }): Promise<(AccountFound & { closed: boolean })[]> {
   const rows = await db.user.findMany({
-    where: { AND: [hasAccount, { OR: [...(email ? [{ email }] : []), ...(githubLogin ? [{ githubLogin }] : [])] }] },
+    where: { AND: [hasAccount, { OR: [...(email ? [{ email }] : []), ...(gitHub ? [{ githubLogin: gitHub.login }, { accounts: { some: { providerId: "github", accountId: gitHub.id } } }] : [])] }] },
     select: { id: true, name: true, email: true, role: true, extraRoles: true, status: true },
   });
   return rows.map(({ role, extraRoles, status, ...account }) => ({ ...account, roles: rolesOf({ role, extraRoles }), suspended: status !== "ACTIVE", closed: status === "CLOSED" }));
@@ -53,9 +54,9 @@ async function findAccounts(db: Db, { email, githubLogin }: { email: string | nu
  */
 export async function createInvitation(
   db: Db,
-  input: { actorId: string; values: InvitationInput; now: Date },
+  input: { actorId: string; values: InvitationInput; now: Date; findGitHub: FindGitHubAccount },
 ): Promise<CreateInvitationResult> {
-  const { actorId, values, now } = input;
+  const { actorId, values, now, findGitHub } = input;
   const email = normalizeEmailInput(values.email);
   const githubLogin = normalizeGithubInput(values.githubLogin);
   const cohortId = values.cohortId === "" ? null : values.cohortId;
@@ -69,7 +70,11 @@ export async function createInvitation(
   const problem = await placementProblem(db, { cohortId, organizationId });
   if (problem) return { ok: false, status: 400, message: problem };
 
-  const accounts = await findAccounts(db, { email, githubLogin });
+  const found = githubLogin ? await findGitHub(githubLogin) : null;
+  if (githubLogin && found && !found.ok) return { ok: false, status: found.reason === "missing" ? 422 : 503, message: gitHubProblem(githubLogin, found.reason), field: "githubLogin" };
+  const gitHub = found?.ok ? found.account : null;
+
+  const accounts = await findAccounts(db, { email, gitHub });
   if (accounts.some(({ closed }) => closed)) return { ok: false, status: 409, message: CLOSED_ACCOUNT };
   if (accounts.length > 1) return { ok: false, status: 409, message: "This email and this GitHub login belong to two different accounts. Use one of them." };
   if (accounts[0]) {
@@ -85,9 +90,9 @@ export async function createInvitation(
     });
     if (duplicate) warnings.push("A pending invitation already exists for this email address.");
   }
-  if (githubLogin) {
+  if (gitHub) {
     const duplicate = await db.invitation.findFirst({
-      where: { githubLogin, ...statusWhere("pending", now) },
+      where: { AND: [statusWhere("pending", now), { OR: forGitHubAccount({ githubLogin, githubIds: [gitHub.id] }) }] },
       select: { id: true },
     });
     if (duplicate) warnings.push("A pending invitation already exists for this GitHub login.");
@@ -99,6 +104,7 @@ export async function createInvitation(
       data: {
         email,
         githubLogin,
+        githubId: gitHub?.id ?? null,
         role: values.role,
         cohortId,
         organizationId,
@@ -117,6 +123,7 @@ export async function createInvitation(
           role: row.role,
           email,
           githubLogin,
+          githubId: gitHub?.id ?? null,
           cohortId,
           organizationId,
           expiresAt: expiresAt.toISOString(),
@@ -129,6 +136,7 @@ export async function createInvitation(
   return {
     ok: true,
     warnings,
+    gitHub,
     invitation: toView(created, now),
   };
 }

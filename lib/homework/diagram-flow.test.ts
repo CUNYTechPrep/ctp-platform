@@ -54,6 +54,15 @@ describe("the way an arrow goes", () => {
     // Slow only next to the drawings people make. This catches a way that takes many seconds, on any computer.
     expect(performance.now() - start).toBeLessThan(3_000);
   });
+
+  it("still gives every arrow a way when the boxes lie on top of each other", () => {
+    const boxes = Object.fromEntries(Array.from({ length: MAX_PIECES }, (_, at) => [String(at), box((at * 37) % 150, (at * 11) % 40)]));
+    const arrows = Array.from({ length: 40 }, (_, at): [string, string, string] => [String((at * 7) % MAX_PIECES), String((at * 11 + 1) % MAX_PIECES), "photo"]);
+    const start = performance.now();
+    for (const way of route(boxes, ...arrows)) expect(way.points.length).toBeGreaterThan(1);
+    // There are a million ways here, and it stops looking long before that.
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
 });
 
 it("puts an arrowhead on both ends only when the arrow goes both ways", () => {

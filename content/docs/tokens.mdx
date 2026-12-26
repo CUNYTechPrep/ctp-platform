@@ -31,7 +31,7 @@ Tokens are pieces of words, and they're what the platform pays for. **Out** cost
 
 Fellows, TAs, instructors and staff can have keys, and more than one. Alumni, mentors and partners can't. There are two kinds, and neither can do what the other one does:
 
-- **Claude Code:** for Claude Code, with a budget for each month.
+- **Claude Code:** for coding with an agent, with a budget for each month. For now it works in tools that can use OpenAI's format, such as OpenCode, and not in Claude Code itself.
 - **Models:** for trying the other models on their own computer.
 
 1. Press **Create key**, then type a name or a GitHub login to find the person, and pick the kind.
@@ -64,6 +64,20 @@ Stopped keys and keys past their last day stay in the tables, and what they used
 At a limit, that part stops working for the key until the month is over, or the hour for the Claude models. With 0, nobody can use it.
 
 Fellows see the limits of their own keys on their profile, and can't change them.
+
+## Tokens in one request
+
+**Tokens in one request** sets how long a prompt and a reply can be. It holds for every key.
+
+- **One prompt** has a limit, and this page shows the amount now. A prompt is all that's sent at once: the instructions, the files and the conversation so far. Longer ones cost a lot more.
+- A prompt over the limit is refused, and costs nothing. The error says how long it was. The person can start a new chat, or send less at once.
+- A reply over its limit stops there, in the middle of a sentence if need be.
+
+To change one, type a number of tokens, or leave the box empty for the default. Then press **Save token limits**. It can take a minute until every key follows.
+
+To let one key send longer prompts, press **Prompt limit** next to it and type a number. Leave the box empty to take that away again. The table shows which keys have their own limit.
+
+For Claude Code keys and for summaries, the count is an estimate. A prompt close to the limit can be refused a bit early, or get through.
 
 ## The bill
 
