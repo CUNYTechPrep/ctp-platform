@@ -11,7 +11,7 @@ type Story = StoryObj<typeof meta>;
 
 const now = new Date("2027-03-16T12:00:00Z");
 const key = (id: string, used: number) => ({ id, name: `code-${id}`, used, limit: 5 });
-const use: CodeUse = { state: "ok", keys: [{ ...key("1", 1.35), expires: "2027-05-16T04:00:00.000Z" }, { ...key("2", 3), expires: "2027-03-01T05:00:00.000Z" }, key("3", 5), key("4", 4.2), key("5", 0)], models: [{ id: "6", name: "models-6" }, { id: "7", name: "models-7" }] };
+const use: CodeUse = { state: "ok", keys: [{ ...key("1", 1.35), expires: "2027-05-16T04:00:00.000Z" }, { ...key("2", 3), expires: "2027-03-01T05:00:00.000Z" }, key("3", 5), key("4", 4.2), key("5", 0)], models: [{ id: "6", name: "models-6", state: "paused" }, { id: "7", name: "models-7" }] };
 const person = (id: string, name: string, as: KeyHolder["as"], keys: string[]): KeyHolder => ({ id, name, handle: `example-${id}`, as, keys });
 const people = [person("ana", "Ana Ruiz", "Fellow", ["1", "6"]), person("ben", "Ben Cole", "TA", ["2"]), person("cy", "Cy Park", null, ["3"]), person("di", "Di Moss", "Staff", [])];
 const optionsIn = (screen: { getAllByRole: (role: "option") => HTMLElement[] }) => screen.getAllByRole("option").map(({ textContent }) => textContent);
@@ -24,10 +24,13 @@ export const Staff: Story = {
     const rows = canvas.getAllByRole("rowheader").map(({ textContent }) => textContent);
     await expect(rows[0]).toMatch(/Cy Park.*Used up/);
     await expect(rows[1]).toMatch(/Not linked to anyone.*Close to running out/);
-    await expect(rows[2]).toMatch(/Ben Cole.*stopped working after Feb 28, 2027.*Runs out around Mar 26/);
-    await expect(canvas.getByRole("rowheader", { name: /Ana Ruiz.*code-1/ })).toHaveTextContent("works until May 15, 2027");
+    await expect(rows[2]).toMatch(/Ana Ruiz.*Key code-1 works until May 15, 2027/);
+    // Stopped keys come last, and nothing warns about their budget.
+    await expect(rows[4]).toMatch(/^Ben ColeKey code-2 stopped working after Feb 28, 2027$/);
     const models = within(canvas.getByRole("region", { name: "Keys for the models" }));
     await expect(models.getAllByRole("rowheader").map(({ textContent }) => textContent)).toEqual(["Not linked to anyone", "Ana Ruiz"]);
+    await expect(models.getByRole("cell", { name: "models-6 is paused" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Stop key/ })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Choose who uses key code-4" }));
     const screen = within(document.body);
     await expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -73,7 +76,7 @@ async function createFor(canvasElement: HTMLElement, kind?: string, noLastDay = 
   if (noLastDay) {
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "No last day" }));
     await expect(lastDay).toBeDisabled();
-    await expect(lastDay).toHaveAccessibleDescription(/works until someone deletes it/);
+    await expect(lastDay).toHaveAccessibleDescription(/works until staff stop it/);
   }
   if (kind) {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "What it's for" }));
@@ -83,6 +86,39 @@ async function createFor(canvasElement: HTMLElement, kind?: string, noLastDay = 
   await userEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
   return screen;
 }
+
+/** It works on every key, also one that an app may be using. A key that's off for good has no button. */
+export const StaffStopsKey: Story = {
+  render: () => <CodeUseView use={{ ...use, keys: [key("4", 1), { ...key("2", 3), state: "off" }] }} people={people} now={now} canStop />,
+  play: async ({ canvasElement }) => {
+    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ ok: true }, 200)));
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    const sent = (id: string, state: string) => expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/state", expect.objectContaining({ body: JSON.stringify({ routerId: id, state }) }));
+    const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    try {
+      await expect(canvas.getByRole("rowheader", { name: /Key code-2 is turned off/ })).toBeVisible();
+      await expect(canvas.queryByRole("button", { name: /key code-2$/ })).toHaveTextContent("Change");
+      await userEvent.click(canvas.getByRole("button", { name: "Stop key code-4" }));
+      await expect(await screen.findByRole("dialog")).toHaveTextContent("It isn't linked to anyone, so an app may be using it.");
+      await expect(send).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Pause" }));
+      await sent("4", "paused");
+      await closed();
+      await userEvent.click(canvas.getByRole("button", { name: "Stop key code-4" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Turn off for good" }));
+      await sent("4", "off");
+      await closed();
+      await userEvent.click(canvas.getByRole("button", { name: "Resume key models-6" }));
+      await expect(await screen.findByRole("dialog")).toHaveTextContent("Ana Ruiz uses it.");
+      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Resume" }));
+      await sent("6", "active");
+      await closed();
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
 
 /** The key is there once, and only Done closes it. */
 export const StaffCreatesKey: Story = {

@@ -28,10 +28,15 @@ export function stopsAfter(day: string, now: Date): Date | null {
 }
 
 /** "works until May 15, 2027", or that it's over. Null without an end. */
-export function untilInWords(expires: string | undefined, now: Date): string | null {
+function untilInWords(expires: string | undefined, now: Date): string | null {
   if (!expires) return null;
   const end = new Date(expires);
   // The moment itself is the start of the next day.
   const last = IN_WORDS.format(new Date(end.getTime() - 1));
   return end <= now ? `stopped working after ${last}` : `works until ${last}`;
 }
+
+type Standing = { expires?: string; state?: "paused" | "off" };
+/** What comes after the key's name: that it's stopped, or its last day. Null for a key that just works. */
+export const standing = ({ expires, state }: Standing, now: Date) => (state === "off" ? "is turned off" : state === "paused" ? "is paused" : untilInWords(expires, now));
+export const works = ({ expires, state }: Standing, now: Date) => !state && (!expires || new Date(expires) > now);

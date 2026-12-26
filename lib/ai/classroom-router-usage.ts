@@ -10,7 +10,7 @@ const TIMEOUT_MS = 3_000;
 const KEEP_MS = 60_000;
 
 const answerSchema = z.object({
-  keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().positive().optional() })),
+  keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), state: z.enum(["paused", "off"]).optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().positive().optional() })),
 });
 
 export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch): Promise<CodeUse> {
@@ -31,8 +31,8 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
     const { keys } = answerSchema.parse(await response.json());
     return {
       state: "ok",
-      keys: keys.flatMap(({ id, name, scopes, expires, code_usd_used_this_month: used, code_usd_per_month: limit }) => (scopes.includes("code") && used !== undefined && limit !== undefined ? [{ id, name: name || id, used, limit, ...(expires ? { expires } : {}) }] : [])),
-      models: keys.flatMap(({ id, name, scopes, expires }) => (scopes.length > 0 && !scopes.includes("code") ? [{ id, name: name || id, ...(expires ? { expires } : {}) }] : [])),
+      keys: keys.flatMap(({ id, name, scopes, expires, state, code_usd_used_this_month: used, code_usd_per_month: limit }) => (scopes.includes("code") && used !== undefined && limit !== undefined ? [{ id, name: name || id, used, limit, ...(expires ? { expires } : {}), ...(state ? { state } : {}) }] : [])),
+      models: keys.flatMap(({ id, name, scopes, expires, state }) => (scopes.length > 0 && !scopes.includes("code") ? [{ id, name: name || id, ...(expires ? { expires } : {}), ...(state ? { state } : {}) }] : [])),
     };
   } catch {
     console.error("classroom router: no Claude Code numbers, because it didn't answer in time or not in its format");
@@ -41,6 +41,11 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
 }
 
 let kept: { at: number; use: CodeUse } | null = null;
+
+/** After a change, so the next page asks again. Other servers can still have the old answer for a minute. */
+export function forgetCodeUse(): void {
+  kept = null;
+}
 
 /** The same answer for a minute, also when there was none, so a slow router doesn't slow every page. */
 export async function getCodeUse(): Promise<CodeUse> {

@@ -134,12 +134,13 @@ for the fellow's own profile.
 | `CLASSROOM_ROUTER_USAGE_URL` | The full address of the router's list of keys, for example `https://router.example/admin/keys` |
 | `CLASSROOM_ROUTER_USAGE_TOKEN` | The router's read-only token, which the router calls `ADMIN_READ_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
   `expires`, `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`. Of the other
   keys it takes only `id`, `name` and `expires`
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
-  this list, and the create-only one makes keys. Neither can do anything else. They go in a
+  this list, the create-only one makes keys, and the pause-only one stops them. None can do anything else. They go in a
   header, from the server, never in the address
 - Staff say on `/admin/tokens` which key is whose. `router_keys` has a UUID of ours and
   the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
@@ -163,8 +164,20 @@ create-only token, and links the new key to them. Somebody can have more than on
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
   refuses the key from then on. It can't be changed later. A router without support for `expires` makes a key
   without an end, and staff see that (`lib/ai/key-dates.ts`)
-- The platform can't delete a key. That needs the admin token too
+- The platform can't delete a key. Turn it off instead
 - Without `CLASSROOM_ROUTER_CREATE_TOKEN` there's no button
+
+### Pausing a key, or turning it off
+
+**Stop** on `/admin/tokens` works on every key the router has, also one that isn't linked to anyone.
+`lib/ai/stop-router-key.ts` sends a `POST` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/state` with the pause-only token.
+
+- `paused` can be resumed. `off` is for good: only the router's admin token can turn the key on again
+- Nothing is deleted. The key stays in the router's list and usage reports, in our tables and in `router_keys`, and
+  what it used still counts. An expired key is the same
+- Each change is in `audit_logs`: `router_key.paused`, `router_key.resumed`, `router_key.turned_off`
+- It can take a minute until every place the router runs in has the change
+- Without `CLASSROOM_ROUTER_PAUSE_TOKEN` there's no button
 
 ### Working on it without a key
 

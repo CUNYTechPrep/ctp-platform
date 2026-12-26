@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
-import { dayInNewYork, latestDay, nextMiddleOfMay, untilInWords } from "@/lib/ai/key-dates";
+import { dayInNewYork, latestDay, nextMiddleOfMay, standing } from "@/lib/ai/key-dates";
 import { copyText } from "@/lib/copy-text";
 
 import { closeListFirst, PersonBox, personIn } from "./person-box";
@@ -49,7 +49,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
     try {
       const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind, lastDay: noLastDay ? null : lastDay }) });
       const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; expires?: string | null; message?: string } | null;
-      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: picked.name, until: untilInWords(body.expires ?? undefined, now), noEnd: !noLastDay && !body.expires });
+      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: picked.name, until: standing({ expires: body.expires ?? undefined }, now), noEnd: !noLastDay && !body.expires });
       else setError(body?.message ?? "Try again in a moment.");
     } catch {
       setError("We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again.");
@@ -108,7 +108,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
           {made.noEnd && (
             <Alert variant="destructive">
               <p className="mb-1 font-medium">It has no last day</p>
-              <AlertDescription>The classroom router doesn&apos;t take one yet. The key works until someone deletes it in the router.</AlertDescription>
+              <AlertDescription>The classroom router doesn&apos;t take one yet. The key works until staff stop it.</AlertDescription>
             </Alert>
           )}
           <div className="flex gap-2">
@@ -153,7 +153,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
             <Label htmlFor={day}>Last day</Label>
             <Input id={day} type="date" value={lastDay} min={dayInNewYork(now)} max={latestDay(now)} aria-describedby={`${day}-about`} disabled={busy || noLastDay} onChange={(event) => setLastDay(event.target.value)} />
             <p id={`${day}-about`} className="text-sm text-muted-foreground">
-              {noLastDay ? "The key works until someone deletes it in the router." : "The key stops at the end of this day, New York time."}
+              {noLastDay ? "The key works until staff stop it." : "The key stops at the end of this day, New York time."}
             </p>
             <Label className="flex min-h-9 items-center gap-2 font-normal">
               <Checkbox checked={noLastDay} onCheckedChange={(checked) => setNoLastDay(checked === true)} disabled={busy} /> No last day

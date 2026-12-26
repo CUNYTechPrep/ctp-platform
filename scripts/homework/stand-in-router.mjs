@@ -78,6 +78,16 @@ createServer(async (request, response) => {
     CODE_KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 5 });
     return response.writeHead(201).end(JSON.stringify({ id, name, scopes, expires, key: `sk-made-up-${id}` }));
   }
+  const change = /^\/admin\/keys\/(\w+)\/state$/.exec(request.url ?? "");
+  if (request.method === "POST" && change) {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    const key = CODE_KEYS.find(({ id }) => id === change[1]);
+    if (!key) return response.writeHead(404).end("{}");
+    const { state } = JSON.parse(body);
+    if (key.state === "off" && state !== "off") return response.writeHead(409).end("{}");
+    key.state = state;
+    return response.end(JSON.stringify({ id: key.id, name: key.name, state }));
+  }
   if (request.method !== "POST" || !request.url?.endsWith("/chat/completions")) return response.writeHead(404).end("{}");
   if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
 
@@ -94,5 +104,5 @@ createServer(async (request, response) => {
     JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content) } }),
   );
 }).listen(PORT, () => {
-  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\n`);
+  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\nCLASSROOM_ROUTER_PAUSE_TOKEN=any\n`);
 });

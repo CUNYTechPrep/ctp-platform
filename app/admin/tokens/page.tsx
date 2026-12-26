@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
-import { keyMaker } from "@/lib/ai/create-router-key";
+import { keyMaker, routerWith } from "@/lib/ai/create-router-key";
 import { listKeyHolders } from "@/lib/ai/router-keys";
 import { loadPlatformTokens } from "@/lib/ai/token-use";
 import { toPeriod } from "@/lib/ai/tokens";
@@ -24,7 +24,7 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <TokensView tokens={tokens} period={period} />
-      <CodeUseView use={use} people={people} now={now} canCreate={keyMaker(env) !== null} />
+      <CodeUseView use={use} people={people} now={now} canCreate={keyMaker(env) !== null} canStop={routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null} />
     </>
   );
 }

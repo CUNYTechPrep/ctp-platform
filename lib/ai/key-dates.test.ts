@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nextMiddleOfMay, stopsAfter, untilInWords } from "./key-dates";
+import { nextMiddleOfMay, standing, stopsAfter, works } from "./key-dates";
 
 const NOW = new Date("2026-12-26T18:00:00Z");
 
@@ -32,7 +32,7 @@ describe("stopsAfter", () => {
 });
 
 it("says the last day, and not the moment after it", () => {
-  expect(untilInWords("2027-05-16T04:00:00.000Z", NOW)).toBe("works until May 15, 2027");
-  expect(untilInWords("2026-05-16T04:00:00.000Z", NOW)).toBe("stopped working after May 15, 2026");
-  expect(untilInWords(undefined, NOW)).toBeNull();
+  const [later, before] = [{ expires: "2027-05-16T04:00:00.000Z" }, { expires: "2026-05-16T04:00:00.000Z" }];
+  expect([later, before, {}].map((key) => [standing(key, NOW), works(key, NOW)])).toEqual([["works until May 15, 2027", true], ["stopped working after May 15, 2026", false], [null, true]]);
+  expect(([{ ...later, state: "paused" }, { state: "off" }] as const).map((key) => [standing(key, NOW), works(key, NOW)])).toEqual([["is paused", false], ["is turned off", false]]);
 });
