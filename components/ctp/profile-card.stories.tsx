@@ -13,7 +13,7 @@ const meta = {
       pronouns: "she/her",
       avatarKey: null,
       skills: ["TypeScript", "React", "SQL"],
-      user: { name: "Maya Okafor", role: "FELLOW" },
+      user: { name: "Maya Okafor", roles: ["FELLOW"] },
     },
   },
 } satisfies Meta<typeof ProfileCard>;
@@ -32,7 +32,7 @@ export const ManySkills: Story = {
       pronouns: null,
       avatarKey: null,
       skills: ["Postgres", "Prisma", "Cloudflare", "Testing", "Accessibility", "Hiring"],
-      user: { name: "Carlos Benitez", role: "MENTOR" },
+      user: { name: "Carlos Benitez", roles: ["MENTOR"] },
     },
   },
 };
@@ -46,7 +46,7 @@ export const NoDetails: Story = {
       pronouns: null,
       avatarKey: null,
       skills: [],
-      user: { name: "Jordan Lee", role: "FELLOW" },
+      user: { name: "Jordan Lee", roles: ["FELLOW"] },
     },
   },
 };

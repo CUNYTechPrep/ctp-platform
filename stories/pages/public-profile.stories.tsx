@@ -5,7 +5,7 @@ import { PublicProfileView } from "../../app/people/[id]/profile-view";
 
 const full = {
   name: "Maya Okafor",
-  role: "FELLOW" as const,
+  roles: ["FELLOW" as const],
   headline: "Web development fellow",
   pronouns: "she/her",
   location: "Queens, NY",
@@ -77,7 +77,7 @@ export const WithTheirHomework: Story = {
   args: {
     isOwner: true,
     visibilityNote: "anyone, including signed-out visitors",
-    homework: { own: true, items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE", state: "turned-in", at: new Date("2027-02-03T17:00:00Z"), href: "/homework/week/1/longest-name", shared: null }] },
+    homework: { own: true, todo: [], items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE", state: "turned-in", at: new Date("2027-02-03T17:00:00Z"), href: "/homework/week/1/longest-name", shared: null }] },
   },
   play: async ({ canvasElement }) => {
     const homework = within(within(canvasElement).getByRole("region", { name: "Homework" }));

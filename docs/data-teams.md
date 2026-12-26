@@ -73,7 +73,7 @@ The migration `20261221180000_analytics_views` creates the `analytics` schema:
 
 | View | What it holds | Left out |
 | --- | --- | --- |
-| `analytics.people` | `person_id`, role, status, whether the email is verified, whether a GitHub account is linked, when they joined | name, email, GitHub login, picture |
+| `analytics.people` | `person_id`, role (the main one), roles (all of them), status, whether the email is verified, whether a GitHub account is linked, when they joined | name, email, GitHub login, picture |
 | `analytics.profiles` | `person_id`, visibility, how many skills, yes/no flags for headline, bio, avatar, LinkedIn, GitHub link and website | the text of every one of those fields and of the skills (people type them), pronouns, location, slug |
 | `analytics.cohorts` | every column | nothing (no people) |
 | `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track | nothing personal |

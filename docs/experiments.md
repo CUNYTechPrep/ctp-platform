@@ -38,7 +38,7 @@ deploy.
    ```ts
    import { getAssignment, logExposure } from "@/lib/experiments/assign";
 
-   const assignment = await getAssignment(db, "events_reminder_timing", { personId: user.id, role: user.role });
+   const assignment = await getAssignment(db, "events_reminder_timing", { personId: user.id, roles: user.roles });
    // assignment.variant: "night_before" | "morning_of" | "holdout" (holdout and not-enrolled get the control)
    // assignment.config: the variant's settings
    await logExposure(db, assignment); // when the person actually meets the experiment
@@ -99,7 +99,7 @@ SELECT a.variant,
 ```ts
 import { isFlagEnabled } from "@/lib/experiments/flags";
 
-if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, role: user?.role })) { ... }
+if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: user?.roles })) { ... }
 ```
 
 - Flags live in the `feature_flags` table: `key` (snake_case), `description`,

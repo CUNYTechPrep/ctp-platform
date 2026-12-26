@@ -74,6 +74,8 @@ type SeedUser = {
   email: string;
   githubLogin: string | null;
   role: Role;
+  /** Only for someone with more than one. */
+  extraRoles?: Role[];
   profile: {
     /** The same one on every computer, so the page gate (scripts/page-gate/config.mjs) and notes can link to it. */
     publicId: string;
@@ -125,6 +127,7 @@ const USERS: SeedUser[] = [
     email: "priya.nair@example.com",
     githubLogin: "example-priya-nair",
     role: Role.ALUMNI,
+    extraRoles: [Role.MENTOR],
     profile: {
       publicId: "c41d9b7e-0a5f-4e36-8d72-6b3e1f8a9033",
       headline: "Former fellow, now a junior developer",
@@ -245,7 +248,7 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
     const role = Role[person.role];
     const user = await db.user.upsert({
       where: { email: person.email },
-      update: { name: person.name, role, githubLogin: person.githubLogin, emailVerified: true },
+      update: { name: person.name, role, extraRoles: [], githubLogin: person.githubLogin, emailVerified: true },
       create: {
         name: person.name,
         email: person.email,
@@ -526,12 +529,13 @@ async function main(): Promise<void> {
   for (const seed of USERS) {
     const user = await db.user.upsert({
       where: { email: seed.email },
-      update: { name: seed.name, role: seed.role, githubLogin: seed.githubLogin, emailVerified: true },
+      update: { name: seed.name, role: seed.role, extraRoles: seed.extraRoles ?? [], githubLogin: seed.githubLogin, emailVerified: true },
       create: {
         name: seed.name,
         email: seed.email,
         emailVerified: true,
         role: seed.role,
+        extraRoles: seed.extraRoles ?? [],
         githubLogin: seed.githubLogin,
       },
     });

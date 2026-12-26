@@ -3,7 +3,8 @@
 // Callers check the actor is STAFF (route handlers do this before calling here).
 
 import { emailsWithAccount, type Db } from "../auth/store";
-import { ACCOUNT_ROLES, ROLE_LABELS, canHaveAccount, type Role } from "../roles";
+import { ACCOUNT_ROLES, rolesOf, type Role } from "../roles";
+import { placementProblem } from "./placement";
 import { checkInvitationTarget } from "./policy";
 import { invitationExpiry, normalizeEmailInput, normalizeGithubInput, type InvitationInput } from "./schema";
 import { invitationStatus, statusWhere, type InvitationStatus } from "./status";
@@ -27,22 +28,26 @@ export type InvitationView = {
 
 export type CreateInvitationResult =
   | { ok: true; invitation: InvitationView; warnings: string[] }
-  | { ok: false; status: 400 | 404; message: string; errors?: string[] };
+  | { ok: false; status: 400 | 404 | 409; message: string; errors?: string[]; account?: AccountFound };
 
-/** What is wrong with the chosen cohort or organization, or null. */
-export async function placementProblem(db: Db, input: { cohortId: string | null; organizationId: string | null }): Promise<string | null> {
-  const { cohortId, organizationId } = input;
-  if (cohortId && !(await db.cohort.findUnique({ where: { id: cohortId }, select: { id: true } }))) return "Choose a cohort from the list.";
-  if (organizationId && !(await db.organization.findUnique({ where: { id: organizationId }, select: { id: true } }))) {
-    return "Choose an organization from the list.";
-  }
-  return null;
+/** Someone an invitation would be for who has an account already. They get the role added to it instead. */
+export type AccountFound = { id: string; name: string; email: string; roles: Role[]; suspended: boolean };
+
+/** The accounts with this email or this GitHub login: none, one, or two when they belong to different people. */
+async function findAccounts(db: Db, { email, githubLogin }: { email: string | null; githubLogin: string | null }): Promise<AccountFound[]> {
+  const rows = await db.user.findMany({
+    where: { role: { in: [...ACCOUNT_ROLES] }, OR: [...(email ? [{ email }] : []), ...(githubLogin ? [{ githubLogin }] : [])] },
+    select: { id: true, name: true, email: true, role: true, extraRoles: true, status: true },
+  });
+  return rows.map(({ role, extraRoles, status, ...account }) => ({ ...account, roles: rolesOf({ role, extraRoles }), suspended: status !== "ACTIVE" }));
 }
 
 /**
  * Creates an invitation and its audit row. Blocking problems (a sign-in method
  * the role cannot use, an unknown cohort or organization) stop the create.
- * Soft problems come back as warnings and the invitation is still created.
+ * Soft problems come back as warnings and the invitation is still created. For someone
+ * who has an account there is no invitation: the answer names the account, and the
+ * page offers to add the role to it (lib/admin/roles.ts).
  */
 export async function createInvitation(
   db: Db,
@@ -62,14 +67,12 @@ export async function createInvitation(
   const problem = await placementProblem(db, { cohortId, organizationId });
   if (problem) return { ok: false, status: 400, message: problem };
 
+  const accounts = await findAccounts(db, { email, githubLogin });
+  if (accounts.length > 1) return { ok: false, status: 409, message: "This email and this GitHub login belong to two different accounts. Use one of them." };
+  if (accounts[0]) return { ok: false, status: 409, message: "This person has an account already.", account: accounts[0] };
+
   const warnings = [...check.warnings];
   if (email) {
-    const existing = await db.user.findUnique({ where: { email }, select: { role: true } });
-    if (existing && canHaveAccount(existing.role)) {
-      warnings.push(
-        `An account with this email already has the role ${ROLE_LABELS[existing.role]}. This invitation will not change that role.`,
-      );
-    }
     const duplicate = await db.invitation.findFirst({
       where: { email, ...statusWhere("pending", now) },
       select: { id: true },

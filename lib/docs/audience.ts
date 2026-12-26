@@ -22,15 +22,15 @@ export const AUDIENCES = [
 ] as const;
 export type Audience = (typeof AUDIENCES)[number];
 
-export function audiencesOf(role: Role, viewer: HomeworkViewer): ReadonlySet<Audience> {
+export function audiencesOf(roles: readonly Role[], viewer: HomeworkViewer): ReadonlySet<Audience> {
   const mine = new Set<Audience>();
-  if (role === "GUEST") return mine;
+  if (roles.includes("GUEST")) return mine;
   mine.add("members");
-  if (role === "STAFF") mine.add("staff");
+  if (roles.includes("STAFF")) mine.add("staff");
   // The newest cohort only, as on the homework pages.
-  const roles = new Set<SectionRole>(viewer.places.length > 0 ? newestPlaces(viewer).map((place) => place.role) : []);
-  if (roles.size > 0) mine.add("homework");
-  if (roles.has("TA") || roles.has("INSTRUCTOR")) mine.add("reviewers");
-  if (roles.has("INSTRUCTOR")) mine.add("instructors");
+  const places = new Set<SectionRole>(viewer.places.length > 0 ? newestPlaces(viewer).map((place) => place.role) : []);
+  if (places.size > 0) mine.add("homework");
+  if (places.has("TA") || places.has("INSTRUCTOR")) mine.add("reviewers");
+  if (places.has("INSTRUCTOR")) mine.add("instructors");
   return mine;
 }

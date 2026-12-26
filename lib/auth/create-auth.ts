@@ -130,6 +130,8 @@ export function createAuth(options: CreateAuthOptions) {
     user: {
       additionalFields: {
         role: { type: "string", required: false, input: false, defaultValue: "GUEST" },
+        // No default here: the database has one.
+        extraRoles: { type: "string[]", required: false, input: false },
         githubLogin: { type: "string", required: false, input: true },
         status: { type: "string", required: false, input: false, defaultValue: "ACTIVE" },
       },

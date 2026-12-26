@@ -29,18 +29,18 @@ export const VISIBILITY_SHORT: Record<ProfileVisibility, string> = {
 };
 
 /** The viewer: null for a signed-out visitor. */
-export type Viewer = { userId: string; role: Role } | null;
+export type Viewer = { userId: string; roles: readonly Role[] } | null;
 
 export type ProfileOwner = { userId: string; visibility: ProfileVisibility };
 
 export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
   if (viewer && viewer.userId === profile.userId) return true;
-  if (viewer?.role === "STAFF") return true;
+  if (viewer?.roles.includes("STAFF")) return true;
   switch (profile.visibility) {
     case "PUBLIC":
       return true;
     case "PLATFORM":
-      return viewer !== null && viewer.role !== "GUEST";
+      return viewer !== null && !viewer.roles.includes("GUEST");
     case "PRIVATE":
       return false;
   }
@@ -54,9 +54,9 @@ export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
 export function visibleProfilesWhere(viewer: Viewer): {
   OR?: Array<{ visibility: { in: ProfileVisibility[] } } | { userId: string }>;
 } {
-  if (viewer?.role === "STAFF") return {};
+  if (viewer?.roles.includes("STAFF")) return {};
   const visibilities: ProfileVisibility[] = ["PUBLIC"];
-  if (viewer && viewer.role !== "GUEST") visibilities.push("PLATFORM");
+  if (viewer && !viewer.roles.includes("GUEST")) visibilities.push("PLATFORM");
   const clauses: Array<{ visibility: { in: ProfileVisibility[] } } | { userId: string }> = [
     { visibility: { in: visibilities } },
   ];
@@ -69,6 +69,6 @@ export function visibleProfilesWhere(viewer: Viewer): {
  * visitors and other unaffiliated sign-ins) start PRIVATE, so a guest's profile
  * is not shown to members until the guest chooses otherwise.
  */
-export function defaultVisibilityFor(role: Role): ProfileVisibility {
-  return role === "GUEST" ? "PRIVATE" : "PLATFORM";
+export function defaultVisibilityFor(roles: readonly Role[]): ProfileVisibility {
+  return roles.includes("GUEST") ? "PRIVATE" : "PLATFORM";
 }

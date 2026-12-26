@@ -2,7 +2,7 @@
 
 Sign-in uses [Better Auth](https://www.better-auth.com) 1.7.x with two methods:
 GitHub OAuth and magic links by email. Only people staff have invited can sign
-in. The invitation gives them a role, and the role decides the method. This page covers the policy, how it is
+in. The invitation gives them a role, and their roles decide the method. This page covers the policy, how it is
 enforced, setup for each service, and the threat notes.
 
 ## Policy
@@ -14,6 +14,7 @@ enforced, setup for each service, and the threat notes.
 | `EPL_PARTNER` | no | yes | Invitation |
 | `RECRUITER`, `GUEST` | no | no | These roles have no account. They look at the public pages. |
 
+- **Several roles** ([ADR](adr/2026-12-26-several-roles.md)): a method has to be allowed by every role the person has, so the stricter one wins. EPL Partner doesn't go together with Fellow or Staff, because no method would be left. For what they can open, any one role is enough.
 - **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub login (GitHub only). An invitation is open until it is accepted, revoked, or expired.
 - **Which invitation applies:** `findOpenInvitation` (`lib/auth/store.ts`) takes the
   open invitation (not accepted, not revoked, not expired, and not for a recruiter or a guest) that matches the person's
@@ -26,7 +27,8 @@ enforced, setup for each service, and the threat notes.
 - **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
 - **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
 - **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted. A session that was already open ends on the date it had, a week away at most, because visits no longer move that date (delete its row in `sessions` to end it sooner). If staff invite the person, their next sign-in gives them the invited role.
-- A user who already holds one of the other roles keeps it. A later invitation does not change it (role changes are a later admin step).
+- A user who already holds one of the other roles keeps it, and signing in never changes it. Staff add and take away roles on the People page, or add one with a CSV file ([profiles.md](profiles.md#people-adminpeople)).
+- **A role change that takes away a way to sign in** ends the person's sessions, because they may have come in that way.
 - **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request, on our pages and on Better Auth's own paths. Only signing out still works.
 
 The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy.test.ts`.
@@ -242,7 +244,7 @@ The page-error gate checks the 404 in every build.
 - `proxy.ts` redirects requests to `/me`, `/admin` and `/directory` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
-  - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role.
+  - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role. Any one of the person's roles is enough.
   - `requireProgram(next)` (`lib/auth/program.ts`): 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The design system uses it.
   - `requirePlatformUser(next)`: 403 for `GUEST`. Used by `/directory`.
   - `withViewer(fn)`: one database client for a page that also needs the viewer.
@@ -321,8 +323,8 @@ other roles.
   `updateUserInfoOnLink`). Later GitHub sign-ins do not refresh it, so a changed
   GitHub login is not picked up.
 - Linking GitHub also overwrites the name and avatar from GitHub, once, at link time. A blank GitHub name is ignored. A profile editor that was open at the time has to be reloaded before it can save.
-- An invitation for a person who already holds a role is not applied. Changing an
-  existing role is part of the admin step.
+- An invitation from before someone had their account is not applied to it. Staff add
+  the role to the account instead.
 - If two sign-ins race to accept one invitation, or to grant one person a role, one
   wins. The other's grant rolls back, and the policy is decided again on the
   current state. A role granted by the winner is kept, and the other invitation stays open.

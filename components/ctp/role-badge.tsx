@@ -15,6 +15,17 @@ const roleClasses: Record<AccountRole, string> = {
 /** For a role that has no account and no colour, because the database still has two of those. */
 const plainClasses = "bg-secondary text-secondary-foreground";
 
+/** Every role somebody has, the main one first. */
+export function RoleBadges({ roles }: { roles: readonly Role[] }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {roles.map((role) => (
+        <RoleBadge key={role} role={role} />
+      ))}
+    </div>
+  );
+}
+
 export function RoleBadge({ role, className }: { role: Role; className?: string }) {
   // The outline variant has no background hover rule, so the role colour stays
   // put on hover. `shadow` keeps the look of the default variant.

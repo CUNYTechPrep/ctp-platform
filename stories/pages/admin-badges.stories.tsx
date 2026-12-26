@@ -11,9 +11,9 @@ const refused = createFetchStub(() => jsonResponse({ error: "conflict", message:
 
 const cohorts = ["Spring 2027"];
 const rows = [
-  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", role: "FELLOW" as const, badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts },
-  { id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", role: "FELLOW" as const, badges: { level: 1 as const, roles: [] }, cohorts },
-  { id: "priya", name: "Priya Nair", githubLogin: null, role: "ALUMNI" as const, badges: { level: 3 as const, roles: [] }, cohorts: [] },
+  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts },
+  { id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts },
+  { id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [] },
 ];
 
 const meta = {

@@ -39,7 +39,7 @@ export default async function HomePage() {
         <Card>
           <CardHeader>
             <CardTitle>Roles</CardTitle>
-            <CardDescription>Every account has one role. Each role keeps its colour across the whole platform.</CardDescription>
+            <CardDescription>An account can have several roles. Each role keeps its colour across the whole platform.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             {ACCOUNT_ROLES.map((role) => (

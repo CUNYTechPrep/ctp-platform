@@ -8,12 +8,14 @@
 // - FELLOW, STAFF: GitHub only.
 // - MENTOR, ALUMNI: GitHub or magic link.
 // - EPL_PARTNER: magic link only.
+// - With several roles, a method has to be allowed by every one of them. So the
+//   stricter role wins, and roles with no method in common can't go together.
 // - RECRUITER, GUEST: no account, so no method. They look at the public pages.
 // - Roles come from invitations. Anyone else is refused, unless they use GitHub
 //   and the login is in BOOTSTRAP_STAFF_GITHUB_LOGINS, which makes them STAFF.
 // - SUSPENDED users cannot sign in.
 
-import { ROLE_LABELS, canHaveAccount, type Role } from "../roles";
+import { ROLE_LABELS, canHaveAccount, rolesOf, type Role } from "../roles";
 
 export const AUTH_METHODS = ["github", "magic-link"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
@@ -36,9 +38,17 @@ export function canSignIn(role: Role, method: AuthMethod): boolean {
   return METHODS_BY_ROLE[role].includes(method);
 }
 
+/** The methods that every one of these roles allows. */
+export function methodsFor(roles: readonly Role[]): readonly AuthMethod[] {
+  return AUTH_METHODS.filter((method) => roles.length > 0 && roles.every((role) => canSignIn(role, method)));
+}
+
+/** Whether one person can have all of these roles: there has to be a way left to sign in. */
+export const canCombine = (roles: readonly Role[]) => methodsFor(roles).length > 0;
+
 export type UserStatus = "ACTIVE" | "SUSPENDED";
 
-export type ExistingUser = { role: Role; status: UserStatus };
+export type ExistingUser = { role: Role; extraRoles: readonly Role[]; status: UserStatus };
 
 export type InvitationGrant = { id: string; role: Role };
 
@@ -58,7 +68,7 @@ export type SignInDecision =
       /** True when the stored role differs from the resolved role (or there is no stored role yet). */
       changesRole: boolean;
     }
-  | { ok: false; reason: RefusalReason; role: Role | null };
+  | { ok: false; reason: RefusalReason; /** The role that refuses the method, for the message. */ role: Role | null };
 
 export type DecideInput = {
   method: AuthMethod;
@@ -76,7 +86,7 @@ export type DecideInput = {
  * 2. A stored role that comes with an account is kept. Anyone else (a new person,
  *    or a stored GUEST or RECRUITER) takes the role from an invitation or from the
  *    bootstrap list (GitHub only). With neither, they are refused as not invited.
- * 3. The resolved role must allow the method.
+ * 3. The resolved role must allow the method, and so must every other role they have.
  */
 export function decideSignIn(input: DecideInput): SignInDecision {
   const { method, existing, invitation, bootstrapStaff } = input;
@@ -100,9 +110,8 @@ export function decideSignIn(input: DecideInput): SignInDecision {
     return { ok: false, reason: "sign_in_not_invited", role: null };
   }
 
-  if (!canSignIn(role, method)) {
-    return { ok: false, reason: "sign_in_method_not_allowed", role };
-  }
+  const refusing = (roleSource === "existing" && existing ? rolesOf(existing) : [role]).find((each) => !canSignIn(each, method));
+  if (refusing) return { ok: false, reason: "sign_in_method_not_allowed", role: refusing };
 
   return {
     ok: true,

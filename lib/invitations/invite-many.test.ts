@@ -6,7 +6,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { PrismaClient, type Prisma } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import type { AuthConfig } from "../auth/config";
 import { createAuth } from "../auth/create-auth";
@@ -14,8 +14,9 @@ import { createMemoryStore } from "../auth/rate-limit";
 import type { Db } from "../auth/store";
 import { createSignInPath } from "../auth/verification";
 import { createAdapter } from "../db";
+import { rolesOf } from "../roles";
 import { MailerError, type MailMessage, type Mailer } from "../email";
-import { importInvitations } from "./import";
+import { importPeople } from "./import";
 import { invitationForToken, invitationLink, readInvitationToken } from "./link";
 import type { ImportInput } from "./schema";
 import { emailInvitations } from "./send";
@@ -42,8 +43,14 @@ const config: AuthConfig = {
 const email = (name: string) => `${name}-${RUN}@${DOMAIN}`;
 let staffId = "";
 
-const upload = (emails: string[], change: Partial<ImportInput> = {}) =>
-  importInvitations(db, { actorId: staffId, now: new Date(), values: { emails, role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14, ...change } });
+const send = (emails: string[], change: Partial<ImportInput> = {}, actorId = staffId) =>
+  importPeople(db, { actorId, now: new Date(), values: { emails, role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14, seen: null, ...change } });
+
+/** What the page does: asks what would happen, and then confirms that. */
+async function upload(emails: string[], change: Partial<ImportInput> = {}) {
+  const asked = await send(emails, change);
+  return asked.ok ? send(emails, { ...change, seen: asked.seen }) : asked;
+}
 
 const invitationFor = (address: string) => db.invitation.findFirstOrThrow({ where: { email: address } });
 
@@ -80,20 +87,25 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("importInvitations", () => {
-  it("invites each new address once, with an audit row, and leaves the others alone", async () => {
-    await db.user.create({ data: { name: "", email: email("has-account"), role: Role.ALUMNI, emailVerified: true } });
-    await db.user.create({ data: { name: "", email: email("old-guest"), role: Role.GUEST, emailVerified: true } });
-    await upload([email("waiting")], { role: "EPL_PARTNER" });
+const person = async (name: string, roles: Pick<Prisma.UserCreateInput, "role" | "extraRoles" | "status">) => (await db.user.create({ data: { name, email: email(name), emailVerified: true, ...roles } })).id;
+const rolesNow = async (name: string) => rolesOf(await db.user.findUniqueOrThrow({ where: { email: email(name) } }));
 
-    const result = await upload([email("new"), email("new"), email("has-account"), email("waiting"), email("old-guest")]);
+describe("importPeople", () => {
+  it("invites each new address once, with an audit row", async () => {
+    await person("old-guest", { role: Role.GUEST });
+    await upload([email("waiting")], { role: "EPL_PARTNER" });
+    const result = await upload([email("new"), email("new"), email("waiting"), email("old-guest")]);
     expect(result).toEqual({
       ok: true,
-      invited: [email("new"), email("old-guest")],
-      hasAccount: [email("has-account")],
-      alreadyInvited: [{ email: email("waiting"), role: "EPL_PARTNER" }],
+      saved: true,
+      seen: expect.any(String),
+      rows: [
+        { email: email("new"), will: "invite" },
+        { email: email("waiting"), will: "nothing", why: "invited", roles: ["EPL_PARTNER"] },
+        { email: email("old-guest"), will: "invite" },
+      ],
     });
-    expect(await db.invitation.count({ where: { email: { in: [email("new"), email("waiting"), email("has-account")] } } })).toBe(2);
+    expect(await db.invitation.count({ where: { email: { in: [email("new"), email("waiting")] } } })).toBe(2);
     const invitation = await invitationFor(email("new"));
     expect(invitation).toMatchObject({ role: "MENTOR", invitedById: staffId, githubLogin: null });
     const audit = await db.auditLog.findMany({ where: { targetId: invitation.id } });
@@ -101,14 +113,98 @@ describe("importInvitations", () => {
     expect(audit[0]).toMatchObject({ action: "invitation.created", actorId: staffId, metadata: { email: email("new"), role: "MENTOR", source: "csv" } });
   });
 
+  it("adds the role to people who have an account, and says so first without saving it", async () => {
+    const id = await person("alum", { role: Role.ALUMNI });
+    await person("suspended", { role: Role.ALUMNI, status: "SUSPENDED" });
+    await person("mentor", { role: Role.MENTOR });
+    const names = ["alum", "suspended", "mentor"];
+
+    const asked = await send(names.map(email));
+    const rows = [
+      { email: email("alum"), will: "add", name: "alum", roles: ["ALUMNI"], suspended: false, note: null },
+      { email: email("suspended"), will: "add", name: "suspended", roles: ["ALUMNI"], suspended: true, note: null },
+      { email: email("mentor"), will: "nothing", why: "has-role", name: "mentor", roles: ["MENTOR"] },
+    ];
+    expect(asked).toEqual({ ok: true, saved: false, rows, seen: expect.any(String) });
+    expect(await rolesNow("alum")).toEqual(["ALUMNI"]);
+
+    expect(await upload(names.map(email))).toEqual({ ok: true, saved: true, rows, seen: expect.any(String) });
+    expect(await rolesNow("alum")).toEqual(["ALUMNI", "MENTOR"]);
+    expect(await db.user.findUniqueOrThrow({ where: { email: email("suspended") } })).toMatchObject({ status: "SUSPENDED", extraRoles: ["MENTOR"] });
+    expect(await db.invitation.count({ where: { email: { in: names.map(email) } } })).toBe(0);
+    expect(await db.auditLog.findMany({ where: { targetId: id } })).toMatchObject([{ action: "user.roles_changed", actorId: staffId, metadata: { from: ["ALUMNI"], to: ["ALUMNI", "MENTOR"], source: "csv" } }]);
+    // The same file again changes nothing.
+    expect(await upload([email("alum")])).toMatchObject({ rows: [{ will: "nothing", why: "has-role" }] });
+  });
+
+  it("leaves out a partner who would become staff, because they'd have no way to sign in", async () => {
+    await person("partner", { role: Role.EPL_PARTNER });
+    expect(await upload([email("partner")], { role: "STAFF" })).toMatchObject({ rows: [{ will: "nothing", why: "cannot-combine", roles: ["EPL_PARTNER"] }] });
+    expect(await rolesNow("partner")).toEqual(["EPL_PARTNER"]);
+  });
+
+  it("adds people to the cohort, and leaves the place somebody has in it", async () => {
+    const cohort = await db.cohort.create({ data: { name: `Import ${RUN}`, slug: `import-${RUN}`, season: "SPRING", year: 2098 } });
+    try {
+      const [joins, fellow] = [await person("joins", { role: Role.MENTOR }), await person("was-fellow", { role: Role.FELLOW })];
+      await db.cohortMembership.create({ data: { userId: fellow, cohortId: cohort.id, role: "FELLOW", track: "WEB_DEV" } });
+      const result = await upload([email("joins"), email("was-fellow")], { cohortId: cohort.id });
+      expect(result).toMatchObject({ rows: [{ will: "place" }, { will: "add" }] });
+      const places = await db.cohortMembership.findMany({ where: { cohortId: cohort.id } });
+      expect(Object.fromEntries(places.map(({ userId, role, track }) => [userId, [role, track]]))).toEqual({ [joins]: ["MENTOR", null], [fellow]: ["FELLOW", "WEB_DEV"] });
+      expect(await db.auditLog.count({ where: { targetId: fellow, action: "user.placed" } })).toBe(0);
+      expect(await db.auditLog.count({ where: { targetId: joins, action: "user.placed" } })).toBe(1);
+    } finally {
+      await db.cohort.delete({ where: { id: cohort.id } });
+    }
+  });
+
+  it("saves nothing when anything would go differently than the page showed", async () => {
+    const id = await person("was-staff", { role: Role.STAFF });
+    const cohort = await db.cohort.create({ data: { name: `Seen ${RUN}`, slug: `seen-${RUN}`, season: "SPRING", year: 2097 } });
+    try {
+      // It said that they are staff already. Then someone took that away.
+      const change = { role: "STAFF" as const, cohortId: cohort.id };
+      const asked = await send([email("was-staff")], change);
+      if (!asked.ok) throw new Error("no preview");
+      expect(asked.rows).toMatchObject([{ will: "place" }]);
+      await db.user.update({ where: { id }, data: { role: "MENTOR" } });
+      expect(await send([email("was-staff")], { ...change, seen: asked.seen })).toMatchObject({ ok: false, status: 409 });
+      expect(await rolesNow("was-staff")).toEqual(["MENTOR"]);
+      expect(await db.cohortMembership.count({ where: { cohortId: cohort.id } })).toBe(0);
+    } finally {
+      await db.cohort.delete({ where: { id: cohort.id } });
+    }
+
+    // It said that their invitation stays. Then that one was taken back.
+    await upload([email("taken-back")], { role: "ALUMNI" });
+    const asked = await send([email("taken-back")]);
+    if (!asked.ok) throw new Error("no preview");
+    await revokeInvitation(db, { actorId: staffId, invitationId: (await invitationFor(email("taken-back"))).id, now: new Date() });
+    expect(await send([email("taken-back")], { seen: asked.seen })).toMatchObject({ ok: false, status: 409 });
+    // Another role than the one it was about.
+    const fresh = await send([email("other-role")]);
+    if (!fresh.ok) throw new Error("no preview");
+    expect(await send([email("other-role")], { role: "STAFF", seen: fresh.seen })).toMatchObject({ ok: false, status: 409 });
+    expect(await db.invitation.count({ where: { email: { in: [email("taken-back"), email("other-role")] } } })).toBe(1);
+  });
+
+  it("saves nothing for someone who isn't staff anymore", async () => {
+    const actorId = await person("not-staff", { role: Role.MENTOR });
+    expect(await send([email("by-nobody")], { seen: "" }, actorId)).toMatchObject({ ok: false, status: 403 });
+    expect(await db.invitation.count({ where: { email: email("by-nobody") } })).toBe(0);
+  });
+
   it("invites someone once when the same file is uploaded twice at the same moment", async () => {
-    const results = await Promise.all([upload([email("twice")]), upload([email("twice")])]);
-    expect(results.map((result) => (result.ok ? result.invited.length : -1)).sort()).toEqual([0, 1]);
+    const asked = await send([email("twice")]);
+    if (!asked.ok) throw new Error("no preview");
+    const results = await Promise.all([1, 2].map(() => send([email("twice")], { seen: asked.seen })));
+    expect(results.map((result) => (result.ok ? result.rows[0]!.will : "failed")).sort()).toEqual(["failed", "invite"]);
     expect(await db.invitation.count({ where: { email: email("twice") } })).toBe(1);
   });
 
   it("invites nobody when the cohort isn't there", async () => {
-    expect(await upload([email("no-cohort")], { cohortId: "does-not-exist" })).toEqual({ ok: false, message: "Choose a cohort from the list." });
+    expect(await upload([email("no-cohort")], { cohortId: "does-not-exist" })).toEqual({ ok: false, status: 400, message: "Choose a cohort from the list." });
     expect(await db.invitation.count({ where: { email: email("no-cohort") } })).toBe(0);
   });
 });
