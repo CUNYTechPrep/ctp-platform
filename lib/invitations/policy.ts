@@ -3,8 +3,9 @@
 // sign-in code cannot disagree. Pure, unit tested.
 //
 // - An invitation with no email and no GitHub login is refused (also a DB CHECK).
-// - A role that signs in only by magic link (RECRUITER, EPL_PARTNER, GUEST) needs
-//   an email. A GitHub login alone can never sign in for that role: blocked.
+// - Recruiters and guests have no accounts, so nobody can be invited as one.
+// - A role that signs in only by magic link (EPL_PARTNER) needs an email. A
+//   GitHub login alone can never sign in for that role: blocked.
 // - A role that signs in only with GitHub (FELLOW, STAFF) can use an email-only
 //   invitation, but only through GitHub with a verified GitHub email that matches.
 //   Magic links are refused for that role. Warned, not blocked.
@@ -12,10 +13,10 @@
 // - MENTOR and ALUMNI may use either method. No warning.
 
 import { allowedMethods } from "../auth/policy";
-import { ROLE_LABELS, type Role } from "../roles";
+import { ROLE_LABELS, type AccountRole } from "../roles";
 
 export type InvitationTarget = {
-  role: Role;
+  role: AccountRole;
   email: string | null;
   githubLogin: string | null;
 };

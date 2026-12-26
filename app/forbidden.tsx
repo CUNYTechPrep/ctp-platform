@@ -13,7 +13,7 @@ export default function Forbidden() {
       <EmptyState
         icon={<ShieldAlert aria-hidden="true" />}
         title="Access is limited"
-        body="If you think you should see this page, ask CTP staff. Demo-night guests can use the public pages."
+        body="If you think you should see this page, ask CTP staff."
         action={
           <Button asChild>
             <Link href="/">Back to the home page</Link>

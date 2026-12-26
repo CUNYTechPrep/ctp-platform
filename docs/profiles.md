@@ -41,9 +41,9 @@ platform members or staff, so a guest gets the 403 page there (as before).
 ### Defaults
 
 - New profiles are `PLATFORM`, the schema default.
-- Guests (demo-night visitors and other unaffiliated magic-link sign-ins) start
-  `PRIVATE`. A guest's details are not shown to members until the guest opens
-  the editor and chooses otherwise.
+- Guests start `PRIVATE`. A guest's details are not shown to members until the guest
+  opens the editor and chooses otherwise. Nobody can sign in as a new guest any more
+  (see [auth.md](auth.md#policy)).
 
 ## Creation
 
@@ -150,21 +150,36 @@ signed out, 403 for other roles), and so does each route handler under
   role; optional cohort and organization; expiry in days (default 14, at most 90).
   The form and the route use the same zod schema. Emails are stored lowercase,
   and a leading `@` is removed from GitHub logins.
+  Recruiters and guests have no accounts, so those roles aren't offered.
+- **Create many from a CSV file** (`POST /api/admin/invitations/import`): up to 500
+  addresses, all with the same role, cohort, organization and expiry. The browser
+  reads the file (`lib/invitations/csv.ts`) and shows who it found, which lines it
+  can't use and how many repeats it left out. It takes the column headed "Email" or
+  "Email address", else the first one that mentions email. A file without such a
+  heading works too, if it has addresses. Someone who has an account or an open invitation is left as they are and
+  named in the result. The invitations and their audit rows are written together.
+- **Email the ones you choose** (`POST /api/admin/invitations/email`): creating
+  invitations sends nothing. "Email invitations" lists every open one with an address
+  and when it was last emailed, except for people who already have an account. What each person gets is in
+  [auth.md](auth.md#invitation-emails). The page sends 20 per request. An address that
+  can't get email is skipped and named. A limit or an outage stops the rest, and those
+  stay ticked.
 - **Sign-in method checks** (`lib/invitations/policy.ts`, built on the sign-in
   policy in `lib/auth/policy.ts`):
   - Blocked (not created): no email and no GitHub login; a magic-link-only role
-    (`RECRUITER`, `EPL_PARTNER`, `GUEST`) with no email.
+    (`EPL_PARTNER`) with no email.
   - Warned (created): a GitHub-only role (`FELLOW`, `STAFF`) with an email only,
     which works only through a verified GitHub email that matches; a magic-link-only
-    role with a GitHub login, which is never used; an email that already has a
-    non-guest role (the invitation will not change it); a second pending
+    role with a GitHub login, which is never used; an email that already has an
+    account with a role (the invitation will not change it); a second pending
     invitation for the same email or login.
   - The form shows the same checks live. A blocking problem disables submit.
 - **Revoke** (`POST /api/admin/invitations/[id]/revoke`): pending invitations
   only, after a confirmation dialog. Expired, accepted and already revoked
   invitations answer 409.
 - **Audit.** Every create writes `invitation.created`, and every revoke writes
-  `invitation.revoked`, in the same transaction as the change. Metadata holds the
+  `invitation.revoked`, in the same transaction as the change. Every email writes
+  `invitation.emailed` once it is sent. Metadata holds the
   role, the target and the expiry. Revoke uses a conditional update, so a
   concurrent accept or revoke makes it fail cleanly.
 
@@ -194,6 +209,8 @@ is a second layer.
 | Same-origin check | `lib/api/respond.test.ts` | unit |
 | Profile save, creation, directory query | `lib/profiles/profiles.test.ts` | integration (local Postgres) |
 | Avatar upload, replace, remove, visibility | `lib/avatars/avatars.test.ts` | integration (local Postgres, in-memory store) |
+| Reading a CSV file | `lib/invitations/csv.test.ts` | unit |
+| CSV upload, invitation emails and their links | `lib/invitations/invite-many.test.ts` | integration (local Postgres) |
 | Invitation create, revoke, audit rows | `lib/invitations/invitations.test.ts` | integration (local Postgres) |
 
 The integration tests need `DATABASE_URL` (see `.env`) and a seeded or empty

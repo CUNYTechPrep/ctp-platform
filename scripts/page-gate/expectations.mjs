@@ -57,6 +57,10 @@ export const PAGES = {
   "/sign-in/check-email": {
     variants: [{ name: "check email", path: "/sign-in/check-email", expect: everyone(page()) }],
   },
+  "/invite/[token]": {
+    // A link we didn't make. A signed-in viewer is sent on from there to the home page.
+    variants: [{ name: "invitation link that isn't ours", path: "/invite/gate-nothing", expect: everyone(redirect("/sign-in")) }],
+  },
   "/me": {
     variants: [{ name: "my account", path: "/me", expect: SIGNED_IN_ONLY }],
   },
@@ -206,6 +210,26 @@ export const APIS = [
     method: "POST",
     path: "/api/admin/invitations/gate-nobody/revoke",
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(404) },
+  },
+  {
+    route: "/api/admin/invitations/import",
+    method: "POST",
+    path: "/api/admin/invitations/import",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so nobody is emailed.
+    route: "/api/admin/invitations/email",
+    method: "POST",
+    path: "/api/admin/invitations/email",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    // With no link in the body, it goes to the sign-in page.
+    route: "/api/invite",
+    method: "POST",
+    path: "/api/invite",
+    expect: everyone(status(303)),
   },
   {
     // Off when HOMEWORK_IMPORT_TOKEN isn't set, as here. The route's own tests cover the rest.

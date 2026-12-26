@@ -2,7 +2,7 @@
 // client from withDb(); nothing here caches a client.
 
 import type { PrismaClient } from "../../generated/prisma/client";
-import type { Role } from "../roles";
+import { ACCOUNT_ROLES, type Role } from "../roles";
 
 export type Db = PrismaClient;
 
@@ -39,13 +39,20 @@ export async function findUserByEmail(db: Db, email: string): Promise<UserRow | 
   return db.user.findUnique({ where: { email }, select: USER_SELECT });
 }
 
+/** Which of these addresses have an account they can sign in to. A stored guest or recruiter doesn't count. */
+export async function emailsWithAccount(db: Pick<Db, "user">, emails: string[]): Promise<Set<string>> {
+  const users = await db.user.findMany({ where: { email: { in: emails }, role: { in: [...ACCOUNT_ROLES] } }, select: { email: true } });
+  return new Set(users.map((user) => user.email));
+}
+
 /**
  * The open invitation for this person: not accepted, not revoked, not expired,
- * and matching the email or the GitHub login. Earliest first when several match.
+ * for a role that comes with an account, and matching the email or the GitHub
+ * login. Earliest first when several match. With invitationId, only that one will do.
  */
 export async function findOpenInvitation(
   db: Db,
-  input: { email: string | null; githubLogin: string | null; now: Date },
+  input: { email: string | null; githubLogin: string | null; now: Date; invitationId?: string | null },
 ): Promise<InvitationRow | null> {
   const matches: Array<{ email: string } | { githubLogin: string }> = [];
   if (input.email) matches.push({ email: input.email });
@@ -53,9 +60,11 @@ export async function findOpenInvitation(
   if (matches.length === 0) return null;
   return db.invitation.findFirst({
     where: {
+      ...(input.invitationId ? { id: input.invitationId } : {}),
       acceptedAt: null,
       revokedAt: null,
       expiresAt: { gt: input.now },
+      role: { in: [...ACCOUNT_ROLES] },
       OR: matches,
     },
     orderBy: { createdAt: "asc" },

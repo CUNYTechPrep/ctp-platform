@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("heading", { name: "Your sign-in link is on its way" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "If you were invited, your link is on its way" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/sign-in?next=%2F");
   },
 };

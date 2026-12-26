@@ -67,6 +67,13 @@ async function requestMagicLink(address: string, extraHeaders: Record<string, st
   );
 }
 
+/** An open invitation for this address. Nobody gets a link without one. */
+async function invite(address: string, role: Role = Role.EPL_PARTNER) {
+  return db.invitation.create({
+    data: { email: address, role, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
+  });
+}
+
 function linkFrom(message: MailMessage): string {
   const match = message.text.match(/https?:\/\/\S+/);
   if (!match) throw new Error("no link in message");
@@ -136,18 +143,35 @@ afterAll(async () => {
 });
 
 describe("magic link: request", () => {
-  it("an uninvited address gets a link and becomes a GUEST after the link is used", async () => {
-    const address = email("guest");
-    const response = await requestMagicLink(address);
-    expect(response.status).toBe(200);
-    expect(sent.filter((m) => m.to === address)).toHaveLength(1);
+  it("answers an uninvited address the same as an invited one, but makes no link and sends nothing", async () => {
+    const [invited, stranger] = [email("on-the-list"), email("stranger-email")];
+    await invite(invited);
+    const [yes, no] = [await requestMagicLink(invited), await requestMagicLink(stranger)];
+    expect([no.status, await no.text()]).toEqual([yes.status, await yes.text()]);
+    expect(yes.status).toBe(200);
+    expect(sent.filter((m) => m.to === invited)).toHaveLength(1);
+    expect(sent.some((m) => m.to === stranger)).toBe(false);
+    expect(await db.verification.count({ where: { value: { contains: stranger } } })).toBe(0);
+    expect(await db.user.findUnique({ where: { email: stranger } })).toBeNull();
+  });
 
-    const verify = await followLink(await latestLinkFor(address));
-    expect(verify.status).toBe(302);
+  it.each([Role.RECRUITER, Role.GUEST])("sends nothing to a %s, invited or with an account", async (role) => {
+    const invited = email(`invited-${role.toLowerCase()}`);
+    await invite(invited, role);
+    const stored = await newUser(`stored-${role.toLowerCase()}`, role);
+    for (const address of [invited, stored.email]) {
+      expect((await requestMagicLink(address)).status).toBe(200);
+      expect(sent.some((m) => m.to === address)).toBe(false);
+    }
+  });
+
+  it("lets a stored guest in once they are invited", async () => {
+    const guest = await newUser("guest-now-mentor", Role.GUEST);
+    await invite(guest.email, Role.MENTOR);
+    await requestMagicLink(guest.email);
+    const verify = await followLink(await latestLinkFor(guest.email));
     expect(verify.headers.get("set-cookie")).toContain("better-auth.session_token");
-    const user = await db.user.findUniqueOrThrow({ where: { email: address } });
-    expect(user.role).toBe("GUEST");
-    expect(user.emailVerified).toBe(true);
+    expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role).toBe("MENTOR");
   });
 
   it("refuses a fellow before any email is sent, with the GitHub message", async () => {
@@ -180,6 +204,7 @@ describe("magic link: request", () => {
 
   it("rate limits the sixth request for one address in the window, and sends nothing for it", async () => {
     const address = email("ratelimit");
+    await invite(address);
     const statuses: number[] = [];
     for (let i = 0; i < 6; i += 1) {
       statuses.push((await requestMagicLink(address, { "cf-connecting-ip": `10.0.0.${i}` })).status);
@@ -210,6 +235,7 @@ describe("magic link: email failures", () => {
   }
 
   it("tells the person when the daily sending limit is used up", async () => {
+    await invite(email("daily"));
     const response = await requestWith(authWithFailingMailer(new MailerError("daily_limit", "E_DAILY_LIMIT_EXCEEDED")), email("daily"));
     expect(response.status).toBe(503);
     const body = (await response.json()) as { code: string; message: string };
@@ -217,6 +243,7 @@ describe("magic link: email failures", () => {
   });
 
   it("answers an unexpected mailer error with the generic email message and no detail", async () => {
+    await invite(email("unexpected"));
     const response = await requestWith(authWithFailingMailer(new Error("secret provider detail")), email("unexpected"));
     expect(response.status).toBe(503);
     const text = await response.text();
@@ -247,6 +274,7 @@ describe("magic link: per-IP limit", () => {
 describe("names", () => {
   it("does not take a name from whoever asked for the link", async () => {
     const address = email("named-by-stranger");
+    await invite(address);
     await auth.handler(
       new Request(`${BASE}/api/auth/sign-in/magic-link`, { method: "POST", headers: { "content-type": "application/json", origin: BASE }, body: JSON.stringify({ email: address, name: "x".repeat(5000), callbackURL: "/" }) }),
     );
@@ -256,6 +284,7 @@ describe("names", () => {
 
   it("does not answer Better Auth's own update endpoint", async () => {
     const address = email("updater");
+    await invite(address);
     await requestMagicLink(address);
     const verified = await followLink(await latestLinkFor(address));
     const cookie = verified.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
@@ -289,12 +318,12 @@ describe("magic link: limit order", () => {
 });
 
 describe("magic link: invitations", () => {
-  it("an invited recruiter gets the role, the invitation is accepted, and audit rows are written", async () => {
-    const address = email("recruiter");
+  it("an invited partner gets the role, the invitation is accepted, and audit rows are written", async () => {
+    const address = email("partner");
     const invitation = await db.invitation.create({
       data: {
         email: address,
-        role: Role.RECRUITER,
+        role: Role.EPL_PARTNER,
         organizationId: orgId,
         invitedById: staffId,
         expiresAt: new Date(Date.now() + 86_400_000),
@@ -306,7 +335,8 @@ describe("magic link: invitations", () => {
     expect(verify.status).toBe(302);
 
     const user = await db.user.findUniqueOrThrow({ where: { email: address } });
-    expect(user.role).toBe("RECRUITER");
+    expect(user.role).toBe("EPL_PARTNER");
+    expect(user.emailVerified).toBe(true);
 
     const accepted = await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } });
     expect(accepted.acceptedAt).not.toBeNull();
@@ -320,11 +350,11 @@ describe("magic link: invitations", () => {
     const audit = await db.auditLog.findMany({ where: { targetId: { in: [user.id, invitation.id] } } });
     expect(audit.map((row) => row.action).sort()).toEqual(["invitation.accepted", "user.role_changed"]);
     const roleChange = audit.find((row) => row.action === "user.role_changed");
-    expect(roleChange?.metadata).toMatchObject({ from: "GUEST", to: "RECRUITER", source: "invitation" });
+    expect(roleChange?.metadata).toMatchObject({ from: "GUEST", to: "EPL_PARTNER", source: "invitation" });
   });
 
-  it("an invitation is not accepted twice: a second guest-to-role grant needs a new invitation", async () => {
-    const address = email("recruiter-again");
+  it("an invitation is not accepted twice: someone whose role was taken away needs a new one", async () => {
+    const address = email("partner-again");
     const invitation = await db.invitation.create({
       data: { email: address, role: Role.EPL_PARTNER, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
     });
@@ -332,10 +362,11 @@ describe("magic link: invitations", () => {
     await followLink(await latestLinkFor(address));
     expect((await db.user.findUniqueOrThrow({ where: { email: address } })).role).toBe("EPL_PARTNER");
 
-    // Revoke the role by hand, then sign in again. The invitation is already accepted, so the role stays GUEST.
+    // Take the role away by hand, then ask for a link again. The invitation is already accepted, so there is none.
     await db.user.update({ where: { email: address }, data: { role: "GUEST" } });
+    const before = sent.length;
     await requestMagicLink(address);
-    await followLink(await latestLinkFor(address));
+    expect(sent.length).toBe(before);
     expect((await db.user.findUniqueOrThrow({ where: { email: address } })).role).toBe("GUEST");
     expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedAt).not.toBeNull();
   });
@@ -345,29 +376,37 @@ describe("magic link: invitations", () => {
     await db.invitation.create({
       data: {
         email: address,
-        role: Role.RECRUITER,
+        role: Role.EPL_PARTNER,
         invitedById: staffId,
         expiresAt: new Date(Date.now() + 86_400_000),
         revokedAt: new Date(),
       },
     });
     await requestMagicLink(address);
-    await followLink(await latestLinkFor(address));
-    expect((await db.user.findUniqueOrThrow({ where: { email: address } })).role).toBe("GUEST");
+    expect(sent.some((m) => m.to === address)).toBe(false);
   });
 
   it("an expired invitation grants nothing", async () => {
     const address = email("expired");
     await db.invitation.create({
-      data: { email: address, role: Role.RECRUITER, invitedById: staffId, expiresAt: new Date(Date.now() - 1000) },
+      data: { email: address, role: Role.EPL_PARTNER, invitedById: staffId, expiresAt: new Date(Date.now() - 1000) },
     });
     await requestMagicLink(address);
-    await followLink(await latestLinkFor(address));
-    expect((await db.user.findUniqueOrThrow({ where: { email: address } })).role).toBe("GUEST");
+    expect(sent.some((m) => m.to === address)).toBe(false);
   });
 });
 
 describe("magic link: verify-time check", () => {
+  it("refuses a link whose invitation was revoked after it was sent, and makes no account", async () => {
+    const address = email("revoked-after");
+    const invitation = await invite(address);
+    await requestMagicLink(address);
+    await db.invitation.update({ where: { id: invitation.id }, data: { revokedAt: new Date() } });
+    const verify = await followLink(await latestLinkFor(address));
+    expect(new URL(verify.headers.get("location") ?? "").searchParams.get("error")).toBe("sign_in_not_invited");
+    expect(await db.user.findUnique({ where: { email: address } })).toBeNull();
+  });
+
   it("refuses a link whose account changed role after the link was sent, with a redirect", async () => {
     const address = email("changed");
     const mentor = await newUser("changed", Role.MENTOR);
@@ -491,11 +530,11 @@ describe("GitHub path (simulated profile, real database)", () => {
     expect((await db.user.findUniqueOrThrow({ where: { id: mentor.id } })).role).toBe("MENTOR");
   });
 
-  it("refuses a recruiter signing in with GitHub", async () => {
-    const recruiter = await newUser("recruiter-gh", Role.RECRUITER, { githubLogin: `recruiter-gh-${RUN}` });
+  it("refuses an EPL partner signing in with GitHub", async () => {
+    const partner = await newUser("partner-gh", Role.EPL_PARTNER, { githubLogin: `partner-gh-${RUN}` });
     const result = await validateUserInfoHook(deps, {
-      user: { id: recruiter.id, email: recruiter.email, emailVerified: true },
-      source: oauth(`recruiter-gh-${RUN}`, "sign-in"),
+      user: { id: partner.id, email: partner.email, emailVerified: true },
+      source: oauth(`partner-gh-${RUN}`, "sign-in"),
     });
     expect(result).toMatchObject({ error: "sign_in_method_not_allowed" });
   });
@@ -552,7 +591,7 @@ describe("grant: invitation claim", () => {
     const address = email("expires-mid-grant");
     const base = Date.now();
     const invitation = await db.invitation.create({
-      data: { email: address, role: Role.RECRUITER, invitedById: staffId, expiresAt: new Date(base + 3_600_000) },
+      data: { email: address, role: Role.EPL_PARTNER, invitedById: staffId, expiresAt: new Date(base + 3_600_000) },
     });
     const guest = await newUser("expires-mid-grant", Role.GUEST);
 
@@ -577,7 +616,7 @@ describe("grant: first-grant rule", () => {
   it("a role granted by a concurrent sign-in is not overwritten, and the invitation stays open", async () => {
     const address = email("first-grant");
     const invitation = await db.invitation.create({
-      data: { email: address, role: Role.RECRUITER, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
+      data: { email: address, role: Role.EPL_PARTNER, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
     });
     const guest = await newUser("first-grant", Role.GUEST);
 
@@ -617,6 +656,37 @@ describe("grant: sessions", () => {
     expect(await db.session.findUnique({ where: { id: earlier.id } })).toBeNull();
     expect(await db.session.findUnique({ where: { id: created.id } })).not.toBeNull();
     expect(await db.session.count({ where: { userId: guest.id } })).toBe(1);
+  });
+});
+
+describe("a session from before accounts were by invitation only", () => {
+  const DAY = 86_400_000;
+
+  /** Visits with a session that is old enough for Better Auth to move its end date. */
+  async function endDateAfterAVisit(name: string, role: Role) {
+    const address = email(name);
+    await invite(address);
+    await requestMagicLink(address);
+    const cookie = (await followLink(await latestLinkFor(address))).headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+    const user = await db.user.update({ where: { email: address }, data: { role } });
+    const { id } = await db.session.findFirstOrThrow({ where: { userId: user.id } });
+    const end = new Date(Date.now() + 2 * DAY);
+    await db.session.update({ where: { id }, data: { expiresAt: end } });
+    const response = await auth.handler(new Request(`${BASE}/api/auth/get-session`, { headers: { origin: BASE, cookie } }));
+    expect(((await response.json()) as { user: { id: string } } | null)?.user.id).toBe(user.id);
+    return { end, after: (await db.session.findUniqueOrThrow({ where: { id } })).expiresAt };
+  }
+
+  it("still ends on the day it had, for a guest or a recruiter, however often they come back", async () => {
+    for (const role of [Role.GUEST, Role.RECRUITER]) {
+      const { end, after } = await endDateAfterAVisit(`old-${role.toLowerCase()}`, role);
+      expect(after).toEqual(end);
+    }
+  });
+
+  it("goes on for someone who has an account", async () => {
+    const { end, after } = await endDateAfterAVisit("still-here", Role.MENTOR);
+    expect(after.getTime()).toBeGreaterThan(end.getTime() + 4 * DAY);
   });
 });
 

@@ -1,6 +1,6 @@
 # GitHub and magic-link sign-in with Better Auth, roles from invitations
 
-- **Status:** Accepted. The email provider (Resend) is superseded by [Cloudflare Email Service for magic-link email](2026-12-20-cloudflare-email-service-for-magic-links.md); the sign-in decision stands.
+- **Status:** Accepted. The email provider (Resend) is superseded by [Cloudflare Email Service for magic-link email](2026-12-20-cloudflare-email-service-for-magic-links.md). Accounts for guests and recruiters are superseded by [Accounts by invitation only](2026-12-25-accounts-by-invitation-only.md). The rest of the sign-in decision stands.
 - **Date:** 2026-12-19
 
 ## Context

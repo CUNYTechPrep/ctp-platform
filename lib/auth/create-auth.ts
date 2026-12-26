@@ -15,6 +15,7 @@ import {
   applySignInGrant,
   isOAuthCallback,
   methodFromEndpoint,
+  pressedInvitationId,
   screenMagicLinkEmail,
   screenMagicLinkRequest,
   screenSessionCreate,
@@ -25,10 +26,11 @@ import { recordEventSafely } from "../events/record";
 import { nameFromGitHub } from "../profiles/name";
 import { emailFailureRefusal } from "./messages";
 import { normalizeLogin } from "./policy";
+import { canHaveAccount, isRole } from "../roles";
 import { safeNextPath } from "./redirect";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
-import { readVerificationEmail } from "./verification";
+import { invitationIdFromToken, readVerificationEmail } from "./verification";
 
 export type CreateAuthOptions = {
   db: Db;
@@ -158,7 +160,7 @@ export function createAuth(options: CreateAuthOptions) {
                 message: "Sessions can only be created by an approved sign-in method.",
               });
             }
-            const refusal = await screenSessionCreate(deps, { userId: session.userId, method });
+            const refusal = await screenSessionCreate(deps, { userId: session.userId, method, invitationId: pressedInvitationId(ctx) });
             if (refusal) {
               throw new APIError("FORBIDDEN", { code: refusal.code, message: refusal.message });
             }
@@ -167,7 +169,7 @@ export function createAuth(options: CreateAuthOptions) {
           after: async (session, ctx) => {
             const method = methodFromEndpoint(ctx);
             if (!method) return;
-            const refusal = await applySignInGrant(deps, { userId: session.userId, method, sessionId: session.id });
+            const refusal = await applySignInGrant(deps, { userId: session.userId, method, sessionId: session.id, invitationId: pressedInvitationId(ctx) });
             if (refusal) {
               // The provisional session must not survive a refused grant. The callback turns the error into a redirect.
               await deps.db.session.deleteMany({ where: { id: session.id } });
@@ -183,6 +185,16 @@ export function createAuth(options: CreateAuthOptions) {
             }
           },
         },
+        update: {
+          // Each visit moves a session's end date. Not for a guest or a recruiter, who have no
+          // account any more: a session they still have ends on the date it already had.
+          before: async (data, ctx) => {
+            const current = ctx?.context.session;
+            const role: unknown = current?.user.role;
+            if (!current || !data.expiresAt || typeof role !== "string" || !isRole(role) || canHaveAccount(role)) return undefined;
+            return { data: { ...data, expiresAt: current.session.expiresAt } };
+          },
+        },
       },
     },
     hooks: {
@@ -194,6 +206,9 @@ export function createAuth(options: CreateAuthOptions) {
           const cfIp = ctx.request?.headers.get("cf-connecting-ip")?.trim();
           const clientIp = cfIp ? cfIp : null;
           const refusal = await screenMagicLinkRequest(deps, rateStore, { email: body.email, clientIp });
+          // The same answer as for someone who is invited, so nobody can use this to find out who is.
+          // No link is made and no email goes out.
+          if (refusal?.code === "sign_in_not_invited") return ctx.json({ status: true });
           if (refusal) {
             throw new APIError(refusal.status, { code: refusal.code, message: refusal.message });
           }
@@ -206,7 +221,7 @@ export function createAuth(options: CreateAuthOptions) {
           if (typeof token !== "string") return;
           const email = await readVerificationEmail(ctx.context.internalAdapter, token);
           if (!email) return;
-          const refusal = await screenMagicLinkEmail(deps, email);
+          const refusal = await screenMagicLinkEmail(deps, email, invitationIdFromToken(token));
           if (refusal) {
             // Only a same-origin path is honoured. An external errorCallbackURL falls back to /sign-in.
             const query = ctx.query as { errorCallbackURL?: unknown } | undefined;

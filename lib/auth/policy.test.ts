@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROLES, type Role } from "../roles";
+import { ACCOUNT_ROLES, ROLES, type Role } from "../roles";
 import {
   REFUSAL_MESSAGES,
   allowedMethods,
@@ -23,15 +23,15 @@ describe("allowedMethods / canSignIn (PLAN.md table)", () => {
     ["STAFF", ["github"]],
     ["MENTOR", ["github", "magic-link"]],
     ["ALUMNI", ["github", "magic-link"]],
-    ["RECRUITER", ["magic-link"]],
     ["EPL_PARTNER", ["magic-link"]],
-    ["GUEST", ["magic-link"]],
+    ["RECRUITER", []],
+    ["GUEST", []],
   ])("%s allows %j", (role, methods) => {
     expect([...allowedMethods(role)]).toEqual(methods);
   });
 
-  it("covers every role", () => {
-    expect(ROLES.map((role) => allowedMethods(role).length > 0)).toEqual(ROLES.map(() => true));
+  it("gives a method to every role that comes with an account, and to no other", () => {
+    expect(ROLES.filter((role) => allowedMethods(role).length > 0)).toEqual(ACCOUNT_ROLES);
   });
 
   it("canSignIn mirrors allowedMethods for every role and method", () => {
@@ -43,18 +43,22 @@ describe("allowedMethods / canSignIn (PLAN.md table)", () => {
 });
 
 describe("decideSignIn: new people", () => {
-  it("uninvited magic-link sign-in becomes GUEST", () => {
-    expect(
-      decideSignIn({ method: "magic-link", existing: null, invitation: NO_INVITE, bootstrapStaff: false }),
-    ).toEqual({ ok: true, role: "GUEST", roleSource: "guest", invitationId: null, changesRole: true });
-  });
-
-  it("uninvited GitHub sign-in is refused as not invited", () => {
-    expect(decideSignIn({ method: "github", existing: null, invitation: NO_INVITE, bootstrapStaff: false })).toEqual({
+  it.each<AuthMethod>(["magic-link", "github"])("refuses an uninvited %s sign-in as not invited", (method) => {
+    expect(decideSignIn({ method, existing: null, invitation: NO_INVITE, bootstrapStaff: false })).toEqual({
       ok: false,
       reason: "sign_in_not_invited",
       role: null,
     });
+  });
+
+  it.each<Role>(["RECRUITER", "GUEST"])("refuses an old %s invitation with either method, because the role has no account", (role) => {
+    for (const method of ["magic-link", "github"] as const) {
+      expect(decideSignIn({ method, existing: null, invitation: { id: "inv-0", role }, bootstrapStaff: false })).toEqual({
+        ok: false,
+        reason: "sign_in_not_invited",
+        role: null,
+      });
+    }
   });
 
   it("bootstrap GitHub login becomes STAFF", () => {
@@ -69,15 +73,13 @@ describe("decideSignIn: new people", () => {
 
   it("bootstrap does not apply to magic-link", () => {
     const decision = decideSignIn({ method: "magic-link", existing: null, invitation: NO_INVITE, bootstrapStaff: true });
-    expect(decision).toMatchObject({ ok: true, role: "GUEST" });
+    expect(decision).toMatchObject({ ok: false, reason: "sign_in_not_invited" });
   });
 
   it.each<[Role, AuthMethod]>([
     ["FELLOW", "magic-link"],
     ["STAFF", "magic-link"],
-    ["RECRUITER", "github"],
     ["EPL_PARTNER", "github"],
-    ["GUEST", "github"],
   ])("invitation for %s refused for %s when the method is not allowed", (role, method) => {
     const invitation = { id: "inv-1", role };
     expect(decideSignIn({ method, existing: null, invitation, bootstrapStaff: false })).toEqual({
@@ -94,7 +96,6 @@ describe("decideSignIn: new people", () => {
     ["MENTOR", "magic-link"],
     ["ALUMNI", "github"],
     ["ALUMNI", "magic-link"],
-    ["RECRUITER", "magic-link"],
     ["EPL_PARTNER", "magic-link"],
   ])("invitation for %s accepted for %s", (role, method) => {
     const decision = decideSignIn({
@@ -140,15 +141,25 @@ describe("decideSignIn: existing people", () => {
     ).toEqual({ ok: false, reason: "sign_in_method_not_allowed", role: "FELLOW" });
   });
 
-  it("refuses a recruiter using GitHub", () => {
+  it("refuses an EPL partner using GitHub", () => {
     expect(
       decideSignIn({
         method: "github",
-        existing: { role: "RECRUITER", status: "ACTIVE" },
+        existing: { role: "EPL_PARTNER", status: "ACTIVE" },
         invitation: NO_INVITE,
         bootstrapStaff: false,
       }),
-    ).toEqual({ ok: false, reason: "sign_in_method_not_allowed", role: "RECRUITER" });
+    ).toEqual({ ok: false, reason: "sign_in_method_not_allowed", role: "EPL_PARTNER" });
+  });
+
+  it.each<Role>(["RECRUITER", "GUEST"])("refuses a stored %s with no invitation, with either method", (role) => {
+    for (const method of ["magic-link", "github"] as const) {
+      expect(decideSignIn({ method, existing: { role, status: "ACTIVE" }, invitation: NO_INVITE, bootstrapStaff: false })).toEqual({
+        ok: false,
+        reason: "sign_in_not_invited",
+        role: null,
+      });
+    }
   });
 
   it("refuses a suspended user with every method, before any other check", () => {
@@ -164,26 +175,15 @@ describe("decideSignIn: existing people", () => {
     }
   });
 
-  it("a GUEST with a matching invitation is upgraded and the invitation is consumed", () => {
+  it.each<Role>(["RECRUITER", "GUEST"])("a stored %s takes the role of a matching invitation", (role) => {
     expect(
       decideSignIn({
         method: "magic-link",
-        existing: { role: "GUEST", status: "ACTIVE" },
-        invitation: { id: "inv-5", role: "RECRUITER" },
+        existing: { role, status: "ACTIVE" },
+        invitation: { id: "inv-5", role: "EPL_PARTNER" },
         bootstrapStaff: false,
       }),
-    ).toEqual({ ok: true, role: "RECRUITER", roleSource: "invitation", invitationId: "inv-5", changesRole: true });
-  });
-
-  it("a GUEST on GitHub with no invitation is refused as not invited", () => {
-    expect(
-      decideSignIn({
-        method: "github",
-        existing: { role: "GUEST", status: "ACTIVE" },
-        invitation: NO_INVITE,
-        bootstrapStaff: false,
-      }),
-    ).toEqual({ ok: false, reason: "sign_in_not_invited", role: null });
+    ).toEqual({ ok: true, role: "EPL_PARTNER", roleSource: "invitation", invitationId: "inv-5", changesRole: true });
   });
 
   it("a GUEST on GitHub with the bootstrap login becomes STAFF", () => {
@@ -234,7 +234,7 @@ describe("resolveRoleForNewUser", () => {
         invitation: NO_INVITE,
         bootstrapLogins: ["ryan-test"],
       }),
-    ).toMatchObject({ ok: true, role: "GUEST" });
+    ).toMatchObject({ ok: false, reason: "sign_in_not_invited" });
   });
 });
 
@@ -261,7 +261,7 @@ describe("helpers", () => {
 
   it("names the method a role should use", () => {
     expect(methodNotAllowedMessage("FELLOW")).toBe("Fellow accounts sign in with GitHub. Use the GitHub option instead.");
-    expect(methodNotAllowedMessage("GUEST")).toBe("Guest accounts sign in with an email link. Use the email option instead.");
+    expect(methodNotAllowedMessage("EPL_PARTNER")).toBe("EPL Partner accounts sign in with an email link. Use the email option instead.");
     expect(methodNotAllowedMessage(null)).toBe(REFUSAL_MESSAGES.sign_in_method_not_allowed);
   });
 });

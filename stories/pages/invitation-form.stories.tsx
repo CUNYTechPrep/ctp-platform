@@ -29,12 +29,12 @@ export const Empty: Story = {
 };
 
 // A GitHub login alone cannot sign in for a magic-link role, so the form blocks it.
-export const BlockedForGuest: Story = {
+export const BlockedForPartner: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(document.body);
     await userEvent.click(canvas.getByLabelText("Role"));
-    await userEvent.click(await screen.findByRole("option", { name: "Guest" }));
+    await userEvent.click(await screen.findByRole("option", { name: "EPL Partner" }));
     // Radix sets pointer-events: none on <body> while the select is open; wait for it to close.
     await waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
     await userEvent.type(canvas.getByLabelText("GitHub login"), "octocat");
@@ -43,7 +43,7 @@ export const BlockedForGuest: Story = {
     await expect(canvas.getByRole("button", { name: "Create invitation" })).toBeDisabled();
 
     // Adding the email fixes it.
-    await userEvent.type(canvas.getByLabelText("Email"), "guest@example.org");
+    await userEvent.type(canvas.getByLabelText("Email"), "partner@example.org");
     await waitFor(() => expect(canvas.getByRole("button", { name: "Create invitation" })).toBeEnabled());
     await expect(canvas.queryByText("This invitation cannot be created")).toBeNull();
   },

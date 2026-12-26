@@ -1,8 +1,8 @@
 # Auth and sign-in
 
 Sign-in uses [Better Auth](https://www.better-auth.com) 1.7.x with two methods:
-GitHub OAuth and magic links by email. Who may use which method depends on
-role, and roles come from invitations. This page covers the policy, how it is
+GitHub OAuth and magic links by email. Only people staff have invited can sign
+in. The invitation gives them a role, and the role decides the method. This page covers the policy, how it is
 enforced, setup for each service, and the threat notes.
 
 ## Policy
@@ -11,19 +11,22 @@ enforced, setup for each service, and the threat notes.
 | --- | --- | --- | --- |
 | `FELLOW`, `STAFF` | yes | no | Invitation (GitHub) or bootstrap list (STAFF) |
 | `MENTOR`, `ALUMNI` | yes | yes | Invitation |
-| `RECRUITER`, `EPL_PARTNER` | no | yes | Invitation |
-| `GUEST` | no | yes | Default: magic link with no invitation |
+| `EPL_PARTNER` | no | yes | Invitation |
+| `RECRUITER`, `GUEST` | no | no | These roles have no account. They look at the public pages. |
 
 - **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub login (GitHub only). An invitation is open until it is accepted, revoked, or expired.
 - **Which invitation applies:** `findOpenInvitation` (`lib/auth/store.ts`) takes the
-  open invitation (not accepted, not revoked, not expired) that matches the person's
+  open invitation (not accepted, not revoked, not expired, and not for a recruiter or a guest) that matches the person's
   email or GitHub login, earliest created first. A new invitation for the same person
   on the other field does not replace an older open one, so it applies only once the
   older one is accepted, revoked or expired. The admin form says this when it creates one.
-- **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still `GUEST`, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
+  The link in an invitation email is the exception: it uses the invitation it was made
+  for, or none.
+- **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still the one the decision was made on, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
 - **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
-- **Uninvited magic-link sign-in** creates a `GUEST`.
-- A user who already holds a role other than `GUEST` keeps it. A later invitation does not change it (role changes are a later admin step).
+- **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
+- **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted. A session that was already open ends on the date it had, a week away at most, because visits no longer move that date (delete its row in `sessions` to end it sooner). If staff invite the person, their next sign-in gives them the invited role.
+- A user who already holds one of the other roles keeps it. A later invitation does not change it (role changes are a later admin step).
 - **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request.
 
 The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy.test.ts`.
@@ -32,7 +35,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 
 | Entry point | Hook (`lib/auth/create-auth.ts`) | What it refuses |
 | --- | --- | --- |
-| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 300 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. |
+| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 300 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. An uninvited address gets the usual answer and no email. |
 | Magic-link verify `GET /api/auth/magic-link/verify` | `hooks.before` | Refusals that appeared after the link was sent (for example a role change). Redirects to the sign-in page with `error=<code>`. The token is not consumed. |
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
@@ -62,6 +65,24 @@ invitation, however it was created, and the database enforces them:
 - At least one of `email` and `githubLogin` (CHECK constraint). Store both lowercase.
 - `expiresAt` is required. Set `revokedAt` to revoke.
 - `cohortId` and `organizationId` are optional. They create memberships when the invitation is accepted.
+
+### Invitation emails
+
+Creating an invitation sends nothing. Staff choose who gets an email, on the same
+page (`lib/invitations/send.ts`).
+
+- **Mentors, alumni and EPL partners** get their own link, `/invite/<id>-<signature>`.
+  It opens a page with a **Sign in** button. The button posts to `/api/invite`, which
+  makes a one-minute magic-link token and sends the browser to Better Auth's verify
+  route, so every check above still runs. The token ends in the invitation's id, so a
+  sign-in can't use another invitation for the same person.
+- **Fellows and staff** get a link to the sign-in page, and the GitHub account to use.
+- The link works while the invitation is open and the person has no account: until the
+  first sign-in, a revoke or the end date. It isn't stored. The signature is an HMAC of the invitation's id with
+  `BETTER_AUTH_SECRET` (`lib/invitations/link.ts`), so a new secret ends every link.
+- Opening the link changes nothing, so a mail scanner that opens it can't use it up.
+- Each email writes an `invitation.emailed` audit row, which is also where the page's
+  "emailed" dates come from.
 
 Accepted invitations stay in the table with `acceptedAt` and `acceptedById`.
 Audit rows: `invitation.accepted` (target `invitation`) and `user.role_changed`
@@ -115,7 +136,7 @@ is in `wrangler.jsonc`. The app sends through it only when `EMAIL_FROM` is set.
 ### Account setup (once, in the Cloudflare dashboard)
 
 1. Put the account on **Workers Paid**. On Workers Free, Email Service only
-   sends to verified destination addresses, so guests would get no link.
+   sends to verified destination addresses, so most people would get no link.
    Workers Paid includes 3,000 emails a month, then $0.35 per 1,000.
 2. Before onboarding, check the domain's DMARC record (`_dmarc.<domain>`).
    Cloudflare adds one with `p=reject` **only if the domain has none**, and a
@@ -144,10 +165,10 @@ is in `wrangler.jsonc`. The app sends through it only when `EMAIL_FROM` is set.
    this version reads it, so leaving it until then keeps a rollback to the
    Resend version possible.
 
-### Limits and demo night
+### Limits
 
 New accounts start with a daily sending quota that Cloudflare does not publish,
-and per-zone burst limits apply. Before demo night, request a higher limit in
+and per-zone burst limits apply. Before you email many invitations at once, request a higher limit in
 the dashboard (Manage account, Limits, Request increase, Email Service). Ask
 early: Cloudflare gives no timeline.
 
@@ -163,7 +184,7 @@ When a send fails, the sign-in page shows a fixed message by cause:
 The server log has the cause and Cloudflare's code (`auth: magic-link email not
 sent: ...`), never the address or the link. Sender, domain and plan problems
 (`E_SENDER_*`, `E_RECIPIENT_PLAN_RESTRICTED`, `E_RECIPIENT_NOT_ALLOWED`,
-`E_ACCOUNT_SUSPENDED`) show the generic message to the guest; fix them in the
+`E_ACCOUNT_SUSPENDED`) show the generic message to the person signing in; fix them in the
 dashboard.
 
 ### Local development
@@ -244,21 +265,28 @@ other roles.
   Auth's OAuth state.
 - **Enumeration.** A magic-link request for an address that is fellow-only,
   staff-only, or suspended is refused with the reason, and the message says
-  which sign-in method the role uses. An address with no account, or any role
-  that allows magic links, gets the same "check your email" page. So the
+  which sign-in method the role uses. An address with no invitation, or any role
+  that allows magic links, gets the same "check your email" page. (An invited address
+  takes a little longer to answer, because an email goes out. While email is failing it
+  gets an error, which an uninvited one doesn't, so that someone who was invited knows to
+  try later.) So the
   refusal reveals that an account (or invitation) exists with a GitHub-only role
   or is suspended. We accept that: the sign-in page must tell a fellow to use
   GitHub, and the per-email rate limit bounds how fast an address can be probed.
   The rate limiter counts refused requests too.
 - **Rate limits.** 5 magic-link requests per email per 15 minutes, and 300 per
   client IP per 15 minutes. The IP limit only applies when Cloudflare sets
-  `cf-connecting-ip` (production), and it is generous because demo-night
-  visitors share one venue network. The 15 minutes start with the first request and
+  `cf-connecting-ip` (production), and it is generous because people at one
+  venue or campus share its network. The 15 minutes start with the first request and
   don't move, so people who keep coming can't hold a limit shut. The 6th request for
   an address gets HTTP 429 (`rate_limited`). KV takes about one write a second for a
   key, so a count that can't be saved is tried again for about three seconds. After
   that the page says to wait a few seconds (`sign_in_busy`, 429). Better Auth's built-in limiter is off, because it stores counts
   per isolate.
+- **Invitation links** sign in whoever has them, as the invited person, for as long as
+  the invitation is open (14 days unless staff choose otherwise, at most 90). The email
+  asks people not to forward it, the page names the address it signs in, and revoking
+  the invitation ends the link. Routes never return a link to staff.
 - **Magic-link tokens** are valid for 15 minutes and for one use. They are stored
   in the `verifications` table in plain text (Better Auth's default `storeToken:
   "plain"`), until they are used or expire. Switching to `storeToken: "hashed"`
@@ -268,7 +296,7 @@ other roles.
   email. An existing user with an unverified email cannot be linked by GitHub
   sign-in.
 - **Account linking.** A GitHub sign-in can link to an existing account with the
-  same verified email. The policy then applies to that account's role: a GUEST
+  same verified email. The policy then applies to that account's role: a stored `GUEST`
   cannot link GitHub without an invitation.
 - **`githubLogin` writes.** Better Auth only persists provider profile fields
   marked `input: true`, so `githubLogin` is `input: true`. The update hook
@@ -292,7 +320,7 @@ other roles.
 - Linking GitHub also overwrites the name and avatar from GitHub, once, at link time. A blank GitHub name is ignored. A profile editor that was open at the time has to be reloaded before it can save.
 - An invitation for a person who already holds a role is not applied. Changing an
   existing role is part of the admin step.
-- If two sign-ins race to accept one invitation, or to grant one `GUEST`, one
+- If two sign-ins race to accept one invitation, or to grant one person a role, one
   wins. The other's grant rolls back, and the policy is decided again on the
   current state. A role granted by the winner is kept, and the other invitation stays open.
 - A refused page (403) shows the browser's own "Failed to load resource" entry

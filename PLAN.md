@@ -16,15 +16,16 @@ Planner/reviewer: Opus (writes no app code). Builders: Haiku subagents, one per 
 
 ## Roles and sign-in policy
 
-Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, plus `GUEST` (demo-night visitors and other unaffiliated magic-link sign-ins).
+Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, plus `GUEST` (no role given). Recruiters and guests have no accounts: they look at the public pages.
 
 | Role | GitHub | Magic link |
 |---|---|---|
 | FELLOW, STAFF | yes | no |
 | MENTOR, ALUMNI | yes | yes |
-| RECRUITER, EPL_PARTNER, GUEST | no | yes |
+| EPL_PARTNER | no | yes |
+| RECRUITER, GUEST | no | no |
 
-Assumption: mentors and alumni can use either method (the brief did not say). Roles come from staff-issued **invitations** (by email or GitHub login). Uninvited magic-link sign-ins become `GUEST`; uninvited GitHub sign-ins are refused unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`.
+Assumption: mentors and alumni can use either method (the brief did not say). Roles come from staff-issued **invitations** (by email or GitHub login). Uninvited sign-ins are refused, by email and by GitHub ([Accounts by invitation only](docs/adr/2026-12-25-accounts-by-invitation-only.md)), unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`.
 
 ## Steps (each = one Haiku subagent, built on its own; Opus reviews but does not fix, and review notes stay outside the repo until the end)
 
