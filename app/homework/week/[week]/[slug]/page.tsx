@@ -86,7 +86,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
 
   return (
     <div>
-      <Link href={`/homework/week/${week}${inSection}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+      <Link href={`/homework/week/${week}${inSection}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> Week {week}
       </Link>
       <PageHeader

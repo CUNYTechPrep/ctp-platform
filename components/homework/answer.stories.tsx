@@ -131,7 +131,7 @@ export const Behind: Story = {
 export const LeavingUnsaved: Story = {
   render: (args) => (
     <div className="grid gap-4">
-      <a href="/homework" className="text-primary underline" onClick={(event) => (event.preventDefault(), routerMock.push("/homework"))}>
+      <a href="/homework" className="text-link underline" onClick={(event) => (event.preventDefault(), routerMock.push("/homework"))}>
         All homework
       </a>
       <Answer {...args} />

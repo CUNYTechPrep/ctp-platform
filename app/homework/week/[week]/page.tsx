@@ -28,7 +28,7 @@ export default async function HomeworkWeekPage({ params, searchParams }: Props) 
 
   return (
     <div className="max-w-3xl">
-      <Link href={`/homework${inSection}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+      <Link href={`/homework${inSection}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> All homework
       </Link>
       <PageHeader title={`Week ${week.week}`} description={weekSummary(week, canWork)} />

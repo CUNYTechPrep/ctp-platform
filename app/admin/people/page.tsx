@@ -66,7 +66,7 @@ export default async function AdminPeoplePage({ searchParams }: { searchParams: 
                 <TableCell className="text-muted-foreground">{person.cohorts.join(", ") || "None"}</TableCell>
                 <TableCell>
                   {person.profileSlug ? (
-                    <Link href={`/people/${person.profileSlug}`} className="text-primary underline-offset-4 hover:underline">
+                    <Link href={`/people/${person.profileSlug}`} className="text-link underline-offset-4 hover:underline">
                       View profile
                     </Link>
                   ) : (
