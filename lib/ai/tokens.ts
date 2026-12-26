@@ -21,6 +21,13 @@ export const toPeriod = (value: string | undefined): Period => PERIODS.find((day
 export type Used = { requests: number; tokensIn: number; tokensOut: number; /** The parts of `tokensIn` that Claude read from its cache and put there. Null when no answer said, which isn't 0. */ tokensCached: number | null; tokensStored: number | null; /** The `tokensIn` of the answers that did say what was read. */ cachedOf: number; people: number };
 export const total = ({ tokensIn, tokensOut }: Pick<Used, "tokensIn" | "tokensOut">) => tokensIn + tokensOut;
 
+/** Together. What wasn't reported stays out of the cached counts, and is null when none of them was. */
+export function sumUsed(all: Used[]): Used {
+  const sum = (pick: (used: Used) => number) => all.reduce((so, used) => so + pick(used), 0);
+  const known = (pick: (used: Used) => number | null) => (all.some((used) => pick(used) !== null) ? sum((used) => pick(used) ?? 0) : null);
+  return { requests: sum((used) => used.requests), tokensIn: sum((used) => used.tokensIn), tokensOut: sum((used) => used.tokensOut), tokensCached: known((used) => used.tokensCached), tokensStored: known((used) => used.tokensStored), cachedOf: sum((used) => used.cachedOf), people: sum((used) => used.people) };
+}
+
 /** Tokens in and out together, for each kind of help that was used. */
 export type PerFeature = Partial<Record<TokenFeature, number>>;
 
