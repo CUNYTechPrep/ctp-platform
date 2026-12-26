@@ -7,7 +7,7 @@ const meta = {
   component: ProfileCard,
   args: {
     profile: {
-      slug: "maya-okafor",
+      publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
       headline: "Web development fellow",
       location: "Queens, NY",
       pronouns: "she/her",
@@ -26,7 +26,7 @@ export const Default: Story = {};
 export const ManySkills: Story = {
   args: {
     profile: {
-      slug: "carlos-benitez",
+      publicId: "2f9a5e6c-7b48-4d1e-a0c3-9d2b7f6e1044",
       headline: "Platform mentor",
       location: null,
       pronouns: null,
@@ -40,7 +40,7 @@ export const ManySkills: Story = {
 export const NoDetails: Story = {
   args: {
     profile: {
-      slug: "jordan-lee",
+      publicId: "6d5e4c3b-2a19-4807-b6f5-e4d3c2b1a088",
       headline: null,
       location: null,
       pronouns: null,

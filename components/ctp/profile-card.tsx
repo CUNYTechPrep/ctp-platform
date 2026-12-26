@@ -8,7 +8,7 @@ import { avatarSrc } from "@/lib/avatars/keys";
 import type { Role } from "@/lib/roles";
 
 export type ProfileCardData = {
-  slug: string;
+  publicId: string;
   headline: string | null;
   location: string | null;
   pronouns: string | null;
@@ -24,7 +24,7 @@ export function ProfileCard({ profile }: { profile: ProfileCardData }) {
       <CardHeader className="flex flex-row items-center gap-4">
         <UserAvatar name={profile.user.name} image={avatarSrc({ avatarKey: profile.avatarKey })} size="lg" />
         <div className="flex min-w-0 flex-col gap-1">
-          <Link href={`/people/${profile.slug}`} className="truncate font-heading text-lg font-semibold hover:underline">
+          <Link href={`/people/${profile.publicId}`} className="truncate font-heading text-lg font-semibold hover:underline">
             {profile.user.name}
           </Link>
           <div>

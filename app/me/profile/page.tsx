@@ -31,7 +31,7 @@ export default async function ProfileSettingsPage() {
         description="What the platform shows about you. Visibility decides who can see it."
         actions={
           <Button asChild variant="outline">
-            <Link href={`/people/${profile.slug}`}>View public profile</Link>
+            <Link href={`/people/${profile.publicId}`}>View public profile</Link>
           </Button>
         }
       />
@@ -62,10 +62,10 @@ export default async function ProfileSettingsPage() {
         </CardHeader>
         <CardContent>
           <ProfileEditor
+            publicId={profile.publicId}
             updatedAt={profile.updatedAt.toISOString()}
             initial={{
               name: user.name,
-              slug: profile.slug,
               headline: profile.headline ?? "",
               bio: profile.bio ?? "",
               pronouns: profile.pronouns ?? "",

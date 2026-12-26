@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { isValidSlug } from "../profiles/slug";
 import { isReservedEmail } from "./reserved-email";
 import { DEFAULT_COUNTS, createRandom, generateFakePeople } from "./fake-people";
 
@@ -30,14 +29,12 @@ describe("generateFakePeople", () => {
     }
   });
 
-  it("keeps emails, logins, names and slugs unique, and slugs valid", () => {
+  it("keeps emails, logins and names unique", () => {
     const unique = (values: (string | null)[]) => new Set(values.filter((v) => v !== null)).size;
     const logins = people.map((p) => p.githubLogin).filter((v) => v !== null);
     expect(unique(people.map((p) => p.email))).toBe(people.length);
     expect(unique(people.map((p) => p.name))).toBe(people.length);
-    expect(unique(people.map((p) => p.profile.slug))).toBe(people.length);
     expect(unique(logins)).toBe(logins.length);
-    for (const person of people) expect(isValidSlug(person.profile.slug)).toBe(true);
   });
 
   it("puts every fellow in the current cohort with a track", () => {

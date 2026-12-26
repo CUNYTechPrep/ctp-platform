@@ -5,7 +5,6 @@
 import { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import type { Role } from "../roles";
-import { isSlugWithoutName, pickAvailableSlug, slugFromName, slugWithoutName } from "./slug";
 import type { ProfileInput } from "./validation";
 import { profileData } from "./validation";
 import { defaultVisibilityFor, visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
@@ -13,7 +12,7 @@ import { defaultVisibilityFor, visibleProfilesWhere, type ProfileVisibility, typ
 export type ProfileRow = {
   id: string;
   userId: string;
-  slug: string;
+  publicId: string;
   headline: string | null;
   bio: string | null;
   pronouns: string | null;
@@ -30,7 +29,7 @@ export type ProfileRow = {
 const PROFILE_SELECT = {
   id: true,
   userId: true,
-  slug: true,
+  publicId: true,
   headline: true,
   bio: true,
   pronouns: true,
@@ -44,44 +43,21 @@ const PROFILE_SELECT = {
   updatedAt: true,
 } as const;
 
-async function isSlugTaken(db: Db, slug: string): Promise<boolean> {
-  const found = await db.profile.findUnique({ where: { slug }, select: { id: true } });
-  return found !== null;
-}
-
-// Attempts at allocating a slug and inserting the row. A second attempt is only
-// needed when another user took the slug between the lookup and the insert.
-const ENSURE_PROFILE_ATTEMPTS = 3;
-
 /**
- * The profile for a user, created if it does not exist. Slug comes from the
- * name, with a numeric suffix on collision, and is random until they have one. Visibility follows defaultVisibilityFor.
- * Two racing calls for the same user: the loser's unique-violation reads the
- * winner's row. Two users racing for the same free slug: the loser's insert
- * fails, and allocation is retried (bounded) against the now-taken slug.
+ * The profile for a user, created if it does not exist. The database gives it a random
+ * address. Visibility follows defaultVisibilityFor. Two racing calls for the same user:
+ * the loser's unique-violation reads the winner's row.
  */
-export async function ensureProfile(
-  db: Db,
-  user: { id: string; name: string; role: Role },
-): Promise<ProfileRow> {
+export async function ensureProfile(db: Db, user: { id: string; role: Role }): Promise<ProfileRow> {
   const existing = await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT });
   if (existing) return existing;
-
-  for (let attempt = 1; attempt <= ENSURE_PROFILE_ATTEMPTS; attempt += 1) {
-    const slug = user.name.trim() ? await pickAvailableSlug(slugFromName(user.name), (candidate) => isSlugTaken(db, candidate)) : slugWithoutName();
-    try {
-      return await db.profile.create({
-        data: { userId: user.id, slug, visibility: defaultVisibilityFor(user.role) },
-        select: PROFILE_SELECT,
-      });
-    } catch (error) {
-      if (!isUniqueViolation(error)) throw error;
-      const winner = await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT });
-      if (winner) return winner;
-      // The slug went to another user. Loop to allocate again.
-    }
+  try {
+    return await db.profile.create({ data: { userId: user.id, visibility: defaultVisibilityFor(user.role) }, select: PROFILE_SELECT });
+  } catch (error) {
+    const winner = isUniqueViolation(error) ? await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT }) : null;
+    if (!winner) throw error;
+    return winner;
   }
-  throw new Error("could not create a profile");
 }
 
 /**
@@ -93,18 +69,15 @@ export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Error && (error as { code?: unknown }).code === "P2002";
 }
 
-const SLUG_TAKEN_MESSAGE = "That address is already taken. Try adding a word or a number.";
 const STALE_MESSAGE = "This profile changed after the page loaded, for example in another tab. Copy your edits, reload the page, and apply them again.";
 
 export type SaveResult =
   | { ok: true; profile: ProfileRow }
-  | { ok: false; reason: "slug"; field: "slug"; message: string }
   | { ok: false; reason: "stale"; message: string };
 
 /**
  * Saves the owner's profile. The input must already be parsed (profileSaveSchema
- * in the route). A slug used by another profile is refused with a message for the
- * form, not a server error. With expectedUpdatedAt, the save is a compare-and-swap
+ * in the route). With expectedUpdatedAt, the save is a compare-and-swap
  * on the profile's version: a profile changed since the editor loaded (another tab,
  * or a picture change) is refused with reason "stale" and nothing is written.
  */
@@ -113,34 +86,24 @@ export async function saveProfile(
   input: { userId: string; values: ProfileInput; expectedUpdatedAt?: Date },
 ): Promise<SaveResult> {
   const data = profileData(input.values);
-  // Their first name also gives them an address with it, unless they typed one. Later names don't, because people may have the link.
-  const hadNoName = async () => (await db.user.findUnique({ where: { id: input.userId }, select: { name: true } }))?.name.trim() === "";
-  if (isSlugWithoutName(data.slug) && (await hadNoName())) data.slug = await pickAvailableSlug(slugFromName(input.values.name), (candidate) => isSlugTaken(db, candidate));
-  const clash = await db.profile.findFirst({
-    where: { slug: data.slug, NOT: { userId: input.userId } },
-    select: { id: true },
+  // The name is on the user and the rest on the profile, so both are saved or neither.
+  const profile = await db.$transaction(async (tx) => {
+    const { count } = await tx.profile.updateMany({ where: { userId: input.userId, ...(input.expectedUpdatedAt ? { updatedAt: input.expectedUpdatedAt } : {}) }, data });
+    if (count !== 1) return null;
+    await tx.user.update({ where: { id: input.userId }, data: { name: input.values.name } });
+    return tx.profile.findUniqueOrThrow({ where: { userId: input.userId }, select: PROFILE_SELECT });
   });
-  if (clash) return { ok: false, reason: "slug", field: "slug", message: SLUG_TAKEN_MESSAGE };
-
-  try {
-    // The name is on the user and the rest on the profile, so both are saved or neither.
-    const profile = await db.$transaction(async (tx) => {
-      const { count } = await tx.profile.updateMany({ where: { userId: input.userId, ...(input.expectedUpdatedAt ? { updatedAt: input.expectedUpdatedAt } : {}) }, data });
-      if (count !== 1) return null;
-      await tx.user.update({ where: { id: input.userId }, data: { name: input.values.name } });
-      return tx.profile.findUniqueOrThrow({ where: { userId: input.userId }, select: PROFILE_SELECT });
-    });
-    return profile ? { ok: true, profile } : { ok: false, reason: "stale", message: STALE_MESSAGE };
-  } catch (error) {
-    if (isUniqueViolation(error)) return { ok: false, reason: "slug", field: "slug", message: SLUG_TAKEN_MESSAGE };
-    throw error;
-  }
+  return profile ? { ok: true, profile } : { ok: false, reason: "stale", message: STALE_MESSAGE };
 }
 
-/** Profile for a slug with its owner and memberships, or null. Visibility is the caller's job. */
-export async function findProfileBySlug(db: Db, slug: string) {
+/** Whether this can be the address of a profile. The database only takes a UUID there. */
+export const isPublicId = (value: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
+/** Profile at an address with its owner and memberships, or null. Visibility is the caller's job. */
+export async function findProfile(db: Db, publicId: string) {
+  if (!isPublicId(publicId)) return null;
   return db.profile.findUnique({
-    where: { slug },
+    where: { publicId },
     select: {
       ...PROFILE_SELECT,
       user: {
@@ -208,7 +171,7 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
       skip: (page - 1) * DIRECTORY_PAGE_SIZE,
       take: DIRECTORY_PAGE_SIZE,
       select: {
-        slug: true,
+        publicId: true,
         headline: true,
         location: true,
         pronouns: true,

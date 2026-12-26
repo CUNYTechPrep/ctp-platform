@@ -4,7 +4,6 @@ import { isHttpUrl, LIMITS, normalizeSkills, profileData, profileSchema } from "
 
 const valid = {
   name: "Maya Okafor",
-  slug: "maya-okafor",
   headline: "Web development fellow",
   bio: "Building things.",
   pronouns: "she/her",
@@ -24,12 +23,6 @@ describe("profileSchema", () => {
   it("accepts blank optional fields", () => {
     const result = profileSchema.safeParse({ ...valid, headline: "", bio: "", websiteUrl: "", skills: [] });
     expect(result.success).toBe(true);
-  });
-
-  it("rejects an invalid slug", () => {
-    const result = profileSchema.safeParse({ ...valid, slug: "Not Valid" });
-    expect(result.success).toBe(false);
-    expect(JSON.stringify(result.error?.issues)).toContain("lowercase letters");
   });
 
   it.each([

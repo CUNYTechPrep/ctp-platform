@@ -8,8 +8,7 @@ import { recordEventSafely } from "@/lib/events/record";
 import { loadHomeworkViewer } from "@/lib/homework/access";
 import { loadHomeworkFeed } from "@/lib/homework/feed";
 import { NO_NAME } from "@/lib/profiles/name";
-import { findProfileBySlug } from "@/lib/profiles/service";
-import { isValidSlug } from "@/lib/profiles/slug";
+import { findProfile } from "@/lib/profiles/service";
 import { isHttpUrl } from "@/lib/profiles/validation";
 import { canViewProfile, VISIBILITY_SHORT, type ProfileVisibility } from "@/lib/profiles/visibility";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -25,12 +24,11 @@ export const dynamic = "force-dynamic";
 // Public profile. Signed-out visitors may open it (PUBLIC profiles). A profile the
 // viewer may not see answers 404, not 403, so a hidden profile is indistinguishable
 // from one that does not exist (docs/profiles.md).
-export default async function PersonPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  if (!isValidSlug(slug)) notFound();
+export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
 
   const found = await withViewer(async (session, db) => {
-    const row = await findProfileBySlug(db, slug);
+    const row = await findProfile(db, id);
     if (!row) return null;
     const viewer = viewerOf(session);
     if (!canViewProfile(viewer, row)) return null;

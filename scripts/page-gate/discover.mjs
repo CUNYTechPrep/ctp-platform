@@ -21,7 +21,7 @@ export function discoverMethods(source) {
   return [...found].sort();
 }
 
-/** URL pattern for a list of folder names: "/people/[slug]", "/api/avatars/[...key]". */
+/** URL pattern for a list of folder names: "/people/[id]", "/api/avatars/[...key]". */
 function toPattern(segments) {
   return segments.length === 0 ? "/" : `/${segments.join("/")}`;
 }

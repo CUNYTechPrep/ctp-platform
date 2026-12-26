@@ -4,6 +4,7 @@
 // docs/page-error-gate.md, "Adding an expectation").
 
 import { ALL_COMBOS, UNKNOWN_URL, everyone, page, redirect, skip, status } from "./expect.mjs";
+import { PROFILES } from "./config.mjs";
 
 const SIGNED_IN_ONLY = {
   "signed-out": redirect("/sign-in"),
@@ -73,24 +74,24 @@ export const PAGES = {
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
-  "/people/[slug]": {
+  "/people/[id]": {
     variants: [
       {
         name: "public profile",
-        path: "/people/daniel-park",
+        path: `/people/${PROFILES.daniel}`,
         matrix: ["desktop-light", "mobile-dark"],
         expect: everyone(page()),
       },
       {
         // PLATFORM: hidden from guests and signed-out visitors (404, not 403).
         name: "platform profile (owner is the fellow)",
-        path: "/people/maya-okafor",
+        path: `/people/${PROFILES.maya}`,
         expect: { "signed-out": status(404), guest: status(404), fellow: page(), staff: page() },
       },
       {
         // PRIVATE: owner (the guest) and staff only.
         name: "private profile (owner is the guest)",
-        path: "/people/guest-visitor",
+        path: `/people/${PROFILES.guest}`,
         expect: { "signed-out": status(404), guest: page(), fellow: status(404), staff: page() },
       },
     ],

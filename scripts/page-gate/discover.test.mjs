@@ -13,7 +13,7 @@ describe("discoverRoutes", () => {
   it("finds pages and route handlers, with dynamic segments as patterns", () => {
     const { pages, apis } = discoverRoutes(realApp);
     const patterns = pages.map((p) => p.pattern);
-    expect(patterns).toEqual(expect.arrayContaining(["/", "/me", "/me/profile", "/people/[slug]", "/sign-in/check-email", "/admin/invitations"]));
+    expect(patterns).toEqual(expect.arrayContaining(["/", "/me", "/me/profile", "/people/[id]", "/sign-in/check-email", "/admin/invitations"]));
     expect(patterns).not.toContain("/api/health");
     const revoke = apis.find((a) => a.pattern === "/api/admin/invitations/[id]/revoke");
     expect(revoke.methods).toEqual(["POST"]);
@@ -38,9 +38,9 @@ describe("discoverMethods", () => {
 describe("matchesPattern", () => {
   it("matches static, dynamic and catch-all segments", () => {
     expect(matchesPattern("/", "/")).toBe(true);
-    expect(matchesPattern("/people/[slug]", "/people/daniel-park")).toBe(true);
-    expect(matchesPattern("/people/[slug]", "/people")).toBe(false);
-    expect(matchesPattern("/people/[slug]", "/people/a/b")).toBe(false);
+    expect(matchesPattern("/people/[id]", "/people/daniel-park")).toBe(true);
+    expect(matchesPattern("/people/[id]", "/people")).toBe(false);
+    expect(matchesPattern("/people/[id]", "/people/a/b")).toBe(false);
     expect(matchesPattern("/api/avatars/[...key]", "/api/avatars/x/y.png")).toBe(true);
     expect(matchesPattern("/api/avatars/[...key]", "/api/avatars")).toBe(false);
     for (const path of ["/docs", "/docs/homework", "/docs/a/b"]) expect(matchesPattern("/docs/[[...slug]]", path)).toBe(true);

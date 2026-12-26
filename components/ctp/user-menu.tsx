@@ -26,13 +26,13 @@ export function UserMenu({
   email,
   image,
   role,
-  profileSlug,
+  publicId,
 }: {
   name: string;
   email: string;
   image: string | null;
   role: Role;
-  profileSlug: string;
+  publicId: string;
 }) {
   const displayName = name.trim() || email;
   const [signingOut, setSigningOut] = useState(false);
@@ -87,7 +87,7 @@ export function UserMenu({
           <Link href="/me/profile">Edit your profile</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href={`/people/${profileSlug}`}>Your public profile</Link>
+          <Link href={`/people/${publicId}`}>Your public profile</Link>
         </DropdownMenuItem>
         {role === "STAFF" ? (
           <DropdownMenuItem asChild>

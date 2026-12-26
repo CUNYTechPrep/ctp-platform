@@ -75,7 +75,8 @@ type SeedUser = {
   githubLogin: string | null;
   role: Role;
   profile: {
-    slug: string;
+    /** The same one on every computer, so the page gate (scripts/page-gate/config.mjs) and notes can link to it. */
+    publicId: string;
     headline: string;
     bio: string;
     pronouns: string;
@@ -93,7 +94,7 @@ const USERS: SeedUser[] = [
     githubLogin: "example-maya-okafor",
     role: Role.FELLOW,
     profile: {
-      slug: "maya-okafor",
+      publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
       headline: "Web development fellow",
       bio: "Building a small volunteer-scheduling app for a community garden.",
       pronouns: "she/her",
@@ -109,7 +110,7 @@ const USERS: SeedUser[] = [
     githubLogin: "example-daniel-park",
     role: Role.MENTOR,
     profile: {
-      slug: "daniel-park",
+      publicId: "8e2f7a34-61bd-4f0c-b3a9-1c5d9e4f7022",
       headline: "Software engineer and cohort mentor",
       bio: "Mentors fellows on code review and deployment habits.",
       pronouns: "he/him",
@@ -125,7 +126,7 @@ const USERS: SeedUser[] = [
     githubLogin: "example-priya-nair",
     role: Role.ALUMNI,
     profile: {
-      slug: "priya-nair",
+      publicId: "c41d9b7e-0a5f-4e36-8d72-6b3e1f8a9033",
       headline: "Former fellow, now a junior developer",
       bio: "Finished the program two years ago and still answers questions in the alumni channel.",
       pronouns: "she/her",
@@ -141,7 +142,7 @@ const USERS: SeedUser[] = [
     githubLogin: "example-carlos-benitez",
     role: Role.STAFF,
     profile: {
-      slug: "carlos-benitez",
+      publicId: "2f9a5e6c-7b48-4d1e-a0c3-9d2b7f6e1044",
       headline: "Program coordinator",
       bio: "Runs cohort logistics and staff invitations.",
       pronouns: "he/him",
@@ -157,7 +158,7 @@ const USERS: SeedUser[] = [
     githubLogin: null,
     role: Role.RECRUITER,
     profile: {
-      slug: "rachel-moss",
+      publicId: "d7e3b1a8-4c69-4b2f-9e15-3a8f5c0d2055",
       headline: "Technical recruiter",
       bio: "Recruits fellows for entry-level engineering roles.",
       pronouns: "she/her",
@@ -173,7 +174,7 @@ const USERS: SeedUser[] = [
     githubLogin: null,
     role: Role.EPL_PARTNER,
     profile: {
-      slug: "tomas-reyes",
+      publicId: "91c6d4f2-e58b-4a7d-8f30-7e1a4b9c5066",
       headline: "Partnerships lead",
       bio: "Coordinates the employer partner network for the spring cohort.",
       pronouns: "he/him",
@@ -189,7 +190,7 @@ const USERS: SeedUser[] = [
     githubLogin: null,
     role: Role.GUEST,
     profile: {
-      slug: "guest-visitor",
+      publicId: "3a7f8c1d-b926-4e5a-a48c-5f0d6e2b7077",
       headline: "Demo-night visitor",
       bio: "",
       pronouns: "",
@@ -305,7 +306,7 @@ async function seedSampleEvents(): Promise<number> {
       linkedinUrl: true,
       user: { select: { role: true, githubLogin: true } },
     },
-    orderBy: { slug: "asc" },
+    orderBy: { user: { email: "asc" } },
   });
   const rows = generateFakeEvents(
     profiles.map((p) => ({
@@ -537,7 +538,7 @@ async function main(): Promise<void> {
     users[seed.key] = user;
 
     const profileData = {
-      slug: seed.profile.slug,
+      publicId: seed.profile.publicId,
       headline: seed.profile.headline,
       bio: seed.profile.bio,
       pronouns: seed.profile.pronouns,

@@ -21,7 +21,7 @@ export const WithActions: Story = {
     title: "Edit your profile",
     actions: (
       <Button asChild variant="outline">
-        <a href="/people/ada-lovelace">View public profile</a>
+        <a href="/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11">View public profile</a>
       </Button>
     ),
   },

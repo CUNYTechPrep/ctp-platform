@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { PublicProfileView } from "../../app/people/[slug]/profile-view";
+import { PublicProfileView } from "../../app/people/[id]/profile-view";
 
 const full = {
   name: "Maya Okafor",
@@ -28,7 +28,7 @@ const meta = {
   title: "Pages/Public profile",
   component: PublicProfileView,
   args: full,
-  parameters: { pathname: "/people/maya-okafor" },
+  parameters: { pathname: "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" },
 } satisfies Meta<typeof PublicProfileView>;
 
 export default meta;
