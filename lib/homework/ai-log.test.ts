@@ -95,6 +95,7 @@ describe("hideSecrets", () => {
     expect(performance.now() - start).toBeLessThan(1_000);
     expect(hideSecrets(`curl -u${" ".repeat(50)}maya:${long(8)}`)).toBe(`curl -u${" ".repeat(50)}[hidden]`);
     expect(hideSecrets(`curl --user  =  maya:${long(8)}`)).toBe("curl --user  =  [hidden]");
+    for (const count of [8, 1_000, 1_001, 5_000]) expect(hideSecrets(`token eyJ${"a".repeat(count)}.${long(8)}.${long(8)} here`)).toBe("token [hidden] here");
   });
 
   it("leaves talk about code alone", () => {

@@ -20,7 +20,7 @@ const HIDDEN = "[hidden]";
 const SECRETS: [RegExp, string][] = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN],
   // Keys that start in a way everyone knows, and signed tokens.
-  [/\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|npm_\w{30,}|hf_\w{20,}|npg_\w{8,}|napi_\w{20,}|whsec_\w{16,}|[rs]k_(?:live|test)_\w{10,}|eyJ[\w-]{8,1000}\.[\w-]{8,}\.[\w-]*)/g, HIDDEN],
+  [/\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|npm_\w{30,}|hf_\w{20,}|npg_\w{8,}|napi_\w{20,}|whsec_\w{16,}|[rs]k_(?:live|test)_\w{10,}|(?:(?<![\w-])eyJ[\w-]{8,}|eyJ[\w-]{8,1000})\.[\w-]{8,}\.[\w-]*)/g, HIDDEN],
   // postgres://name:password@host
   [/(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]*:[^\s/@]+@/gi, `$1${HIDDEN}@`],
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{12,}/g, `$1 ${HIDDEN}`],
