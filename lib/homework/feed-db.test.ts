@@ -1,0 +1,213 @@
+// Who gets the homework on a fellow's profile, and what's in it, against the local
+// Postgres. Fixtures carry a per-run suffix and are removed in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import type { ExcuseStatus, HomeworkKind } from "../../generated/prisma/enums";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import { loadHomeworkViewer } from "./access";
+import { loadHomeworkFeed } from "./feed";
+import { loadProblem } from "./fellow";
+import { loadReviewedWork } from "./review";
+import { saveSections, sectionsSchema } from "./sections";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
+
+const RUN = randomUUID().slice(0, 8);
+const COHORT = `feed-${RUN}`;
+const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = prisma as unknown as Db;
+
+const NOW = new Date("2027-02-10T12:00:00Z");
+const day = (date: number) => new Date(`2027-02-${String(date).padStart(2, "0")}T12:00:00Z`);
+/** Week 1 is due on February 5 in both sections. */
+const CLASSES = ["2027-01-29T20:00:00Z", "2027-02-05T20:00:00Z"].map((startsAt, index) => ({ week: index + 1, startsAt }));
+
+let cohortId = "";
+const ids: Record<string, string> = {};
+const items: Record<string, { id: string; versionId: string }> = {};
+
+const viewer = async (who: string) => loadHomeworkViewer(db, { id: ids[who]!, githubLogin: `${who}-${RUN}` });
+const feed = async (reader: string, fellow = "ana") => loadHomeworkFeed(db, await viewer(reader), ids[fellow]!, NOW);
+const short = async (reader: string, fellow = "ana") => (await feed(reader, fellow))?.items.map(({ title, state }) => `${title}: ${state}`) ?? null;
+const sectionId = async (slug: string) => (await db.section.findFirstOrThrow({ where: { cohortId, slug } })).id;
+
+const submit = async (slug: string, at: Date, status: "SUBMITTED" | "DRAFT" = "SUBMITTED") =>
+  (await db.submission.create({ data: { userId: ids.ana!, itemId: items[slug]!.id, versionId: items[slug]!.versionId, status, submittedAt: status === "SUBMITTED" ? at : null, body: "What they wrote" } })).id;
+const ask = (slug: string, status: ExcuseStatus, askedAt: Date, decidedAt: Date | null = null) => db.excuseRequest.create({ data: { userId: ids.ana!, itemId: items[slug]!.id, status, reason: "A private reason", askedAt, decidedAt } });
+
+beforeAll(async () => {
+  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  const member = (name: string, role: "FELLOW" | "TA" | "INSTRUCTOR") => ({ github: `${name}-${RUN}`, role });
+  await saveSections(
+    db,
+    sectionsSchema.parse({
+      cohort: COHORT,
+      sections: [
+        { name: "Friday", slug: "friday", classes: CLASSES, members: [member("ana", "FELLOW"), member("bo", "FELLOW"), member("frita", "TA"), member("teacher", "INSTRUCTOR")] },
+        { name: "Tuesday", slug: "tuesday", classes: CLASSES, members: [member("cy", "FELLOW"), member("tuta", "TA")] },
+      ],
+    }),
+  );
+  for (const name of ["ana", "bo", "cy", "frita", "tuta", "teacher", "staff", "partner"]) {
+    ids[name] = (await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}`, role: name === "staff" ? "STAFF" : name === "partner" ? "EPL_PARTNER" : "FELLOW" } })).id;
+    await viewer(name);
+  }
+  const add = async (slug: string, position: number, kind: HomeworkKind, section: string | null = null) => {
+    const item = await db.homeworkItem.create({
+      data: { cohortId, sectionId: section && (await sectionId(section)), week: 1, position, slug, kind, sheetHeading: slug, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: day(1) } } },
+      include: { versions: true },
+    });
+    items[slug] = { id: item.id, versionId: item.versions[0]!.id };
+  };
+  await add("code", 1, "CODE");
+  await add("design", 2, "WRITING");
+  await add("entry", 3, "ENTRY");
+  await add("other", 4, "WRITING");
+  await add("friday-only", 5, "WRITING", "friday");
+});
+
+beforeEach(async () => {
+  await db.excuseRequest.deleteMany({ where: { item: { cohortId } } });
+  await db.submission.deleteMany({ where: { item: { cohortId } } });
+});
+
+afterAll(async () => {
+  await db.submission.deleteMany({ where: { item: { cohortId } } });
+  await db.cohort.deleteMany({ where: { id: cohortId } });
+  await db.user.deleteMany({ where: { email: { endsWith: `-${RUN}@ctp-test.example` } } });
+  await prisma.$disconnect();
+});
+
+describe("what's in the feed", () => {
+  it("has what was turned in and asked, newest first, and no drafts", async () => {
+    await submit("code", day(3));
+    await submit("design", day(6));
+    await submit("other", day(4), "DRAFT");
+    await ask("friday-only", "DECLINED", day(2), day(7));
+    await ask("entry", "ASKED", day(5));
+    expect(await short("ana")).toEqual(["friday-only: not-excused", "design: turned-in-late", "entry: excuse-asked", "code: turned-in"]);
+  });
+
+  it("never calls excused work late, and says it once", async () => {
+    await submit("code", day(6));
+    await ask("code", "APPROVED", day(4), day(5));
+    await ask("entry", "APPROVED", day(4), day(5));
+    expect(await short("ana")).toEqual(["code: turned-in", "entry: excused"]);
+  });
+
+  it("has nothing of the work itself, and no reasons", async () => {
+    await submit("code", day(3));
+    await ask("entry", "ASKED", day(5));
+    for (const reader of ["ana", "frita"]) {
+      const all = JSON.stringify(await feed(reader));
+      expect(all).not.toContain("What they wrote");
+      expect(all).not.toContain("private reason");
+    }
+  });
+
+  it("has the note on an answer that was picked for class", async () => {
+    const id = await submit("code", day(3));
+    await db.shareFlag.create({ data: { submissionId: id, note: "Say why." } });
+    expect((await feed("ana"))!.items[0]!.shared).toEqual({ note: "Say why." });
+    expect((await feed("frita"))!.items[0]!.shared).toEqual({ note: "Say why." });
+  });
+
+  it("links each reader to a page they can open", async () => {
+    const id = await submit("code", day(3));
+    await ask("entry", "ASKED", day(2));
+    expect((await feed("ana"))!.items.map(({ href }) => href)).toEqual(["/homework/week/1/code", "/homework/week/1/entry"]);
+    for (const reader of ["frita", "teacher"]) {
+      expect((await feed(reader))!.items.map(({ href }) => href)).toEqual([`/homework/review/${id}`, "/homework/review?section=friday&week=1"]);
+      expect(await loadReviewedWork(db, await viewer(reader), id, NOW)).not.toBeNull();
+    }
+  });
+});
+
+describe("who gets it", () => {
+  it("is the fellow, their TA and the instructor, and nobody else", async () => {
+    await submit("code", day(3));
+    await submit("friday-only", day(3));
+    for (const reader of ["ana", "frita", "teacher"]) expect((await feed(reader))?.items).toHaveLength(2);
+    // Another fellow in the section, one in the other section, the other TA, platform staff and a partner.
+    for (const reader of ["bo", "cy", "tuta", "staff", "partner"]) expect(await feed(reader)).toBeNull();
+  });
+
+  it("tells their own people that there's nothing yet, and nobody else", async () => {
+    expect(await feed("ana")).toEqual({ own: true, items: [] });
+    expect(await feed("frita")).toEqual({ own: false, items: [] });
+    expect(await feed("tuta")).toBeNull();
+  });
+
+  it("isn't there for people who aren't fellows", async () => {
+    for (const person of ["frita", "teacher", "staff", "partner"]) for (const reader of [person, "teacher"]) expect(await feed(reader, person)).toBeNull();
+  });
+
+  it("isn't there for a fellow of an earlier cohort who is a TA now", async () => {
+    await submit("code", day(3));
+    const next = await db.cohort.create({ data: { name: `feed-next-${RUN}`, slug: `feed-next-${RUN}`, season: "FALL", year: 2099 } });
+    await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `ana-${RUN}`, userId: ids.ana!, role: "TA" } } } });
+    try {
+      for (const reader of ["ana", "teacher"]) expect(await feed(reader)).toBeNull();
+    } finally {
+      await db.cohort.delete({ where: { id: next.id } });
+    }
+  });
+});
+
+it("shows someone who was their TA in an earlier cohort only what they can still open", async () => {
+  await submit("code", day(3));
+  await ask("entry", "ASKED", day(5));
+  const next = await db.cohort.create({ data: { name: `feed-later-${RUN}`, slug: `feed-later-${RUN}`, season: "FALL", year: 2099 } });
+  await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `frita-${RUN}`, userId: ids.frita!, role: "TA" } } } });
+  try {
+    expect(await short("frita")).toEqual(["code: turned-in"]);
+    expect(await short("teacher")).toEqual(["entry: excuse-asked", "code: turned-in"]);
+  } finally {
+    await db.cohort.delete({ where: { id: next.id } });
+  }
+});
+
+describe("after a fellow moves to the other section", () => {
+  const move = async (to: string) => db.sectionMember.updateMany({ where: { userId: ids.ana! }, data: { sectionId: await sectionId(to) } });
+
+  it("goes along to the new TA, and the old one keeps only what was for their section", async () => {
+    const code = await submit("code", day(3));
+    const only = await submit("friday-only", day(2));
+    await db.shareFlag.create({ data: { submissionId: only, note: "Nice." } });
+    await move("tuesday");
+    try {
+      expect(await short("tuta")).toEqual(["code: turned-in"]);
+      expect(await short("frita")).toEqual(["friday-only: turned-in"]);
+      expect(await short("teacher")).toEqual(["code: turned-in", "friday-only: turned-in"]);
+      const own = (await feed("ana"))!.items;
+      // Their week page doesn't have the old section's homework anymore, and they don't see its flag.
+      expect(own.map(({ href, shared }) => [href, shared])).toEqual([["/homework/week/1/code", null], [`/homework/review/${only}`, null]]);
+      const ana = await viewer("ana");
+      expect(await loadProblem(db, ana.places[0]!, ids.ana!, 1, "friday-only")).toBeNull();
+      expect(await loadReviewedWork(db, ana, only, NOW)).not.toBeNull();
+      expect(await loadReviewedWork(db, await viewer("frita"), code, NOW)).toBeNull();
+    } finally {
+      await move("friday");
+    }
+  });
+
+  it("gives the old TA nothing when there's nothing for their section, and has no link the fellow can't open", async () => {
+    await submit("code", day(3));
+    await ask("friday-only", "ASKED", day(2));
+    await move("tuesday");
+    try {
+      expect((await feed("ana"))!.items.map(({ href }) => href)).toEqual(["/homework/week/1/code", null]);
+      expect((await feed("frita"))!.items.map(({ href }) => href)).toEqual(["/homework/review?section=friday&week=1"]);
+      await db.excuseRequest.deleteMany({ where: { userId: ids.ana! } });
+      expect(await feed("frita")).toBeNull();
+    } finally {
+      await move("friday");
+    }
+  });
+});

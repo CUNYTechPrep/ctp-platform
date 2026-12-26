@@ -20,6 +20,7 @@ const full = {
   organizations: [{ key: "partner-co", name: "Partner Co", detail: "Member" }],
   isOwner: false,
   visibilityNote: null,
+  homework: null,
 };
 
 const meta = {
@@ -38,6 +39,7 @@ export const Visitor: Story = {
     await expect(canvas.getByRole("heading", { level: 1, name: "Maya Okafor" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "GitHub" })).toHaveAttribute("rel", "noopener noreferrer nofollow");
     await expect(canvas.queryByRole("link", { name: "Edit your profile" })).toBeNull();
+    await expect(canvas.queryByText(/homework/i)).toBeNull();
   },
 };
 
@@ -66,5 +68,19 @@ export const MinimalProfile: Story = {
     await expect(canvas.getByText("No bio yet.")).toBeVisible();
     await expect(canvas.getByText("No cohort or organization on record.")).toBeVisible();
     await expect(canvas.getByText("No pronouns or location added")).toBeVisible();
+  },
+};
+
+/** What a fellow sees on their own profile. For other people `homework` is null, and there's nothing about it. */
+export const WithTheirHomework: Story = {
+  args: {
+    isOwner: true,
+    visibilityNote: "anyone, including signed-out visitors",
+    homework: { own: true, items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE", state: "turned-in", at: new Date("2027-02-03T17:00:00Z"), href: "/homework/week/1/longest-name", shared: null }] },
+  },
+  play: async ({ canvasElement }) => {
+    const homework = within(within(canvasElement).getByRole("region", { name: "Homework" }));
+    await expect(homework.getByText(/Nobody but you, your TA/)).toBeVisible();
+    await expect(homework.getByRole("link", { name: "The longest name on the list" })).toHaveAttribute("href", "/homework/week/1/longest-name");
   },
 };

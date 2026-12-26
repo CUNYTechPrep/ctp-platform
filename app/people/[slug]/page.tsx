@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { withViewer, viewerOf } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { recordEventSafely } from "@/lib/events/record";
+import { loadHomeworkViewer } from "@/lib/homework/access";
+import { loadHomeworkFeed } from "@/lib/homework/feed";
 import { NO_NAME } from "@/lib/profiles/name";
 import { findProfileBySlug } from "@/lib/profiles/service";
 import { isValidSlug } from "@/lib/profiles/slug";
@@ -40,11 +42,13 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
         properties: { viewerRole: session?.user.role ?? null },
       });
     }
-    return { row, isOwner };
+    // Null for everyone it isn't for, so nothing about homework leaves the server for them.
+    const homework = session && (await loadHomeworkFeed(db, await loadHomeworkViewer(db, session.user), row.userId, new Date()));
+    return { row, isOwner, homework };
   });
   if (!found) notFound();
 
-  const { row, isOwner } = found;
+  const { row, isOwner, homework } = found;
   const { user } = row;
   // Values are validated on save; only http(s) links are rendered anyway.
   const links = [
@@ -71,6 +75,7 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
         detail: m.title ?? "Member",
       }))}
       isOwner={isOwner}
+      homework={homework}
       visibilityNote={isOwner ? VISIBILITY_SHORT[row.visibility as ProfileVisibility] : null}
     />
   );

@@ -88,6 +88,11 @@ Avatar, name ("New member" when there is none), role badge, headline, pronouns a
 and cohort and organization memberships. The owner also sees a "Visible to"
 line and an edit link. Signed-out visitors can open PUBLIC profiles.
 
+A fellow's profile also has their homework, for that fellow, their TA and the
+instructors only. The visibility setting doesn't open it to anyone else: see
+[who sees what](homework.md#who-sees-what). They have to be able to open the profile
+too, so on a `PRIVATE` one a TA or an instructor only has it when they're also `STAFF`.
+
 ## Directory (`/directory`)
 
 Platform members (not guests) see every profile the rule allows, ordered by name,

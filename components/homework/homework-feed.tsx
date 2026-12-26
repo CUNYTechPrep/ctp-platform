@@ -1,0 +1,83 @@
+import { CircleSlash, Flag, Lock } from "lucide-react";
+import Link from "next/link";
+
+import { ProgressBadge } from "@/components/homework/progress-badge";
+import { KIND } from "@/components/homework/week-list";
+import { Badge } from "@/components/ui/badge";
+import type { FeedItem, FeedState, HomeworkFeed as Feed } from "@/lib/homework/feed";
+import { formatClassTime } from "@/lib/homework/weeks";
+
+/** What fits before the rest is folded away. */
+const NEWEST = 8;
+
+const WHEN: Record<FeedState, string> = { "turned-in": "Turned in", "turned-in-late": "Turned in", "excuse-asked": "Asked", excused: "Excused", "not-excused": "Answered" };
+
+function Items({ items }: { items: FeedItem[] }) {
+  return (
+    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
+      {items.map(({ itemId, week, title, kind, state, at, href, shared }) => {
+        const { label, icon: Icon } = KIND[kind];
+        return (
+          <li key={itemId} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 p-4 has-[a]:hover:bg-muted/60">
+            <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="text-sm text-muted-foreground">
+                Week {week}, {label.toLowerCase()}
+              </p>
+              {href ? (
+                <Link href={href} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+                  {title}
+                </Link>
+              ) : (
+                <p className="font-medium">{title}</p>
+              )}
+              <p className="text-sm text-muted-foreground">
+                {WHEN[state]} {formatClassTime(at)}
+              </p>
+              {shared && (
+                <p className="mt-1 text-sm break-words whitespace-pre-wrap">
+                  <Flag className="mr-1.5 inline size-3.5 text-primary" aria-hidden="true" />
+                  Picked to share in class{shared.note ? `: ${shared.note}` : ""}
+                </p>
+              )}
+            </div>
+            {state === "not-excused" ? (
+              <Badge variant="outline" className="w-fit shrink-0 gap-1.5 whitespace-nowrap">
+                <CircleSlash className="size-3.5" aria-hidden="true" /> Not excused
+              </Badge>
+            ) : (
+              <ProgressBadge progress={state} />
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A fellow's homework on their profile, newest first. The page only has it for that fellow and the people who read their work. */
+export function HomeworkFeed({ feed: { own, items } }: { feed: Feed }) {
+  const older = items.slice(NEWEST);
+  return (
+    <section aria-labelledby="homework-feed" className="grid gap-3">
+      <div>
+        <h2 id="homework-feed" className="font-heading text-xl font-semibold">
+          Homework
+        </h2>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+          {own ? "Nobody but you, your TA and your instructors can see this part of your profile." : "Nobody but this fellow, their TA and the instructors can see this part of the profile."}
+        </p>
+      </div>
+      {items.length === 0 ? <p className="text-muted-foreground">Nothing turned in yet.</p> : <Items items={items.slice(0, NEWEST)} />}
+      {older.length > 0 && (
+        <details className="grid gap-3">
+          <summary className="w-fit cursor-pointer rounded-md py-1 text-sm font-medium text-link">Earlier homework ({older.length})</summary>
+          <div className="mt-2">
+            <Items items={older} />
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}

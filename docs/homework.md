@@ -397,6 +397,14 @@ that got a no has no cell there, only its line under “Answered”. The rest
 of their work goes along to their new section. For someone who isn't in any section,
 an instructor can still open that by its link.
 
+**The feed on a fellow's profile** (`lib/homework/feed.ts`) lists what they turned in and
+asked to be excused from in their newest cohort, newest first. The same rules decide who
+gets it, item by item: the fellow, their TA and the instructors. For anyone else
+`loadHomeworkFeed` gives null and the page says nothing about homework, also on a public
+profile. It has titles, dates, where each one stands and the note on an answer that was
+picked for class. It never has the work, a draft, a hint or the reason for a request.
+Someone who isn't in any section anymore has no feed.
+
 Only the fellow sees which hints they asked for, so nobody pays for asking.
 Instructors see how many each problem took, on `/admin/homework`.
 

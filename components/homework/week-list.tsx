@@ -7,7 +7,8 @@ import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
 import type { HomeworkKindName } from "@/lib/homework/problem-files";
 import { formatClassTime } from "@/lib/homework/weeks";
 
-const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces }> = {
+/** What each kind of homework is called, with its icon. */
+export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces }> = {
   CODE: { label: "Interview problem", icon: Braces },
   WRITING: { label: "Exercise", icon: PenLine },
   TICK: { label: "To do", icon: ListChecks },
