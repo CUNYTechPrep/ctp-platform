@@ -37,7 +37,10 @@ when only one section has it, and `interviewPrep` and `opensAfter`, for [small t
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
-covers "hashmap" and "hash-map" too, and the other way around.
+covers "hashmap" and "hash-map" too, and the other way around. So "first_name" on the
+list also refuses "the first name", and "todo" refuses "to do". A name with a capital
+inside it, like `forEach`, only covers itself. List both spellings of a word with a digit
+("base64", "base-64"), and list code with its spaces: "n - 1" covers "n-1".
 
 With `interviewer: true`, `staff/facts.md` has three parts:
 
