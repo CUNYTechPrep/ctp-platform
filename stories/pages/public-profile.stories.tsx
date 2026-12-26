@@ -96,7 +96,11 @@ export const WithBadges: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const badges = within(canvas.getByRole("list", { name: "Badges" })).getAllByRole("listitem");
-    await expect(badges.map((badge) => badge.textContent)).toEqual(["FE2", "DevOps"]);
+    await expect(badges).toHaveLength(2);
+    await expect(within(badges[0]!).getByText("FE2")).toBeVisible();
+    // The picture says what it is, and what it means.
+    await expect(within(badges[0]!).getByRole("img", { name: "Fellow Engineer 2 badge" })).toHaveAccessibleDescription("Level 2 of 4 on the Fellow Engineer ladder. CTP staff give it.");
+    await expect(within(badges[1]!).getByRole("img", { name: "DevOps badge" })).toHaveAccessibleDescription("For the DevOps role on a team. CTP staff give it.");
     await expect(canvas.queryByText(/You choose which ones/)).toBeNull();
   },
 };
@@ -107,7 +111,8 @@ export const OneBadgeHidden: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const badges = within(canvas.getByRole("list", { name: "Badges" })).getAllByRole("listitem");
-    await expect(badges.map((badge) => badge.textContent)).toEqual(["FE2", "DevOpsOnly you see this"]);
+    await expect(within(badges[0]!).queryByText("Only you see this")).toBeNull();
+    await expect(within(badges[1]!).getByText("Only you see this")).toBeVisible();
     await expect(canvas.getByText(/You choose which ones others see/)).toBeVisible();
   },
 };
