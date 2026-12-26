@@ -248,7 +248,7 @@ export function ProfileEditor({ initial, publicId, updatedAt }: { initial: Profi
             {form.formState.isSubmitting ? "Saving..." : "Save profile"}
           </Button>
           <Button asChild variant="ghost">
-            <Link href={`/people/${publicId}`}>View public profile</Link>
+            <Link href={`/people/${publicId}`}>View your profile</Link>
           </Button>
         </div>
         </fieldset>

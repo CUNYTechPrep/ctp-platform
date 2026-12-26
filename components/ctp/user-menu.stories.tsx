@@ -38,7 +38,7 @@ export const Fellow: Story = {
     const item = await screen.findByRole("menuitem", { name: "Your account" });
     await waitFor(() => expect(item).toBeVisible());
     await expect(screen.getByRole("menuitem", { name: "Edit your profile" })).toBeVisible();
-    await expect(screen.getByRole("menuitem", { name: "Your public profile" })).toBeVisible();
+    await expect(screen.getByRole("menuitem", { name: "Your profile" })).toBeVisible();
     await expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
     // Only staff see the admin link.
     await expect(screen.queryByRole("menuitem", { name: "Admin" })).toBeNull();
