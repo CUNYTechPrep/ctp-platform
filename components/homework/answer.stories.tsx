@@ -74,6 +74,8 @@ export const BeforeItCanSave: Story = {
     page.innerHTML = renderToString(<Answer {...args} />);
     await expect(canvas.getByLabelText("Your answer").closest("[inert]")).not.toBeNull();
     await expect(canvas.getByTestId("save-note")).toHaveTextContent("You can start once this has loaded.");
+    // A screen reader can't read anything in an inert part of the page.
+    await expect(canvas.getByTestId("save-note").closest("[inert]")).toBeNull();
     const root = hydrateRoot(page, <Answer {...args} />);
     await waitFor(() => expect(canvas.getByLabelText("Your answer").closest("[inert]")).toBeNull());
     await userEvent.type(canvas.getByLabelText("Your answer"), "Now it counts.");

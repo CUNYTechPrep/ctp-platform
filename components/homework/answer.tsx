@@ -226,36 +226,39 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const work = (
     <div className="grid min-w-0 content-start gap-6">
       {!turnIn.tick && (
-        <div className="grid min-w-0 gap-4" inert={turningIn || !ready}>
-          {code ? (
-            <CodeRunner
-              initialDrafts={code.drafts}
-              initialLanguage={code.language}
-              tests={code.tests}
-              testsFolded={code.testsFolded}
-              readOnly={mode === "closed"}
-              label="Your code"
-              makeRunner={makeRunner}
-              onChange={(text, language) => change({ language, code: { [language]: text } })}
-              onLanguageChange={(language) => change({ language })}
-              onTests={(run) => (testsRun.current = run)}
-            />
-          ) : drawing ? (
-            mode === "closed" ? (
-              <DesignAnswerView answers={drawing.answers} />
+        <div className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 gap-4" inert={turningIn || !ready}>
+            {code ? (
+              <CodeRunner
+                initialDrafts={code.drafts}
+                initialLanguage={code.language}
+                tests={code.tests}
+                testsFolded={code.testsFolded}
+                readOnly={mode === "closed"}
+                label="Your code"
+                makeRunner={makeRunner}
+                onChange={(text, language) => change({ language, code: { [language]: text } })}
+                onLanguageChange={(language) => change({ language })}
+                onTests={(run) => (testsRun.current = run)}
+              />
+            ) : drawing ? (
+              mode === "closed" ? (
+                <DesignAnswerView answers={drawing.answers} />
+              ) : (
+                <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
+              )
+            ) : entry ? (
+              <EntryBox claims={claims} helpers={entry.helpers} readOnly={mode === "closed"} onChange={saveClaims} />
+            ) : repo ? (
+              <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
             ) : (
-              <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
-            )
-          ) : entry ? (
-            <EntryBox claims={claims} helpers={entry.helpers} readOnly={mode === "closed"} onChange={saveClaims} />
-          ) : repo ? (
-            <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
-          ) : (
-            <div className="grid gap-2">
-              <Label htmlFor="answer">Your answer</Label>
-              <Textarea id="answer" rows={16} defaultValue={body} maxLength={maxLength} readOnly={mode === "closed"} onChange={(event) => change({ body: event.target.value })} />
-            </div>
-          )}
+              <div className="grid gap-2">
+                <Label htmlFor="answer">Your answer</Label>
+                <Textarea id="answer" rows={16} defaultValue={body} maxLength={maxLength} readOnly={mode === "closed"} onChange={(event) => change({ body: event.target.value })} />
+              </div>
+            )}
+          </div>
+          {/* Not inside the inert part, because a screen reader skips everything in there. */}
           {mode === "work" && <SaveNote state={ready ? draft.state : "loading"} why={draft.why} kept={draft.kept} />}
         </div>
       )}
