@@ -29,7 +29,7 @@ const OVER: Record<number, SaveState> = { 401: "signed-out", 403: "closed", 404:
  */
 export const newSaveName = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-export function createDraftSaver({ updatedAt, send, onState, newId = newSaveName, restored, keep }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string; /** What an earlier page couldn't save. It goes on from there. */ restored?: Unsaved; /** Keeps what isn't saved in the browser, and says whether that worked. Null means it can go. */ keep?: (work: Unsaved | null) => boolean }) {
+export function createDraftSaver({ updatedAt, send, onState, newId = newSaveName, restored, keep, has = () => true }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string; /** What an earlier page couldn't save. It goes on from there. */ restored?: Unsaved; /** Keeps what isn't saved in the browser, and says whether that worked. Null means it can go. */ keep?: (work: Unsaved | null) => boolean; /** Whether what it kept is still there. */ has?: () => boolean }) {
   let pending: DraftPatch = restored?.patch ?? {};
   /** On its way, and not saved until there's an answer. */
   let onItsWay: DraftPatch = {};
@@ -146,7 +146,7 @@ export function createDraftSaver({ updatedAt, send, onState, newId = newSaveName
     },
     /** What isn't saved is in this browser, so closing the page doesn't lose it. */
     get kept() {
-      return kept;
+      return kept && has();
     },
     get updatedAt() {
       return latest;

@@ -6,17 +6,25 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-export type ComboboxOption = { value: string; /** Small text after it, like a section. */ hint?: string };
+export type ComboboxOption = { value: string; /** Small text after it, like a section. */ hint?: string; /** Not a name like the others. It's found only from its first letter on, and comes after them. */ last?: boolean };
 
 const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
 /** Every word they typed starts a word of the option, so "sa ri" finds Samira Rivera. */
 export const matches = (option: string, typed: string) => words(typed).every((part) => words(option).some((word) => word.startsWith(part)));
+/** What fits what they typed so far. */
+export function found(options: ComboboxOption[], typed: string): ComboboxOption[] {
+  if (!typed.trim()) return options;
+  const start = words(typed).join(" ");
+  return [...options.filter(({ value, last }) => !last && matches(value, typed)), ...options.filter(({ value, last }) => last && words(value).join(" ").startsWith(start))];
+}
 
 type ComboboxProps = {
   label: string;
   value: string;
   options: ComboboxOption[];
   onChange: (value: string) => void;
+  /** They went on to something else, so what's in the box is what they mean. */
+  onLeave?: () => void;
   /** Said when nothing in the list fits what they typed, which they can keep. */
   noMatch: string;
   placeholder?: string;
@@ -27,7 +35,7 @@ type ComboboxProps = {
 };
 
 /** A text box with a list to pick from. The list narrows as they type, and they can keep something that isn't in it. */
-export function Combobox({ label, value, options, onChange, noMatch, placeholder, maxLength, readOnly = false, autoFocus, className }: ComboboxProps) {
+export function Combobox({ label, value, options, onChange, onLeave, noMatch, placeholder, maxLength, readOnly = false, autoFocus, className }: ComboboxProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -35,7 +43,7 @@ export function Combobox({ label, value, options, onChange, noMatch, placeholder
   // Until they type, a list they open has everything in it.
   const [typing, setTyping] = useState(false);
   const [active, setActive] = useState(-1);
-  const shown = typing ? options.filter((option) => matches(option.value, value)) : options;
+  const shown = typing ? found(options, value) : options;
   const showList = open && !readOnly;
 
   useEffect(() => {
@@ -89,7 +97,10 @@ export function Combobox({ label, value, options, onChange, noMatch, placeholder
         autoFocus={autoFocus}
         onClick={show}
         onKeyDown={onKeyDown}
-        onBlur={() => setOpen(false)}
+        onBlur={() => {
+          setOpen(false);
+          onLeave?.();
+        }}
         onChange={(event) => {
           onChange(event.target.value);
           setOpen(true);

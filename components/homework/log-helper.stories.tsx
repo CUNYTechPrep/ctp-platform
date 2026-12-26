@@ -118,6 +118,22 @@ export const CantAnswer: Story = {
   },
 };
 
+/** The answer came, and nothing in it could be shown. The log is still there to send again. */
+export const NothingUsable: Story = {
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { advice: { moments: [], advice: "", written: true } } });
+    const canvas = within(canvasElement);
+    await open(canvas);
+    await userEvent.click(canvas.getByLabelText("The whole session"));
+    await userEvent.paste(LOG);
+    await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Send it and get suggestions" }));
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("No good suggestions came back"));
+    await expect(canvas.getByLabelText<HTMLTextAreaElement>("This is what goes to Claude").value).toContain("only touch the search file");
+    await expect(canvas.getByText("You noticed something wrong before it went out.")).toBeVisible();
+  },
+};
+
 /** They can close it and write on. The button says when the answer is there, and the keyboard stays where they are. */
 export const ClosedWhileReading: Story = {
   render: (args) => (

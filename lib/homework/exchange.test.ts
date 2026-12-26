@@ -41,4 +41,31 @@ describe("exchangeFrom", () => {
     expect(exchangeFrom([you("no, only the search file"), agent("Done, I changed the page.")], pasted)).toBeNull();
     expect(exchangeFrom([you("no, only the search file")], pasted)).toBe("You: no, only the search file");
   });
+
+  it("says where words were left out of pasted text", () => {
+    const pasted = "> add a search box\n\n⏺ Done, I changed the page.\n\n> ok now deploy\n\n⏺ Deployed.\n\n> revert that";
+    expect(exchangeFrom([agent("Done, I changed the page."), you("revert that")], pasted)).toBe("Agent: Done, I changed the page.\n\n[…]\n\nYou: revert that");
+  });
+
+  it("takes whole words only", () => {
+    expect(exchangeFrom([agent("Done."), you("no")], "Agent: Done.\n\nYou: I know, thanks.\n\nAgent: And this?\n\nYou: no")).toBe("Agent: Done.\n\n[…]\n\nYou: no");
+  });
+
+  it("needs the fellow in it, and checks a log with one side too", () => {
+    const alone = "Agent: I added a test.\n\nAgent: It passes.";
+    expect(exchangeFrom([agent("It passes.")], alone)).toBeNull();
+    expect(exchangeFrom([you("I added a test."), agent("It passes.")], alone)).toBeNull();
+    expect(exchangeFrom([you("Only the title.")], "You: Only the title.\n\nYou: Thanks.")).toBe("You: Only the title.");
+  });
+
+  it("knows who said what when the front was cut off", () => {
+    const log = "rest of a turn.\n\nAgent: It passes.\n\nYou: Does it fail without the change?";
+    expect(exchangeFrom([you("It passes."), agent("Does it fail without the change?")], log)).toBeNull();
+    expect(exchangeFrom([agent("It passes."), you("Does it fail without the change?")], log)).toBe("Agent: It passes.\n\nYou: Does it fail without the change?");
+  });
+
+  it("doesn't take a sample chat far into pasted text for who said what", () => {
+    const pasted = `> make the test fail first\n\n⏺ ${"I looked at it. ".repeat(200)}\nYou: Hi\nAgent: Hello\n\n> no, only the search file`;
+    expect(exchangeFrom([you("make the test fail first")], pasted)).toBe("You: make the test fail first");
+  });
 });

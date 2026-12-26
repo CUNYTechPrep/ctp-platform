@@ -73,3 +73,11 @@ it("starts empty when nothing is saved", () => {
   expect(toClaims(null)).toEqual(NO_CLAIMS);
   expect(toClaims(full)).toEqual(full);
 });
+
+it("reads an entry from before kudos were a sentence, and one bad part doesn't blank the others", () => {
+  const before = { ...full, kudos: { noOne: false, people: [{ who: "Sam", how: "She read the logs with me." }] } };
+  expect(toClaims(before)).toEqual({ ...full, kudos: { noOne: false, people: [{ who: "Sam", helpedWith: "She read the logs with me.", now: "" }] } });
+  expect(toClaims({ ...full, kudos: { noOne: false, people: [sam, { who: 3 }, "?"] } })).toEqual({ ...full, kudos: { noOne: false, people: [sam] } });
+  expect(toClaims({ ...full, execution: "?" })).toEqual({ ...full, execution: NO_CLAIMS.execution });
+  expect(toClaims({ kudos: { noOne: true, people: [] } })).toEqual({ ...NO_CLAIMS, kudos: { noOne: true, people: [] } });
+});

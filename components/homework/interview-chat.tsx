@@ -120,12 +120,14 @@ function download(title: string, lines: ChatLine[]) {
  * The chat with the interviewer, who starts it by giving them the problem. `beside` puts a control next to Send that can
  * fill the message box, for example a microphone.
  */
-export function InterviewChat({ title, opening, talk, changed, beside }: { /** The problem's title, for the file they can download. */ title: string; /** The problem, as the interviewer's first turn. */ opening: ReactNode; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; beside?: (box: MessageBox) => ReactNode }) {
+export function InterviewChat({ title, opening, talk, changed, ready = true, beside }: { /** The problem's title, for the file they can download. */ title: string; /** The problem, as the interviewer's first turn. */ opening: ReactNode; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; /** False until the page can send anything. */ ready?: boolean; beside?: (box: MessageBox) => ReactNode }) {
   const { interview, lines, kept, sending, problem, help, say } = talk;
   const { out, common, closed } = interview;
   const elsewhere = kept.ready ? interview.sent - lines.filter(({ kind }) => kind === "MESSAGE").length : 0;
   const [text, setText] = useState("");
   const log = useRef<HTMLDivElement>(null);
+  /** Whether they're at the end of the chat. If they went up to read something, a reply doesn't take them away from it. */
+  const atEnd = useRef(true);
   // The server has the last word. This only opens the buttons again after a change.
   const stuck = changed && (interview.stuck === "empty" || interview.stuck === "locked") ? null : interview.stuck;
   const done = changed && interview.done === "empty" ? null : interview.done;
@@ -133,7 +135,13 @@ export function InterviewChat({ title, opening, talk, changed, beside }: { /** T
   // Until someone says something, it stays at the top, where the problem starts.
   const talking = lines.length > 0 || sending || help !== null;
   useEffect(() => {
-    if (talking && log.current) log.current.scrollTop = log.current.scrollHeight;
+    if (!log.current) return;
+    // Also when the first message couldn't be sent, or they cleared the chat.
+    if (!talking) log.current.scrollTop = 0;
+    // What they send themselves is always shown.
+    else if (sending || atEnd.current) log.current.scrollTop = log.current.scrollHeight;
+    else return;
+    atEnd.current = true;
   }, [talking, lines.length, sending, help]);
 
   function backToProblem() {
@@ -169,7 +177,7 @@ export function InterviewChat({ title, opening, talk, changed, beside }: { /** T
         )}
       </CardHeader>
       <CardContent className="grid gap-4">
-        <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="max-h-[max(28rem,80dvh)] overflow-y-auto">
+        <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="max-h-[max(28rem,80dvh)] overflow-y-auto" onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (atEnd.current = scrollHeight - scrollTop - clientHeight < 40)}>
           <ol className="grid gap-3">
             <li className="mr-auto grid w-full max-w-[72ch] min-w-0 gap-3 rounded-lg bg-accent p-3 text-accent-foreground">
               <span className="text-xs font-semibold">Interviewer</span>
@@ -187,88 +195,94 @@ export function InterviewChat({ title, opening, talk, changed, beside }: { /** T
             {sending && <li className="mr-auto rounded-lg bg-accent p-3 text-accent-foreground">One moment…</li>}
           </ol>
         </div>
-        {help && (
-          <p role="alert" className="flex gap-3 rounded-lg border-2 border-primary p-4">
-            <LifeBuoy className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-            {help}
-          </p>
-        )}
-        {problem && (
-          <p role="alert" className="text-sm text-destructive">
-            {problem}
-          </p>
-        )}
-        {(closed || out !== null) && text.trim() && (
-          <div className="grid gap-1 rounded-lg border border-border p-4">
-            <p className="text-sm font-semibold">You wrote this, and it wasn&apos;t sent:</p>
-            <p className="whitespace-pre-wrap break-words">{text}</p>
-          </div>
-        )}
-        {closed ? (
-          <p className="text-sm text-muted-foreground">This is turned in, so the chat is closed.</p>
-        ) : (
-          <>
-            {out === null && (
-              <div className="grid gap-2">
-                <Label htmlFor="message">Your message</Label>
-                <Textarea id="message" rows={2} value={text} maxLength={MAX_MESSAGE_CHARS} aria-describedby="message-keys" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" size="sm" disabled={sending || !text.trim()} onClick={send}>
-                    <Send aria-hidden="true" /> Send
-                  </Button>
-                  {beside?.({ text, setText, disabled: sending })}
-                  <span id="message-keys" className="text-sm text-muted-foreground">
-                    Enter sends. Shift and Enter starts a new line.
-                  </span>
-                </div>
-              </div>
-            )}
-            <div className="grid gap-2 border-t border-border pt-4">
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" disabled={sending || stuck !== null} onClick={() => void say({ action: "stuck" })}>
-                  I&apos;m stuck
-                </Button>
-                <Button type="button" variant="outline" size="sm" disabled={sending || done !== null} onClick={() => void say({ action: "done" })}>
-                  {interview.next === "question" ? <>I&apos;m done</> : lines.some(({ kind }) => kind === "FEEDBACK") ? "Get feedback again" : "Get my feedback"}
-                </Button>
-              </div>
-              {stuck && <p className="text-sm text-muted-foreground">{stuck === "locked" && out === null ? "Give it another try, or tell me what you tried. Then the next hint opens." : WHY_NO_HINT[stuck]}</p>}
-              {interview.next === "feedback" && !done && <p className="text-sm text-muted-foreground">Feedback is on your work and on how you talked it through. If you change your work, you can ask again.</p>}
-              {done && done !== stuck && <p className="text-sm text-muted-foreground">{WHY_NOT_DONE[done]}</p>}
-            </div>
-          </>
-        )}
-        {common && !closed && (
-          <section aria-label="What people usually ask" className="grid gap-3 rounded-lg border border-border p-4">
-            {out && <p>{OUT[out]}</p>}
-            <dl className="grid gap-3">
-              {common.map(({ question, answer }) => (
-                <div key={question}>
-                  <dt className="font-semibold">
-                    <InlineCode>{question}</InlineCode>
-                  </dt>
-                  <dd>
-                    <InlineCode>{answer}</InlineCode>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
-        <div className="grid gap-2 border-t border-border pt-4">
-          <p className="max-w-prose text-sm text-muted-foreground">{out === "off" ? "You don't have to talk to turn in your work." : "This is practice. You aren't graded by AI, and nothing you say here has any bearing on the FE ladder. What you write here and your work go to Claude the way you wrote them. Your account isn't sent. Your TA can't read it. You don't have to talk to turn in your work."}</p>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
-              {kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."} CTP counts your messages, and doesn&apos;t save what they say.
+        {/* The problem above isn't in here, so they can read it before the page has loaded. */}
+        <div className="grid gap-4" inert={!ready}>
+          {help && (
+            <p role="alert" className="flex gap-3 rounded-lg border-2 border-primary p-4">
+              <LifeBuoy className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+              {help}
             </p>
-            {lines.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => download(title, lines)}>
-                  <Download aria-hidden="true" /> Download this chat
-                </Button>
-                {kept.lines.length > 0 && <ClearChat onClear={kept.clear} disabled={sending} />}
+          )}
+          {problem && (
+            <p role="alert" className="text-sm text-destructive">
+              {problem}
+            </p>
+          )}
+          {(closed || out !== null) && text.trim() && (
+            <div className="grid gap-1 rounded-lg border border-border p-4">
+              <p className="text-sm font-semibold">You wrote this, and it wasn&apos;t sent:</p>
+              <p className="whitespace-pre-wrap break-words">{text}</p>
+            </div>
+          )}
+          {closed ? (
+            <p className="text-sm text-muted-foreground">This is turned in, so the chat is closed.</p>
+          ) : (
+            <>
+              {out === null && (
+                <div className="grid gap-2">
+                  <p id="message-note" className="max-w-prose text-sm text-muted-foreground">
+                    What you write here and your work go to Claude the way you wrote them. Your account isn&apos;t sent.
+                  </p>
+                  <Label htmlFor="message">Your message</Label>
+                  <Textarea id="message" rows={2} value={text} maxLength={MAX_MESSAGE_CHARS} aria-describedby="message-note message-keys" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" size="sm" disabled={sending || !text.trim()} onClick={send}>
+                      <Send aria-hidden="true" /> Send
+                    </Button>
+                    {beside?.({ text, setText, disabled: sending })}
+                    <span id="message-keys" className="text-sm text-muted-foreground">
+                      Enter sends. Shift and Enter starts a new line.
+                    </span>
+                  </div>
+                </div>
+              )}
+              <div className="grid gap-2 border-t border-border pt-4">
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" disabled={sending || stuck !== null} onClick={() => void say({ action: "stuck" })}>
+                    I&apos;m stuck
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" disabled={sending || done !== null} onClick={() => void say({ action: "done" })}>
+                    {interview.next === "question" ? <>I&apos;m done</> : lines.some(({ kind }) => kind === "FEEDBACK") ? "Get feedback again" : "Get my feedback"}
+                  </Button>
+                </div>
+                {stuck && <p className="text-sm text-muted-foreground">{stuck === "locked" && out === null ? "Give it another try, or tell me what you tried. Then the next hint opens." : WHY_NO_HINT[stuck]}</p>}
+                {interview.next === "feedback" && !done && <p className="text-sm text-muted-foreground">Feedback is on your work and on how you talked it through. If you change your work, you can ask again.</p>}
+                {done && done !== stuck && <p className="text-sm text-muted-foreground">{WHY_NOT_DONE[done]}</p>}
               </div>
-            )}
+            </>
+          )}
+          {common && !closed && (
+            <section aria-label="What people usually ask" className="grid gap-3 rounded-lg border border-border p-4">
+              {out && <p>{OUT[out]}</p>}
+              <dl className="grid gap-3">
+                {common.map(({ question, answer }) => (
+                  <div key={question}>
+                    <dt className="font-semibold">
+                      <InlineCode>{question}</InlineCode>
+                    </dt>
+                    <dd>
+                      <InlineCode>{answer}</InlineCode>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+          <div className="grid gap-2 border-t border-border pt-4">
+            <p className="max-w-prose text-sm text-muted-foreground">{out === "off" ? "You don't have to talk to turn in your work." : "This is practice. You aren't graded by AI, and nothing you say here has any bearing on the FE ladder. Your TA can't read it. You don't have to talk to turn in your work."}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
+                {kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."} CTP counts your messages, and doesn&apos;t save what they say.
+              </p>
+              {lines.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => download(title, lines)}>
+                    <Download aria-hidden="true" /> Download this chat
+                  </Button>
+                  {kept.lines.length > 0 && <ClearChat onClear={kept.clear} disabled={sending} />}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </CardContent>
