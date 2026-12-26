@@ -45,10 +45,10 @@ export async function loadPlatformTokens(db: Db, days: Period, now: Date): Promi
   const rows = await db.$queryRawUnsafe<Row[]>(`
     WITH used AS (${USED}), counted AS (
       SELECT *, to_char("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day
-      FROM used WHERE "tokensIn" + "tokensOut" > 0 AND "createdAt" >= $1::timestamptz AT TIME ZONE 'UTC'
+      FROM used WHERE "tokensIn" + "tokensOut" > 0 AND "createdAt" BETWEEN $1::timestamptz AT TIME ZONE 'UTC' AND $2::timestamptz AT TIME ZONE 'UTC'
     )
     SELECT GROUPING(day, feature, "itemId", "userId")::int AS by, day, feature, "itemId", "userId", ${SUMS}
-    FROM counted GROUP BY GROUPING SETS ((day), (feature), ("itemId"), ("userId"), ())`, since.toISOString());
+    FROM counted GROUP BY GROUPING SETS ((day), (feature), ("itemId"), ("userId"), ())`, since.toISOString(), now.toISOString());
   const grouped = (by: number) => rows.filter((row) => row.by === by);
   const perItem = grouped(0b1101);
   const perPerson = mostFirst(grouped(0b1110).map((row) => ({ userId: row.userId!, used: toUsed(row) }))).slice(0, 10);
