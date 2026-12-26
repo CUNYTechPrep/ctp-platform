@@ -28,7 +28,7 @@ describe("audiencesOf", () => {
     expect([...audiencesOf(["ALUMNI"], viewer())]).toEqual(["members"]);
   });
   it("gives a partner the pages about their account only, and a guest nothing", () => {
-    expect([...audiencesOf(["EPL_PARTNER"], viewer())]).toEqual(["members"]);
+    expect([...audiencesOf(["EPL_PARTNER"], viewer())]).toEqual(["members", "partners"]);
     expect(audiencesOf(["GUEST"], viewer(place("FELLOW"))).size).toBe(0);
   });
 });

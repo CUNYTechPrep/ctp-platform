@@ -28,7 +28,7 @@ describe("the help pages", () => {
   const text = new Map(files.map((file) => [file.replace(/\.mdx$/, ""), readFileSync(`${folder}/${file}`, "utf8")]));
   const forOf = (name: string) => /^for: (\w+)$/m.exec(text.get(name) ?? "")?.[1] as Audience | undefined;
   /** Everyone the first is for, the second is for too. */
-  const covers: Record<Audience, Audience[]> = { members: ["members"], homework: ["members", "homework"], reviewers: ["members", "homework", "reviewers"], instructors: [...AUDIENCES].filter((one) => one !== "staff" && one !== "program"), staff: ["members", "staff"], program: ["members", "program"] };
+  const covers: Record<Audience, Audience[]> = { members: ["members"], homework: ["members", "homework"], reviewers: ["members", "homework", "reviewers"], instructors: [...AUDIENCES].filter((one) => one !== "staff" && one !== "program" && one !== "partners"), partners: ["members", "partners"], staff: ["members", "staff"], program: ["members", "program"] };
 
   it("are all in the menu", () => {
     const { pages: listed } = JSON.parse(readFileSync(`${folder}/meta.json`, "utf8")) as { pages: string[] };
