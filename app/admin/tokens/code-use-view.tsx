@@ -1,6 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 
-import { QuotaGraph } from "@/components/homework/quota-graph";
+import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse } from "@/lib/ai/code-use";
 import { lastDay, stopped, works } from "@/lib/ai/key-dates";
