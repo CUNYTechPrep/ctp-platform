@@ -29,13 +29,13 @@ export async function listOwners(db: Db): Promise<{ owners: Owner[]; partners: P
   return { owners: rows.map(({ backend, user }) => ({ ...partner(user), backend, active: user.status === "ACTIVE" && rolesOf(user).includes("EPL_PARTNER") })), partners: partners.map(partner) };
 }
 
-export type Owned = { state: "ok"; /** The ones they own now. */ backends: Extract<Backends, { state: "ok" }>["backends"] } | { state: "unavailable" };
+export type Owned = { state: "ok"; /** The ones they own now. */ backends: Extract<Backends, { state: "ok" }>["backends"] } | { state: "unavailable"; /** Theirs, if a partner still pays. Nothing else about them is known now. */ ids: string[] };
 /** The accounts someone owns now. The router is only asked for someone who's an owner. */
 export async function ownedBy(db: Db, router: Router | null, userId: string, fetcher: typeof fetch = fetch): Promise<Owned> {
   const rows = await db.backendOwner.findMany({ where: { userId, user: canOwn() }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { backend: true } });
   if (rows.length === 0) return { state: "ok", backends: [] };
   const now = await readBackends(router, fetcher);
-  if (now.state !== "ok") return { state: "unavailable" };
+  if (now.state !== "ok") return { state: "unavailable", ids: rows.map(({ backend }) => backend) };
   return { state: "ok", backends: rows.flatMap(({ backend }) => now.backends.filter(({ id, account }) => id === backend && account?.partner === true)) };
 }
 

@@ -1,0 +1,241 @@
+// What an EPL partner sees of the account they pay for, and what never leaves the server, against the local
+// Postgres (DATABASE_URL). Fixtures have a per-run suffix and are removed in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import type { Backends } from "./backends";
+import type { CodeUse } from "./code-use";
+import { loadPartnerNotice, loadPartnerPage } from "./partner-account";
+import { readBackends } from "./router-backends";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the partner tests (see .env)");
+
+const RUN = randomUUID().slice(0, 8);
+const MINE = `anthropic:m${RUN}`;
+const THEIRS = `anthropic:t${RUN}`;
+const CTP = `anthropic:c${RUN}`;
+const key = (name: string) => `${name}-${RUN}`;
+const now = new Date("2027-03-19T12:00:00Z");
+const day = (date: string) => new Date(`${date}T12:00:00Z`);
+const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = prisma as unknown as Db;
+const people: Record<string, string> = {};
+
+const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
+const account = (id: string, partner: boolean, keys: string[], more: object = {}) => ({ id, name: null, unit: "usd", ready: true, uses: [], limit: null, owner_limit: null, holds: null, warn: 80, used: 0, runs_out: null, keys_total: 0, with_failover: null, checked: false, over: 0, percent: null, near: false, only_with_failover: false, partner, keys, failover: null, failover_max: null, failover_ready: false, ...more });
+const MINE_KEYS = ["ana", "ana2", "ben", "ta", "loose", "ended", "off"].map(key);
+const backendsAnswer = (partner = true) => ({
+  backends: [
+    account(MINE, partner, MINE_KEYS, { name: "Example partner", limit: 60, owner_limit: 40, holds: 40, used: 31.25, runs_out: "2027-03-27T12:00:00.000Z", keys_total: 777.77, over: 737.77, with_failover: 40, checked: true }),
+    account(THEIRS, true, [key("cy")], { name: "Another partner" }),
+    account(CTP, false, [], { name: "Not a partner's" }),
+  ],
+  uses: { claude: "anthropic:main", claude_code: "anthropic:main", batch: "anthropic:main" },
+});
+/** One person's spending, which must never be in anything a partner gets. */
+const row = (id: string, more: object = {}) => ({ id: key(id), name: `label-${id}`, used: 13.57, limit: 24.68, ...more });
+const use: CodeUse = { state: "ok", keys: [row("ana"), row("ben"), row("ta"), row("loose"), row("ended", { expires: "2027-03-10T04:00:00Z" }), row("off", { state: "off" })], models: [row("ana2"), row("cy")] };
+
+type Use = [day: string, id: string, usd: number];
+/** Five fellows in both months. Fay and Gus were removed in March, and Di in February. */
+const MARCH: Use[] = [["2027-03-01", "ana", 9.13], ["2027-03-02", "ana2", 1.01], ["2027-03-02", "ben", 2.22], ["2027-03-05", "ended", 3.33], ["2027-03-06", "gus", 4.44], ["2027-03-07", "fay", 5.55], ["2027-03-08", "ta", 0.77]];
+const FEBRUARY: Use[] = [["2027-02-10", "ana", 40.4], ["2027-02-10", "ben", 1], ["2027-02-11", "ended", 1], ["2027-02-12", "off", 1], ["2027-02-20", "fay", 0.2]];
+const asked: URL[] = [];
+/** The router, with the accounts and the usage reports. */
+const served = ({ march = MARCH, partner = true, usage = true }: { march?: Use[]; partner?: boolean; usage?: boolean } = {}) =>
+  vi.fn<typeof fetch>(async (address) => {
+    const url = new URL(String(address));
+    if (url.pathname === "/admin/backends") return Response.json(backendsAnswer(partner));
+    asked.push(url);
+    const [from, to] = [url.searchParams.get("from")!, url.searchParams.get("to")!];
+    const rows = [...march, ...FEBRUARY].filter(([day]) => day >= from && day <= to);
+    if (!usage) return new Response("{}", { status: 503 });
+    return Response.json({ source: "d1", since: "2027-02-01", total: { est_usd: rows.reduce((sum, [, , usd]) => sum + usd, 0) }, rows: rows.map(([day, id, est_usd]) => ({ day, key: `label-${id}`, key_id: key(id), requests: 3, est_usd })) });
+  });
+const load = (who: string, picked?: string, fetcher: typeof fetch = served(), at = now) => loadPartnerPage(db, { userId: people[who]!, account: picked }, { router, usage: router, use, now: at, fetcher });
+const loadMine = async (who = "pat", picked?: string, fetcher?: typeof fetch, at?: Date) => {
+  const page = await load(who, picked, fetcher, at);
+  if (page.state !== "ok") throw new Error(page.state);
+  return page;
+};
+const forgetShares = () => db.backendShare.deleteMany({ where: { backend: { in: [MINE, THEIRS] } } });
+
+beforeAll(async () => {
+  for (const [name, role] of [["pat", "EPL_PARTNER"], ["quinn", "EPL_PARTNER"], ["new", "EPL_PARTNER"], ["staff", "STAFF"], ["ta", "ALUMNI"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["cy", "FELLOW"], ["di", "FELLOW"], ["ed", "FELLOW"], ["fay", "FELLOW"], ["gus", "FELLOW"], ["gone", "FELLOW"]] as const) people[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `${name}-${RUN}@ctp-test.example`, role, status: name === "gone" ? "CLOSED" : "ACTIVE" } })).id;
+  await db.routerKey.createMany({ data: [["ana", "ana"], ["ana2", "ana"], ["ben", "ben"], ["ta", "ta"], ["ended", "ed"], ["off", "di"], ["cy", "cy"]].map(([id, who]) => ({ routerId: key(id!), kind: id === "ana2" ? ("MODELS" as const) : ("CODE" as const), userId: people[who!]! })) });
+  const row = (id: string, who: string | null, addedAt: string, removedAt?: string, more: object = {}) => ({ backend: MINE, routerId: key(id), userId: who && people[who]!, fellow: true, addedAt: day(addedAt), removedAt: removedAt ? day(removedAt) : null, ...more });
+  await db.backendKey.createMany({
+    data: [
+      row("ana", "ana", "2027-02-01"),
+      row("ana2", "ana", "2027-01-15"),
+      row("ta", "ta", "2027-02-02", undefined, { fellow: false }),
+      row("ended", "ed", "2027-02-03"),
+      row("off", "di", "2027-02-04", "2027-02-20"),
+      row("fay", "fay", "2027-01-05", "2027-03-07"),
+      row("gus", "gus", "2027-01-06", "2027-03-08"),
+      row("old", "gone", "2027-01-02", "2027-01-20"),
+      row("cy", "cy", "2027-02-05", undefined, { backend: THEIRS }),
+    ],
+  });
+  await db.backendOwner.createMany({ data: [{ backend: MINE, userId: people.pat! }, { backend: CTP, userId: people.pat! }, { backend: THEIRS, userId: people.quinn! }, { backend: MINE, userId: people.staff! }, { backend: MINE, userId: people.ana! }] });
+});
+beforeEach(async () => {
+  asked.length = 0;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await forgetShares();
+});
+afterAll(async () => {
+  await forgetShares();
+  await db.backendKey.deleteMany({ where: { backend: { in: [MINE, THEIRS] } } });
+  await db.user.deleteMany({ where: { id: { in: Object.values(people) } } });
+  await prisma.$disconnect();
+});
+
+describe("who gets in", () => {
+  it("is an owner, for their own accounts only", async () => {
+    expect((await loadMine()).account.id).toBe(MINE);
+    expect((await loadMine("quinn")).account.id).toBe(THEIRS);
+    expect((await loadMine("pat", MINE)).accounts).toEqual([{ id: MINE, name: "Example partner" }]);
+  });
+
+  it("isn't anyone with another id in the address, which looks like an account that doesn't exist", async () => {
+    for (const id of [THEIRS, CTP, "anthropic:main", "anthropic:nothing", "x"]) expect(await load("pat", id)).toEqual({ state: "not-theirs" });
+    expect(await load("new")).toEqual({ state: "none" });
+    expect(await load("new", MINE)).toEqual({ state: "not-theirs" });
+  });
+
+  it("isn't staff or a fellow, even with a row that says they own it", async () => {
+    for (const who of ["staff", "ana"]) expect(await load(who)).toEqual({ state: "none" });
+  });
+
+  it("ends with the role, the account, or when no partner pays", async () => {
+    for (const change of [{ role: "ALUMNI" }, { status: "CLOSED" }, { status: "SUSPENDED" }] as const) {
+      await db.user.update({ where: { id: people.pat! }, data: change });
+      expect(await load("pat", MINE)).toEqual({ state: "not-theirs" });
+      await db.user.update({ where: { id: people.pat! }, data: { role: "EPL_PARTNER", status: "ACTIVE" } });
+    }
+    expect(await load("pat", undefined, served({ partner: false }))).toEqual({ state: "none" });
+    expect(asked).toEqual([]);
+  });
+
+  it("says when the router doesn't answer", async () => {
+    const down = async () => new Response("{}", { status: 500 });
+    for (const picked of [undefined, MINE]) expect(await load("pat", picked, down)).toEqual({ state: "unavailable" });
+    expect(await load("pat", THEIRS, down)).toEqual({ state: "not-theirs" });
+  });
+});
+
+describe("how much is used", () => {
+  const share = async (fetcher?: typeof fetch, at?: Date) => (await loadMine("pat", undefined, fetcher, at)).account.share;
+
+  it("is the share of the limit in steps of 10%, for the days that are over", async () => {
+    // 26.45 of 40, and with today's it would be 100%.
+    expect(await share(served({ march: [...MARCH, ["2027-03-19", "ana", 500]] }))).toEqual({ state: "ok", percent: 60 });
+    const month = asked.find(({ searchParams }) => searchParams.get("from") === "2027-03-01")!;
+    expect(Object.fromEntries(month.searchParams)).toMatchObject({ backend: MINE, by: "day,key", from: "2027-03-01", to: "2027-03-18" });
+  });
+
+  it.each([[0.5, 0], [3.99, 0], [4, 10], [39.9, 90], [40, 100], [4000, 100]])("rounds down: $%d of $40 is %d%%", async (spent, percent) => {
+    const each: Use[] = ["ana", "ben", "ended", "gus", "fay"].map((id) => ["2027-03-05", id, spent / 5]);
+    expect(await share(served({ march: each }))).toEqual({ state: "ok", percent });
+  });
+
+  it("stays the same all day, and moves the next day", async () => {
+    expect(await share()).toEqual({ state: "ok", percent: 60 });
+    const later: Use[] = [...MARCH, ["2027-03-19", "ana", 9]];
+    expect(await share(served({ march: later }), new Date("2027-03-19T23:59:00Z"))).toEqual({ state: "ok", percent: 60 });
+    expect(await share(served({ march: later }), new Date("2027-03-20T00:01:00Z"))).toEqual({ state: "ok", percent: 80 });
+  });
+
+  it("needs five fellows who used it that month, and two keys, a TA or a key without a day don't make another one", async () => {
+    const without = (id: string) => served({ march: MARCH.filter(([, one]) => one !== id) });
+    for (const id of ["fay", "gus", "ben"]) {
+      await forgetShares();
+      expect(await share(without(id))).toEqual({ state: "few" });
+    }
+    await forgetShares();
+    // Free requests aren't use, and Fay was off the account by then.
+    expect(await share(served({ march: MARCH.map(([day, id, usd]) => (id === "ben" ? [day, id, 0] : [day, id, usd])) }))).toEqual({ state: "few" });
+    await forgetShares();
+    expect(await share(served({ march: MARCH.map(([day, id, usd]) => (id === "fay" ? ["2027-03-09", id, usd] : [day, id, usd])) }))).toEqual({ state: "few" });
+  });
+
+  it("starts over with the month, and says so without a limit or an answer", async () => {
+    expect(await share(undefined, new Date("2027-04-01T12:00:00Z"))).toEqual({ state: "few" });
+    expect((await loadMine("quinn")).account.share).toEqual({ state: "no-limit" });
+    expect(await share(served({ usage: false }))).toEqual({ state: "unavailable" });
+    // That wasn't kept for the day.
+    expect(await share()).toEqual({ state: "ok", percent: 60 });
+  });
+
+  it("is in whole dollars for a month that's over, with the same five fellows", async () => {
+    expect((await loadMine()).account.months).toEqual([{ month: "2027-02", dollars: 44 }]);
+    // Fay's key alone is missing in April's look at March.
+    const april = new Date("2027-04-03T12:00:00Z");
+    expect((await loadMine("pat", undefined, served({ march: MARCH.filter(([, id]) => id !== "fay") }), april)).account.months).toEqual([{ month: "2027-03", dollars: null }, { month: "2027-02", dollars: 44 }]);
+    expect((await loadMine("pat", undefined, served({ usage: false }))).account.months).toBeNull();
+  });
+});
+
+describe("what they see", () => {
+  it("is the limits, and the fellows who use it now", async () => {
+    const { account } = await loadMine();
+    expect(account).toMatchObject({ name: "Example partner", ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: true, others: 2 });
+    // Two keys, one line. Ben's was set in the router itself, so there's no date. A key that's off or has ended isn't there.
+    expect(account.fellows).toEqual([{ name: `ana ${RUN}`, since: "2027-01-15" }, { name: `ben ${RUN}`, since: null }]);
+  });
+
+  it("has the days fellows were added and removed, the newest first, without the TA or a name that's gone", async () => {
+    expect((await loadMine()).account.history.map(({ day, name, added }) => [day, name.replace(` ${RUN}`, ""), added])).toEqual([
+      ["2027-03-09", "ed", false],
+      ["2027-03-08", "gus", false],
+      ["2027-03-07", "fay", false],
+      ["2027-02-20", "di", false],
+      ["2027-02-04", "di", true],
+      ["2027-02-03", "ed", true],
+      ["2027-02-01", "ana", true],
+      ["2027-01-20", "Someone whose account is gone", false],
+      ["2027-01-15", "ana", true],
+      ["2027-01-06", "gus", true],
+      ["2027-01-05", "fay", true],
+      ["2027-01-02", "Someone whose account is gone", true],
+    ]);
+  });
+
+  it("never has an exact amount of this month, what one fellow spends or could spend, a time, an email, a key, an id, or another account", async () => {
+    const page = await loadMine();
+    const text = JSON.stringify(page);
+    const amounts = [...MARCH, ...FEBRUARY].map(([, , usd]) => usd).filter((usd) => !Number.isInteger(usd));
+    // The account's own sums, a key's amounts, and what all keys add up to.
+    for (const secret of ["31.25", "26.45", "43.6", "13.57", "24.68", "777.77", "737.77", ...amounts, "03-27", "T12", "ctp-test.example", "label-", ...[...MINE_KEYS, key("old"), key("cy"), key("fay")].map((id) => `"${id}"`), ...Object.values(people), THEIRS, "Another partner", `ta ${RUN}`, `gone ${RUN}`, `cy ${RUN}`]) expect(text).not.toContain(String(secret));
+    // Only these fields, so a new one has to be thought about here.
+    expect(Object.keys(page.account).sort()).toEqual(["ctpLimit", "fellows", "history", "holds", "id", "months", "name", "others", "ownLimit", "share", "tooLow"]);
+    expect(Object.keys(page.account.share).sort()).toEqual(["percent", "state"]);
+    for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["dollars", "month"]);
+    for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
+    for (const event of page.account.history) expect(Object.keys(event).sort()).toEqual(["added", "day", "name"]);
+  });
+});
+
+describe("what a fellow is told", () => {
+  const notice = (who: string, state?: Backends) => loadPartnerNotice(db, people[who]!, async () => state ?? readBackends(router, served()));
+  it("matches the partner's list", async () => {
+    expect(await notice("ana")).toEqual({ since: "2027-01-15" });
+    expect(await notice("ben")).toEqual({ since: null });
+    expect(await notice("cy")).toEqual({ since: "2027-02-05" });
+    // Without a key of their own there's nothing to ask, and a TA's name isn't shown to a partner.
+    for (const who of ["staff", "gone", "ta", "fay"]) expect(await notice(who)).toBeNull();
+  });
+
+  it("goes by our own record when the router doesn't answer, and never leaves out someone it knows of", async () => {
+    expect(await notice("ana", { state: "unavailable" })).toEqual({ since: "2027-01-15" });
+    expect(await notice("ben", { state: "unavailable" })).toBeNull();
+    expect(await notice("di", { state: "unavailable" })).toBeNull();
+  });
+});
