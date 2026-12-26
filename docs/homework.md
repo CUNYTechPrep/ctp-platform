@@ -215,7 +215,8 @@ and `beside` puts a control next to **Send** that can fill the message box. Both
 meet in `InterviewBox` in `components/homework/answer.tsx`.
 
 With an interviewer, the problem and its app map are the first turn of the chat, the way
-an interview starts, and “Back to the problem” scrolls up to it. On a code problem the chat is on
+an interview starts, and “Back to the problem” scrolls up to it. They can read it before the page has loaded. A reply
+doesn't scroll the chat when they went up to read something. On a code problem the chat is on
 the left and the code is on the right. A phone shows them in that order. On a design exercise the
 chat goes above the drawing, and the chat that draws is to the right of the drawing. When Haiku
 is out, the problem is still there.
@@ -286,7 +287,7 @@ place at the end of each sprint, when promotions are decided.
 
 The entry also asks who helped them this week, and how. They finish a sentence for each
 person: “[Name] helped me with ___, and now ___.” The name box lists every other fellow in
-the cohort (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
+the cohort who isn't hidden in the directory (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
 and `/homework/review` says “No one helped” under that entry for the section's TA and the
 instructors. No other fellow sees it.
 
@@ -296,7 +297,7 @@ their coding agent, or pick its file, and Haiku suggests up to three moments and
 to try next time. They choose what goes in their entry.
 
 - `lib/homework/ai-log.ts` gets the log ready in the browser. From a session file it
-  takes only what was said, without files that were read or what commands printed.
+  takes only what was said, without files that were read, what commands printed or the agent's own summary of a long session.
   Pasted text and plain text files stay whole, so the fellow has to look those over. It
   hides keys, passwords and email addresses it recognizes (also in a diff or a `curl -u`), cuts long turns, and keeps
   the last 40,000 characters. It can't recognize every secret, so the fellow sees
@@ -304,8 +305,9 @@ to try next time. They choose what goes in their entry.
 - The server hides secrets once more, and `lib/homework/read-log.ts` checks the
   reply. Each suggestion is a short exchange: two to four turns of the fellow and the
   agent. Every turn has to be in the log, in that order, and said by who it says
-  (`lib/homework/exchange.ts`). Where turns were left out it says “[…]”. Pasted text that
-  doesn't say who said what can't be checked for that, so there Haiku says who it was. Nothing can grade them.
+  (`lib/homework/exchange.ts`). The fellow is always in it. Where something was left out it says “[…]”. Pasted text that
+  doesn't say who said what can't be checked for that, so there Haiku says who it was. When nothing in the reply can be
+  shown, the log stays on the page to send again. Nothing can grade them.
 - The log and the suggestions aren't saved. `log_reads` has a row for each one read,
   for the limit of five a day and what it cost in tokens.
 - With no Haiku, the button is “What to look for”, and opens a list of moments to find.

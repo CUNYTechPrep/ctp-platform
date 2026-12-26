@@ -480,6 +480,25 @@ export const WeeklyEntryNoOneHelped: Story = {
   },
 };
 
+/** Typed by hand it's the same answer, and typing over it starts a name. */
+export const WeeklyEntryNoOneTyped: Story = {
+  args: { hints: null, entry: { claims: { ...before, kudos: NO_CLAIMS.kudos }, helpers, before: [] } },
+  play: async ({ canvasElement }) => {
+    const help = within(within(canvasElement).getByRole("group", { name: "Who helped you this week, and how?" }));
+    const who = help.getByRole("combobox", { name: "Who helped you" });
+    await userEvent.type(who, "no one");
+    await expect(help.getByLabelText("What they helped you with")).toBeVisible();
+    await userEvent.tab();
+    await expect(who).toHaveValue("No one this week");
+    await expect(help.getByText(/will check in with you/)).toBeVisible();
+    await userEvent.type(who, "{Backspace}");
+    await expect(who).toHaveValue("");
+    await userEvent.type(who, "Nora");
+    await expect(who).toHaveValue("Nora");
+    await expect(help.getByLabelText("What they helped you with")).toBeVisible();
+  },
+};
+
 export const WeeklyEntryClosed: Story = {
   args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } },
   play: async ({ canvasElement }) => {
@@ -524,6 +543,18 @@ export const WithTheInterviewer: Story = {
     await expect(within(log).getByText("Find the longest name in the list.")).toBeVisible();
     const [chat, turnIn] = [log, canvas.getByRole("button", { name: "Turn in" })].map((part) => part.getBoundingClientRect());
     if (window.innerWidth >= 1024) await expect(chat!.right).toBeLessThan(turnIn!.left);
+  },
+};
+
+/** Before its scripts run, they can read the problem and scroll it, and only what sends something is off. */
+export const InterviewerBeforeItLoads: Story = {
+  args: { ...WithTheInterviewer.args, code: null },
+  render: () => <div data-testid="from-server" />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    canvas.getByTestId("from-server").innerHTML = renderToString(<Answer {...args} />);
+    await expect(canvas.getByText("Find the longest name in the list.").closest("[inert]")).toBeNull();
+    await expect(canvas.getByLabelText("Your message").closest("[inert]")).not.toBeNull();
   },
 };
 
