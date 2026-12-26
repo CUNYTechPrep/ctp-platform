@@ -6,7 +6,7 @@
 
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
@@ -14,7 +14,7 @@ import { MailerError, type MailMessage, type Mailer } from "../email";
 import { readSignInLink, verifyRequest } from "./sign-in-link";
 import { type AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
-import { EMAIL_DAILY_LIMIT_MESSAGE, EMAIL_UNAVAILABLE_MESSAGE, SIGN_IN_BUSY_MESSAGE } from "./messages";
+import { EMAIL_DAILY_LIMIT_MESSAGE, EMAIL_UNAVAILABLE_MESSAGE, SIGN_IN_BUSY_MESSAGE, isHumanCheckCode } from "./messages";
 import { applySignInGrant, methodFromEndpoint, screenSessionCreate, validateUserInfoHook, type HookDeps } from "./hooks";
 import { MAGIC_LINK_IP_RULE, createMemoryStore, hashKeyPart } from "./rate-limit";
 import { type Db } from "./store";
@@ -48,7 +48,7 @@ const mailer: Mailer = {
 // A frozen clock taken at module load would make "expired" fixtures (Date.now() - 1000) look open
 // on a slow run, once the suite has taken more than a second.
 const now = () => new Date();
-const deps: HookDeps = { db, bootstrapStaffLogins: config.bootstrapStaffLogins, now };
+const deps: HookDeps = { db, bootstrapStaffLogins: config.bootstrapStaffLogins, hasStaff: async () => false, now };
 
 const kv = createMemoryStore();
 const auth = createAuth({ db, config, kv, mailer, now });
@@ -215,6 +215,54 @@ describe("magic link: request", () => {
     }
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
     expect(sent.filter((m) => m.to === address)).toHaveLength(5);
+  });
+});
+
+describe("magic link: the check that a person is asking", () => {
+  const checked = createAuth({ db, config: { ...config, turnstile: { siteKey: "made-up-site-key", secretKey: "made-up-secret" } }, kv, mailer, now });
+  const ask = (address: string, token?: string) =>
+    checked.handler(
+      new Request(`${BASE}/api/auth/sign-in/magic-link`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE, ...(token ? { "x-captcha-response": token } : {}) },
+        body: JSON.stringify({ email: address, callbackURL: "/" }),
+      }),
+    );
+  /** Cloudflare, which knows one good token. */
+  const cloudflare = () =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) => {
+      const { secret, response } = JSON.parse(String(init?.body)) as { secret: string; response: string };
+      return Response.json({ success: secret === "made-up-secret" && response === "good" });
+    });
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("sends a link with a good token, and counts only the requests that have one", async () => {
+    const address = email("checked");
+    await invite(address);
+    const spy = cloudflare();
+    for (let i = 0; i < 6; i += 1) expect((await ask(address)).status).toBe(400);
+    expect(spy).not.toHaveBeenCalled();
+    for (let i = 0; i < 6; i += 1) {
+      const refused = await ask(address, "bad");
+      expect(refused.status).toBe(403);
+      expect(isHumanCheckCode(((await refused.json()) as { code: string }).code)).toBe(true);
+    }
+    expect(sent.some((m) => m.to === address)).toBe(false);
+    expect((await ask(address, "good")).status).toBe(200);
+    expect(sent.filter((m) => m.to === address)).toHaveLength(1);
+  });
+
+  it("sends nothing when Cloudflare doesn't answer", async () => {
+    const address = email("unchecked");
+    await invite(address);
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("no network"));
+    expect((await ask(address, "good")).status).toBe(500);
+    expect(sent.some((m) => m.to === address)).toBe(false);
+  });
+
+  it("asks for the check nowhere else", async () => {
+    const response = await checked.handler(new Request(`${BASE}/api/auth/get-session`, { headers: { origin: BASE } }));
+    expect(response.status).toBe(200);
   });
 });
 
@@ -574,6 +622,13 @@ describe("GitHub path (simulated profile, real database)", () => {
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("STAFF");
     const audit = await db.auditLog.findFirst({ where: { targetId: user.id, action: "user.role_changed" } });
     expect(audit?.metadata).toMatchObject({ from: "GUEST", to: "STAFF", source: "bootstrap", method: "github" });
+  });
+
+  it("lets nobody in from the bootstrap list once somebody on staff can sign in", async () => {
+    const staff = await newUser("staff-in", Role.STAFF);
+    await db.account.create({ data: { userId: staff.id, providerId: "github", accountId: `staff-in-${RUN}` } });
+    const result = await validateUserInfoHook({ ...deps, hasStaff: undefined }, { user: { email: email("late"), emailVerified: true }, source: oauth(`bootstrap-${RUN}`, "create-user") });
+    expect(result).toMatchObject({ error: "sign_in_not_invited" });
   });
 
   it("accepts an invitation addressed to the GitHub login and grants the role", async () => {

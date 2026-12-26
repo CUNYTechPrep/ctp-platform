@@ -116,6 +116,7 @@ model User {
   submissions             Submission[]
   logReads                LogRead[]
   drawingAsks             DrawingAsk[]
+  aiTries                 AiTries?
   excuseRequests          ExcuseRequest[]          @relation("asksToBeExcused")
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
   shareFlags              ShareFlag[]
@@ -405,6 +406,8 @@ model Invitation {
   id             String    @id @default(cuid())
   email          String?
   githubLogin    String?
+  /// The number of the GitHub account that had this login when staff wrote the invitation. With one, only that account matches.
+  githubId       String?
   role           Role
   cohortId       String?
   organizationId String?
@@ -423,6 +426,7 @@ model Invitation {
 
   @@index([email])
   @@index([githubLogin])
+  @@index([githubId])
   @@index([cohortId])
   @@index([organizationId])
   @@index([invitedById])
@@ -620,6 +624,8 @@ model SectionMember {
   userId        String?
   /// Lowercase, like User.githubLogin.
   githubLogin   String
+  /// The number of the GitHub account, like Invitation.githubId.
+  githubId      String?
   role          SectionRole
   /// A fellow on interview prep, who also gets the small tasks.
   interviewPrep Boolean     @default(false)
@@ -631,8 +637,10 @@ model SectionMember {
 
   @@unique([sectionId, githubLogin])
   @@unique([sectionId, userId])
+  @@unique([sectionId, githubId])
   @@index([userId])
   @@index([githubLogin])
+  @@index([githubId])
   @@map("section_members")
 }
 
@@ -936,6 +944,19 @@ model DrawingAsk {
   @@index([userId, createdAt])
   @@index([itemId])
   @@map("drawing_asks")
+}
+
+/// How often someone asked Haiku on one day, answered or not. One row for each person,
+/// which starts over on their next day. It says nothing about what they asked.
+model AiTries {
+  userId String   @id
+  /// Midnight in New York.
+  day    DateTime
+  tries  Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ai_tries")
 }
 
 /// A fellow asked to be excused from one piece of homework. The reason can be

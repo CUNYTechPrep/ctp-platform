@@ -123,11 +123,19 @@ interviewer is saved twice, as a hint and as a line of the chat, and counts once
 got no answer, or that sounded like someone is in trouble, isn't saved, so its tokens
 are missing. The router's own count is the one to pay by.
 
+Those still count as a try. `lib/homework/ai-tries.ts` counts every time the interviewer, the log helper or a
+described drawing asks Haiku, before it's asked, and never gives one back. At 150 a day it stops until tomorrow, as at the
+other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
+Hints have no tries to give back, so their own limit is enough.
+
 ### What Claude Code spent
 
-Fellows use Claude Code with a router key of their own, with a budget for each calendar month
+Fellows code with an agent on a router key of their own, with a budget for each calendar month
 in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens` and
 for the fellow's own profile.
+
+The pages call this kind of key Claude Code, but the router only answers in OpenAI's format for now. So a key
+works in tools that can use that, such as OpenCode, and not in Claude Code itself.
 
 | Setting | What it is |
 | --- | --- |
@@ -246,7 +254,7 @@ says that it isn't set up, and everything else works as before.
 token and route as the money limits, with `tokens` in place of `limits`.
 
 - The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and
-  "prompt is too long: 123456 tokens > 100000 maximum". A reply stops at its limit
+  "prompt is too long: 2345 tokens > 2000 maximum". A reply stops at its limit
 - For `code` and `summarize` the count is an estimate, and the message ends in `(estimated)`
 - **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
   the one for every key, and null takes it away. It's written down the same way, as `router_key.prompt_limit_change_asked`, and

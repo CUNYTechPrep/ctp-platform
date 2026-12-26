@@ -3,7 +3,8 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { SignInView } from "../../app/sign-in/sign-in-view";
 import { SAMPLE_PEOPLE } from "../../lib/auth/sample-people";
-import { RATE_LIMIT_MESSAGE } from "../../lib/auth/messages";
+import { HUMAN_CHECK_MESSAGE, RATE_LIMIT_MESSAGE } from "../../lib/auth/messages";
+import type { Turnstile } from "../../lib/auth/turnstile";
 import { authClient } from "../../.storybook/mocks/auth-client";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 
@@ -69,6 +70,40 @@ export const EmailInvalidThenFixed: Story = {
       errorCallbackURL: "/sign-in?next=%2F",
     }));
     await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/sign-in/check-email?next=%2F"));
+  },
+};
+
+/** Stands in for Cloudflare's script. The check passes, or fails, as soon as the page asks for it. */
+const withTurnstile = (passes: boolean) => () => {
+  let options: Parameters<Turnstile["render"]>[1] | undefined;
+  const run = () => void setTimeout(() => (passes ? options?.callback("made-up-token") : options?.["error-callback"]()));
+  window.turnstile = { render: (_, given) => ((options = given), run(), "widget"), reset: run, remove: () => undefined };
+  return () => void delete window.turnstile;
+};
+
+/** With Turnstile's keys set, each request takes a token along. */
+export const EmailWithCheck: Story = {
+  args: { turnstileSiteKey: "made-up-site-key" },
+  beforeEach: withTurnstile(true),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "ada@example.org");
+    await userEvent.click(canvas.getByRole("button", SEND));
+    await waitFor(() => expect(authClient.signIn.magicLink).toHaveBeenCalledWith(expect.objectContaining({ fetchOptions: { headers: { "x-captcha-response": "made-up-token" } } })));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/sign-in/check-email?next=%2F"));
+  },
+};
+
+export const EmailCheckFailed: Story = {
+  args: { turnstileSiteKey: "made-up-site-key" },
+  beforeEach: withTurnstile(false),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "ada@example.org");
+    await userEvent.click(canvas.getByRole("button", SEND));
+    await expect(await canvas.findByText(HUMAN_CHECK_MESSAGE)).toBeVisible();
+    await expect(authClient.signIn.magicLink).not.toHaveBeenCalled();
+    await expect(canvas.getByRole("button", SEND)).toBeEnabled();
   },
 };
 

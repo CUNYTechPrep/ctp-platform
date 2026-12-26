@@ -6,6 +6,7 @@ import type { AskRouter, Tokens } from "../ai/classroom-router";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { hideSecrets, type LogAdvice, type Moment } from "./ai-log";
+import { takeTry } from "./ai-tries";
 import { openTo } from "./fellow";
 import { lockFellow } from "./hints";
 import { exchangeFrom, MAX_PICKED_TURNS, type PickedTurn } from "./exchange";
@@ -86,13 +87,13 @@ export async function askAboutLog(ask: AskRouter, text: string): Promise<(LogAdv
   return { ...WRITTEN, ...tokens };
 }
 
-/** Only on a weekly entry that's out for their section. "unavailable" takes nothing from the day. */
+/** Only on a weekly entry that's out for their section. "unavailable" takes nothing from the 5 a day. */
 export async function readLog(db: Db, { place, userId, itemId, now }: { place: HomeworkPlace; userId: string; itemId: string; now: Date }, text: string, router: AskRouter): Promise<{ result: "ok"; advice: LogAdvice } | { result: "limit" | "unavailable" | "missing" }> {
   if (!(await db.homeworkItem.findFirst({ where: { ...openTo(place, userId), id: itemId, kind: "ENTRY" }, select: { id: true } }))) return { result: "missing" };
   // The row goes in first and takes a place in the day, so two tabs can't both take the last one.
   const id = await db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
-    if ((await tx.logRead.count({ where: logsOfToday(userId, now) })) >= LOGS_A_DAY) return null;
+    if ((await tx.logRead.count({ where: logsOfToday(userId, now) })) >= LOGS_A_DAY || !(await takeTry(tx, userId, now))) return null;
     return (await tx.logRead.create({ data: { itemId, userId, createdAt: now }, select: { id: true } })).id;
   });
   if (!id) return { result: "limit" };

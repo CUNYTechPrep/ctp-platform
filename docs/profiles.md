@@ -170,7 +170,8 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 - **Create** (`POST /api/admin/invitations`): email, GitHub login, or both;
   role; optional cohort and organization; expiry in days (default 14, at most 90).
   The form and the route use the same zod schema. Emails are stored lowercase,
-  and a leading `@` is removed from GitHub logins.
+  and a leading `@` is removed from GitHub logins. The route looks a login up on GitHub, stores the account's
+  number, and answers with the name there, which the page shows. A login that GitHub doesn't know is refused.
   Recruiters and guests have no accounts, so those roles aren't offered.
 - **Create many from a CSV file** (`POST /api/admin/invitations/import`): up to 500
   addresses, all with the same role, cohort, organization and expiry. The browser
@@ -227,18 +228,6 @@ were removed, each with a link to what's kept.
   organization. It counts from the next page they open. A suspended account stays suspended.
 - Invitations someone made while they were on staff stay open after they lose the role. Revoke those on the
   Invitations page if they shouldn't count.
-
-### Badges (`/admin/badges`)
-
-Fellows and whoever still has a badge, by name, 50 per page, with a search by name or
-GitHub login. **Change** opens a window: pick a badge, then confirm it by name. Nothing is
-saved before that.
-
-- `POST /api/admin/badges` makes one change, for staff only. It says what the page
-  showed, so a change based on an old page answers 409 and writes nothing.
-- Each change writes `badge.given` or `badge.taken_away` to the audit log in the same
-  transaction, with who did it, whose badge it is and which one.
-- Staff see every badge here, also the ones a fellow doesn't show.
 
 ### Badges (`/admin/badges`)
 

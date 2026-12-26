@@ -136,6 +136,22 @@ function decideCount(raw: string | null, rule: RateRule, now: number): { allowed
   return { allowed: true, next: `${used + 1}:${end}`, ttlSeconds: left };
 }
 
+/**
+ * The network that an address belongs to. That's the address itself for IPv4. With IPv6
+ * each device gets addresses of its own and changes them, so its /64 counts as one.
+ */
+export function networkOf(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const inside = /^::ffff:(\d+(?:\.\d+){3})$/i.exec(ip)?.[1];
+  if (inside) return inside;
+  const [before = "", after] = ip.split("::");
+  const head = before.split(":").filter(Boolean);
+  const tail = (after ?? "").split(":").filter(Boolean);
+  const zeros = after === undefined ? 0 : Math.max(0, 8 - head.length - tail.length);
+  const groups = [...head, ...Array<string>(zeros).fill("0"), ...tail];
+  return `${groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":")}::/64`;
+}
+
 /** SHA-256 hex digest, so emails and IPs are not stored in KV key names. */
 export async function hashKeyPart(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
@@ -144,7 +160,7 @@ export async function hashKeyPart(value: string): Promise<string> {
 }
 
 export const MAGIC_LINK_EMAIL_RULE: RateRule = { max: 5, windowSeconds: 15 * 60 };
-/** Per client IP. Generous because everyone at demo night shares one venue network, and they all sign in when the doors open. */
+/** Per client network (networkOf). Generous because everyone at demo night shares one venue network, and they all sign in when the doors open. */
 export const MAGIC_LINK_IP_RULE: RateRule = { max: 300, windowSeconds: 15 * 60 };
 
 /** Used when no KV binding is present. Per isolate, so it is weaker than KV. */

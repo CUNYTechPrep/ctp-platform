@@ -59,7 +59,7 @@ erDiagram
   cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track }
   organizations { text id PK text slug UK enum kind text websiteUrl }
   organization_memberships { text id PK text userId FK text organizationId FK text title }
-  invitations { text id PK text email text githubLogin enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
+  invitations { text id PK text email text githubLogin text githubId enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
   audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata }
 ```
 
@@ -91,6 +91,7 @@ erDiagram
 | `chat_messages` | Each line of a chat with the interviewer, without its words. |
 | `log_reads` | That Haiku read an AI log for a fellow's weekly entry, and its tokens. The log isn't saved. |
 | `drawing_asks` | That Haiku drew tables a fellow described, and its tokens. What they typed isn't saved. |
+| `ai_tries` | How often someone asked Haiku on their last day of doing so, answered or not: a number and the day. One row for each person, for the limit of tries. Never in an analytics view. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
 | `share_flags` | An answer picked to share in a homework review class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
 
@@ -125,7 +126,9 @@ A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
 
 An invitation names an email, a GitHub login, or both. A DB CHECK constraint
 rejects an invitation with neither (blank strings count as empty). Emails and
-GitHub logins are stored in lowercase, and matching is exact. Invitations carry
+GitHub logins are stored in lowercase, and matching is exact. `githubId` has the
+number of the GitHub account, and with one only that account matches, whatever
+its login is by then ([auth.md](auth.md#policy)). `section_members` has the same. Invitations carry
 an optional `cohortId` and `organizationId`, which create the matching
 membership rows when accepted. Invitations can expire (`expiresAt`) and be
 revoked (`revokedAt`).

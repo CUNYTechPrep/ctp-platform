@@ -17,6 +17,11 @@ BOOTSTRAP_STAFF_GITHUB_LOGINS=
 # cannot be used with it. See docs/auth.md to send real email from wrangler dev.
 EMAIL_FROM=
 
+# Cloudflare Turnstile, which checks that a person asks for a sign-in link (docs/auth.md). Off when one is empty.
+# To try it locally, use Cloudflare's test keys: 1x00000000000000000000AA and 1x0000000000000000000000000000000AA
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+
 # Local development: sign-in links are logged and readable at /api/dev/outbox?email=...
 DEV_OUTBOX=1
 
