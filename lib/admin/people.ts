@@ -1,11 +1,13 @@
 // Staff's list of every account. Changing roles is in roles.ts, and removing an account in remove-account.ts.
 
 import type { Db } from "../auth/store";
+import { canReviewSection, fellowPlace, MEMBER_ROWS, viewerFrom, type HomeworkViewer } from "../homework/access";
+import { privatePageLabel } from "../people/private-page";
 import { rolesOf } from "../roles";
 
 export const PEOPLE_PAGE_SIZE = 50;
 
-export async function listPeople(db: Db, input: { q?: string; page?: number; /** The ones that staff removed, and only those. */ closed?: boolean }) {
+export async function listPeople(db: Db, input: { q?: string; page?: number; /** The ones that staff removed, and only those. */ closed?: boolean; /** The staff member who's looking, to say what they find on each fellow's private page. */ viewer?: HomeworkViewer }) {
   const page = Math.max(1, input.page ?? 1);
   const { q } = input;
   const like = { contains: q, mode: "insensitive" as const };
@@ -26,6 +28,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
         status: true,
         createdAt: true,
         profile: { select: { publicId: true } },
+        sectionMemberships: MEMBER_ROWS,
         _count: { select: { routerKeys: true } },
         cohortMemberships: { orderBy: { createdAt: "asc" }, select: { cohort: { select: { name: true } } } },
       },
@@ -35,7 +38,9 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
     total,
     page,
     pageSize: PEOPLE_PAGE_SIZE,
-    rows: rows.map((row) => ({
+    rows: rows.map((row) => {
+      const place = fellowPlace(viewerFrom(row.id, rolesOf(row), row.sectionMemberships, new Date()));
+      return {
       id: row.id,
       name: row.name,
       email: row.email,
@@ -45,6 +50,9 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       publicId: row.profile?.publicId ?? null,
       keys: row._count.routerKeys,
       cohorts: row.cohortMemberships.map((m) => m.cohort.name),
-    })),
+      /** What staff find on the fellow's private page. Null for everyone who has none. */
+      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReviewSection(input.viewer, { id: place.sectionId, cohortId: place.cohortId }), helpUse: true }),
+      };
+    }),
   };
 }

@@ -436,16 +436,15 @@ that got a no has no cell there, only its line under “Answered”. The rest
 of their work goes along to their new section. For someone who isn't in any section,
 an instructor can still open that by its link.
 
-**The feed on a fellow's profile** (`lib/homework/feed.ts`) has two lists for their
+**The feed on a fellow's dashboard and private page** (`lib/homework/feed.ts`) has two lists for their
 newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
 turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there. The same rules decide who
 gets it, item by item: the fellow, their TA and the instructors. For anyone else
-`loadHomeworkFeed` gives null and the page says nothing about homework, also on a public
-profile. It has titles, dates, where each one stands and the note on an answer that was
+`loadHomeworkFeed` gives null and there's no page. The public profile never has it. It has titles, dates, where each one stands and the note on an answer that was
 picked for class. It never has the work, a draft, a hint or the reason for a request.
 Someone who isn't in any section anymore has no feed.
 
-**The agent logs on a fellow's own profile** (`components/homework/agent-logs.tsx`) are what their
+**The agent logs on a fellow's own dashboard** (`components/homework/agent-logs.tsx`) are what their
 browser keeps: chats with the interviewer (`kept-chat.ts`) and about drawings (`kept-draw-chat.ts`),
 and sessions with a coding agent from the log helper (`kept-sessions.ts`). They can read one, copy
 a message or all of it, and download it, for example to use in their self-advocacy.

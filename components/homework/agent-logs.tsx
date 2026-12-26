@@ -193,7 +193,7 @@ function SessionRow({ session: { text, at }, onDelete }: { session: Session; onD
 
 const LIST = "divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground";
 
-/** The chats and sessions this browser kept for the fellow who's signed in, on their own profile. They're read here and sent nowhere. */
+/** The chats and sessions this browser kept for the fellow who's signed in, on their own dashboard. They're read here and sent nowhere. */
 export function AgentLogs({ logs: { userId, homework, entry } }: { logs: AgentLogsFor }) {
   // Null on the server and for the first moment, when the browser hasn't been asked yet.
   const stored = useSyncExternalStore(subscribe, () => look(userId), () => null);
@@ -235,7 +235,7 @@ export function AgentLogs({ logs: { userId, homework, entry } }: { logs: AgentLo
         </h2>
         <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
           <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          Only you see this part of your profile, and only in this browser. CTP doesn&apos;t save these.
+          Only you see this, and only in this browser. CTP doesn&apos;t save these.
         </p>
         {entry && (
           <p className="mt-2 max-w-prose text-sm">

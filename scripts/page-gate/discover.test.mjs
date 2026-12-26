@@ -13,7 +13,7 @@ describe("discoverRoutes", () => {
   it("finds pages and route handlers, with dynamic segments as patterns", () => {
     const { pages, apis } = discoverRoutes(realApp);
     const patterns = pages.map((p) => p.pattern);
-    expect(patterns).toEqual(expect.arrayContaining(["/", "/me", "/me/profile", "/people/[id]", "/sign-in/check-email", "/admin/invitations"]));
+    expect(patterns).toEqual(expect.arrayContaining(["/", "/me", "/me/profile", "/people/[id]", "/people/[id]/private", "/sign-in/check-email", "/admin/invitations"]));
     expect(patterns).not.toContain("/api/health");
     const revoke = apis.find((a) => a.pattern === "/api/admin/invitations/[id]/revoke");
     expect(revoke.methods).toEqual(["POST"]);

@@ -113,7 +113,8 @@ export async function findProfile(db: Db, publicId: string) {
           role: true,
           extraRoles: true,
           status: true,
-          badges: { select: { kind: true, level: true, shown: true } },
+          // The ones others may see, and no others. The dashboard has the rest, for their owner.
+          badges: { where: { shown: true }, select: { kind: true, level: true, shown: true } },
           cohortMemberships: {
             orderBy: { createdAt: "asc" },
             select: { role: true, track: true, cohort: { select: { name: true, slug: true } } },

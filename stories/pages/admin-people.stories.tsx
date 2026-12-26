@@ -13,7 +13,7 @@ const halfway = createFetchStub(() => jsonResponse({ error: "unavailable", messa
 const pictureLeft = createFetchStub(() => jsonResponse({ ok: true, pictureLeft: true }));
 
 const createdAt = new Date("2027-01-25");
-const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, status, createdAt, publicId: id, keys, cohorts: ["Spring 2027"] });
+const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, status, createdAt, publicId: id, keys, cohorts: ["Spring 2027"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
 const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("maya", "Maya Okafor", ["FELLOW"], "ACTIVE", 2), row("ines", "Ines Duarte", ["STAFF"], "ACTIVE", 1), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
 
 const meta = {
@@ -46,7 +46,14 @@ const open = (canvasElement: HTMLElement, name: string) => press(canvasElement, 
 const openRemove = (canvasElement: HTMLElement, name: string) => press(canvasElement, `Remove the account of ${name}`);
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown);
 
-export const Everyone: Story = {};
+export const Everyone: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "View profile of Maya Okafor" })).toHaveAttribute("href", "/people/maya");
+    // Only a fellow has a private page.
+    await expect(canvas.getAllByRole("link", { name: /^AI help/ }).map((link) => link.getAttribute("href"))).toEqual(["/people/maya/private"]);
+  },
+};
 
 export const NobodyFound: Story = { args: { list: { total: 0, page: 1, pageSize: 50, rows: [] }, q: "zed" } };
 
@@ -168,7 +175,7 @@ export const PictureFileLeft: Story = {
 
 /** Removed accounts. Nothing about them can be changed here. */
 export const ClosedAccounts: Story = {
-  args: { closed: true, list: { total: 1, page: 1, pageSize: 50, rows: [{ ...row("noor", "Noor Haddad", ["FELLOW"], "CLOSED", 1), publicId: null, cohorts: [] }] } },
+  args: { closed: true, list: { total: 1, page: 1, pageSize: 50, rows: [{ ...row("noor", "Noor Haddad", ["FELLOW"], "CLOSED", 1), publicId: null, cohorts: [], privatePage: null }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Closed" })).toHaveAttribute("aria-current", "page");
