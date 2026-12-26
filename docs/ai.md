@@ -238,11 +238,15 @@ says that it isn't set up, and everything else works as before.
   for resuming a key (`lib/ai/router-change.ts`)
 - **What uses which account:** Claude Code (`claude_code`), the fellows' app keys (`claude`) and batches (`batch`). The platform's own key
   is one key among the others, so staff pick which one it is, and `platform_key` keeps its id. Then it can have an
-  account of its own. With nothing picked it goes with the fellows' app keys
+  account of its own. With nothing picked it goes with the fellows' app keys.
+  It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
+  (`lib/ai/platform-key.ts`)
 - **Accounts that a partner pays for** (`partner`) are only for the keys that staff give them. The router keeps them out of
-  everything else
-- **Owners** (`backend_owners`) are EPL partners. `lib/ai/backend-owners.ts` is the one reader, and it checks the role and the account's
-  status every time. Someone who isn't an EPL partner anymore, or whose account is closed, isn't an owner
+  everything else, and so does `changeBackends`: before each change it asks the router how things are, and refuses one where the
+  platform's own key or everyone would use such an account, also as the one to go on with
+- **Owners** (`backend_owners`) are EPL partners. `lib/ai/backend-owners.ts` is the one reader, and it checks the role, the account's
+  status and with the router that a partner still pays, every time. The rows go, with an audit entry for each, when the partner stops paying,
+  when someone loses the role and when their account closes (`lib/ai/owner-rows.ts`)
 - **`backend_keys`** has from when to when a key used an account, and who had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
 - The audit log has every change as `router_backend.…`, asked first and then what came of it. Changing owners is one entry, because the

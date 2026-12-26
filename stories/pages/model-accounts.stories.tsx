@@ -143,7 +143,7 @@ export const NothingPicked: Story = {
   render: () => <BackendsView {...view} platformKey={null} owners={[{ ...pat, backend: "anthropic:abc", active: false }]} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/Nobody said which key it is/)).toBeVisible();
-    await expect(within(canvasElement).getByText(/Not an EPL partner anymore/)).toBeVisible();
+    await expect(within(canvasElement).getByText(/Their account is suspended/)).toBeVisible();
   },
 };
 
