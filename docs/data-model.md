@@ -78,7 +78,7 @@ erDiagram
 | `organizations` | Employers, EPL partners, universities, nonprofits. |
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
 | `invitations` | How staff grant roles. See below. |
-| `audit_logs` | Append-only record of role changes, removed accounts, badges and invitation events. `actorId` is null for system actions. |
+| `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a cohort, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
@@ -136,6 +136,28 @@ Someone can have several roles. `role` is the main one and `extraRoles` has the 
 them with `rolesOf()`, and find people with `hasRole()`, both in `lib/roles.ts`. Two CHECKs keep out the main role
 twice, `GUEST` and `RECRUITER` next to another role, and `EPL_PARTNER` with `FELLOW` or `STAFF`. Why:
 [ADR](adr/2026-12-26-several-roles.md).
+
+## Audit log
+
+Staff read `audit_logs` at `/admin/audit`, newest first, by person, kind and day. Nothing in the
+platform changes or deletes a row, except that `actorId` becomes null when the account is deleted.
+
+When you add something that staff, a TA, an instructor or the platform changes for someone else:
+
+1. Write the row in the same transaction as the change, so there's never one without the other.
+   When the change is in another service, write one before you ask it (`…_asked`) and one for what
+   came of it, with the id of the first in `metadata.asked`. A name that ends in `_refused` is a no.
+2. Name it `<thing>.<what_happened>`. `targetType` and `targetId` are who or what it was done to.
+   For something about a person that's `user`, so the filter finds it.
+3. Put ids and old and new values in `metadata`. Never a key, a token, an answer, a chat, a note or
+   a reason that somebody wrote.
+4. Give it words in `lib/admin/audit-words.ts`, with the fields to show. A test fails for an action
+   without them. The page shows such an action too, with the names of its fields and not their values,
+   because nobody has checked what's in them.
+
+What someone does with their own work or profile isn't in it. `lib/admin/audit-log.ts` looks the names
+up when the page is read. A page took 5 to 50 ms with 300,000 rows on a laptop, so it has no index
+of its own.
 
 ## Running locally against Postgres
 
