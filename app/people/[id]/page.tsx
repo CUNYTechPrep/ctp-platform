@@ -9,6 +9,7 @@ import { badgesOnProfile, isOnLadder } from "@/lib/badges/badges";
 import { recordEventSafely } from "@/lib/events/record";
 import { loadHomeworkViewer } from "@/lib/homework/access";
 import { loadHomeworkFeed } from "@/lib/homework/feed";
+import { loadAgentLogs } from "@/lib/homework/load-agent-logs";
 import { NO_NAME } from "@/lib/profiles/name";
 import { findProfile } from "@/lib/profiles/service";
 import { isHttpUrl } from "@/lib/profiles/validation";
@@ -46,11 +47,12 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     // Null for everyone it isn't for, so nothing about homework leaves the server for them.
     const homework = session && (await loadHomeworkFeed(db, await loadHomeworkViewer(db, session.user), row.userId, new Date()));
     const helpUse = await loadHelpUse(db, session && session.user, row.userId, new Date(), getCodeUse);
-    return { row, isOwner, homework, helpUse };
+    const agentLogs = isOwner ? await loadAgentLogs(db, homework, row.userId, new Date()) : null;
+    return { row, isOwner, homework, helpUse, agentLogs };
   });
   if (!found) notFound();
 
-  const { row, isOwner, homework, helpUse } = found;
+  const { row, isOwner, homework, helpUse, agentLogs } = found;
   const { user } = row;
   // Values are validated on save; only http(s) links are rendered anyway.
   const links = [
@@ -81,6 +83,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       badges={badgesOnProfile(user.badges, { isOwner, onLadder: isOnLadder(rolesOf(user), user.cohortMemberships.map(({ role }) => role)) })}
       homework={homework}
       helpUse={helpUse}
+      agentLogs={agentLogs}
       visibilityNote={isOwner ? VISIBILITY_SHORT[row.visibility as ProfileVisibility] : null}
     />
   );
