@@ -90,8 +90,10 @@ model User {
   email         String     @unique
   emailVerified Boolean    @default(false)
   image         String?
-  /// Platform role. Set from an accepted Invitation, GUEST by default.
+  /// The main platform role. Set from an accepted Invitation, GUEST by default.
   role          Role       @default(GUEST)
+  /// The person's other roles. Read both with rolesOf() in lib/roles.ts. CHECKs keep the main role, guests and pairs that can't sign in out of it.
+  extraRoles    Role[]     @default([])
   /// GitHub login, lowercase. Filled on GitHub sign-in; matched against invitations.
   githubLogin   String?    @unique
   status        UserStatus @default(ACTIVE)
