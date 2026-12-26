@@ -131,11 +131,19 @@ interviewer is saved twice, as a hint and as a line of the chat, and counts once
 got no answer, or that sounded like someone is in trouble, isn't saved, so its tokens
 are missing. The router's own count is the one to pay by.
 
+Those still count as a try. `lib/homework/ai-tries.ts` counts every time the interviewer, the log helper or a
+described drawing asks Haiku, before it's asked, and never gives one back. At 150 a day it stops until tomorrow, as at the
+other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
+Hints have no tries to give back, so their own limit is enough.
+
 ### What Claude Code spent
 
-Fellows use Claude Code with a router key of their own, with a budget for each calendar month
+Fellows code with an agent on a router key of their own, with a budget for each calendar month
 in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens` and
 for the fellow's own profile.
+
+The pages call this kind of key Claude Code, but the router only answers in OpenAI's format for now. So a key
+works in tools that can use that, such as OpenCode, and not in Claude Code itself.
 
 | Setting | What it is |
 | --- | --- |
@@ -146,7 +154,7 @@ for the fellow's own profile.
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
-  `expires`, `state` and `budgets`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
+  `expires`, `state`, `budgets` and `prompt_tokens`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
   `code_usd_per_month`
 - `budgets` has what the key used of each part and its limit now. The pages show only the parts in the key's `scopes`,
   and the hourly limit for Claude when one of them is text or images. A `limit` of null is no limit. When a part is
@@ -211,6 +219,21 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
   either, the answer was unclear, or the database stopped: look at the limits on the page
 - The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
 - Without `CLASSROOM_ROUTER_LIMITS_TOKEN` the page says it isn't set up
+
+### Setting the tokens of a request
+
+**Tokens in one request** on `/admin/tokens` sets how long a prompt and a reply can be, for every key. It uses the same address,
+token and route as the money limits, with `tokens` in place of `limits`.
+
+- The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and
+  "prompt is too long: 2345 tokens > 2000 maximum". A reply stops at its limit
+- For `code` and `summarize` the count is an estimate, and the message ends in `(estimated)`
+- **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
+  the one for every key, and null takes it away. It's written down the same way, as `router_key.prompt_limit_change_asked`, and
+  then `router_key.prompt_limit_changed` or `router_key.prompt_limit_change_refused`
+- The list of keys has `prompt_tokens` for each key: the limit now, and its own one or null. A profile shows a fellow the limit
+  of their own keys
+- A router without token limits leaves `tokens` out, and then the page has no section for them
 
 ### Working on it without a key
 

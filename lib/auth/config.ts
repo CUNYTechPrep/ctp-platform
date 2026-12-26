@@ -10,6 +10,15 @@ export type MailerConfig =
   | { kind: "dev-outbox" }
   | { kind: "none" };
 
+export type TurnstileConfig = { siteKey: string; secretKey: string };
+
+/** Null until both keys are set, so they can be set one after the other. The site key is public. */
+export function readTurnstile(env: RuntimeEnv): TurnstileConfig | null {
+  const siteKey = stringVar(env, "TURNSTILE_SITE_KEY");
+  const secretKey = stringVar(env, "TURNSTILE_SECRET_KEY");
+  return siteKey && secretKey ? { siteKey, secretKey } : null;
+}
+
 export type AuthConfig = {
   /** Signs cookies and tokens. At least 32 characters. */
   secret: string;
@@ -18,6 +27,8 @@ export type AuthConfig = {
   /** Null when GitHub is not configured. GitHub sign-in is then refused. */
   github: { clientId: string; clientSecret: string } | null;
   bootstrapStaffLogins: readonly string[];
+  /** Cloudflare Turnstile on the email form. Without it, or when null, the form works with no check. */
+  turnstile?: TurnstileConfig | null;
   mailer: MailerConfig;
   /** True only when DEV_OUTBOX=1. Enables the dev outbox route and dev mailer. */
   devOutbox: boolean;
@@ -83,6 +94,7 @@ export function readAuthConfig(env: RuntimeEnv): AuthConfig {
     baseURL,
     github,
     bootstrapStaffLogins: parseLoginList(stringVar(env, "BOOTSTRAP_STAFF_GITHUB_LOGINS")),
+    turnstile: readTurnstile(env),
     mailer,
     devOutbox,
   };

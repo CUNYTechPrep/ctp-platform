@@ -6,7 +6,7 @@
 //    fellows across web dev and data science, mentors, alumni from a past
 //    cohort, staff, recruiters and EPL partners.
 // 3. Eight weeks of sample product events for them (lib/dev-data/fake-events.ts),
-//    so the Data teams have rows to query in analytics.events, and a practice
+//    so the Data teams have something to count in analytics.event_counts, and a practice
 //    experiment with a known effect (lib/dev-data/fake-experiment.ts).
 // 4. Two sections with class dates around today, and the made-up homework in
 //    examples/homework, loaded the same way the real homework is. Set

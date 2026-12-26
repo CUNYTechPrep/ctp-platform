@@ -8,8 +8,8 @@ export const authClient = {
     social: fn(async (_args: { provider: string; callbackURL?: string; errorCallbackURL?: string }) => ({
       error: null as { message?: string } | null,
     })),
-    magicLink: fn(async (_args: { email: string; callbackURL?: string; errorCallbackURL?: string }) => ({
-      error: null as { message?: string } | null,
+    magicLink: fn(async (_args: { email: string; callbackURL?: string; errorCallbackURL?: string; fetchOptions?: { headers: Record<string, string> } }) => ({
+      error: null as { message?: string; code?: string } | null,
     })),
   },
   signOut: fn(async () => ({ error: null as { message?: string } | null })),

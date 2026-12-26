@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, ChartColumn, Mail, Users } from "lucide-react";
+import { Award, ChartColumn, Mail, ScrollText, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,12 @@ const SECTIONS = [
     title: "Tokens",
     body: "How much of Claude's help the platform used: each day, for each kind of help, and on which homework.",
     icon: ChartColumn,
+  },
+  {
+    href: "/admin/audit",
+    title: "Audit log",
+    body: "Who changed what, and when: roles, invitations, badges, homework, sections and router keys.",
+    icon: ScrollText,
   },
 ] as const;
 

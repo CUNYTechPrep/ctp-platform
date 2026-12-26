@@ -5,13 +5,13 @@ import { z } from "zod";
 
 import { readRuntimeEnv, stringVar, type RuntimeEnv } from "../env";
 import type { CodeUse } from "./code-use";
-import { partsOf, type KeyPart } from "./limit-names";
+import { partsOf, readsPrompts, type KeyPart } from "./limit-names";
 
 const TIMEOUT_MS = 3_000;
 const KEEP_MS = 60_000;
 
 const answerSchema = z.object({
-  keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), state: z.enum(["paused", "off"]).optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().nonnegative().optional(), budgets: z.record(z.string(), z.unknown()).optional().catch(undefined) })),
+  keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), state: z.enum(["paused", "off"]).optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().nonnegative().optional(), budgets: z.record(z.string(), z.unknown()).optional().catch(undefined), prompt_tokens: z.object({ limit: z.number().int().positive(), own: z.number().int().positive().nullable() }).optional().catch(undefined) })),
 });
 /** Only null is no limit. Anything else that isn't a number is something we don't know. */
 const budgetSchema = z.object({ used: z.number().nonnegative(), limit: z.number().nonnegative().nullable(), unit: z.enum(["usd", "credits"]), period: z.enum(["month", "hour"]) });
@@ -43,9 +43,9 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
       return { state: "unavailable" };
     }
     const { keys } = answerSchema.parse(await response.json());
-    const all = keys.map(({ expires, state, budgets, ...key }) => {
+    const all = keys.map(({ expires, state, budgets, prompt_tokens: prompt, ...key }) => {
       const parts = toParts(key.scopes, budgets);
-      return { ...key, about: { id: key.id, name: key.name || key.id, ...(expires ? { expires } : {}), ...(state ? { state } : {}), ...(parts ? { parts } : {}) } };
+      return { ...key, about: { id: key.id, name: key.name || key.id, ...(expires ? { expires } : {}), ...(state ? { state } : {}), ...(parts ? { parts } : {}), ...(prompt && readsPrompts(key.scopes) ? { prompt } : {}) } };
     });
     return {
       state: "ok",

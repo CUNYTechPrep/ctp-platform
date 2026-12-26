@@ -12,6 +12,7 @@ describe("readAuthConfig", () => {
       baseURL: "http://localhost:8787",
       github: null,
       bootstrapStaffLogins: [],
+      turnstile: null,
       mailer: { kind: "none" },
       devOutbox: false,
     });
@@ -48,6 +49,12 @@ describe("readAuthConfig", () => {
       clientId: "id",
       clientSecret: "s",
     });
+  });
+
+  it("checks for a person only when both of Turnstile's keys are set", () => {
+    expect(readAuthConfig({ ...BASE, TURNSTILE_SITE_KEY: "site" }).turnstile).toBeNull();
+    expect(readAuthConfig({ ...BASE, TURNSTILE_SECRET_KEY: "secret" }).turnstile).toBeNull();
+    expect(readAuthConfig({ ...BASE, TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" }).turnstile).toEqual({ siteKey: "site", secretKey: "secret" });
   });
 
   it("parses the bootstrap list", () => {

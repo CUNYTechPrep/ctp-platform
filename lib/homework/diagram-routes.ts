@@ -21,6 +21,12 @@ const SHIFTS = { flat: [0, -14, 14], tall: [0, -24, 24, -48, 48] };
 const BUSY = 40;
 /** How many ways one arrow tries, from the shortest. The rest are long ways around, and a box is dragged through this many times a second. */
 const MOST_TRIES = 300;
+/**
+ * How many ways a whole drawing looks at. A tidy one needs half of this at most. When boxes lie on top of
+ * each other there can be a million, and then the arrows that are left only take a direct way. It's a count
+ * and not a time, so the server and the browser draw the same.
+ */
+const MOST_WAYS = 100_000;
 
 const COST = { bend: 30, throughBox: 3000, onArrow: 250, crossing: 60, wordsOnBox: 400, wordsOnWords: 500, wordsOnArrow: 150, shift: 0.5 };
 
@@ -63,7 +69,8 @@ function wordsRect(label: string, { x, y }: Point): Rect {
 /** Every arrow's route by its id. An arrow with an end that isn't there gets none. */
 export function routeArrows(arrows: readonly Arrow[], boxes: ReadonlyMap<string, Box>): Map<string, Route> {
   const routes = new Map<string, Route>();
-  const laid: { rect: Rect; flat: boolean }[] = [];
+  /** `near` and `at` are the same line with a bit of room, made once because every way is held against them. */
+  const laid: { near: Rect; at: Rect; flat: boolean }[] = [];
   const words: Rect[] = [];
   const rects = new Map([...boxes].map(([id, box]) => [id, boxRect(box)]));
   /** The lines next to the boxes around these two, where an arrow can go past them. */
@@ -78,14 +85,16 @@ export function routeArrows(arrows: readonly Arrow[], boxes: ReadonlyMap<string,
   // The nearest go first, so the straight ways go to boxes next to each other.
   const inOrder = arrows.filter(({ source, target }) => source !== target && boxes.has(source) && boxes.has(target)).sort((a, b) => gap(a) - gap(b));
 
-  const shiftsOn = (side: Side) => (inOrder.length > BUSY ? [0] : OUT[side].x ? SHIFTS.flat : SHIFTS.tall);
-
+  let looked = 0;
   for (const { id, source, target, label = "" } of inOrder) {
+    const direct = looked >= MOST_WAYS;
+    const few = direct || inOrder.length > BUSY;
+    const shiftsOn = (side: Side) => (few ? [0] : OUT[side].x ? SHIFTS.flat : SHIFTS.tall);
     const ways: { cost: number; sides: [Side, Side]; shifts: [number, number]; points: Point[] }[] = [];
     const [from, to] = [boxes.get(source)!, boxes.get(target)!];
     const [one, two] = [boxRect(from), boxRect(to)];
     const around = grown({ left: Math.min(one.left, two.left), right: Math.max(one.right, two.right), top: Math.min(one.top, two.top), bottom: Math.max(one.bottom, two.bottom) }, 10);
-    const [lanesX, lanesY] = [lanes(around, "left", "right"), lanes(around, "top", "bottom")];
+    const [lanesX, lanesY] = direct ? [[], []] : [lanes(around, "left", "right"), lanes(around, "top", "bottom")];
     /** Not the side that looks away from the other box. */
     const sides = (box: Rect, other: Rect) => SIDES.filter((side) => !(side === "left" ? other.left >= box.right : side === "right" ? other.right <= box.left : side === "top" ? other.top >= box.bottom : other.bottom <= box.top));
     for (const out of sides(one, two)) {
@@ -109,21 +118,24 @@ export function routeArrows(arrows: readonly Arrow[], boxes: ReadonlyMap<string,
         }
       }
     }
+    looked += ways.length;
     ways.sort((a, b) => a.cost - b.cost);
 
+    const others = [...rects].map(([boxId, box]) => grown(box, boxId === source || boxId === target ? -1 : 8));
     let best: { cost: number; route: Route } | null = null;
-    for (const way of ways.slice(0, inOrder.length > BUSY ? MOST_TRIES / 5 : MOST_TRIES)) {
+    for (const way of ways.slice(0, few ? MOST_TRIES / 5 : MOST_TRIES)) {
       if (best && way.cost >= best.cost) break;
       let cost = way.cost;
       const segments = segmentsOf(way.points);
       for (const [a, b] of segments) {
         const [rect, flat] = [rectOf(a, b), isFlat(a, b)];
-        for (const [boxId, box] of rects) if (touch(grown(rect, 0.5), grown(box, boxId === source || boxId === target ? -1 : 8))) cost += COST.throughBox;
+        const [tight, near, loose] = [grown(rect, 0.5), grown(rect, CLEAR / 2), grown(rect, 1)];
+        for (const box of others) if (touch(tight, box)) cost += COST.throughBox;
         for (const other of laid) {
-          if (other.flat === flat) cost += touch(grown(rect, CLEAR / 2), grown(other.rect, CLEAR / 2 - 0.1)) ? COST.onArrow : 0;
-          else if (touch(grown(rect, 0.5), grown(other.rect, 0.5))) cost += COST.crossing;
+          if (other.flat === flat) cost += touch(near, other.near) ? COST.onArrow : 0;
+          else if (touch(tight, other.at)) cost += COST.crossing;
         }
-        for (const text of words) if (touch(grown(rect, 1), text)) cost += COST.wordsOnArrow;
+        for (const text of words) if (touch(loose, text)) cost += COST.wordsOnArrow;
         if (best && cost >= best.cost) break;
       }
       if (best && cost >= best.cost) continue;
@@ -138,7 +150,7 @@ export function routeArrows(arrows: readonly Arrow[], boxes: ReadonlyMap<string,
           let here = isFlat(a, b) ? (at === middle ? 0 : 5) : 10;
           for (const box of rects.values()) if (touch(rect, box)) here += COST.wordsOnBox;
           for (const other of words) if (touch(rect, other)) here += COST.wordsOnWords;
-          for (const other of laid) if (touch(rect, grown(other.rect, 0.5))) here += COST.wordsOnArrow;
+          for (const other of laid) if (touch(rect, other.at)) here += COST.wordsOnArrow;
           // Its own line, where this one isn't on it.
           for (const own of segments) if (own[0] !== a && touch(rect, grown(rectOf(...own), 0.5))) here += 20;
           if (here < place.cost) place = { cost: here, at };
@@ -149,7 +161,7 @@ export function routeArrows(arrows: readonly Arrow[], boxes: ReadonlyMap<string,
     }
     if (!best) continue;
     routes.set(id, best.route);
-    for (const [a, b] of segmentsOf(best.route.points)) laid.push({ rect: rectOf(a, b), flat: isFlat(a, b) });
+    for (const [a, b] of segmentsOf(best.route.points)) laid.push({ near: grown(rectOf(a, b), CLEAR / 2 - 0.1), at: grown(rectOf(a, b), 0.5), flat: isFlat(a, b) });
     if (label) words.push(wordsRect(label, best.route.label));
   }
   return routes;

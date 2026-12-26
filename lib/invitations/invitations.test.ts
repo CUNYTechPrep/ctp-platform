@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
+import type { FindGitHubAccount } from "../auth/github-account";
 import type { Db } from "../auth/store";
 import { createInvitation, listInvitations, revokeInvitation } from "./service";
 import { invitationSchema, type InvitationInput } from "./schema";
@@ -24,6 +25,9 @@ const now = new Date();
 let staffId = "";
 let cohortId = "";
 let orgId = "";
+
+/** GitHub, with a made-up account for every login. */
+const findGitHub: FindGitHubAccount = async (login) => ({ ok: true, account: { id: `number-of-${login}`, login, name: "Ana Reyes" } });
 
 const email = (name: string) => `${name}-${RUN}@${DOMAIN}`;
 
@@ -73,6 +77,7 @@ describe("createInvitation", () => {
     const result = await createInvitation(db, {
       actorId: staffId,
       now,
+      findGitHub,
       values: values({ email: `  New.Person-${RUN}@${DOMAIN} `, role: "MENTOR" }),
     });
     expect(result.ok).toBe(true);
@@ -92,15 +97,32 @@ describe("createInvitation", () => {
     const result = await createInvitation(db, {
       actorId: staffId,
       now,
+      findGitHub,
       values: values({ githubLogin: `@Gh-Fellow-${RUN}`, role: "FELLOW", cohortId, organizationId: orgId, expiresInDays: 30 }),
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const row = await db.invitation.findUniqueOrThrow({ where: { id: result.invitation.id } });
-    expect(row.githubLogin).toBe(`gh-fellow-${RUN}`);
+    expect(row).toMatchObject({ githubLogin: `gh-fellow-${RUN}`, githubId: `number-of-gh-fellow-${RUN}` });
+    expect(result.gitHub?.name).toBe("Ana Reyes");
     expect(row.cohortId).toBe(cohortId);
     expect(row.organizationId).toBe(orgId);
     expect(result.invitation.cohort?.name).toBe(`Invite Cohort ${RUN}`);
+  });
+
+  it.each([
+    ["missing", 422, /no person called/],
+    ["unavailable", 503, /didn't answer/],
+  ] as const)("creates nothing when the GitHub account is %s", async (reason, status, message) => {
+    const githubLogin = `${reason}-${RUN}`;
+    const result = await createInvitation(db, { actorId: staffId, now, findGitHub: async () => ({ ok: false, reason }), values: values({ githubLogin }) });
+    expect(result).toMatchObject({ ok: false, status, field: "githubLogin", message: expect.stringMatching(message) });
+    expect(await db.invitation.count({ where: { githubLogin } })).toBe(0);
+  });
+
+  it("finds the account of someone who changed their GitHub login", async () => {
+    const user = await db.user.create({ data: { name: "Moved", email: email("moved"), role: Role.MENTOR, githubLogin: `before-${RUN}`, accounts: { create: { providerId: "github", accountId: `number-of-after-${RUN}` } } } });
+    expect(await createInvitation(db, { actorId: staffId, now, findGitHub, values: values({ githubLogin: `after-${RUN}` }) })).toMatchObject({ ok: false, status: 409, account: { id: user.id } });
   });
 
   it("refuses an EPL partner invitation with only a GitHub login, and writes nothing", async () => {
@@ -108,6 +130,7 @@ describe("createInvitation", () => {
     const result = await createInvitation(db, {
       actorId: staffId,
       now,
+      findGitHub,
       values: values({ githubLogin: `partner-${RUN}`, role: "EPL_PARTNER" }),
     });
     expect(result).toMatchObject({ ok: false, status: 400 });
@@ -118,6 +141,7 @@ describe("createInvitation", () => {
     const result = await createInvitation(db, {
       actorId: staffId,
       now,
+      findGitHub,
       values: values({ email: email("nocohort"), cohortId: "does-not-exist" }),
     });
     expect(result).toMatchObject({ ok: false, status: 400 });
@@ -125,7 +149,7 @@ describe("createInvitation", () => {
   });
 
   it("warns about an email-only invitation for a GitHub-only role", async () => {
-    const result = await createInvitation(db, { actorId: staffId, now, values: values({ email: email("gh-only"), role: "STAFF" }) });
+    const result = await createInvitation(db, { actorId: staffId, now, findGitHub, values: values({ email: email("gh-only"), role: "STAFF" }) });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.warnings.join(" ")).toMatch(/verified GitHub email/);
   });
@@ -133,7 +157,7 @@ describe("createInvitation", () => {
 
 describe("revokeInvitation", () => {
   it("revokes a pending invitation and writes an audit row", async () => {
-    const created = await createInvitation(db, { actorId: staffId, now, values: values({ email: email("revoke-me"), role: "ALUMNI" }) });
+    const created = await createInvitation(db, { actorId: staffId, now, findGitHub, values: values({ email: email("revoke-me"), role: "ALUMNI" }) });
     if (!created.ok) throw new Error("fixture failed");
     const id = created.invitation.id;
     const result = await revokeInvitation(db, { actorId: staffId, invitationId: id, now });
@@ -146,7 +170,7 @@ describe("revokeInvitation", () => {
   });
 
   it("refuses to revoke twice, with a 409 and no second audit row", async () => {
-    const created = await createInvitation(db, { actorId: staffId, now, values: values({ email: email("twice"), role: "ALUMNI" }) });
+    const created = await createInvitation(db, { actorId: staffId, now, findGitHub, values: values({ email: email("twice"), role: "ALUMNI" }) });
     if (!created.ok) throw new Error("fixture failed");
     const id = created.invitation.id;
     await revokeInvitation(db, { actorId: staffId, invitationId: id, now });
@@ -173,7 +197,7 @@ describe("revokeInvitation", () => {
 
 describe("listInvitations", () => {
   it("filters by derived status and reports revoked rows as revoked", async () => {
-    const created = await createInvitation(db, { actorId: staffId, now, values: values({ email: email("listed"), role: "ALUMNI" }) });
+    const created = await createInvitation(db, { actorId: staffId, now, findGitHub, values: values({ email: email("listed"), role: "ALUMNI" }) });
     if (!created.ok) throw new Error("fixture failed");
     await revokeInvitation(db, { actorId: staffId, invitationId: created.invitation.id, now });
     const revoked = await listInvitations(db, { status: "revoked", now, page: 1 });

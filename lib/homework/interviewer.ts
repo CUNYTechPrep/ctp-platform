@@ -12,6 +12,7 @@ import type { AskRouter } from "../ai/classroom-router";
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
+import { outOfTries, takeTry } from "./ai-tries";
 import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
 import { canStillChange, openTo, outIn } from "./fellow";
@@ -71,10 +72,11 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
   if (!item) return null;
   const submission = looking ? null : (item.submissions[0] ?? null);
   const version = submission?.version ?? item.versions[0]!;
-  const [notes, classes, today] = await Promise.all([
+  const [notes, classes, today, out] = await Promise.all([
     readStaffNotes(db, version.id),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
     messagesToday(db, userId, looking, now),
+    outOfTries(db, userId, now),
   ]);
   // A version from before the interviewer was turned on has nothing for it to work from.
   if (!notes?.interview) return null;
@@ -91,7 +93,8 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
     lines: item.chat,
     untouched: submission === null || isUntouched(item, work, byLanguage(version.starters)),
     closed: !canStillChange(submission?.status ?? null, dueAt(classes, item.week), now),
-    today,
+    // Out of tries is the end of the day too.
+    today: out ? Math.max(today, MESSAGES_A_DAY) : today,
   };
 }
 
@@ -191,23 +194,27 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   // Their line goes in first. It holds the place, so a double click can't ask twice.
   const position = (last?.position ?? 0) + 1;
   const theirs = say.action === "message" ? { kind: "MESSAGE" as const, text: say.text.trim() } : say.action === "stuck" ? { kind: "STUCK" as const, text: PRESSED.STUCK } : { kind: "DONE" as const, text: interview.next === "feedback" ? HOW_DID_I_DO : PRESSED.DONE };
-  const { placed, spent } = await db.$transaction(async (tx) => {
+  const isFeedback = theirs.kind === "DONE" && interview.next === "feedback";
+  const { placed, spent, mayAsk } = await db.$transaction(async (tx) => {
     // One at a time for each fellow, so two problems at once can't go over the daily limit.
     await lockFellow(tx, userId);
-    const spent = (await messagesToday(tx, userId, looking, now)) >= MESSAGES_A_DAY;
-    if (spent && say.action === "message") return { placed: false, spent };
+    const spent = (await messagesToday(tx, userId, looking, now)) >= MESSAGES_A_DAY || (router !== null && (await outOfTries(tx, userId, now)));
+    if (spent && say.action === "message") return { placed: false, spent, mayAsk: false };
     const line = { itemId, userId, looking, position, kind: theirs.kind, opensHint: say.action === "message" && saysSomething(say.text), createdAt: now };
-    return { placed: (await tx.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 1, spent };
+    const placed = (await tx.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 1;
+    // Past the limits the buttons still work, with what an instructor wrote. Feedback has its own limit.
+    const asks = placed && router !== null && (isFeedback || (interview.out === null && !spent));
+    // The try stays taken, also when the line is taken back.
+    return { placed, spent, mayAsk: asks && (await takeTry(tx, userId, now)) };
   });
   if (spent && say.action === "message") return { result: "not-taken", interview: toInterview({ ...chat, today: MESSAGES_A_DAY }, router !== null) };
   if (!placed) return { result: "busy" };
   const takeBack = () => db.chatMessage.deleteMany({ where: { itemId, userId, looking, position } });
 
-  // Past the limits the buttons still work, with what an instructor wrote. Feedback has its own limit.
-  const usable = interview.out === null && !spent ? router : null;
+  const usable = mayAsk ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
-    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : say.action === "done" && interview.next === "feedback" ? await feedbackReply(chat, router, say.tests, soFar(chat, kept)) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking);
+    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : say.action === "done" && isFeedback ? await feedbackReply(chat, usable, say.tests, soFar(chat, kept)) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking);
     // Another tab went on after waiting a minute, so there's no place left for this reply. A hint comes back the next time they ask.
     if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, looking, position: position + 1, now }, reply))) reply = "unavailable";
   } catch (error) {

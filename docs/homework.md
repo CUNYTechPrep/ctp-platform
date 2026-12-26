@@ -97,8 +97,15 @@ pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 
 A fellow on interview prep also has `"interviewPrep": true`, and gets the small tasks.
 
+What changes goes to the audit log: `section.added`, `section.changed` (a new name, or the
+weeks with another class date) and `section.member_added`, `member_changed` or
+`member_removed`. The script doesn't know who runs it, so nobody is named. Saving the
+same file again writes nothing.
+
 People are added by GitHub login, so they can be added before they first sign
-in. Never commit a file with real people in it.
+in. `--save` looks each new login up on GitHub, stores the account's number and says whose it is, so check the
+names. The place stays with that account when the login changes. Without `GITHUB_CLIENT_ID` and
+`GITHUB_CLIENT_SECRET` in `.env`, GitHub allows 60 lookups an hour. Never commit a file with real people in it.
 
 Someone whose account was removed stays out, also when they're still in the file. The script says who it left out.
 
@@ -252,6 +259,7 @@ Each piece of a system has the shape people give it on a whiteboard (`lib/homewo
 a window for a browser, a cylinder for a database, one on its side for a queue, stacked pages for
 file storage and a cloud for an outside service. The rest are boxes with an icon. Arrows go around
 the pieces and next to each other (`diagram-routes.ts`), and ones on a column stay on its row.
+A drawing looks at 100,000 ways at most. With more, the arrows that are left take a direct way.
 Boxes snap to a grid of dots, 20 apart (`diagram-grid.ts`). A drawing from before that goes on the
 grid when it's opened to work on, and is saved that way with the next change.
 
@@ -346,6 +354,8 @@ their answer.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.
+- Each answer writes `excuse.approved` or `excuse.declined` to the audit log in the same
+  transaction, with the homework and the answer before it. Never the reason.
 
 **Sharing an answer in class** (`lib/homework/share.ts`). In a homework review class,
 fellows show answers of theirs. A TA or an instructor who reads an answer can flag it
@@ -356,6 +366,8 @@ what's flagged for each review class, to go through in class.
   weekly entry can't be flagged.
 - The fellow sees the flag and the note on their homework page. Other fellows see
   neither. The note never goes to Claude, an export or an analytics view.
+- Flagging, another note and taking the flag off write `share_flag.added`, `note_changed` or
+  `removed` to the audit log in the same transaction, without the note.
 - `REVIEWS` in `lib/homework/share-state.ts` has the review classes and the weeks each
   one covers. Change it there when the syllabus moves.
 - Taking the flag off deletes its note.
