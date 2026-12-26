@@ -230,8 +230,8 @@ Environment:
 
 Typical run in CI: about 2 and a half minutes for 613 checks (28 page routes, 35 route handlers,
 4 viewers, December 2026), plus the build itself. The gate needs
-`dist/` to be newer than the sources under `app/`, `lib/`, `components/`, `content/` and
-`proxy.ts`. It refuses to run otherwise, so a stale bundle cannot pass.
+`dist/` to be newer than the sources under `app/`, `lib/`, `components/`, `content/`, `worker/`,
+`public/` and `proxy.ts`. It refuses to run otherwise, so a stale bundle cannot pass.
 
 Failures that stop the gate before any check (bad expectations, no seed, no
 database, no Chromium, a Worker that does not start) print
