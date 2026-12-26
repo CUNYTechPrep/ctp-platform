@@ -5,18 +5,20 @@
 // - An instructor sees every section of the cohort, and publishes.
 //
 // Being a fellow developer, or platform STAFF, gives no access by itself.
-// An alum has no homework, their own from before included, unless they look after
-// a section of a cohort that's still going. A TA can be an alum: there's no account
-// role for TAs.
+// Alumni, mentors and partners have no homework, their own from before included, unless
+// they look after a section of a cohort that's still going. A TA can be an alum or a
+// mentor: there's no account role for TAs.
 // Anyone else gets a 404, so the page never says that the work exists.
 
 import type { Db } from "../auth/store";
-import type { SectionRole } from "../../generated/prisma/enums";
+import type { Role, SectionRole } from "../../generated/prisma/enums";
 
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
 /** `places` starts with the newest cohort. */
-export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** Their account is an alum's, so their own old work isn't theirs to open either. */ alum?: boolean };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner. Their own old work isn't theirs to open either. */ onlyReviews?: boolean };
+
+const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER", "RECRUITER"];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -29,7 +31,7 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
     await db.sectionMember.updateMany({ where: { githubLogin: user.githubLogin.toLowerCase(), userId: null }, data: { userId: user.id } });
   }
   const [account, rows] = await Promise.all([
-    // Looked up here, so no page can forget to say who's an alum.
+    // Looked up here, so no page can forget it.
     db.user.findUnique({ where: { id: user.id }, select: { role: true } }),
     db.sectionMember.findMany({
       where: { userId: user.id },
@@ -37,13 +39,13 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
       orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { cohort: { season: "desc" } } }, { section: { slug: "asc" } }],
     }),
   ]);
-  const alum = account?.role === "ALUMNI";
+  const onlyReviews = account !== null && ONLY_REVIEW.includes(account.role);
   /** A cohort's last day counts. One without an end is still going. */
   const isOver = (endsOn: Date | null) => endsOn !== null && endsOn.getTime() + 2 * DAY_MS <= now.getTime();
-  const theirs = alum ? rows.filter(({ role, section }) => role !== "FELLOW" && !isOver(section.cohort.endsOn)) : rows;
+  const theirs = onlyReviews ? rows.filter(({ role, section }) => role !== "FELLOW" && !isOver(section.cohort.endsOn)) : rows;
   return {
     userId: user.id,
-    alum,
+    onlyReviews,
     places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
   };
 }
@@ -79,7 +81,7 @@ export async function reviewSections(db: Db, viewer: HomeworkViewer): Promise<Re
  */
 export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: string; cohortId: string; sectionId: string | null; authorSections: { id: string; cohortId: string }[] }): boolean {
   const { userId, cohortId, sectionId, authorSections } = submission;
-  if (userId === viewer.userId && !viewer.alum) return true;
+  if (userId === viewer.userId && !viewer.onlyReviews) return true;
   if (viewer.places.some((place) => place.role === "INSTRUCTOR" && place.cohortId === cohortId)) return true;
   if (sectionId !== null) return canReviewSection(viewer, { id: sectionId, cohortId });
   return authorSections.some((section) => section.cohortId === cohortId && canReviewSection(viewer, section));

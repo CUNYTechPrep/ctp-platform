@@ -878,10 +878,10 @@ describe("a second cohort", () => {
   });
 });
 
-describe("an alum", () => {
-  const asAlum = async (who: string, check: () => Promise<void>) => {
+describe.each(["ALUMNI", "MENTOR", "EPL_PARTNER"] as const)("an account with the role %s", (elsewhere) => {
+  const asThem = async (who: string, check: () => Promise<void>) => {
     const { id, role } = await db.user.findUniqueOrThrow({ where: { email: `${who}-${RUN}@ctp-test.example` } });
-    await db.user.update({ where: { id }, data: { role: "ALUMNI" } });
+    await db.user.update({ where: { id }, data: { role: elsewhere } });
     await check().finally(() => db.user.update({ where: { id }, data: { role } }));
   };
 
@@ -889,9 +889,9 @@ describe("an alum", () => {
     await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python" });
     const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } });
     expect(await loadReviewedWork(db, await viewerOf("cy"), id, BEFORE_DUE)).toMatchObject({ own: true });
-    await asAlum("cy", async () => {
+    await asThem("cy", async () => {
       const cy = await viewerOf("cy");
-      expect(cy).toEqual({ userId: people.cy!.id, alum: true, places: [] });
+      expect(cy).toEqual({ userId: people.cy!.id, onlyReviews: true, places: [] });
       expect(fellowPlace(cy)).toBeNull();
       expect(await reviewSections(db, cy)).toEqual([]);
       expect(await loadReviewedWork(db, cy, id, BEFORE_DUE)).toBeNull();
@@ -914,7 +914,7 @@ describe("an alum", () => {
     await submit("cy", "longest-name", await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python", code: { "python": "x = 1" } }));
     const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } });
     for (const who of ["ta", "teacher"]) {
-      await asAlum(who, async () => {
+      await asThem(who, async () => {
         expect(await loadReviewedWork(db, await viewerOf(who), id, BEFORE_DUE)).toMatchObject({ own: false });
         const user = await db.user.findUniqueOrThrow({ where: { email: `${who}-${RUN}@ctp-test.example` } });
         await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2027-05-14") } });

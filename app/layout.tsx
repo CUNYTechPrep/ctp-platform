@@ -18,11 +18,12 @@ export const metadata: Metadata = {
 };
 
 /** Who gets the Homework link. What they see there depends on their section. */
-const HOMEWORK_ROLES = new Set<Role>(["FELLOW", "STAFF", "MENTOR"]);
+const HOMEWORK_ROLES = new Set<Role>(["FELLOW", "STAFF"]);
 
-/** An alum only gets it when they look after a section now. */
+/** Alumni, mentors and partners only get it when they look after a section now. */
 async function hasHomework(role: Role): Promise<boolean> {
-  if (role !== "ALUMNI") return HOMEWORK_ROLES.has(role);
+  if (HOMEWORK_ROLES.has(role)) return true;
+  if (role === "GUEST") return false;
   return withViewer(async (session, db) => session !== null && (await loadHomeworkViewer(db, session.user)).places.length > 0);
 }
 

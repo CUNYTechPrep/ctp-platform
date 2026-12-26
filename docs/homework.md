@@ -396,10 +396,10 @@ of `/homework`. The address keeps it, as `?section=tuesday`.
 Someone in more than one cohort sees the newest one, so last year's fellow can be
 this year's TA. Links to older work still open for them.
 
-**Alumni** have no homework: no link in the menu, and a 404 on every page and route, for
-their own old work too. When someone's account becomes `ALUMNI`, this follows at once. An
-alum who is a TA or an instructor keeps that, until their cohort's last day (`endsOn`, plus
-a day). There's no account role for TAs, so an alum who helps out has both.
+**Alumni, mentors and partners** have no homework: no link in the menu, and a 404 on every
+page and route, for their own old work too. When someone's account role changes, this follows
+at once. If they're a TA or an instructor they keep that, until their cohort's last day
+(`endsOn`, plus a day). There's no account role for TAs, so an alum who helps out has both.
 
 Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
