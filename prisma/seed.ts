@@ -363,6 +363,14 @@ async function seedBadges(): Promise<number> {
   return badges.length;
 }
 
+/** Claude Code keys that only `pnpm homework:router` knows, Maya's first. */
+async function seedCodeKeys(): Promise<number> {
+  const fellows = await db.user.findMany({ where: { email: { endsWith: "@example.com" }, role: Role.FELLOW }, select: { id: true, githubLogin: true }, orderBy: { email: "asc" } });
+  const mayaFirst = fellows.sort((a, b) => Number(b.githubLogin === "example-maya-okafor") - Number(a.githubLogin === "example-maya-okafor")).slice(0, 6);
+  await db.codeKey.createMany({ data: mayaFirst.map(({ id: userId }, index) => ({ id: `0000000${index + 1}`, userId })), skipDuplicates: true });
+  return mayaFirst.length;
+}
+
 /**
  * Two sections of fake people, and the example homework, published. It goes
  * through the same checks and import as the real homework, so a broken example
@@ -622,6 +630,7 @@ async function main(): Promise<void> {
   const fakePeople = await seedFakePeople({ [COHORT_SLUG]: cohort.id, [PAST_COHORT_SLUG]: pastCohort.id });
 
   const badges = await seedBadges();
+  const codeKeys = await seedCodeKeys();
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
 
@@ -631,6 +640,7 @@ async function main(): Promise<void> {
     organizations: await db.organization.count(),
     generatedPeople: fakePeople,
     badges,
+    codeKeys,
     sampleEvents,
     homework,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),

@@ -123,13 +123,32 @@ interviewer is saved twice, as a hint and as a line of the chat, and counts once
 got no answer, or that sounded like someone is in trouble, isn't saved, so its tokens
 are missing. The router's own count is the one to pay by.
 
+### What Claude Code spent
+
+Fellows use Claude Code with a router key of their own, with a budget for each calendar month
+in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens` and
+for the fellow's own `/homework`.
+
+| Setting | What it is |
+| --- | --- |
+| `CLASSROOM_ROUTER_USAGE_URL` | The full address of the router's list of keys, for example `https://router.example/admin/keys` |
+| `CLASSROOM_ROUTER_USAGE_TOKEN` | What that address asks for. A secret |
+
+- It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
+  `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`
+- **The router's admin token can also make and delete keys.** A token that can only read this list is safer
+  here. The router doesn't have one yet
+- Staff say on `/admin/tokens` which key is whose. `code_keys` has the router's id for a key, never the key
+- With a setting missing, or no answer in 3 seconds, the pages say the numbers aren't available
+- The router has one total for the month, so the graph is a straight line at the average pace
+
 ### Working on it without a key
 
 ```bash
 pnpm homework:router     # a stand-in on port 8790, with made-up replies
 ```
 
-Put the three settings it prints in `.dev.vars`, start `pnpm local` again, and the
+Put the settings it prints in `.dev.vars`, start `pnpm local` again, and the
 pages use it. It answers in the router's format and knows nothing about the problem. Set
 `CLASSROOM_ROUTER_MODEL` to `busy`, `broken`, `rude` or `slow` to see what a
 fellow gets when things go wrong.

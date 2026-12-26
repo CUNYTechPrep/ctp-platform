@@ -278,6 +278,12 @@ export const APIS = [
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {
+    route: "/api/admin/code-keys",
+    method: "POST",
+    path: "/api/admin/code-keys",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
     // The gate sends no body, so nobody is emailed.
     route: "/api/admin/invitations/email",
     method: "POST",

@@ -118,6 +118,7 @@ model User {
   shareFlags              ShareFlag[]
   chatMessages            ChatMessage[]
   badges                  Badge[]
+  codeKey                 CodeKey?
 
   @@map("users")
 }
@@ -231,6 +232,18 @@ model Badge {
   /// One level at a time, and each role badge once.
   @@unique([userId, kind])
   @@map("badges")
+}
+
+/// Which of the classroom router's keys a fellow uses for Claude Code. Only the router's id for it, never the key. Who set it is in audit_logs.
+model CodeKey {
+  /// The id the router gave the key.
+  id        String   @id
+  userId    String   @unique
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("code_keys")
 }
 
 // ---------------------------------------------------------------------------
