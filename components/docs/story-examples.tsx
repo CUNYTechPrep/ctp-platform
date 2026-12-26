@@ -4,6 +4,7 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ExampleLinks } from "@/components/ctp/app-link";
+import { ShowCode } from "@/components/docs/show-code";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { examplesFrom, oneAtATime, type Example, type StoryFile } from "@/lib/stories/story";
@@ -42,7 +43,7 @@ class Safe extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 /** Links in an example go nowhere, because the people and the homework in it don't exist. */
-function OneExample({ example: { about, Show, prepare } }: { example: Example }) {
+function OneExample({ example: { name, about, code, Show, prepare } }: { example: Example }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const clean = prepare();
@@ -50,9 +51,12 @@ function OneExample({ example: { about, Show, prepare } }: { example: Example })
     return clean;
   }, [prepare]);
   return (
-    <div onClickCapture={(event) => (event.target as Element).closest("a[href]") && event.preventDefault()} onSubmit={(event) => event.preventDefault()} className="min-w-0">
-      {about && <p className="mb-3 max-w-prose text-muted-foreground">{about}</p>}
-      <ExampleLinks>{ready && <Show />}</ExampleLinks>
+    <div className="grid min-w-0 gap-3">
+      {about && <p className="max-w-prose text-muted-foreground">{about}</p>}
+      <div onClickCapture={(event) => (event.target as Element).closest("a[href]") && event.preventDefault()} onSubmit={(event) => event.preventDefault()} className="min-w-0">
+        <ExampleLinks>{ready && <Show />}</ExampleLinks>
+      </div>
+      {code && <ShowCode name={name} code={code} />}
     </div>
   );
 }
