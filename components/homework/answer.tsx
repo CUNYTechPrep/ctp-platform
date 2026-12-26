@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { Drawn } from "@/lib/homework/describe-drawing";
+import { drawChatKey } from "@/lib/homework/kept-draw-chat";
 import type { DiagramKind } from "@/lib/homework/diagram";
 import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
@@ -242,7 +243,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               mode === "closed" ? (
                 <DesignAnswerView answers={drawing.answers} />
               ) : (
-                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
+                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />
               )
             ) : entry ? (
               <EntryBox

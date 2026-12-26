@@ -258,7 +258,8 @@ Both tabs stay on the page, so nothing half typed is lost.
 pieces of a system. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
 the right of the drawing, and under it on a phone. The last few messages go along, so
-“call it visits instead” works. The log is only on the page and goes when they leave.
+“call it visits instead” works. The chat stays in the browser, for each account and exercise (`kept-draw-chat.ts`), so it's there after a
+reload or a new sign-in, until they press **Clear this chat**. The platform doesn't save it. Undo works until they leave the page.
 **Download this chat** saves it as a text file (`chat-file.ts`), made on the page like the interviewer's.
 
 - It draws only what they say, because choosing the tables is the exercise. The

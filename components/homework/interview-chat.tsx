@@ -3,13 +3,13 @@
 import { ArrowUp, Download, LifeBuoy, MessagesSquare, Send } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { ClearChat } from "@/components/homework/clear-chat";
 import { WHY_NO_HINT } from "@/components/homework/hint-panel";
 import { InlineCode } from "@/components/homework/inline-code";
 import { saveText } from "@/components/homework/save-text";
 import type { Talk } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { chatFile, whoSaid } from "@/lib/homework/chat-file";
@@ -69,39 +69,6 @@ function Line({ line }: { line: ChatLine }) {
         <InlineCode>{line.text}</InlineCode>
       </p>
     </li>
-  );
-}
-
-/** There's no other copy, so it asks first. */
-function ClearChat({ onClear, disabled }: { onClear: () => void; disabled: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm" disabled={disabled}>
-          Clear this chat
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Clear this chat?</DialogTitle>
-          <DialogDescription>There&apos;s no other copy, so download it first if you want to keep it. A file you download stays on this computer until you delete it. Hints you&apos;ve had stay, and the messages you sent still count.</DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => setOpen(false)}>
-            Keep it
-          </Button>
-          <Button
-            onClick={() => {
-              setOpen(false);
-              onClear();
-            }}
-          >
-            Clear it
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -268,7 +235,7 @@ export function InterviewChat({ title, opening, talk, changed, ready = true, bes
                   <Button type="button" variant="outline" size="sm" onClick={() => saveText(chatFile({ title, lines, now: new Date() }))}>
                     <Download aria-hidden="true" /> Download this chat
                   </Button>
-                  {kept.lines.length > 0 && <ClearChat onClear={kept.clear} disabled={sending} />}
+                  {kept.lines.length > 0 && <ClearChat note="Hints you've had stay, and the messages you sent still count." onClear={kept.clear} disabled={sending} />}
                 </div>
               )}
             </div>
