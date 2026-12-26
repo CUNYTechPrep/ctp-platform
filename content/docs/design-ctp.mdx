@@ -64,6 +64,27 @@ Asks someone who signed in by email to add their name. The layout shows it on ev
 
 <Stories of="name-notice" />
 
+## Graph for each day
+
+How much there was each day, and of what. Use it when the parts add up to a total that means something. For one number, write the number instead.
+
+- Give the parts in one fixed order, and leave a part in when it has nothing. Its place decides its color, so it keeps that color on every page.
+- Take no other colors and don't change the order. Colors that touch are picked to be easy to tell apart, in light and in dark.
+- Six parts at most. Put the small ones together as the last one, which is gray.
+- Color is never the only way to tell. The names are above the graph, and the table under it has every number.
+
+<Stories of="stacked-days" />
+
+## Graph for a limit
+
+What's used of a limit, what's left, and where this pace ends. Use it when something runs out and starts over. `quotaOf` in `lib/homework/quota.ts` works out the dotted line and when to warn.
+
+- One color, because it's one thing. The limit is a gray line with its name on it.
+- The warning is words and an icon, never only a color.
+- When you can't get the numbers, say so. Don't show zero.
+
+<Stories of="quota-graph" />
+
 ## Theme switch
 
 Changes between light and dark. Until someone uses it, the platform follows their computer. Try it here to see all the examples in the other theme.
