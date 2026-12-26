@@ -26,9 +26,12 @@ export async function changeBadge(db: Db, { actorId, userId, change }: { actorId
 
     const { kind } = change;
     const level = change.kind === "LEVEL" ? change.to : null;
-    if (level === 1 || (level === null && !gives)) await tx.badge.deleteMany({ where: { userId, kind } });
-    // A new level is a new badge, so they choose again whether to show it.
-    else await tx.badge.upsert({ where: { userId_kind: { userId, kind } }, update: { level, shown: false }, create: { userId, kind, level } });
+    if (level === null && !gives) await tx.badge.deleteMany({ where: { userId, kind } });
+    // Going up or down a level leaves their switch as it is. FE1 has a row only while it's shown.
+    else if (level === 1) {
+      await tx.badge.deleteMany({ where: { userId, kind, shown: false } });
+      await tx.badge.updateMany({ where: { userId, kind }, data: { level } });
+    } else await tx.badge.upsert({ where: { userId_kind: { userId, kind } }, update: { level }, create: { userId, kind, level } });
 
     await tx.auditLog.create({
       data: {
