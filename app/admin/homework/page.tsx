@@ -57,7 +57,7 @@ export default async function AdminHomeworkPage() {
                 <TableRow key={item.itemId}>
                   <TableCell className="tabular-nums">{item.week}</TableCell>
                   <TableCell>
-                    <Link href={`/admin/homework/${item.newest.versionId}`} className="font-medium text-primary hover:underline hover:underline-offset-4">
+                    <Link href={`/admin/homework/${item.newest.versionId}`} className="font-medium text-link hover:underline hover:underline-offset-4">
                       {item.title}
                     </Link>
                     <span className="block text-sm text-muted-foreground">

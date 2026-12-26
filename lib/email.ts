@@ -45,12 +45,12 @@ function linkMessage(input: { to: string; subject: string; lead: string[]; butto
   const href = escapeHtml(url);
   const html = [
     "<!doctype html>",
-    '<html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#1b1f2a;line-height:1.5">',
-    '<p style="font-weight:bold;color:#1d3f8a">CUNY Tech Prep</p>',
+    '<html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#111418;line-height:1.5">',
+    '<p style="font-weight:bold;color:#1f5fd1">CUNY Tech Prep</p>',
     ...lead.map((line) => `<p>${escapeHtml(line)}</p>`),
-    `<p><a href="${href}" style="display:inline-block;padding:10px 16px;background:#1d3f8a;color:#ffffff;text-decoration:none;border-radius:6px">${escapeHtml(button)}</a></p>`,
-    `<p style="font-size:13px;color:#4a5160">If the button does not work, open this link: <a href="${href}">${href}</a></p>`,
-    `<p style="font-size:13px;color:#4a5160">${notes.map(escapeHtml).join(" ")}</p>`,
+    `<p><a href="${href}" style="display:inline-block;padding:10px 16px;background:#1f5fd1;color:#ffffff;text-decoration:none;border-radius:9999px">${escapeHtml(button)}</a></p>`,
+    `<p style="font-size:13px;color:#545b66">If the button does not work, open this link: <a href="${href}">${href}</a></p>`,
+    `<p style="font-size:13px;color:#545b66">${notes.map(escapeHtml).join(" ")}</p>`,
     "</body></html>",
   ].join("");
   return { to, subject, text, html };
