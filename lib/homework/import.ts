@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 
 import type { Db } from "../auth/store";
+import { LONG_WRITE } from "./long-write";
 import type { ParsedProblem } from "./problem-files";
 
 export type ImportedProblem = { versionId: string; slug: string; week: number; title: string; version: number; change: "new" | "changed" | "unchanged" };
@@ -123,7 +124,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
         if (wrong) throw new ImportRefused(`${second.slug} opens after ${first!.slug}, ${wrong}`);
       }
       return out;
-    });
+    }, LONG_WRITE);
     return { ok: true, problems: saved };
   } catch (error) {
     if (error instanceof ImportRefused) return { ok: false, errors: [error.message] };

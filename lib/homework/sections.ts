@@ -5,6 +5,7 @@
 import { z } from "zod";
 
 import type { Db } from "../auth/store";
+import { LONG_WRITE } from "./long-write";
 
 const slug = z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes.");
 
@@ -85,6 +86,6 @@ export async function saveSections(db: Db, input: SectionsInput, { mayRemove }: 
         await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: values, create: { sectionId: section.id, githubLogin, ...values } });
       }
     }
-  });
+  }, LONG_WRITE);
   return { ok: true };
 }
