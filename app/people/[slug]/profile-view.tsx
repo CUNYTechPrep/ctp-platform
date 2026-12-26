@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadge } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
@@ -7,6 +8,7 @@ import { HomeworkFeed } from "@/components/homework/homework-feed";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { BadgeToSee } from "@/lib/badges/badges";
 import type { HomeworkFeed as Feed } from "@/lib/homework/feed";
 import type { Role } from "@/lib/roles";
 
@@ -24,6 +26,8 @@ export type PublicProfileViewProps = {
   cohorts: { key: string; name: string; detail: string }[];
   organizations: { key: string; name: string; detail: string }[];
   isOwner: boolean;
+  /** Only the ones this viewer may see. */
+  badges: BadgeToSee[];
   /** Owner only: a short description of who can see the profile. */
   visibilityNote: string | null;
   /** Only for a fellow's profile, and only for that fellow and the people who read their work. */
@@ -45,6 +49,7 @@ export function PublicProfileView({
   cohorts,
   organizations,
   isOwner,
+  badges,
   visibilityNote,
   homework,
 }: PublicProfileViewProps) {
@@ -76,6 +81,13 @@ export function PublicProfileView({
                 </p>
               </div>
             </div>
+            {badges.length > 0 ? (
+              <section aria-labelledby="badges-heading" className="flex flex-col gap-3">
+                <h2 id="badges-heading" className="font-heading text-base font-semibold">Badges</h2>
+                <FellowBadges badges={badges} />
+                {badges.some(({ shown }) => !shown) ? <p className="text-sm text-muted-foreground">You choose which ones others see when you edit your profile.</p> : null}
+              </section>
+            ) : null}
             {bio ? <p className="whitespace-pre-line text-pretty">{bio}</p> : <p className="text-muted-foreground">No bio yet.</p>}
             {skills.length > 0 ? (
               <section aria-labelledby="skills-heading" className="flex flex-col gap-2">
