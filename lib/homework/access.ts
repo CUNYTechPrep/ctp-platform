@@ -12,6 +12,7 @@
 // Anyone else gets a 404, so the page never says that the work exists.
 
 import type { Db } from "../auth/store";
+import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
 import { rolesOf, type Role } from "../roles";
 
@@ -35,20 +36,27 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
   const [account, rows] = await Promise.all([
     // Looked up here, so no page can forget it.
     db.user.findUnique({ where: { id: user.id }, select: { role: true, extraRoles: true } }),
-    db.sectionMember.findMany({
-      where: { userId: user.id },
-      select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true, cohort: { select: { endsOn: true } } } } },
-      orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { cohort: { season: "desc" } } }, { section: { slug: "asc" } }],
-    }),
+    db.sectionMember.findMany({ where: { userId: user.id }, ...MEMBER_ROWS }),
   ]);
-  const onlyReviews = account !== null && rolesOf(account).every((role) => ONLY_REVIEW.includes(role));
+  return viewerFrom(user.id, account && rolesOf(account), rows, now);
+}
+
+/** What loadHomeworkViewer reads of someone's sections. For a list of people, so it needn't ask for each one. */
+export const MEMBER_ROWS = {
+  select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true, cohort: { select: { endsOn: true } } } } },
+  orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { cohort: { season: "desc" } } }, { section: { slug: "asc" } }],
+} satisfies Prisma.SectionMemberFindManyArgs;
+
+/** The same as loadHomeworkViewer, from rows that are already there. `roles` is null without an account. */
+export function viewerFrom(userId: string, roles: readonly Role[] | null, rows: Prisma.SectionMemberGetPayload<{ select: typeof MEMBER_ROWS.select }>[], now: Date): HomeworkViewer {
+  const onlyReviews = roles !== null && roles.every((role) => ONLY_REVIEW.includes(role));
   /** A cohort's last day counts. One without an end is still going. */
   const isOver = (endsOn: Date | null) => endsOn !== null && endsOn.getTime() + 2 * DAY_MS <= now.getTime();
   const theirs = onlyReviews ? rows.filter(({ role, section }) => role !== "FELLOW" && !isOver(section.cohort.endsOn)) : rows;
   return {
-    userId: user.id,
+    userId,
     onlyReviews,
-    ...(account !== null && rolesOf(account).includes("STAFF") ? { isStaff: true } : {}),
+    ...(roles?.includes("STAFF") ? { isStaff: true } : {}),
     places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
   };
 }
