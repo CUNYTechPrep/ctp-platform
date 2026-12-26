@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { LogHelper, type OnUse } from "@/components/homework/log-helper";
+import { sessionKeys } from "@/lib/homework/kept-sessions";
 import type { Post } from "@/components/homework/use-interview";
 
 const post = fn<Post>();
@@ -79,6 +80,59 @@ export const TooShort: Story = {
     await userEvent.type(canvas.getByLabelText("The whole session"), "Fix it");
     await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
     await expect(canvas.getByRole("alert")).toHaveTextContent("too little to read");
+  },
+};
+
+const WHO = "log-helper-example";
+const keptHere = () => Object.keys(localStorage).filter((key) => key.startsWith(sessionKeys(WHO)));
+const clearKept = () => keptHere().forEach((key) => localStorage.removeItem(key));
+
+/** On the real page: the browser keeps what's in the box, and what they cut goes there too. */
+export const KeptInTheBrowser: Story = {
+  tags: ["!design-system"],
+  args: { keeps: true, userId: WHO },
+  beforeEach: () => clearKept,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await open(canvas);
+    await userEvent.click(canvas.getByLabelText("The whole session"));
+    await userEvent.paste(`${LOG}\nThe name of a client`);
+    await expect(keptHere()).toHaveLength(0);
+    await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
+    const ready = await canvas.findByLabelText<HTMLTextAreaElement>("This is what goes to Claude");
+    await expect(canvas.getByText(/This browser keeps what's in this box for 30 days/)).toBeVisible();
+    const kept = () => localStorage.getItem(keptHere()[0]!)!;
+    await expect(kept()).toContain("The name of a client");
+    await expect(kept()).not.toContain("made-up");
+    ready.setSelectionRange(ready.value.indexOf("\nThe name"), ready.value.length);
+    await userEvent.keyboard("{Delete}");
+    await expect(kept()).not.toContain("The name of a client");
+    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
+    await expect(keptHere()).toHaveLength(1);
+    await expect(post).not.toHaveBeenCalled();
+  },
+};
+
+/** The helper still works, and says that the session isn't on their profile. */
+export const BrowserIsFull: Story = {
+  tags: ["!design-system"],
+  args: { keeps: true, userId: WHO },
+  beforeEach: () => {
+    const full = spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("No room", "QuotaExceededError");
+    });
+    return () => full.mockRestore();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await open(canvas);
+    await userEvent.click(canvas.getByLabelText("The whole session"));
+    await userEvent.paste(LOG);
+    await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
+    await expect(await canvas.findByText(/Your browser didn't keep a copy/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Send it and get suggestions" }));
+    await expect(await canvas.findByText(/You kept the change small/)).toBeVisible();
   },
 };
 
