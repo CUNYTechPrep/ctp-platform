@@ -28,12 +28,13 @@ export const FirstTime: Story = {
 
 /** The Back button brought back an old page, so it asks for a new one and never shows the old work. */
 export const CameBack: Story = {
-  args: { itemId: "came-back" },
+  args: { itemId: "came-back", beside: <p>The problem.</p> },
   beforeEach: () => leftWork("me", "came-back", () => LATER, Promise.resolve()),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("status")).toHaveTextContent("Getting your latest work…");
     await expect(canvas.queryByText("Their work.")).toBeNull();
+    await expect(canvas.getByText("The problem.")).toBeVisible();
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
   },
 };

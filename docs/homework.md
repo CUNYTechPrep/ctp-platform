@@ -244,8 +244,8 @@ the right of the drawing, and under it on a phone. The last few messages go alon
 - It draws only what they say, because choosing the tables is the exercise. The
   prompt says so, and code checks it (`lib/homework/describe-drawing.ts`): a new name has to be
   words they typed next to each other (`own-words.ts`), and an arrow is drawn only
-  when they say something connects. What fails is left out, and the page says so
-  without naming it.
+  when they say that those two connect: a sentence names both, or names one and says “it”.
+  What fails is left out, and the page says so without naming it.
 - A name one letter off still finds a table, column or piece that's drawn, unless it could be
   two of them. A new name keeps their spelling. It never matches by meaning: “client” isn't
   `customer`.

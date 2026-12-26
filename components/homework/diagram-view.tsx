@@ -67,7 +67,8 @@ export function DiagramView({ diagram, caption, className }: { diagram: Diagram;
               <Maximize2 aria-hidden="true" />
             </Button>
           </DialogTrigger>
-          <DialogContent className="h-[90dvh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] p-4">
+          {/* Growing into view would throw off where React Flow finds the dots, and with them the arrows' ends. */}
+          <DialogContent className="data-[state=open]:animate-none! h-[90dvh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] p-4">
             <DialogHeader className="pr-8 text-left">
               <DialogTitle className="text-base">{caption}</DialogTitle>
               <DialogDescription>Drag to look around. Pinch, scroll or use the buttons to zoom.</DialogDescription>

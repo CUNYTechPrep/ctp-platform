@@ -103,6 +103,9 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
       const between = edges.filter((edge) => edge.source === from.id && edge.target === target.id);
       const says = { ...(label.trim() ? { label: label.trim() } : {}), ...(both_ways ? { bothWays: true } : {}) };
       const saysMore = (edge: Arrow) => (says.label !== undefined && says.label !== edge.label) || (both_ways === true && !edge.bothWays);
+      // "Make the arrow from pets to owners say belongs to", whatever columns it's on. With two that fit, they have to say which.
+      const meant = between.filter((edge) => (!sourceColumn || edge.sourceColumn === sourceColumn) && (!targetColumn || edge.targetColumn === targetColumn));
+      if (meant.length === 1 && saysMore(meant[0]!)) return { nodes, edges: edges.map((edge) => (edge === meant[0] ? { ...edge, ...says } : edge)) };
       const exact = between.find((edge) => edge.sourceColumn === sourceColumn && edge.targetColumn === targetColumn);
       if (exact && !saysMore(exact)) return null;
       // Saying which columns puts the arrow that's there on them. A second one is for a second pair of columns.

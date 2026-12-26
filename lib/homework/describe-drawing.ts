@@ -12,7 +12,7 @@ import type { Diagram } from "./diagram";
 import { diagramToText } from "./diagram-text";
 import { canStillChange, openTo } from "./fellow";
 import { lockFellow } from "./hints";
-import { almostSame, saidIn, typedLike, withoutCopied } from "./own-words";
+import { almostSame, couldBeSlip, saidIn, typedLike, withoutCopied } from "./own-words";
 import { applyChange, CHANGE_KINDS, findTable, MAX_COLUMNS, PIECE_KINDS, SYSTEM_CHANGE_KINDS, type TableChange } from "./table-changes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
 import { theirWords } from "./work-text";
@@ -36,7 +36,7 @@ Each change has every field. Leave the ones a change doesn't use empty ("" or []
 - remove_columns: table, columns
 - set_primary_key: table, and in columns every column of its primary key. It replaces the key the table had.
 - remove_primary_key: table
-- add_arrow: from table, to the table in "to". from_column and to_column when they said which columns it connects, and label when they said what it says. For an arrow that is already there, this puts it on the columns.
+- add_arrow: from table, to the table in "to". from_column and to_column when they said which columns it connects, and label when they said what it says. For an arrow that is already there, this puts it on the columns, or changes what it says.
 - remove_arrow: table, to, and from_column when they said which one
 
 Rules:
@@ -109,11 +109,52 @@ const systemChangeSchema = changeSchema.extend({
 });
 const MAX_CHANGES = 100;
 
-/** Without one of these, an arrow is Haiku's idea. */
-const CONNECTS = /\b(arrows?|lines?|link(s|ed|ing)?|connect\w*|point(s|ed|ing)?|belong\w*|relat\w*|refer\w*|join(s|ed|ing)?|tie[sd]?|foreign keys?)\b|->|→/i;
+/** Without one of these three, an arrow is Haiku's idea. */
+const CONNECTS = /\b(arrows?|connect\w*|point(s|ed|ing)?|belong\w*|relat\w*|refer\w*)\b|[-=]>|→/i;
+/** Says that a column points somewhere, so it has to say where. */
+const FOREIGN_KEY = /\b(fks?|foreign[ _-]keys?)\b/i;
+/** Only next to both names, or "them". "Date joined" and "one line per visit" are something else. */
+const MAY_CONNECT = /\b(lines?|link(s|ed|ing)?|join(s|ed|ing)?|tie[sd]?|(one|many)[ -]to[ -](one|many))\b/i;
+const sentencesWith = (typed: string, words: RegExp[]) => typed.split(/[.;!?](?=\s|$)|\n/).filter((sentence) => words.some((some) => some.test(sentence)));
+/** The sentences that talk about an arrow. */
+const arrowSentences = (typed: string) => sentencesWith(typed, [CONNECTS, FOREIGN_KEY, MAY_CONNECT]);
+
+/** Answers whether a sentence has a name, or has it misspelled by one letter. */
+const namesIn = (sentence: string) => {
+  const [exactly, nearly] = [saidIn(sentence), typedLike(sentence)];
+  return (label: string) => exactly(label) || nearly(label) !== null;
+};
+
+/** Whether they said that these two connect. In the message before this one only by name, so an old arrow doesn't let in one that they never asked for. */
+function saidToConnect(text: string, before: string, from: string, to: string): boolean {
+  const now = arrowSentences(text);
+  return (
+    [...now, ...arrowSentences(before)].map(namesIn).some((said) => said(from) && said(to)) ||
+    now.some((sentence) => CONNECTS.test(sentence) || (FOREIGN_KEY.test(sentence) && namesIn(sentence)(to)) || (MAY_CONNECT.test(sentence) && /\b(them|these|those|both)\b/i.test(sentence)))
+  );
+}
 
 /** In a system, saying what one piece does to another is saying that they connect. */
-const TALKS = /\b(sen[dt]s?|sending|calls?|calling|talk\w*|ask\w*|reads?|reading|writes?|writing|sav(e[sd]?|ing)|stor(e[sd]?|ing)|gets?|getting|fetch\w*|request\w*|go(es)?|pass\w*|push\w*|pull\w*|puts?|putting|tak(es?|ing)|adds?|upload\w*|download\w*|load(s|ed|ing)?|forward\w*|rout(es?|ed|ing)|return\w*|repl(y|ies)|answer\w*|respond\w*|publish\w*|subscrib\w*|us(es|ing)|hits?|quer(y|ies)|look(s|ed)?|check\w*|notif\w*|emails?|deliver\w*|serv(es?|ing)|show\w*|split\w*|shar(es?|ing)|spread\w*|between|in front of|behind|both ways|back and forth|each other)\b/i;
+const TALKS = /\b(sen[dt]s?|sending|calls?|calling|talk\w*|ask\w*|reads?|reading|writes?|writing|sav(e[sd]?|ing)|stor(e[sd]?|ing)|gets?|getting|fetch\w*|request\w*|go(es)?|pass\w*|push\w*|pull\w*|puts?|putting|tak(es?|ing)|adds?|upload\w*|download\w*|load(s|ed|ing)?|forward\w*|rout(es?|ed|ing)|return\w*|repl(y|ies)|answer\w*|respond\w*|publish\w*|subscrib\w*|us(es?|ing)|hits?|quer(y|ies)|look(s|ed)?|check\w*|notif\w*|email(ed|ing)|deliver\w*|serv(es?|ing)|show\w*|split\w*|shar(es?|ing)|spread\w*|between|in front of|behind|both ways|back and forth|each other)\b/i;
+
+/**
+ * Whether they said that these two pieces talk to each other. One sentence has to
+ * name both. "It saves the photo in storage" names one and "it", and for a piece
+ * that's drawn already they may use another word, such as "the database" for one called Postgres.
+ */
+function saidToTalk(text: string, before: string, from: string, to: string, isDrawn: (label: string) => boolean): boolean {
+  const talking = (typed: string) => sentencesWith(typed, [CONNECTS, MAY_CONNECT, TALKS]);
+  // "Two servers" are server 1 and server 2.
+  const names = (sentence: string, label: string) => namesIn(sentence)(label) || namesIn(sentence)(label.replace(/ \d+$/, ""));
+  return (
+    [...talking(text), ...talking(before)].some((sentence) => names(sentence, from) && names(sentence, to)) ||
+    talking(text).some((sentence) => {
+      if (CONNECTS.test(sentence)) return true;
+      const other = names(sentence, from) ? to : names(sentence, to) ? from : null;
+      return other !== null && (isDrawn(other) || /\b(it|its|they|them|their|both|each|this|these|those)\b/i.test(sentence));
+    })
+  );
+}
 const BOTH_WAYS = /\b(both (ways|directions)|each other|back and forth|two[- ]way)\b/i;
 const SEVERAL = /\b(two|three|four|five|six|seven|eight|nine|ten|\d+|another|second|third|more|several|copies)\b/i;
 
@@ -137,8 +178,9 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
   // "Two servers" are server 1 and server 2.
   const saidPiece = (piece: string) => said(piece) || (SEVERAL.test(everything) && said(piece.replace(/ \d+$/, "")));
   // "The other way around" is about the message right before it.
-  const recent = `${earlier.at(-1)?.text ?? ""}\n${text}`;
-  const connects = CONNECTS.test(recent) || (system && TALKS.test(recent));
+  const before = earlier.at(-1)?.text ?? "";
+  const recent = `${before}\n${text}`;
+  const connects = (from: string, to: string) => (system ? saidToTalk(text, before, from, to, (label) => findTable(diagram, label) !== undefined) : saidToConnect(text, before, from, to));
   /** Said, or misspelled by one letter, for a column that's drawn. Not when what they typed is as close to another column. */
   const orMisspelled = (text: string) => {
     const [exactly, nearly] = [saidIn(text), typedLike(text)];
@@ -150,17 +192,19 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
   };
   const saidLately = orMisspelled(recent);
   // A column is an end of an arrow when they said so where they talked about the arrow, or right after it.
-  const sentences = (typed: string) => typed.split(/[.;!?](?=\s|$)|\n/).filter((sentence) => CONNECTS.test(sentence));
-  const saidAsEnd = orMisspelled([...sentences(earlier.at(-1)?.text ?? ""), ...(CONNECTS.test(text) ? sentences(text) : [text])].join("\n"));
+  const aboutArrows = arrowSentences(text);
+  const saidAsEnd = orMisspelled([...arrowSentences(before), ...(aboutArrows.length > 0 ? aboutArrows : [text])].join("\n"));
   /** New names Haiku spelled better than they did, and how they typed them. The drawing gets theirs, also where a later change uses the name. */
   const spelled = new Map<string, string>();
   const asTyped = (name: string) => spelled.get(name) ?? name;
   /** A new name as they typed it, or null when it isn't theirs. */
   const theirName = (name: string, isTheirs: (name: string) => boolean = said, between = "_") => {
     if (isTheirs(name)) return name;
-    const typed = slip(name)?.replaceAll("_", between);
-    if (typed) spelled.set(name, typed);
-    return typed ?? null;
+    const typed = slip(name);
+    if (!typed || !couldBeSlip(typed, name.toLowerCase().replaceAll(" ", "_"))) return null;
+    const theirs = typed.replaceAll("_", between);
+    spelled.set(name, theirs);
+    return theirs;
   };
   const changes: TableChange[] = [];
   let leftOut = sent.length > MAX_CHANGES;
@@ -202,7 +246,7 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
       const end = (column: string, table: string) => (column && saidAsEnd(column, findTable(now, table)?.data.columns ?? []) ? column : "");
       const ends = { from_column: end(change.from_column, change.table), to_column: end(change.to_column, change.to) };
       leftOut ||= ends.from_column !== change.from_column || ends.to_column !== change.to_column;
-      change = connects ? { ...change, ...ends, ...(change.both_ways && !BOTH_WAYS.test(recent) ? { both_ways: undefined } : {}), label: change.label && change.label.split(",").every((part) => said(part)) ? change.label : "" } : null;
+      change = connects(change.table, change.to) ? { ...change, ...ends, ...(change.both_ways && !BOTH_WAYS.test(recent) ? { both_ways: undefined } : {}), label: change.label && change.label.split(",").every((part) => said(part)) ? change.label : "" } : null;
     }
     const next = change && applyChange(now, change);
     if (!change || !next) {
@@ -215,10 +259,13 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
   return { changes, leftOut, ...((json as { cant_draw?: unknown }).cant_draw === true ? { cantDraw: true } : {}) };
 }
 
+/** Far more than any drawing needs. */
+const MAX_DRAWING_CHARS = 12_000;
+
 function drawingInWords(diagram: Diagram): string {
   if (diagram.nodes.length === 0) return "Nothing drawn yet.";
   const { parts, arrows } = diagramToText(diagram);
-  return [...parts, ...arrows.map((arrow) => `Arrow: ${arrow}`)].join("\n");
+  return [...parts, ...arrows.map((arrow) => `Arrow: ${arrow}`)].join("\n").slice(0, MAX_DRAWING_CHARS);
 }
 
 export async function askForChanges(ask: AskRouter, diagram: Diagram, text: string, earlier: readonly Earlier[] = [], system = false): Promise<(Drawn & Tokens) | null> {
