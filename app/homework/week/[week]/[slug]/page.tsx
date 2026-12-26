@@ -37,7 +37,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
     const who = { place, userId, itemId: problem.itemId, now: new Date() };
-    const interview = canWork ? await loadInterview(db, who, router !== null) : null;
+    const interview = await loadInterview(db, { ...who, looking: !canWork }, router !== null);
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
     const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place.cohortId, userId) : [];
     return { problem, helpers, interview, hints, userId, sectionName: place.sectionName, inSection, canWork };
@@ -96,7 +96,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       />
       {!canWork && (
         <Alert className="mb-6">
-          <AlertDescription>This is what the {sectionName} section sees. You can try the code box, and nothing you type is saved.</AlertDescription>
+          <AlertDescription>This is what the {sectionName} section sees. You can try things out, and no work is saved.{interview && " The chat with the interviewer is your own."}</AlertDescription>
         </Alert>
       )}
       {problem.shared && <SharedNotice shared={problem.shared} />}

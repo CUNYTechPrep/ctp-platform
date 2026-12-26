@@ -74,10 +74,10 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ title, opening, changed, ready, ...chat }: { title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
+function InterviewBox({ looking, title, opening, changed, ready, ...chat }: { looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const talk = useInterview(chat);
-  return <InterviewChat title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
+  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
 }
 
 /** The work is in a repo, so they only turn in its link. */
@@ -217,8 +217,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
-  const interviewer = interview && mode !== "look" && (
-    <InterviewBox title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+  const interviewer = interview && (
+    <InterviewBox looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
