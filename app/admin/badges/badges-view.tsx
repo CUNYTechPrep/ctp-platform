@@ -26,7 +26,7 @@ export function BadgesView({ list, q, pageCount }: { list: BadgeList; q: string;
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Badges"
-        description="Give a fellow a badge, or take one away. Everyone starts at FE1. The fellow decides which ones their profile shows."
+        description="Give a fellow a badge, or take one away. Every fellow starts at FE1. The fellow decides which ones their profile shows."
         actions={
           <Button asChild variant="outline">
             <Link href="/admin">Back to admin</Link>

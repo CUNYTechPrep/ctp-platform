@@ -213,12 +213,13 @@ enum BadgeKind {
 }
 
 /// A badge someone has now. Staff give them and take them away (lib/badges), and the
-/// audit log has who and when. Everyone is at FE1, so that level has no row.
+/// audit log has who and when. Every fellow is at FE1 without
+/// anyone giving it, so that level has a row only while its owner shows it.
 model Badge {
   id        String    @id @default(cuid())
   userId    String
   kind      BadgeKind
-  /// 2 to 4 for LEVEL, and null for the others. A CHECK constraint keeps it so.
+  /// 1 to 4 for LEVEL, and null for the others. A CHECK constraint keeps it so.
   level     Int?
   /// Whether others see it on the profile. Theirs to turn on, also for a new level.
   shown     Boolean   @default(false)

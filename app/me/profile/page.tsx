@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser, withViewer } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
-import { badgesOnProfile } from "@/lib/badges/badges";
+import { badgesOnProfile, isOnLadder } from "@/lib/badges/badges";
 import type { ProfileVisibility } from "@/lib/profiles/visibility";
 
 import { AvatarUploader } from "./avatar-uploader";
@@ -21,7 +21,13 @@ export const dynamic = "force-dynamic";
 
 export default async function ProfileSettingsPage() {
   const { user, profile } = await requireUser("/me/profile");
-  const badges = badgesOnProfile(await withViewer((_session, db) => db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } })), true);
+  const [rows, cohorts] = await withViewer((_session, db) =>
+    Promise.all([
+      db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } }),
+      db.cohortMembership.findMany({ where: { userId: user.id }, select: { role: true } }),
+    ]),
+  );
+  const badges = badgesOnProfile(rows, { isOwner: true, onLadder: isOnLadder(user.roles, cohorts.map(({ role }) => role)) });
   const displayName = user.name.trim() || user.email;
 
   return (

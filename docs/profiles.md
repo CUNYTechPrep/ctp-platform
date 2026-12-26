@@ -99,7 +99,8 @@ What a fellow has earned: a level on the FE ladder (FE1 to FE4) and a badge for 
 role they took on (TPM, DevOps, Security, Platform). The rules are in `lib/badges/`, and
 why is in [the decision](adr/2026-12-26-badges.md).
 
-- **Everyone starts at FE1.** It has no row, and a profile doesn't show it.
+- **Every fellow starts at FE1**, and nobody gives it to them. They can show it like any other badge. It has a
+  row only while it's shown. Someone who was a fellow in a cohort has it too, and other people don't.
 - **One level at a time.** Giving FE3 takes the place of FE2. Role badges add up.
 - **The fellow decides which ones others see**, with a switch for each in the profile editor
   (`PUT /api/me/badges`, only for the signed-in person's own). A new badge is off, and so
