@@ -27,6 +27,7 @@ other app table in production, even as a developer.
 | Alumni from Spring 2026, some at a seeded employer | 10 | same |
 | Staff | 3 | same |
 | Recruiters and EPL partners at four seeded organizations | 8 | same |
+| A removed account (`status = CLOSED`) with one piece of homework | 1 | `prisma/seed.ts` |
 
 Everyone is invented: names drawn from fixed lists, `@example.com` addresses,
 GitHub logins that start with `example-`. The generator is seeded, so every
@@ -34,7 +35,7 @@ laptop, CI run and staging database gets the same people. Change the counts in
 `DEFAULT_COUNTS`.
 
 The seed is idempotent: running it again resets these rows and leaves anything
-else alone.
+else alone. So a made-up account that someone removed is open again after it, on staging with the next deploy.
 
 ### The seed refuses real people
 
@@ -73,7 +74,7 @@ The migration `20261221180000_analytics_views` creates the `analytics` schema:
 
 | View | What it holds | Left out |
 | --- | --- | --- |
-| `analytics.people` | `person_id`, role (the main one), roles (all of them), status, whether the email is verified, whether a GitHub account is linked, when they joined | name, email, GitHub login, picture |
+| `analytics.people` | `person_id`, role (the main one), roles (all of them), status (`CLOSED` is an account staff removed), whether the email is verified, whether a GitHub account is linked, when they joined | name, email, GitHub login, picture |
 | `analytics.profiles` | `person_id`, visibility, how many skills, yes/no flags for headline, bio, avatar, LinkedIn, GitHub link and website | the text of every one of those fields and of the skills (people type them), pronouns, location, slug |
 | `analytics.cohorts` | every column | nothing (no people) |
 | `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track | nothing personal |

@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { Db } from "../auth/store";
 import { stringVar, type RuntimeEnv } from "../env";
 import { stopsAfter } from "./key-dates";
+import { setKeyState } from "./stop-router-key";
 import { KEY_KINDS, linkKey, refusalFor, routerIdSchema, type KeyKind } from "./router-keys";
 
 const TIMEOUT_MS = 10_000;
@@ -57,7 +58,7 @@ async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expi
 
 export type CreateResult = { ok: true; key: string; linked: boolean; /** False when the key exists, but only the request for it is in the audit log. */ recorded: boolean; /** From the router, so it's only here when the key really stops. */ expires: string | null } | { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string };
 
-export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, kind, lastDay }: { actorId: string; userId: string; kind: KeyKind; lastDay: string | null }, fetcher: typeof fetch = fetch): Promise<CreateResult> {
+export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, kind, lastDay }: { actorId: string; userId: string; kind: KeyKind; lastDay: string | null }, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
   const expires = lastDay === null ? null : stopsAfter(lastDay, new Date());
   if (lastDay !== null && !expires) return { ok: false, status: 422, message: "Pick a last day from today on, and not more than five years away." };
@@ -98,6 +99,10 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   let linked = false;
   try {
     linked = (await linkKey(db, { actorId, routerId: made.id, kind, userId })).ok;
+    // Staff closed the account while the router made the key. Nobody should have this one.
+    if (!linked && stopper && (await db.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === "CLOSED" && (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher)).ok) {
+      return { ok: false, status: 409, message: "Their account was removed just now, so the new key was turned off again." };
+    }
   } catch {
     console.error("router keys: a new key isn't linked to its person");
   }

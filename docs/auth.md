@@ -30,8 +30,41 @@ enforced, setup for each service, and the threat notes.
 - A user who already holds one of the other roles keeps it, and signing in never changes it. Staff add and take away roles on the People page, or add one with a CSV file ([profiles.md](profiles.md#people-adminpeople)).
 - **A role change that takes away a way to sign in** ends the person's sessions, because they may have come in that way.
 - **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request, on our pages and on Better Auth's own paths. Only signing out still works.
+- **Closed accounts** (`status = CLOSED`) are the ones staff removed. They are refused before anything else is looked at: by GitHub, by magic link, with an old or a new invitation, and on the bootstrap list. See [Removing an account](#removing-an-account).
 
 The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy.test.ts`.
+
+## Removing an account
+
+**Remove** on `/admin/people` (`POST /api/admin/people/remove`, `STAFF` only, `lib/admin/remove-account.ts`).
+Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
+
+1. Every router key that's linked to them is turned off, one after the other. One that's off already counts. When the
+   router doesn't confirm one, or isn't set up, it stops there. The account stays open, and the answer names the keys
+   that are off. Running it again goes on from there.
+2. One transaction closes the account. It takes the same lock as linking a key, so a key that was linked meanwhile is
+   found, and the account then stays open. A key that the router was still making is turned off again
+   (`lib/ai/create-router-key.ts`).
+3. The picture's file is deleted. If that fails, the page says so. Nothing leads to the file by then.
+
+| Goes | Stays |
+| --- | --- |
+| Sessions, unused sign-in links, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
+| Profile, picture, badges | Submissions, drafts, hints, excuses, flags |
+| Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `hints` |
+| Open invitations to them (revoked) | `router_keys`, `audit_logs`, `events`, and the invitations they sent |
+
+- Nobody can remove themselves, and whoever removes someone is locked and checked again as staff in the transaction. So
+  someone is always left on staff, also when two people remove each other at once.
+- `audit_logs` gets `user.closed`, with the number of keys and the ids of the cohorts, sections and organizations they were
+  in, and `invitation.revoked` for each invitation.
+- `createInvitation`, the CSV upload, `changeRoles`, `changeBadge`, `linkKey` and `saveSections` all refuse a closed account or leave it out.
+- Only staff see their work ([homework.md](homework.md#who-sees-what)), from **Closed** on the People page
+  (`/admin/people/closed/[id]`, `lib/admin/closed-account.ts`). It doesn't show the reason for an excuse.
+
+**Opening one again** has no button. By hand, set `status` back to `ACTIVE`. They can then sign in with the roles they had, and get
+an empty profile. The `user.closed` row says which cohorts, sections and organizations to add them to again. The
+profile, picture and badges are gone, and their old keys stay off, so they need new ones.
 
 ## Where the policy is enforced
 
@@ -43,7 +76,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
 | GitHub sign-in to a linked account | `user.validateUserInfo` (`sign-in`) | Refused with the fresh GitHub profile. |
 | Better Auth's other paths under `/api/auth` (sessions, linked accounts, tokens…) | `hooks.before`, and `hooks.after` for `/get-session` | Suspended users get a 403, and `/get-session` answers `null`. The paths that stay open are in `OPEN_WHEN_SUSPENDED`. |
-| Any session creation | `databaseHooks.session.create.before` | Last check: suspended users, method not allowed for the role, uninvited GitHub logins. |
+| Any session creation | `databaseHooks.session.create.before` | Last check: suspended and closed users, method not allowed for the role, uninvited GitHub logins. |
 | Successful sign-in | `databaseHooks.session.create.after` | Applies the grant: sets the role, accepts the invitation, memberships, audit rows. |
 | Client writes to `githubLogin` | `databaseHooks.user.update.before` | Refused unless the write comes from the GitHub callback. |
 

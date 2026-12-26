@@ -50,7 +50,10 @@ enum Role {
 
 enum UserStatus {
   ACTIVE
+  /// Can't sign in for now. Profile, badges and places stay.
   SUSPENDED
+  /// Staff removed the account (lib/admin/remove-account.ts). Only the name and the work are left, for staff.
+  CLOSED
 }
 
 enum ProfileVisibility {

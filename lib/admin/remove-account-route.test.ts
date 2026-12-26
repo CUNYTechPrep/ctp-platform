@@ -1,0 +1,42 @@
+// Who gets through the door of the route. What it does is in remove-account-db.test.ts.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { POST } from "@/app/api/admin/people/remove/route";
+import { ROLES, type Role } from "@/lib/roles";
+
+const { session, removeAccount } = vi.hoisted(() => ({ session: { roles: null as string[] | null }, removeAccount: vi.fn() }));
+vi.mock("@/lib/auth/runtime", () => ({ withAuth: (answer: (...parts: unknown[]) => unknown) => answer({}, {}, { config: {}, kv: null }) }));
+vi.mock("@/lib/auth/session", () => ({ loadSession: async () => session.roles && { user: { id: "me", roles: session.roles } } }));
+vi.mock("@/lib/avatars/runtime", () => ({ avatarStoreFromEnv: async () => null }));
+vi.mock("@/lib/admin/remove-account", async (original) => ({ ...(await original<object>()), removeAccount }));
+
+const ORIGIN = "https://platform.example";
+const send = (roles: Role[] | null, body: unknown = { userId: "ana" }, origin = ORIGIN) => {
+  session.roles = roles;
+  return POST(new Request(`${ORIGIN}/api/admin/people/remove`, { method: "POST", headers: { origin }, body: JSON.stringify(body) }));
+};
+
+beforeEach(() => removeAccount.mockReset().mockResolvedValue({ ok: true, pictureLeft: false }));
+
+describe("POST /api/admin/people/remove", () => {
+  it("is for staff only. A TA has no Staff role, so they're refused too", async () => {
+    expect((await send(null)).status).toBe(401);
+    for (const role of ROLES.filter((each) => each !== "STAFF")) expect((await send([role])).status).toBe(403);
+    expect((await send(["STAFF"], undefined, "https://elsewhere.example")).status).toBe(403);
+    expect(removeAccount).not.toHaveBeenCalled();
+    expect((await send(["ALUMNI", "STAFF"])).status).toBe(200);
+    expect(removeAccount).toHaveBeenCalledWith({}, expect.anything(), { actorId: "me", userId: "ana" });
+  });
+
+  it("takes one person and nothing else", async () => {
+    for (const body of [{}, { userId: "" }, { userId: "ana", actorId: "someone" }, null]) expect((await send(["STAFF"], body)).status).toBe(422);
+    expect(removeAccount).not.toHaveBeenCalled();
+  });
+
+  it("passes on why the account is still open", async () => {
+    removeAccount.mockResolvedValue({ ok: false, status: 502, message: "The account is still open." });
+    const response = await send(["STAFF"]);
+    expect([response.status, await response.json()]).toEqual([502, { error: "unavailable", message: "The account is still open." }]);
+  });
+});

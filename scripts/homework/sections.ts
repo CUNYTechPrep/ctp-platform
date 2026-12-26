@@ -38,4 +38,5 @@ else {
   const result = await saveSections(db as unknown as Db, parsed.data).finally(() => db.$disconnect());
   if (!result.ok) throw new Error(result.message);
   console.log("Saved.");
+  if (result.leftOut.length > 0) console.log(`Left out, because staff removed their account: ${result.leftOut.join(", ")}`);
 }
