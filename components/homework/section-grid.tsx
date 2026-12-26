@@ -16,7 +16,7 @@ function byWeek(columns: GridColumn[]) {
   return weeks;
 }
 
-/** Who turned in what: one row per fellow, one column per item, under its week. A cell with work in it opens it. */
+/** Who turned in what: one row per fellow, one column per item, under its week. An item's name opens the item, and a cell with work in it opens the work. */
 export function SectionGrid({ grid }: { grid: Grid }) {
   const { columns, rows } = grid;
   /** A line down the table where a week starts. */
@@ -45,7 +45,9 @@ export function SectionGrid({ grid }: { grid: Grid }) {
           <TableRow>
             {columns.map((column, index) => (
               <TableHead key={column.itemId} scope="col" className={cn("min-w-44 py-2 align-bottom", weekLine(index))}>
-                <span className="block text-foreground">{column.title}</span>
+                <Link href={`/homework/week/${column.week}/${encodeURIComponent(column.slug)}?section=${encodeURIComponent(grid.section.slug)}`} className="block w-fit text-primary underline underline-offset-4">
+                  {column.title}
+                </Link>
                 {column.interviewPrep && <span className="block text-xs font-normal">Interview prep only</span>}
               </TableHead>
             ))}
