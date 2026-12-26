@@ -35,6 +35,9 @@ What to know about the examples:
 - They're the real stories, without their tests. `storybook/test` is a stand-in in the app
   (`scripts/stories/plugin.ts`), and `beforeEach` still runs.
 - A file with a `beforeEach`, or with more than five stories, shows one at a time.
+- **Show code** has the import and the JSX, made from the story when the app is built
+  (`scripts/stories/code.ts`). Tests and stand-ins are left out, and long data becomes `declare const`
+  with its type, so give the data in a story a type.
 - `parameters: { about: "…" }` is a line above the example. Say what to try, and say it when a
   reply is written already or when nothing is meant to change.
 - Tests don't run here, so an example has to work by itself. Set written replies in `beforeEach`,

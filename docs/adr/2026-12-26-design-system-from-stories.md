@@ -19,6 +19,8 @@ nobody opens it to browse, and it isn't on the platform.
   test library goes into the app. Storybook stays, to run every story as a test.
 - A test fails when a component with stories has no explanation, and when a story on the
   pages could reach the platform.
+- **Show code** on each example is made from the story too, when the app is built. It isn't written
+  by hand anywhere, so it can't differ from what the example shows.
 - The pages are locked to the people in the program, unlike the other help pages.
 
 ## Consequences
