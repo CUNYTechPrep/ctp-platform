@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { getCodeUse } from "@/lib/ai/classroom-router-usage";
+import { loadHelpUse } from "@/lib/ai/help-use";
 import { withViewer, viewerOf } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { badgesOnProfile, isOnLadder } from "@/lib/badges/badges";
@@ -43,11 +45,12 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     }
     // Null for everyone it isn't for, so nothing about homework leaves the server for them.
     const homework = session && (await loadHomeworkFeed(db, await loadHomeworkViewer(db, session.user), row.userId, new Date()));
-    return { row, isOwner, homework };
+    const helpUse = await loadHelpUse(db, session && session.user, row.userId, new Date(), getCodeUse);
+    return { row, isOwner, homework, helpUse };
   });
   if (!found) notFound();
 
-  const { row, isOwner, homework } = found;
+  const { row, isOwner, homework, helpUse } = found;
   const { user } = row;
   // Values are validated on save; only http(s) links are rendered anyway.
   const links = [
@@ -77,6 +80,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       // Nobody else learns about a badge its owner hasn't chosen to show.
       badges={badgesOnProfile(user.badges, { isOwner, onLadder: isOnLadder(rolesOf(user), user.cohortMemberships.map(({ role }) => role)) })}
       homework={homework}
+      helpUse={helpUse}
       visibilityNote={isOwner ? VISIBILITY_SHORT[row.visibility as ProfileVisibility] : null}
     />
   );

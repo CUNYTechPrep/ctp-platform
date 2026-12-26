@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
 import { TokensView } from "@/app/admin/tokens/tokens-view";
-import { DayLimits } from "@/app/homework/day-limits";
-import { OwnTokens, TokenTable } from "@/app/homework/token-table";
+import { HelpUseSection } from "@/components/homework/help-use";
+import { TokenTable } from "@/components/homework/token-table";
 import type { PlatformTokens, Used } from "@/lib/ai/tokens";
 import { quotaOf } from "@/lib/homework/quota";
 
@@ -68,34 +68,42 @@ export const OnTheHomeworkPage: Story = {
   },
 };
 
-/** A fellow sees their own numbers, without anyone else's or the average. */
-export const AFellowsOwn: Story = {
-  render: () => <OwnTokens items={[{ itemId: "a", week: 1, title: "Which plants are thirsty?", used: used(4_000, 400, 6, 1), features: { INTERVIEWER: 3_000, HINTS: 1_400 } }]} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Homework", "Interviewer", "Hints", "Total"]);
-    await expect(canvas.getByText(/You used 4,400 tokens/)).toBeVisible();
-  },
-};
+const OWN = [{ itemId: "a", week: 1, title: "Which plants are thirsty?", used: used(4_000, 400, 6, 1), features: { INTERVIEWER: 3_000, HINTS: 1_400 } }];
 
 const at = (hour: number, minute = 0) => new Date(Date.UTC(2027, 2, 1, 5 + hour, minute));
 const limit = (name: string, count: number, times: Date[]) => ({ name, times, quota: quotaOf({ limit: count, used: times.length, start: at(0), end: at(24), now: at(15), since: times[0] }) });
 const every = (count: number, from: number) => Array.from({ length: count }, (_, index) => at(from, index * 9));
 
-/** Each limit for today: fine, too fast, nearly out, and out. */
-export const LimitsToday: Story = {
-  render: () => <DayLimits limits={[limit("Interviewer messages", 60, every(12, 9)), limit("Drawings you describe", 30, every(17, 12)), limit("Hints", 12, every(10, 10)), limit("Agent logs", 5, every(5, 13))]} />,
+const now = at(15);
+const limits = [limit("Interviewer messages", 60, every(12, 9)), limit("Drawings you describe", 30, every(17, 12)), limit("Hints", 12, every(10, 10)), limit("Agent logs", 5, every(5, 13))];
+
+/** On a fellow's own profile. Each limit for today: fine, too fast, nearly out, and out. */
+export const OnTheirProfile: Story = {
+  render: () => <HelpUseSection now={now} use={{ own: true, limits, tokens: OWN, code: { id: "1", name: "code-1", used: 4.2, limit: 5 } }} />,
   play: async ({ canvasElement }) => {
-    const says = within(canvasElement).getAllByRole("figure").map((figure) => figure.textContent);
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 2, name: "Your AI help" })).toBeVisible();
+    const says = canvas.getAllByRole("figure").map((figure) => figure.textContent);
     await expect(says[0]).toContain("12 of 60 used, 48 left");
     await expect(says[0]).not.toMatch(/runs out|running out/);
     await expect(says[1]).toMatch(/At this pace it runs out around \d+ PM/);
     await expect(says[2]).toContain("Close to running out. It starts over at midnight.");
     await expect(says[3]).toContain("That's all of it.");
+    await expect(says[4]).toMatch(/\$4\.20 of \$5\.00 used, \$0\.80 left.*Close to running out\. It starts over on Apr 1\./);
+    // It has no numbers of the others.
+    await expect(canvas.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Homework", "Interviewer", "Hints", "Total"]);
+    await expect(canvas.getByText(/4,400 so far/)).toBeVisible();
   },
 };
 
-/** Nothing used yet, so there's nothing to draw. */
-export const LimitsUntouched: Story = { render: () => <DayLimits limits={[limit("Interviewer messages", 60, []), limit("Hints", 12, [])]} /> };
+/** For staff, on a fellow's profile. Nothing used yet, and no answer from the router: never a zero for that. */
+export const ForStaff: Story = {
+  render: () => <HelpUseSection now={now} use={{ own: false, limits: [limit("Interviewer messages", 60, []), limit("Hints", 12, [])], tokens: [], code: "unavailable" }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("heading", { level: 2, name: "AI help" })).toBeVisible();
+    await expect(canvasElement).toHaveTextContent("These numbers aren't available right now.");
+    await expect(canvasElement).not.toHaveTextContent("$");
+  },
+};
 
 export const NothingOnTheHomeworkPage: Story = { render: () => <TokenTable items={[]} /> };

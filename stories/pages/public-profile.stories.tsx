@@ -22,6 +22,7 @@ const full = {
   badges: [],
   visibilityNote: null,
   homework: null,
+  helpUse: null,
 };
 
 const meta = {

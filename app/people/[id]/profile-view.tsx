@@ -4,11 +4,13 @@ import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
+import { HelpUseSection } from "@/components/homework/help-use";
 import { HomeworkFeed } from "@/components/homework/homework-feed";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { BadgeToSee } from "@/lib/badges/badges";
+import type { HelpUse } from "@/lib/ai/help-use";
 import type { HomeworkFeed as Feed } from "@/lib/homework/feed";
 import type { Role } from "@/lib/roles";
 
@@ -32,6 +34,8 @@ export type PublicProfileViewProps = {
   visibilityNote: string | null;
   /** Only for a fellow's profile, and only for that fellow and the people who read their work. */
   homework: Feed | null;
+  /** Null for everyone but this fellow and staff. */
+  helpUse: HelpUse | null;
 };
 
 // The public profile's content. The page does the access check and loads the row;
@@ -52,6 +56,7 @@ export function PublicProfileView({
   badges,
   visibilityNote,
   homework,
+  helpUse,
 }: PublicProfileViewProps) {
   return (
     <div className="flex flex-col gap-8">
@@ -144,6 +149,7 @@ export function PublicProfileView({
         </Card>
       </div>
       {homework && <HomeworkFeed feed={homework} />}
+      {helpUse && <HelpUseSection use={helpUse} now={new Date()} />}
     </div>
   );
 }

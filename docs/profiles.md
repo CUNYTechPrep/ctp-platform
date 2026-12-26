@@ -80,6 +80,9 @@ Avatar, name ("New member" when there is none), role badge, headline, pronouns a
 and cohort and organization memberships. The owner also sees a "Visible to"
 line and an edit link. Signed-out visitors can open PUBLIC profiles.
 
+A fellow's profile also has what they used of Claude's help, and what's left of their limits. Only
+that fellow and staff get it (`lib/ai/help-use.ts`), whatever the profile's visibility is.
+
 A fellow's profile also has their homework, for that fellow, their TA and the
 instructors only. The visibility setting doesn't open it to anyone else: see
 [who sees what](homework.md#who-sees-what). They have to be able to open the profile
