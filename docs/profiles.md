@@ -103,8 +103,8 @@ why is in [the decision](adr/2026-12-26-badges.md).
   row only while it's shown. Someone who was a fellow in a cohort has it too, and other people don't.
 - **One level at a time.** Giving FE3 takes the place of FE2. Role badges add up.
 - **The fellow decides which ones others see**, with a switch for each in the profile editor
-  (`PUT /api/me/badges`, only for the signed-in person's own). A new badge is off, and so
-  is a new level. `badgesOnProfile()` leaves the hidden ones out on the server, so they
+  (`PUT /api/me/badges`, only for the signed-in person's own). A new badge is off, and
+  another level keeps the switch as it was. `badgesOnProfile()` leaves the hidden ones out on the server, so they
   aren't in the page's data either. Everyone who can open the profile sees the others.
 - They keep their badges when they stop being a fellow. Only a fellow can be given one.
 - Pictures are in `public/badges/`. Anyone can open those files, and they don't say who has one.

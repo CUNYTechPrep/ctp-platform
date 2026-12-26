@@ -221,7 +221,7 @@ model Badge {
   kind      BadgeKind
   /// 1 to 4 for LEVEL, and null for the others. A CHECK constraint keeps it so.
   level     Int?
-  /// Whether others see it on the profile. Theirs to turn on, also for a new level.
+  /// Whether others see it on the profile. Theirs to turn on. It stays as it is when the level changes.
   shown     Boolean   @default(false)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

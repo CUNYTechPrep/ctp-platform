@@ -112,14 +112,21 @@ describe("showing a badge", () => {
     expect(await shown(fellow)).toEqual([false, true]);
   });
 
-  it("starts off again at a new level, also when an old page says to show the last one", async () => {
+  it("stays as it was when the level changes, and an old page can't change the new one", async () => {
     const fellow = await person("promoted");
     await change(fellow, { kind: "LEVEL", from: 1, to: 2 });
     await setBadgeShown(db, { userId: fellow, badge: "FE2", shown: true });
     await change(fellow, { kind: "LEVEL", from: 2, to: 3 });
-    expect(await shown(fellow)).toEqual([false]);
-    expect(await setBadgeShown(db, { userId: fellow, badge: "FE2", shown: true })).toBe(false);
-    expect(await shown(fellow)).toEqual([false]);
+    expect(await shown(fellow)).toEqual([true]);
+    expect(await setBadgeShown(db, { userId: fellow, badge: "FE2", shown: false })).toBe(false);
+    expect(await shown(fellow)).toEqual([true]);
+    await change(fellow, { kind: "LEVEL", from: 3, to: 1 });
+    expect(await db.badge.findMany({ where: { userId: fellow } })).toMatchObject([{ level: 1, shown: true }]);
+
+    const hidden = await person("promoted-hidden");
+    await change(hidden, { kind: "LEVEL", from: 1, to: 2 });
+    await change(hidden, { kind: "LEVEL", from: 2, to: 3 });
+    expect(await shown(hidden)).toEqual([false]);
   });
 
   it("changes only their own, and only a badge they have", async () => {
@@ -131,7 +138,7 @@ describe("showing a badge", () => {
 });
 
 describe("showing FE1", () => {
-  it("makes a row while it's shown, and a new level takes its place, off again", async () => {
+  it("makes a row while it's shown, and a new level takes its place, still shown", async () => {
     const fellow = await person("first");
     expect(await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: true })).toBe(true);
     expect(await held(fellow)).toEqual([["LEVEL", 1]]);
@@ -139,7 +146,7 @@ describe("showing FE1", () => {
     expect(await held(fellow)).toEqual([]);
     await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: true });
     expect(await change(fellow, { kind: "LEVEL", from: 1, to: 2 })).toEqual({ ok: true });
-    expect(await db.badge.findMany({ where: { userId: fellow } })).toMatchObject([{ level: 2, shown: false }]);
+    expect(await db.badge.findMany({ where: { userId: fellow } })).toMatchObject([{ level: 2, shown: true }]);
     // From a page that was open before.
     expect(await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: true })).toBe(false);
     expect(await held(fellow)).toEqual([["LEVEL", 2]]);
