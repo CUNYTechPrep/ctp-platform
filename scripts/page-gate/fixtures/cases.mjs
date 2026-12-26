@@ -20,6 +20,7 @@ export const FIXTURE_PAGES = {
     guest: status(403),
     fellow: status(403),
     staff: status(403),
+    partner: status(403),
   }),
 };
 
