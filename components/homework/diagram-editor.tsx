@@ -367,14 +367,15 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
             zoomOnScroll={false}
             proOptions={{ hideAttribution: true }}
           >
-            <Background gap={GRID} size={1.5} />
+            {/* Half a dot, so the corners of the boxes sit on the dots and not between them. */}
+            <Background gap={GRID} size={1.5} offset={0.75} />
             <Controls showInteractive={false} fitViewOptions={{ padding: 0.2, maxZoom: 1 }} />
           </ReactFlow>
         </div>
         {onDescribe && <DescribeDrawing system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
       </div>
       <p className="text-sm text-muted-foreground">
-        {byHand ? "Drag a box to move it, and it lines up with the dots. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : `Drag a ${kinds.length > 1 ? "piece" : "table"} to move it, and it lines up with the dots. For everything else, say what you want in the chat.`}
+        {byHand ? "Drag a box to move it, and it snaps to the grid. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : `Drag a ${kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. For everything else, say what you want in the chat.`}
         {kinds.includes("table") && " An arrow between two tables is dashed until it's on a column."}
       </p>
       {refused && (
