@@ -8,14 +8,14 @@ import type { FeedItem, FeedState, HomeworkFeed as Feed } from "@/lib/homework/f
 import { formatClassTime } from "@/lib/homework/weeks";
 
 /** What fits before the rest is folded away. */
-const NEWEST = 8;
+const SHOWN = 8;
 
-const WHEN: Record<FeedState, string> = { "turned-in": "Turned in", "turned-in-late": "Turned in", "excuse-asked": "Asked", excused: "Excused", "not-excused": "Answered" };
+const WHEN: Record<FeedState, string> = { "not-started": "Due", started: "Due", "past-due": "Was due", "turned-in": "Turned in", "turned-in-late": "Turned in", "excuse-asked": "Asked", excused: "Excused", "not-excused": "Answered" };
 
 function Items({ items }: { items: FeedItem[] }) {
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-      {items.map(({ itemId, week, title, kind, state, at, href, shared }) => {
+      {items.map(({ itemId, week, title, kind, state, startedLate, at, href, shared }) => {
         const { label, icon: Icon } = KIND[kind];
         return (
           <li key={itemId} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 p-4 has-[a]:hover:bg-muted/60">
@@ -32,7 +32,8 @@ function Items({ items }: { items: FeedItem[] }) {
                 <p className="font-medium">{title}</p>
               )}
               <p className="text-sm text-muted-foreground">
-                {WHEN[state]} {formatClassTime(at)}
+                {at ? `${WHEN[state]} ${formatClassTime(at)}` : "No due date yet"}
+                {startedLate && ". Started, not turned in"}
               </p>
               {shared && (
                 <p className="mt-1 text-sm break-words whitespace-pre-wrap">
@@ -55,11 +56,32 @@ function Items({ items }: { items: FeedItem[] }) {
   );
 }
 
-/** A fellow's homework on their profile, newest first. The page only has it for that fellow and the people who read their work. */
-export function HomeworkFeed({ feed: { own, items } }: { feed: Feed }) {
-  const older = items.slice(NEWEST);
+/** One of the two lists. What doesn't fit is folded away. */
+function Group({ title, items, rest }: { title: string; items: FeedItem[]; rest: string }) {
+  if (items.length === 0) return null;
+  const more = items.slice(SHOWN);
   return (
-    <section aria-labelledby="homework-feed" className="grid gap-3">
+    <div className="grid gap-2">
+      <h3 className="font-heading text-base font-semibold">{title}</h3>
+      <Items items={items.slice(0, SHOWN)} />
+      {more.length > 0 && (
+        <details>
+          <summary className="w-fit cursor-pointer rounded-md py-1 text-sm font-medium text-link">
+            {rest} ({more.length})
+          </summary>
+          <div className="mt-2">
+            <Items items={more} />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** A fellow's homework on their profile: what's still to do, then what's turned in. The page only has it for that fellow and the people who read their work. */
+export function HomeworkFeed({ feed: { own, todo, items } }: { feed: Feed }) {
+  return (
+    <section aria-labelledby="homework-feed" className="grid gap-4">
       <div>
         <h2 id="homework-feed" className="font-heading text-xl font-semibold">
           Homework
@@ -69,15 +91,9 @@ export function HomeworkFeed({ feed: { own, items } }: { feed: Feed }) {
           {own ? "Nobody but you, your TA and your instructors can see this part of your profile." : "Nobody but this fellow, their TA and the instructors can see this part of the profile."}
         </p>
       </div>
-      {items.length === 0 ? <p className="text-muted-foreground">Nothing turned in yet.</p> : <Items items={items.slice(0, NEWEST)} />}
-      {older.length > 0 && (
-        <details className="grid gap-3">
-          <summary className="w-fit cursor-pointer rounded-md py-1 text-sm font-medium text-link">Earlier homework ({older.length})</summary>
-          <div className="mt-2">
-            <Items items={older} />
-          </div>
-        </details>
-      )}
+      {todo.length + items.length === 0 && <p className="text-muted-foreground">No homework yet.</p>}
+      <Group title="To do" items={todo} rest="More to do" />
+      <Group title="Turned in and excuses" items={items} rest="Earlier homework" />
     </section>
   );
 }

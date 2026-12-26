@@ -418,8 +418,9 @@ that got a no has no cell there, only its line under “Answered”. The rest
 of their work goes along to their new section. For someone who isn't in any section,
 an instructor can still open that by its link.
 
-**The feed on a fellow's profile** (`lib/homework/feed.ts`) lists what they turned in and
-asked to be excused from in their newest cohort, newest first. The same rules decide who
+**The feed on a fellow's profile** (`lib/homework/feed.ts`) has two lists for their
+newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
+turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there. The same rules decide who
 gets it, item by item: the fellow, their TA and the instructors. For anyone else
 `loadHomeworkFeed` gives null and the page says nothing about homework, also on a public
 profile. It has titles, dates, where each one stands and the note on an answer that was

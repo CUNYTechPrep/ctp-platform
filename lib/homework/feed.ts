@@ -1,30 +1,32 @@
-// The homework on a fellow's profile: what they turned in and what they asked to
-// be excused from, newest first. Only for that fellow and whoever may read their
+// The homework on a fellow's profile: what they still have to do, and what they
+// turned in or asked to be excused from. Only for that fellow and whoever may read their
 // work (lib/homework/access.ts), whatever the profile's visibility is. Anyone else
 // gets null, and the page then says nothing about it.
 
 import type { Db } from "../auth/store";
 import { canReadSubmission, fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkViewer } from "./access";
-import { openTo, progressOf } from "./fellow";
+import { openTo, progressOf, type Progress } from "./fellow";
 import type { HomeworkKindName } from "./problem-files";
 import { hasItem } from "./share-state";
 import { dueAt } from "./weeks";
 
-export type FeedState = "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "not-excused";
+export type FeedState = Progress | "not-excused";
 export type FeedItem = {
   itemId: string;
   week: number;
   title: string;
   kind: HomeworkKindName;
   state: FeedState;
-  /** When it was turned in, asked or answered. */
-  at: Date;
+  /** Past due with something saved. Its state doesn't say that. */
+  startedLate?: boolean;
+  /** When it was turned in, asked or answered. For homework that's still to do, when it's due, or null without a date. */
+  at: Date | null;
   /** The page this reader can open for it, if there is one. */
   href: string | null;
   /** On an answer that was picked to share in class: the note the fellow has with it. */
   shared: { note: string } | null;
 };
-export type HomeworkFeed = { /** Whether it's the reader's own. */ own: boolean; items: FeedItem[] };
+export type HomeworkFeed = { /** Whether it's the reader's own. */ own: boolean; /** Assigned and not turned in, the first one due first. */ todo: FeedItem[]; /** Turned in or asked about, newest first. */ items: FeedItem[] };
 
 const EXCUSE = { ASKED: "excuse-asked", APPROVED: "excused", DECLINED: "not-excused" } as const;
 
@@ -40,8 +42,8 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
 
   const rows = (
     await db.homeworkItem.findMany({
-      where: { cohortId, OR: [{ submissions: { some: { userId: fellowId, status: "SUBMITTED" } } }, { excuses: { some: { userId: fellowId } } }] },
-      orderBy: [{ week: "desc" }, { position: "desc" }],
+      where: { cohortId, OR: [{ submissions: { some: { userId: fellowId, status: "SUBMITTED" } } }, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] },
+      orderBy: [{ week: "asc" }, { position: "asc" }],
       select: {
         id: true,
         slug: true,
@@ -60,12 +62,14 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
 
   const [classes, open, sections] = await Promise.all([
     db.classSession.findMany({ where: { section: { cohortId } }, select: { sectionId: true, week: true, startsAt: true } }),
-    own ? db.homeworkItem.findMany({ where: { ...openTo(place, fellowId), id: { in: rows.map(({ id }) => id) } }, select: { id: true } }) : [],
+    db.homeworkItem.findMany({ where: { ...openTo(place, fellowId), id: { in: rows.map(({ id }) => id) } }, select: { id: true } }),
     own ? [] : reviewSections(db, viewer),
   ]);
   const opens = new Set(open.map(({ id }) => id));
 
-  const items = rows.flatMap((item): FeedItem[] => {
+  const todo: FeedItem[] = [];
+  // From the last one, so of two at the same moment the later homework is first.
+  const items = [...rows].reverse().flatMap((item): FeedItem[] => {
     const submission = item.submissions[0];
     const excuse = item.excuses[0];
     // Homework for one section goes by that section's dates, and stays in its grid after they move.
@@ -79,12 +83,19 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
       const shared = submission.shareFlag && hasItem(item.sectionId, [{ id: sectionId }]) ? { note: submission.shareFlag.note } : null;
       return [{ ...about, state: late ? "turned-in-late" : "turned-in", at: submission.submittedAt, href: page ?? `/homework/review/${submission.id}`, shared }];
     }
-    if (!excuse) return [];
     const section = sections.find(({ id }) => id === itsSection);
-    // Requests are only in the grid, and an earlier cohort's TA doesn't have that one anymore.
+    // Requests and open homework are only in the grid, and an earlier cohort's TA doesn't have that one anymore.
     if (!own && !section) return [];
-    return [{ ...about, state: EXCUSE[excuse.status], at: excuse.decidedAt ?? excuse.askedAt, href: section ? `/homework/review?section=${encodeURIComponent(section.slug)}&week=${item.week}` : page, shared: null }];
+    const href = section ? `/homework/review?section=${encodeURIComponent(section.slug)}&week=${item.week}` : page;
+    if (!excuse) {
+      const due = dueAt(classes.filter((date) => date.sectionId === itsSection), item.week);
+      const state = progressOf({ submission, excuse, due, now });
+      todo.unshift({ ...about, state, startedLate: state === "past-due" && submission !== undefined, at: due, href, shared: null });
+      return [];
+    }
+    return [{ ...about, state: EXCUSE[excuse.status], at: excuse.decidedAt ?? excuse.askedAt, href, shared: null }];
   });
-  // The sort keeps the order from above for two at the same moment.
-  return { own, items: items.sort((a, b) => b.at.getTime() - a.at.getTime()) };
+  const time = ({ at }: FeedItem, none: number) => at?.getTime() ?? none;
+  // Both sorts keep the order from above for two at the same moment.
+  return { own, todo: todo.sort((a, b) => time(a, Number.MAX_SAFE_INTEGER) - time(b, Number.MAX_SAFE_INTEGER)), items: items.sort((a, b) => time(b, 0) - time(a, 0)) };
 }
