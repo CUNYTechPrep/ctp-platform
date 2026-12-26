@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { Answer, type AnswerProps } from "@/components/homework/answer";
+import { KeptAnswer, type KeptAnswerProps } from "@/components/homework/kept-answer";
 import { Button } from "@/components/ui/button";
 import { cameBack, isOld, lastSaveOver } from "@/lib/homework/last-saved";
 
@@ -60,10 +60,10 @@ export function LatestWork({ userId, itemId, updatedAt, reload = () => window.lo
 }
 
 /** The answer, once it's the latest. */
-export function LatestAnswer(props: AnswerProps) {
+export function LatestAnswer(props: KeptAnswerProps) {
   return (
     <LatestWork userId={props.userId} itemId={props.itemId} updatedAt={props.updatedAt} beside={props.beside}>
-      <Answer {...props} />
+      <KeptAnswer {...props} />
     </LatestWork>
   );
 }
