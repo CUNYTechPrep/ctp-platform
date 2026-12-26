@@ -10,7 +10,7 @@ const rows: ImportRow[] = [
   { email: "grace@example.org", will: "invite" },
   { email: "alan@example.org", will: "add", name: "Alan Ortiz", roles: ["ALUMNI"], suspended: false, note: null },
 ];
-const upload = createFetchStub(() => jsonResponse({ rows }));
+const upload = createFetchStub(() => jsonResponse({ rows, seen: "abc" }));
 
 const meta = {
   title: "Pages/Admin invitations from a CSV",
@@ -48,7 +48,7 @@ const dialogOpen = async () => {
   await waitFor(() => expect(dialog).toBeVisible());
   return within(dialog);
 };
-const sent = () => (upload.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as { accounts: string[] | null });
+const sent = () => (upload.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as { seen: string | null });
 
 /** It says what happens to each person, and saves nothing until that is confirmed. */
 export const TakesInEveryoneInTheFile: Story = {
@@ -69,11 +69,11 @@ export const TakesInEveryoneInTheFile: Story = {
     const dialog = await dialogOpen();
     await expect(dialog.getByRole("heading", { name: "Invite 2 people and update 1 account?" })).toBeVisible();
     await expect(dialog.getByText("Alan Ortiz (alan@example.org): Alumni now")).toBeVisible();
-    await expect(sent()).toMatchObject([{ emails: ["ada@example.org", "grace@example.org", "alan@example.org"], role: "MENTOR", accounts: null }]);
+    await expect(sent()).toMatchObject([{ emails: ["ada@example.org", "grace@example.org", "alan@example.org"], role: "MENTOR", seen: null }]);
 
     await userEvent.click(dialog.getByRole("button", { name: "Invite 2 people and update 1 account" }));
     await expect(await canvas.findByText("Mentor was added to their account (1)")).toBeVisible();
-    await expect(sent()[1]).toMatchObject({ role: "MENTOR", accounts: ["alan@example.org"] });
+    await expect(sent()[1]).toMatchObject({ role: "MENTOR", seen: "abc" });
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(canvas.getByRole("button", { name: "Check people" })).toBeDisabled();
   },
@@ -88,7 +88,7 @@ const mixed: ImportRow[] = [
 
 /** Making people staff says what that means first. */
 export const Staff: Story = {
-  beforeEach: createFetchStub(() => jsonResponse({ rows: mixed })).install,
+  beforeEach: createFetchStub(() => jsonResponse({ rows: mixed, seen: "abc" })).install,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await choose(canvas, "Email\nalan@example.org\ntomas@example.org\ncarla@example.org\nwaits@example.org\n");
@@ -103,7 +103,7 @@ export const Staff: Story = {
 };
 
 export const NothingToDo: Story = {
-  beforeEach: createFetchStub(() => jsonResponse({ rows: mixed.slice(2) })).install,
+  beforeEach: createFetchStub(() => jsonResponse({ rows: mixed.slice(2), seen: "abc" })).install,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await choose(canvas, "Email\ncarla@example.org\nwaits@example.org\n");

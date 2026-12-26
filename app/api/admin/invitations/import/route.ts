@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const CODES = { 400: "validation", 403: "forbidden", 409: "conflict" } as const;
 
 // POST /api/admin/invitations/import: staff only. Takes the addresses from a CSV
-// file, which the page has already read. With `accounts: null` it only answers what
+// file, which the page has already read. With `seen: null` it only answers what
 // would happen. Sends no email.
 export async function POST(request: Request) {
   return withStaff(request, async ({ db, actorId }) => {
@@ -16,6 +16,6 @@ export async function POST(request: Request) {
     if (!parsed.success) return errorResponse(422, "validation", "Check the highlighted fields.", fieldErrorsFrom(parsed.error));
     const result = await importPeople(db, { actorId, values: parsed.data, now: new Date() });
     if (!result.ok) return errorResponse(result.status, CODES[result.status], result.message);
-    return jsonResponse({ rows: result.rows }, result.saved ? 201 : 200);
+    return jsonResponse({ rows: result.rows, seen: result.seen }, result.saved ? 201 : 200);
   });
 }

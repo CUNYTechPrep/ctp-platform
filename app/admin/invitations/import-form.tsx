@@ -58,7 +58,8 @@ function Found({ found }: { found: CsvEmails }) {
   );
 }
 
-type Asked = { rows: ImportRow[]; values: ImportInput };
+type Answer = { rows: ImportRow[]; seen: string };
+type Asked = Answer & { values: ImportInput };
 
 /** The rows of an upload by what happens to them. `done` is for after it was saved. */
 function Outcome({ rows, role, done }: { rows: ImportRow[]; role: AccountRole; done: boolean }) {
@@ -114,7 +115,7 @@ export function ImportForm({ cohorts, organizations }: { cohorts: Option[]; orga
   const form = useForm<ImportInput>({
     resolver: zodResolver(importSchema),
     // No role to begin with: a wrong one would have to be undone person by person.
-    defaultValues: { emails: [], cohortId: "", organizationId: "", expiresInDays: EXPIRY_DEFAULT_DAYS, accounts: null },
+    defaultValues: { emails: [], cohortId: "", organizationId: "", expiresInDays: EXPIRY_DEFAULT_DAYS, seen: null },
   });
   const { isSubmitting } = form.formState;
   const role = form.watch("role") as AccountRole | undefined;
@@ -139,39 +140,39 @@ export function ImportForm({ cohorts, organizations }: { cohorts: Option[]; orga
     form.setValue("emails", result.emails);
   }
 
-  /** With `accounts: null` this only asks what would happen. Null when it didn't work, which it has said by then. */
-  async function send(values: ImportInput): Promise<ImportRow[] | null> {
+  /** With `seen: null` this only asks what would happen. Null when it didn't work, which it has said by then. */
+  async function send(values: ImportInput): Promise<Answer | null> {
     try {
       const response = await fetch("/api/admin/invitations/import", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(values),
       });
-      const body = (await response.json().catch(() => null)) as { rows?: ImportRow[]; message?: string } | null;
-      if (response.ok && body?.rows) return body.rows;
-      toast.error(values.accounts ? "Nothing was changed" : "We couldn't check this file", { description: body?.message ?? "Try again in a moment." });
-      // Somebody's account changed since the preview, so it has to be made again.
+      const body = (await response.json().catch(() => null)) as (Partial<Answer> & { message?: string }) | null;
+      if (response.ok && body?.rows && body.seen) return { rows: body.rows, seen: body.seen };
+      toast.error(values.seen ? "Nothing was changed" : "We couldn't check this file", { description: body?.message ?? "Try again in a moment." });
+      // Something changed since the preview, so it has to be made again.
       if (response.status === 409) setAsked(null);
     } catch {
-      toast.error(values.accounts ? "We could not tell if that was saved" : "We couldn't check this file", {
-        description: values.accounts ? "Check your connection, then look at the list below before you try again." : "Check your connection and try again.",
+      toast.error(values.seen ? "We could not tell if that was saved" : "We couldn't check this file", {
+        description: values.seen ? "Check your connection, then look at the list below before you try again." : "Check your connection and try again.",
       });
     }
     return null;
   }
 
   async function check(values: ImportInput) {
-    const rows = await send({ ...values, accounts: null });
-    if (rows) setAsked({ rows, values });
+    const answer = await send({ ...values, seen: null });
+    if (answer) setAsked({ ...answer, values });
   }
 
-  async function confirm({ rows, values }: Asked) {
+  async function confirm({ seen, values }: Asked) {
     setSaving(true);
-    const saved = await send({ ...values, accounts: accountsIn(rows) });
+    const saved = await send({ ...values, seen });
     setSaving(false);
     if (!saved) return;
     setAsked(null);
-    setImported({ rows: saved, values });
+    setImported({ ...saved, values });
     setFound(null);
     setFileKey((key) => key + 1);
     form.setValue("emails", []);

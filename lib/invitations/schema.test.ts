@@ -40,7 +40,7 @@ describe("invitationSchema", () => {
 });
 
 describe("importSchema", () => {
-  const upload = { emails: [" Ada@Example.org "], role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14, accounts: null };
+  const upload = { emails: [" Ada@Example.org "], role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14, seen: null };
 
   it("lowercases and trims the addresses", () => {
     expect(importSchema.parse(upload).emails).toEqual(["ada@example.org"]);

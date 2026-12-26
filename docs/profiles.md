@@ -181,10 +181,10 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
   can't use and how many repeats it left out. It takes the column headed "Email" or
   "Email address", else the first one that mentions email. A file without such a
   heading works too, if it has addresses. Then the server says what would happen to each
-  person (`accounts: null` in the request), and nothing is saved until staff confirm it. New people get an
+  person (`seen: null` in the request), and nothing is saved until staff confirm it. New people get an
   invitation. Someone who has an account gets the role added right away, keeps the roles they have, and joins
-  the cohort and organization if one was picked. An open invitation stays as it is. If an account it would
-  change wasn't in the preview, the upload is refused (409). Everything and its audit rows are written together.
+  the cohort and organization if one was picked. An open invitation stays as it is. If anything would go differently
+  than the preview said, the upload is refused (409). Everything and its audit rows are written together.
 - **Email the ones you choose** (`POST /api/admin/invitations/email`): creating
   invitations sends nothing. "Email invitations" lists every open one with an address
   and when it was last emailed, except for people who already have an account. What each person gets is in
@@ -225,6 +225,8 @@ suspended), cohort names, and a link to the public profile where one exists.
 - If the roles changed since the page was opened, it answers 409 and changes nothing.
 - It writes `user.roles_changed` with the old and new roles, and `user.placed` when someone joins a cohort or an
   organization. It counts from the next page they open. A suspended account stays suspended.
+- Invitations someone made while they were on staff stay open after they lose the role. Revoke those on the
+  Invitations page if they shouldn't count.
 
 ### Badges (`/admin/badges`)
 

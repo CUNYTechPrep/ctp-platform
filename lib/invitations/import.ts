@@ -4,7 +4,10 @@
 // choose that separately.
 //
 // The page asks twice. The first time nothing is saved, and the answer says what would
-// happen to each address. The second time it sends along the accounts it showed.
+// happen to each address, and has a fingerprint of that (`seen`). The second time the page sends
+// the fingerprint along, and nothing is saved if anything would go differently now.
+
+import { createHash } from "node:crypto";
 
 import { signInNote } from "../admin/role-change";
 import { lockAsStaff, NOT_STAFF_NOW, placePeople, writeRoles } from "../admin/roles";
@@ -17,7 +20,7 @@ import { placementProblem } from "./placement";
 import { invitationExpiry, type ImportInput } from "./schema";
 import { statusWhere } from "./status";
 
-export type ImportResult = { ok: true; saved: boolean; rows: ImportRow[] } | { ok: false; status: 400 | 403 | 409; message: string };
+export type ImportResult = { ok: true; saved: boolean; rows: ImportRow[]; seen: string } | { ok: false; status: 400 | 403 | 409; message: string };
 
 const findAccounts = (tx: Prisma.TransactionClient, emails: string[]) =>
   tx.user.findMany({
@@ -37,7 +40,7 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
   if (problem) return { ok: false, status: 400, message: problem };
 
   return db.$transaction(async (tx): Promise<ImportResult> => {
-    if (values.accounts) {
+    if (values.seen !== null) {
       // One upload at a time, so two of the same file can't both invite someone. The lock ends with the transaction.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('invitation-import'))`;
       const ids = (await findAccounts(tx, emails)).map(({ id }) => id);
@@ -68,13 +71,11 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
       const placed = (!cohortId || account.cohortMemberships.some((each) => each.cohortId === cohortId)) && (!organizationId || account.organizationMemberships.some((each) => each.organizationId === organizationId));
       return placed ? { ...about, will: "nothing", why: "has-role" } : { ...about, will: "place", suspended, note: null };
     });
-    if (!values.accounts) return { ok: true, saved: false, rows };
+    const seen = createHash("sha256").update(JSON.stringify({ rows, role, cohortId, organizationId })).digest("hex");
+    if (values.seen === null) return { ok: true, saved: false, rows, seen };
+    if (values.seen !== seen) return { ok: false, status: 409, message: "Something changed for these people since you looked. Check the file again." };
 
     const changing = accountsIn(rows);
-    if (changing.length !== new Set(values.accounts).size || changing.some((email) => !values.accounts!.includes(email))) {
-      return { ok: false, status: 409, message: "Some of these people's accounts changed since you looked. Check the file again." };
-    }
-
     const invited = rows.filter(({ will }) => will === "invite").map(({ email }) => email);
     if (invited.length > 0) {
       const expiresAt = invitationExpiry(now, values.expiresInDays);
@@ -95,6 +96,6 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
     const adding = rows.flatMap((row) => (row.will === "add" ? [{ userId: accounts.get(row.email)!.id, from: row.roles, to: [...row.roles, role] }] : []));
     if (adding.length > 0) await writeRoles(tx, { actorId, source: "csv", changes: adding });
     await placePeople(tx, { actorId, userIds: changing.map((email) => accounts.get(email)!.id), role, cohortId, organizationId });
-    return { ok: true, saved: true, rows };
+    return { ok: true, saved: true, rows, seen };
   });
 }
