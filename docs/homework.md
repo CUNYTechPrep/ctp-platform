@@ -100,6 +100,8 @@ A fellow on interview prep also has `"interviewPrep": true`, and gets the small 
 People are added by GitHub login, so they can be added before they first sign
 in. Never commit a file with real people in it.
 
+Someone whose account was removed stays out, also when they're still in the file. The script says who it left out.
+
 In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair is its
 TA, and Carlos Benitez is the instructor. The class dates move with the day you
 seed, so Week 2 is always open.
@@ -410,6 +412,12 @@ at once. If they're a TA or an instructor they keep that, until their cohort's l
 
 Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
+
+**When staff remove an account**, it turns around: its work is for platform staff and nobody
+else. It leaves the section grid, the excuses to answer and the review class, also for homework of one
+section, and its TA and the instructors get a 404. Staff open it from **Closed** on the People page
+([auth.md](auth.md#removing-an-account)). It says when something was turned in, but not if that was late, because the
+person is in no section anymore. Totals still count it: how many turned something in, and the tokens.
 
 Homework for one section stays with that section's TA, also after a fellow moves
 to the other one or leaves. What they turned in or asked to be excused from for that

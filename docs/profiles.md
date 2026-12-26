@@ -210,8 +210,11 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 
 ### People (`/admin/people`)
 
-Every account, newest first (50 per page), with a search by name, email or GitHub login: name, email, roles, status (active or
-suspended), cohort names, and a link to the public profile where one exists.
+Every open account, newest first (50 per page), with a search by name, email or GitHub login: name, email, roles, status (active or
+suspended), cohort names, and a link to the public profile where one exists. **Closed** (`?show=closed`) has the accounts that
+were removed, each with a link to what's kept.
+
+**Remove** closes an account, after a window that says what goes and what stays ([auth.md](auth.md#removing-an-account)).
 
 **Change** opens the person's roles to tick (`POST /api/admin/people/roles`, rules in
 `lib/admin/role-change.ts`, writes in `lib/admin/roles.ts`):
