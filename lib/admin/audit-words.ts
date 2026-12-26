@@ -5,6 +5,8 @@
 // should have. An action without words here still shows, with the names of its
 // fields and none of their values, because nobody has checked what's in them.
 
+import { backendName, USE_NAMES } from "../ai/backends";
+import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { isRole, ROLE_LABELS } from "../roles";
 
@@ -25,6 +27,7 @@ export const AUDIT_KINDS = {
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
+  backends: { label: "Model accounts", starts: ["router_backend."] },
   other: { label: "Everything else", starts: [] },
 } as const satisfies Record<string, { label: string; starts: readonly string[] }>;
 export type AuditKind = keyof typeof AUDIT_KINDS;
@@ -132,6 +135,38 @@ const levels = (about: About) => (isLevel(about) ? beforeAfter(level(about.field
 const level = (fields: Fields, name: string) => (/^FE\d$/.test(textIn(fields, name) ?? "") ? textIn(fields, name) : null);
 const beforeAfter = (before: string | null, after: string | null) => [...detail("Before", before), ...detail("After", after)];
 
+/** The router's id for an account. Its name is in the router, so the page has only this. */
+const account = (value: string | null) => (value !== null && /^(anthropic:[a-z0-9]{1,20}|workers-ai|elevenlabs)$/.test(value) ? value : null);
+const accountName = (value: string | null) => (account(value) ? backendName({ id: account(value)! }) : null);
+const dollarsOrNone = (fields: Fields, name: string) => (fields[name] === null ? "None" : (numberIn(fields, name)?.toLocaleString("en-US") ?? null));
+/** What was changed about an account, only the fields that were. */
+const accountSettings = ({ fields }: About) => {
+  const set = fieldsOf(fields.set);
+  return [
+    ...detail("Name", set.name === null ? "Taken away" : textIn(set, "name")?.startsWith("sk-") ? null : textIn(set, "name")),
+    ...detail("Limit a month", dollarsOrNone(set, "limit")),
+    ...detail("Warns from", numberIn(set, "warn") === null ? null : `${numberIn(set, "warn")}%`),
+    ...detail("An EPL partner pays", set.partner === true ? "Yes" : set.partner === false ? "No" : null),
+    ...detail("Goes on with", set.failover === null ? "Nothing" : accountName(textIn(set, "failover"))),
+    ...detail("At most for that", dollarsOrNone(set, "failoverMax")),
+  ];
+};
+const accountUses = ({ fields }: About) => {
+  const [uses, platform] = [fieldsOf(fields.uses), fieldsOf(fields.platform)];
+  return [
+    ...Object.entries(USE_NAMES).flatMap(([use, label]) => detail(label, accountName(textIn(uses, use)))),
+    ...detail("The platform's own key", platform.routerId === null ? "Not picked" : notAKey(textIn(platform, "routerId"))),
+    ...detail("Its account", platform.routerId ? (platform.backend === null ? "The usual one" : accountName(textIn(platform, "backend"))) : null),
+  ];
+};
+const keyAccount = (about: About) => [...detail("Account", about.fields.backend === null ? "The usual ones" : accountName(textIn(about.fields, "backend"))), ...holder(about)];
+const keyLimits = (about: About) => [
+  ...detail("Limits", Object.entries(fieldsOf(about.fields.limits)).filter(([name, value]) => Object.hasOwn(LIMIT_NAMES, name) && (value === null || typeof value === "number")).map(([name, value]) => `${LIMIT_NAMES[name as keyof typeof LIMIT_NAMES]} ${value === null ? "like every key" : (value as number).toLocaleString("en-US")}`).join(", ")),
+  ...holder(about),
+];
+const ofAccount = ({ fields }: About) => detail("Account", accountName(textIn(fields, "backend")));
+const ownerLimit = ({ fields }: About) => detail("Limit a month", dollarsOrNone(fields, "limit"));
+
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
@@ -189,6 +224,23 @@ const WORDS: Record<string, Words> = {
   "router_key.prompt_limit_change_asked": { say: did("asked the router to change the prompt limit of"), details: promptLimit },
   "router_key.prompt_limit_changed": { say: did("changed the prompt limit of"), details: promptLimit },
   "router_key.prompt_limit_change_refused": { say: ({ target }) => [" couldn't change the prompt limit of ", target, ", because the router refused"], details: promptLimit },
+  "router_key.limits_change_asked": { say: did("asked the router to change the limits of"), details: keyLimits },
+  "router_key.limits_changed": { say: did("changed the limits of"), details: keyLimits },
+  "router_key.limits_change_refused": { say: ({ target }) => [" couldn't change the limits of ", target, ", because the router refused"], details: keyLimits },
+  "router_backend.change_asked": { say: did("asked the router to change"), details: accountSettings },
+  "router_backend.changed": { say: did("changed"), details: accountSettings },
+  "router_backend.change_refused": { say: ({ target }) => [" couldn't change ", target, ", because the router refused"], details: accountSettings },
+  "router_backend.uses_change_asked": { say: () => [" asked the router to change which account is used for what"], details: accountUses },
+  "router_backend.uses_changed": { say: () => [" changed which account is used for what"], details: accountUses },
+  "router_backend.uses_change_refused": { say: () => [" couldn't change which account is used for what, because the router refused"], details: accountUses },
+  "router_backend.key_change_asked": { say: did("asked the router to change the account of"), details: keyAccount },
+  "router_backend.key_changed": { say: did("changed the account of"), details: keyAccount },
+  "router_backend.key_change_refused": { say: ({ target }) => [" couldn't change the account of ", target, ", because the router refused"], details: keyAccount },
+  "router_backend.owner_added": { say: ({ target }) => [" made ", target, " an owner of a model account"], details: ofAccount },
+  "router_backend.owner_removed": { say: ({ target }) => [" removed ", target, " as an owner of a model account"], details: ofAccount },
+  "router_backend.owner_limit_change_asked": { say: ({ target }) => [" asked the router to change the owner's limit of ", target], details: ownerLimit },
+  "router_backend.owner_limit_changed": { say: ({ target }) => [" changed the owner's limit of ", target], details: ownerLimit },
+  "router_backend.owner_limit_change_refused": { say: ({ target }) => [" couldn't change the owner's limit of ", target, ", because the router refused"], details: ownerLimit },
   "router_limits.change_asked": { say: () => [` asked to change ${LIMITS}`], details: limits },
   "router_limits.changed": { say: () => [` changed ${LIMITS}`], details: limits },
   "router_limits.change_refused": { say: () => [` couldn't change ${LIMITS}, because the router refused`], details: limits },
@@ -228,9 +280,11 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return names.sections.get(targetId) ?? "one that's gone";
     case "router_key":
       return notAKey(targetId) ? `the key ${targetId}` : "a key";
+    case "router_backend":
+      return account(targetId) ? backendName({ id: targetId }) : "a model account";
     default:
       // The id of something unknown could be anything, so only what kind of thing it is.
-      return isName(targetType) && targetType !== "router_limits" ? `${/^[aeiou]/i.test(targetType) ? "an" : "a"} ${spaced(targetType)}` : "";
+      return isName(targetType) && targetType !== "router_limits" && targetType !== "router_backends" ? `${/^[aeiou]/i.test(targetType) ? "an" : "a"} ${spaced(targetType)}` : "";
   }
 }
 
