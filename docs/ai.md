@@ -132,12 +132,12 @@ for the fellow's own profile.
 | Setting | What it is |
 | --- | --- |
 | `CLASSROOM_ROUTER_USAGE_URL` | The full address of the router's list of keys, for example `https://router.example/admin/keys` |
-| `CLASSROOM_ROUTER_USAGE_TOKEN` | What that address asks for. A secret |
+| `CLASSROOM_ROUTER_USAGE_TOKEN` | The router's read-only token, which the router calls `ADMIN_READ_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
   `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`
-- **The router's admin token can also make and delete keys.** A token that can only read this list is safer
-  here. The router doesn't have one yet
+- **Never put the router's admin token here.** It can also make and delete keys. The read-only one opens
+  this list and nothing else. It goes in a header, from the server, never in the address
 - Staff say on `/admin/tokens` which key is whose. `code_keys` has the router's id for a key, never the key
 - With a setting missing, or no answer in 3 seconds, the pages say the numbers aren't available
 - The router has one total for the month, so the graph is a straight line at the average pace
