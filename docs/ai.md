@@ -236,7 +236,7 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 
 ### Setting the tokens of a request
 
-**Tokens in one request**, in the same list on `/admin/tokens`, sets how long a prompt and a reply can be, for every key. It uses the same address,
+**Tokens in one request**, in the same list on `/admin/tokens/limits`, sets how long a prompt and a reply can be, for every key. It uses the same address,
 token and route as the money limits, with `tokens` in place of `limits`.
 
 - The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and
