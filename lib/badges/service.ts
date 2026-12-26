@@ -16,7 +16,8 @@ const CHANGED_MEANWHILE = "Their badges changed since you opened this page. It s
 export async function changeBadge(db: Db, { actorId, userId, change }: { actorId: string; userId: string; change: BadgeChange }): Promise<ChangeResult> {
   return db.$transaction(async (tx): Promise<ChangeResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
-    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    // The audit row needs the actor's row too, so both are locked, in the order lib/admin/roles.ts does it.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${[actorId, userId]}) ORDER BY id FOR UPDATE`;
     const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, badges: { select: BADGE_SELECT } } });
     if (!user) return { ok: false, status: 404, message: "There's no such account." };
 
