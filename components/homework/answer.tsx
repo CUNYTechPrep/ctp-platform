@@ -173,9 +173,10 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     return next;
   }
 
-  // Tables only, for now. The other pieces can't be described yet.
-  const canDescribe = mode === "work" && toClaude && drawing !== null;
+  // A TA or an instructor sees the chat too, because it's what fellows see. Nothing they type is sent.
+  const canDescribe = mode !== "closed" && toClaude && drawing !== null;
   const describe: AskToDraw = async (text, diagram, earlier) => {
+    if (mode === "look") return { problem: "For a fellow, this turns into changes to look over. You're only looking, so nothing was sent. The forms under Palette work for you too." };
     const answer = await post(`${api}/drawing`, { openedBy: userId, text, diagram, earlier });
     if (answer?.status === 200) return answer.data as Drawn;
     return { problem: (answer?.data as { message?: string } | undefined)?.message ?? "The platform can't be reached right now. Try again in a moment, or use the forms under Palette." };

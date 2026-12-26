@@ -275,6 +275,7 @@ the right of the drawing, and under it on a phone. The last few messages go alon
 - In a system (`diagrams: true`), saying what one piece does to another draws both and the
   arrow. It never adds a cache, a queue or anything else they didn't mention.
 - An arrow is on a column only when they said that column is its end.
+- A TA or an instructor who looks at the exercise sees both tabs. The chat tells them nothing was sent.
 - With no Haiku there are no tabs, and the forms are under the drawing. When Haiku stops
   answering or the day's limit is reached, the chat says so and points at Palette.
 

@@ -573,3 +573,17 @@ export const DrawingWithTheInterviewer: Story = {
     }
   },
 };
+
+/** A TA or an instructor sees the drawing the way fellows do, with the chat. Nothing they say in it is sent. */
+export const LookingAtADrawing: Story = {
+  args: { mode: "look", toClaude: true, code: null, drawing: { answers: [], kinds: ["table"] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.type(canvas.getByLabelText("What to draw"), "a pets table{Enter}");
+    await expect(await canvas.findByText(/You're only looking, so nothing was sent/)).toBeVisible();
+    await expect(post).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("tab", { name: "Palette" }));
+    await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
+  },
+};
