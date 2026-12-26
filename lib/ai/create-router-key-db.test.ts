@@ -50,20 +50,23 @@ afterEach(() => {
 describe("createRouterKey", () => {
   it("makes a key only for Claude Code, links it, and saves its id and never the key", async () => {
     const fetcher = good(`${RUN}-a`);
-    expect(await create("ana", fetcher)).toEqual({ ok: true, key: KEY, linked: true, expires: null });
+    expect(await create("ana", fetcher)).toEqual({ ok: true, key: KEY, linked: true, recorded: true, expires: null });
     expect(await keysOf("ana")).toEqual([[`${RUN}-a`, "CODE"]]);
     const [url, init] = fetcher.mock.calls[0]!;
     expect([url, init?.method, init?.redirect, new Headers(init?.headers).get("authorization")]).toEqual([env.CLASSROOM_ROUTER_USAGE_URL, "POST", "manual", "Bearer made-up-token"]);
     const sent = JSON.parse(String(init?.body)) as { name: string };
     expect(sent).toEqual({ name: expect.stringMatching(/^code-[0-9a-f]{8}$/), scopes: ["code"] });
     const log = await db.auditLog.findMany({ where: { targetId: people.ana } });
-    expect(log.map(({ action }) => action).sort()).toEqual(["router_key.created", "router_key.given"]);
+    expect(log.map(({ action }) => action).sort()).toEqual(["router_key.create_asked", "router_key.created", "router_key.given"]);
+    const asked = log.find(({ action }) => action === "router_key.create_asked")!;
+    expect(asked).toMatchObject({ actorId: people.staff, metadata: { kind: "CODE", name: sent.name, lastDay: null } });
+    expect(log.find(({ action }) => action === "router_key.created")).toMatchObject({ metadata: { asked: asked.id, routerId: `${RUN}-a`, lastDay: null, expires: null } });
     expect(JSON.stringify([log, await db.routerKey.findMany({ where: { userId: people.ana } })])).not.toContain(KEY);
   });
 
   it("makes a second one, for the models and never for code too", async () => {
     const fetcher = good(`${RUN}-m`, ["generate", "vision"]);
-    expect(await create("ana", fetcher, "MODELS")).toEqual({ ok: true, key: KEY, linked: true, expires: null });
+    expect(await create("ana", fetcher, "MODELS")).toEqual({ ok: true, key: KEY, linked: true, recorded: true, expires: null });
     expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ name: expect.stringMatching(/^models-[0-9a-f]{8}$/) });
     expect(await keysOf("ana")).toEqual([[`${RUN}-a`, "CODE"], [`${RUN}-m`, "MODELS"]]);
     for (const scopes of [["generate", "code"], ["code"], []]) expect(await create("ben", good(`${RUN}-n`, scopes), "MODELS")).toMatchObject({ ok: false, status: 502 });
@@ -74,6 +77,7 @@ describe("createRouterKey", () => {
     const fetcher = answers({ id: `${RUN}-e`, name: "x", scopes: ["code"], key: KEY, expires: `${year}-05-16T04:00:00.000Z` });
     expect(await create("ana", fetcher, "CODE", `${year}-05-15`)).toMatchObject({ ok: true, expires: `${year}-05-16T04:00:00.000Z` });
     expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toMatchObject({ expires: `${year}-05-16T04:00:00.000Z` });
+    expect(await db.auditLog.findFirst({ where: { action: "router_key.created", metadata: { path: ["routerId"], equals: `${RUN}-e` } } })).toMatchObject({ metadata: { lastDay: `${year}-05-15`, expires: `${year}-05-16T04:00:00.000Z` } });
     // A router that doesn't know about end dates makes a key without one.
     expect(await create("ana", good(`${RUN}-f`), "CODE", `${year}-05-15`)).toMatchObject({ ok: true, expires: null });
     const never = good(`${RUN}-g`);
@@ -103,6 +107,23 @@ describe("createRouterKey", () => {
       expect(JSON.stringify(result)).not.toContain("sk-");
     }
     expect(await keysOf("ben")).toEqual([]);
+    const actions = (await db.auditLog.findMany({ where: { targetId: people.ben } })).map(({ action }) => action);
+    expect(actions.filter((action) => action === "router_key.create_refused")).toHaveLength(1);
+    expect(actions).not.toContain("router_key.created");
+  });
+
+  it("makes no key when it can't be written down first", async () => {
+    vi.spyOn(db.auditLog, "create").mockRejectedValue(new Error(KEY));
+    const fetcher = good(`${RUN}-x`);
+    expect(await create("ben", fetcher)).toMatchObject({ ok: false, status: 503, message: expect.stringContaining("no key was made") });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("still gives the key when the database stops after the router made it", async () => {
+    const write = db.auditLog.create.bind(db.auditLog);
+    vi.spyOn(db.auditLog, "create").mockImplementationOnce(write).mockRejectedValue(new Error(KEY));
+    vi.spyOn(db, "$transaction").mockRejectedValue(new Error(KEY));
+    expect(await create("ana", good(`${RUN}-y`))).toEqual({ ok: true, key: KEY, linked: false, recorded: false, expires: null });
   });
 
   it("still gives the key when it can't be linked", async () => {
@@ -111,7 +132,7 @@ describe("createRouterKey", () => {
       await db.user.update({ where: { id: people.cy }, data: { role: "ALUMNI" } });
       return good(`${RUN}-c`)(...given);
     });
-    expect(await create("cy", slow)).toEqual({ ok: true, key: KEY, linked: false, expires: null });
+    expect(await create("cy", slow)).toEqual({ ok: true, key: KEY, linked: false, recorded: true, expires: null });
     expect(await keysOf("cy")).toEqual([]);
     // Staff can link it to somebody later.
     expect(await linkKey(db, { actorId: people.staff, routerId: `${RUN}-c`, kind: "CODE", userId: people.ben })).toEqual({ ok: true });

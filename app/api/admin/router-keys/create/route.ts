@@ -15,6 +15,6 @@ export async function POST(request: Request) {
     const result = await createRouterKey(db, keyMaker(await readRuntimeEnv()), { actorId, ...parsed.data });
     if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : result.status === 409 ? "conflict" : result.status === 422 ? "validation" : "unavailable", result.message);
     forgetCodeUse();
-    return jsonResponse({ key: result.key, linked: result.linked, expires: result.expires }, 201);
+    return jsonResponse({ key: result.key, linked: result.linked, recorded: result.recorded, expires: result.expires }, 201);
   });
 }
