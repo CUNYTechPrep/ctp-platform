@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { withHomeworkReader } from "@/lib/homework/page-access";
 import { cohortsToPublish, loadManagedItems } from "@/lib/homework/publishing";
 
-export const metadata: Metadata = { title: "Publish homework | CTP Spring Platform" };
+export const metadata: Metadata = { title: "Publish homework | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

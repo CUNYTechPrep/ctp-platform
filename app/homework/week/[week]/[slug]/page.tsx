@@ -20,7 +20,7 @@ import { loadInterview } from "@/lib/homework/interviewer";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
 
-export const metadata: Metadata = { title: "Homework | CTP Spring Platform" };
+export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

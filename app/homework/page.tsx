@@ -12,7 +12,7 @@ import { loadWeeks } from "@/lib/homework/fellow";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { cohortsToPublish } from "@/lib/homework/publishing";
 
-export const metadata: Metadata = { title: "Homework | CTP Spring Platform" };
+export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

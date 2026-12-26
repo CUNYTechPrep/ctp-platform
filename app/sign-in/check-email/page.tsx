@@ -5,7 +5,7 @@ import { safeNextPath } from "@/lib/auth/redirect";
 import { CheckEmailView } from "./check-email-view";
 
 export const metadata: Metadata = {
-  title: "Check your email | CTP Spring Platform",
+  title: "Check your email | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";

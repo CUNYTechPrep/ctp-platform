@@ -1,4 +1,4 @@
-// Shared data model for the CTP Spring Platform.
+// Shared data model for the CTP Engineering Platform.
 //
 // Conventions:
 // - Tables are snake_case plurals via @@map; Prisma models are PascalCase.

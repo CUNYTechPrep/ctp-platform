@@ -12,7 +12,7 @@ import { weekParam } from "@/lib/homework/weeks";
 type Props = { params: Promise<{ week: string }>; searchParams: Promise<Search> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: `Homework week ${weekParam((await params).week) ?? ""} | CTP Spring Platform` };
+  return { title: `Homework week ${weekParam((await params).week) ?? ""} | CTP Engineering Platform` };
 }
 
 export const dynamic = "force-dynamic";

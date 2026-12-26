@@ -10,7 +10,7 @@ import { listPeople, PEOPLE_PAGE_SIZE } from "@/lib/admin/people";
 import { requireRole, withViewer } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
-  title: "People | Admin | CTP Spring Platform",
+  title: "People | Admin | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";

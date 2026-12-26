@@ -1,4 +1,4 @@
-# CTP Spring Platform — Core + Design System build plan
+# CTP Engineering Platform — Core + Design System build plan
 
 Planner/reviewer: Opus (writes no app code). Builders: Haiku subagents, one per step, reviewed by Opus after each.
 
