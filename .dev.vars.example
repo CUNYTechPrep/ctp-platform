@@ -39,3 +39,5 @@ CLASSROOM_ROUTER_CREATE_TOKEN=
 CLASSROOM_ROUTER_PAUSE_TOKEN=
 # Lets staff set the spending limits at /admin/tokens. The router's own token for that.
 CLASSROOM_ROUTER_LIMITS_TOKEN=
+# Lets staff set the accounts behind the router at /admin/tokens/backends, and EPL partners their own limit. The router's own token for that.
+CLASSROOM_ROUTER_BACKENDS_TOKEN=

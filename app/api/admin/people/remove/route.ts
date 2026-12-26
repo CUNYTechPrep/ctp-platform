@@ -1,7 +1,7 @@
 import { removeAccount, removeAccountSchema } from "@/lib/admin/remove-account";
 import { withStaff } from "@/lib/admin/staff-request";
-import { forgetCodeUse } from "@/lib/ai/classroom-router-usage";
 import { routerWith } from "@/lib/ai/create-router-key";
+import { forgetRouter } from "@/lib/ai/router-answer";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 import { avatarStoreFromEnv } from "@/lib/avatars/runtime";
 import { readRuntimeEnv } from "@/lib/env";
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const [env, pictures] = await Promise.all([readRuntimeEnv(), avatarStoreFromEnv()]);
     const result = await removeAccount(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), pictures, now: new Date() }, { actorId, ...parsed.data });
     // Some keys can be off, also when it stopped halfway.
-    forgetCodeUse();
+    forgetRouter();
     return result.ok ? jsonResponse(result) : errorResponse(result.status, CODES[result.status], result.message);
   });
 }
