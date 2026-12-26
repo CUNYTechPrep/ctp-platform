@@ -12,7 +12,8 @@
 //   stricter role wins, and roles with no method in common can't go together.
 // - RECRUITER, GUEST: no account, so no method. They look at the public pages.
 // - Roles come from invitations. Anyone else is refused, unless they use GitHub
-//   and the login is in BOOTSTRAP_STAFF_GITHUB_LOGINS, which makes them STAFF.
+//   and the login is in BOOTSTRAP_STAFF_GITHUB_LOGINS, which makes them STAFF while
+//   nobody on staff can sign in yet.
 // - SUSPENDED and CLOSED users cannot sign in, whatever invitation or list they are on.
 
 import { ROLE_LABELS, canHaveAccount, rolesOf, type Role } from "../roles";
@@ -76,7 +77,7 @@ export type DecideInput = {
   existing: ExistingUser | null;
   /** The open invitation that matches this person, if any. */
   invitation: InvitationGrant | null;
-  /** True when the method is GitHub and the login is in BOOTSTRAP_STAFF_GITHUB_LOGINS. */
+  /** True when the method is GitHub and the login is in BOOTSTRAP_STAFF_GITHUB_LOGINS, which still counts. */
   bootstrapStaff: boolean;
 };
 

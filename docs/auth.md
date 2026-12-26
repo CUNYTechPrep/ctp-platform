@@ -15,16 +15,20 @@ enforced, setup for each service, and the threat notes.
 | `RECRUITER`, `GUEST` | no | no | These roles have no account. They look at the public pages. |
 
 - **Several roles** ([ADR](adr/2026-12-26-several-roles.md)): a method has to be allowed by every role the person has, so the stricter one wins. EPL Partner doesn't go together with Fellow or Staff, because no method would be left. For what they can open, any one role is enough.
-- **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub login (GitHub only). An invitation is open until it is accepted, revoked, or expired.
+- **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub account (GitHub only). An invitation is open until it is accepted, revoked, or expired.
 - **Which invitation applies:** `findOpenInvitation` (`lib/auth/store.ts`) takes the
   open invitation (not accepted, not revoked, not expired, and not for a recruiter or a guest) that matches the person's
-  email or GitHub login, earliest created first. A new invitation for the same person
+  email or GitHub account, earliest created first. A new invitation for the same person
   on the other field does not replace an older open one, so it applies only once the
   older one is accepted, revoked or expired. The admin form says this when it creates one.
   The link in an invitation email is the exception: it uses the invitation it was made
   for, or none.
+- **A GitHub account is matched by its number**, because a login can change and the number never does
+  ([ADR](adr/2026-12-26-github-accounts-by-number.md)). When staff type a login, `lib/auth/github-account.ts` looks it up
+  and `githubId` keeps the number. An invitation or a place in a section with a number goes by that alone. One without
+  a number, from before or from the seed, goes by the login.
 - **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still the one the decision was made on, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
-- **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
+- **Uninvited GitHub sign-in** is refused, unless nobody is on staff yet and the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS` ([below](#bootstrap-staff)).
 - **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
 - **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted. A session that was already open ends on the date it had, a week away at most, because visits no longer move that date (delete its row in `sessions` to end it sooner). If staff invite the person, their next sign-in gives them the invited role.
 - A user who already holds one of the other roles keeps it, and signing in never changes it. Staff add and take away roles on the People page, or add one with a CSV file ([profiles.md](profiles.md#people-adminpeople)).
@@ -99,6 +103,8 @@ Staff create and revoke invitations at `/admin/invitations` (see
 invitation, however it was created, and the database enforces them:
 
 - At least one of `email` and `githubLogin` (CHECK constraint). Store both lowercase.
+- `githubId` is the number of the account that had the login when the invitation was made. When GitHub doesn't know the
+  login or doesn't answer, no invitation is made.
 - `expiresAt` is required. Set `revokedAt` to revoke.
 - `cohortId` and `organizationId` are optional. They create memberships when the invitation is accepted.
 
@@ -129,8 +135,10 @@ audited.
 
 `BOOTSTRAP_STAFF_GITHUB_LOGINS` is a comma-separated list of GitHub logins,
 case-insensitive. A listed login that signs in with GitHub and has no open
-invitation becomes `STAFF`. The bootstrap list is for the first staff members
-only. Remove a login from the list once an invitation or a staff account exists.
+invitation becomes `STAFF`, but only while nobody on staff can sign in. As soon as
+an active staff account is linked to GitHub, the list lets nobody in, and staff
+invite each other. So sign in yourself right after the first deploy, then empty
+the list. Made-up staff from the seed don't count, because they have no GitHub.
 
 ## Configuration
 

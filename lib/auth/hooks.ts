@@ -35,13 +35,15 @@ import {
   type KeyValueStore,
 } from "./rate-limit";
 import { invitationIdFromToken } from "./verification";
-import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, type Db, type InvitationRow, type UserRow } from "./store";
+import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, gitHubIdsOf, staffCanSignIn, type Db, type InvitationRow, type UserRow } from "./store";
 import { buildEventRow } from "../events/record";
 
 export type HookDeps = {
   db: Db;
   /** Already normalised (lowercase) by parseLoginList. */
   bootstrapStaffLogins: readonly string[];
+  /** Whether the platform has somebody on staff, which ends the bootstrap list. Tests that share a database set it. */
+  hasStaff?: () => Promise<boolean>;
   now: () => Date;
 };
 
@@ -95,6 +97,8 @@ async function evaluateSignIn(
     email: string | null;
     emailVerified: boolean;
     githubLogin: string | null;
+    /** The numbers of their GitHub accounts, from GitHub itself. */
+    githubIds: readonly string[];
     /** From an invitation's own link: this invitation counts, and no other for the same person. */
     invitationId?: string | null;
   },
@@ -105,14 +109,18 @@ async function evaluateSignIn(
   const invitation = await findOpenInvitation(deps.db, {
     email: emailTrusted ? input.email : null,
     githubLogin,
+    githubIds: input.method === "github" ? input.githubIds : [],
     now: deps.now(),
     invitationId: input.invitationId,
   });
+  // The list is for the first person on staff. Once somebody is, it lets nobody in.
+  const onBootstrapList = githubLogin !== null && deps.bootstrapStaffLogins.includes(githubLogin);
+  const bootstrapStaff = onBootstrapList && !(await (deps.hasStaff ?? (() => staffCanSignIn(deps.db)))());
   const decision = decideSignIn({
     method: input.method,
     existing: input.existing ? { role: input.existing.role, extraRoles: input.existing.extraRoles, status: input.existing.status } : null,
     invitation: invitation ? { id: invitation.id, role: invitation.role } : null,
-    bootstrapStaff: githubLogin !== null && deps.bootstrapStaffLogins.includes(githubLogin),
+    bootstrapStaff,
   });
   return { decision, invitation };
 }
@@ -136,6 +144,7 @@ export async function screenMagicLinkEmail(deps: HookDeps, email: string, invita
     email: normal,
     emailVerified: true,
     githubLogin: null,
+    githubIds: [],
     invitationId,
   });
   if (decision.ok) return null;
@@ -193,6 +202,8 @@ export async function validateUserInfoHook(
   const userId = typeof data.user.id === "string" ? data.user.id : null;
   const profileLogin = method === "github" ? source.oauth?.profile?.login : undefined;
   const githubLogin = normalizeLogin(profileLogin);
+  const profileId = method === "github" ? source.oauth?.profile?.id : undefined;
+  const githubIds = typeof profileId === "number" || typeof profileId === "string" ? [String(profileId)] : [];
   const emailVerified = method === "magic-link" ? true : data.user.emailVerified === true;
 
   const found = userId
@@ -201,15 +212,14 @@ export async function validateUserInfoHook(
       ? await findUserByEmail(deps.db, email)
       : null;
   const existing = found ?? (githubLogin ? await findClosedByLogin(deps.db, githubLogin) : null);
-  const { decision } = await evaluateSignIn(deps, { method, existing, email, emailVerified, githubLogin });
+  const { decision } = await evaluateSignIn(deps, { method, existing, email, emailVerified, githubLogin, githubIds });
   if (decision.ok) return undefined;
   return { error: decision.reason, errorDescription: REFUSAL_MESSAGES[decision.reason] };
 }
 
-// TODO(auth): the session hooks decide invitations from the stored githubLogin and
-// email, not from the identity the GitHub callback verified. If GitHub renames a
-// user, a stale stored login could match an invitation. Carry the verified
-// callback identity into the grant once Better Auth exposes it to session hooks.
+// The session hooks don't get the GitHub profile. They use the numbers of the
+// person's linked GitHub accounts, which Better Auth stores before the session.
+// The stored login can be out of date, and only matches invitations with no number.
 
 /** Session creation check for an existing or newly created user. */
 export async function screenSessionCreate(
@@ -227,6 +237,7 @@ export async function screenSessionCreate(
     email: user.email,
     emailVerified: user.emailVerified,
     githubLogin: user.githubLogin,
+    githubIds: await gitHubIdsOf(deps.db, user.id),
     invitationId: input.invitationId,
   });
   return decision.ok ? null : refusalFor(decision.reason, decision.role);
@@ -353,6 +364,7 @@ export async function applySignInGrant(
       email: user.email,
       emailVerified: user.emailVerified,
       githubLogin: user.githubLogin,
+      githubIds: await gitHubIdsOf(deps.db, user.id),
       invitationId: input.invitationId,
     });
     if (!decision.ok) return refusalFor(decision.reason, decision.role);

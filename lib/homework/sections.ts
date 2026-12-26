@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 
+import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
 import type { Db } from "../auth/store";
 import { LONG_WRITE } from "./long-write";
 
@@ -56,22 +57,57 @@ export type SectionsInput = z.infer<typeof sectionsSchema>;
  * With `mayRemove`, only those GitHub logins can lose their place, and anybody
  * else who is in a section stays as they are. The seed uses it for its made-up people.
  *
+ * With `findGitHub`, each login is looked up once, and the place stays with that GitHub account from then on.
+ * `lookedUp` has the new ones, so an instructor can see that they're the right people. Without it, as for
+ * made-up people, a place goes by the login.
+ *
  * Whoever had their account removed stays out, also when they are in the file. `leftOut` has their logins.
  */
-export async function saveSections(db: Db, input: SectionsInput, { mayRemove }: { mayRemove?: readonly string[] } = {}): Promise<{ ok: true; leftOut: string[] } | { ok: false; message: string }> {
+export async function saveSections(
+  db: Db,
+  input: SectionsInput,
+  { mayRemove, findGitHub }: { mayRemove?: readonly string[]; findGitHub?: FindGitHubAccount } = {},
+): Promise<{ ok: true; leftOut: string[]; lookedUp: GitHubAccount[] } | { ok: false; message: string }> {
   const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
   if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
   const fellows = input.sections.flatMap(({ members }) => members.filter(({ role }) => role === "FELLOW").map(({ github }) => github));
+  const logins = [...new Set(input.sections.flatMap(({ members }) => members.map(({ github }) => github)))];
+  const known = await db.sectionMember.findMany({
+    where: { githubLogin: { in: logins }, section: { cohortId: cohort.id } },
+    select: { githubLogin: true, githubId: true, user: { select: { accounts: { where: { providerId: "github" }, select: { accountId: true } } } } },
+  });
+  // Whoever is connected already has shown which GitHub account is theirs.
+  const githubIds = new Map(known.flatMap(({ githubLogin, githubId, user }) => {
+    const number = githubId ?? user?.accounts[0]?.accountId;
+    return number ? [[githubLogin, number] as const] : [];
+  }));
+  const lookedUp: GitHubAccount[] = [];
+  if (findGitHub) {
+    for (const login of logins.filter((each) => !githubIds.has(each))) {
+      const found = await findGitHub(login);
+      if (!found.ok) return { ok: false, message: gitHubProblem(login, found.reason) };
+      githubIds.set(login, found.account.id);
+      lookedUp.push({ ...found.account, login });
+    }
+  }
+  const twice = logins.find((login, index) => githubIds.has(login) && logins.findIndex((other) => githubIds.get(other) === githubIds.get(login)) !== index);
+  if (twice) return { ok: false, message: `${logins.find((other) => githubIds.get(other) === githubIds.get(twice))} and ${twice} are the same GitHub account. Keep the login it has now.` };
   const elsewhere = await db.sectionMember.findFirst({
-    where: { githubLogin: { in: fellows }, role: "FELLOW", section: { cohortId: cohort.id, slug: { notIn: input.sections.map(({ slug: name }) => name) } } },
+    where: { OR: [{ githubLogin: { in: fellows } }, { githubId: { in: fellows.flatMap((login) => githubIds.get(login) ?? []) } }], role: "FELLOW", section: { cohortId: cohort.id, slug: { notIn: input.sections.map(({ slug: name }) => name) } } },
     select: { githubLogin: true, section: { select: { slug: true } } },
   });
   if (elsewhere) return { ok: false, message: `${elsewhere.githubLogin} is already a fellow in ${elsewhere.section.slug}. Put that section in the file too.` };
   // Whoever has signed in already is connected now. The rest are when they first open the homework.
-  const logins = input.sections.flatMap(({ members }) => members.map(({ github }) => github));
-  const users = await db.user.findMany({ where: { githubLogin: { in: logins } }, select: { id: true, githubLogin: true, status: true } });
-  const leftOut = users.flatMap(({ githubLogin, status }) => (status === "CLOSED" && githubLogin ? [githubLogin] : []));
-  const userIds = new Map(users.map(({ id, githubLogin }) => [githubLogin, id]));
+  const theirAccounts = { providerId: "github", accountId: { in: [...githubIds.values()] } };
+  const users = await db.user.findMany({
+    where: { OR: [{ githubLogin: { in: logins } }, { accounts: { some: theirAccounts } }] },
+    select: { id: true, githubLogin: true, status: true, accounts: { where: theirAccounts, select: { accountId: true } } },
+  });
+  const userOf = (login: string) => {
+    const githubId = githubIds.get(login);
+    return users.find(({ githubLogin, accounts }) => (githubId ? accounts.some(({ accountId }) => accountId === githubId) : githubLogin === login));
+  };
+  const leftOut = logins.filter((login) => userOf(login)?.status === "CLOSED");
   await db.$transaction(async (tx) => {
     for (const { name, slug: sectionSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter(({ github }) => !leftOut.includes(github));
@@ -86,10 +122,10 @@ export async function saveSections(db: Db, input: SectionsInput, { mayRemove }: 
       }
       await tx.sectionMember.deleteMany({ where: { sectionId: section.id, githubLogin: { notIn: members.map(({ github }) => github), ...(mayRemove && { in: [...mayRemove] }) } } });
       for (const { github: githubLogin, role, interviewPrep } of members) {
-        const values = { role, interviewPrep: interviewPrep ?? false, userId: userIds.get(githubLogin) };
+        const values = { role, interviewPrep: interviewPrep ?? false, userId: userOf(githubLogin)?.id, githubId: githubIds.get(githubLogin) };
         await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: values, create: { sectionId: section.id, githubLogin, ...values } });
       }
     }
   }, LONG_WRITE);
-  return { ok: true, leftOut };
+  return { ok: true, leftOut, lookedUp };
 }

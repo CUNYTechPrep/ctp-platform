@@ -65,7 +65,7 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
         body: JSON.stringify(values),
       });
       const body = (await response.json().catch(() => null)) as
-        | { warnings?: string[]; message?: string; account?: AccountFound; fieldErrors?: Record<string, string> }
+        | { warnings?: string[]; gitHub?: { login: string; name: string | null } | null; message?: string; account?: AccountFound; fieldErrors?: Record<string, string> }
         | null;
       if (!response.ok) {
         if (body?.account) {
@@ -79,11 +79,13 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
         toast.error("The invitation was not created", { description: body?.message ?? "Try again in a moment." });
         return;
       }
+      const who = body?.gitHub ? `${body.gitHub.login} on GitHub is ${body.gitHub.name ?? "someone without a name there"}. If that's the wrong person, revoke it below. ` : "";
       toast.success("Invitation created", {
         description:
-          (body?.warnings ?? []).length > 0
+          who +
+          ((body?.warnings ?? []).length > 0
             ? body?.warnings?.join(" ")
-            : "Sign-in uses the oldest open invitation that matches the person's email or GitHub login. This one applies on their first sign-in unless an older open invitation already matches them.",
+            : "Sign-in uses the oldest open invitation that matches the person's email or GitHub login. This one applies on their first sign-in unless an older open invitation already matches them."),
       });
       form.reset({ ...values, email: "", githubLogin: "" });
       router.refresh();
@@ -120,7 +122,7 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
               <FormControl>
                 <Input autoComplete="off" spellCheck={false} placeholder="octocat" {...field} />
               </FormControl>
-              <FormDescription>Matches a GitHub sign-in with this login.</FormDescription>
+              <FormDescription>We look it up when you create the invitation. It stays with that GitHub account, also if the login changes.</FormDescription>
               <FormMessage />
             </FormItem>
           )}

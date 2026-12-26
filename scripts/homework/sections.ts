@@ -10,6 +10,7 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 
 import { PrismaClient } from "../../generated/prisma-node/client";
+import { gitHubAccounts } from "../../lib/auth/github-account";
 import type { Db } from "../../lib/auth/store";
 import { createAdapter } from "../../lib/db";
 import { saveSections, sectionsSchema } from "../../lib/homework/sections";
@@ -35,8 +36,13 @@ else {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is not set.");
   const db = new PrismaClient({ adapter: createAdapter(databaseUrl) });
-  const result = await saveSections(db as unknown as Db, parsed.data).finally(() => db.$disconnect());
+  // With the GitHub app's id and secret in .env, GitHub allows more than 60 lookups an hour.
+  const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = process.env;
+  const findGitHub = gitHubAccounts(clientId && clientSecret ? { clientId, clientSecret } : null);
+  const result = await saveSections(db as unknown as Db, parsed.data, { findGitHub }).finally(() => db.$disconnect());
   if (!result.ok) throw new Error(result.message);
   console.log("Saved.");
+  if (result.lookedUp.length > 0) console.log("New GitHub accounts. Check that these are the right people:");
+  for (const { login, name } of result.lookedUp) console.log(`  ${login}: ${name ?? "no name on GitHub"}`);
   if (result.leftOut.length > 0) console.log(`Left out, because staff removed their account: ${result.leftOut.join(", ")}`);
 }

@@ -143,7 +143,7 @@ describe("what somebody with two roles gets", () => {
 });
 
 describe("an invitation for someone who has an account", () => {
-  const invite = (values: { email?: string; githubLogin?: string }) => createInvitation(db, { actorId: staff, now: new Date(), values: { email: "", githubLogin: "", role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14, ...values } });
+  const invite = (values: { email?: string; githubLogin?: string }) => createInvitation(db, { actorId: staff, now: new Date(), findGitHub: async (name) => ({ ok: true, account: { id: `made-up-${name}`, login: name, name: null } }), values: { email: "", githubLogin: "", role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14, ...values } });
 
   it("isn't made. The answer names the account, found by email or by GitHub login", async () => {
     const id = await make("known", "ALUMNI");

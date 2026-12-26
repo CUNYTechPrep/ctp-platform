@@ -46,6 +46,8 @@ export type CreateAuthOptions = {
    */
   openedAtAnyAddress?: boolean;
   now?: () => Date;
+  /** Tests that share a database say here whether somebody is on staff (HookDeps). */
+  hasStaff?: () => Promise<boolean>;
 };
 
 const MAGIC_LINK_TTL_SECONDS = 15 * 60;
@@ -90,6 +92,7 @@ export function createAuth(options: CreateAuthOptions) {
   const deps: HookDeps = {
     db,
     bootstrapStaffLogins: config.bootstrapStaffLogins,
+    hasStaff: options.hasStaff,
     now,
   };
   const rateStore = options.kv ?? fallbackRateStore();
