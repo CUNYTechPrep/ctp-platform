@@ -111,7 +111,7 @@ export function CreateKey({ fellows }: { fellows: KeyHolder[] }) {
           </DialogFooter>
         </DialogContent>
       ) : (
-        <DialogContent key="pick">
+        <DialogContent key="pick" className="grid-cols-1">
           <DialogHeader>
             <DialogTitle>Create a key</DialogTitle>
             <DialogDescription>For the classroom router. You see it once, and then you send it to them.</DialogDescription>

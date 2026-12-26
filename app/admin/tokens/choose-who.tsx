@@ -54,7 +54,7 @@ export function ChooseWho({ routerId, keyName, kind, who, fellows }: { routerId:
           <span className="sr-only"> uses key {keyName}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="grid-cols-1">
         <DialogHeader>
           <DialogTitle>Who uses key {keyName}?</DialogTitle>
           <DialogDescription>{kind === "CODE" ? "They see what it used on their profile." : "It only says whose it is. The key itself doesn't change."}</DialogDescription>
