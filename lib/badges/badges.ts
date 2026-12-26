@@ -3,7 +3,9 @@
 
 import { z } from "zod";
 
-/** Everyone starts at the first one, so it's never given and profiles don't show it. */
+import type { Role } from "../roles";
+
+/** Every fellow starts at the first one, so it's never given. They can still show it. */
 export const LEVELS = [1, 2, 3, 4] as const;
 export type Level = (typeof LEVELS)[number];
 
@@ -37,12 +39,15 @@ const picture = (name: string) => `/badges/${name.toLowerCase()}.webp`;
 const levelToSee = (level: Level, shown: boolean): BadgeToSee => ({ kind: "LEVEL", label: levelLabel(level), picture: picture(levelLabel(level)), shown });
 const roleToSee = (role: RoleBadgeKind, shown: boolean): BadgeToSee => ({ kind: role, label: roleBadgeLabel(role), picture: picture(role), shown });
 
-/** The badges on someone's profile, the level first. Others get only the ones the owner shows. */
-export function badgesOnProfile(rows: readonly BadgeRow[], isOwner: boolean): BadgeToSee[] {
+/** Whether somebody is on the ladder: a fellow, or someone who was one in a cohort. So a mentor isn't at FE1. */
+export const isOnLadder = (role: Role, cohortRoles: readonly Role[]) => role === "FELLOW" || cohortRoles.includes("FELLOW");
+
+/** The badges on someone's profile, the level first. Others get only the ones the owner shows. FE1 has no row until it's shown, so for the owner it follows from being on the ladder. */
+export function badgesOnProfile(rows: readonly BadgeRow[], { isOwner, onLadder }: { isOwner: boolean; onLadder: boolean }): BadgeToSee[] {
   const mine = rows.filter(({ shown }) => isOwner || shown);
   const { level, roles } = badgesFrom(mine);
   const isShown = (kind: BadgeKind) => mine.some((row) => row.kind === kind && row.shown);
-  return [...(level > 1 ? [levelToSee(level, isShown("LEVEL"))] : []), ...roles.map((role) => roleToSee(role, isShown(role)))];
+  return [...(mine.some(({ kind }) => kind === "LEVEL") || (isOwner && onLadder) ? [levelToSee(level, isShown("LEVEL"))] : []), ...roles.map((role) => roleToSee(role, isShown(role)))];
 }
 
 /** Every badge for the staff's list, with FE1 for someone who starts out. */
