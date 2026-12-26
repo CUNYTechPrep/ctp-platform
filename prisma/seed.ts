@@ -55,6 +55,7 @@ import {
   RouterKeyKind,
   Season,
   Track,
+  UserStatus,
 } from "../generated/prisma-node/enums";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -249,7 +250,7 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
     const role = Role[person.role];
     const user = await db.user.upsert({
       where: { email: person.email },
-      update: { name: person.name, role, extraRoles: [], githubLogin: person.githubLogin, emailVerified: true },
+      update: { name: person.name, role, extraRoles: [], githubLogin: person.githubLogin, emailVerified: true, status: "ACTIVE" },
       create: {
         name: person.name,
         email: person.email,
@@ -490,6 +491,22 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
   }
 }
 
+/** Someone whose account staff removed, so the Closed list on the People page has somebody in it. */
+async function seedClosedAccount(staffId: string): Promise<void> {
+  const id = "seed-closed-account";
+  const closed = { name: "Noor Haddad", email: "noor.haddad@example.com", githubLogin: "example-noor-haddad", role: Role.FELLOW, status: UserStatus.CLOSED };
+  await db.user.upsert({ where: { id }, update: closed, create: { id, emailVerified: true, ...closed } });
+  await db.auditLog.upsert({
+    where: { id: "seed-closed-account-entry" },
+    update: {},
+    create: { id: "seed-closed-account-entry", actorId: staffId, action: "user.closed", targetType: "user", targetId: id, metadata: { keys: 0, cohorts: [], sections: [], organizations: [] } },
+  });
+  const item = await db.homeworkItem.findFirst({ where: { cohort: { slug: COHORT_SLUG }, slug: "library-hold" }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
+  if (!item?.versions[0]) return;
+  const work = { status: "SUBMITTED" as const, submittedAt: new Date("2027-01-30T17:00:00Z"), body: "Pressing Hold puts the person on a list for that book, and the next one in line gets a note." };
+  await db.submission.upsert({ where: { id: "seed-submission-closed" }, update: work, create: { id: "seed-submission-closed", itemId: item.id, versionId: item.versions[0].id, userId: id, ...work } });
+}
+
 async function main(): Promise<void> {
   await assertNoRealPeoplesDatabase();
 
@@ -538,7 +555,7 @@ async function main(): Promise<void> {
   for (const seed of USERS) {
     const user = await db.user.upsert({
       where: { email: seed.email },
-      update: { name: seed.name, role: seed.role, extraRoles: seed.extraRoles ?? [], githubLogin: seed.githubLogin, emailVerified: true },
+      update: { name: seed.name, role: seed.role, extraRoles: seed.extraRoles ?? [], githubLogin: seed.githubLogin, emailVerified: true, status: "ACTIVE" },
       create: {
         name: seed.name,
         email: seed.email,
@@ -634,6 +651,7 @@ async function main(): Promise<void> {
   const routerKeys = await seedRouterKeys();
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
+  await seedClosedAccount(users.staff.id);
 
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
   console.log("seed ok:", {

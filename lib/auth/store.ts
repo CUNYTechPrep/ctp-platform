@@ -3,6 +3,7 @@
 
 import type { PrismaClient } from "../../generated/prisma/client";
 import { ACCOUNT_ROLES, type Role } from "../roles";
+import type { UserStatus } from "./policy";
 
 export type Db = PrismaClient;
 
@@ -12,7 +13,7 @@ export type UserRow = {
   emailVerified: boolean;
   role: Role;
   extraRoles: Role[];
-  status: "ACTIVE" | "SUSPENDED";
+  status: UserStatus;
   githubLogin: string | null;
 };
 
@@ -41,9 +42,17 @@ export async function findUserByEmail(db: Db, email: string): Promise<UserRow | 
   return db.user.findUnique({ where: { email }, select: USER_SELECT });
 }
 
-/** Which of these addresses have an account they can sign in to. A stored guest or recruiter doesn't count. */
+/** A closed account with this GitHub login. A new email at GitHub doesn't open it again. */
+export async function findClosedByLogin(db: Db, githubLogin: string): Promise<UserRow | null> {
+  return db.user.findFirst({ where: { githubLogin, status: "CLOSED" }, select: USER_SELECT });
+}
+
+/** The accounts that nobody is invited to again: they can sign in, or staff closed them. A stored guest or recruiter doesn't count. */
+export const hasAccount = { OR: [{ role: { in: [...ACCOUNT_ROLES] } }, { status: "CLOSED" as const }] };
+
+/** Which of these addresses have such an account. */
 export async function emailsWithAccount(db: Pick<Db, "user">, emails: string[]): Promise<Set<string>> {
-  const users = await db.user.findMany({ where: { email: { in: emails }, role: { in: [...ACCOUNT_ROLES] } }, select: { email: true } });
+  const users = await db.user.findMany({ where: { email: { in: emails }, ...hasAccount }, select: { email: true } });
   return new Set(users.map((user) => user.email));
 }
 

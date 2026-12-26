@@ -50,11 +50,11 @@ export async function settleExcuse(tx: Pick<Db, "excuseRequest">, { userId, item
 export async function answerExcuse(db: Db, viewer: HomeworkViewer, id: string, { approve, askedAt }: { approve: boolean; askedAt: Date }, now: Date): Promise<"answered" | "changed" | "missing"> {
   const request = await db.excuseRequest.findUnique({
     where: { id },
-    select: { userId: true, item: { select: { cohortId: true, sectionId: true } }, user: { select: { sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
+    select: { userId: true, item: { select: { cohortId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
   });
-  if (!request || request.userId === viewer.userId) return "missing";
+  if (!request || request.userId === viewer.userId || request.user.status === "CLOSED") return "missing";
   const { item, user } = request;
-  if (!canReadSubmission(viewer, { userId: request.userId, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
+  if (!canReadSubmission(viewer, { userId: request.userId, authorClosed: false, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
   const { count } = await db.excuseRequest.updateMany({ where: { id, askedAt }, data: { status: approve ? "APPROVED" : "DECLINED", decidedById: viewer.userId, decidedAt: now } });
   return count === 1 ? "answered" : "changed";
 }

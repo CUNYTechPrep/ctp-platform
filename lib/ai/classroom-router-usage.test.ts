@@ -20,12 +20,31 @@ describe("readCodeUse", () => {
   it("takes the sums of the code keys, and nothing else the router says", async () => {
     const fetcher = answers({
       keys: [
-        { id: "a1", name: "code-ana", scopes: ["code"], code_usd_used_this_month: 1.25, code_usd_per_month: 5, state: "active", created: "2027-01-01", expires: "2027-05-16T04:00:00.000Z", audio_credits_per_month: 6000 },
-        { id: "b2", name: "team-alpha", scopes: ["generate"], state: "paused", code_usd_used_this_month: 0, code_usd_per_month: 5 },
+        { id: "a1", name: "code-ana", scopes: ["code"], code_usd_used_this_month: 1.25, code_usd_per_month: 10, state: "active", created: "2027-01-01", expires: "2027-05-16T04:00:00.000Z", audio_credits_per_month: 4000 },
+        { id: "b2", name: "team-alpha", scopes: ["generate"], state: "paused", code_usd_used_this_month: 0, code_usd_per_month: 10 },
       ],
     });
-    expect(await readCodeUse(env, fetcher)).toEqual({ state: "ok", keys: [{ id: "a1", name: "code-ana", used: 1.25, limit: 5, expires: "2027-05-16T04:00:00.000Z" }], models: [{ id: "b2", name: "team-alpha", state: "paused" }] });
+    expect(await readCodeUse(env, fetcher)).toEqual({ state: "ok", keys: [{ id: "a1", name: "code-ana", used: 1.25, limit: 10, expires: "2027-05-16T04:00:00.000Z" }], models: [{ id: "b2", name: "team-alpha", state: "paused" }] });
     expect(fetcher).toHaveBeenCalledWith(env.CLASSROOM_ROUTER_USAGE_URL, expect.objectContaining({ headers: expect.objectContaining({ authorization: "Bearer made-up" }), redirect: "manual" }));
+  });
+
+  describe("the parts of a key", () => {
+    const budget = (used: number, limit: number | null, more = {}) => ({ used, limit, unit: "usd", period: "month", ...more });
+    const budgets = { code: budget(1, 8), claude: budget(0.1, 0.8, { period: "hour" }), generate: budget(0.3, null), speak: budget(100, 9000, { unit: "credits" }), image: budget(0, 3), later: { anything: true } };
+    const partsWith = async (scopes: string[], more: unknown = budgets) => {
+      const use = await readCodeUse(env, answers({ keys: [{ id: "a1", name: "x", scopes, code_usd_used_this_month: 1, code_usd_per_month: 8, budgets: more }] }));
+      return use.state === "ok" ? [...use.keys, ...use.models][0]?.parts : use;
+    };
+
+    it("are only the ones it works for, and Claude's hour with text or images", async () => {
+      expect(await partsWith(["code"])).toEqual([{ name: "code", ...budgets.code }]);
+      expect(await partsWith(["speak", "generate"])).toEqual([{ name: "claude", ...budgets.claude }, { name: "generate", ...budgets.generate }, { name: "speak", ...budgets.speak }]);
+      expect(await partsWith(["later"])).toBeUndefined();
+    });
+
+    it("are missing, never made up, when the router leaves one out or says something else", async () => {
+      for (const wrong of [null, "none", {}, { ...budgets, image: undefined }, { ...budgets, image: { used: 1, unit: "usd", period: "month" } }, { ...budgets, image: budget(0, 3, { unit: "tokens" }) }]) expect(await partsWith(["image", "speak"], wrong)).toBeUndefined();
+    });
   });
 
   it("is off without both settings, and sends the token only over https", async () => {
@@ -43,9 +62,9 @@ describe("readCodeUse", () => {
 
 describe("monthQuota", () => {
   it("goes over the calendar month in UTC, also in December", () => {
-    const quota = monthQuota({ used: 3, limit: 5 }, new Date("2026-12-16T12:00:00Z"));
+    const quota = monthQuota({ used: 6, limit: 10 }, new Date("2026-12-16T12:00:00Z"));
     expect([quota.start.toISOString(), quota.end.toISOString()]).toEqual(["2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"]);
-    expect(quota.projected).toBeCloseTo(6);
+    expect(quota.projected).toBeCloseTo(12);
     expect(quota.warning).toBe("on-pace");
   });
 });

@@ -103,14 +103,15 @@ export const Staff: Story = {
 };
 
 export const NothingToDo: Story = {
-  beforeEach: createFetchStub(() => jsonResponse({ rows: mixed.slice(2), seen: "abc" })).install,
+  beforeEach: createFetchStub(() => jsonResponse({ rows: [...mixed.slice(2), { email: "noor@example.org", will: "nothing", why: "closed", name: "Noor Haddad", roles: ["FELLOW"] }], seen: "abc" })).install,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await choose(canvas, "Email\ncarla@example.org\nwaits@example.org\n");
+    await choose(canvas, "Email\ncarla@example.org\nwaits@example.org\nnoor@example.org\n");
     await chooseRole(canvas, "Mentor");
-    await userEvent.click(await canvas.findByRole("button", { name: "Check 2 people" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Check 3 people" }));
     const dialog = await dialogOpen();
     await expect(dialog.getByRole("heading", { name: "Nothing to do" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Had their account removed, so nothing changes (1)" })).toBeVisible();
     await expect(dialog.queryByRole("button", { name: /Update|Invite/ })).toBeNull();
   },
 };

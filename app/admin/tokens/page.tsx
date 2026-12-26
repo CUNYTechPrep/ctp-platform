@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { keyMaker, routerWith } from "@/lib/ai/create-router-key";
+import { readRouterLimits } from "@/lib/ai/router-limits";
 import { listKeyHolders } from "@/lib/ai/router-keys";
 import { loadPlatformTokens } from "@/lib/ai/token-use";
 import { toPeriod } from "@/lib/ai/tokens";
@@ -9,6 +10,7 @@ import { requireRole, withViewer } from "@/lib/auth/session";
 import { readRuntimeEnv } from "@/lib/env";
 
 import { CodeUseView } from "./code-use-view";
+import { LimitsView } from "./limits-form";
 import { TokensView } from "./tokens-view";
 
 export const metadata: Metadata = { title: "Tokens | Admin | CTP Engineering Platform" };
@@ -20,11 +22,13 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
   const { days } = await searchParams;
   const period = toPeriod(Array.isArray(days) ? days[0] : days);
   const now = new Date();
-  const [{ tokens, people }, use, env] = await Promise.all([withViewer(async (_session, db) => ({ tokens: await loadPlatformTokens(db, period, now), people: await listKeyHolders(db, now) })), getCodeUse(), readRuntimeEnv()]);
+  const env = await readRuntimeEnv();
+  const [{ tokens, people }, use, limits] = await Promise.all([withViewer(async (_session, db) => ({ tokens: await loadPlatformTokens(db, period, now), people: await listKeyHolders(db, now) })), getCodeUse(), readRouterLimits(routerWith(env, "CLASSROOM_ROUTER_LIMITS_TOKEN"))]);
   return (
     <>
       <TokensView tokens={tokens} period={period} />
       <CodeUseView use={use} people={people} now={now} canCreate={keyMaker(env) !== null} canStop={routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null} />
+      <LimitsView use={limits} />
     </>
   );
 }

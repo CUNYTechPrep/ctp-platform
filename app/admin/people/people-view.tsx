@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadges } from "@/components/ctp/role-badge";
+import { FilterLinks } from "@/components/homework/filter-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,28 +12,33 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { listPeople } from "@/lib/admin/people";
 
 import { ChangeRoles } from "./change-roles";
+import { RemoveAccount } from "./remove-account";
+
+const STATUS = { ACTIVE: "Active", SUSPENDED: "Suspended", CLOSED: "Closed" } as const;
 
 export type PeopleList = Awaited<ReturnType<typeof listPeople>>;
 
-export function peopleHref(q: string, page: number): string {
-  const params = new URLSearchParams({ ...(q ? { q } : {}), ...(page > 1 ? { page: String(page) } : {}) });
+export function peopleHref(q: string, page: number, closed = false): string {
+  const params = new URLSearchParams({ ...(closed ? { show: "closed" } : {}), ...(q ? { q } : {}), ...(page > 1 ? { page: String(page) } : {}) });
   return params.size > 0 ? `/admin/people?${params}` : "/admin/people";
 }
 
-/** Every account, and a button to change its roles. `myId` is the staff member who's looking. */
-export function PeopleView({ list, q, pageCount, myId }: { list: PeopleList; q: string; pageCount: number; myId: string }) {
+/** Every open account, with buttons to change its roles and to remove it, or every closed one. `myId` is the staff member who's looking. */
+export function PeopleView({ list, q, closed = false, pageCount, myId }: { list: PeopleList; q: string; closed?: boolean; pageCount: number; myId: string }) {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
         title="People"
-        description={`${list.total} ${list.total === 1 ? "account" : "accounts"}${q ? ` for “${q}”` : ""}, newest first.`}
+        description={`${list.total} ${closed ? "closed " : ""}${list.total === 1 ? "account" : "accounts"}${q ? ` for “${q}”` : ""}, newest first.`}
         actions={
           <Button asChild variant="outline">
             <Link href="/admin">Back to admin</Link>
           </Button>
         }
       />
+      <FilterLinks label="Accounts" options={[{ href: peopleHref(q, 1), text: "Open", current: !closed }, { href: peopleHref(q, 1, true), text: "Closed", current: closed }]} />
       <form method="get" action="/admin/people" role="search" className="flex flex-wrap items-end gap-3">
+        {closed && <input type="hidden" name="show" value="closed" />}
         <div className="flex w-full flex-col gap-2 sm:w-80">
           <Label htmlFor="people-q">Name, email or GitHub login</Label>
           <Input id="people-q" name="q" type="search" defaultValue={q} maxLength={80} />
@@ -42,7 +48,7 @@ export function PeopleView({ list, q, pageCount, myId }: { list: PeopleList; q: 
         </Button>
       </form>
       {list.rows.length === 0 ? (
-        <EmptyState title="Nobody found" body="Try a part of the name or the email. People are here once they have signed in." />
+        <EmptyState title="Nobody found" body={closed ? "Accounts that staff removed are here." : "Try a part of the name or the email. People are here once they have signed in, and removed accounts are under Closed."} />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <Table>
@@ -52,7 +58,7 @@ export function PeopleView({ list, q, pageCount, myId }: { list: PeopleList; q: 
                 <TableHead>Email</TableHead>
                 <TableHead>Roles</TableHead>
                 <TableHead>
-                  <span className="sr-only">Change</span>
+                  <span className="sr-only">Change or remove</span>
                 </TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Cohorts</TableHead>
@@ -68,14 +74,23 @@ export function PeopleView({ list, q, pageCount, myId }: { list: PeopleList; q: 
                     <RoleBadges roles={person.roles} />
                   </TableCell>
                   <TableCell>
-                    <ChangeRoles person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />
+                    {!closed && (
+                      <div className="flex gap-1">
+                        <ChangeRoles person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />
+                        {person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={person.status === "ACTIVE" ? "outline" : "destructive"}>{person.status === "ACTIVE" ? "Active" : "Suspended"}</Badge>
+                    <Badge variant={person.status === "SUSPENDED" ? "destructive" : "outline"}>{STATUS[person.status]}</Badge>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{person.cohorts.join(", ") || "None"}</TableCell>
                   <TableCell>
-                    {person.publicId ? (
+                    {closed ? (
+                      <Link href={`/admin/people/closed/${encodeURIComponent(person.id)}`} className="text-link underline-offset-4 hover:underline">
+                        What&apos;s kept<span className="sr-only"> of {person.name.trim() || person.email}</span>
+                      </Link>
+                    ) : person.publicId ? (
                       <Link href={`/people/${person.publicId}`} className="text-link underline-offset-4 hover:underline">
                         View profile
                       </Link>
@@ -93,7 +108,7 @@ export function PeopleView({ list, q, pageCount, myId }: { list: PeopleList; q: 
         <nav aria-label="Pagination" className="flex items-center justify-between">
           {list.page > 1 ? (
             <Button asChild variant="outline">
-              <Link href={peopleHref(q, list.page - 1)} rel="prev">
+              <Link href={peopleHref(q, list.page - 1, closed)} rel="prev">
                 Previous
               </Link>
             </Button>
@@ -105,7 +120,7 @@ export function PeopleView({ list, q, pageCount, myId }: { list: PeopleList; q: 
           </span>
           {list.page < pageCount ? (
             <Button asChild variant="outline">
-              <Link href={peopleHref(q, list.page + 1)} rel="next">
+              <Link href={peopleHref(q, list.page + 1, closed)} rel="next">
                 Next
               </Link>
             </Button>

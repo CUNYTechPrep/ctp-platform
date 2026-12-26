@@ -2,7 +2,7 @@
 // AuditLog row, so an invitation can never be created or revoked without a trail.
 // Callers check the actor is STAFF (route handlers do this before calling here).
 
-import { emailsWithAccount, type Db } from "../auth/store";
+import { emailsWithAccount, hasAccount, type Db } from "../auth/store";
 import { ACCOUNT_ROLES, rolesOf, type Role } from "../roles";
 import { placementProblem } from "./placement";
 import { checkInvitationTarget } from "./policy";
@@ -26,6 +26,8 @@ export type InvitationView = {
   createdAt: Date;
 };
 
+const CLOSED_ACCOUNT = "This person's account was removed, so an invitation wouldn't let them in. It's on the People page, under Closed.";
+
 export type CreateInvitationResult =
   | { ok: true; invitation: InvitationView; warnings: string[] }
   | { ok: false; status: 400 | 404 | 409; message: string; errors?: string[]; account?: AccountFound };
@@ -34,12 +36,12 @@ export type CreateInvitationResult =
 export type AccountFound = { id: string; name: string; email: string; roles: Role[]; suspended: boolean };
 
 /** The accounts with this email or this GitHub login: none, one, or two when they belong to different people. */
-async function findAccounts(db: Db, { email, githubLogin }: { email: string | null; githubLogin: string | null }): Promise<AccountFound[]> {
+async function findAccounts(db: Db, { email, githubLogin }: { email: string | null; githubLogin: string | null }): Promise<(AccountFound & { closed: boolean })[]> {
   const rows = await db.user.findMany({
-    where: { role: { in: [...ACCOUNT_ROLES] }, OR: [...(email ? [{ email }] : []), ...(githubLogin ? [{ githubLogin }] : [])] },
+    where: { AND: [hasAccount, { OR: [...(email ? [{ email }] : []), ...(githubLogin ? [{ githubLogin }] : [])] }] },
     select: { id: true, name: true, email: true, role: true, extraRoles: true, status: true },
   });
-  return rows.map(({ role, extraRoles, status, ...account }) => ({ ...account, roles: rolesOf({ role, extraRoles }), suspended: status !== "ACTIVE" }));
+  return rows.map(({ role, extraRoles, status, ...account }) => ({ ...account, roles: rolesOf({ role, extraRoles }), suspended: status !== "ACTIVE", closed: status === "CLOSED" }));
 }
 
 /**
@@ -68,8 +70,12 @@ export async function createInvitation(
   if (problem) return { ok: false, status: 400, message: problem };
 
   const accounts = await findAccounts(db, { email, githubLogin });
+  if (accounts.some(({ closed }) => closed)) return { ok: false, status: 409, message: CLOSED_ACCOUNT };
   if (accounts.length > 1) return { ok: false, status: 409, message: "This email and this GitHub login belong to two different accounts. Use one of them." };
-  if (accounts[0]) return { ok: false, status: 409, message: "This person has an account already.", account: accounts[0] };
+  if (accounts[0]) {
+    const { closed: _, ...account } = accounts[0];
+    return { ok: false, status: 409, message: "This person has an account already.", account };
+  }
 
   const warnings = [...check.warnings];
   if (email) {
@@ -253,7 +259,7 @@ export async function listEmailableInvitations(db: Db, now: Date): Promise<Email
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { id: true, email: true, role: true },
   });
-  const hasAccount = await emailsWithAccount(db, rows.flatMap(({ email }) => email ?? []));
+  const taken = await emailsWithAccount(db, rows.flatMap(({ email }) => email ?? []));
   const sends = await db.auditLog.findMany({
     where: { action: "invitation.emailed", targetType: "invitation", targetId: { in: rows.map((row) => row.id) } },
     orderBy: { createdAt: "asc" },
@@ -261,5 +267,5 @@ export async function listEmailableInvitations(db: Db, now: Date): Promise<Email
   });
   // Oldest first, so the last send of each invitation is the one that stays.
   const emailedAt = new Map(sends.map((send) => [send.targetId, send.createdAt]));
-  return rows.flatMap(({ id, email, role }) => (email && !hasAccount.has(email) ? [{ id, email, role, emailedAt: emailedAt.get(id) ?? null }] : []));
+  return rows.flatMap(({ id, email, role }) => (email && !taken.has(email) ? [{ id, email, role, emailedAt: emailedAt.get(id) ?? null }] : []));
 }

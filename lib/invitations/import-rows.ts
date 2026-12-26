@@ -7,7 +7,7 @@ export type ImportRow =
   | { email: string; will: "invite" }
   /** They get the role, or they have it and only join the cohort or organization ("place"). */
   | { email: string; will: "add" | "place"; name: string; roles: Role[]; suspended: boolean; note: string | null }
-  | { email: string; will: "nothing"; why: "has-role" | "cannot-combine"; name: string; roles: Role[] }
+  | { email: string; will: "nothing"; /** "closed" is an account that staff removed. */ why: "has-role" | "cannot-combine" | "closed"; name: string; roles: Role[] }
   /** An invitation that is still open. It stays as it is. */
   | { email: string; will: "nothing"; why: "invited"; roles: Role[] };
 
