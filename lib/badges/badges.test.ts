@@ -22,9 +22,9 @@ describe("badges", () => {
   });
 
   it("has nobody at FE1 who never was a fellow", () => {
-    expect(isOnLadder("FELLOW", [])).toBe(true);
-    expect(isOnLadder("ALUMNI", ["FELLOW"])).toBe(true);
-    for (const role of ["ALUMNI", "MENTOR", "STAFF"] as const) expect(isOnLadder(role, ["MENTOR"])).toBe(false);
+    expect(isOnLadder(["MENTOR", "FELLOW"], [])).toBe(true);
+    expect(isOnLadder(["ALUMNI"], ["FELLOW"])).toBe(true);
+    for (const role of ["ALUMNI", "MENTOR", "STAFF"] as const) expect(isOnLadder([role], ["MENTOR"])).toBe(false);
     expect(badgesOnProfile([], { isOwner: true, onLadder: false })).toEqual([]);
   });
 

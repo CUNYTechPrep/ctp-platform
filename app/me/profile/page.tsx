@@ -27,7 +27,7 @@ export default async function ProfileSettingsPage() {
       db.cohortMembership.findMany({ where: { userId: user.id }, select: { role: true } }),
     ]),
   );
-  const badges = badgesOnProfile(rows, { isOwner: true, onLadder: isOnLadder(user.role, cohorts.map(({ role }) => role)) });
+  const badges = badgesOnProfile(rows, { isOwner: true, onLadder: isOnLadder(user.roles, cohorts.map(({ role }) => role)) });
   const displayName = user.name.trim() || user.email;
 
   return (

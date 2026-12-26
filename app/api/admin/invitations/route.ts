@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   return withAuth(async (auth, db) => {
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to continue.");
-    if (session.user.role !== "STAFF") return errorResponse(403, "forbidden", "Only CTP staff can create invitations.");
+    if (!session.user.roles.includes("STAFF")) return errorResponse(403, "forbidden", "Only CTP staff can create invitations.");
 
     const parsed = invitationSchema.safeParse(await readJson(request));
     if (!parsed.success) {
@@ -24,6 +24,7 @@ export async function POST(request: Request) {
 
     const result = await createInvitation(db, { actorId: session.user.id, values: parsed.data, now: new Date() });
     if (!result.ok) {
+      if (result.account) return jsonResponse({ error: "has_account", message: result.message, account: result.account }, 409);
       return errorResponse(result.status, "validation", result.message, result.errors ? { email: result.message } : undefined);
     }
     return jsonResponse({ invitation: { id: result.invitation.id, status: result.invitation.status }, warnings: result.warnings }, 201);

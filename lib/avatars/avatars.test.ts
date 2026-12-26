@@ -28,7 +28,7 @@ const TEXT = new TextEncoder().encode("not an image at all, just text");
 
 async function makeUser(label: string, role: Role) {
   const user = await db.user.create({ data: { name: `Avatar ${label} ${RUN}`, email: `${label}-${RUN}@${DOMAIN}`, role, emailVerified: true } });
-  const profile = await ensureProfile(db, { id: user.id, role });
+  const profile = await ensureProfile(db, { id: user.id, roles: [role] });
   return { user, profile };
 }
 
@@ -113,16 +113,16 @@ describe("removeAvatar and readAvatar", () => {
     if (!up.ok) throw new Error("upload failed");
     await db.profile.update({ where: { userId: owner.user.id }, data: { visibility: "PLATFORM" } });
 
-    const fellow = { userId: "viewer-fellow", role: "FELLOW" as const };
-    const guest = { userId: "viewer-guest", role: "GUEST" as const };
+    const fellow = { userId: "viewer-fellow", roles: ["FELLOW" as const] };
+    const guest = { userId: "viewer-guest", roles: ["GUEST" as const] };
     expect(await readAvatar(db, store, up.key, null)).toBeNull();
     expect(await readAvatar(db, store, up.key, guest)).toBeNull();
     expect(await readAvatar(db, store, up.key, fellow)).not.toBeNull();
-    expect(await readAvatar(db, store, up.key, { userId: owner.user.id, role: "GUEST" })).not.toBeNull();
+    expect(await readAvatar(db, store, up.key, { userId: owner.user.id, roles: ["GUEST"] })).not.toBeNull();
 
     await db.profile.update({ where: { userId: owner.user.id }, data: { visibility: "PRIVATE" } });
     expect(await readAvatar(db, store, up.key, fellow)).toBeNull();
-    expect(await readAvatar(db, store, up.key, { userId: "staff-viewer", role: "STAFF" })).not.toBeNull();
+    expect(await readAvatar(db, store, up.key, { userId: "staff-viewer", roles: ["STAFF"] })).not.toBeNull();
   });
 
   it("does not let a stale upload overwrite a newer avatar: it loses the swap, cleans up its own object and gets 409", async () => {

@@ -33,7 +33,7 @@ const levelToSee = (level: Level, shown: boolean): BadgeToSee => ({ kind: "LEVEL
 const roleToSee = (role: RoleBadgeKind, shown: boolean): BadgeToSee => ({ kind: role, label: roleBadgeLabel(role), picture: picture(role), shown });
 
 /** Whether somebody is on the ladder: a fellow, or someone who was one in a cohort. So a mentor isn't at FE1. */
-export const isOnLadder = (role: Role, cohortRoles: readonly Role[]) => role === "FELLOW" || cohortRoles.includes("FELLOW");
+export const isOnLadder = (roles: readonly Role[], cohortRoles: readonly Role[]) => roles.includes("FELLOW") || cohortRoles.includes("FELLOW");
 
 /** The badges on someone's profile, the level first. Others get only the ones the owner shows. FE1 has no row until it's shown, so for the owner it follows from being on the ladder. */
 export function badgesOnProfile(rows: readonly BadgeRow[], { isOwner, onLadder }: { isOwner: boolean; onLadder: boolean }): BadgeToSee[] {

@@ -24,7 +24,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       name={session.user.name}
       email={session.user.email}
       image={avatarSrc(session.profile, session.user.image)}
-      role={session.user.role}
+      roles={session.user.roles}
       publicId={session.profile.publicId}
     />
   ) : undefined;
@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             >
               Skip to content
             </a>
-            <SiteHeader userMenu={userMenu} inProgram={inProgram} showHelp={session !== null && session.user.role !== "GUEST"} />
+            <SiteHeader userMenu={userMenu} inProgram={inProgram} showHelp={session !== null && !session.user.roles.includes("GUEST")} />
             {session && !session.user.name.trim() && <NameNotice />}
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}

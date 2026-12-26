@@ -11,13 +11,22 @@ for: staff
 3. Pick a role. A cohort and an organization are optional.
 4. Press **Create invitation**. It lasts 14 days unless you change that, and 90 at most.
 
+If they have an account already, you're asked whether to add the role to it instead.
+
 ## Many people at once
 
 1. Choose **From a CSV file**. Put the heading **Email** above the addresses.
 2. Pick the file. You see who we found, and which lines we can't use, before anyone is invited.
-3. Pick one role, cohort and end date for all of them, then press the button to invite them.
+3. Pick one role, cohort and end date for all of them, then press **Check**. You see what happens to each person.
+4. Confirm it. Until then nothing is saved.
 
-A file can have up to 500 addresses. People who already have an account or an invitation stay as they are.
+A file can have up to 500 addresses.
+
+- New people get an invitation.
+- People who have an account get the role added to it right away. They keep the roles they have.
+- People who have an open invitation keep that one.
+
+We find accounts by the email address they sign in with. Someone who signs in with another address shows up as new.
 
 For fellows and staff, each address has to be a verified email on that person's GitHub account. If you know their GitHub login, invite them one at a time with that.
 
@@ -32,4 +41,13 @@ Creating an invitation sends nothing. Under **Email invitations**, tick who shou
 
 Press **Revoke** next to a pending invitation. Once someone has signed in, there's nothing left to revoke.
 
-[People](/admin/people) lists every account, with its role and status. You can't change a role there yet.
+## Changing someone's roles
+
+1. Open [People](/admin/people), find them and press **Change**.
+2. Tick every role they should have, then press **Save**.
+
+- They can open whatever any of their roles allows. An alum can also be a mentor, for example.
+- EPL Partner doesn't go together with Fellow or Staff, because partners sign in by email link and fellows and staff with GitHub.
+- Someone who becomes staff has to sign in with GitHub from then on, whatever else they are.
+- You can't take the Staff role from yourself.
+- Taking Staff from someone doesn't take back the invitations they made. Check the pending ones on [Invitations](/admin/invitations).

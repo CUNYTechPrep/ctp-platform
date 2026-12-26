@@ -114,7 +114,10 @@ export const PAGES = {
     variants: [{ name: "invitations", path: "/admin/invitations", matrix: ["desktop-dark"], expect: STAFF_ONLY }],
   },
   "/admin/people": {
-    variants: [{ name: "people", path: "/admin/people", expect: STAFF_ONLY }],
+    variants: [
+      { name: "people", path: "/admin/people", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "somebody nobody has heard of", path: "/admin/people?q=gate-nobody", expect: STAFF_ONLY },
+    ],
   },
   "/admin/badges": {
     variants: [
@@ -255,6 +258,12 @@ export const APIS = [
     method: "PUT",
     path: "/api/me/badges",
     expect: { "signed-out": status(401), guest: status(422), fellow: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/admin/people/roles",
+    method: "POST",
+    path: "/api/admin/people/roles",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {
     route: "/api/admin/badges",

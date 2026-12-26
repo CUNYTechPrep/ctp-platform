@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-import { RoleBadge } from "@/components/ctp/role-badge";
+import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar, initialsFor } from "@/components/ctp/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,13 +25,13 @@ export function UserMenu({
   name,
   email,
   image,
-  role,
+  roles,
   publicId,
 }: {
   name: string;
   email: string;
   image: string | null;
-  role: Role;
+  roles: readonly Role[];
   publicId: string;
 }) {
   const displayName = name.trim() || email;
@@ -75,9 +75,7 @@ export function UserMenu({
         <DropdownMenuLabel className="flex flex-col gap-2 font-normal">
           <span className="truncate text-sm font-medium text-foreground">{displayName}</span>
           <span className="truncate text-xs text-muted-foreground">{email}</span>
-          <span>
-            <RoleBadge role={role} />
-          </span>
+          <RoleBadges roles={roles} />
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
@@ -89,7 +87,7 @@ export function UserMenu({
         <DropdownMenuItem asChild>
           <Link href={`/people/${publicId}`}>Your public profile</Link>
         </DropdownMenuItem>
-        {role === "STAFF" ? (
+        {roles.includes("STAFF") ? (
           <DropdownMenuItem asChild>
             <Link href="/admin">Admin</Link>
           </DropdownMenuItem>

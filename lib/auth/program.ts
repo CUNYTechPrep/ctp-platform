@@ -15,9 +15,9 @@ import { getSession, requireUser, withViewer } from "./session";
 export const isInProgram = cache(async (): Promise<boolean> => {
   const session = await getSession();
   if (!session) return false;
-  if (inProgram(session.user.role, null)) return true;
-  if (session.user.role === "GUEST") return false;
-  return withViewer(async (viewer, db) => viewer !== null && inProgram(viewer.user.role, await loadHomeworkViewer(db, viewer.user)));
+  if (inProgram(session.user.roles, null)) return true;
+  if (session.user.roles.includes("GUEST")) return false;
+  return withViewer(async (viewer, db) => viewer !== null && inProgram(viewer.user.roles, await loadHomeworkViewer(db, viewer.user)));
 });
 
 /** For the design system: sign-in when signed out, and a 403 for everyone who isn't in the program. */

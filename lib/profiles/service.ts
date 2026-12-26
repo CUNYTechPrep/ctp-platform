@@ -4,7 +4,7 @@
 
 import { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import type { Role } from "../roles";
+import { hasRole, rolesOf, type Role } from "../roles";
 import type { ProfileInput } from "./validation";
 import { profileData } from "./validation";
 import { defaultVisibilityFor, visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
@@ -48,11 +48,11 @@ const PROFILE_SELECT = {
  * address. Visibility follows defaultVisibilityFor. Two racing calls for the same user:
  * the loser's unique-violation reads the winner's row.
  */
-export async function ensureProfile(db: Db, user: { id: string; role: Role }): Promise<ProfileRow> {
+export async function ensureProfile(db: Db, user: { id: string; roles: readonly Role[] }): Promise<ProfileRow> {
   const existing = await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT });
   if (existing) return existing;
   try {
-    return await db.profile.create({ data: { userId: user.id, visibility: defaultVisibilityFor(user.role) }, select: PROFILE_SELECT });
+    return await db.profile.create({ data: { userId: user.id, visibility: defaultVisibilityFor(user.roles) }, select: PROFILE_SELECT });
   } catch (error) {
     const winner = isUniqueViolation(error) ? await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT }) : null;
     if (!winner) throw error;
@@ -111,6 +111,7 @@ export async function findProfile(db: Db, publicId: string) {
           id: true,
           name: true,
           role: true,
+          extraRoles: true,
           status: true,
           badges: { select: { kind: true, level: true, shown: true } },
           cohortMemberships: {
@@ -154,7 +155,7 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
           status: "ACTIVE",
           // Someone who hasn't said their name yet can't be found by it. The header asks them for it.
           NOT: { name: "" },
-          ...(filters.role ? { role: filters.role } : {}),
+          ...(filters.role ? hasRole(filters.role) : {}),
           ...(filters.q ? { name: { contains: filters.q, mode: "insensitive" } } : {}),
           ...(filters.cohort
             ? { cohortMemberships: { some: { cohort: { slug: filters.cohort } } } }
@@ -178,9 +179,9 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
         avatarKey: true,
         skills: true,
         visibility: true,
-        user: { select: { name: true, role: true } },
+        user: { select: { name: true, role: true, extraRoles: true } },
       },
     }),
   ]);
-  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows };
+  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows: rows.map(({ user, ...row }) => ({ ...row, user: { name: user.name, roles: rolesOf(user) } })) };
 }

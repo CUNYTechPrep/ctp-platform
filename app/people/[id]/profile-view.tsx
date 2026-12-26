@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
-import { RoleBadge } from "@/components/ctp/role-badge";
+import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { HomeworkFeed } from "@/components/homework/homework-feed";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +14,7 @@ import type { Role } from "@/lib/roles";
 
 export type PublicProfileViewProps = {
   name: string;
-  role: Role;
+  roles: readonly Role[];
   headline: string | null;
   pronouns: string | null;
   location: string | null;
@@ -38,7 +38,7 @@ export type PublicProfileViewProps = {
 // this component only shows the values it is given (also used in Storybook).
 export function PublicProfileView({
   name,
-  role,
+  roles,
   headline,
   pronouns,
   location,
@@ -75,7 +75,7 @@ export function PublicProfileView({
             <div className="flex flex-wrap items-center gap-4">
               <UserAvatar name={name} image={avatarSrc} size="xl" />
               <div className="flex flex-col gap-2">
-                <RoleBadge role={role} />
+                <RoleBadges roles={roles} />
                 <p className="text-sm text-muted-foreground">
                   {[pronouns, location].filter(Boolean).join(" · ") || "No pronouns or location added"}
                 </p>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/ctp/page-header";
-import { RoleBadge } from "@/components/ctp/role-badge";
+import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,9 +32,7 @@ export default async function MePage() {
           <div className="flex min-w-0 flex-col gap-1">
             <p className="font-medium">{displayName}</p>
             <p className="truncate text-sm text-muted-foreground">{user.email}</p>
-            <div>
-              <RoleBadge role={user.role} />
-            </div>
+            <RoleBadges roles={user.roles} />
           </div>
         </CardContent>
         <CardFooter className="flex flex-wrap gap-2">
