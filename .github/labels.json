@@ -5,7 +5,7 @@
     { "name": "type: bug", "color": "d73a4a", "description": "Something does not work as described" },
     { "name": "type: chore", "color": "c5def5", "description": "Tooling, refactors, dependencies" },
     { "name": "type: docs", "color": "0075ca", "description": "Documentation only" },
-    { "name": "type: data", "color": "5319e7", "description": "A Data team analysis or model" },
+    { "name": "type: data", "color": "5319e7", "description": "An analysis of the platform's data" },
     { "name": "type: experiment", "color": "8a63d2", "description": "A proposed or running experiment" },
 
     { "name": "module: core", "color": "0e8a16", "description": "Sign-in, roles, profiles, shared schema" },

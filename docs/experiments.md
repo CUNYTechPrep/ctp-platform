@@ -1,6 +1,6 @@
 # Experiments and feature flags
 
-The Data teams can run any experiment they design on the platform: A/B tests,
+The software factory teams can run any experiment they design on the platform: A/B tests,
 A/B/n tests with uneven weights, parameter tests where each variant carries
 settings, holdouts, and staged ramps. Feature flags are the simpler tool: a
 switch staff can turn on or off, for everyone or a share of people, without a
@@ -109,7 +109,7 @@ if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, role: u
 - Logged-out visitors get a flag only at 100% with no role filter.
 - Until the Admin team builds a screen for it, staff change flags in Prisma
   Studio (`pnpm db:studio`) or with SQL on the right database.
-- `analytics.feature_flags` shows the Data teams each flag's state.
+- `analytics.feature_flags` shows the software factory teams each flag's state.
 
 ## Code
 
