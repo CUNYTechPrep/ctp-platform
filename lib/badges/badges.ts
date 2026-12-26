@@ -1,0 +1,57 @@
+// The badges a fellow can have: a level on the FE ladder, and one for each role
+// they took on a team. Pure, shared by the pages and the routes.
+
+import { z } from "zod";
+
+/** Everyone starts at the first one, so it's never given and profiles don't show it. */
+export const LEVELS = [1, 2, 3, 4] as const;
+export type Level = (typeof LEVELS)[number];
+
+export const ROLE_BADGES = ["TPM", "DEVOPS", "SECURITY", "PLATFORM"] as const;
+export type RoleBadgeKind = (typeof ROLE_BADGES)[number];
+
+export type Badges = { level: Level; roles: RoleBadgeKind[] };
+export type BadgeKind = "LEVEL" | RoleBadgeKind;
+export type BadgeRow = { kind: BadgeKind; level: number | null; shown: boolean };
+
+const ROLE_BADGE_LABELS: Record<RoleBadgeKind, string> = { TPM: "TPM", DEVOPS: "DevOps", SECURITY: "Security", PLATFORM: "Platform" };
+export const levelLabel = (level: Level) => `FE${level}`;
+export const roleBadgeLabel = (role: RoleBadgeKind) => ROLE_BADGE_LABELS[role];
+
+export function badgesFrom(rows: readonly Pick<BadgeRow, "kind" | "level">[]): Badges {
+  const level = rows.find(({ kind }) => kind === "LEVEL")?.level;
+  return { level: LEVELS.find((each) => each === level) ?? 1, roles: ROLE_BADGES.filter((role) => rows.some(({ kind }) => kind === role)) };
+}
+
+/** One badge to look at. Pictures are in public/badges. */
+export type BadgeToSee = { kind: BadgeKind; label: string; picture: string; shown: boolean };
+
+const picture = (name: string) => `/badges/${name.toLowerCase()}.webp`;
+const levelToSee = (level: Level, shown: boolean): BadgeToSee => ({ kind: "LEVEL", label: levelLabel(level), picture: picture(levelLabel(level)), shown });
+const roleToSee = (role: RoleBadgeKind, shown: boolean): BadgeToSee => ({ kind: role, label: roleBadgeLabel(role), picture: picture(role), shown });
+
+/** The badges on someone's profile, the level first. Others get only the ones the owner shows. */
+export function badgesOnProfile(rows: readonly BadgeRow[], isOwner: boolean): BadgeToSee[] {
+  const mine = rows.filter(({ shown }) => isOwner || shown);
+  const { level, roles } = badgesFrom(mine);
+  const isShown = (kind: BadgeKind) => mine.some((row) => row.kind === kind && row.shown);
+  return [...(level > 1 ? [levelToSee(level, isShown("LEVEL"))] : []), ...roles.map((role) => roleToSee(role, isShown(role)))];
+}
+
+/** Every badge for the staff's list, with FE1 for someone who starts out. */
+export const badgesForStaff = ({ level, roles }: Badges): BadgeToSee[] => [levelToSee(level, true), ...roles.map((role) => roleToSee(role, true))];
+
+const level = z.union(LEVELS.map((each) => z.literal(each)));
+
+/** One change. It says what the page showed, so nobody undoes a change they haven't seen. */
+export const badgeChangeSchema = z.object({
+  userId: z.string().min(1).max(64),
+  change: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("LEVEL"), from: level, to: level }).refine(({ from, to }) => from !== to, "Pick another level."),
+    z.object({ kind: z.enum(ROLE_BADGES), give: z.boolean() }),
+  ]),
+});
+export type BadgeChange = z.infer<typeof badgeChangeSchema>["change"];
+
+/** Showing a badge, or hiding it. It names the badge they saw, so a level that came meanwhile isn't shown by accident. */
+export const badgeShownSchema = z.object({ badge: z.string().max(20), shown: z.boolean() });

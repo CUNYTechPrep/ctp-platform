@@ -112,6 +112,12 @@ export const PAGES = {
   "/admin/people": {
     variants: [{ name: "people", path: "/admin/people", expect: STAFF_ONLY }],
   },
+  "/admin/badges": {
+    variants: [
+      { name: "badges", path: "/admin/badges", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
+    ],
+  },
   "/homework": {
     // The guest isn't in a section, and reads what to do about it.
     variants: [
@@ -238,6 +244,18 @@ export const APIS = [
     route: "/api/admin/invitations/import",
     method: "POST",
     path: "/api/admin/invitations/import",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/me/badges",
+    method: "PUT",
+    path: "/api/me/badges",
+    expect: { "signed-out": status(401), guest: status(422), fellow: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/admin/badges",
+    method: "POST",
+    path: "/api/admin/badges",
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {

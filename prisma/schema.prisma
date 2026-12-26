@@ -115,6 +115,7 @@ model User {
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
   shareFlags              ShareFlag[]
   chatMessages            ChatMessage[]
+  badges                  Badge[]
 
   @@map("users")
 }
@@ -198,6 +199,35 @@ model Profile {
 
   @@index([visibility])
   @@map("profiles")
+}
+
+/// What a badge is for: the FE ladder, or a role someone had on a team.
+enum BadgeKind {
+  LEVEL
+  TPM
+  DEVOPS
+  SECURITY
+  PLATFORM
+}
+
+/// A badge someone has now. Staff give them and take them away (lib/badges), and the
+/// audit log has who and when. Everyone is at FE1, so that level has no row.
+model Badge {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      BadgeKind
+  /// 2 to 4 for LEVEL, and null for the others. A CHECK constraint keeps it so.
+  level     Int?
+  /// Whether others see it on the profile. Theirs to turn on, also for a new level.
+  shown     Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// One level at a time, and each role badge once.
+  @@unique([userId, kind])
+  @@map("badges")
 }
 
 // ---------------------------------------------------------------------------
