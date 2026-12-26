@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Drawn, Earlier } from "@/lib/homework/describe-drawing";
 import { MAX_DESCRIPTION_CHARS, MAX_EARLIER } from "@/lib/homework/design-limits";
 import type { Diagram } from "@/lib/homework/diagram";
-import { fromFlow, toFlow } from "@/lib/homework/diagram-flow";
+import { fromFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
 import { applyChanges, changeToText } from "@/lib/homework/table-changes";
 
 /** Asks for the changes a message makes to a drawing. `problem` says why there are none. */
@@ -34,8 +34,8 @@ const DONE = { used: "It's in your drawing.", "not-used": "Not used.", undone: "
 
 /** What a drawing says, as the editor hands it back. Moving a table around changes nothing here. */
 const meaningOf = (diagram: Diagram) => {
-  const flow = toFlow(diagram);
-  const { nodes, edges } = fromFlow(flow.nodes, flow.edges);
+  // Not through toFlow, which finds every arrow's way around the pieces. This runs on each key they press.
+  const { nodes, edges } = fromFlow(diagram.nodes, diagram.edges.map(toFlowEdge));
   return JSON.stringify([nodes.map(({ id, data }) => [id, data]), edges]);
 };
 
@@ -123,7 +123,17 @@ export function DescribeDrawing({ system = false, diagram, onAsk, onReplace, onO
               <Button type="button" size="sm" onClick={() => put(at, next)}>
                 Use this
               </Button>
-              <Button type="button" size="sm" variant="outline" className="text-foreground" onClick={() => mark(at, { state: "not-used" })}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="text-foreground"
+                onClick={() => {
+                  mark(at, { state: "not-used" });
+                  // This button is gone now.
+                  box.current?.focus();
+                }}
+              >
                 Don&apos;t use it
               </Button>
             </div>

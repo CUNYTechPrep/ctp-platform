@@ -37,7 +37,10 @@ when only one section has it, and `interviewPrep` and `opensAfter`, for [small t
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
-covers "hashmap" and "hash-map" too, and the other way around.
+covers "hashmap" and "hash-map" too, and the other way around. So "first_name" on the
+list also refuses "the first name", and "todo" refuses "to do". A name with a capital
+inside it, like `forEach`, only covers itself. List both spellings of a word with a digit
+("base64", "base-64"), and list code with its spaces: "n - 1" covers "n-1".
 
 With `interviewer: true`, `staff/facts.md` has three parts:
 
@@ -241,8 +244,8 @@ the right of the drawing, and under it on a phone. The last few messages go alon
 - It draws only what they say, because choosing the tables is the exercise. The
   prompt says so, and code checks it (`lib/homework/describe-drawing.ts`): a new name has to be
   words they typed next to each other (`own-words.ts`), and an arrow is drawn only
-  when they say something connects. What fails is left out, and the page says so
-  without naming it.
+  when they say that those two connect: a sentence names both, or names one and says “it”.
+  What fails is left out, and the page says so without naming it.
 - A name one letter off still finds a table, column or piece that's drawn, unless it could be
   two of them. A new name keeps their spelling. It never matches by meaning: “client” isn't
   `customer`.
@@ -370,7 +373,8 @@ the rules, and every page and route asks it.
 
 Homework for one section stays with that section's TA, also after a fellow moves
 to the other one or leaves. What they turned in or asked to be excused from for that
-section only keeps a row in its grid, marked “Not in this section anymore”. The rest
+section only keeps a row in its grid, marked “Not in this section anymore”. A request
+that got a no has no cell there, only its line under “Answered”. The rest
 of their work goes along to their new section. For someone who isn't in any section,
 an instructor can still open that by its link.
 

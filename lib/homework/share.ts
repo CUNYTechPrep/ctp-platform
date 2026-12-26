@@ -5,7 +5,7 @@
 import type { Db } from "../auth/store";
 import { canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
 import type { HomeworkKindName } from "./problem-files";
-import { canBeShared, type HomeworkReview } from "./share-state";
+import { canBeShared, hasItem, type HomeworkReview } from "./share-state";
 
 /** Flags an answer, or changes the note on it. With null the flag goes away, and its note with it. */
 export async function flagToShare(db: Db, viewer: HomeworkViewer, submissionId: string, note: string | null): Promise<"saved" | "missing" | "not-turned-in"> {
@@ -26,7 +26,7 @@ export async function flagToShare(db: Db, viewer: HomeworkViewer, submissionId: 
   return "saved";
 }
 
-export type FlaggedAnswer = { submissionId: string; fellow: string; week: number; title: string; kind: HomeworkKindName; note: string };
+export type FlaggedAnswer = { submissionId: string; fellow: string; /** Moved to another section since, so they aren't in this class. */ left: boolean; week: number; title: string; kind: HomeworkKindName; note: string };
 
 /** What's flagged in a section, for one review class or all of it, in the order of the homework. */
 export async function loadFlagged(db: Db, section: ReviewSection, review: HomeworkReview | null): Promise<FlaggedAnswer[]> {
@@ -39,7 +39,7 @@ export async function loadFlagged(db: Db, section: ReviewSection, review: Homewo
       },
     },
     orderBy: [{ submission: { item: { week: "asc" } } }, { submission: { item: { position: "asc" } } }, { submission: { user: { name: "asc" } } }],
-    select: { note: true, submission: { select: { id: true, user: { select: { name: true } }, version: { select: { title: true } }, item: { select: { week: true, kind: true } } } } },
+    select: { note: true, submission: { select: { id: true, user: { select: { name: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true } } } } } }, version: { select: { title: true } }, item: { select: { week: true, kind: true, sectionId: true } } } } },
   });
-  return rows.map(({ note, submission: { id, user, version, item } }) => ({ submissionId: id, fellow: user.name.trim() || "No name", week: item.week, title: version.title, kind: item.kind, note }));
+  return rows.map(({ note, submission: { id, user, version, item } }) => ({ submissionId: id, fellow: user.name.trim() || "No name", left: !hasItem(item.sectionId, user.sectionMemberships.map((membership) => membership.section)), week: item.week, title: version.title, kind: item.kind, note }));
 }

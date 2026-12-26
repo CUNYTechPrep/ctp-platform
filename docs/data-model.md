@@ -166,7 +166,8 @@ pnpm dev                        # then open http://localhost:5173/api/health?che
 `_test` after the name (`ctp_dev_test`), makes it when it isn't there, and applies the
 migrations first (`scripts/test-database/`). It has to be on your own computer. With a
 `DATABASE_URL` anywhere else, such as Neon, the tests that need a database fail and
-nothing is written. You can drop the test database at any time.
+nothing is written. You can drop the test database at any time. If your own database's name
+already ends in `_test`, the tests use that one, so give the one you work in another name.
 
 The seed exits with `DATABASE_URL is not set` if `.env` has no value.
 

@@ -42,6 +42,8 @@ export function createDraftSaver({ updatedAt, send, onState, newId = randomId }:
   let going: Promise<void> | null = null;
   let state: SaveState = "idle";
   let why: string | undefined;
+  /** From a try that didn't work until one that does. The next try can take a while, and it isn't saved during that either. */
+  let failing = false;
   /** Set once saving can't work again without a reload. */
   let over = false;
   /** Set once the page is done with this. What is waiting gets its last try, and no more after it. */
@@ -63,6 +65,7 @@ export function createDraftSaver({ updatedAt, send, onState, newId = randomId }:
     latest = at;
     name = newId();
     tries = 0;
+    failing = false;
   };
 
   async function sendOnce() {
@@ -79,6 +82,7 @@ export function createDraftSaver({ updatedAt, send, onState, newId = randomId }:
     }
     // Keep what didn't get through. Anything typed since then wins.
     pending = merge(sending, pending);
+    failing = true;
     const end = answer && (OVER[answer.status] ?? (answer.status < 500 && answer.status !== 429 ? "refused" : undefined));
     if (end === "refused") {
       // Too long, for example. The server says which, and the next change tries again.
@@ -122,7 +126,7 @@ export function createDraftSaver({ updatedAt, send, onState, newId = randomId }:
     },
     /** Something isn't saved, and one more try as they leave most likely won't help. */
     get stuck() {
-      return !isEmpty(pending) && (over || state === "retrying" || state === "refused");
+      return failing && (!isEmpty(pending) || going !== null);
     },
     get updatedAt() {
       return latest;

@@ -26,3 +26,6 @@ export const nextReview = (week: number | null) => REVIEWS.find((review) => revi
 
 /** What a fellow sees on an answer of theirs that was flagged. */
 export type SharedAnswer = { note: string; review: { week: number; at: Date | null } | null };
+
+/** Whether a fellow in these sections has a homework item: one that every section gets, or one of their own section. */
+export const hasItem = (itemSectionId: string | null, theirSections: readonly { id: string }[]) => (itemSectionId === null ? theirSections.length > 0 : theirSections.some(({ id }) => id === itemSectionId));

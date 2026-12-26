@@ -14,7 +14,7 @@ const TOO_LONG_MS = 6_000;
  * the way it was first loaded, without what they typed on it, and saving from
  * there is refused. So it gets the page again first.
  */
-export function LatestWork({ userId, itemId, updatedAt, reload = () => window.location.reload(), children }: { userId: string; itemId: string; updatedAt: string | null; reload?: () => void; children: ReactNode }) {
+export function LatestWork({ userId, itemId, updatedAt, reload = () => window.location.reload(), beside, children }: { userId: string; itemId: string; updatedAt: string | null; reload?: () => void; /** The problem, which they can read while they wait. */ beside?: ReactNode; children: ReactNode }) {
   const router = useRouter();
   const [state, setState] = useState<"checking" | "ready" | "slow">(() => (typeof window === "undefined" || !cameBack(userId, itemId) ? "ready" : "checking"));
   const [saveIsOver, setSaveIsOver] = useState(false);
@@ -38,22 +38,31 @@ export function LatestWork({ userId, itemId, updatedAt, reload = () => window.lo
   }, [waiting, userId, itemId, updatedAt, router]);
 
   if (state === "ready") return children;
-  return (
+  const status = (
     <div role="status" className="grid justify-items-start gap-3 rounded-lg border border-border p-4">
-      <p>{state === "slow" ? "Your latest work isn't here yet. It's saved, and reloading the page gets it." : "Getting your latest work…"}</p>
-      {state === "slow" && (
+      <p>{state !== "slow" ? "Getting your latest work…" : saveIsOver ? "Your latest work isn't here yet. It's saved, and reloading the page gets it." : "Your last change is still being saved. Keep this page open until it is."}</p>
+      {/* Not before the save is over, because a reload would end it. */}
+      {state === "slow" && saveIsOver && (
         <Button type="button" size="sm" onClick={reload}>
           Reload the page
         </Button>
       )}
     </div>
   );
+  return beside ? (
+    <div className="grid gap-6">
+      {status}
+      {beside}
+    </div>
+  ) : (
+    status
+  );
 }
 
 /** The answer, once it's the latest. */
 export function LatestAnswer(props: AnswerProps) {
   return (
-    <LatestWork userId={props.userId} itemId={props.itemId} updatedAt={props.updatedAt}>
+    <LatestWork userId={props.userId} itemId={props.itemId} updatedAt={props.updatedAt} beside={props.beside}>
       <Answer {...props} />
     </LatestWork>
   );

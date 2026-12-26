@@ -404,7 +404,8 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
             </li>
           ))}
           {edges.map((edge) => {
-            const end = (id: string, column: unknown) => (typeof column === "string" ? `${nameOf(id)}.${column}` : nameOf(id));
+            // Without a column that has been taken out of its table since, like the drawing itself.
+            const end = (id: string, column: unknown) => (typeof column === "string" && nodes.find((node) => node.id === id)?.data.columns?.includes(column) ? `${nameOf(id)}.${column}` : nameOf(id));
             const name = `${end(edge.source, edge.data?.sourceColumn)} ${edge.data?.bothWays ? "and" : "to"} ${end(edge.target, edge.data?.targetColumn)}`;
             return (
               <li key={edge.id} className="flex items-center gap-2 px-4 py-2">

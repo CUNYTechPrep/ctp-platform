@@ -16,7 +16,7 @@ async function send(submissionId: string, note: string | null): Promise<string |
 }
 
 /** For a TA or an instructor who reads an answer: flags it to share in class, with a note for the fellow. */
-export function ShareFlag({ submissionId, fellow, note: saved, week, onSend = send }: { submissionId: string; fellow: string; /** Null when it isn't flagged. */ note: string | null; /** The review class it's for, if there is one. */ week: number | null; /** Stories pass their own. */ onSend?: typeof send }) {
+export function ShareFlag({ submissionId, fellow, note: saved, week, left = false, onSend = send }: { submissionId: string; fellow: string; /** Null when it isn't flagged. */ note: string | null; /** The review class it's for, if there is one. */ week: number | null; /** They moved to another section, which doesn't have this homework. */ left?: boolean; /** Stories pass their own. */ onSend?: typeof send }) {
   const [note, setNote] = useState(saved ?? "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export function ShareFlag({ submissionId, fellow, note: saved, week, onSend = se
         <Label htmlFor={`${id}-note`}>Note for Fellow</Label>
         <Textarea id={`${id}-note`} aria-describedby={`${id}-who`} rows={3} value={note} maxLength={MAX_NOTE_CHARS} readOnly={busy} onChange={(event) => setNote(event.target.value)} />
         <p id={`${id}-who`} className="text-sm text-muted-foreground">
-          {fellow} sees the flag and this note. Other fellows don&apos;t. You can leave it empty.
+          {left ? `${fellow} doesn't have this homework anymore, so they won't see the flag or this note. Other fellows won't either.` : `${fellow} sees the flag and this note. Other fellows don't.`} You can leave it empty.
         </p>
       </div>
       <div className="flex flex-wrap gap-2">

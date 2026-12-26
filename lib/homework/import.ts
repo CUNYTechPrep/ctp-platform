@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 
 import type { Db } from "../auth/store";
-import { LONG_WRITE } from "./long-write";
+import { lockCohort, LONG_WRITE } from "./long-write";
 import type { ParsedProblem } from "./problem-files";
 
 export type ImportedProblem = { versionId: string; slug: string; week: number; title: string; version: number; change: "new" | "changed" | "unchanged" };
@@ -49,7 +49,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
   try {
     const saved = await db.$transaction(async (tx) => {
       // One import at a time for a cohort, so two can't take the same spot. Always in the same order, so they can't block each other.
-      for (const id of [...cohorts.values()].map((cohort) => cohort.id).sort()) await tx.$executeRaw`SELECT 1 FROM "cohorts" WHERE "id" = ${id} FOR UPDATE`;
+      for (const id of [...cohorts.values()].map((cohort) => cohort.id).sort()) await lockCohort(tx, id);
       const out: ImportedProblem[] = [];
       const placed: { id: string; cohortId: string; sectionId: string | null; problem: ParsedProblem }[] = [];
       for (const problem of problems) {

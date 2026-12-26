@@ -144,9 +144,9 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     const after = (text: string, added: string) => `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${added}`;
     // A quote is from the log, and Agents has a box for that.
     if (dimension === "agents") {
-      const turns = after(claims.agents.turns ?? claims.agents.link, quote);
+      const turns = after(claims.agents.turns ?? "", quote);
       if (turns.length > MAX_TURNS_CHARS) return false;
-      saveClaims({ ...claims, agents: { ...claims.agents, turns, link: "" } });
+      saveClaims({ ...claims, agents: { ...claims.agents, turns } });
       return true;
     }
     const text = after(claim.text, `“${quote}”`);

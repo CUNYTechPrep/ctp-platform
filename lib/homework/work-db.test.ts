@@ -19,6 +19,7 @@ import { loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
+import { lockCohort } from "./long-write";
 import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
@@ -466,7 +467,8 @@ describe("after a fellow moves to the other section", () => {
       expect(await flagToShare(db, ta, only, "Nice.")).toBe("saved");
       expect(await flagToShare(db, ta, shared, "Nice.")).toBe("missing");
       const [section] = await reviewSections(db, ta);
-      expect((await loadFlagged(db, section!, null)).map(({ submissionId }) => submissionId)).toEqual([only]);
+      expect((await loadFlagged(db, section!, null)).map(({ submissionId, left }) => [submissionId, left])).toEqual([[only, true]]);
+      expect(await loadReviewedWork(db, ta, only, BEFORE_DUE)).toMatchObject({ share: { note: "Nice.", left: true } });
     } finally {
       await move("cy", "friday", "tuesday");
     }
@@ -480,7 +482,10 @@ describe("after a fellow moves to the other section", () => {
       expect((await theirs("cy")).row).toBeUndefined();
       const [only, shared] = [await ask("library-hold"), await ask("longest-name")];
       expect(await theirs("cy")).toMatchObject({ excuses: [only.id], progress: [null, null, "excuse-asked", null, null] });
-      const answer = async (id: string) => answerExcuse(db, await viewerOf("ta"), id, { approve: true, askedAt: BEFORE_DUE }, BEFORE_DUE);
+      const answer = async (id: string, approve = true) => answerExcuse(db, await viewerOf("ta"), id, { approve, askedAt: BEFORE_DUE }, BEFORE_DUE);
+      // After a no there's nothing for them to do here, so nothing is late, and the TA can still change it.
+      expect(await answer(only.id, false)).toBe("answered");
+      expect(await theirs("cy", 1, AFTER_DUE)).toEqual({ row: undefined, excuses: [only.id], progress: undefined });
       expect([await answer(only.id), await answer(shared.id)]).toEqual(["answered", "missing"]);
       expect((await theirs("cy")).progress).toEqual([null, null, "excused", null, null]);
     } finally {
@@ -703,11 +708,11 @@ describe("sharing an answer in class", () => {
   it("lists it for its review class, and tells the fellow with the note", async () => {
     const id = await turnedIn("cy", "longest-name");
     expect(await flag("ta", id, "Your loop")).toBe("saved");
-    expect(await flagged("ta", 3)).toEqual([{ submissionId: id, fellow: "cy", week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
+    expect(await flagged("ta", 3)).toEqual([{ submissionId: id, fellow: "cy", left: false, week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
     expect([await flagged("ta", 4), await flagged("teacher", 3, "friday")]).toEqual([[], []]);
     expect((await problem("cy", "longest-name"))!.shared).toEqual({ note: "Your loop", review: { week: 3, at: null } });
     expect((await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE))[0]!.items.map(({ shared }) => shared)).toEqual([true, false, false, false]);
-    expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", week: 3 } });
+    expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", week: 3, left: false } });
 
     // The instructor changes the note, and then takes the flag off.
     expect(await flag("teacher", id, "Your test names")).toBe("saved");
@@ -810,12 +815,14 @@ it("doesn't publish a draft that is drawn another way than what is out", async (
   expect(await publishVersion(db, second.problems[0]!.versionId, null)).toBe("drawn-differently");
 });
 
-it("publishing waits for an import that is still going", async () => {
+it("publishing waits for an import that is still going, and joining the cohort doesn't", async () => {
   const result = await importProblems(db, [{ ...problems.find(({ slug }) => slug === "coat-check")!, prompt: "During an import." }]);
   if (!result.ok) throw new Error(result.errors.join());
   let publishing: Promise<string> | undefined;
   await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM "cohorts" WHERE "id" = ${cohortId} FOR UPDATE`;
+    await lockCohort(tx, cohortId);
+    const joins = db.section.create({ data: { cohortId, name: "Joins", slug: "joins-meanwhile" } }).then(({ id }) => db.section.delete({ where: { id } })).then(() => "joined");
+    expect(await Promise.race([joins, new Promise((resolve) => setTimeout(resolve, 2_000, "waiting"))])).toBe("joined");
     publishing = publishVersion(db, result.problems[0]!.versionId, null);
     expect(await Promise.race([publishing, new Promise((resolve) => setTimeout(resolve, 150, "waiting"))])).toBe("waiting");
   });

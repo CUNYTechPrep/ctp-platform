@@ -119,6 +119,7 @@ export const NotUsed: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Don't use it" }));
     await expect(canvas.queryByRole("button", { name: "Use this" })).toBeNull();
     await expect(canvas.getByText("Not used.")).toBeVisible();
+    await expect(canvas.getByLabelText(BOX)).toHaveFocus();
     await expect(onChange).not.toHaveBeenCalled();
   },
 };

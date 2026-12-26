@@ -156,9 +156,13 @@ async function run(request: RunRequest) {
 
   const giveTo = (worker: Loaded) => {
     loaded = worker;
+    let started = false;
     worker.handlers.crash = (reason) => finish({ status: "unavailable", reason }, false);
     worker.handlers.message = (message) => {
       if (message.type !== "event" || over || loaded !== worker) return;
+      if (message.event.type === "started") started = true;
+      // What comes before that is still from the last run, which can go on printing.
+      else if (language === "python" && !started && message.event.type !== "ended") return;
       // Printing never restarts the clock. Only the start of the code and of each test does.
       if (message.event.type === "started" || message.event.type === "test-started") startClock();
       if (message.event.type === "ended") finish(message.event.end, !message.broken);

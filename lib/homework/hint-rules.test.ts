@@ -20,6 +20,7 @@ describe("saysNever", () => {
     ["what does count+=1 do", "count += 1"],
     ["the ownerid", "owner_id"],
     ["one to many", "one-to-many"],
+    ["names.forEach goes over them", "forEach"],
   ])("finds %j when the list has %j", (text, phrase) => expect(saysNever(text, [phrase])).toBe(phrase));
   it.each([
     ["put the coat away", "a way"],
@@ -28,6 +29,8 @@ describe("saysNever", () => {
     ["Which hash, and which map?", "hash map"],
     ["the longest name. Length matters", "longest.length"],
     ["set it up", "setup"],
+    ["or once for each of them?", "forEach"],
+    ["What is the index of the first one?", "indexOf"],
   ])("leaves %j alone when the list has %j", (text, phrase) => expect(saysNever(text, [phrase])).toBeNull());
   it("only finds whole words", () => expect(saysNever("unlock the clock", ["lock"])).toBeNull());
   it("counts the signs in a piece of code", () => {
