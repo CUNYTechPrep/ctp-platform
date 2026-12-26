@@ -5,7 +5,7 @@ import "./diagram.css";
 
 import { Background, ConnectionMode, Controls, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Edge } from "@xyflow/react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { DescribeDrawing, type AskToDraw } from "@/components/homework/describe-drawing";
 import { diagramEdgeTypes } from "@/components/homework/diagram-edge";
@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_ARROWS, MAX_PIECES } from "@/lib/homework/design-limits";
 import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
@@ -35,11 +36,55 @@ export type DiagramEditorProps = {
   /** The exercise, for the chat they can download. Without it, the file goes by `label`. */
   title?: string;
   onChange: (diagram: Diagram) => void;
-  /** Draws what they describe. Then that's how they draw, and the forms only come when it's out. Left out where describing isn't offered. */
+  /** Draws what they describe, in a chat next to the drawing. The forms are then in a tab beside it. Left out where describing isn't offered. */
   onDescribe?: AskToDraw;
 };
 
-function PieceForm({ label, kinds, editing, onSubmit, onCancel }: { /** Names the drawing. There can be a few on a page. */ label: string; kinds: DiagramKind[]; editing: DiagramFlowNode | null; onSubmit: (piece: DiagramFlowNode["data"]) => boolean; onCancel: () => void }) {
+/** Keeps what they changed in an open form. False when it can't be kept the way they typed it, and the form says why. */
+type Settle = RefObject<(() => boolean) | null>;
+/** What an open form needs, besides what it's about. */
+type Opened = { settle: Settle; /** A new one each time they pick it, so its first box gets the focus again. */ picked: { focus: boolean }; onClose: () => void; onRemove: () => void };
+
+/** Puts them in the first box to change, with what it says selected. The page stays where it is. */
+function useFocusOn(box: RefObject<HTMLInputElement | null>, picked: Opened["picked"] | undefined) {
+  useEffect(() => {
+    if (!picked?.focus) return;
+    box.current?.focus({ preventScroll: true });
+    box.current?.select();
+  }, [box, picked]);
+}
+
+/** Escape closes a form that's open on something. In a list that's open in it, Escape is about the list. */
+const onEscape = (close: (() => void) | undefined) => (event: KeyboardEvent<HTMLFormElement>) => {
+  if (event.key === "Escape" && close && event.currentTarget.contains(event.target as Node)) close();
+};
+
+/** Save, Cancel and Remove for something that's drawn, or one button to add it. */
+function FormButtons({ add, ready, opened }: { add: ReactNode; ready: boolean; opened: Opened | undefined }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" size="sm" disabled={!ready}>
+        {opened ? "Save" : (
+          <>
+            <Plus aria-hidden="true" /> {add}
+          </>
+        )}
+      </Button>
+      {opened && (
+        <>
+          <Button type="button" size="sm" variant="outline" onClick={opened.onClose}>
+            Cancel
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={opened.onRemove}>
+            <Trash2 aria-hidden="true" /> Remove
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function PieceForm({ label, kinds, editing, opened, onSubmit }: { /** Names the drawing. There can be a few on a page. */ label: string; kinds: DiagramKind[]; editing?: DiagramFlowNode; opened?: Opened; onSubmit: (piece: DiagramFlowNode["data"]) => boolean }) {
   const id = useId();
   const [kind, setKind] = useState<DiagramKind>(editing?.data.kind ?? kinds[0]!);
   const [name, setName] = useState(editing?.data.label ?? "");
@@ -48,19 +93,27 @@ function PieceForm({ label, kinds, editing, onSubmit, onCancel }: { /** Names th
   /** What can't be kept the way they typed it. */
   const [problem, setProblem] = useState("");
   const nameBox = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (editing) nameBox.current?.focus();
-  }, [editing]);
+  useFocusOn(nameBox, opened?.picked);
+  const typed = JSON.stringify([kind, name, columns, keys]);
+  const [before] = useState(typed);
+  useImperativeHandle(opened?.settle, () => () => typed === before || save());
+
+  function save(): boolean {
+    const label = name.trim();
+    if (!label) {
+      setProblem("It needs a name.");
+      return false;
+    }
+    const table = kind === "table" ? readTableForm(columns, keys) : null;
+    setProblem(table?.ok === false ? table.message : "");
+    if (table?.ok === false) return false;
+    return onSubmit({ label, kind, ...(table && { columns: table.columns, ...(table.keys.length > 0 && { keys: table.keys }) }) });
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const label = name.trim();
-    if (!label) return;
-    const table = kind === "table" ? readTableForm(columns, keys) : null;
-    setProblem(table?.ok === false ? table.message : "");
-    if (table?.ok === false) return;
-    const added = onSubmit({ label, kind, ...(table && { columns: table.columns, ...(table.keys.length > 0 && { keys: table.keys }) }) });
-    if (editing || !added) return;
+    if (!save()) return;
+    if (opened) return opened.onClose();
     setName("");
     setColumns("");
     setKeys("");
@@ -69,7 +122,7 @@ function PieceForm({ label, kinds, editing, onSubmit, onCancel }: { /** Names th
 
   const title = editing ? `Change ${editing.data.label}` : kinds.length === 1 ? `Add a ${PIECES[kinds[0]!].label.toLowerCase()}` : "Add a piece";
   return (
-    <form onSubmit={submit} className="grid content-start gap-3 rounded-lg border border-border p-4" aria-label={`${title}. ${label}`}>
+    <form onSubmit={submit} onKeyDown={onEscape(opened?.onClose)} className="grid content-start gap-3 rounded-lg border border-border p-4" aria-label={`${title}. ${label}`}>
       <p className="font-semibold">{title}</p>
       {kinds.length > 1 && (
         <div role="group" aria-label="Kind" className="flex flex-wrap gap-1.5">
@@ -102,25 +155,12 @@ function PieceForm({ label, kinds, editing, onSubmit, onCancel }: { /** Names th
         </div>
         </>
       )}
-      {kind === "table" && problem && (
+      {problem && (
         <p role="alert" className="text-sm break-words text-destructive">
           {problem}
         </p>
       )}
-      <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={!name.trim()}>
-          {editing ? "Save" : (
-            <>
-              <Plus aria-hidden="true" /> Add
-            </>
-          )}
-        </Button>
-        {editing && (
-          <Button type="button" size="sm" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-      </div>
+      <FormButtons add="Add" ready={name.trim() !== ""} opened={opened} />
     </form>
   );
 }
@@ -128,23 +168,37 @@ function PieceForm({ label, kinds, editing, onSubmit, onCancel }: { /** Names th
 /** A select can't have an empty value, and no column is longer than 80. */
 const WHOLE_TABLE = "-".repeat(81);
 
-function ArrowForm({ drawing, nodes, onAdd }: { drawing: string; nodes: DiagramFlowNode[]; onAdd: (arrow: Omit<Diagram["edges"][number], "id">) => boolean }) {
+type Arrow = Omit<Diagram["edges"][number], "id">;
+
+function ArrowForm({ drawing, nodes, editing, opened, onSubmit }: { drawing: string; nodes: DiagramFlowNode[]; editing?: Arrow; opened?: Opened; onSubmit: (arrow: Arrow) => boolean }) {
   const id = useId();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [from, setFrom] = useState(editing?.source ?? "");
+  const [to, setTo] = useState(editing?.target ?? "");
   /** "" is the whole table. */
-  const [columns, setColumns] = useState({ from: "", to: "" });
-  const [label, setLabel] = useState("");
-  const [bothWays, setBothWays] = useState(false);
+  const [columns, setColumns] = useState({ from: editing?.sourceColumn ?? "", to: editing?.targetColumn ?? "" });
+  const [label, setLabel] = useState(editing?.label ?? "");
+  const [bothWays, setBothWays] = useState(editing?.bothWays ?? false);
+  const labelBox = useRef<HTMLInputElement>(null);
+  useFocusOn(labelBox, opened?.picked);
   const has = (value: string) => nodes.some((node) => node.id === value);
   const columnsOf = (value: string) => nodes.find((node) => node.id === value)?.data.columns ?? [];
   const columnIn = (value: string, column: string) => (columnsOf(value).includes(column) ? column : undefined);
   const ready = has(from) && has(to) && from !== to;
+  const typed = JSON.stringify([from, to, columns, label, bothWays]);
+  const [before] = useState(typed);
+  /** Two ends on the same piece aren't an arrow. */
+  const [problem, setProblem] = useState("");
+  useImperativeHandle(opened?.settle, () => () => typed === before || save());
+
+  function save(): boolean {
+    setProblem(ready ? "" : "An arrow goes from one to another.");
+    return ready && onSubmit({ source: from, target: to, sourceColumn: columnIn(from, columns.from), targetColumn: columnIn(to, columns.to), bothWays, label: label.trim() || undefined });
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!ready) return;
-    if (!onAdd({ source: from, target: to, sourceColumn: columnIn(from, columns.from), targetColumn: columnIn(to, columns.to), bothWays, label: label.trim() || undefined })) return;
+    if (!save()) return;
+    if (opened) return opened.onClose();
     setTo("");
     setColumns({ from: "", to: "" });
     setLabel("");
@@ -189,9 +243,11 @@ function ArrowForm({ drawing, nodes, onAdd }: { drawing: string; nodes: DiagramF
       </div>
     );
 
+  const nameOf = (value: string | undefined) => nodes.find((node) => node.id === value)?.data.label;
+  const title = editing ? `Change the arrow from ${nameOf(editing.source)} to ${nameOf(editing.target)}` : "Add an arrow";
   return (
-    <form onSubmit={submit} className="grid content-start gap-3 rounded-lg border border-border p-4" aria-label={`Add an arrow. ${drawing}`}>
-      <p className="font-semibold">Add an arrow</p>
+    <form onSubmit={submit} className="grid content-start gap-3 rounded-lg border border-border p-4" onKeyDown={onEscape(opened?.onClose)} aria-label={`${title}. ${drawing}`}>
+      <p className="font-semibold break-words">{title}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid min-w-0 content-start gap-3">
           {picker("From", from, setFrom)}
@@ -204,20 +260,23 @@ function ArrowForm({ drawing, nodes, onAdd }: { drawing: string; nodes: DiagramF
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-label`}>What it says (optional)</Label>
-        <Input id={`${id}-label`} value={label} maxLength={80} autoComplete="off" onChange={(event) => setLabel(event.target.value)} />
+        <Input ref={labelBox} id={`${id}-label`} value={label} maxLength={80} autoComplete="off" onChange={(event) => setLabel(event.target.value)} />
       </div>
       <div className="flex items-center gap-2">
         <Checkbox id={`${id}-both`} checked={bothWays} onCheckedChange={(checked) => setBothWays(checked === true)} />
         <Label htmlFor={`${id}-both`}>It goes both ways</Label>
       </div>
-      <Button type="submit" size="sm" className="w-fit" disabled={!ready}>
-        <Plus aria-hidden="true" /> Add arrow
-      </Button>
+      {problem && !ready && (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      )}
+      <FormButtons add="Add arrow" ready={ready} opened={opened} />
     </form>
   );
 }
 
-/** What's drawn, for screen readers, when there are no forms that list it. */
+/** What's drawn, for screen readers, while the list with the forms isn't on the page. */
 function DrawingInWords({ diagram }: { diagram: Diagram }) {
   const { parts, arrows } = diagramToText(diagram);
   return (
@@ -230,6 +289,12 @@ function DrawingInWords({ diagram }: { diagram: Diagram }) {
   );
 }
 
+/** What the open form is about. */
+type Picked = { type: "piece" | "arrow"; id: string; focus: boolean };
+
+/** Typing on a phone opens a keyboard over half the page, so there they tap the box themselves. */
+const hasMouse = () => window.matchMedia("(pointer: fine)").matches;
+
 /** The same one each time, or React Flow would start over on every render. */
 const SNAP: [number, number] = [GRID, GRID];
 
@@ -237,12 +302,14 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
   const [start] = useState(() => toFlow(onGrid(initial)));
   const [nodes, setNodes, onNodesChange] = useNodesState<DiagramFlowNode>(start.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const settle: Settle = useRef(null);
+  const [tab, setTab] = useState("chat");
+  /** While they drag an arrow, so every piece shows where it can end. */
+  const [connecting, setConnecting] = useState(false);
   const [said, setSaid] = useState("");
   /** Why the last thing they tried did nothing. */
   const [refused, setRefused] = useState("");
-  const [describingIsOut, setDescribingIsOut] = useState(false);
-  const byHand = !onDescribe || describingIsOut;
   const say = (text: string) => {
     setSaid(text);
     setRefused("");
@@ -267,7 +334,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
 
   const canvas = useRef<HTMLDivElement>(null);
   async function deleteWithKey(event: KeyboardEvent<HTMLElement>) {
-    if (!byHand || (event.key !== "Delete" && event.key !== "Backspace")) return;
+    if (event.key !== "Delete" && event.key !== "Backspace") return;
     if ((event.target as HTMLElement).closest("button, input, textarea")) return;
     const picked = { nodes: nodes.filter(({ selected }) => selected), edges: edges.filter(({ selected }) => selected) };
     if (picked.nodes.length + picked.edges.length === 0) return;
@@ -279,17 +346,49 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
 
   // The nearest sides change when a box moves, by mouse or by keyboard.
   const drawn = useMemo(() => onNearestSides(edges, nodes), [edges, nodes]);
-  const editing = nodes.find((node) => node.id === editingId) ?? null;
+  const piece = picked?.type === "piece" ? nodes.find((node) => node.id === picked.id) : undefined;
+  const arrow = picked?.type === "arrow" ? edges.find((edge) => edge.id === picked.id) : undefined;
   const nameOf = (id: string) => nodes.find((node) => node.id === id)?.data.label ?? id;
 
-  // These two say whether it worked, so a form only empties when it did.
-  function savePiece(data: DiagramFlowNode["data"]): boolean {
-    if (editing) {
-      setNodes((all) => all.map((node) => (node.id === editing.id ? { ...node, data } : node)));
-      setEditingId(null);
-      say(`Changed ${data.label}.`);
-      return true;
+  const select = (now: Pick<Picked, "type" | "id">) => {
+    setNodes((all) => all.map((node) => ({ ...node, selected: now.type === "piece" && node.id === now.id })));
+    setEdges((all) => all.map((edge) => ({ ...edge, selected: now.type === "arrow" && edge.id === now.id })));
+  };
+
+  /** Opens the form for a piece or an arrow. What they changed in the one that's open is kept first. */
+  function open(next: Picked) {
+    const same = picked?.type === next.type && picked.id === next.id;
+    if (picked && !same && settle.current?.() === false) {
+      // It says why it can't be kept, so that's the one they're still on.
+      select(picked);
+      return;
     }
+    select(next);
+    setPicked(next);
+    setTab("palette");
+  }
+
+  /** Back to adding things. */
+  function leave() {
+    if (!picked) return;
+    if (settle.current?.() === false) select(picked);
+    else setPicked(null);
+  }
+
+  /** The form is gone, so they go to the drawing. The piece is still picked there, and the Delete key takes it away. */
+  function close() {
+    setPicked(null);
+    canvas.current?.focus({ preventScroll: true });
+  }
+
+  // These say whether it worked, so a form only empties or closes when it did.
+  function changePiece(id: string, data: DiagramFlowNode["data"]): boolean {
+    setNodes((all) => all.map((node) => (node.id === id ? { ...node, data } : node)));
+    say(`Changed ${data.label}.`);
+    return true;
+  }
+
+  function addPiece(data: DiagramFlowNode["data"]): boolean {
     if (nodes.length >= MAX_PIECES) {
       setRefused(`That's the most that fits: ${MAX_PIECES} pieces.`);
       return false;
@@ -302,12 +401,22 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
     return true;
   }
 
-  function addArrow({ source, target, sourceColumn, targetColumn, bothWays, label: text }: Omit<Diagram["edges"][number], "id">): boolean {
-    if (source === target) return false;
-    if (edges.some((edge) => edge.source === source && edge.target === target && edge.data?.sourceColumn === sourceColumn && edge.data?.targetColumn === targetColumn)) {
-      setRefused("That arrow is already there.");
-      return false;
-    }
+  /** Whether there's another arrow like it. */
+  function isThere({ source, target, sourceColumn, targetColumn }: Arrow, except?: string): boolean {
+    const there = edges.some((edge) => edge.id !== except && edge.source === source && edge.target === target && edge.data?.sourceColumn === sourceColumn && edge.data?.targetColumn === targetColumn);
+    if (there) setRefused("That arrow is already there.");
+    return there;
+  }
+
+  function changeArrow(id: string, next: Arrow): boolean {
+    if (isThere(next, id)) return false;
+    setEdges((all) => all.map((edge) => (edge.id === id ? { ...toFlowEdge({ ...next, id }), selected: edge.selected } : edge)));
+    say(`Changed the arrow from ${nameOf(next.source)} to ${nameOf(next.target)}.`);
+    return true;
+  }
+
+  function addArrow({ source, target, sourceColumn, targetColumn, bothWays, label: text }: Arrow): boolean {
+    if (source === target || isThere({ source, target, sourceColumn, targetColumn })) return false;
     if (edges.length >= MAX_ARROWS) {
       setRefused(`That's the most that fits: ${MAX_ARROWS} arrows.`);
       return false;
@@ -322,7 +431,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
     const next = toFlow(onGrid(diagram));
     setNodes(next.nodes);
     setEdges(next.edges);
-    setEditingId(null);
+    setPicked(null);
     say(text);
     setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1 }), 50);
   }
@@ -331,8 +440,79 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
     say(`Removed ${nameOf(id)}.`);
     setNodes((all) => all.filter((node) => node.id !== id));
     setEdges((all) => all.filter((edge) => edge.source !== id && edge.target !== id));
-    if (editingId === id) setEditingId(null);
   }
+
+  function removeArrow(id: string, name: string) {
+    setEdges((all) => all.filter((edge) => edge.id !== id));
+    say(`Removed the arrow ${name}.`);
+  }
+
+  /** What an arrow connects, without a column that has been taken out of its table since, like the drawing itself. */
+  function arrowName(edge: Edge): string {
+    const end = (id: string, column: unknown) => (typeof column === "string" && nodes.find((node) => node.id === id)?.data.columns?.includes(column) ? `${nameOf(id)}.${column}` : nameOf(id));
+    return `${end(edge.source, edge.data?.sourceColumn)} ${edge.data?.bothWays ? "and" : "to"} ${end(edge.target, edge.data?.targetColumn)}`;
+  }
+
+  const opened = (remove: () => void): Opened => ({
+    settle,
+    picked: picked!,
+    onClose: close,
+    onRemove: () => {
+      remove();
+      close();
+    },
+  });
+  const rowButton = (does: string, name: string, icon: ReactNode, onClick: () => void) => (
+    <Button type="button" size="sm" variant="ghost" onClick={onClick}>
+      {icon} {/* Next to the drawing there's only room for the icons. */}
+      <span className={cn(onDescribe && "sr-only")}>{does}</span>
+      <span className="sr-only"> {name}</span>
+    </Button>
+  );
+
+  /** Everything that can be done without a mouse. */
+  const forms = (
+    <>
+      {piece && <PieceForm key={`piece ${piece.id}`} label={label} kinds={kinds} editing={piece} opened={opened(() => removePiece(piece.id))} onSubmit={(data) => changePiece(piece.id, data)} />}
+      {arrow && <ArrowForm key={`arrow ${arrow.id}`} drawing={label} nodes={nodes} editing={fromFlow(nodes, [arrow]).edges[0]!} opened={opened(() => removeArrow(arrow.id, arrowName(arrow)))} onSubmit={(next) => changeArrow(arrow.id, next)} />}
+      {/* Hidden and not gone, so what they were adding is still there after. */}
+      <div hidden={Boolean(piece ?? arrow)} className={cn("grid gap-4", !onDescribe && "md:grid-cols-2")}>
+        <PieceForm label={label} kinds={kinds} onSubmit={addPiece} />
+        <ArrowForm drawing={label} nodes={nodes} onSubmit={addArrow} />
+      </div>
+      {nodes.length > 0 && (
+        <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Everything in the diagram">
+          {nodes.map((node) => (
+            <li key={node.id} className="flex items-center gap-2 px-4 py-2">
+              <span className="min-w-0 flex-1 break-words">
+                <span className="font-medium">{node.data.label}</span>
+                <span className="text-sm text-muted-foreground">
+                  {" "}
+                  {PIECES[node.data.kind].label.toLowerCase()}
+                  {node.data.kind === "table" && `, ${node.data.columns?.length ?? 0} ${node.data.columns?.length === 1 ? "column" : "columns"}`}
+                </span>
+              </span>
+              {rowButton("Change", node.data.label, <Pencil aria-hidden="true" />, () => open({ type: "piece", id: node.id, focus: true }))}
+              {rowButton("Remove", node.data.label, <Trash2 aria-hidden="true" />, () => removePiece(node.id))}
+            </li>
+          ))}
+          {edges.map((edge) => {
+            const name = arrowName(edge);
+            return (
+              <li key={edge.id} className="flex items-center gap-2 px-4 py-2">
+                <span className="min-w-0 flex-1 break-words">
+                  <span className="font-medium">{name}</span>
+                  <span className="text-sm text-muted-foreground"> arrow{typeof edge.label === "string" && edge.label ? `, “${edge.label}”` : ""}</span>
+                </span>
+                {rowButton("Change", `the arrow ${name}`, <Pencil aria-hidden="true" />, () => open({ type: "arrow", id: edge.id, focus: true }))}
+                {rowButton("Remove", `the arrow ${name}`, <Trash2 aria-hidden="true" />, () => removeArrow(edge.id, name))}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
 
   return (
     <div className="grid gap-4">
@@ -342,9 +522,9 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
           // A click anywhere in the drawing puts them in it, so the Delete key knows which one they mean.
           tabIndex={-1}
           onKeyDown={deleteWithKey}
-          className={cn("ctp-diagram h-96 overflow-hidden rounded-lg border border-border bg-background outline-none", onDescribe && "lg:h-full", !byHand && "ctp-diagram--moving")}
+          className={cn("ctp-diagram ctp-diagram--edit h-96 overflow-hidden rounded-lg border border-border bg-background outline-none", onDescribe && "lg:h-full", connecting && "ctp-diagram--connecting")}
           role="group"
-          aria-label={`${label}. ${byHand ? "Everything here can also be done with the forms below." : "Say what to draw in the chat next to it."}`}
+          aria-label={`${label}. ${onDescribe ? "Say what to draw in the chat next to it, or use the forms under Palette." : "Everything here can also be done with the forms below."}`}
         >
           <ReactFlow
             nodes={nodes}
@@ -352,8 +532,13 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={({ source, target, sourceHandle, targetHandle }) => addArrow({ source, target, sourceColumn: columnOf(sourceHandle), targetColumn: columnOf(targetHandle) })}
-            nodesConnectable={byHand}
-            onNodeDoubleClick={(_event, node) => byHand && setEditingId(node.id)}
+            onConnectStart={() => setConnecting(true)}
+            onConnectEnd={() => setConnecting(false)}
+            // With one of these held they're picking a few to move together. A drag isn't a click, so it opens nothing.
+            onNodeClick={(event, { id }) => !(event.shiftKey || event.metaKey || event.ctrlKey) && open({ type: "piece", id, focus: hasMouse() })}
+            onEdgeClick={(event, { id }) => !(event.shiftKey || event.metaKey || event.ctrlKey) && open({ type: "arrow", id, focus: hasMouse() })}
+            onNodeDragStart={(_event, { id }) => picked && picked.id !== id && leave()}
+            onPaneClick={leave}
             onDelete={(gone) => say(`Removed ${[...gone.nodes.map(({ data }) => data.label), ...(gone.nodes.length === 0 ? gone.edges.map(({ source, target }) => `the arrow from ${nameOf(source)} to ${nameOf(target)}`) : [])].join(", ")}.`)}
             nodeTypes={diagramNodeTypes}
             edgeTypes={diagramEdgeTypes}
@@ -374,10 +559,25 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
             <Controls showInteractive={false} fitViewOptions={{ padding: 0.2, maxZoom: 1 }} />
           </ReactFlow>
         </div>
-        {onDescribe && <DescribeDrawing title={title} system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
+        {onDescribe && (
+          <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 min-w-0 flex-col gap-2">
+            <TabsList className="w-fit" aria-label={`Ways to draw. ${label}`}>
+              <TabsTrigger value="chat">Chat</TabsTrigger>
+              <TabsTrigger value="palette">Palette</TabsTrigger>
+            </TabsList>
+            {/* Both stay on the page, so nothing they typed in one goes when they look at the other. */}
+            <TabsContent value="chat" forceMount className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
+              <DescribeDrawing title={title} system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} />
+            </TabsContent>
+            <TabsContent value="palette" forceMount className="mt-0 grid min-h-0 flex-1 content-start gap-4 data-[state=inactive]:hidden lg:overflow-y-auto">
+              {forms}
+            </TabsContent>
+          </Tabs>
+        )}
       </div>
       <p className="text-sm text-muted-foreground">
-        {byHand ? "Drag a box to move it, and it snaps to the grid. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : `Drag a ${kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. For everything else, say what you want in the chat.`}
+        Click a {kinds.length > 1 ? "piece" : "table"} or an arrow to change it. Drag a {kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. To draw an arrow, click one and drag from a dot on it to a dot on another.
+        {onDescribe ? " Palette has forms for all of it." : " The forms do the same without a mouse."}
         {kinds.includes("table") && " An arrow between two tables is dashed until it's on a column."}
       </p>
       {refused && (
@@ -385,59 +585,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
           {refused}
         </p>
       )}
-      {!byHand && <DrawingInWords diagram={fromFlow(nodes, edges)} />}
-      {byHand && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <PieceForm key={editing?.id ?? "new"} label={label} kinds={kinds} editing={editing} onSubmit={savePiece} onCancel={() => setEditingId(null)} />
-          <ArrowForm drawing={label} nodes={nodes} onAdd={addArrow} />
-        </div>
-      )}
-      {byHand && nodes.length > 0 && (
-        <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Everything in the diagram">
-          {nodes.map((node) => (
-            <li key={node.id} className="flex items-center gap-2 px-4 py-2">
-              <span className="min-w-0 flex-1">
-                <span className="font-medium">{node.data.label}</span>
-                <span className="text-sm text-muted-foreground">
-                  {" "}
-                  {PIECES[node.data.kind].label.toLowerCase()}
-                  {node.data.kind === "table" && `, ${node.data.columns?.length ?? 0} ${node.data.columns?.length === 1 ? "column" : "columns"}`}
-                </span>
-              </span>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setEditingId(node.id)}>
-                <Pencil aria-hidden="true" /> Change<span className="sr-only"> {node.data.label}</span>
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => removePiece(node.id)}>
-                <Trash2 aria-hidden="true" /> Remove<span className="sr-only"> {node.data.label}</span>
-              </Button>
-            </li>
-          ))}
-          {edges.map((edge) => {
-            // Without a column that has been taken out of its table since, like the drawing itself.
-            const end = (id: string, column: unknown) => (typeof column === "string" && nodes.find((node) => node.id === id)?.data.columns?.includes(column) ? `${nameOf(id)}.${column}` : nameOf(id));
-            const name = `${end(edge.source, edge.data?.sourceColumn)} ${edge.data?.bothWays ? "and" : "to"} ${end(edge.target, edge.data?.targetColumn)}`;
-            return (
-              <li key={edge.id} className="flex items-center gap-2 px-4 py-2">
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium">{name}</span>
-                  <span className="text-sm text-muted-foreground"> arrow{typeof edge.label === "string" && edge.label ? `, “${edge.label}”` : ""}</span>
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setEdges((all) => all.filter(({ id }) => id !== edge.id));
-                    say(`Removed the arrow ${name}.`);
-                  }}
-                >
-                  <Trash2 aria-hidden="true" /> Remove<span className="sr-only"> the arrow {name}</span>
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {onDescribe ? tab === "chat" && <DrawingInWords diagram={fromFlow(nodes, edges)} /> : forms}
       <p role="status" className="sr-only">
         {said}
       </p>

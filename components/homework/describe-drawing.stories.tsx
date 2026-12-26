@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
@@ -96,8 +96,8 @@ export const UndoAfterMovingATable: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
     await canvas.findByRole("button", { name: "Undo" });
     const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
-    await userEvent.click(table);
-    await userEvent.keyboard("{ArrowDown}");
+    table.focus();
+    await userEvent.keyboard("{Enter}{ArrowDown}");
     await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.position.y).toBeGreaterThan(0));
     const { position } = onChange.mock.lastCall![0].nodes[0]!;
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
@@ -105,16 +105,45 @@ export const UndoAfterMovingATable: Story = {
   },
 };
 
-/** They draw by saying it. */
-export const NoForms: Story = {
+/** Clicking a table goes to its form. The chat, and what they were typing in it, is still there after. */
+export const ChatAndPalette: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = await describeIt(canvasElement);
+    await canvas.findByRole("button", { name: "Use this" });
+    await userEvent.type(canvas.getByLabelText(BOX), "and a vets table");
+    await expect(canvas.queryByRole("form")).toBeNull();
+    const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
+    await userEvent.click(table);
+    await expect(canvas.getByRole("tab", { name: "Palette" })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByRole("form", { name: /^Change people/ })).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await userEvent.keyboard("owners{Enter}");
+    await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.data.label).toBe("owners"));
+    await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
+
+    await userEvent.click(canvas.getByRole("tab", { name: "Chat" }));
+    await expect(canvas.getByLabelText(BOX)).toHaveValue("and a vets table");
+    await expect(canvas.getByRole("button", { name: "Use this" })).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "Everything in the diagram" })).getByText("owners (table: id, name)")).toBeInTheDocument();
+  },
+};
+
+/** Moving a table isn't a click, so they stay in the chat. The keyboard picks it, moves it and takes it away. */
+export const MovingStaysInTheChat: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("form")).toBeNull();
-    await expect(canvas.queryByRole("button", { name: "Remove people" })).toBeNull();
-    await userEvent.click(canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!);
-    await userEvent.keyboard("{Backspace}");
-    await expect(canvas.getByText("people (table: id, name)")).toBeInTheDocument();
-    await expect(onChange).not.toHaveBeenCalled();
+    const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
+    await waitFor(() => expect(table).toBeVisible());
+    const { left, top } = table.getBoundingClientRect();
+    const at = (by: number) => ({ clientX: left + 20 + by, clientY: top + 12 + by, view: window, bubbles: true });
+    await fireEvent.mouseDown(table, at(0));
+    for (const step of [5, 23, 47]) await fireEvent.mouseMove(window, at(step));
+    await fireEvent.mouseUp(window, at(47));
+    await waitFor(() => expect(onChange.mock.lastCall?.[0].nodes[0]!.position.x).toBeGreaterThan(0));
+    await expect(canvas.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+    table.focus();
+    await userEvent.keyboard("{Enter}{Delete}");
+    await waitFor(() => expect(onChange.mock.lastCall![0].nodes).toEqual([]));
   },
 };
 
@@ -217,15 +246,17 @@ export const OppositeWays: Story = {
   },
 };
 
-/** With nobody to describe it to, the forms come back, so the homework can still be done. */
+/** With nobody to describe it to, the forms still do everything. */
 export const Out: Story = {
   beforeEach: () => {
-    onDescribe.mockResolvedValue({ problem: "This can't draw right now. Try again in a minute, or use the forms under your drawing.", out: true });
+    onDescribe.mockResolvedValue({ problem: "This can't draw right now. Try again in a minute, or use the forms under Palette." });
   },
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await expect(await canvas.findByText(/use the forms/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("tab", { name: "Palette" }));
     await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Remove people" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove people" }));
+    await waitFor(() => expect(onChange.mock.lastCall![0].nodes).toEqual([]));
   },
 };

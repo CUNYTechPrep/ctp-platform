@@ -28,8 +28,9 @@
 .ctp-diagram--still .react-flow__pane {
   touch-action: auto;
 }
+/* The dots come with the piece they picked, and on every piece while an arrow looks for its end. */
 .ctp-diagram--view .react-flow__handle,
-.ctp-diagram--moving .react-flow__handle {
+.ctp-diagram--edit:not(.ctp-diagram--connecting) .react-flow__node:not(.selected) .react-flow__handle {
   opacity: 0;
   pointer-events: none;
 }
@@ -38,7 +39,7 @@
   height: 10px;
   border: 2px solid var(--background);
 }
-/* Two on every row, so they're small until the table is under the mouse. */
+/* Two on every row, so they're smaller. */
 .ctp-diagram .react-flow__handle[data-handleid*=":"] {
   width: 8px;
   height: 8px;
