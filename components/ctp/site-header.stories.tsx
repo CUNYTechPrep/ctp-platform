@@ -35,7 +35,7 @@ export const SignedIn: Story = {
           name="Maya Okafor"
           email="maya.okafor@example.com"
           image={null}
-          role="FELLOW"
+          roles={["FELLOW"]}
           profileSlug="maya-okafor"
         />
       }

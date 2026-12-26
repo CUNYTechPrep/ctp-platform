@@ -12,7 +12,7 @@ import { findProfileBySlug } from "@/lib/profiles/service";
 import { isValidSlug } from "@/lib/profiles/slug";
 import { isHttpUrl } from "@/lib/profiles/validation";
 import { canViewProfile, VISIBILITY_SHORT, type ProfileVisibility } from "@/lib/profiles/visibility";
-import { ROLE_LABELS } from "@/lib/roles";
+import { ROLE_LABELS, rolesOf } from "@/lib/roles";
 
 import { PublicProfileView } from "./profile-view";
 
@@ -34,13 +34,13 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
     if (!row) return null;
     const viewer = viewerOf(session);
     if (!canViewProfile(viewer, row)) return null;
-    if (row.user.status !== "ACTIVE" && session?.user.role !== "STAFF") return null;
+    if (row.user.status !== "ACTIVE" && !session?.user.roles.includes("STAFF")) return null;
     const isOwner = viewer?.userId === row.userId;
     if (!isOwner) {
       await recordEventSafely(db, "core.profile.viewed", {
         actorId: session?.user.id ?? null,
         subjectId: row.id,
-        properties: { viewerRole: session?.user.role ?? null },
+        properties: { viewerRole: session?.user.roles[0] ?? null },
       });
     }
     // Null for everyone it isn't for, so nothing about homework leaves the server for them.
@@ -61,7 +61,7 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
   return (
     <PublicProfileView
       name={user.name.trim() || NO_NAME}
-      role={user.role}
+      roles={rolesOf(user)}
       headline={row.headline}
       pronouns={row.pronouns}
       location={row.location}
@@ -77,7 +77,7 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
       }))}
       isOwner={isOwner}
       // Nobody else learns about a badge its owner hasn't chosen to show.
-      badges={badgesOnProfile(user.badges, { isOwner, onLadder: isOnLadder(user.role, user.cohortMemberships.map(({ role }) => role)) })}
+      badges={badgesOnProfile(user.badges, { isOwner, onLadder: isOnLadder(rolesOf(user), user.cohortMemberships.map(({ role }) => role)) })}
       homework={homework}
       visibilityNote={isOwner ? VISIBILITY_SHORT[row.visibility as ProfileVisibility] : null}
     />

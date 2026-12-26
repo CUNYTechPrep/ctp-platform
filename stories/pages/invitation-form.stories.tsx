@@ -78,3 +78,28 @@ export const SubmitSendsInvitation: Story = {
     });
   },
 };
+
+const found = { id: "alan", name: "Alan Ortiz", email: "alan@example.org", roles: ["ALUMNI"], suspended: false };
+const hasAccount = createFetchStub(() => jsonResponse({ error: "has_account", message: "This person has an account already.", account: found }, 409));
+
+/** Someone with an account doesn't get an invitation. The role goes to their account, once staff have seen whose it is. */
+export const AddsTheRoleToAnAccount: Story = {
+  beforeEach: hasAccount.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Email"), "alan@example.org");
+    await userEvent.click(canvas.getByRole("button", { name: "Create invitation" }));
+    const dialog = await within(document.body).findByRole("dialog");
+    await waitFor(() => expect(dialog).toBeVisible());
+    await expect(within(dialog).getByRole("heading", { name: "Add Fellow to the account of Alan Ortiz?" })).toBeVisible();
+    await expect(hasAccount.spy).toHaveBeenCalledTimes(1);
+    hasAccount.spy.mockImplementation(async () => jsonResponse({ ok: true }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add Fellow" }));
+    await waitFor(() => expect(hasAccount.spy).toHaveBeenCalledTimes(2));
+    const [url, init] = hasAccount.spy.mock.calls[1] as unknown as [string, RequestInit];
+    await expect(url).toBe("/api/admin/people/roles");
+    await expect(JSON.parse(String(init.body))).toMatchObject({ userId: "alan", from: ["ALUMNI"], to: ["ALUMNI", "FELLOW"] });
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(canvas.getByLabelText("Email")).toHaveValue("");
+  },
+};

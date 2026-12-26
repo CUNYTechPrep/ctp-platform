@@ -161,6 +161,9 @@ describe("showing FE1", () => {
     await setBadgeShown(db, { userId: former, badge: "FE1", shown: true });
     await db.user.update({ where: { id: former }, data: { role: "ALUMNI" } });
     expect((await listBadgeHolders(db, { q: `only-first ${RUN}` })).total).toBe(0);
+    // They can still take it off their profile, and can't put it back.
+    expect(await setBadgeShown(db, { userId: former, badge: "FE1", shown: false })).toBe(true);
+    expect(await setBadgeShown(db, { userId: former, badge: "FE1", shown: true })).toBe(false);
   });
 });
 

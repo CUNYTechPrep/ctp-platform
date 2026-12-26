@@ -1,14 +1,19 @@
-// Staff view of every account. Read only: role changes are a later step.
+// Staff's list of every account. Changing roles is in roles.ts.
 
 import type { Db } from "../auth/store";
+import { rolesOf } from "../roles";
 
 export const PEOPLE_PAGE_SIZE = 50;
 
-export async function listPeople(db: Db, input: { page?: number }) {
+export async function listPeople(db: Db, input: { q?: string; page?: number }) {
   const page = Math.max(1, input.page ?? 1);
+  const { q } = input;
+  const like = { contains: q, mode: "insensitive" as const };
+  const where = q ? { OR: [{ name: like }, { email: like }, { githubLogin: like }] } : {};
   const [total, rows] = await Promise.all([
-    db.user.count(),
+    db.user.count({ where }),
     db.user.findMany({
+      where,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       skip: (page - 1) * PEOPLE_PAGE_SIZE,
       take: PEOPLE_PAGE_SIZE,
@@ -17,6 +22,7 @@ export async function listPeople(db: Db, input: { page?: number }) {
         name: true,
         email: true,
         role: true,
+        extraRoles: true,
         status: true,
         createdAt: true,
         profile: { select: { slug: true } },
@@ -32,7 +38,7 @@ export async function listPeople(db: Db, input: { page?: number }) {
       id: row.id,
       name: row.name,
       email: row.email,
-      role: row.role,
+      roles: rolesOf(row),
       status: row.status,
       createdAt: row.createdAt,
       profileSlug: row.profile?.slug ?? null,

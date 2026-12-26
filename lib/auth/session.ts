@@ -9,7 +9,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 
-import { isRole, type Role } from "@/lib/roles";
+import { isRole, rolesOf, type Role } from "@/lib/roles";
 import { signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
 import type { AuthInstance } from "@/lib/auth/create-auth";
@@ -21,7 +21,8 @@ export type SessionUser = {
   name: string;
   email: string;
   image: string | null;
-  role: Role;
+  /** Every role they have, the main one first. A page or route opens when any of them allows it. */
+  roles: Role[];
   githubLogin: string | null;
 };
 
@@ -48,14 +49,14 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
   if (!hasSessionCookie(requestHeaders.get("cookie"))) return null;
   const result = await auth.api.getSession({ headers: requestHeaders });
   if (!result) return null;
-  const user = result.user as typeof result.user & { role?: unknown; githubLogin?: unknown; status?: unknown };
+  const user = result.user as typeof result.user & { role?: unknown; extraRoles?: unknown; githubLogin?: unknown; status?: unknown };
   if (user.status !== "ACTIVE" || typeof user.role !== "string" || !isRole(user.role)) return null;
   const sessionUser: SessionUser = {
     id: user.id,
     name: user.name,
     email: user.email,
     image: user.image ?? null,
-    role: user.role,
+    roles: rolesOf({ role: user.role, extraRoles: Array.isArray(user.extraRoles) ? user.extraRoles.filter((role): role is Role => typeof role === "string" && isRole(role)) : [] }),
     githubLogin: typeof user.githubLogin === "string" ? user.githubLogin : null,
   };
   const profile = await ensureProfile(db, sessionUser);
@@ -79,14 +80,14 @@ export async function requireUser(next: string): Promise<CurrentSession> {
 /** Requires a session with one of the roles. Redirects when signed out; shows 403 for the wrong role. */
 export async function requireRole(next: string, ...roles: Role[]): Promise<CurrentSession> {
   const session = await requireUser(next);
-  if (!roles.includes(session.user.role)) forbidden();
+  if (!session.user.roles.some((role) => roles.includes(role))) forbidden();
   return session;
 }
 
 /** Requires a session whose role may see platform-only pages (not GUEST). */
 export async function requirePlatformUser(next: string): Promise<CurrentSession> {
   const session = await requireUser(next);
-  if (session.user.role === "GUEST") forbidden();
+  if (session.user.roles.includes("GUEST")) forbidden();
   return session;
 }
 
@@ -101,5 +102,5 @@ export async function withViewer<T>(fn: (viewer: CurrentSession | null, db: Db) 
 
 /** The viewer as canViewProfile() takes it. */
 export function viewerOf(session: CurrentSession | null) {
-  return session ? { userId: session.user.id, role: session.user.role } : null;
+  return session ? { userId: session.user.id, roles: session.user.roles } : null;
 }

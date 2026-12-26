@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { RoleBadge } from "@/components/ctp/role-badge";
+import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -14,7 +14,7 @@ export type ProfileCardData = {
   pronouns: string | null;
   avatarKey: string | null;
   skills: string[];
-  user: { name: string; role: Role };
+  user: { name: string; roles: readonly Role[] };
 };
 
 // One directory entry. Shows the stored avatar only (never the GitHub picture).
@@ -27,9 +27,7 @@ export function ProfileCard({ profile }: { profile: ProfileCardData }) {
           <Link href={`/people/${profile.slug}`} className="truncate font-heading text-lg font-semibold hover:underline">
             {profile.user.name}
           </Link>
-          <div>
-            <RoleBadge role={profile.user.role} />
-          </div>
+          <RoleBadges roles={profile.user.roles} />
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">

@@ -1,6 +1,6 @@
 // Experiment assignment and exposure (docs/experiments.md).
 //
-//   const assignment = await getAssignment(db, "core_profile_prompt", { personId, role });
+//   const assignment = await getAssignment(db, "core_profile_prompt", { personId, roles });
 //   if (assignment.variant === "prompt") {
 //     await logExposure(db, assignment);   // when the prompt is actually shown
 //     ...
@@ -18,7 +18,7 @@ import type { Role } from "../roles";
 import { inPercent, pickWeighted, unitInterval } from "./bucket";
 import { HOLDOUT, findExperiment, type ExperimentDefinition } from "./registry";
 
-export type Unit = { personId?: string | null; visitorId?: string | null; role?: Role | null };
+export type Unit = { personId?: string | null; visitorId?: string | null; roles?: readonly Role[] };
 
 export type Decision =
   | { enrolled: false; variant: string; reason: "not_running" | "not_eligible" | "outside_traffic" | "no_unit" }
@@ -57,7 +57,7 @@ export async function decideVariant(definition: ExperimentDefinition, unit: Unit
   if (!isLive(definition, now)) return { enrolled: false, variant: control, reason: "not_running" };
   const unitId = unitIdFor(definition, unit);
   if (!unitId) return { enrolled: false, variant: control, reason: "no_unit" };
-  if (definition.unit === "PERSON" && definition.roles.length > 0 && !(unit.role && definition.roles.includes(unit.role))) {
+  if (definition.unit === "PERSON" && definition.roles.length > 0 && !unit.roles?.some((role) => definition.roles.includes(role))) {
     return { enrolled: false, variant: control, reason: "not_eligible" };
   }
   if (await inPercent(`${definition.salt}:holdout:${unitId}`, definition.holdoutPercent)) {

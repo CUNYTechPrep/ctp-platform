@@ -48,6 +48,7 @@ erDiagram
     text email UK
     text githubLogin UK
     enum role
+    enum[] extraRoles
     enum status
   }
   sessions { text id PK text token UK text userId FK timestamp expiresAt }
@@ -66,7 +67,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `users` | One row per person who can sign in. `role` is the platform role. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in. |
+| `users` | One row per person who can sign in. `role` is the main platform role, and `extraRoles` has any others. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in. |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[slug]`. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level (FE2 to FE4) and one row per role badge. Who gave them is in `audit_logs`. Not in an analytics view. |
@@ -125,9 +126,14 @@ membership rows when accepted. Invitations can expire (`expiresAt`) and be
 revoked (`revokedAt`).
 
 Staff invite people at `/admin/invitations` ([profiles.md](profiles.md#staff-admin)), and
-the role is given at the first sign-in ([auth.md](auth.md#policy)). There's no way to
-change a role later yet. When there is, it has to write an `audit_logs` row with
-`targetType = "user"` and the old and new role in `metadata`, as the first grant does.
+the role is given at the first sign-in ([auth.md](auth.md#policy)). Later
+changes go through `lib/admin/roles.ts`, which writes a `user.roles_changed` row to
+`audit_logs` with the old and new roles in `metadata`.
+
+Someone can have several roles. `role` is the main one and `extraRoles` has the others, so read
+them with `rolesOf()`, and find people with `hasRole()`, both in `lib/roles.ts`. Two CHECKs keep out the main role
+twice, `GUEST` and `RECRUITER` next to another role, and `EPL_PARTNER` with `FELLOW` or `STAFF`. Why:
+[ADR](adr/2026-12-26-several-roles.md).
 
 ## Running locally against Postgres
 

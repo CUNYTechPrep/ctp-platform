@@ -78,6 +78,8 @@ export const importSchema = z.object({
     .min(1, "Choose a CSV file with at least one email address.")
     .max(IMPORT_MAX, `Invite at most ${IMPORT_MAX} people at a time.`),
   ...grantFields,
+  /** What the answer to the first request called its preview. Null asks for that preview, and saves nothing. */
+  seen: z.string().max(64).nullable(),
 });
 
 export type ImportInput = z.infer<typeof importSchema>;

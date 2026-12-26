@@ -1,0 +1,90 @@
+// Writing people's roles. Each function runs inside the caller's transaction,
+// with its audit rows. changeRoles() is what the People page and the form for one
+// invitation use, and the CSV upload (lib/invitations/import.ts) uses the parts.
+
+import type { Prisma } from "../../generated/prisma/client";
+import type { Db } from "../auth/store";
+import { placementProblem } from "../invitations/placement";
+import { rolesOf, storedRoles, type Role } from "../roles";
+import { signsOut, roleChangeProblem, sameRoles } from "./role-change";
+
+type Tx = Prisma.TransactionClient;
+export type RoleSource = "admin" | "csv";
+
+/**
+ * Holds these accounts until the transaction ends, so two changes can't cross. Then it
+ * looks again whether the person who asks is staff, because someone may just have
+ * taken that away. So whoever makes a change is staff when it's made, and since nobody can
+ * take it from themselves, there's always someone left on staff.
+ */
+export async function lockAsStaff(tx: Tx, actorId: string, userIds: string[]): Promise<boolean> {
+  // In one order, so two of these never wait for each other.
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${[...new Set([actorId, ...userIds])]}) ORDER BY id FOR UPDATE`;
+  const actor = await tx.user.findUnique({ where: { id: actorId }, select: { role: true, extraRoles: true, status: true } });
+  return actor?.status === "ACTIVE" && rolesOf(actor).includes("STAFF");
+}
+
+export type RolesWritten = { userId: string; from: readonly Role[]; to: readonly Role[] };
+
+/** Saves new roles. Never touches the status, so a suspended account stays suspended. */
+export async function writeRoles(tx: Tx, { actorId, source, changes }: { actorId: string; source: RoleSource; changes: RolesWritten[] }): Promise<void> {
+  // People who end up with the same roles are saved together. An upload can have 500 of them.
+  const groups = new Map<string, string[]>();
+  for (const { userId, to } of changes) {
+    const key = JSON.stringify(storedRoles(to));
+    groups.set(key, [...(groups.get(key) ?? []), userId]);
+  }
+  for (const [key, ids] of groups) await tx.user.updateMany({ where: { id: { in: ids } }, data: JSON.parse(key) as ReturnType<typeof storedRoles> });
+  await tx.session.deleteMany({ where: { userId: { in: changes.filter(({ from, to }) => signsOut(from, to)).map(({ userId }) => userId) } } });
+  await tx.auditLog.createMany({
+    data: changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source } })),
+  });
+}
+
+/** Adds people to a cohort and an organization. Whoever is in one already keeps the place they have there. Returns how many were added to either. */
+export async function placePeople(tx: Tx, { actorId, userIds, role, cohortId, organizationId }: { actorId: string; userIds: string[]; role: Role; cohortId: string | null; organizationId: string | null }): Promise<number> {
+  const added = new Map<string, { cohortId?: string; organizationId?: string }>();
+  if (cohortId && userIds.length > 0) {
+    const rows = await tx.cohortMembership.createManyAndReturn({ data: userIds.map((userId) => ({ userId, cohortId, role })), skipDuplicates: true, select: { userId: true } });
+    for (const { userId } of rows) added.set(userId, { cohortId });
+  }
+  if (organizationId && userIds.length > 0) {
+    const rows = await tx.organizationMembership.createManyAndReturn({ data: userIds.map((userId) => ({ userId, organizationId })), skipDuplicates: true, select: { userId: true } });
+    for (const { userId } of rows) added.set(userId, { ...added.get(userId), organizationId });
+  }
+  await tx.auditLog.createMany({ data: [...added].map(([userId, places]) => ({ actorId, action: "user.placed", targetType: "user", targetId: userId, metadata: { role, ...places } })) });
+  return added.size;
+}
+
+export type RoleChangeResult = { ok: true } | { ok: false; status: 400 | 403 | 404 | 409; message: string };
+
+export const NOT_STAFF_NOW = "Only CTP staff can do this.";
+
+export async function changeRoles(
+  db: Db,
+  input: { actorId: string; userId: string; from: Role[]; to: Role[]; cohortId?: string; organizationId?: string; source: RoleSource },
+): Promise<RoleChangeResult> {
+  const { actorId, userId, from, to, source } = input;
+  const cohortId = input.cohortId || null;
+  const organizationId = input.organizationId || null;
+  const wrongPlace = await placementProblem(db, { cohortId, organizationId });
+  if (wrongPlace) return { ok: false, status: 400, message: wrongPlace };
+
+  return db.$transaction(async (tx): Promise<RoleChangeResult> => {
+    if (!(await lockAsStaff(tx, actorId, [userId]))) return { ok: false, status: 403, message: NOT_STAFF_NOW };
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true } });
+    if (!user) return { ok: false, status: 404, message: "There's no such account." };
+    const now = rolesOf(user);
+    if (!sameRoles(now, from)) return { ok: false, status: 409, message: "Their roles changed since you opened this page. It shows the latest now, so look again." };
+    const problem = roleChangeProblem({ from: now, to, isSelf: actorId === userId });
+    if (problem) return { ok: false, status: 409, message: problem };
+
+    const changed = !sameRoles(now, to);
+    if (changed) await writeRoles(tx, { actorId, source, changes: [{ userId, from: now, to }] });
+    // The place is for the role that was just added.
+    const role = to.find((each) => !now.includes(each)) ?? storedRoles(to).role;
+    const placed = await placePeople(tx, { actorId, userIds: [userId], role, cohortId, organizationId });
+    if (!changed && placed === 0) return { ok: false, status: 409, message: "They have this already, so nothing changed." };
+    return { ok: true };
+  });
+}

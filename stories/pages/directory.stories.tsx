@@ -3,15 +3,16 @@ import { expect, within } from "storybook/test";
 
 import type { ProfileCardData } from "../../components/ctp/profile-card";
 import { DirectoryView } from "../../app/directory/directory-view";
+import type { Role } from "../../lib/roles";
 
-const person = (name: string, role: ProfileCardData["user"]["role"], slug: string, headline: string | null): ProfileCardData => ({
+const person = (name: string, role: Role, slug: string, headline: string | null): ProfileCardData => ({
   slug,
   headline,
   location: "Queens, NY",
   pronouns: null,
   avatarKey: null,
   skills: ["TypeScript", "SQL"],
-  user: { name, role },
+  user: { name, roles: [role] },
 });
 
 const sample: ProfileCardData[] = [

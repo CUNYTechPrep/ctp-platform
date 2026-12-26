@@ -5,6 +5,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { rolesOf } from "../roles";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
@@ -28,7 +29,7 @@ async function makeUser(label: string, role: Role, extra: { status?: "ACTIVE" | 
   const user = await db.user.create({
     data: { name: extra.name ?? named(label), email: email(label), role, emailVerified: true, status: extra.status ?? "ACTIVE" },
   });
-  const profile = await ensureProfile(db, { id: user.id, name: user.name, role: user.role });
+  const profile = await ensureProfile(db, { id: user.id, name: user.name, roles: [user.role] });
   return { user, profile };
 }
 
@@ -64,7 +65,7 @@ describe("ensureProfile", () => {
     expect(profile.userId).toBe(user.id);
     expect(profile.slug).toBe(`profile-first-${RUN.toLowerCase()}`);
     expect(profile.visibility).toBe("PLATFORM");
-    const again = await ensureProfile(db, { id: user.id, name: user.name, role: Role.FELLOW });
+    const again = await ensureProfile(db, { id: user.id, name: user.name, roles: [Role.FELLOW] });
     expect(again.id).toBe(profile.id);
     expect(await db.profile.count({ where: { userId: user.id } })).toBe(1);
   });
@@ -77,8 +78,8 @@ describe("ensureProfile", () => {
   it("adds a numeric suffix when the slug is taken", async () => {
     const a = await db.user.create({ data: { name: `Collide ${RUN}`, email: email("collide-a"), role: "FELLOW" } });
     const b = await db.user.create({ data: { name: `Collide ${RUN}`, email: email("collide-b"), role: "FELLOW" } });
-    const pa = await ensureProfile(db, { id: a.id, name: a.name, role: a.role });
-    const pb = await ensureProfile(db, { id: b.id, name: b.name, role: b.role });
+    const pa = await ensureProfile(db, { id: a.id, name: a.name, roles: [a.role] });
+    const pb = await ensureProfile(db, { id: b.id, name: b.name, roles: [b.role] });
     expect(pa.slug).toBe(`collide-${RUN.toLowerCase()}`);
     expect(pb.slug).toBe(`collide-${RUN.toLowerCase()}-2`);
   });
@@ -87,7 +88,7 @@ describe("ensureProfile", () => {
     // The loser's first slug lookup is served stale (as if the slug were free), so its
     // insert hits the unique constraint for a different user. It must allocate again.
     const holder = await db.user.create({ data: { name: `Racer ${RUN}`, email: email("race-holder"), role: "FELLOW" } });
-    const holderProfile = await ensureProfile(db, { id: holder.id, name: holder.name, role: holder.role });
+    const holderProfile = await ensureProfile(db, { id: holder.id, name: holder.name, roles: [holder.role] });
     const loser = await db.user.create({ data: { name: `Racer ${RUN}`, email: email("race-loser"), role: "FELLOW" } });
 
     let served = false;
@@ -104,7 +105,7 @@ describe("ensureProfile", () => {
       },
     } as unknown as Db;
 
-    const profile = await ensureProfile(staleDb, { id: loser.id, name: loser.name, role: loser.role });
+    const profile = await ensureProfile(staleDb, { id: loser.id, name: loser.name, roles: [loser.role] });
     expect(served).toBe(true);
     expect(profile.userId).toBe(loser.id);
     expect(profile.slug).toBe(`${holderProfile.slug}-2`);
@@ -113,7 +114,7 @@ describe("ensureProfile", () => {
 
   it("gives someone with no name a random address, with nothing from their email in it", async () => {
     const user = await db.user.create({ data: { name: "", email: email("noname"), role: "GUEST" } });
-    const profile = await ensureProfile(db, user);
+    const profile = await ensureProfile(db, { ...user, roles: rolesOf(user) });
     expect(profile.slug).toMatch(/^member-[0-9a-f]{8}$/);
   });
 });
@@ -248,50 +249,50 @@ describe("directory query", () => {
   });
 
   it("shows a guest only PUBLIC profiles", async () => {
-    expect((await slugsFor({ userId: guestPublic.id, role: "GUEST" })).slugs).toEqual([slug("public"), slug("guest")].sort());
+    expect((await slugsFor({ userId: guestPublic.id, roles: ["GUEST"] })).slugs).toEqual([slug("public"), slug("guest")].sort());
   });
 
   it("shows a platform member PLATFORM and PUBLIC profiles, not PRIVATE ones", async () => {
-    expect((await slugsFor({ userId: fellowPlatform.id, role: "FELLOW" })).slugs).toEqual(
+    expect((await slugsFor({ userId: fellowPlatform.id, roles: ["FELLOW"] })).slugs).toEqual(
       [slug("public"), slug("platform"), slug("guest")].sort(),
     );
   });
 
   it("shows the owner their own PRIVATE profile and nothing else PRIVATE", async () => {
-    const result = (await slugsFor({ userId: partnerPrivate.id, role: "EPL_PARTNER" })).slugs;
+    const result = (await slugsFor({ userId: partnerPrivate.id, roles: ["EPL_PARTNER"] })).slugs;
     expect(result).toEqual([slug("public"), slug("platform"), slug("guest"), slug("private")].sort());
   });
 
   it("shows staff every ACTIVE profile, including PRIVATE ones", async () => {
-    const result = (await slugsFor({ userId: staff.id, role: "STAFF" })).slugs;
+    const result = (await slugsFor({ userId: staff.id, roles: ["STAFF"] })).slugs;
     expect(result).toEqual([slug("public"), slug("platform"), slug("private"), slug("guest"), slug("staff")].sort());
   });
 
   it("never lists suspended users, even to staff", async () => {
-    expect((await slugsFor({ userId: staff.id, role: "STAFF" })).slugs).not.toContain(slug("suspended"));
+    expect((await slugsFor({ userId: staff.id, roles: ["STAFF"] })).slugs).not.toContain(slug("suspended"));
   });
 
   it("leaves out someone who has no name yet", async () => {
     const { user } = await makeUser("dirq-nameless", Role.GUEST, { name: "" });
     await db.profile.update({ where: { userId: user.id }, data: { visibility: "PUBLIC" } });
-    const { rows } = await listDirectory(db, { userId: staff.id, role: "STAFF" }, {});
+    const { rows } = await listDirectory(db, { userId: staff.id, roles: ["STAFF"] }, {});
     expect(rows.filter((row) => row.user.name === "")).toEqual([]);
     // Names sort first when they're blank, so page one would have had it.
     expect(rows.length).toBeGreaterThan(0);
   });
 
   it("searches names case-insensitively", async () => {
-    const result = await listDirectory(db, { userId: fellowPlatform.id, role: "FELLOW" }, { q: `DIRQ${RUN.toUpperCase()} PLATFORM` });
+    const result = await listDirectory(db, { userId: fellowPlatform.id, roles: ["FELLOW"] }, { q: `DIRQ${RUN.toUpperCase()} PLATFORM` });
     expect(result.rows.map((r) => r.slug)).toEqual([slug("platform")]);
   });
 
   it("filters by role", async () => {
-    const result = await slugsFor({ userId: staff.id, role: "STAFF" }, { role: "MENTOR" });
+    const result = await slugsFor({ userId: staff.id, roles: ["STAFF"] }, { role: "MENTOR" });
     expect(result.slugs).toEqual([slug("public")]);
   });
 
   it("paginates with a total that counts every match", async () => {
-    const page = await slugsFor({ userId: staff.id, role: "STAFF" }, { page: 1 });
+    const page = await slugsFor({ userId: staff.id, roles: ["STAFF"] }, { page: 1 });
     expect(page.total).toBe(5);
     expect(page.page).toBe(1);
     expect(page.pageSize).toBeGreaterThan(0);

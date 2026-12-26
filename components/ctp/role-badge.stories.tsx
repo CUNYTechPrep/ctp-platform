@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { RoleBadge } from "@/components/ctp/role-badge";
+import { RoleBadge, RoleBadges } from "@/components/ctp/role-badge";
 import { ACCOUNT_ROLES } from "@/lib/roles";
 
 const meta = {
@@ -27,3 +27,6 @@ export const AllRoles: Story = {
 
 /** The database still has two roles without an account, and they have no colour of their own. */
 export const NoAccount: Story = { args: { role: "GUEST" } };
+
+/** What a person with more than one role has next to their name. */
+export const SeveralRoles: Story = { render: () => <RoleBadges roles={["STAFF", "ALUMNI", "MENTOR"]} /> };

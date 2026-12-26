@@ -181,8 +181,11 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
   reads the file (`lib/invitations/csv.ts`) and shows who it found, which lines it
   can't use and how many repeats it left out. It takes the column headed "Email" or
   "Email address", else the first one that mentions email. A file without such a
-  heading works too, if it has addresses. Someone who has an account or an open invitation is left as they are and
-  named in the result. The invitations and their audit rows are written together.
+  heading works too, if it has addresses. Then the server says what would happen to each
+  person (`seen: null` in the request), and nothing is saved until staff confirm it. New people get an
+  invitation. Someone who has an account gets the role added right away, keeps the roles they have, and joins
+  the cohort and organization if one was picked. An open invitation stays as it is. If anything would go differently
+  than the preview said, the upload is refused (409). Everything and its audit rows are written together.
 - **Email the ones you choose** (`POST /api/admin/invitations/email`): creating
   invitations sends nothing. "Email invitations" lists every open one with an address
   and when it was last emailed, except for people who already have an account. What each person gets is in
@@ -195,9 +198,10 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
     (`EPL_PARTNER`) with no email.
   - Warned (created): a GitHub-only role (`FELLOW`, `STAFF`) with an email only,
     which works only through a verified GitHub email that matches; a magic-link-only
-    role with a GitHub login, which is never used; an email that already has an
-    account with a role (the invitation will not change it); a second pending
+    role with a GitHub login, which is never used; a second pending
     invitation for the same email or login.
+  - **They have an account:** no invitation is made. The route answers 409 with the account, and the page asks
+    whether to add the role to it. If the email and the GitHub login belong to two accounts, it changes neither.
   - The form shows the same checks live. A blocking problem disables submit.
 - **Revoke** (`POST /api/admin/invitations/[id]/revoke`): pending invitations
   only, after a confirmation dialog. Expired, accepted and already revoked
@@ -210,9 +214,32 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 
 ### People (`/admin/people`)
 
-Every account, newest first (50 per page): name, email, role, status (active or
+Every account, newest first (50 per page), with a search by name, email or GitHub login: name, email, roles, status (active or
 suspended), cohort names, and a link to the public profile where one exists.
-Read only. Role changes are a later step.
+
+**Change** opens the person's roles to tick (`POST /api/admin/people/roles`, rules in
+`lib/admin/role-change.ts`, writes in `lib/admin/roles.ts`):
+
+- It asks once more before someone becomes staff, and before a change that signs them out.
+- Everyone keeps at least one role, and EPL Partner doesn't go together with Fellow or Staff.
+- Nobody can take the Staff role from themselves. So there's always someone left on staff.
+- If the roles changed since the page was opened, it answers 409 and changes nothing.
+- It writes `user.roles_changed` with the old and new roles, and `user.placed` when someone joins a cohort or an
+  organization. It counts from the next page they open. A suspended account stays suspended.
+- Invitations someone made while they were on staff stay open after they lose the role. Revoke those on the
+  Invitations page if they shouldn't count.
+
+### Badges (`/admin/badges`)
+
+Fellows and whoever still has a badge, by name, 50 per page, with a search by name or
+GitHub login. **Change** opens a window: pick a badge, then confirm it by name. Nothing is
+saved before that.
+
+- `POST /api/admin/badges` makes one change, for staff only. It says what the page
+  showed, so a change based on an old page answers 409 and writes nothing.
+- Each change writes `badge.given` or `badge.taken_away` to the audit log in the same
+  transaction, with who did it, whose badge it is and which one.
+- Staff see every badge here, also the ones a fellow doesn't show.
 
 ### Badges (`/admin/badges`)
 

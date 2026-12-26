@@ -3,10 +3,12 @@ import { ACCOUNT_ROLES, ROLES, type Role } from "../roles";
 import {
   REFUSAL_MESSAGES,
   allowedMethods,
+  canCombine,
   canSignIn,
   decideSignIn,
   methodForProvider,
   methodNotAllowedMessage,
+  methodsFor,
   normalizeEmail,
   normalizeLogin,
   parseLoginList,
@@ -39,6 +41,27 @@ describe("allowedMethods / canSignIn (PLAN.md table)", () => {
       expect(canSignIn(role, "github")).toBe(allowedMethods(role).includes("github"));
       expect(canSignIn(role, "magic-link")).toBe(allowedMethods(role).includes("magic-link"));
     }
+  });
+});
+
+describe("several roles", () => {
+  it.each<[Role[], AuthMethod[]]>([
+    [["ALUMNI", "MENTOR"], ["github", "magic-link"]],
+    [["STAFF", "MENTOR"], ["github"]],
+    [["STAFF", "FELLOW"], ["github"]],
+    [["ALUMNI", "EPL_PARTNER"], ["magic-link"]],
+    [["FELLOW", "EPL_PARTNER"], []],
+    [["STAFF", "MENTOR", "EPL_PARTNER"], []],
+    [[], []],
+  ])("%j sign in with %j", (roles, methods) => {
+    expect(methodsFor(roles)).toEqual(methods);
+    expect(canCombine(roles)).toBe(methods.length > 0);
+  });
+
+  it("refuses a method when only one of the roles does, and names that one", () => {
+    const existing = { role: "ALUMNI" as const, extraRoles: ["STAFF" as const], status: "ACTIVE" as const };
+    expect(decideSignIn({ method: "magic-link", existing, invitation: NO_INVITE, bootstrapStaff: false })).toEqual({ ok: false, reason: "sign_in_method_not_allowed", role: "STAFF" });
+    expect(decideSignIn({ method: "github", existing, invitation: NO_INVITE, bootstrapStaff: false })).toMatchObject({ ok: true, changesRole: false });
   });
 });
 
@@ -123,7 +146,7 @@ describe("decideSignIn: existing people", () => {
     expect(
       decideSignIn({
         method: "github",
-        existing: { role: "MENTOR", status: "ACTIVE" },
+        existing: { extraRoles: [], role: "MENTOR", status: "ACTIVE" },
         invitation: NO_INVITE,
         bootstrapStaff: false,
       }),
@@ -134,7 +157,7 @@ describe("decideSignIn: existing people", () => {
     expect(
       decideSignIn({
         method: "magic-link",
-        existing: { role: "FELLOW", status: "ACTIVE" },
+        existing: { extraRoles: [], role: "FELLOW", status: "ACTIVE" },
         invitation: NO_INVITE,
         bootstrapStaff: false,
       }),
@@ -145,7 +168,7 @@ describe("decideSignIn: existing people", () => {
     expect(
       decideSignIn({
         method: "github",
-        existing: { role: "EPL_PARTNER", status: "ACTIVE" },
+        existing: { extraRoles: [], role: "EPL_PARTNER", status: "ACTIVE" },
         invitation: NO_INVITE,
         bootstrapStaff: false,
       }),
@@ -154,7 +177,7 @@ describe("decideSignIn: existing people", () => {
 
   it.each<Role>(["RECRUITER", "GUEST"])("refuses a stored %s with no invitation, with either method", (role) => {
     for (const method of ["magic-link", "github"] as const) {
-      expect(decideSignIn({ method, existing: { role, status: "ACTIVE" }, invitation: NO_INVITE, bootstrapStaff: false })).toEqual({
+      expect(decideSignIn({ method, existing: { extraRoles: [], role, status: "ACTIVE" }, invitation: NO_INVITE, bootstrapStaff: false })).toEqual({
         ok: false,
         reason: "sign_in_not_invited",
         role: null,
@@ -167,7 +190,7 @@ describe("decideSignIn: existing people", () => {
       expect(
         decideSignIn({
           method,
-          existing: { role: "MENTOR", status: "SUSPENDED" },
+          existing: { extraRoles: [], role: "MENTOR", status: "SUSPENDED" },
           invitation: { id: "inv-4", role: "STAFF" },
           bootstrapStaff: true,
         }),
@@ -179,7 +202,7 @@ describe("decideSignIn: existing people", () => {
     expect(
       decideSignIn({
         method: "magic-link",
-        existing: { role, status: "ACTIVE" },
+        existing: { extraRoles: [], role, status: "ACTIVE" },
         invitation: { id: "inv-5", role: "EPL_PARTNER" },
         bootstrapStaff: false,
       }),
@@ -190,7 +213,7 @@ describe("decideSignIn: existing people", () => {
     expect(
       decideSignIn({
         method: "github",
-        existing: { role: "GUEST", status: "ACTIVE" },
+        existing: { extraRoles: [], role: "GUEST", status: "ACTIVE" },
         invitation: NO_INVITE,
         bootstrapStaff: true,
       }),
@@ -201,7 +224,7 @@ describe("decideSignIn: existing people", () => {
     expect(
       decideSignIn({
         method: "magic-link",
-        existing: { role: "ALUMNI", status: "ACTIVE" },
+        existing: { extraRoles: [], role: "ALUMNI", status: "ACTIVE" },
         invitation: { id: "inv-6", role: "STAFF" },
         bootstrapStaff: false,
       }),

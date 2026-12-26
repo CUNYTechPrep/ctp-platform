@@ -1,6 +1,6 @@
 // Feature flags: switches staff turn on or off without a deploy (docs/experiments.md).
 //
-//   if (await isFlagEnabled(db, "showcase_new_layout", { personId, role })) { ... }
+//   if (await isFlagEnabled(db, "showcase_new_layout", { personId, roles })) { ... }
 //
 // A flag that doesn't exist is off. Rollout is stable per person: raising
 // rolloutPercent from 10 to 50 keeps the first 10% and adds more.
@@ -20,9 +20,9 @@ export type FlagStore = {
 };
 
 /** Pure decision for one flag and one person. Logged-out visitors only get flags at 100% with no role filter. */
-export async function flagAppliesTo(flag: FlagRow | null, who: { personId?: string | null; role?: Role | null }): Promise<boolean> {
+export async function flagAppliesTo(flag: FlagRow | null, who: { personId?: string | null; roles?: readonly Role[] }): Promise<boolean> {
   if (!flag || !flag.enabled) return false;
-  if (flag.roles.length > 0 && !(who.role && flag.roles.includes(who.role))) return false;
+  if (flag.roles.length > 0 && !who.roles?.some((role) => flag.roles.includes(role))) return false;
   if (flag.rolloutPercent >= 100) return true;
   if (!who.personId) return false;
   return inPercent(`flag:${flag.key}:${who.personId}`, flag.rolloutPercent);
@@ -31,7 +31,7 @@ export async function flagAppliesTo(flag: FlagRow | null, who: { personId?: stri
 export async function isFlagEnabled(
   db: FlagStore,
   key: string,
-  who: { personId?: string | null; role?: Role | null },
+  who: { personId?: string | null; roles?: readonly Role[] },
 ): Promise<boolean> {
   const flag = await db.featureFlag.findUnique({
     where: { key },

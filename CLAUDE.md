@@ -20,7 +20,7 @@ Why each choice was made: see `docs/adr/`. How teams use issues, labels, PRs and
 
 ## Roles and sign-in
 
-Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST`. Fellows and staff sign in with GitHub; EPL partners use magic links; mentors and alumni can use either. Only people staff have invited can sign in, and the invitation gives the role. Recruiters and guests (such as demo-night visitors) have no accounts and use the public pages. Details: `docs/auth.md`.
+Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST`. Fellows and staff sign in with GitHub; EPL partners use magic links; mentors and alumni can use either. Someone can have several roles, and then the strictest sign-in rule counts. Only people staff have invited can sign in, and the invitation gives the role. Recruiters and guests (such as demo-night visitors) have no accounts and use the public pages. Details: `docs/auth.md`.
 
 ## Repo layout
 
@@ -70,6 +70,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
 - **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema. Never edit an applied migration; CI checks order and drift. Shared paths need a code owner's review (`.github/CODEOWNERS`). See `docs/migrations.md`.
 - **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
+- **People can have several roles.** Check `session.user.roles`, or `rolesOf()` for a database row, never `role` on its own. Find people with `hasRole()`. Roles change only through `lib/admin/roles.ts`.
 - **No secrets in code, logs or responses.**
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging, previews and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.

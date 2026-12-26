@@ -10,9 +10,9 @@ const VISIBILITIES: ProfileVisibility[] = ["PUBLIC", "PLATFORM", "PRIVATE"];
 
 const viewers: Array<{ name: string; viewer: Viewer }> = [
   { name: "signed out", viewer: null },
-  ...ROLES.map((role) => ({ name: `${role} (other)`, viewer: { userId: OTHER, role } as Viewer })),
-  { name: "owner as GUEST", viewer: { userId: OWNER, role: "GUEST" } },
-  { name: "owner as FELLOW", viewer: { userId: OWNER, role: "FELLOW" } },
+  ...ROLES.map((role) => ({ name: `${role} (other)`, viewer: { userId: OTHER, roles: [role] } as Viewer })),
+  { name: "owner as GUEST", viewer: { userId: OWNER, roles: ["GUEST"] } },
+  { name: "owner as FELLOW", viewer: { userId: OWNER, roles: ["FELLOW"] } },
 ];
 
 /** Evaluates a visibleProfilesWhere() filter against one profile, as the database would. */
@@ -28,18 +28,19 @@ describe("canViewProfile", () => {
     ["signed-out visitor sees PUBLIC", null, "PUBLIC", true],
     ["signed-out visitor cannot see PLATFORM", null, "PLATFORM", false],
     ["signed-out visitor cannot see PRIVATE", null, "PRIVATE", false],
-    ["guest sees PUBLIC", { userId: OTHER, role: "GUEST" }, "PUBLIC", true],
-    ["guest cannot see PLATFORM", { userId: OTHER, role: "GUEST" }, "PLATFORM", false],
-    ["guest cannot see PRIVATE", { userId: OTHER, role: "GUEST" }, "PRIVATE", false],
-    ["fellow sees PLATFORM", { userId: OTHER, role: "FELLOW" }, "PLATFORM", true],
-    ["recruiter sees PLATFORM", { userId: OTHER, role: "RECRUITER" }, "PLATFORM", true],
-    ["fellow cannot see PRIVATE", { userId: OTHER, role: "FELLOW" }, "PRIVATE", false],
-    ["partner cannot see PRIVATE", { userId: OTHER, role: "EPL_PARTNER" }, "PRIVATE", false],
-    ["staff sees PRIVATE", { userId: OTHER, role: "STAFF" }, "PRIVATE", true],
-    ["staff sees PLATFORM", { userId: OTHER, role: "STAFF" }, "PLATFORM", true],
-    ["owner sees own PRIVATE", { userId: OWNER, role: "FELLOW" }, "PRIVATE", true],
-    ["owner who is a guest sees own PRIVATE", { userId: OWNER, role: "GUEST" }, "PRIVATE", true],
-    ["owner who is a guest sees own PLATFORM", { userId: OWNER, role: "GUEST" }, "PLATFORM", true],
+    ["guest sees PUBLIC", { userId: OTHER, roles: ["GUEST"] }, "PUBLIC", true],
+    ["guest cannot see PLATFORM", { userId: OTHER, roles: ["GUEST"] }, "PLATFORM", false],
+    ["guest cannot see PRIVATE", { userId: OTHER, roles: ["GUEST"] }, "PRIVATE", false],
+    ["fellow sees PLATFORM", { userId: OTHER, roles: ["FELLOW"] }, "PLATFORM", true],
+    ["recruiter sees PLATFORM", { userId: OTHER, roles: ["RECRUITER"] }, "PLATFORM", true],
+    ["fellow cannot see PRIVATE", { userId: OTHER, roles: ["FELLOW"] }, "PRIVATE", false],
+    ["partner cannot see PRIVATE", { userId: OTHER, roles: ["EPL_PARTNER"] }, "PRIVATE", false],
+    ["staff sees PRIVATE", { userId: OTHER, roles: ["STAFF"] }, "PRIVATE", true],
+    ["a mentor who is also staff sees PRIVATE", { userId: OTHER, roles: ["MENTOR", "STAFF"] }, "PRIVATE", true],
+    ["staff sees PLATFORM", { userId: OTHER, roles: ["STAFF"] }, "PLATFORM", true],
+    ["owner sees own PRIVATE", { userId: OWNER, roles: ["FELLOW"] }, "PRIVATE", true],
+    ["owner who is a guest sees own PRIVATE", { userId: OWNER, roles: ["GUEST"] }, "PRIVATE", true],
+    ["owner who is a guest sees own PLATFORM", { userId: OWNER, roles: ["GUEST"] }, "PLATFORM", true],
   ])("%s", (_name, viewer, visibility, expected) => {
     expect(canViewProfile(viewer, { userId: OWNER, visibility })).toBe(expected);
   });
@@ -57,15 +58,15 @@ describe("canViewProfile", () => {
   });
 
   it("staff directory filter has no restriction", () => {
-    expect(visibleProfilesWhere({ userId: OTHER, role: "STAFF" })).toEqual({});
+    expect(visibleProfilesWhere({ userId: OTHER, roles: ["STAFF"] })).toEqual({});
   });
 });
 
 describe("defaultVisibilityFor", () => {
   it("keeps guests private and gives every other role the platform default", () => {
-    expect(defaultVisibilityFor("GUEST")).toBe("PRIVATE");
+    expect(defaultVisibilityFor(["GUEST"])).toBe("PRIVATE");
     for (const role of ROLES.filter((r): r is Exclude<Role, "GUEST"> => r !== "GUEST")) {
-      expect(defaultVisibilityFor(role)).toBe("PLATFORM");
+      expect(defaultVisibilityFor([role])).toBe("PLATFORM");
     }
   });
 });

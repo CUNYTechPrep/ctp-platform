@@ -16,7 +16,7 @@ export async function withStaff(request: Request, answer: (staff: StaffRequest) 
   return withAuth(async (auth, db, { config, kv }) => {
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to continue.");
-    if (session.user.role !== "STAFF") return errorResponse(403, "forbidden", "Only CTP staff can do this.");
+    if (!session.user.roles.includes("STAFF")) return errorResponse(403, "forbidden", "Only CTP staff can do this.");
     return answer({ db, actorId: session.user.id, config, kv });
   });
 }
