@@ -123,6 +123,8 @@ model User {
   badges                  Badge[]
   codeKey                 CodeKey?
   routerKeys              RouterKey[]
+  ownsBackends            BackendOwner[]
+  backendKeys             BackendKey[]
 
   @@map("users")
 }
@@ -258,6 +260,54 @@ model RouterKey {
 
   @@index([userId])
   @@map("router_keys")
+}
+
+/// An EPL partner who pays for one of the classroom router's accounts (docs/ai.md). Read it with lib/ai/backend-owners.ts:
+/// it only counts while the person has the role and an active account.
+model BackendOwner {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// The router's id for the account, like anthropic:abc. Never its key.
+  backend   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([backend, userId])
+  @@index([userId])
+  @@map("backend_owners")
+}
+
+/// From when to when someone's router key used an account of its own. The router decides which one a key uses, and
+/// this keeps the dates, which the router doesn't have. A new holder or another account is a new row.
+model BackendKey {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  backend   String
+  routerId  String
+  /// Null for a key that wasn't linked to anyone, or when the account is gone.
+  userId    String?
+  /// Whether they were a fellow then. An account's owner only sees the names of fellows.
+  fellow    Boolean   @default(false)
+  addedAt   DateTime  @default(now())
+  /// Null while it's still so.
+  removedAt DateTime?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([backend, addedAt])
+  @@index([routerId])
+  @@index([userId])
+  @@map("backend_keys")
+}
+
+/// Which of the router's keys is the platform's own, as staff picked it on /admin/tokens/backends. One row at most.
+model PlatformKey {
+  id        String   @id @default("platform")
+  /// The id the router gave the key. Never the key.
+  routerId  String
+  updatedAt DateTime @updatedAt
+
+  @@map("platform_key")
 }
 
 /// Replaced by RouterKey, and nothing reads it. A later migration removes it (docs/migrations.md).
