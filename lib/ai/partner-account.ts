@@ -64,19 +64,21 @@ export async function loadPartnerPage(db: Db, { userId, account: picked }: { use
   if (owned.state !== "ok") return { state: picked && !owned.ids.includes(picked) ? "not-theirs" : "unavailable" };
   const mine = owned.backends;
   const backend = picked ? mine.find(({ id }) => id === picked) : mine[0];
-  if (!backend) return { state: picked ? "not-theirs" : "none" };
-  const [share, months, people] = await Promise.all([loadShare(db, usage, { backend: backend.id, limit: backend.holds, now }, fetcher), loadMonths(db, usage, { backend: backend.id, now }, fetcher), loadPeople(db, backend, use, now)]);
+  const since = backend && owned.since.get(backend.id);
+  if (!backend || !since) return { state: picked ? "not-theirs" : "none" };
+  const [share, months, people] = await Promise.all([loadShare(db, usage, { backend: backend.id, limit: backend.holds, now }, fetcher), loadMonths(db, usage, { backend: backend.id, since, now }, fetcher), loadPeople(db, backend, use, since, now)]);
   const { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over } = backend;
   return { state: "ok", account: { id, name: backendName(backend), share, months, ctpLimit, ownLimit, holds, tooLow: over > 0, ...people }, accounts: mine.map((one) => ({ id: one.id, name: backendName(one) })) };
 }
 
-async function loadPeople(db: Db, backend: Backend, use: CodeUse, now: Date): Promise<Pick<PartnerAccount, "fellows" | "others" | "history">> {
+/** `since` is when the reader became an owner. What was over by then isn't for them. */
+async function loadPeople(db: Db, backend: Backend, use: CodeUse, since: Date, now: Date): Promise<Pick<PartnerAccount, "fellows" | "others" | "history">> {
   const { off, expired } = ends(use, now);
   const keys = (backend.account?.keys ?? []).filter((key) => !off.has(key) && !expired.has(key));
   const [holders, open, rows] = await Promise.all([
     db.routerKey.findMany({ where: { routerId: { in: keys } }, select: { routerId: true, user: person } }),
     db.backendKey.findMany({ where: { backend: backend.id, routerId: { in: keys }, removedAt: null }, select: { routerId: true, userId: true, fellow: true, addedAt: true } }),
-    db.backendKey.findMany({ where: { backend: backend.id, fellow: true }, orderBy: [{ addedAt: "desc" }, { id: "desc" }], take: MOST_HISTORY, select: { routerId: true, addedAt: true, removedAt: true, user: person } }),
+    db.backendKey.findMany({ where: { backend: backend.id, fellow: true, OR: [{ removedAt: null }, { removedAt: { gte: since } }] }, orderBy: [{ addedAt: "desc" }, { id: "desc" }], take: MOST_HISTORY, select: { routerId: true, addedAt: true, removedAt: true, user: person } }),
   ]);
   const fellows = new Map<string, PartnerFellow>();
   const others = new Set<string>();
@@ -97,6 +99,7 @@ async function loadPeople(db: Db, backend: Backend, use: CodeUse, now: Date): Pr
       const until = removedAt ?? expired.get(routerId);
       return [{ at: addedAt, name, added: true }, ...(until ? [{ at: until, name, added: false }] : [])];
     })
+    .filter(({ at }) => at >= since)
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, MOST_HISTORY)
     .map(({ at, name, added }): PartnerEvent => ({ day: dayOf(at), name, added }));
