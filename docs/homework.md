@@ -373,7 +373,8 @@ the rules, and every page and route asks it.
 
 Homework for one section stays with that section's TA, also after a fellow moves
 to the other one or leaves. What they turned in or asked to be excused from for that
-section only keeps a row in its grid, marked “Not in this section anymore”. The rest
+section only keeps a row in its grid, marked “Not in this section anymore”. A request
+that got a no has no cell there, only its line under “Answered”. The rest
 of their work goes along to their new section. For someone who isn't in any section,
 an instructor can still open that by its link.
 

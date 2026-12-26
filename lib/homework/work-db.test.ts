@@ -467,7 +467,8 @@ describe("after a fellow moves to the other section", () => {
       expect(await flagToShare(db, ta, only, "Nice.")).toBe("saved");
       expect(await flagToShare(db, ta, shared, "Nice.")).toBe("missing");
       const [section] = await reviewSections(db, ta);
-      expect((await loadFlagged(db, section!, null)).map(({ submissionId }) => submissionId)).toEqual([only]);
+      expect((await loadFlagged(db, section!, null)).map(({ submissionId, left }) => [submissionId, left])).toEqual([[only, true]]);
+      expect(await loadReviewedWork(db, ta, only, BEFORE_DUE)).toMatchObject({ share: { note: "Nice.", left: true } });
     } finally {
       await move("cy", "friday", "tuesday");
     }
@@ -481,7 +482,10 @@ describe("after a fellow moves to the other section", () => {
       expect((await theirs("cy")).row).toBeUndefined();
       const [only, shared] = [await ask("library-hold"), await ask("longest-name")];
       expect(await theirs("cy")).toMatchObject({ excuses: [only.id], progress: [null, null, "excuse-asked", null, null] });
-      const answer = async (id: string) => answerExcuse(db, await viewerOf("ta"), id, { approve: true, askedAt: BEFORE_DUE }, BEFORE_DUE);
+      const answer = async (id: string, approve = true) => answerExcuse(db, await viewerOf("ta"), id, { approve, askedAt: BEFORE_DUE }, BEFORE_DUE);
+      // After a no there's nothing for them to do here, so nothing is late, and the TA can still change it.
+      expect(await answer(only.id, false)).toBe("answered");
+      expect(await theirs("cy", 1, AFTER_DUE)).toEqual({ row: undefined, excuses: [only.id], progress: undefined });
       expect([await answer(only.id), await answer(shared.id)]).toEqual(["answered", "missing"]);
       expect((await theirs("cy")).progress).toEqual([null, null, "excused", null, null]);
     } finally {
@@ -704,11 +708,11 @@ describe("sharing an answer in class", () => {
   it("lists it for its review class, and tells the fellow with the note", async () => {
     const id = await turnedIn("cy", "longest-name");
     expect(await flag("ta", id, "Your loop")).toBe("saved");
-    expect(await flagged("ta", 3)).toEqual([{ submissionId: id, fellow: "cy", week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
+    expect(await flagged("ta", 3)).toEqual([{ submissionId: id, fellow: "cy", left: false, week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
     expect([await flagged("ta", 4), await flagged("teacher", 3, "friday")]).toEqual([[], []]);
     expect((await problem("cy", "longest-name"))!.shared).toEqual({ note: "Your loop", review: { week: 3, at: null } });
     expect((await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE))[0]!.items.map(({ shared }) => shared)).toEqual([true, false, false, false]);
-    expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", week: 3 } });
+    expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", week: 3, left: false } });
 
     // The instructor changes the note, and then takes the flag off.
     expect(await flag("teacher", id, "Your test names")).toBe("saved");
