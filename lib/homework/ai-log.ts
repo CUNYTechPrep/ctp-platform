@@ -20,14 +20,14 @@ const HIDDEN = "[hidden]";
 const SECRETS: [RegExp, string][] = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN],
   // Keys that start in a way everyone knows, and signed tokens.
-  [/\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|npm_\w{30,}|hf_\w{20,}|npg_\w{8,}|napi_\w{20,}|whsec_\w{16,}|[rs]k_(?:live|test)_\w{10,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g, HIDDEN],
+  [/\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|npm_\w{30,}|hf_\w{20,}|npg_\w{8,}|napi_\w{20,}|whsec_\w{16,}|[rs]k_(?:live|test)_\w{10,}|(?:(?<![\w-])eyJ[\w-]{8,}|eyJ[\w-]{8,1000})\.[\w-]{8,}\.[\w-]*)/g, HIDDEN],
   // postgres://name:password@host
   [/(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]*:[^\s/@]+@/gi, `$1${HIDDEN}@`],
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{12,}/g, `$1 ${HIDDEN}`],
   // curl -u name:password, and a key with nothing after the colon or before it. Not the "-status: open" of a removed line.
-  [/(?<=[ \t]|\\\n)(-[a-zA-Z]{0,8}[uU]|--(?:proxy-)?user(?=[ \t=]))([ \t]*=?[ \t]*)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"':]{0,200}:(?=\S)(?:"[^"\n]*"|'[^'\n]*'|[^\s"'])*|[^\s"':]{1,200}:)/g, `$1$2${HIDDEN}`],
+  [/(?<=[ \t]|\\\n)(-[a-zA-Z]{0,8}[uU]|--(?:proxy-)?user(?=[ \t=]))([ \t]*(?:=[ \t]*)?)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"':]{0,200}:(?=\S)(?:"[^"\n]*"|'[^'\n]*'|[^\s"'])*|[^\s"':]{1,200}:)/g, `$1$2${HIDDEN}`],
   // The same where the pasted part starts at the option, or it's in a code span. There a line can also be one removed from a file: "-ul:hover {".
-  [/(?<=^|[`"'(])(-[a-zA-Z]{0,8}[uU](?=[ \t="'])|-u(?!l[:. ])|--(?:proxy-)?user(?=[ \t=]))([ \t]*=?[ \t]*)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"'`:]{0,200}:(?=[^\s`])(?:"[^"\n]*"|'[^'\n]*'|[^\s"'`])*|(?<=[ \t=])[^\s"'`:]{1,200}:(?=`|[ \t]*$))/gm, `$1$2${HIDDEN}`],
+  [/(?<=^|[`"'(])(-[a-zA-Z]{0,8}[uU](?=[ \t="'])|-u(?!l[:. ])|--(?:proxy-)?user(?=[ \t=]))([ \t]*(?:=[ \t]*)?)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"'`:]{0,200}:(?=[^\s`])(?:"[^"\n]*"|'[^'\n]*'|[^\s"'`])*|(?<=[ \t=])[^\s"'`:]{1,200}:(?=`|[ \t]*$))/gm, `$1$2${HIDDEN}`],
   // Lines of an .env file, also in a diff or a quote, or with a line number in front.
   [/^([ \t]*(?:\d{1,6}[ \t:|→>$+-]+|[+>$|-][ \t+>$|-]*)?(?:(?:export|set|ENV|ARG)[ \t]+)?[A-Z][A-Z0-9_]{2,}[ \t]*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
   // OPENAI_KEY: or DB_PASS= anywhere in a line. The first look finds the word, so a long name is only read once.

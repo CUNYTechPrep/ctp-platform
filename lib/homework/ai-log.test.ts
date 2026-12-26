@@ -87,6 +87,17 @@ describe("hideSecrets", () => {
     expect(performance.now() - start).toBeLessThan(5_000);
   });
 
+  it("reads a long gap or a long word once", () => {
+    const gap = " ".repeat(MAX_LOG_CHARS);
+    const start = performance.now();
+    for (const text of [`run -u${gap}x`, `\\\n-u${gap}x`, `-u${gap}x`, `--user ${gap}x`, `-u${"\t".repeat(MAX_LOG_CHARS)}x`, `${"ey"}J-`.repeat(MAX_LOG_CHARS / 4)]) expect(hideSecrets(text)).toBe(text);
+    // Each gap is read once, however long it is.
+    expect(performance.now() - start).toBeLessThan(1_000);
+    expect(hideSecrets(`curl -u${" ".repeat(50)}maya:${long(8)}`)).toBe(`curl -u${" ".repeat(50)}[hidden]`);
+    expect(hideSecrets(`curl --user  =  maya:${long(8)}`)).toBe("curl --user  =  [hidden]");
+    for (const count of [8, 1_000, 1_001, 5_000]) expect(hideSecrets(`token eyJ${"a".repeat(count)}.${long(8)}.${long(8)} here`)).toBe("token [hidden] here");
+  });
+
   it("leaves talk about code alone", () => {
     for (const text of ["-u maya:shortpw", "Run `-u maya:shortpw` again", "(--user maya:shortpw)", "ran it:\n-u maya:shortpw", "-umaya:shortpw", "-su 'maya:shortpw'", `stripeKey: "${"a-".repeat(101)}1"`]) expect(hideSecrets(text)).toContain("[hidden]");
     expect(hideSecrets("Run `-u maya:shortpw` again")).toBe("Run `-u [hidden]` again");
