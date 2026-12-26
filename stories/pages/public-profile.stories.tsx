@@ -23,6 +23,7 @@ const full = {
   visibilityNote: null,
   homework: null,
   helpUse: null,
+  agentLogs: null,
 };
 
 const meta = {

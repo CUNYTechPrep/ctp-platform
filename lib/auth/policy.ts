@@ -13,7 +13,7 @@
 // - RECRUITER, GUEST: no account, so no method. They look at the public pages.
 // - Roles come from invitations. Anyone else is refused, unless they use GitHub
 //   and the login is in BOOTSTRAP_STAFF_GITHUB_LOGINS, which makes them STAFF.
-// - SUSPENDED users cannot sign in.
+// - SUSPENDED and CLOSED users cannot sign in, whatever invitation or list they are on.
 
 import { ROLE_LABELS, canHaveAccount, rolesOf, type Role } from "../roles";
 
@@ -46,14 +46,14 @@ export function methodsFor(roles: readonly Role[]): readonly AuthMethod[] {
 /** Whether one person can have all of these roles: there has to be a way left to sign in. */
 export const canCombine = (roles: readonly Role[]) => methodsFor(roles).length > 0;
 
-export type UserStatus = "ACTIVE" | "SUSPENDED";
+export type UserStatus = "ACTIVE" | "SUSPENDED" | "CLOSED";
 
 export type ExistingUser = { role: Role; extraRoles: readonly Role[]; status: UserStatus };
 
 export type InvitationGrant = { id: string; role: Role };
 
 /** Why a sign-in is refused. These codes are also the `error` values the sign-in page understands. */
-export type RefusalReason = "account_suspended" | "sign_in_method_not_allowed" | "sign_in_not_invited";
+export type RefusalReason = "account_suspended" | "account_closed" | "sign_in_method_not_allowed" | "sign_in_not_invited";
 
 /** Where the role of a successful sign-in came from. */
 export type RoleSource = "existing" | "invitation" | "bootstrap";
@@ -82,7 +82,7 @@ export type DecideInput = {
 
 /**
  * Decides one sign-in. Order matters:
- * 1. A suspended user is refused before anything else.
+ * 1. A suspended or closed user is refused before anything else.
  * 2. A stored role that comes with an account is kept. Anyone else (a new person,
  *    or a stored GUEST or RECRUITER) takes the role from an invitation or from the
  *    bootstrap list (GitHub only). With neither, they are refused as not invited.
@@ -91,8 +91,8 @@ export type DecideInput = {
 export function decideSignIn(input: DecideInput): SignInDecision {
   const { method, existing, invitation, bootstrapStaff } = input;
 
-  if (existing?.status === "SUSPENDED") {
-    return { ok: false, reason: "account_suspended", role: existing.role };
+  if (existing && existing.status !== "ACTIVE") {
+    return { ok: false, reason: existing.status === "CLOSED" ? "account_closed" : "account_suspended", role: existing.role };
   }
 
   let role: Role;
@@ -174,6 +174,7 @@ export function parseLoginList(value: string | undefined): string[] {
 /** Fixed copy for each refusal, shown on the sign-in page and returned by the API. */
 export const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
   account_suspended: "This account is suspended. Contact CTP staff if you think this is a mistake.",
+  account_closed: "This account is closed. Contact CTP staff if you think this is a mistake.",
   sign_in_method_not_allowed: "This account cannot sign in this way. Use the sign-in option that matches your role.",
   sign_in_not_invited:
     "You need an invitation to sign in. Use the email address or GitHub account that CTP staff invited, or ask them to invite you.",

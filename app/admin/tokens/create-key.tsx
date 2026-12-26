@@ -17,7 +17,7 @@ import { copyText } from "@/lib/copy-text";
 
 import { closeListFirst, PersonBox, personIn } from "./person-box";
 
-type Made = { key: string; linked: boolean; name: string; until: string | null; /** They picked a last day and the router didn't take it. */ noEnd: boolean };
+type Made = { key: string; linked: boolean; recorded: boolean; name: string; until: string | null; /** They picked a last day and the router didn't take it. */ noEnd: boolean };
 
 const KINDS: Record<KeyKind, { name: string; about: string }> = {
   CODE: { name: "Claude Code", about: "It only works for Claude Code, and has a budget for each month." },
@@ -48,8 +48,8 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
     setError(null);
     try {
       const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind, lastDay: noLastDay ? null : lastDay }) });
-      const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; expires?: string | null; message?: string } | null;
-      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: picked.name, until: standing({ expires: body.expires ?? undefined }, now), noEnd: !noLastDay && !body.expires });
+      const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; recorded?: boolean; expires?: string | null; message?: string } | null;
+      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, recorded: body.recorded === true, name: picked.name, until: standing({ expires: body.expires ?? undefined }, now), noEnd: !noLastDay && !body.expires });
       else setError(body?.message ?? "Try again in a moment.");
     } catch {
       setError("We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again.");
@@ -103,6 +103,12 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
             <Alert variant="destructive">
               <p className="mb-1 font-medium">It isn&apos;t linked to {made.name}</p>
               <AlertDescription>The key works. In a minute or so it&apos;s in the table, and there you can choose who uses it.</AlertDescription>
+            </Alert>
+          )}
+          {!made.recorded && (
+            <Alert variant="destructive">
+              <p className="mb-1 font-medium">The audit log isn&apos;t complete</p>
+              <AlertDescription>The key works. The log says that you asked for it, but we couldn&apos;t add that it was made. Tell whoever looks after the platform.</AlertDescription>
             </Alert>
           )}
           {made.noEnd && (

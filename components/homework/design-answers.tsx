@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MAX_DIAGRAMS, MAX_EXPLANATION_CHARS } from "@/lib/homework/design-limits";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import { readDrawChats, writeDrawChats, type DrawMessage, type KeptDrawChat } from "@/lib/homework/kept-draw-chat";
+import { setBeforeSessions } from "@/lib/homework/kept-sessions";
 import type { DiagramKind } from "@/lib/homework/diagram";
 
 type Row = DesignAnswer & { key: number };
@@ -30,7 +31,7 @@ function fromBrowser(key: string): string | null {
 function toBrowser(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
+    else setBeforeSessions(localStorage, key, value);
     return true;
   } catch {
     return false;

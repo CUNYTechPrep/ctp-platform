@@ -35,7 +35,7 @@ import {
   type KeyValueStore,
 } from "./rate-limit";
 import { invitationIdFromToken } from "./verification";
-import { findOpenInvitation, findUserByEmail, findUserById, type Db, type InvitationRow, type UserRow } from "./store";
+import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, type Db, type InvitationRow, type UserRow } from "./store";
 import { buildEventRow } from "../events/record";
 
 export type HookDeps = {
@@ -195,11 +195,12 @@ export async function validateUserInfoHook(
   const githubLogin = normalizeLogin(profileLogin);
   const emailVerified = method === "magic-link" ? true : data.user.emailVerified === true;
 
-  const existing = userId
+  const found = userId
     ? await findUserById(deps.db, userId)
     : email
       ? await findUserByEmail(deps.db, email)
       : null;
+  const existing = found ?? (githubLogin ? await findClosedByLogin(deps.db, githubLogin) : null);
   const { decision } = await evaluateSignIn(deps, { method, existing, email, emailVerified, githubLogin });
   if (decision.ok) return undefined;
   return { error: decision.reason, errorDescription: REFUSAL_MESSAGES[decision.reason] };

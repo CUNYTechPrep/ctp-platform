@@ -19,8 +19,9 @@ export default async function AdminPeoplePage({ searchParams }: { searchParams: 
   const q = first(params.q).trim().slice(0, 80);
   const asked = Number.parseInt(first(params.page), 10);
   const page = asked >= 1 && asked <= 10_000 ? asked : 1;
-  const list = await withViewer((_session, db) => listPeople(db, { q, page }));
+  const closed = first(params.show) === "closed";
+  const list = await withViewer((_session, db) => listPeople(db, { q, page, closed }));
   const pageCount = Math.max(1, Math.ceil(list.total / PEOPLE_PAGE_SIZE));
-  if (page > pageCount) redirect(peopleHref(q, pageCount));
-  return <PeopleView list={list} q={q} pageCount={pageCount} myId={user.id} />;
+  if (page > pageCount) redirect(peopleHref(q, pageCount, closed));
+  return <PeopleView list={list} q={q} closed={closed} pageCount={pageCount} myId={user.id} />;
 }
