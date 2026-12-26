@@ -1,7 +1,7 @@
 // The hint a fellow gets: from Haiku when it's there and its hint passes every
 // check, and otherwise the one an instructor wrote.
 
-import type { AskRouter, RouterMessage, Tokens } from "../ai/classroom-router";
+import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import type { Diagram } from "./diagram";
 import { hintProblems, looksLikeCode, MAX_HINT_WORDS } from "./hint-rules";
 import type { StaffNotes } from "./staff-notes";
@@ -34,33 +34,32 @@ const REPLY = { name: "hint", schema: { type: "object", properties: { hint: { ty
 export type HintQuestion = { tier: number; notes: StaffNotes; prompt: string; map: Diagram | null; work: Work; earlier: string[] };
 
 export function hintMessages({ tier, notes, prompt, map, work, earlier }: HintQuestion): RouterMessage[] {
+  // The same for every fellow with this problem, so it comes first.
+  const fixed = [RULES, `The problem:\n${prompt}`, ...(map ? [`Map of the app:\n${describeMap(map)}`] : [])].join("\n\n");
   const system = [
-    RULES,
-    `The problem:\n${prompt}`,
+    fixed,
     ...(work.language ? [`Language: ${work.language === "python" ? "Python" : "TypeScript"}`] : []),
-    ...(map ? [`Map of the app:\n${describeMap(map)}`] : []),
     `Never say: ${notes.neverSay.join("; ")}`,
     `This is hint ${tier} of 4. It should ${WHAT_IT_DOES[tier]}.`,
     `Notes for this hint, from the instructor: ${notes.hints.find((hint) => hint.tier === tier)?.note ?? ""}`,
     ...(earlier.length > 0 ? [`Hints they already got:\n${earlier.map((hint) => `- ${hint}`).join("\n")}`] : []),
   ].join("\n\n");
   return [
-    { role: "system", content: system },
+    { role: "system", content: system, fixed },
     { role: "user", content: theirWords("work", describeWork(work) ?? "Nothing yet.") },
   ];
 }
 
 export async function writeHint(ask: AskRouter | null, question: HintQuestion): Promise<WrittenHint> {
   const written = question.notes.hints.find(({ tier }) => tier === question.tier)!.writtenHint;
-  const tokens = { tokensIn: 0, tokensOut: 0 };
+  const tokens = noTokens();
   if (!ask) return { text: written, source: "WRITTEN", ...tokens };
 
   const messages = hintMessages(question);
   // Asked once more when a check fails, with what was wrong.
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const answer = await ask({ messages, reply: REPLY });
-    tokens.tokensIn += answer.tokensIn;
-    tokens.tokensOut += answer.tokensOut;
+    addTokens(tokens, answer);
     if (!answer.ok) {
       if (answer.reason === "unavailable") break;
       continue;

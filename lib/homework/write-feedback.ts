@@ -2,7 +2,7 @@
 // look at again, for their work and for how they talked it through. It isn't a
 // grade. Whether the code works comes from the tests, and never from Haiku.
 
-import type { AskRouter, RouterMessage, Tokens } from "../ai/classroom-router";
+import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import type { Diagram } from "./diagram";
 import type { ChatLine, TestsRun } from "./interview-state";
 import { feedbackProblems, findQuote, saysSomething, stillUnsaid } from "./reply-rules";
@@ -89,7 +89,7 @@ const put = (question: FeedbackQuestion, work: string[], communication: string[]
 export async function writeFeedback(ask: AskRouter | null, question: FeedbackQuestion): Promise<WrittenFeedback> {
   const messages = question.lines.filter(({ kind }) => kind === "MESSAGE").map(({ text }) => text);
   const talked = messages.filter(saysSomething).length >= MESSAGES_TO_GO_BY;
-  const tokens = { tokensIn: 0, tokensOut: 0 };
+  const tokens = noTokens();
   const written = () => ({ text: put(question, [ON_THEIR_OWN.work], [talked ? ON_THEIR_OWN.communication : NOTHING_TO_GO_BY]), source: "WRITTEN" as const, ...tokens });
   if (!ask) return written();
 
@@ -101,8 +101,7 @@ export async function writeFeedback(ask: AskRouter | null, question: FeedbackQue
   // Asked once more when a check fails, with what was wrong.
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const answer = await ask({ messages: told, reply });
-    tokens.tokensIn += answer.tokensIn;
-    tokens.tokensOut += answer.tokensOut;
+    addTokens(tokens, answer);
     if (!answer.ok) {
       if (answer.reason === "unavailable") break;
       continue;

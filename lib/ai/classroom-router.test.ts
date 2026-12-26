@@ -20,18 +20,37 @@ describe("the classroom router", () => {
 
   it("sends the model, a cap, low thinking and the shape it wants back", async () => {
     const { fetcher, asked } = ask(completion('{"text":"Hi"}'));
-    expect(await asked).toEqual({ ok: true, json: { text: "Hi" }, tokensIn: 40, tokensOut: 9 });
+    expect(await asked).toEqual({ ok: true, json: { text: "Hi" }, tokensIn: 40, tokensOut: 9, tokensCached: 0 });
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe("https://router.example/v1/chat/completions");
     expect(init!.headers).toMatchObject({ authorization: "Bearer k" });
     expect(JSON.parse(init!.body as string)).toEqual({
       model: "haiku",
-      // The shape is in words too, for a router that can't pass response_format on to Claude.
-      messages: [{ role: "system", content: 'Be short.\n\nAnswer with one JSON object in this shape, and nothing around it:\n{"type":"object"}' }, request.messages[1]],
+      messages: request.messages,
       max_tokens: MAX_REPLY_TOKENS,
       reasoning_effort: "low",
       response_format: { type: "json_schema", json_schema: { name: "hint", strict: true, schema: { type: "object" } } },
     });
+  });
+
+  it("marks the part of the instructions that's always the same, and the text stays the same", async () => {
+    const sent = async (content: string, fixed?: string) => {
+      const fetcher = vi.fn<typeof fetch>(async () => completion("{}"));
+      await makeAsk({ url: "https://router.example/v1/chat/completions", key: "k", model: "haiku" }, { fetcher })({ ...request, messages: [{ role: "system", content, fixed }, request.messages[1]!] });
+      return JSON.parse(fetcher.mock.calls[0]![1]!.body as string).messages[0];
+    };
+    const mark = { cache_control: { type: "ephemeral" } };
+    expect(await sent("Rules.", "Rules.")).toEqual({ role: "system", content: [{ type: "text", text: "Rules.", ...mark }] });
+    const { content } = await sent("Rules.\n\nFor one.", "Rules.");
+    expect(content).toEqual([{ type: "text", text: "Rules.", ...mark }, { type: "text", text: "\nFor one." }]);
+    // How a router that doesn't know the mark puts it back together.
+    expect(content.map(({ text }: { text: string }) => text).join("\n")).toBe("Rules.\n\nFor one.");
+    expect(await sent("Other.", "Rules.")).toEqual({ role: "system", content: "Other." });
+  });
+
+  it("takes the cached tokens from the answer, and never guesses them", async () => {
+    const used = async (details?: unknown) => (await ask(Response.json({ choices: [{ message: { content: "{}" }, finish_reason: "stop" }], usage: { prompt_tokens: 40, completion_tokens: 9, prompt_tokens_details: details } })).asked).tokensCached;
+    expect([await used({ cached_tokens: 30 }), await used({ cached_tokens: 99 }), await used({ cached_tokens: "x" }), await used(null), await used()]).toEqual([30, 40, 0, 0, 0]);
   });
 
   it("reads JSON that came in a code block", async () => {

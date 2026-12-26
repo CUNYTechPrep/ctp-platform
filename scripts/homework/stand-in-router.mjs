@@ -27,12 +27,12 @@ const REPLIES = {
   // A table named after the first word they typed, because names have to be theirs.
   table_changes: ({ messages }) => {
     const table = messages[1].content.split("<description>")[1]?.match(/[a-z]+/i)?.[0];
-    return { changes: table ? [{ do: "add_table", table, columns: [], to: "", label: "", from_column: "", to_column: "" }] : [], cant_draw: false };
+    return { changes: table ? [{ do: "add_table", table }] : [], cant_draw: false };
   },
   // The same for a system: a box.
   system_changes: ({ messages }) => {
     const table = messages[1].content.split("<description>")[1]?.match(/[a-z]+/i)?.[0];
-    return { changes: table ? [{ do: "add_piece", table, columns: [], to: "", label: "", from_column: "", to_column: "", piece: "box", both_ways: false }] : [], cant_draw: false };
+    return { changes: table ? [{ do: "add_piece", table, piece: "box" }] : [], cant_draw: false };
   },
   // Quotes the start of their work and of their first message, because a quote has to be theirs.
   feedback: ({ schema, messages }) => {
@@ -41,6 +41,8 @@ const REPLIES = {
     return { work: part(words("work")), ...(schema.properties.communication ? { communication: part(words("message")) } : {}) };
   },
 };
+
+const kept = new Map();
 
 const makeRude = (value) => {
   if (typeof value === "string") return value.includes(" ") ? "Here you go.\n```\nreturn answer\n```" : value;
@@ -127,10 +129,14 @@ createServer(async (request, response) => {
   const reply = Object.hasOwn(TROUBLE, model) ? await TROUBLE[model](made, response) : made;
   if (response.writableEnded) return undefined;
   const words = (text) => Math.round(text.length / 4);
+  // Claude keeps a marked start of the instructions for 5 minutes. So does this one.
+  const marked = (Array.isArray(messages[0].content) ? messages[0].content : []).filter((part) => part.cache_control).map((part) => part.text).join("");
+  const cached = marked && Date.now() - (kept.get(marked) ?? 0) < 300_000 ? words(marked) : 0;
+  if (marked) kept.set(marked, Date.now());
   const content = JSON.stringify(reply);
   console.log(`${name}: ${content}`);
   return response.end(
-    JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content) } }),
+    JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content), prompt_tokens_details: { cached_tokens: cached } } }),
   );
 }).listen(PORT, () => {
   console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\nCLASSROOM_ROUTER_PAUSE_TOKEN=any\nCLASSROOM_ROUTER_LIMITS_TOKEN=any\n`);

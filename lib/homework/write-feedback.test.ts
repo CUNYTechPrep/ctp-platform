@@ -30,6 +30,7 @@ describe("writeFeedback", () => {
       source: "HAIKU",
       tokensIn: 900,
       tokensOut: 200,
+      tokensCached: 0,
     });
   });
 

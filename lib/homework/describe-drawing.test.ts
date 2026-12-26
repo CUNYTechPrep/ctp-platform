@@ -301,11 +301,36 @@ describe("what Haiku sends back", () => {
   const invented = says({ changes: [change({ do: "add_table", table: "visits" })] });
 
   it("is asked once more when all of it was invented, and not when there's nothing to draw", async () => {
-    expect(await askForChanges(router(invented, says({ changes: [pets] })), EMPTY, "pets with name")).toEqual({ changes: [pets], leftOut: false, tokensIn: 20, tokensOut: 10 });
+    expect(await askForChanges(router(invented, says({ changes: [pets] })), EMPTY, "pets with name")).toEqual({ changes: [pets], leftOut: false, tokensIn: 20, tokensOut: 10, tokensCached: 0 });
     expect(await askForChanges(router(invented, invented), EMPTY, "pets with name")).toMatchObject({ changes: [], leftOut: true });
     const ask = router(says({ changes: [] }));
     expect(await askForChanges(ask, EMPTY, "what tables do I need?")).toMatchObject({ changes: [], leftOut: false });
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the same when a change leaves out what it doesn't use", () => {
+    const sparse = (changes: object[]) => changes.map((one) => Object.fromEntries(Object.entries(one).filter(([, value]) => value !== "" && value !== false && !(Array.isArray(value) && value.length === 0))));
+    const both = (changes: object[], drawing: Diagram, text: string, system = false) => {
+      const [full, short] = [changes, sparse(changes)].map((some) => checkChanges({ changes: some, cant_draw: false }, drawing, text, [], system));
+      expect(short).toEqual(full);
+      expect(short!.changes).toHaveLength(changes.length);
+    };
+    both([people, change({ do: "add_table", table: "visits" }), change({ do: "add_arrow", table: "visits", to: "people" })], EMPTY, "people with id and name, and visits. visits connects to people");
+    both([change({ do: "rename_column", table: "pets", columns: ["name"], to: "nickname" }), change({ do: "remove_arrow", table: "pets", to: "people" }), change({ do: "remove_table", table: "people" })], TWO, "call name in pets nickname, remove the arrow from pets to people, and remove people");
+    const piece = (some: object) => ({ ...change({ do: "add_piece", table: "" }), piece: "", both_ways: false, ...some });
+    both([piece({ table: "browser", piece: "browser" }), piece({ table: "server", piece: "server" }), piece({ do: "add_arrow", table: "browser", to: "server", label: "photo" })], EMPTY, "the browser sends the photo to the server", true);
+  });
+
+  it("asks for the fields that every change has first, because Haiku can't go back to one it skipped", async () => {
+    for (const system of [false, true]) {
+      const ask = router(says({ changes: [] }));
+      await askForChanges(ask, EMPTY, "pets", [], system);
+      const { messages, reply } = ask.mock.calls[0]![0];
+      const { properties, required } = (reply.schema as { properties: { changes: { items: { properties: object; required: string[] } } } }).properties.changes.items;
+      expect(required).toEqual(["do", "table"]);
+      expect(Object.keys(properties).slice(0, 2)).toEqual(required);
+      expect(messages[0]).toMatchObject({ role: "system", fixed: messages[0]!.content });
+    }
   });
 
   it("gets the drawing in words, and they can't close its tag", async () => {

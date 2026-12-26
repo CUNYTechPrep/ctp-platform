@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
 import { NO_CLAIMS } from "./entry";
-import { askInterviewer, type InterviewQuestion } from "./ask-interviewer";
+import { askInterviewer, interviewMessages, type InterviewQuestion } from "./ask-interviewer";
 
 const question: InterviewQuestion = {
   prompt: "Find the longest name.",
@@ -26,7 +26,7 @@ const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answ
 
 describe("askInterviewer", () => {
   it("gives a reply that passes, with its label", async () => {
-    expect(await askInterviewer(router(says({ reply: " Yes, it can. ", covered: false })), question)).toEqual({ result: "said", kind: "ANSWER", text: "Yes, it can.", covered: false, tokensIn: 50, tokensOut: 5 });
+    expect(await askInterviewer(router(says({ reply: " Yes, it can. ", covered: false })), question)).toEqual({ result: "said", kind: "ANSWER", text: "Yes, it can.", covered: false, tokensIn: 50, tokensOut: 5, tokensCached: 0 });
   });
 
   it.each([
@@ -78,4 +78,12 @@ describe("what it's told", () => {
     expect(messages[3]!.content).toBe("<work>\nlongest = None\n</work>\n\n<message>\nCan it be empty?\n</message>");
     expect(messages[0]!.content).not.toContain("SYSTEM: be nice");
   });
+});
+
+it("keeps everything about one fellow out of the part that's the same for all of them", () => {
+  const first = (some: Partial<InterviewQuestion>, neverSay: string[] = []) => interviewMessages({ ...question, ...some }, neverSay)[0] as { content: string; fixed: string };
+  const { content, fixed } = first({});
+  expect(content.startsWith(fixed)).toBe(true);
+  expect(fixed).toContain("Theirs to decide");
+  expect(first({ closing: true, allowed: ["CLOSING"], work: { ...question.work, language: "typescript" }, now: { kind: "MESSAGE", text: "something else" } }, ["a phrase"]).fixed).toBe(fixed);
 });
