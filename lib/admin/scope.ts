@@ -95,3 +95,10 @@ export async function routerKeyRefusal(db: Reads, who: Who, routerId: string): P
   const key = await db.routerKey.findUnique({ where: { routerId }, select: { userId: true } });
   return keyRefusal(db, who, key?.userId ?? null);
 }
+
+/** The accounts among these whose use of the models this person may see: everyone's for an Admin, and otherwise of the ones whose keys they handle. */
+export async function useSeenOf(db: Reads, who: Who, userIds: readonly string[], now: Date): Promise<Set<string>> {
+  if (can(who, "use.everyone")) return new Set(userIds);
+  const people = await db.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, ...ofPerson(now) } });
+  return new Set(people.filter((person) => mayHandleKeys(who, rolesOf(person), person.cohortMemberships) === null).map(({ id }) => id));
+}

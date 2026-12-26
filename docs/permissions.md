@@ -11,8 +11,9 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `people.fellows` | Invite and add fellows, and remove their accounts |
 | `people.closed` | Read what's kept of a removed account |
 | `profiles.all` | See every profile, also private ones |
-| `help.view` | See what AI help a fellow used |
-| `tokens.view` | See what the platform and every key used |
+| `help.view` | See what AI help the fellows they look after used |
+| `tokens.view` | See what the platform used, and the keys they look after |
+| `use.everyone` | See what everyone used, whatever their track |
 | `audit.view` | Read the audit log |
 | `web_dev.fellows` | Look after web dev fellows: badges and router keys |
 | `web_dev.staff` | Add and remove web dev staff |
@@ -34,8 +35,9 @@ every profile. The rest comes from their **staff roles**, which add up:
 | Cohort manager | Inviting and adding fellows |
 
 - **Whose fellow:** the tracks they're in now, and it takes the staff of every one of them. A cohort that's over doesn't count. A fellow without a track is for the staff of either
+- **What one person used** of Claude's help or with their keys is for that person, the staff who handle their keys, and Admins. Everyone with `tokens.view` sees what the whole platform used. `useSeenOf()` in `lib/admin/scope.ts` and `lib/ai/keys-seen.ts` pick what goes to a page
 - **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model account. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
-- **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `router.limits` and `router.accounts` come only with Admin
+- **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `router.limits` and `router.accounts` come only with Admin
 - **Nobody gives themselves more**, and there's always an Admin. Anyone can give up something of their own
 - **Someone with `web_dev.staff` or `data_science.staff`** adds and removes that track's staff on `/admin/tracks/web-dev` or `/admin/tracks/data-science`, and can't pass that on
 - **An invitation** gives its role only while whoever sent it could still give that role. Staff see on `/admin/invitations` when one doesn't work anymore

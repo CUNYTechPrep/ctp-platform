@@ -3,13 +3,13 @@
 import type { Db } from "../auth/store";
 import { canReviewSection, fellowPlace, MEMBER_ROWS, viewerFrom, type HomeworkViewer } from "../homework/access";
 import { privatePageLabel } from "../people/private-page";
-import { STAFF_ACCESS, storedAccess } from "../permissions";
+import { can, STAFF_ACCESS, storedAccess, type Who } from "../permissions";
 import { rolesOf } from "../roles";
-import { adminsOnly } from "./scope";
+import { adminsOnly, useSeenOf } from "./scope";
 
 export const PEOPLE_PAGE_SIZE = 50;
 
-export async function listPeople(db: Db, input: { q?: string; page?: number; /** The ones that staff removed, and only those. */ closed?: boolean; /** The staff member who's looking, to say what they find on each fellow's private page. */ viewer?: HomeworkViewer }) {
+export async function listPeople(db: Db, input: { q?: string; page?: number; /** The ones that staff removed, and only those. */ closed?: boolean; /** The staff member who's looking, to say what they find on each fellow's private page. */ viewer?: HomeworkViewer; who?: Who }) {
   const page = Math.max(1, input.page ?? 1);
   const { q } = input;
   const like = { contains: q, mode: "insensitive" as const };
@@ -37,7 +37,8 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       },
     }),
   ]);
-  const guarded = await adminsOnly(db, rows.map(({ id }) => id), new Date());
+  const [ids, now] = [rows.map(({ id }) => id), new Date()];
+  const [guarded, helpSeen] = await Promise.all([adminsOnly(db, ids, now), input.who && can(input.who, "help.view") ? useSeenOf(db, input.who, ids, now) : new Set<string>()]);
   return {
     total,
     page,
@@ -58,7 +59,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       keys: row._count.routerKeys,
       cohorts: row.cohortMemberships.map((m) => m.cohort.name),
       /** What staff find on the fellow's private page. Null for everyone who has none. */
-      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReviewSection(input.viewer, { id: place.sectionId, cohortId: place.cohortId }), helpUse: true }),
+      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReviewSection(input.viewer, { id: place.sectionId, cohortId: place.cohortId }), helpUse: helpSeen.has(row.id) }),
       };
     }),
   };

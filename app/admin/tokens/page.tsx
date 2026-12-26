@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
+import { codeUseSeen, keysSeenBy } from "@/lib/ai/keys-seen";
 import { getBackends } from "@/lib/ai/router-backends";
 import { listKeyHolders } from "@/lib/ai/router-keys";
 import { readRouterDays } from "@/lib/ai/router-usage";
@@ -23,10 +24,11 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
   const period = toPeriod(Array.isArray(days) ? days[0] : days);
   const now = new Date();
   const env = await readRuntimeEnv();
-  const [people, use, usage, backends] = await Promise.all([withViewer((_session, db) => listKeyHolders(db, now)), getCodeUse(), readRouterDays(env, period), getBackends()]);
+  const [holders, use, usage, backends] = await Promise.all([withViewer((_session, db) => listKeyHolders(db, now, user)), getCodeUse(), readRouterDays(env, period), getBackends()]);
+  const seen = keysSeenBy(user, holders);
   return (
     <TokensFrame who={user} current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit. It counts tokens, never what anyone wrote.">
-      <OverviewView usage={usage} use={use} people={people} period={period} now={now} />
+      <OverviewView usage={usage} use={use} seen={codeUseSeen(use, seen)} all={seen.all} people={seen.people} period={period} now={now} />
       {can(user, "router.accounts") && <AccountsLink backends={backends} />}
     </TokensFrame>
   );

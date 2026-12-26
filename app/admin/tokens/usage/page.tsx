@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { keysSeenBy, usageSeen } from "@/lib/ai/keys-seen";
 import { listKeyHolders } from "@/lib/ai/router-keys";
 import { readRouterUsage } from "@/lib/ai/router-usage";
 import { toUsageFilters } from "@/lib/ai/usage-table";
@@ -18,10 +19,11 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const filters = toUsageFilters(await searchParams);
   const now = new Date();
   const env = await readRuntimeEnv();
-  const [people, usage] = await Promise.all([withViewer((_session, db) => listKeyHolders(db, now)), readRouterUsage(env, filters.days)]);
+  const [holders, usage] = await Promise.all([withViewer((_session, db) => listKeyHolders(db, now, user)), readRouterUsage(env, filters.days)]);
+  const seen = keysSeenBy(user, holders);
   return (
-    <TokensFrame who={user} current="/admin/tokens/usage" title="Usage" description="What every key used, the platform's own too. Pick what the table is for, and press a heading to sort by it.">
-      <UsageView usage={usage} people={people} filters={filters} />
+    <TokensFrame who={user} current="/admin/tokens/usage" title="Usage" description={`${seen.all ? "What every key used, the platform's own too." : "What the keys you look after used."} Pick what the table is for, and press a heading to sort by it.`}>
+      <UsageView usage={usageSeen(usage, seen)} people={seen.people} filters={filters} />
     </TokensFrame>
   );
 }

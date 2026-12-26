@@ -60,3 +60,14 @@ export const RouterDown: Story = {
     await expect(canvasElement).not.toHaveTextContent("$");
   },
 };
+
+/** The staff of one track get everyone's total, and only the keys they look after by name. */
+export const OneTrack: Story = {
+  args: { seen: { state: "ok", keys: [], models: [] }, all: false, people: [] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("None of the keys you look after is close to a limit.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "See the keys you look after" })).toHaveAttribute("href", "/admin/tokens/keys");
+    await expect(canvas.getByText(/for all keys$/)).toBeVisible();
+  },
+};

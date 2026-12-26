@@ -52,6 +52,15 @@ export const Platform: Story = {
   },
 };
 
+/** The staff of one track, when none of the people they look after used any. */
+export const OneTrack: Story = {
+  args: { tokens: { ...tokens, people: [] }, all: false },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Nobody you look after used any.")).toBeVisible();
+    await expect(within(canvasElement).getByText(/^Up to ten of the people you look after/)).toBeVisible();
+  },
+};
+
 export const NothingUsed: Story = {
   args: { tokens: { all: none, days: days.map(({ day }) => ({ day, used: none, features: {} })), features: [], items: [], people: [] } },
   play: async ({ canvasElement }) => {

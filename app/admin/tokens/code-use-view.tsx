@@ -17,7 +17,7 @@ import { PromptLimitButton } from "./prompt-limit";
 import { StopKey } from "./stop-key";
 
 /** What every Claude Code key spent this month, the ones nearest to their budget first. */
-export function CodeUseView({ use, people, now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; people: KeyHolder[]; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
+export function CodeUseView({ use, people, all = true, now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; people: KeyHolder[]; /** Whether `use` has every key, and not only the ones the reader looks after. */ all?: boolean; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   return (
     <section aria-labelledby="code-use" className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -29,13 +29,13 @@ export function CodeUseView({ use, people, now, canCreate = false, canStop = fal
               : use.state === "unavailable"
                 ? "The classroom router didn't answer, so these numbers aren't available. Try again in a minute."
                 : use.keys.length === 0
-                  ? "The classroom router has no keys for Claude Code yet."
+                  ? all ? "The classroom router has no keys for Claude Code yet." : "None of the keys you look after is for Claude Code."
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>
         {canCreate && <CreateKey people={people.filter((person) => person.as !== null && person.mine)} now={now} checks={checks} room={room} />}
       </div>
-      {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} people={people} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
+      {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} people={people} all={all} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
       {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} people={people} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
     </section>
   );
@@ -128,14 +128,14 @@ function ModelKeys({ keys, people, now, canStop, nobodys, prompt, limits }: { ke
   );
 }
 
-function Keys({ keys, people, now, canStop, nobodys, prompt, limits }: { keys: CodeSpend[]; people: KeyHolder[]; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
+function Keys({ keys, people, all, now, canStop, nobodys, prompt, limits }: { keys: CodeSpend[]; people: KeyHolder[]; all: boolean; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
   // What's left of a key that doesn't work can't be used, but what it used counts.
   const everyone = monthQuota({ used: keys.reduce((all, { used }) => all + used, 0), limit: keys.reduce((all, key) => all + (works(key, now) ? key.limit : key.used), 0) }, now);
   const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || share(b.key) - share(a.key) || b.key.used - a.key.used);
   return (
     <>
       <div className="max-w-xl">
-        <QuotaGraph name="Everyone together" quota={everyone} amount={dollars} moment={dayInUtc} again={`on ${dayInUtc(everyone.end)}`} />
+        <QuotaGraph name={all ? "Everyone together" : "These keys together"} quota={everyone} amount={dollars} moment={dayInUtc} again={`on ${dayInUtc(everyone.end)}`} />
       </div>
       <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Claude Code keys" tabIndex={0}>
         <Table>

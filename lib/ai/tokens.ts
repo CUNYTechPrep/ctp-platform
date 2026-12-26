@@ -37,7 +37,7 @@ export type PlatformTokens = {
   days: { day: string; used: Used; features: PerFeature }[];
   features: { feature: TokenFeature; used: Used }[];
   items: { itemId: string; week: number; title: string; used: Used; features: PerFeature }[];
-  /** The ten who used the most. */
+  /** The ten who used the most, among the people the reader looks after. */
   people: { userId: string; name: string | null; used: Used }[];
 };
 

@@ -1,5 +1,5 @@
 // What a fellow used of Claude's help, for their dashboard and their private page. Only
-// for that fellow and staff. Anyone else gets null, and the page then says nothing about it.
+// for that fellow, the staff who look after them, and Admins. Anyone else gets null, and the page then says nothing about it.
 
 import type { Db } from "../auth/store";
 import { fellowPlace, loadHomeworkViewer } from "../homework/access";
@@ -8,6 +8,7 @@ import type { CodeSpend, CodeUse, ModelKey } from "./code-use";
 import { keysOf, type KeyKind } from "./router-keys";
 import { loadOwnTokens } from "./token-use";
 import type { HomeworkTokens } from "./tokens";
+import { useSeenOf } from "../admin/scope";
 import { can, type Who } from "../permissions";
 
 export type HelpUse = {
@@ -22,15 +23,15 @@ export type HelpUse = {
 };
 type Reader = { id: string } & Who;
 
-export const maySeeHelpUse = (reader: Reader | null, fellowId: string) => reader !== null && (reader.id === fellowId || can(reader, "help.view"));
+const maySeeHelpUse = async (db: Db, reader: Reader | null, fellowId: string, now: Date) => reader !== null && (reader.id === fellowId || (can(reader, "help.view") && (await useSeenOf(db, reader, [fellowId], now)).has(fellowId)));
 
 /** Whether loadHelpUse has anything for this reader, without loading it. */
 export async function hasHelpUse(db: Db, reader: Reader | null, fellowId: string, now: Date): Promise<boolean> {
-  return maySeeHelpUse(reader, fellowId) && fellowPlace(await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }, now)) !== null;
+  return (await maySeeHelpUse(db, reader, fellowId, now)) && fellowPlace(await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }, now)) !== null;
 }
 
 export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: string, now: Date, readCodeUse: () => Promise<CodeUse>): Promise<HelpUse | null> {
-  if (!maySeeHelpUse(reader, fellowId)) return null;
+  if (!(await maySeeHelpUse(db, reader, fellowId, now))) return null;
   const place = fellowPlace(await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }, now));
   if (!place) return null;
   const [limits, tokens, mine] = await Promise.all([loadLimitsToday(db, fellowId, now), loadOwnTokens(db, place.cohortId, fellowId), keysOf(db, fellowId)]);

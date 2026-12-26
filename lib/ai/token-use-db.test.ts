@@ -11,7 +11,9 @@ import { createAdapter } from "../db";
 import { loadLimitsToday } from "../homework/limits-today";
 import { loadHomeworkTokens, loadOwnTokens, loadPlatformTokens, startOfPeriod } from "./token-use";
 import { toPeriod } from "./tokens";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 
+const ADMIN = { roles: ["STAFF" as const], ...EVERY_STAFF_ACCESS };
 const RUN = randomUUID().slice(0, 8);
 const prisma = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) });
 const db = prisma as unknown as Db;
@@ -58,7 +60,7 @@ afterAll(async () => {
 
 describe("tokens on the whole platform", () => {
   it("counts each request once, for each kind of help", async () => {
-    const { all, features } = await loadPlatformTokens(db, 7, NOW);
+    const { all, features } = await loadPlatformTokens(db, ADMIN, 7, NOW);
     expect(Object.fromEntries(features.map(({ feature, used }) => [feature, [used.requests, used.tokensIn, used.tokensOut, used.people]]))).toEqual({
       INTERVIEWER: [2, 5200, 40, 2], LOG: [1, 400, 40, 1], DRAWING: [1, 300, 30, 1], FEEDBACK: [1, 200, 20, 1], TRYING: [1, 200, 20, 1], HINTS: [1, 100, 10, 1],
     });
@@ -67,24 +69,24 @@ describe("tokens on the whole platform", () => {
   });
 
   it("has every day, by the clock in New York", async () => {
-    const { days } = await loadPlatformTokens(db, 7, NOW);
+    const { days } = await loadPlatformTokens(db, ADMIN, 7, NOW);
     expect(days.map(({ day, used }) => [day, used.requests])).toEqual([["2090-03-14", 0], ["2090-03-15", 0], ["2090-03-16", 0], ["2090-03-17", 0], ["2090-03-18", 0], ["2090-03-19", 1], ["2090-03-20", 6]]);
   });
 
   it("splits each day and each piece of homework by kind of help", async () => {
-    const { days, items } = await loadPlatformTokens(db, 7, NOW);
+    const { days, items } = await loadPlatformTokens(db, ADMIN, 7, NOW);
     expect(days.slice(-3).map(({ features }) => features)).toEqual([{}, { INTERVIEWER: 220 }, { INTERVIEWER: 5020, FEEDBACK: 220, HINTS: 110, DRAWING: 330, LOG: 440, TRYING: 220 }]);
     for (const { used, features } of [...days, ...items]) expect(Object.values(features).reduce((sum, part) => sum + part, 0)).toBe(used.tokensIn + used.tokensOut);
   });
 
   it("puts whoever and whatever used the most first", async () => {
-    const { items, people } = await loadPlatformTokens(db, 30, NOW);
+    const { items, people } = await loadPlatformTokens(db, ADMIN, 30, NOW);
     expect(items.map(({ title, week }) => [title, week])).toEqual([["Title of otherItem", 3], ["Title of item", 3]]);
     expect(people.map(({ name }) => name)).toEqual(["ben", "ana", "tia"]);
   });
 
   it("is empty when nothing was used", async () => {
-    const { all, features, items, people } = await loadPlatformTokens(db, 7, new Date("2095-01-01T12:00:00Z"));
+    const { all, features, items, people } = await loadPlatformTokens(db, ADMIN, 7, new Date("2095-01-01T12:00:00Z"));
     expect({ all, features, items, people }).toEqual({ all: { requests: 0, tokensIn: 0, tokensOut: 0, tokensCached: null, tokensStored: null, cachedOf: 0, people: 0 }, features: [], items: [], people: [] });
   });
 });

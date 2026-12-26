@@ -11,7 +11,7 @@ const DaysTable = ({ days }: { days: PlatformTokens["days"] }) => (
 );
 
 /** What the help from Claude in the homework used. */
-export function HomeworkUseView({ tokens: { all, days, features, items, people }, period }: { tokens: PlatformTokens; period: Period }) {
+export function HomeworkUseView({ tokens: { all, days, features, items, people }, period, all: everyone = true }: { tokens: PlatformTokens; period: Period; /** Whether the people are from everyone, and not only the ones the reader looks after. */ all?: boolean }) {
   return (
     <div className="flex flex-col gap-8">
       <PeriodLinks period={period} href={(count) => `/admin/tokens/homework?days=${count}`} />
@@ -36,8 +36,8 @@ export function HomeworkUseView({ tokens: { all, days, features, items, people }
             <PartLegend parts={KINDS} shown={features.map(({ feature }) => feature)} />
             <UsedTable label="Tokens for each piece of homework" first="Homework" rows={items.map(({ itemId, title, week, used, features }) => ({ key: itemId, name: title, more: `Week ${week}`, used, features }))} />
           </Section>
-          <Section title="Who used the most" body="Up to ten people. Using a lot isn't wrong, and the daily limits still hold.">
-            <UsedTable label="Tokens for each person" first="Name" people={false} rows={people.map(({ userId, name, used }) => ({ key: userId, name: name ?? NO_NAME, used }))} />
+          <Section title="Who used the most" body={`Up to ten ${everyone ? "people" : "of the people you look after"}. Using a lot isn't wrong, and the daily limits still hold.`}>
+            {people.length > 0 ? <UsedTable label="Tokens for each person" first="Name" people={false} rows={people.map(({ userId, name, used }) => ({ key: userId, name: name ?? NO_NAME, used }))} /> : <p className="text-muted-foreground">Nobody you look after used any.</p>}
           </Section>
           <p className="text-sm text-muted-foreground">{CACHE_NOTE} Claude reports both numbers with each reply. &ldquo;Not reported&rdquo; is a reply without them, like every older one, and the share leaves those out.</p>
           <p className="text-sm text-muted-foreground">A message that got no answer isn&apos;t saved, so its tokens are missing here. The bill from the provider can be a little higher.</p>
