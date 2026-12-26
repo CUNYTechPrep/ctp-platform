@@ -1,6 +1,6 @@
 # A seeded database of fake people, and masked read-only views for the Data teams
 
-- **Status:** Proposed
+- **Status:** Proposed. What people did and filled in is there as counts since [Counts in the analytics views](2026-12-26-counts-in-analytics-views.md), and each person gets their own login.
 - **Date:** 2026-12-21
 - **Former number:** 0011. The applied migration `20261221180000_analytics_views` still cites it as ADR 0011, and applied migrations are not edited.
 
@@ -39,7 +39,7 @@ build a directory, a matching model or a dashboard against.
 ### Positive
 
 - Fellows can query, break and reseed their database freely.
-- The Data teams can run real analyses without a way to see who is who.
+- The Data teams can run real analyses, and see nobody's name.
 - The leak check runs on every PR, so a careless view is caught in review.
 
 ### Negative

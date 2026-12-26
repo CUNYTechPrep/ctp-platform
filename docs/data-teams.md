@@ -70,26 +70,29 @@ machine.
 
 ## Masked views for the software factory teams
 
-The migration `20261221180000_analytics_views` creates the `analytics` schema:
+The `analytics` schema has two kinds of views: who is on the platform and in which group, a row for each person, and
+what people did and filled in, as counts ([why](adr/2026-12-26-counts-in-analytics-views.md)). Times are days.
 
 | View | What it holds | Left out |
 | --- | --- | --- |
-| `analytics.people` | `person_id`, role (the main one), roles (all of them), status (`CLOSED` is an account staff removed), whether the email is verified, whether a GitHub account is linked, when they joined | name, email, GitHub login, picture |
-| `analytics.profiles` | `person_id`, visibility, how many skills, yes/no flags for headline, bio, avatar, LinkedIn, GitHub link and website | the text of every one of those fields and of the skills (people type them), pronouns, location, slug |
+| `analytics.people` | `person_id`, role (the main one), roles (all of them), whether the email is verified, whether a GitHub account is linked, the day they joined. Accounts that staff removed aren't in it | name, email, GitHub login, picture, whether an account is suspended |
 | `analytics.cohorts` | every column | nothing (no people) |
-| `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track | nothing personal |
+| `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track, the day they joined | nothing personal |
 | `analytics.organizations` | id, slug, name, kind | nothing (companies, not people) |
-| `analytics.organization_memberships` | `person_id`, `organization_id` | job title |
-| `analytics.events` | every product event: name, module, `person_id` of whoever did it, subject, properties, time. See [events.md](events.md) | a profile's id: a code stands in for it, and nothing at all when someone changed their own. Properties never hold personal data |
-| `analytics.experiment_assignments` | experiment key, unit type, `unit_id` (a person id or a random visitor id), variant, assigned and first exposed times. See [experiments.md](experiments.md) | nothing personal |
+| `analytics.organization_memberships` | `person_id`, `organization_id`, the day they joined | job title |
+| `analytics.event_counts` | for each day, event name and main role: how many events, and by how many people. The role is empty for visitors who aren't signed in. See [events.md](events.md) | who did it, to what, the properties, the time of day |
+| `analytics.profile_counts` | for each cohort, role and track with at least five people: how many have a headline, bio, picture, skills, LinkedIn, GitHub link and website (`has_…`), and how many profiles are public, platform or private (`is_…`) | anybody's own profile |
+| `analytics.experiment_assignments` | experiment key, unit type, `unit_id` (a person id or a random visitor id), variant, the days they were assigned and first exposed. See [experiments.md](experiments.md) | nothing personal |
+| `analytics.experiment_results` | for each experiment, variant, event name and number of days (7, 14 or 28): how many people, how many of them did it in the days after they first met the experiment, and the mean and standard deviation | who did it. A variant with fewer than five people whose days are over |
 | `analytics.feature_flags` | each flag's key, state, rollout share and roles | the free-text description |
-| `analytics.invitations` | role, cohort, organization, whether it was by email or GitHub, created, expires, accepted, revoked | the invitee's email and GitHub login, who sent it |
+| `analytics.invitations` | role, cohort, organization, whether it was by email or GitHub, the days it was created, expires, was accepted and was revoked | the invitee's email and GitHub login, who sent it |
 
 `person_id` is the user's internal id. It lets you join the views to each other
 and count people, and nothing in the app or the views puts it next to a name.
 It's a made-up name and not a secret one, though: someone who knows a person's
-role, track and join date can sometimes work out which row is theirs. Don't try to,
-and don't publish anything that would let somebody else.
+role, track and join date can sometimes work out which row is theirs. That's why
+nothing they did or filled in is next to it. Don't try to, and don't publish anything
+that would let somebody else.
 
 `pnpm db:seed` also writes about 1,400 sample events over the last eight weeks
 for the fake people, and a practice experiment with a known effect
@@ -106,38 +109,39 @@ Not in the schema at all: sessions, accounts, verifications and the audit log.
 - `lib/analytics/views.test.ts` fails the build if any view in `analytics` has
   a column that looks personal, if anything in it is a table rather than a view,
   or if `ctp_data_reader` can read an app table.
-- No id that leads to a person somewhere else. The app's ids hold the moment they were
-  made, so one can be matched to a `created_at`. That's why events show a code for a
-  profile, and nothing next to its owner's own `person_id`.
+- `person_id` goes only next to who someone is on the platform, never next to what they did, saw or filled in. A
+  team that needs that adds a view with counts, like `event_counts`, with a row only for groups of at least five
+  when it's about a small group. A number for each project or each event is fine, because those aren't people.
+- Days, not times, and no ids of events, profiles or invitations. The app's ids hold the moment they were made.
 - Small groups can still point to one person (for example, the only data
   science fellow from one campus). When you publish a result, leave out groups
   of fewer than five people.
 
 ### The read-only role
 
-The migration also creates `ctp_data_reader`, a group role that cannot sign in.
+The migration `20261221180000_analytics_views` also creates `ctp_data_reader`, a group role that cannot sign in.
 It has `USAGE` on `analytics` and `SELECT` on every view there, now and in later
 migrations, and no rights on the app tables. The views run with their owner's
 rights, so the reader needs nothing else.
 
-Ryan's setup, once per software factory team, in the Neon SQL editor on the production
-branch, as the owner role. Create the login with SQL, **not** with **Roles →
+Ryan's setup, once for each person who needs production numbers, in the Neon SQL editor on the production
+branch, as the owner role. One login each, so it can end when they leave the team. Create the login with SQL, **not** with **Roles →
 New role** in the console: console-made roles join `neon_superuser`, which
 can read every table, and that membership can't be removed.
 
 ```sql
-CREATE ROLE data_tuesday LOGIN PASSWORD '<a long random password>';
-GRANT ctp_data_reader TO data_tuesday;
-ALTER ROLE data_tuesday SET search_path = analytics;
+CREATE ROLE data_maya LOGIN PASSWORD '<a long random password>';
+GRANT ctp_data_reader TO data_maya;
+ALTER ROLE data_maya SET search_path = analytics;
 
 -- Both must return false before you hand out the login:
-SELECT pg_has_role('data_tuesday', 'neon_superuser', 'MEMBER');
-SELECT has_table_privilege('data_tuesday', 'public.users', 'SELECT');
+SELECT pg_has_role('data_maya', 'neon_superuser', 'MEMBER');
+SELECT has_table_privilege('data_maya', 'public.users', 'SELECT');
 ```
 
-Then give the team the connection string for that role through the team's
-private channel, never in the repo. If a team's role was already made in
-the console, delete it there and make it again with SQL.
+Then send the connection string for that role to that person alone, never in the repo or a team channel. When they
+no longer need it, run `DROP ROLE data_maya;`. If a role was already made in the console, delete it there and make it
+again with SQL.
 
 ## Local practice
 

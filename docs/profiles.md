@@ -170,7 +170,8 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 - **Create** (`POST /api/admin/invitations`): email, GitHub login, or both;
   role; optional cohort and organization; expiry in days (default 14, at most 90).
   The form and the route use the same zod schema. Emails are stored lowercase,
-  and a leading `@` is removed from GitHub logins.
+  and a leading `@` is removed from GitHub logins. The route looks a login up on GitHub, stores the account's
+  number, and answers with the name there, which the page shows. A login that GitHub doesn't know is refused.
   Recruiters and guests have no accounts, so those roles aren't offered.
 - **Create many from a CSV file** (`POST /api/admin/invitations/import`): up to 500
   addresses, all with the same role, cohort, organization and expiry. The browser

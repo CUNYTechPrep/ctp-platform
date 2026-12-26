@@ -12,6 +12,7 @@ import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, placeToTalk, type HomeworkPlace } from "./access";
+import { TRIES_A_DAY } from "./ai-tries";
 import { saveDraft } from "./drafts";
 import { lockFellow } from "./hints";
 import { importProblems } from "./import";
@@ -22,6 +23,7 @@ import { parseProblems, type ParsedProblem } from "./problem-files";
 import { loadManagedItems } from "./publishing";
 import { publishVersion } from "./publish";
 import { saveSections, sectionsSchema } from "./sections";
+import { startOfDayInNewYork } from "./weeks";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -90,6 +92,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   clock = START;
   browsers.clear();
+  await db.aiTries.deleteMany({ where: { user: { email: { endsWith: `-${RUN}@chat-test.example` } } } });
   await db.chatMessage.deleteMany({ where: { itemId: { in: Object.values(items) } } });
   await db.submission.deleteMany({ where: { itemId: { in: Object.values(items) } } });
 });
@@ -366,6 +369,32 @@ describe("limits", () => {
     const both = await atOnce(() => tell(DONE, ask), () => tell(DONE, ask, who("ana", "coat-check")));
     expect(both.map((result) => linesOf(result).at(-1)![0])).toEqual(["CLOSING", "CLOSING"]);
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts every try, and keeps only the number and the day", async () => {
+    const ask = router(says({ reply: "Oh.", in_trouble: true }), down, says({ reply: "Go on." }));
+    for (const result of ["trouble", "unavailable", "ok"]) expect((await tell("Everything is too much", ask)).result).toBe(result);
+    // Haiku isn't asked for these two.
+    await tell("i want to die", ask);
+    await tell("Anyone?", null);
+    expect(await db.aiTries.findMany({ where: { userId: people.ana!.id } })).toEqual([{ userId: people.ana!.id, day: startOfDayInNewYork(new Date(START)), tries: 3 }]);
+    clock += 24 * 60 * 60 * 1000;
+    await tell("Hi", router(says({ reply: "Hi." })));
+    expect(await db.aiTries.findMany({ where: { userId: people.ana!.id } })).toMatchObject([{ day: startOfDayInNewYork(new Date(clock)), tries: 1 }]);
+  });
+
+  it("stops when the tries are used up, and still says where to get help", async () => {
+    await write("longest = names[0]");
+    await db.aiTries.create({ data: { userId: people.ana!.id, day: startOfDayInNewYork(new Date(START)), tries: TRIES_A_DAY - 1 } });
+    const ask = router(down);
+    const both = await atOnce(() => tell("Hi", ask), () => tell("Hi", ask, who("ana", "coat-check")));
+    expect(both.map(({ result }) => result).sort()).toEqual(["not-taken", "unavailable"]);
+    expect(await tell("Still there?", ask)).toMatchObject({ result: "not-taken", interview: { out: "day-limit", common: expect.any(Array) } });
+    expect(await tell("i want to die", ask)).toMatchObject({ result: "trouble" });
+    expect(saidIn(await tell(DONE, ask)).at(-1)).toMatchObject({ kind: "CLOSING", text: source.interview!.closingQuestions[0] });
+    expect(ask).toHaveBeenCalledTimes(1);
+    clock += 24 * 60 * 60 * 1000;
+    expect(await loadInterview(db, who(), true)).toMatchObject({ out: null });
   });
 
   it("stops at the limit for a day, across problems, and starts again the next day", async () => {
