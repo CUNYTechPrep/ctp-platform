@@ -88,6 +88,7 @@ erDiagram
 | `chat_messages` | Each line of a chat with the interviewer, without its words. |
 | `log_reads` | That Haiku read an AI log for a fellow's weekly entry, and its tokens. The log isn't saved. |
 | `drawing_asks` | That Haiku drew tables a fellow described, and its tokens. What they typed isn't saved. |
+| `ai_tries` | How often someone asked Haiku on their last day of doing so, answered or not: a number and the day. One row for each person, for the limit of tries. Never in an analytics view. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
 | `share_flags` | An answer picked to share in a homework review class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
 
