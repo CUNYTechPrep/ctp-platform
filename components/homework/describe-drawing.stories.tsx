@@ -121,7 +121,10 @@ export const ChatAndPalette: Story = {
     await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveFocus();
     await userEvent.keyboard("owners{Enter}");
     await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.data.label).toBe("owners"));
-    await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
+    // Saving leaves the form open, and a click on an empty spot closes it.
+    await expect(canvas.getByRole("form", { name: /^Change owners/ })).toBeVisible();
+    await userEvent.click(canvasElement.querySelector(".react-flow__pane")!);
+    await waitFor(() => expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible());
     // Palette is open now, so one click is enough.
     await userEvent.click(table);
     await expect(canvas.getByRole("form", { name: /^Change owners/ })).toBeVisible();
