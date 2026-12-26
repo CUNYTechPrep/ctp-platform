@@ -12,7 +12,7 @@ live examples. Those pages are only for fellows, staff, TAs and instructors
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
 | `components/ui/` | shadcn/ui components. Generated code; change only what is needed to compile or lint |
-| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `RouteList`, `ProfileCard`, `Combobox`, `TagInput`, `NameNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
+| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `RouteList`, `ProfileCard`, `Combobox`, `TagInput`, `NameNotice`, `WhoSeesIt`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
 | `components/homework/` | The homework pieces: code editor, hints, interviewer chat, drawings, the TA's grid ([homework.md](homework.md)) |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
