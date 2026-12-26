@@ -48,7 +48,7 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
   return {
     userId: user.id,
     onlyReviews,
-    isStaff: account !== null && rolesOf(account).includes("STAFF"),
+    ...(account !== null && rolesOf(account).includes("STAFF") ? { isStaff: true } : {}),
     places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
   };
 }
