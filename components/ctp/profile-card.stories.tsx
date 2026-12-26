@@ -40,13 +40,13 @@ export const ManySkills: Story = {
 export const NoDetails: Story = {
   args: {
     profile: {
-      slug: "guest-visitor",
+      slug: "jordan-lee",
       headline: null,
       location: null,
       pronouns: null,
       avatarKey: null,
       skills: [],
-      user: { name: "Jordan Lee", role: "GUEST" },
+      user: { name: "Jordan Lee", role: "FELLOW" },
     },
   },
 };

@@ -37,7 +37,7 @@ a CDN or Google Fonts. Ligatures are off in code, so `!=` looks like what was ty
 
 ## Role colours
 
-Each role has `--role-<name>` and `--role-<name>-foreground`, exposed as
+Each role that comes with an account has `--role-<name>` and `--role-<name>-foreground`, exposed as
 `bg-role-<name>` and `text-role-<name>-foreground`. Role colours are the same in
 light and dark mode, so a role looks the same everywhere.
 
@@ -47,9 +47,7 @@ light and dark mode, so a role looks the same everywhere.
 | Mentor | `--role-mentor` | 8.96:1 |
 | Alumni | `--role-alumni` | 7.81:1 |
 | Staff | `--role-staff` | 14.22:1 |
-| Recruiter | `--role-recruiter` | 7.61:1 |
 | EPL Partner | `--role-epl-partner` | 8.64:1 |
-| Guest | `--role-guest` | 8.94:1 |
 
 Ratios come from `pnpm check:contrast` (WCAG 2.x). Every text-on-surface pair
 on its list meets AA (4.5:1) in both modes. Lowest pairs: `primary` on `muted`
