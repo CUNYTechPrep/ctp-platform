@@ -108,6 +108,26 @@ What each request asks of the router:
 - `max_tokens: 3000`, thinking included
 - `usage` in the answer, with thinking counted. It's saved with each hint and reply
 
+- `x-on-behalf-of` with a user id, see below
+
+### Who a request is for
+
+Everyone's homework goes through the platform's one key, so the router can't tell by itself who used what.
+Each request has the header `x-on-behalf-of` with the user id of whoever is signed in: the fellow for hints, the
+interviewer, feedback, a drawing and a log, and a TA or an instructor when they try the interviewer themselves.
+
+- **It's the one thing about an account that goes along.** It's our id (`users.id`), never a name, an email or a login
+- It's only for the router's record of what was used. It never goes in a message, so Claude doesn't get it.
+  The router mustn't pass it on
+- Only the platform's key may say it for each request. The router ignores the header with any other key
+- `getRouter(userId)` puts it in. The id has to be given, so new code can't forget it. For work that's for nobody, give `null`,
+  and there's no header. Never guess
+- With Anthropic's own address (see the end of this page) there's no header
+- A router that doesn't know the header ignores it, and everything else stays the same
+
+The reasons are in
+[Requests to the router say who they're for, with a user id](adr/2026-12-26-router-requests-carry-user-id.md).
+
 Everyone's requests share one key. After a 429 or a 5xx the Worker waits a second
 and tries once more. After that the fellow gets the written version.
 
@@ -159,6 +179,10 @@ create-only token, and links the new key to them. Somebody can have more than on
   the server checks it (`lib/ai/router-keys.ts`)
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
   `/admin` address, so a key can't make another key
+- The router gets the person's user id as `on_behalf_of` and keeps it with the key, so its record of each request with
+  that key says who it was for. A router that doesn't know the field leaves it out, and the key works the same
+- That id is set when the key is made. Linking a key later with **Choose who** (`lib/ai/router-keys.ts`) changes only
+  `router_keys`, so the router has nobody for that key
 - The key's name in the router is its kind and eight random characters, never a person's name
 - If the router doesn't answer clearly, there may be a key that nobody has. Delete it with the router's admin token
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
