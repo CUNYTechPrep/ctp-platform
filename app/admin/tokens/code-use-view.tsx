@@ -71,7 +71,7 @@ function Keys({ keys, fellows, now }: { keys: CodeSpend[]; fellows: CodeKeyHolde
                   </TableHead>
                   <TableCell className="text-right tabular-nums"><strong className="font-medium">{dollars(key.used)}</strong> of {dollars(key.limit)}</TableCell>
                   <TableCell className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</TableCell>
-                  <TableCell className="text-right tabular-nums">{dollars(quota.projected)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{dollars(quota.warning === "out" ? quota.used : quota.projected)}</TableCell>
                   <TableCell className="text-right">
                     <ChooseWho keyId={key.id} keyName={key.name} who={who} free={free} />
                   </TableCell>
