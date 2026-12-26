@@ -274,8 +274,9 @@ The page-error gate checks the 404 in every build.
 
 ## Where signing in ends
 
-On your own profile. `/people/me` (`OWN_PROFILE` in `lib/auth/redirect.ts`) sends each person to theirs,
-because the address isn't known before they're signed in. With `?next=`, they go to that page instead.
+On your dashboard, `/me`. That's `AFTER_SIGN_IN` in `lib/auth/redirect.ts`, the one place to change it. Set it to
+`OWN_PROFILE` to end on the profile: `/people/me` sends each person to theirs, because the address isn't known before
+they're signed in. The page-error gate's entry for `/sign-in` and a test in `redirect.test.ts` say it too. With `?next=`, they go to that page instead.
 
 ## Route protection
 
