@@ -29,14 +29,13 @@ export const keyMaker = (env: RuntimeEnv) => routerWith(env, "CLASSROOM_ROUTER_C
 type Made = { made: "yes"; id: string; key: string; expires: string | null } | { made: "no" } | { made: "unknown" };
 
 /** "no" only when the router said so. Without a clear answer there may be a key. */
-async function makeKey({ url, token }: Router, kind: KeyKind, expires: Date | null, fetcher: typeof fetch): Promise<Made> {
+async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expires: Date | null, fetcher: typeof fetch): Promise<Made> {
   try {
     const response = await fetcher(url, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
-      // The router puts key names in its logs, so there's no name of a person in it. Without
-      // scopes the router gives every model but code.
-      body: JSON.stringify({ name: `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`, ...(kind === "CODE" ? { scopes: ["code"] } : {}), ...(expires ? { expires: expires.toISOString() } : {}) }),
+      // Without scopes the router gives every model but code.
+      body: JSON.stringify({ name, ...(kind === "CODE" ? { scopes: ["code"] } : {}), ...(expires ? { expires: expires.toISOString() } : {}) }),
       // A redirect could take the token to another address.
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -56,7 +55,7 @@ async function makeKey({ url, token }: Router, kind: KeyKind, expires: Date | nu
   }
 }
 
-export type CreateResult = { ok: true; key: string; linked: boolean; /** From the router, so it's only here when the key really stops. */ expires: string | null } | { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string };
+export type CreateResult = { ok: true; key: string; linked: boolean; /** False when the key exists, but only the request for it is in the audit log. */ recorded: boolean; /** From the router, so it's only here when the key really stops. */ expires: string | null } | { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string };
 
 export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, kind, lastDay }: { actorId: string; userId: string; kind: KeyKind; lastDay: string | null }, fetcher: typeof fetch = fetch): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
@@ -65,17 +64,42 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   const refusal = await refusalFor(db, userId);
   if (refusal) return refusal;
 
-  const made = await makeKey(router, kind, expires, fetcher);
-  if (made.made === "no") return { ok: false, status: 502, message: "The classroom router refused to make a key. Check its settings." };
+  // The router puts key names in its logs, so there's no name of a person in it. It's in our record too, so a
+  // key without a clear answer can be found in the router.
+  const name = `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
+  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}) => db.auditLog.create({ data: { actorId, action, targetType: "user", targetId: userId, metadata: { kind, name, lastDay, ...more } }, select: { id: true } });
+  // Written down before the router is asked, so there's no key without a record of who asked for it.
+  let asked: string;
+  try {
+    asked = (await write("router_key.create_asked")).id;
+  } catch {
+    console.error("router keys: no key was made, because it couldn't be written down");
+    return { ok: false, status: 503, message: "We couldn't write this down, so no key was made. Try again in a moment." };
+  }
+  const record = async (action: string, more: { routerId?: string; expires?: string | null } = {}) => {
+    try {
+      await write(action, { asked, ...more });
+      return true;
+    } catch {
+      console.error(`router keys: ${action} couldn't be written down, for audit entry ${asked}`);
+      return false;
+    }
+  };
+
+  const made = await makeKey(router, name, kind, expires, fetcher);
+  if (made.made === "no") {
+    await record("router_key.create_refused");
+    return { ok: false, status: 502, message: "The classroom router refused to make a key. Check its settings." };
+  }
   if (made.made === "unknown") return { ok: false, status: 502, message: "We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again." };
 
   // From here on there is a key, and nobody can see it a second time. So whatever goes wrong, they get it.
+  const recorded = await record("router_key.created", { routerId: made.id, expires: made.expires });
   let linked = false;
   try {
-    await db.auditLog.create({ data: { actorId, action: "router_key.created", targetType: "user", targetId: userId, metadata: { routerId: made.id, kind } } });
     linked = (await linkKey(db, { actorId, routerId: made.id, kind, userId })).ok;
   } catch {
     console.error("router keys: a new key isn't linked to its person");
   }
-  return { ok: true, key: made.key, linked, expires: made.expires };
+  return { ok: true, key: made.key, linked, recorded, expires: made.expires };
 }
