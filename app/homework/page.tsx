@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
   const picked = firstOf((await searchParams).section);
-  const { place, sections, inSection, canWork, weeks, login, reviews, tokens } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
+  const { place, sections, inSection, canWork, weeks, login, reviews, tokens, publicId } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
     const publishes = cohortsToPublish(viewer);
     return {
     place,
@@ -31,6 +31,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
     reviews: newestPlaces(viewer).some(({ role }) => role !== "FELLOW"),
     // Null for everyone who isn't an instructor.
     tokens: publishes.length > 0 ? await loadHomeworkTokens(db, publishes) : null,
+    publicId: session.profile.publicId,
     login: session.user.githubLogin,
     weeks: place ? await loadWeeks(db, place, session.user.id, new Date(), !canWork) : [],
     };
@@ -91,7 +92,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
       {canWork && (
         <p className="mt-12 text-muted-foreground">
           What you used of Claude&apos;s help today, and what&apos;s left, is on{" "}
-          <Link href="/people/me#ai-help" className="text-link underline underline-offset-4">your profile</Link>.
+          <Link href={`/people/${publicId}#ai-help`} className="text-link underline underline-offset-4">your profile</Link>.
         </p>
       )}
       {tokens && <TokenTable items={tokens} />}
