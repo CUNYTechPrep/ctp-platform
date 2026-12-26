@@ -6,6 +6,8 @@ for: homework
 
 **Your AI help** is on [your profile](/people/me). Nobody but you and staff can see that part, even if the rest of your profile is public. It has numbers, and never what you wrote.
 
+Only fellows have this part. If you're a TA or an instructor and have a key, ask staff how much is left on it.
+
 ## What a token is
 
 A token is a piece of a word. Claude counts what it reads and what it writes in tokens. Your instructions, your files and its answers all count.
@@ -31,10 +33,12 @@ These are the [limits on AI help](/docs/ai-limits) for homework. They count hint
 
 ## Claude Code
 
-Claude Code works with a key of your own, and the key has a budget in dollars for each month.
+**Claude Code** on your profile is your own key for coding with an agent. It has a budget in dollars for each month.
 
-- It starts over on the 1st, at midnight UTC. That's the evening before in New York.
-- When it runs out, Claude Code stops answering until then. Your homework pages still work.
+- For now the key works in tools that can use OpenAI's format, such as OpenCode. It doesn't work in Claude Code itself yet.
+- The budget starts over on the 1st, at midnight UTC. That's the evening before in New York.
+- When it runs out, the key stops working until then. Your homework pages still work.
+- A key can have a last day. Your profile says when it stopped, or that staff paused it. Ask staff if you still need one.
 - The line is an average, because we only know the total for the month.
 - If you don't see it on your profile, ask staff to link your key.
 - If you have more than one key for it, each has its own budget and its own graph.
@@ -47,9 +51,31 @@ With a key for the other models, you see what it used of each part, like text, i
 - The limit for the Claude models is for an hour, and starts over on the hour.
 - Only staff can change a limit.
 
+## When a prompt is too long
+
+A prompt is all that's sent at once: your instructions, your files and the whole conversation so far. There's a limit on how long one prompt can be, and your profile shows the one for your key.
+
+A longer one is refused. It costs nothing, and your files stay as they are. OpenCode, or an app you wrote, gets an error like this one:
+
+```
+prompt is too long: 2345 tokens > 2000 maximum
+```
+
+What to do:
+
+- **Start a new chat.** Say in a few lines what you're working on and what's left. In OpenCode, that's `/new`.
+- **Shorten a long chat before it gets there.** In OpenCode, `/compact` puts a summary in place of the conversation. It's too late for that after the error, because the summary needs the whole conversation too.
+- **Send less.** Name the few files that matter, and paste only the part of a log you need.
+- **In your own app,** send only the last messages, or split a long text. The error has the code `context_length_exceeded`, so you can check for it.
+- **Ask staff** if your work really needs more. They can raise the limit for your key.
+
+When the message ends in `(estimated)`, the count is a careful guess. So a prompt close to the limit can be refused a bit early.
+
+A long reply can stop in the middle, because replies have a limit too. Ask it to go on.
+
 ## How to use fewer
 
-- Type `/clear` in Claude Code when you start on something new. It forgets the old conversation, and your files stay as they are.
+- Start a new conversation when you start on something new. In OpenCode, type `/new`. Your files stay as they are.
 - Name the files you mean, so it doesn't read the whole project to find them.
 - Ask for one small thing at a time, and say how you'll know that it works.
 - When an answer goes the wrong way twice, start fresh with a clearer question. Arguing makes the conversation longer.

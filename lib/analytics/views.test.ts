@@ -32,11 +32,11 @@ afterAll(async () => {
   await client.end();
 });
 
-/** Runs fn inside a transaction as ctp_data_reader, then rolls back. There's one fellow to read, who is only there in this transaction. */
-async function asReader<T>(fn: () => Promise<T>): Promise<T> {
+/** Runs fn inside a transaction as ctp_data_reader, then rolls back. There's one fellow to read, who is only there in this transaction, like whatever else `rows` adds. */
+async function asReader<T>(fn: () => Promise<T>, rows = ""): Promise<T> {
   await client.query("BEGIN");
   try {
-    await client.query(ONE_FELLOW);
+    await client.query(ONE_FELLOW + rows);
     await client.query("SET LOCAL ROLE ctp_data_reader");
     return await fn();
   } finally {
@@ -76,17 +76,65 @@ describe("analytics schema", () => {
     expect(rows.length).toBeGreaterThan(0);
   });
 
-  it("lets the reader join profiles and cohort memberships by person_id", async () => {
-    const rows = await asReader(async () => {
-      const result = await client.query(
-        `select m.track, count(*) as n
-           from analytics.cohort_memberships m
-           join analytics.profiles p using (person_id)
-          group by m.track`,
-      );
-      return result.rows;
+  it("lets the reader join people and cohort memberships by person_id", async () => {
+    const rows = await asReader(async () => (await client.query("select p.role, m.track from analytics.cohort_memberships m join analytics.people p using (person_id) where m.cohort_id = 'views-test'")).rows);
+    expect(rows).toEqual([{ role: "FELLOW", track: "WEB_DEV" }]);
+  });
+
+  it("puts a person_id only next to who someone is, never next to what they did or filled in", async () => {
+    const { rows } = await client.query<{ table_name: string; columns: string }>(
+      `select table_name, string_agg(column_name, ' ' order by ordinal_position) as columns
+         from information_schema.columns
+        where table_schema = 'analytics' and table_name in (select table_name from information_schema.columns where table_schema = 'analytics' and column_name in ('person_id', 'unit_id'))
+        group by table_name order by table_name`,
+    );
+    expect(Object.fromEntries(rows.map(({ table_name, columns }) => [table_name, columns]))).toEqual({
+      cohort_memberships: "person_id cohort_id role track joined_on",
+      experiment_assignments: "experiment_key unit_type unit_id variant assigned_on first_exposed_on",
+      organization_memberships: "person_id organization_id joined_on",
+      people: "person_id role roles email_verified has_github joined_on",
     });
-    expect(rows.length).toBeGreaterThan(0);
+  });
+
+  it("has days and no times, and no ids of events, profiles or invitations", async () => {
+    const { rows } = await client.query<{ name: string }>(
+      `select table_name || '.' || column_name as name
+         from information_schema.columns
+        where table_schema = 'analytics' and (data_type like 'timestamp%' or (column_name like '%\\_id' and column_name not in ('person_id', 'unit_id', 'cohort_id', 'organization_id')))`,
+    );
+    // A flag isn't about a person.
+    expect(rows.map(({ name }) => name)).toEqual(["feature_flags.updated_at"]);
+  });
+
+  /** So many more fellows in the same cohort. Each met an experiment ten days ago, and the first two signed in the day after. */
+  const fellows = (count: number) => `
+    insert into public.users (id, name, email, role, "updatedAt") select 'views-test-' || n, 'Views Test', 'views-test-' || n || '@ctp-test.example', 'FELLOW', now() from generate_series(1, ${count}) n;
+    insert into public.profiles (id, "userId", bio, visibility, "updatedAt") select 'views-test-' || n, 'views-test-' || n, case when n <= 3 then 'Hello' end, (case when n = 1 then 'PRIVATE' else 'PLATFORM' end)::"ProfileVisibility", now() from generate_series(1, ${count}) n;
+    insert into public.cohort_memberships (id, "userId", "cohortId", role, track, "updatedAt") select 'views-test-' || n, 'views-test-' || n, 'views-test', 'FELLOW', 'WEB_DEV', now() from generate_series(1, ${count}) n;
+    insert into public.experiment_assignments (id, "experimentKey", "unitType", "unitId", variant, "firstExposedAt") select 'views-test-' || n, 'views_test', 'PERSON', 'views-test-' || n, 'prompt', (now() at time zone 'utc') - interval '10 days' from generate_series(1, ${count}) n;
+    insert into public.events (id, name, module, "actorId", "occurredAt") select 'views-test-' || n, 'core.user.signed_in', 'core', 'views-test-' || n, (now() at time zone 'utc') - interval '9 days' from generate_series(1, 2) n;
+  `;
+  const counts = async () => ({
+    profiles: (await client.query("select role, people::int, has_bio::int, is_private::int from analytics.profile_counts where cohort_id = 'views-test'")).rows,
+    results: (await client.query("select variant, days, people::int, people_with_event::int, mean_events::float from analytics.experiment_results where experiment_key = 'views_test' and event_name = 'core.user.signed_in'")).rows,
+  });
+
+  it("counts profiles and what came of an experiment", async () => {
+    expect(await asReader(counts, fellows(5))).toEqual({
+      profiles: [{ role: "FELLOW", people: 6, has_bio: 3, is_private: 1 }],
+      // Fourteen days aren't over yet.
+      results: [{ variant: "prompt", days: 7, people: 5, people_with_event: 2, mean_events: 0.4 }],
+    });
+  });
+
+  it("leaves out groups of fewer than five", async () => {
+    expect(await asReader(counts, fellows(3))).toEqual({ profiles: [], results: [] });
+  });
+
+  it("leaves out the accounts that staff removed", async () => {
+    const count = () => client.query("select 1 from analytics.people where person_id = 'views-test'").then(({ rowCount }) => rowCount);
+    expect(await asReader(count)).toBe(1);
+    expect(await asReader(count, `update public.users set status = 'CLOSED' where id = 'views-test';`)).toBe(0);
   });
 
   it("gives the reader no rights on any app table", async () => {

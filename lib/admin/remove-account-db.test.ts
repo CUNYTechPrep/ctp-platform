@@ -285,7 +285,7 @@ describe("a closed account", () => {
   it("isn't invited again, and gets no role, badge or section", async () => {
     const values = { role: "MENTOR" as const, cohortId: "", organizationId: "", expiresInDays: 14 };
     for (const target of [{ email: mail("ana"), githubLogin: "" }, { email: "", githubLogin: login("ana") }, { email: mail("ben"), githubLogin: login("ana") }]) {
-      const result = await createInvitation(db, { actorId: ids.staff!, values: { ...values, ...target }, now: NOW });
+      const result = await createInvitation(db, { actorId: ids.staff!, values: { ...values, ...target }, now: NOW, findGitHub: async (name) => ({ ok: true, account: { id: `made-up-${name}`, login: name, name: null } }) });
       expect(result).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("account was removed") });
       expect(result).not.toHaveProperty("account");
     }
@@ -295,7 +295,7 @@ describe("a closed account", () => {
     expect(await upload((looked as { seen: string }).seen)).toMatchObject({ ok: true, saved: true });
     expect(await changeRoles(db, { actorId: ids.staff!, userId: ids.ana!, from: ["FELLOW", "ALUMNI"], to: ["STAFF"], source: "admin" })).toMatchObject({ ok: false, status: 409 });
     expect(await changeBadge(db, { actorId: ids.staff!, userId: ids.ana!, change: { kind: "TPM", give: true } })).toMatchObject({ ok: false, status: 409 });
-    expect(await saveSections(db, sectionsFile())).toEqual({ ok: true, leftOut: [login("ana")] });
+    expect(await saveSections(db, sectionsFile())).toEqual({ ok: true, leftOut: [login("ana")], lookedUp: [] });
     expect(await db.sectionMember.count({ where: { githubLogin: login("ana") } })).toBe(0);
     expect(await db.cohortMembership.count({ where: { userId: ids.ana! } })).toBe(0);
   });

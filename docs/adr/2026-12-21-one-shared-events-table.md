@@ -19,7 +19,7 @@ All modules write product events to one Postgres table, `events`, through
 enforced in the app and by a CHECK constraint. Every name is listed in
 `lib/events/catalog.ts` with a strict zod schema for its properties, and
 properties may not hold personal data. The Data teams read the table through
-`analytics.events`.
+the counts in the `analytics` views ([since](2026-12-26-counts-in-analytics-views.md)).
 
 Why Postgres and not Workers Analytics Engine: these events are low volume,
 need joins to people, cohorts and teams, and should be readable through the

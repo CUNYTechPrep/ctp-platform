@@ -110,12 +110,13 @@ export const NothingOnTheHomeworkPage: Story = { render: () => <TokenTable items
 
 /** Each key has a budget of its own, so each has a graph with its name. */
 export const FellowWithTwoKeys: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10, expires: "2098-05-16T04:00:00.000Z" }, { id: "2", name: "code-2", used: 1, limit: 10, state: "paused" }] }} />,
+  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10, expires: "2098-05-16T04:00:00.000Z", prompt: { limit: 90_000, own: 90_000 } }, { id: "2", name: "code-2", used: 1, limit: 10, state: "paused" }] }} />,
   play: async ({ canvasElement }) => {
     const [first, second] = within(canvasElement).getAllByRole("figure");
     await expect(first).toHaveTextContent(/Key code-1.*\$8\.40 of \$10\.00/);
     await expect(second).toHaveTextContent(/Key code-2.*\$1\.00 of \$10\.00/);
     await expect(within(canvasElement).getByText("Key code-1 works until May 15, 2098.")).toBeVisible();
+    await expect(within(canvasElement).getByText(/^One prompt with key code-1 can have up to 90,000 tokens\./)).toBeVisible();
     await expect(within(canvasElement).getByText("Key code-2 is paused. Ask staff about it.")).toBeVisible();
   },
 };
@@ -131,7 +132,7 @@ export const FellowWithModelKeys: Story = {
         tokens: [],
         code: null,
         models: [
-          { id: "6", name: "models-6", expires: "2098-05-16T04:00:00.000Z", parts: [{ name: "claude", used: 0.12, limit: 0.8, unit: "usd", period: "hour" }, { name: "generate", used: 0.31, limit: null, unit: "usd", period: "month" }, { name: "image", used: 3, limit: 3, unit: "usd", period: "month" }, { name: "speak", used: 1200, limit: 9000, unit: "credits", period: "month" }] },
+          { id: "6", name: "models-6", expires: "2098-05-16T04:00:00.000Z", prompt: { limit: 60_000, own: null }, parts: [{ name: "claude", used: 0.12, limit: 0.8, unit: "usd", period: "hour" }, { name: "generate", used: 0.31, limit: null, unit: "usd", period: "month" }, { name: "image", used: 3, limit: 3, unit: "usd", period: "month" }, { name: "speak", used: 1200, limit: 9000, unit: "credits", period: "month" }] },
           { id: "7", name: "models-7", state: "paused" },
         ],
       }}
@@ -142,6 +143,8 @@ export const FellowWithModelKeys: Story = {
     const parts = within(canvas.getByRole("list", { name: "Limits of key models-6" })).getAllByRole("listitem").map(({ textContent }) => textContent);
     await expect(parts).toEqual(["Claude models, all together$0.12 of $0.80 an hour", "Text$0.31 used this month, with no limit for the month", "Making images$3.00 of $3.00 a month Used up", "Speech1,200 credits of 9,000 credits a month"]);
     await expect(canvas.getByText(/still stop at the hourly limit/)).toBeVisible();
+    await expect(canvas.getByText(/^One prompt can have up to 60,000 tokens\./)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "What to do when it's too long" })).toHaveAttribute("href", "/docs/token-use#when-a-prompt-is-too-long");
     await expect(canvas.getByText(/is paused\. Ask staff about it\./)).toBeVisible();
     await expect(canvas.getByText("These numbers aren't available right now.")).toBeVisible();
     await expect(canvas.queryByRole("button")).toBeNull();

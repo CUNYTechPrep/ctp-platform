@@ -35,7 +35,7 @@ const config: AuthConfig = {
   devOutbox: false,
 };
 
-const auth = createAuth({ db, config, kv: createMemoryStore(), mailer: { send: async () => {} } });
+const auth = createAuth({ db, config, kv: createMemoryStore(), mailer: { send: async () => {} }, hasStaff: async () => false });
 
 let staffId = "";
 
@@ -153,6 +153,29 @@ describe("GitHub callback (real Better Auth route, simulated GitHub)", () => {
     expect(user.role).toBe("FELLOW");
     expect(user.githubLogin).toBe(login.toLowerCase());
     expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedById).toBe(user.id);
+  });
+
+  it("goes by the number of the GitHub account, also when the login has changed", async () => {
+    const login = `renamed-${RUN}`;
+    const email = simulate(login);
+    const invitation = await db.invitation.create({
+      data: { githubLogin: `before-${RUN}`, githubId: String(profile.id), role: Role.FELLOW, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+    stubGitHub();
+    expect(locationOf(await completeCallback("code-renamed")).pathname).toBe("/me");
+    const user = await db.user.findUniqueOrThrow({ where: { email } });
+    expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedById).toBe(user.id);
+  });
+
+  it("keeps an invitation for the GitHub account it was written for", async () => {
+    const login = `same-login-${RUN}`;
+    const email = simulate(login);
+    await db.invitation.create({
+      data: { githubLogin: login, githubId: "1", role: Role.FELLOW, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+    stubGitHub();
+    expect(locationOf(await completeCallback("code-same-login")).searchParams.get("error")).toBe("sign_in_not_invited");
+    expect(await db.user.findUnique({ where: { email } })).toBeNull();
   });
 
   it("grants STAFF to a bootstrap login with no invitation", async () => {

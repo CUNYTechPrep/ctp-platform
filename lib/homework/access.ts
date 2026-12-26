@@ -11,7 +11,7 @@
 // mentor: there's no account role for TAs.
 // Anyone else gets a 404, so the page never says that the work exists.
 
-import type { Db } from "../auth/store";
+import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { SectionRole } from "../../generated/prisma/enums";
 import { rolesOf, type Role } from "../roles";
 
@@ -25,12 +25,13 @@ const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER", "RECRUI
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Finds the sections a signed-in person is in. Someone added by GitHub login
+ * Finds the sections a signed-in person is in. Someone added by GitHub account
  * before their first sign-in is connected to their account here.
  */
 export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin: string | null }, now = new Date()): Promise<HomeworkViewer> {
   if (user.githubLogin) {
-    await db.sectionMember.updateMany({ where: { githubLogin: user.githubLogin.toLowerCase(), userId: null }, data: { userId: user.id } });
+    const theirs = forGitHubAccount({ githubLogin: user.githubLogin.toLowerCase(), githubIds: await gitHubIdsOf(db, user.id) });
+    await db.sectionMember.updateMany({ where: { OR: theirs, userId: null }, data: { userId: user.id } });
   }
   const [account, rows] = await Promise.all([
     // Looked up here, so no page can forget it.

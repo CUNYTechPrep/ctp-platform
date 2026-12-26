@@ -15,16 +15,20 @@ enforced, setup for each service, and the threat notes.
 | `RECRUITER`, `GUEST` | no | no | These roles have no account. They look at the public pages. |
 
 - **Several roles** ([ADR](adr/2026-12-26-several-roles.md)): a method has to be allowed by every role the person has, so the stricter one wins. EPL Partner doesn't go together with Fellow or Staff, because no method would be left. For what they can open, any one role is enough.
-- **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub login (GitHub only). An invitation is open until it is accepted, revoked, or expired.
+- **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub account (GitHub only). An invitation is open until it is accepted, revoked, or expired.
 - **Which invitation applies:** `findOpenInvitation` (`lib/auth/store.ts`) takes the
   open invitation (not accepted, not revoked, not expired, and not for a recruiter or a guest) that matches the person's
-  email or GitHub login, earliest created first. A new invitation for the same person
+  email or GitHub account, earliest created first. A new invitation for the same person
   on the other field does not replace an older open one, so it applies only once the
   older one is accepted, revoked or expired. The admin form says this when it creates one.
   The link in an invitation email is the exception: it uses the invitation it was made
   for, or none.
+- **A GitHub account is matched by its number**, because a login can change and the number never does
+  ([ADR](adr/2026-12-26-github-accounts-by-number.md)). When staff type a login, `lib/auth/github-account.ts` looks it up
+  and `githubId` keeps the number. An invitation or a place in a section with a number goes by that alone. One without
+  a number, from before or from the seed, goes by the login.
 - **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still the one the decision was made on, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
-- **Uninvited GitHub sign-in** is refused, unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`, which makes the person `STAFF`.
+- **Uninvited GitHub sign-in** is refused, unless nobody is on staff yet and the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS` ([below](#bootstrap-staff)).
 - **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
 - **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted. A session that was already open ends on the date it had, a week away at most, because visits no longer move that date (delete its row in `sessions` to end it sooner). If staff invite the person, their next sign-in gives them the invited role.
 - A user who already holds one of the other roles keeps it, and signing in never changes it. Staff add and take away roles on the People page, or add one with a CSV file ([profiles.md](profiles.md#people-adminpeople)).
@@ -51,7 +55,7 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 | --- | --- |
 | Sessions, unused sign-in links, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
 | Profile, picture, badges | Submissions, drafts, hints, excuses, flags |
-| Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `hints` |
+| Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `hints`, and the tries of their last day (`ai_tries`) |
 | Open invitations to them (revoked) | `router_keys`, `audit_logs`, `events`, and the invitations they sent |
 
 - Nobody can remove themselves, and whoever removes someone is locked and checked again as staff in the transaction. So
@@ -70,7 +74,7 @@ profile, picture and badges are gone, and their old keys stay off, so they need 
 
 | Entry point | Hook (`lib/auth/create-auth.ts`) | What it refuses |
 | --- | --- | --- |
-| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 300 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. An uninvited address gets the usual answer and no email. |
+| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | With Turnstile on, a request without a good token, before anything is counted (Better Auth's `captcha` plugin). Rate limit (5 per email and 300 per client network per 15 minutes, network only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. An uninvited address gets the usual answer and no email. |
 | Magic-link verify `GET /api/auth/magic-link/verify` | `hooks.before` | Refusals that appeared after the link was sent (for example a role change). Redirects to the sign-in page with `error=<code>`. The token is not consumed. |
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
@@ -99,6 +103,8 @@ Staff create and revoke invitations at `/admin/invitations` (see
 invitation, however it was created, and the database enforces them:
 
 - At least one of `email` and `githubLogin` (CHECK constraint). Store both lowercase.
+- `githubId` is the number of the account that had the login when the invitation was made. When GitHub doesn't know the
+  login or doesn't answer, no invitation is made.
 - `expiresAt` is required. Set `revokedAt` to revoke.
 - `cohortId` and `organizationId` are optional. They create memberships when the invitation is accepted.
 
@@ -129,8 +135,10 @@ audited.
 
 `BOOTSTRAP_STAFF_GITHUB_LOGINS` is a comma-separated list of GitHub logins,
 case-insensitive. A listed login that signs in with GitHub and has no open
-invitation becomes `STAFF`. The bootstrap list is for the first staff members
-only. Remove a login from the list once an invitation or a staff account exists.
+invitation becomes `STAFF`, but only while nobody on staff can sign in. As soon as
+an active staff account is linked to GitHub, the list lets nobody in, and staff
+invite each other. So sign in yourself right after the first deploy, then empty
+the list. Made-up staff from the seed don't count, because they have no GitHub.
 
 ## Configuration
 
@@ -142,6 +150,7 @@ only. Remove a login from the list once an invitation or a staff account exists.
 | `BOOTSTRAP_STAFF_GITHUB_LOGINS` | no | See above. |
 | `EMAIL_FROM` | production | Sender for magic links, `no-reply@example.org` or `CUNY Tech Prep <no-reply@example.org>`. Setting it turns on sending through the `EMAIL` binding. |
 | `EMAIL` (binding) | production | `send_email` binding in `wrangler.jsonc`. Required when `EMAIL_FROM` is set. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | production | The check on the email form ([below](#cloudflare-turnstile-the-check-on-the-email-form)). Without both, the form works with no check. |
 | `DEV_OUTBOX` | development | `1` logs sign-in links and enables the dev outbox. Must not be set with `EMAIL_FROM`. |
 
 The app fails with a message that names the variable (never its value) when a
@@ -232,6 +241,30 @@ empty. To send real mail from `wrangler dev`, set `"remote": true` on the
 binding and set `EMAIL_FROM` without `DEV_OUTBOX`; it then sends to real
 recipients, so use test addresses.
 
+## Cloudflare Turnstile (the check on the email form)
+
+Someone who asks for a sign-in link has to be a person ([ADR](adr/2026-12-26-turnstile-on-email-sign-in.md)).
+Cloudflare decides that in the browser, mostly without showing anything. The page sends its token along, and the
+server asks Cloudflare whether it's good. It's off until both keys are set, and GitHub sign-in never needs it.
+
+For each environment, once:
+
+1. In the Cloudflare dashboard, open **Turnstile** and press **Add widget**.
+2. Add the hostname of that environment, without `https://`. Pick **Managed**, and leave pre-clearance off.
+3. Set both keys. The check starts when the second one is there:
+
+   ```bash
+   pnpm exec wrangler secret put TURNSTILE_SITE_KEY --env staging
+   pnpm exec wrangler secret put TURNSTILE_SECRET_KEY --env staging
+   ```
+
+4. Ask for a sign-in link in a private window.
+
+- A hostname counts for its subdomains too. Previews use staging's keys, but [sign-in there goes to staging](deploys.md#limits-of-previews) anyway.
+- To turn the check off, delete `TURNSTILE_SITE_KEY` with `wrangler secret delete`.
+- When Cloudflare doesn't answer, no link goes out and the page says to try again.
+- Locally, Cloudflare's [test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) always pass. They're in `.env.example`.
+
 ## KV (rate limits and dev outbox)
 
 `AUTH_KV` is bound in `wrangler.jsonc` with a placeholder id, which works for
@@ -314,7 +347,8 @@ other roles.
   GitHub, and the per-email rate limit bounds how fast an address can be probed.
   The rate limiter counts refused requests too.
 - **Rate limits.** 5 magic-link requests per email per 15 minutes, and 300 per
-  client IP per 15 minutes. The IP limit only applies when Cloudflare sets
+  client network per 15 minutes. A network is an IPv4 address or an IPv6 `/64`
+  (`networkOf` in `lib/auth/rate-limit.ts`). That limit only applies when Cloudflare sets
   `cf-connecting-ip` (production), and it is generous because people at one
   venue or campus share its network. The 15 minutes start with the first request and
   don't move, so people who keep coming can't hold a limit shut. The 6th request for
