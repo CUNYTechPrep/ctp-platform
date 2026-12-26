@@ -77,11 +77,15 @@ export const loadHomeworkTokens = (db: Db, cohortIds: string[]) => countHomework
 /** For a fellow: only what they used themselves. `userId` has to be the one who's signed in. */
 export const loadOwnTokens = (db: Db, cohortId: string, userId: string) => countHomework(db, [cohortId], userId);
 
-async function countHomework(db: Db, cohortIds: string[], userId: string | null): Promise<HomeworkTokens[]> {
+/** For staff, on a closed account: what that person used on homework, in every cohort. */
+export const loadAllTokensOf = (db: Db, userId: string) => countHomework(db, null, userId);
+
+/** `cohortIds` is null for every cohort. */
+async function countHomework(db: Db, cohortIds: string[] | null, userId: string | null): Promise<HomeworkTokens[]> {
   const rows = await db.$queryRawUnsafe<Row[]>(`
     WITH used AS (${USED}), counted AS (
       SELECT used.* FROM used JOIN homework_items i ON i.id = used."itemId"
-      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND i."cohortId" = ANY($1) AND ($2::text IS NULL OR used."userId" = $2::text)
+      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND ($1::text[] IS NULL OR i."cohortId" = ANY($1::text[])) AND ($2::text IS NULL OR used."userId" = $2::text)
     )
     SELECT GROUPING(feature)::int AS by, feature, "itemId", ${SUMS}
     FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, cohortIds, userId);

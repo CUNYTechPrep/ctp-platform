@@ -1,15 +1,15 @@
-// Staff's list of every account. Changing roles is in roles.ts.
+// Staff's list of every account. Changing roles is in roles.ts, and removing an account in remove-account.ts.
 
 import type { Db } from "../auth/store";
 import { rolesOf } from "../roles";
 
 export const PEOPLE_PAGE_SIZE = 50;
 
-export async function listPeople(db: Db, input: { q?: string; page?: number }) {
+export async function listPeople(db: Db, input: { q?: string; page?: number; /** The ones that staff removed, and only those. */ closed?: boolean }) {
   const page = Math.max(1, input.page ?? 1);
   const { q } = input;
   const like = { contains: q, mode: "insensitive" as const };
-  const where = q ? { OR: [{ name: like }, { email: like }, { githubLogin: like }] } : {};
+  const where = { status: input.closed ? ("CLOSED" as const) : { not: "CLOSED" as const }, ...(q ? { OR: [{ name: like }, { email: like }, { githubLogin: like }] } : {}) };
   const [total, rows] = await Promise.all([
     db.user.count({ where }),
     db.user.findMany({
@@ -26,6 +26,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number }) {
         status: true,
         createdAt: true,
         profile: { select: { publicId: true } },
+        _count: { select: { routerKeys: true } },
         cohortMemberships: { orderBy: { createdAt: "asc" }, select: { cohort: { select: { name: true } } } },
       },
     }),
@@ -42,6 +43,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number }) {
       status: row.status,
       createdAt: row.createdAt,
       publicId: row.profile?.publicId ?? null,
+      keys: row._count.routerKeys,
       cohorts: row.cohortMemberships.map((m) => m.cohort.name),
     })),
   };
