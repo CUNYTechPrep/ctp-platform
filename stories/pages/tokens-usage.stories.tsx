@@ -5,9 +5,10 @@ import { TokensFrame } from "@/app/admin/tokens/tokens-frame";
 import { UsageView } from "@/app/admin/tokens/usage-view";
 import type { RouterUsageRow } from "@/lib/ai/router-usage";
 import { toUsageFilters } from "@/lib/ai/usage-table";
+import { EVERY_STAFF_ACCESS } from "@/lib/permissions";
 
 const row = (keyId: string, model: string, tokensIn: number, tokensCached: number | null, tokensStored: number | null): RouterUsageRow => ({ keyId, keyName: `key-${keyId}`, model, used: { requests: 30, tokensIn, tokensOut: tokensIn / 10, tokensCached, tokensStored, cachedOf: tokensCached === null ? 0 : tokensIn, people: 0 } });
-const person = (id: string, name: string, ...keys: string[]) => ({ id, name, handle: id, as: "Fellow" as const, keys });
+const person = (id: string, name: string, ...keys: string[]) => ({ id, name, handle: id, as: "Fellow" as const, keys, mine: true });
 const names = (table: HTMLElement) => within(table).getAllByRole("rowheader").map(({ textContent }) => textContent);
 
 const meta = {
@@ -26,7 +27,7 @@ type Story = StoryObj<typeof meta>;
 /** With the menu beside it, or folded up above it on a phone. */
 export const EachModel: Story = {
   render: (args) => (
-    <TokensFrame who={{ roles: ["STAFF"] }} current="/admin/tokens/usage" title="Usage" description="What every key used, the platform's own too.">
+    <TokensFrame who={{ roles: ["STAFF"], ...EVERY_STAFF_ACCESS }} current="/admin/tokens/usage" title="Usage" description="What every key used, the platform's own too.">
       <UsageView {...args} />
     </TokensFrame>
   ),

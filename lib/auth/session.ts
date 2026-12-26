@@ -9,7 +9,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 
-import { can, type Permission } from "@/lib/permissions";
+import { can, isOnStaff, STAFF_ACCESS, storedAccess, type Permission, type StaffRole } from "@/lib/permissions";
 import { isRole, rolesOf, type Role } from "@/lib/roles";
 import { signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
@@ -24,6 +24,9 @@ export type SessionUser = {
   image: string | null;
   /** Every role they have, the main one first. A page or route opens when any of them allows it. */
   roles: Role[];
+  /** What they may do as staff. Empty for everyone else. */
+  staffRoles: StaffRole[];
+  extraPermissions: Permission[];
   githubLogin: string | null;
 };
 
@@ -52,12 +55,15 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
   if (!result) return null;
   const user = result.user as typeof result.user & { role?: unknown; extraRoles?: unknown; githubLogin?: unknown; status?: unknown };
   if (user.status !== "ACTIVE" || typeof user.role !== "string" || !isRole(user.role)) return null;
+  const roles = rolesOf({ role: user.role, extraRoles: Array.isArray(user.extraRoles) ? user.extraRoles.filter((role): role is Role => typeof role === "string" && isRole(role)) : [] });
   const sessionUser: SessionUser = {
     id: user.id,
     name: user.name,
     email: user.email,
     image: user.image ?? null,
-    roles: rolesOf({ role: user.role, extraRoles: Array.isArray(user.extraRoles) ? user.extraRoles.filter((role): role is Role => typeof role === "string" && isRole(role)) : [] }),
+    roles,
+    // Better Auth doesn't know about it, so no answer of its own has it.
+    ...storedAccess(isOnStaff({ roles }) ? await db.staffAccess.findUnique({ where: { userId: user.id }, ...STAFF_ACCESS }) : null),
     githubLogin: typeof user.githubLogin === "string" ? user.githubLogin : null,
   };
   const profile = await ensureProfile(db, sessionUser);
@@ -86,9 +92,9 @@ export async function requireRole(next: string, ...roles: Role[]): Promise<Curre
 }
 
 /** Requires a session of someone who may do this. Redirects when signed out; shows 403 to everyone else. */
-export async function requirePermission(next: string, permission: Permission): Promise<CurrentSession> {
+export async function requirePermission(next: string, permission: Permission | readonly Permission[]): Promise<CurrentSession> {
   const session = await requireUser(next);
-  if (!can(session.user, permission)) forbidden();
+  if (![permission].flat().some((each) => can(session.user, each))) forbidden();
   return session;
 }
 

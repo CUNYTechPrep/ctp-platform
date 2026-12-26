@@ -128,6 +128,12 @@ export const PAGES = {
       { name: "nobody", path: "/admin/people/closed/gate-nobody", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  "/admin/tracks/[track]": {
+    variants: [
+      { name: "web dev staff", path: "/admin/tracks/web-dev", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a track nobody has heard of", path: "/admin/tracks/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
   "/admin/badges": {
     variants: [
       { name: "badges", path: "/admin/badges", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -306,6 +312,12 @@ export const APIS = [
     method: "POST",
     path: "/api/admin/people/roles",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/people/staff-access",
+    method: "POST",
+    path: "/api/admin/people/staff-access",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so nobody's account is removed.

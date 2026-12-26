@@ -2,6 +2,7 @@ import { roleChangeSchema } from "@/lib/admin/role-change";
 import { changeRoles } from "@/lib/admin/roles";
 import { withPermission } from "@/lib/admin/staff-request";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
+import { PEOPLE_PERMISSIONS } from "@/lib/admin/scope";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ const CODES = { 400: "validation", 403: "forbidden", 404: "not_found", 409: "con
 
 // POST /api/admin/people/roles: staff only. Sets the roles of one account.
 export async function POST(request: Request) {
-  return withPermission(request, "people.roles", async ({ db, actorId }) => {
+  return withPermission(request, PEOPLE_PERMISSIONS, async ({ db, actorId }) => {
     const parsed = roleChangeSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", parsed.error.issues[0]?.message ?? "Choose the roles again.");
     const result = await changeRoles(db, { actorId, ...parsed.data, source: "admin" });

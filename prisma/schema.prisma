@@ -46,6 +46,15 @@ enum Role {
   EPL_PARTNER
 }
 
+/// What someone on staff looks after. lib/permissions.ts has the same ones, and what each may do.
+enum StaffRole {
+  ADMIN
+  WEB_DEV
+  DATA_SCIENCE
+  PROGRAM
+  COHORT_MANAGER
+}
+
 enum UserStatus {
   ACTIVE
   /// Can't sign in for now. Profile, badges and places stay.
@@ -101,6 +110,7 @@ model User {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
+  staffAccess             StaffAccess?
   sessions                Session[]
   accounts                Account[]
   profile                 Profile?
@@ -126,6 +136,21 @@ model User {
   backendKeys             BackendKey[]
 
   @@map("users")
+}
+
+/// What someone on staff may do (docs/permissions.md). It counts only while they have the Staff role. For staff's eyes, so it's
+/// apart from the account: no list of people, profile or analytics view has it.
+model StaffAccess {
+  userId           String      @id
+  staffRoles       StaffRole[] @default([])
+  /// Names from lib/permissions.ts that were added for this one person.
+  extraPermissions String[]    @default([])
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("staff_access")
 }
 
 model Session {

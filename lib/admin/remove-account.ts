@@ -15,7 +15,9 @@ import { setKeyState } from "../ai/stop-router-key";
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { AvatarStore } from "../avatars/store";
 import { statusWhere } from "../invitations/status";
-import { lockFor, NOT_STAFF_NOW } from "./roles";
+import { rolesOf } from "../roles";
+import { loadWho, lockFor, NOT_STAFF_NOW } from "./roles";
+import { mayRemove, NOT_THEIRS, PEOPLE_PERMISSIONS } from "./scope";
 
 export const removeAccountSchema = z.object({ userId: z.string().min(1).max(64) }).strict();
 
@@ -35,9 +37,12 @@ function stillOpen(status: Refused["status"], why: string, off: string[]): Refus
 
 export async function removeAccount(db: Db, { router, pictures, now }: { router: Router | null; pictures: AvatarStore | null; now: Date }, { actorId, userId }: { actorId: string; userId: string }, fetcher: typeof fetch = fetch): Promise<RemoveResult> {
   if (actorId === userId) return { ok: false, status: 409, message: "You can't remove your own account. Ask someone else on staff." };
-  const user = await db.user.findUnique({ where: { id: userId }, select: { status: true } });
+  const user = await db.user.findUnique({ where: { id: userId }, select: { status: true, role: true, extraRoles: true } });
   if (!user) return { ok: false, status: 404, message: "There's no such account." };
   if (user.status === "CLOSED") return { ok: true, pictureLeft: false };
+  // Before any key is off, and again at the end, because either of them can have got other roles meanwhile.
+  const who = await loadWho(db, actorId);
+  if (!who || !mayRemove(who, rolesOf(user))) return { ok: false, status: 403, message: NOT_THEIRS };
 
   const keys = await keysOf(db, userId);
   if (keys.length > 0 && !router) return stillOpen(503, "They have router keys, and turning keys off isn't set up here yet.", []);
@@ -63,13 +68,16 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   // The same lock as linkKey, and before the one on the accounts as it does. So a key is linked before this
   // and found here, or after this and refused.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-  if (!(await lockFor(tx, "people.remove", actorId, [userId]))) return stillOpen(403, NOT_STAFF_NOW, off);
+  const who = await lockFor(tx, PEOPLE_PERMISSIONS, actorId, [userId]);
+  if (!who) return stillOpen(403, NOT_STAFF_NOW, off);
   const user = await tx.user.findUnique({
     where: { id: userId },
     select: {
       email: true,
       githubLogin: true,
       status: true,
+      role: true,
+      extraRoles: true,
       profile: { select: { avatarKey: true } },
       cohortMemberships: { select: { cohortId: true } },
       sectionMemberships: { select: { sectionId: true } },
@@ -79,6 +87,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   if (!user) return { ok: false, status: 404, message: "There's no such account." };
   // Someone else on staff was faster.
   if (user.status === "CLOSED") return { ok: true, avatarKey: null };
+  if (!mayRemove(who, rolesOf(user))) return stillOpen(403, NOT_THEIRS, off);
   if ((await keysOf(tx, userId)).some((routerId) => !off.includes(routerId))) return stillOpen(409, "They got another router key just now. Try again.", off);
 
   const { email, githubLogin } = user;

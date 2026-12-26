@@ -3,6 +3,7 @@
 import type { Db } from "../auth/store";
 import { canReviewSection, fellowPlace, MEMBER_ROWS, viewerFrom, type HomeworkViewer } from "../homework/access";
 import { privatePageLabel } from "../people/private-page";
+import { STAFF_ACCESS, storedAccess } from "../permissions";
 import { rolesOf } from "../roles";
 
 export const PEOPLE_PAGE_SIZE = 50;
@@ -25,6 +26,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
         email: true,
         role: true,
         extraRoles: true,
+        staffAccess: STAFF_ACCESS,
         status: true,
         createdAt: true,
         profile: { select: { publicId: true } },
@@ -45,6 +47,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       name: row.name,
       email: row.email,
       roles: rolesOf(row),
+      ...storedAccess(row.staffAccess),
       status: row.status,
       createdAt: row.createdAt,
       publicId: row.profile?.publicId ?? null,

@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 
 import { signInNote } from "../admin/role-change";
+import { mayGiveRole, PEOPLE_PERMISSIONS } from "../admin/scope";
 import { lockFor, NOT_STAFF_NOW, placePeople, writeRoles } from "../admin/roles";
 import type { Prisma } from "../../generated/prisma/client";
 import { canCombine } from "../auth/policy";
@@ -44,7 +45,8 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
       // One upload at a time, so two of the same file can't both invite someone. The lock ends with the transaction.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('invitation-import'))`;
       const ids = (await findAccounts(tx, emails)).map(({ id }) => id);
-      if (!(await lockFor(tx, "people.roles", actorId, ids))) return { ok: false, status: 403, message: NOT_STAFF_NOW };
+      const who = await lockFor(tx, PEOPLE_PERMISSIONS, actorId, ids);
+      if (!who || !mayGiveRole(who, role)) return { ok: false, status: 403, message: NOT_STAFF_NOW };
     }
     const accounts = new Map((await findAccounts(tx, emails)).map((account) => [account.email, account]));
     const open = await tx.invitation.findMany({

@@ -8,6 +8,7 @@
 import { backendName, USE_NAMES } from "../ai/backends";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
+import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
@@ -133,6 +134,11 @@ const isLevel = ({ fields }: About) => textIn(fields, "badge") === "LEVEL";
 /** Levels are written down as people see them, like FE2. */
 const levels = (about: About) => (isLevel(about) ? beforeAfter(level(about.fields, "from"), level(about.fields, "to")) : []);
 const level = (fields: Fields, name: string) => (/^FE\d$/.test(textIn(fields, name) ?? "") ? textIn(fields, name) : null);
+/** Staff roles and single permissions, by the names the People page has for them. */
+const access = (fields: Fields, name: string) => {
+  const words = textsIn(fields, name).flatMap((item) => STAFF_ROLES.filter((role) => role === item).map((role) => STAFF_ROLE_LABELS[role]).concat(isPermission(item) ? PERMISSIONS[item] : []));
+  return words.length > 0 ? words.join(", ") : "None";
+};
 const beforeAfter = (before: string | null, after: string | null) => [...detail("Before", before), ...detail("After", after)];
 
 /** The router's id for an account. Its name is in the router, so the page has only this. */
@@ -179,6 +185,7 @@ const WORDS: Record<string, Words> = {
     nobody: "The platform",
   },
   "user.roles_changed": { say: did("changed the roles of"), details: ({ fields }) => [...beforeAfter(roles(fields, "from"), roles(fields, "to")), ...detail("From", wordFrom(SOURCES, textIn(fields, "source")))] },
+  "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")) },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
   "user.closed": {
     say: did("removed the account of"),

@@ -46,4 +46,4 @@ export function signInNote(from: readonly Role[], to: readonly Role[], email: st
     : `They'll be signed out, and can only sign in with an email link to ${email} from now on.`;
 }
 
-export const STAFF_NOTE = "Staff can open every admin page, see every profile, invite people and change anyone's roles.";
+export const STAFF_NOTE = "Staff see everyone with an account and every profile. What else they can do comes from their staff roles, which you pick next, under Staff roles.";

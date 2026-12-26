@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { mayGiveRole, PEOPLE_PERMISSIONS, rolesToGive } from "@/lib/admin/scope";
 import { requirePermission, withViewer } from "@/lib/auth/session";
 import { INVITATION_PAGE_SIZE, invitationFormOptions, listEmailableInvitations, listInvitations } from "@/lib/invitations/service";
 import { INVITATION_STATUSES, type InvitationStatus } from "@/lib/invitations/status";
@@ -22,7 +23,7 @@ function statusFilter(value: string | undefined): InvitationStatus | undefined {
 }
 
 export default async function InvitationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requirePermission("/admin/invitations", "people.invite");
+  const { user } = await requirePermission("/admin/invitations", PEOPLE_PERMISSIONS);
   const params = await searchParams;
   const status = statusFilter(first(params.status));
   const pageRaw = Number.parseInt(first(params.page) ?? "1", 10);
@@ -34,7 +35,9 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
     emailable: await listEmailableInvitations(db, now),
     options: await invitationFormOptions(db),
   }));
-  const { list, emailable, options } = data;
+  const { list, options } = data;
+  const gives = rolesToGive(user);
+  const emailable = data.emailable.filter(({ role }) => mayGiveRole(user, role));
   const pageCount = Math.max(1, Math.ceil(list.total / INVITATION_PAGE_SIZE));
   // Past the last page (for example after revoking the only row on the last page): go to the last page with rows.
   if (list.total > 0 && list.rows.length === 0) redirect(invitationsHref(status, pageCount));
@@ -46,6 +49,7 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
       pageCount={pageCount}
       emailable={emailable}
       options={options}
+      gives={gives}
     />
   );
 }

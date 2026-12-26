@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
 import type { Role } from "@/lib/roles";
-import { can } from "@/lib/permissions";
+import { isOnStaff } from "@/lib/permissions";
 
 // Header menu for a signed-in user. The server passes the session, so the
 // client does not fetch it. Sign out clears the session cookie, then reloads
@@ -93,7 +93,7 @@ export function UserMenu({
         <DropdownMenuItem asChild>
           <Link href="/me/profile">Edit your profile</Link>
         </DropdownMenuItem>
-        {can({ roles }, "admin.open") ? (
+        {isOnStaff({ roles }) ? (
           <DropdownMenuItem asChild>
             <Link href="/admin">Admin</Link>
           </DropdownMenuItem>

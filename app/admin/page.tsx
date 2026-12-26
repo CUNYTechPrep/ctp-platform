@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, ChartColumn, Mail, ScrollText, Users } from "lucide-react";
+import { Award, ChartColumn, Mail, ScrollText, UserCog, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
-import { can } from "@/lib/permissions";
+import { canAny, PEOPLE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "@/lib/admin/scope";
 
 export const metadata: Metadata = {
   title: "Admin | CTP Engineering Platform",
@@ -17,35 +17,42 @@ export const dynamic = "force-dynamic";
 const SECTIONS = [
   {
     href: "/admin/invitations",
-    needs: "people.invite",
+    needs: PEOPLE_PERMISSIONS,
     title: "Invitations",
     body: "Invite people by email or GitHub login, choose their role and cohort, and revoke invitations that are still pending.",
     icon: Mail,
   },
   {
     href: "/admin/people",
-    needs: "people.view",
+    needs: ["people.view"],
     title: "People",
     body: "Everyone with an account: role, status and cohort, with a link to each profile and each fellow's AI help.",
     icon: Users,
   },
   {
     href: "/admin/badges",
-    needs: "badges.give",
+    needs: TRACK_FELLOWS,
     title: "Badges",
     body: "Give fellows their FE level and the badges for the roles they took on, or take one away.",
     icon: Award,
   },
   {
     href: "/admin/tokens",
-    needs: "tokens.view",
+    needs: ["tokens.view"],
     title: "Tokens",
     body: "What the models used, every key and its limits, the accounts that pay, and Claude's help in the homework.",
     icon: ChartColumn,
   },
   {
+    href: "/admin/tracks/web-dev",
+    needs: TRACK_PEOPLE,
+    title: "Track staff",
+    body: "Who on staff looks after web dev and data science fellows, and who can add or remove them.",
+    icon: UserCog,
+  },
+  {
     href: "/admin/audit",
-    needs: "audit.view",
+    needs: ["audit.view"],
     title: "Audit log",
     body: "Who changed what, and when: roles, invitations, badges, homework, sections and router keys.",
     icon: ScrollText,
@@ -60,7 +67,7 @@ export default async function AdminPage() {
     <div className="flex flex-col gap-8">
       <PageHeader title="Admin" description="Staff tools for the engineering platform." />
       <div className="grid gap-6 md:grid-cols-2">
-        {SECTIONS.filter(({ needs }) => can(user, needs)).map((section) => (
+        {SECTIONS.filter(({ needs }) => canAny(user, needs)).map((section) => (
           <Card key={section.href}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

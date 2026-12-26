@@ -1,18 +1,23 @@
 import { globSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { ALL_PERMISSIONS, can, PERMISSIONS } from "./permissions";
+import { KEY_PERMISSIONS, PEOPLE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "./admin/scope";
+import { ALL_PERMISSIONS, can, EVERY_STAFF_ACCESS, PERMISSIONS } from "./permissions";
 import { ROLES } from "./roles";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const NAMES = new Set<string>(ALL_PERMISSIONS);
+/** Any one of these is enough to come in, and then lib/admin/scope.ts decides for whom. */
+const LISTS: Record<string, readonly string[]> = { PEOPLE_PERMISSIONS, KEY_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE };
 
 describe("can", () => {
-  it("gives staff all of them, and every other role none", () => {
+  const all = EVERY_STAFF_ACCESS;
+
+  it("gives nothing without the Staff role, whatever else is stored", () => {
     for (const permission of ALL_PERMISSIONS) {
-      expect(ROLES.filter((role) => can({ roles: [role] }, permission)), permission).toEqual(["STAFF"]);
-      expect(can({ roles: ["FELLOW", "STAFF"] }, permission)).toBe(true);
-      expect(can({ roles: [] }, permission)).toBe(false);
+      expect(ROLES.filter((role) => can({ roles: [role], ...all }, permission)), permission).toEqual(["STAFF"]);
+      expect(can({ roles: ["FELLOW", "STAFF"], ...all }, permission)).toBe(true);
+      expect(can({ roles: [], ...all }, permission)).toBe(false);
       expect(can(null, permission)).toBe(false);
     }
   });
@@ -38,8 +43,10 @@ describe("every admin page and route asks for a permission", () => {
   it.each(pages)("%s", (path) => {
     const other = OTHER_CHECK[path];
     if (other) return expect(read(path)).toMatch(other);
-    const asked = /await requirePermission\([^\n]*, "([\w.]+)"\)/.exec(read(path))?.[1];
-    expect(NAMES, path).toContain(asked);
+    const asked = /await requirePermission\([^\n]*, (?:"([\w.]+)"|(LISTS))\)/.source.replace("LISTS", Object.keys(LISTS).join("|"));
+    const [, one, list] = new RegExp(asked).exec(read(path)) ?? [];
+    expect(one ? [one] : LISTS[list ?? ""], path).toBeDefined();
+    if (one) expect(NAMES, path).toContain(one);
   });
 
   it.each(routes)("%s", (path) => {
@@ -48,16 +55,16 @@ describe("every admin page and route asks for a permission", () => {
     if (other) return expect(code).toMatch(other);
     // One check for each method, because each can be asked for on its own.
     const methods = code.match(/export (async )?(function|const) (GET|POST|PUT|PATCH|DELETE)\b/g) ?? [];
-    const checks = [...code.matchAll(/withPermission\(request, "([\w.]+)"|!can\(session\.user, "([\w.]+)"\)/g)].map((match) => match[1] ?? match[2]);
+    const checks = [...code.matchAll(/withPermission\(request, (?:"([\w.]+)"|([A-Z_]+))|!canAny\(session\.user, ([A-Z_]+)\)/g)].map(([, one, ...list]) => one ?? LISTS[list.find(Boolean) ?? ""]?.join());
     expect(methods.length, path).toBeGreaterThan(0);
     expect(checks.length, path).toBe(methods.length);
-    for (const name of checks) expect(NAMES, path).toContain(name);
+    for (const names of checks) for (const name of (names ?? "none").split(",")) expect(NAMES, path).toContain(name);
   });
 });
 
 it("is the only place that says what the Staff role may do", () => {
   // Here it's about the role itself: giving it, showing it, or who can have a key.
-  const ABOUT_THE_ROLE = ["app/admin/invitations/add-role.tsx", "app/admin/invitations/import-form.tsx", "app/admin/people/change-roles.tsx", "app/admin/people/remove-account.tsx", "lib/admin/role-change.ts", "lib/ai/router-keys.ts"];
+  const ABOUT_THE_ROLE = ["lib/permissions.ts", "lib/admin/roles.ts", "lib/admin/scope.ts", "lib/admin/staff-service.ts", "app/admin/people/people-view.tsx", "app/admin/invitations/add-role.tsx", "app/admin/invitations/import-form.tsx", "app/admin/people/change-roles.tsx", "app/admin/people/remove-account.tsx", "lib/admin/role-change.ts", "lib/ai/router-keys.ts"];
   const found = globSync(["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"]).filter((path) => !/\.test\.|^lib\/dev-data\//.test(path) && /includes\("STAFF"\)|requireRole\([^)]*"STAFF"|[!=]== "STAFF"/.test(read(path)));
   expect(found.filter((path) => !ABOUT_THE_ROLE.includes(path))).toEqual([]);
 });

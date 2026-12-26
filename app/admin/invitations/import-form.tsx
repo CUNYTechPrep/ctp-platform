@@ -16,7 +16,7 @@ import { allowedMethods } from "@/lib/auth/policy";
 import { CSV_MAX_BYTES, readCsvEmails, type CsvEmails } from "@/lib/invitations/csv";
 import { accountsIn, type ImportRow } from "@/lib/invitations/import-rows";
 import { EXPIRY_DEFAULT_DAYS, IMPORT_MAX, importSchema, type ImportInput } from "@/lib/invitations/schema";
-import { ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
+import { ROLES, ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
 
 import { GrantFields, type Option } from "./grant-fields";
 
@@ -105,7 +105,7 @@ function inWords(rows: ImportRow[]): string {
 
 // Takes in everyone in a CSV file. The file is read here in the browser. Then the server
 // says what would happen to each person, and nothing is saved before staff confirm that.
-export function ImportForm({ cohorts, organizations }: { cohorts: Option[]; organizations: Option[] }) {
+export function ImportForm({ cohorts, organizations, gives = ROLES }: { cohorts: Option[]; organizations: Option[]; /** The roles they can pick from. */ gives?: readonly Role[] }) {
   const router = useRouter();
   const [found, setFound] = useState<CsvEmails | null>(null);
   const [imported, setImported] = useState<Asked | null>(null);
@@ -210,7 +210,7 @@ export function ImportForm({ cohorts, organizations }: { cohorts: Option[]; orga
             </AlertDescription>
           </Alert>
         ) : null}
-        <GrantFields cohorts={cohorts} organizations={organizations} />
+        <GrantFields cohorts={cohorts} organizations={organizations} gives={gives} />
         {role === "FELLOW" || role === "STAFF" ? (
           <Alert className="md:col-span-2">
             <AlertTitle>{ROLE_LABELS[role]} accounts sign in with GitHub</AlertTitle>

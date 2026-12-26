@@ -4,7 +4,7 @@ import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
 import { createInvitation } from "@/lib/invitations/service";
 import { invitationSchema } from "@/lib/invitations/schema";
-import { can } from "@/lib/permissions";
+import { canAny, mayGiveRole, NOT_THEIRS, PEOPLE_PERMISSIONS } from "@/lib/admin/scope";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +17,14 @@ export async function POST(request: Request) {
   return withAuth(async (auth, db, { config }) => {
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to continue.");
-    if (!can(session.user, "people.invite")) return errorResponse(403, "forbidden", "Only CTP staff can create invitations.");
+    if (!canAny(session.user, PEOPLE_PERMISSIONS)) return errorResponse(403, "forbidden", "Only CTP staff can create invitations.");
 
     const parsed = invitationSchema.safeParse(await readJson(request));
     if (!parsed.success) {
       return errorResponse(422, "validation", "Check the highlighted fields.", fieldErrorsFrom(parsed.error));
     }
+
+    if (!mayGiveRole(session.user, parsed.data.role)) return errorResponse(403, "forbidden", NOT_THEIRS);
 
     const result = await createInvitation(db, { actorId: session.user.id, values: parsed.data, now: new Date(), findGitHub: gitHubAccounts(config.github) });
     if (!result.ok) {

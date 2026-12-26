@@ -4,12 +4,11 @@
 import type { Db } from "../auth/store";
 import { fellowPlace, loadHomeworkViewer } from "../homework/access";
 import { loadLimitsToday, type DayLimit } from "../homework/limits-today";
-import type { Role } from "../roles";
 import type { CodeSpend, CodeUse, ModelKey } from "./code-use";
 import { keysOf, type KeyKind } from "./router-keys";
 import { loadOwnTokens } from "./token-use";
 import type { HomeworkTokens } from "./tokens";
-import { can } from "../permissions";
+import { can, type Who } from "../permissions";
 
 export type HelpUse = {
   /** Whether it's the reader's own. */
@@ -21,7 +20,7 @@ export type HelpUse = {
   /** The same for their keys for the other models. */
   models: ModelKey[] | "unavailable" | null;
 };
-type Reader = { id: string; roles: readonly Role[] };
+type Reader = { id: string } & Who;
 
 export const maySeeHelpUse = (reader: Reader | null, fellowId: string) => reader !== null && (reader.id === fellowId || can(reader, "help.view"));
 

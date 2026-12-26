@@ -1,6 +1,9 @@
 // What someone may do on the platform beyond what every member can. Every staff check asks
-// for one of these, and never for a role's name. A role is only a set of them, so who may do
-// what is decided here and nowhere else (docs/permissions.md).
+// for one of these, and never for a role's name. A staff role is only a set of them, so who may
+// do what is decided here and nowhere else (docs/permissions.md).
+//
+// "Staff" is all that fellows, partners, alums and mentors ever see. Which staff roles someone
+// has is for staff only: never send it to a page of theirs.
 //
 // Homework has its own rules, by section: lib/homework/access.ts.
 
@@ -9,23 +12,93 @@ import type { Role } from "./roles";
 export const PERMISSIONS = {
   "admin.open": "Open the admin pages",
   "people.view": "See everyone with an account",
-  "people.invite": "Invite people, and revoke invitations",
-  "people.roles": "Change people's roles",
-  "people.remove": "Remove an account",
+  "people.others": "Invite mentors, alumni and partners, change their roles and remove their accounts",
+  "people.fellows": "Invite and add fellows, and remove their accounts",
   "people.closed": "Read what's kept of a removed account",
   "profiles.all": "See every profile, also private ones",
-  "badges.give": "Give and take away badges",
   "help.view": "See what AI help a fellow used",
   "tokens.view": "See what the platform and every key used",
-  "keys.manage": "Create, link and stop router keys, and set the limits of one",
+  "audit.view": "Read the audit log",
+  "web_dev.fellows": "Look after web dev fellows: badges and router keys",
+  "web_dev.staff": "Add and remove web dev staff",
+  "data_science.fellows": "Look after data science fellows: badges and router keys",
+  "data_science.staff": "Add and remove data science staff",
+  "staff.manage": "Make someone staff, and give or take staff roles and permissions",
+  "keys.staff": "Create, link and stop the router keys of staff, and of nobody in particular",
   "router.limits": "Set the limits for every router key",
   "router.accounts": "Look after the accounts that pay for the models",
-  "audit.view": "Read the audit log",
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 
-const OF_ROLE: Partial<Record<Role, readonly Permission[]>> = { STAFF: ALL_PERMISSIONS };
+export const isPermission = (value: string): value is Permission => Object.hasOwn(PERMISSIONS, value);
+
+/** The Prisma `StaffRole` enum has the same ones. A test compares them. */
+export const STAFF_ROLES = ["ADMIN", "WEB_DEV", "DATA_SCIENCE", "PROGRAM", "COHORT_MANAGER"] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+
+export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
+  ADMIN: "Admin",
+  WEB_DEV: "Web dev staff",
+  DATA_SCIENCE: "Data science staff",
+  PROGRAM: "Program staff",
+  COHORT_MANAGER: "Cohort manager",
+};
+
+/** What everyone on staff can do, whatever staff roles they have. */
+const ALL_STAFF: readonly Permission[] = ["admin.open", "people.view", "profiles.all"];
+const TRACK_STAFF: readonly Permission[] = ["help.view", "tokens.view", "audit.view"];
+
+/** An Admin doesn't look after the fellows of a track. That takes the track's own role. */
+export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
+  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "people.closed", "help.view", "tokens.view", "audit.view", "keys.staff", "router.limits", "router.accounts"],
+  WEB_DEV: ["web_dev.fellows", ...TRACK_STAFF],
+  DATA_SCIENCE: ["data_science.fellows", ...TRACK_STAFF],
+  PROGRAM: ["people.others"],
+  COHORT_MANAGER: ["people.fellows"],
+};
+
+/** These come only with the Admin role and can't be added to one person. */
+export const ADMIN_ONLY: readonly Permission[] = ["staff.manage", "router.limits", "router.accounts"];
+
+/** The ones that can be added to one person, on top of their staff roles. */
+export const EXTRA_PERMISSIONS: readonly Permission[] = ALL_PERMISSIONS.filter((permission) => !ADMIN_ONLY.includes(permission) && !ALL_STAFF.includes(permission));
+
+export type StaffAccess = { staffRoles: readonly StaffRole[]; extraPermissions: readonly Permission[] };
+export type Who = { roles: readonly Role[] } & StaffAccess;
+
+/** The staff roles that together have every permission. The first staff get them, and whoever was staff before there were staff roles. */
+export const EVERY_STAFF_ACCESS: { staffRoles: StaffRole[]; extraPermissions: Permission[] } = { staffRoles: ["ADMIN", "WEB_DEV", "DATA_SCIENCE"], extraPermissions: [] };
+
+/** Reads both from an account's row in `staff_access`. Without a row it's none. A name that isn't in the lists anymore is left out. */
+export const storedAccess = (stored: { staffRoles: readonly string[]; extraPermissions: readonly string[] } | null | undefined): { staffRoles: StaffRole[]; extraPermissions: Permission[] } => ({
+  staffRoles: STAFF_ROLES.filter((role) => stored?.staffRoles.includes(role)),
+  extraPermissions: EXTRA_PERMISSIONS.filter((permission) => stored?.extraPermissions.includes(permission)),
+});
+/** For a query, next to an account's roles: what storedAccess() reads (`staff_access`). */
+export const STAFF_ACCESS = { select: { staffRoles: true, extraPermissions: true } } as const;
+
+/** Everything someone may do. Without the Staff role that's nothing, whatever else is stored. */
+export function permissionsOf(who: Who): ReadonlySet<Permission> {
+  if (!who.roles.includes("STAFF")) return new Set();
+  return new Set([...ALL_STAFF, ...who.staffRoles.flatMap((role) => STAFF_ROLE_PERMISSIONS[role]), ...who.extraPermissions.filter((permission) => EXTRA_PERMISSIONS.includes(permission))]);
+}
+
+/** For what everyone on staff can do: open the admin pages and see everyone's profile. */
+export const isOnStaff = (who: { roles: readonly Role[] } | null | undefined): boolean => who?.roles.includes("STAFF") ?? false;
 
 /** Null is a visitor who isn't signed in. */
-export const can = (who: { roles: readonly Role[] } | null | undefined, permission: Permission): boolean => who?.roles.some((role) => OF_ROLE[role]?.includes(permission)) ?? false;
+export const can = (who: Who | null | undefined, permission: Permission): boolean => (who ? permissionsOf(who).has(permission) : false);
+
+export const TRACKS = ["WEB_DEV", "DATA_SCIENCE"] as const;
+export type TrackName = (typeof TRACKS)[number];
+export const TRACK_LABELS: Record<TrackName, string> = { WEB_DEV: "Web dev", DATA_SCIENCE: "Data science" };
+export const fellowsOf = (track: TrackName): Permission => (track === "WEB_DEV" ? "web_dev.fellows" : "data_science.fellows");
+export const staffOf = (track: TrackName): Permission => (track === "WEB_DEV" ? "web_dev.staff" : "data_science.staff");
+
+/** May look after a fellow. Every track they're in has to be one's own. A fellow without a track is for the staff of either. */
+export const canLookAfter = (who: Who, tracks: readonly TrackName[]) => (tracks.length > 0 ? tracks.every((track) => can(who, fellowsOf(track))) : TRACKS.some((track) => can(who, fellowsOf(track))));
+
+/** In addresses. */
+export const TRACK_SLUGS: Record<TrackName, string> = { WEB_DEV: "web-dev", DATA_SCIENCE: "data-science" };
+export const trackFromSlug = (slug: string): TrackName | null => TRACKS.find((track) => TRACK_SLUGS[track] === slug) ?? null;

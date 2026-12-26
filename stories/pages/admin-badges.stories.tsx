@@ -5,21 +5,22 @@ import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { BadgesView } from "../../app/admin/badges/badges-view";
 import { Toaster } from "../../components/ui/sonner";
+import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their badges changed since you opened this page." }, 409));
 
 const cohorts = ["Spring 2027"];
 const rows = [
-  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts },
-  { id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts },
-  { id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [] },
+  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const] },
+  { id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [] },
+  { id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [], tracks: [] },
 ];
 
 const meta = {
   title: "Pages/Admin badges",
   component: BadgesView,
-  args: { list: { total: rows.length, page: 1, rows }, q: "", pageCount: 1 },
+  args: { actor: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS }, list: { total: rows.length, page: 1, rows }, q: "", pageCount: 1 },
   parameters: { pathname: "/admin/badges" },
   decorators: [
     (Story) => (
@@ -95,5 +96,16 @@ export const ChangedMeanwhile: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Give Security" }));
     await waitFor(() => expect(within(document.body).getByText("Nothing was changed")).toBeVisible());
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** Web dev staff see a data science fellow's badges and can't change them. */
+export const AnotherTrack: Story = {
+  args: { actor: { roles: ["STAFF"], staffRoles: ["ADMIN", "WEB_DEV"], extraPermissions: [] }, list: { total: 2, page: 1, rows: [rows[0]!, { ...rows[1]!, tracks: ["DATA_SCIENCE"] }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();
+    await expect(canvas.getByText(/Data science/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Change the badges of Omar Reyes" })).toBeNull();
   },
 };

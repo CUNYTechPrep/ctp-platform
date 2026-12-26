@@ -15,12 +15,12 @@ import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
 import { rolesOf, type Role } from "../roles";
-import { can } from "../permissions";
+import { can, STAFF_ACCESS, storedAccess } from "../permissions";
 
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
 /** `places` starts with the newest cohort. */
-export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** Has the platform's Staff role. That opens the work of closed accounts and nothing else. */ isStaff?: boolean };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** May read what's kept of closed accounts (`people.closed`). It opens nothing else. */ isStaff?: boolean };
 
 const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER"];
 
@@ -37,10 +37,11 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
   }
   const [account, rows] = await Promise.all([
     // Looked up here, so no page can forget it.
-    db.user.findUnique({ where: { id: user.id }, select: { role: true, extraRoles: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { role: true, extraRoles: true, staffAccess: STAFF_ACCESS } }),
     db.sectionMember.findMany({ where: { userId: user.id }, ...MEMBER_ROWS }),
   ]);
-  return viewerFrom(user.id, account && rolesOf(account), rows, now);
+  const viewer = viewerFrom(user.id, account && rolesOf(account), rows, now);
+  return account && can({ roles: rolesOf(account), ...storedAccess(account.staffAccess) }, "people.closed") ? { ...viewer, isStaff: true } : viewer;
 }
 
 /** What loadHomeworkViewer reads of someone's sections. For a list of people, so it needn't ask for each one. */
@@ -58,7 +59,6 @@ export function viewerFrom(userId: string, roles: readonly Role[] | null, rows: 
   return {
     userId,
     onlyReviews,
-    ...(roles && can({ roles }, "people.closed") ? { isStaff: true } : {}),
     places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
   };
 }

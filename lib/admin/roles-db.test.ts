@@ -16,6 +16,7 @@ import { listDirectory } from "../profiles/service";
 import { rolesOf } from "../roles";
 import { listPeople } from "./people";
 import { changeRoles } from "./roles";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -27,7 +28,7 @@ const ours = { email: { endsWith: `-${RUN}@ctp-test.example` } };
 let staff = "";
 
 const make = async (name: string, role: Role | null, extraRoles: Role[] = []) =>
-  (await db.user.create({ data: { name: `${name} ${RUN}`, email: email(name), githubLogin: `roles-${name}-${RUN}`, role, extraRoles, emailVerified: true, profile: { create: {} } } })).id;
+  (await db.user.create({ data: { name: `${name} ${RUN}`, email: email(name), githubLogin: `roles-${name}-${RUN}`, role, extraRoles, emailVerified: true, profile: { create: {} }, ...(role === "STAFF" ? { staffAccess: { create: EVERY_STAFF_ACCESS } } : {}) } })).id;
 const signIn = (userId: string) => db.session.create({ data: { userId, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
 const sessions = (userId: string) => db.session.count({ where: { userId } });
 const now = async (id: string) => rolesOf(await db.user.findUniqueOrThrow({ where: { id } }));

@@ -1,6 +1,7 @@
 // Giving badges and taking them away. The route checks that it's staff who asks.
 
 import type { Db } from "../auth/store";
+import { tracksIn } from "../admin/scope";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 
@@ -89,12 +90,12 @@ export async function listBadgeHolders(db: Db, { q, page: asked = 1 }: { q?: str
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * BADGES_PAGE_SIZE,
       take: BADGES_PAGE_SIZE,
-      select: { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: { createdAt: "asc" }, select: { cohort: { select: { name: true } } } } },
+      select: { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: [{ cohort: { year: "asc" } }, { cohort: { season: "asc" } }], select: { role: true, track: true, cohort: { select: { name: true } } } } },
     }),
   ]);
   return {
     total,
     page,
-    rows: rows.map(({ badges, cohortMemberships, role, extraRoles, ...person }) => ({ ...person, roles: rolesOf({ role, extraRoles }), badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name) })),
+    rows: rows.map(({ badges, cohortMemberships, role, extraRoles, ...person }) => ({ ...person, roles: rolesOf({ role, extraRoles }), badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name), tracks: tracksIn(cohortMemberships.filter(({ role: as }) => as === "FELLOW").reverse()) })),
   };
 }

@@ -57,6 +57,13 @@ import {
   Track,
   UserStatus,
 } from "../generated/prisma-node/enums";
+import { EVERY_STAFF_ACCESS } from "../lib/permissions";
+
+/** Everyone who is staff here can do everything, and nobody else has a row. */
+async function seedStaffAccess(userId: string, role: Role): Promise<void> {
+  if (role !== Role.STAFF) await db.staffAccess.deleteMany({ where: { userId } });
+  else await db.staffAccess.upsert({ where: { userId }, update: EVERY_STAFF_ACCESS, create: { userId, ...EVERY_STAFF_ACCESS } });
+}
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -230,6 +237,8 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
         githubLogin: person.githubLogin,
       },
     });
+
+    await seedStaffAccess(user.id, role);
 
     const profileData = {
       ...person.profile,
@@ -551,6 +560,7 @@ async function main(): Promise<void> {
       },
     });
     users[seed.key] = user;
+    await seedStaffAccess(user.id, seed.role);
 
     const profileData = {
       publicId: seed.profile.publicId,

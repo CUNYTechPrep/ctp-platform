@@ -18,7 +18,7 @@ export type PersonWithRoles = { id: string; name: string; email: string; roles: 
  * Tick the roles someone has. It asks once more before anyone becomes staff, and before
  * a change that signs the person out. The server checks all of it again.
  */
-export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSelf: boolean }) {
+export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonWithRoles; isSelf: boolean; /** The roles that the one who looks can give and take. */ gives?: readonly Role[] }) {
   const { id, name, email, roles: from } = person;
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -90,7 +90,7 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
                     id={`role-${id}-${role}`}
                     checked={to.includes(role)}
                     // Their own Staff role: the server refuses it as well.
-                    disabled={busy || (isSelf && role === "STAFF" && from.includes("STAFF"))}
+                    disabled={busy || !gives.includes(role) || (isSelf && role === "STAFF" && from.includes("STAFF"))}
                     onCheckedChange={(checked) => setTo((now) => (checked === true ? [...now, role] : now.filter((each) => each !== role)))}
                   />
                   <Label htmlFor={`role-${id}-${role}`}>{ROLE_LABELS[role]}</Label>

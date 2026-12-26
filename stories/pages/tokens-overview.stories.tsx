@@ -4,6 +4,7 @@ import { expect, within } from "storybook/test";
 import { OverviewView } from "@/app/admin/tokens/overview-view";
 import { TokensFrame } from "@/app/admin/tokens/tokens-frame";
 import type { RouterDayRow } from "@/lib/ai/router-usage";
+import { EVERY_STAFF_ACCESS } from "@/lib/permissions";
 
 const MODELS = ["code", "generate", "summarize", "vision", "translate", "embed", "classify"];
 const row = (day: number, model: string, tokensIn: number): RouterDayRow => ({ day: `2027-03-${String(day).padStart(2, "0")}`, model, used: { requests: 4, tokensIn, tokensOut: tokensIn / 10, tokensCached: tokensIn / 2, tokensStored: null, cachedOf: tokensIn, people: 0 } });
@@ -14,7 +15,7 @@ const meta = {
   args: {
     period: 7,
     now: new Date("2027-03-16T12:00:00Z"),
-    people: [{ id: "maya", name: "Maya Okafor", handle: "example-maya", as: "Fellow", keys: ["1", "3"] }],
+    people: [{ id: "maya", name: "Maya Okafor", handle: "example-maya", as: "Fellow", keys: ["1", "3"], mine: true }],
     usage: { state: "ok", rows: [10, 11, 12, 13, 15, 16].flatMap((day) => MODELS.slice(0, 1 + (day % 7)).map((model, index) => row(day, model, (day * 1_000) / (index + 1)))) },
     use: {
       state: "ok",
@@ -29,7 +30,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Everything: Story = {
   render: (args) => (
-    <TokensFrame who={{ roles: ["STAFF"] }} current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit.">
+    <TokensFrame who={{ roles: ["STAFF"], ...EVERY_STAFF_ACCESS }} current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit.">
       <OverviewView {...args} />
     </TokensFrame>
   ),

@@ -29,6 +29,7 @@ import { loadClosedAccount } from "./closed-account";
 import { listPeople } from "./people";
 import { removeAccount } from "./remove-account";
 import { changeRoles } from "./roles";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -54,7 +55,7 @@ const isOff = (id: string) => Response.json({ id, state: "off" });
 const works = () => routerThat(isOff);
 
 const make = async (name: string, role: Role, more: { extraRoles?: Role[]; githubLogin?: null } = {}) =>
-  (ids[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: mail(name), githubLogin: login(name), image: "https://pictures.example/1.png", role, emailVerified: true, profile: { create: { visibility: "PUBLIC" } }, ...more } })).id);
+  (ids[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: mail(name), githubLogin: login(name), image: "https://pictures.example/1.png", role, ...(role === "STAFF" ? { staffAccess: { create: EVERY_STAFF_ACCESS } } : {}), emailVerified: true, profile: { create: { visibility: "PUBLIC" } }, ...more } })).id);
 const giveKeys = async (name: string, ...keys: string[]) => {
   for (const key of keys) await db.routerKey.create({ data: { routerId: `${RUN}-${key}`, kind: "CODE", userId: ids[name]! } });
 };

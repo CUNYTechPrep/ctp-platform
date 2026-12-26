@@ -7,7 +7,7 @@ import { ROLES, type Role } from "@/lib/roles";
 
 const { session, removeAccount } = vi.hoisted(() => ({ session: { roles: null as string[] | null }, removeAccount: vi.fn() }));
 vi.mock("@/lib/auth/runtime", () => ({ withAuth: (answer: (...parts: unknown[]) => unknown) => answer({}, {}, { config: {}, kv: null }) }));
-vi.mock("@/lib/auth/session", () => ({ loadSession: async () => session.roles && { user: { id: "me", roles: session.roles } } }));
+vi.mock("@/lib/auth/session", () => ({ loadSession: async () => session.roles && { user: { id: "me", roles: session.roles, staffRoles: ["ADMIN"], extraPermissions: [] } } }));
 vi.mock("@/lib/avatars/runtime", () => ({ avatarStoreFromEnv: async () => null }));
 vi.mock("@/lib/admin/remove-account", async (original) => ({ ...(await original<object>()), removeAccount }));
 

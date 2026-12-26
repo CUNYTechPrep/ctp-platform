@@ -26,5 +26,5 @@ export default async function AdminPeoplePage({ searchParams }: { searchParams: 
   const list = await withViewer(async (_session, db) => listPeople(db, { q, page, closed, viewer: await loadHomeworkViewer(db, user) }));
   const pageCount = Math.max(1, Math.ceil(list.total / PEOPLE_PAGE_SIZE));
   if (page > pageCount) redirect(peopleHref(q, pageCount, closed));
-  return <PeopleView list={list} q={q} closed={closed} pageCount={pageCount} myId={user.id} may={{ roles: can(user, "people.roles"), remove: can(user, "people.remove") }} />;
+  return <PeopleView list={list} q={q} closed={closed} pageCount={pageCount} myId={user.id} actor={{ roles: user.roles, staffRoles: user.staffRoles, extraPermissions: user.extraPermissions }} />;
 }

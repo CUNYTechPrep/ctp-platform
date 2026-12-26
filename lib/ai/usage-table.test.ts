@@ -5,7 +5,7 @@ import { sortHref, toUsageFilters, usageHref, usageTable } from "./usage-table";
 
 const row = (keyId: string, model: string, tokensIn: number, tokensCached: number | null = null): RouterUsageRow => ({ keyId, keyName: `key-${keyId}`, model, used: { requests: 1, tokensIn, tokensOut: 0, tokensCached, tokensStored: null, cachedOf: tokensCached === null ? 0 : tokensIn, people: 0 } });
 const rows = [row("a", "code", 10, 5), row("b", "generate", 30), row("a", "generate", 5, 0), row("c", "generate", 1)];
-const people = [{ id: "ana", name: "Ana", handle: "ana", as: "Fellow" as const, keys: ["a", "b"] }];
+const people = [{ id: "ana", name: "Ana", handle: "ana", as: "Fellow" as const, keys: ["a", "b"], mine: true }];
 const lines = (params: Record<string, string>) => usageTable(rows, people, toUsageFilters(params)).lines.map(({ name }) => name);
 
 describe("the choices in the address", () => {

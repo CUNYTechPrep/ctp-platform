@@ -11,6 +11,7 @@ import { createAdapter } from "../db";
 import { ROLES } from "../roles";
 import type { CodeUse } from "./code-use";
 import { hasHelpUse, loadHelpUse } from "./help-use";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the help use tests (see .env)");
@@ -47,7 +48,7 @@ afterAll(async () => {
 
 describe("what a fellow used", () => {
   it("is there for the fellow, with their own numbers", async () => {
-    const use = await load({ id: ids.ana, roles: ["FELLOW"] });
+    const use = await load({ id: ids.ana, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS });
     expect(use).toMatchObject({ own: true, tokens: [{ title: "A small problem", used: { tokensIn: 400, tokensOut: 40 } }], code: [{ id: `${RUN}-ana`, used: 4 }, { id: `${RUN}-ana2`, used: 2 }] });
     expect(use!.models).toEqual([model("models")]);
     expect(use!.limits.map(({ name, quota }) => [name, quota.used])).toContainEqual(["Agent logs", 1]);
@@ -56,13 +57,13 @@ describe("what a fellow used", () => {
   });
 
   it("is there for staff, also with another role", async () => {
-    expect(await load({ id: "someone", roles: ["STAFF"] })).toMatchObject({ own: false, code: [{ used: 4 }, { used: 2 }] });
-    expect(await load({ id: "someone", roles: ["ALUMNI", "STAFF"] })).toMatchObject({ own: false });
+    expect(await load({ id: "someone", roles: ["STAFF"], ...EVERY_STAFF_ACCESS })).toMatchObject({ own: false, code: [{ used: 4 }, { used: 2 }] });
+    expect(await load({ id: "someone", roles: ["ALUMNI", "STAFF"], ...EVERY_STAFF_ACCESS })).toMatchObject({ own: false });
   });
 
   it.each(ROLES.filter((role) => role !== "STAFF"))("isn't there for someone else who is %s", async (role) => {
     router.mockClear();
-    expect(await load({ id: ids.ben, roles: [role] })).toBeNull();
+    expect(await load({ id: ids.ben, roles: [role], ...EVERY_STAFF_ACCESS })).toBeNull();
     expect(router).not.toHaveBeenCalled();
   });
 
@@ -71,22 +72,22 @@ describe("what a fellow used", () => {
   });
 
   it("has nothing for someone in no section", async () => {
-    expect(await load({ id: ids.ben, roles: ["FELLOW"] }, ids.ben)).toBeNull();
+    expect(await load({ id: ids.ben, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS }, ids.ben)).toBeNull();
   });
 
   it("has only the kinds of key they have, and doesn't ask the router for someone with none", async () => {
     const mine = { userId: ids.ana };
     await db.routerKey.updateMany({ where: { ...mine, kind: "CODE" }, data: { userId: ids.ben } });
-    expect(await load({ id: ids.ana, roles: ["FELLOW"] })).toMatchObject({ code: null, models: [model("models")] });
+    expect(await load({ id: ids.ana, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS })).toMatchObject({ code: null, models: [model("models")] });
     await db.routerKey.updateMany({ where: { routerId: `${RUN}-models` }, data: { userId: ids.ben } });
     router.mockClear();
-    expect(await load({ id: ids.ana, roles: ["FELLOW"] })).toMatchObject({ code: null, models: null });
+    expect(await load({ id: ids.ana, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS })).toMatchObject({ code: null, models: null });
     expect(router).not.toHaveBeenCalled();
     await db.routerKey.updateMany({ where: { routerId: { in: ["ana", "ana2", "models"].map((id) => `${RUN}-${id}`) } }, data: mine });
   });
 
   it("says so when the router has no answer, or doesn't know the key", async () => {
     const answers: CodeUse[] = [{ state: "off" }, { state: "unavailable" }, { state: "ok", keys: [spend("ben", 1)], models: [] }];
-    for (const answer of answers) expect(await load({ id: ids.ana, roles: ["FELLOW"] }, ids.ana, vi.fn(async () => answer))).toMatchObject({ code: "unavailable", models: "unavailable" });
+    for (const answer of answers) expect(await load({ id: ids.ana, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS }, ids.ana, vi.fn(async () => answer))).toMatchObject({ code: "unavailable", models: "unavailable" });
   });
 });

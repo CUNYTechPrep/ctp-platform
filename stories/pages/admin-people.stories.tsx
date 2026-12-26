@@ -5,6 +5,7 @@ import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { PeopleView, type PeopleList } from "../../app/admin/people/people-view";
 import { Toaster } from "../../components/ui/sonner";
+import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their roles changed since you opened this page." }, 409));
@@ -13,13 +14,13 @@ const halfway = createFetchStub(() => jsonResponse({ error: "unavailable", messa
 const pictureLeft = createFetchStub(() => jsonResponse({ ok: true, pictureLeft: true }));
 
 const createdAt = new Date("2027-01-25");
-const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, status, createdAt, publicId: id, keys, cohorts: ["Spring 2027"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
+const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, ...(roles.includes("STAFF") ? EVERY_STAFF_ACCESS : { staffRoles: [], extraPermissions: [] }), status, createdAt, publicId: id, keys, cohorts: ["Spring 2027"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
 const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("maya", "Maya Okafor", ["FELLOW"], "ACTIVE", 2), row("ines", "Ines Duarte", ["STAFF"], "ACTIVE", 1), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
 
 const meta = {
   title: "Pages/Admin people",
   component: PeopleView,
-  args: { list: { total: rows.length, page: 1, pageSize: 50, rows }, q: "", pageCount: 1, myId: "carlos" },
+  args: { list: { total: rows.length, page: 1, pageSize: 50, rows }, q: "", pageCount: 1, myId: "carlos", actor: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS } },
   parameters: { pathname: "/admin/people" },
   decorators: [
     (Story) => (
@@ -181,5 +182,47 @@ export const ClosedAccounts: Story = {
     await expect(canvas.getByRole("link", { name: "Closed" })).toHaveAttribute("aria-current", "page");
     await expect(canvas.getByRole("link", { name: "What's kept of Noor Haddad" })).toHaveAttribute("href", "/admin/people/closed/noor");
     await expect(canvas.queryByRole("button", { name: /roles of|account of/ })).toBeNull();
+  },
+};
+
+/** An Admin gives someone else a staff role and one more permission. */
+export const StaffRoles: Story = {
+  args: { list: { total: 1, page: 1, pageSize: 50, rows: [{ ...row("sam", "Sam Ortiz", ["STAFF"]), staffRoles: ["PROGRAM"], extraPermissions: [] }] } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Program staff")).toBeVisible();
+    const dialog = await press(canvasElement, "Staff roles of Sam Ortiz");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Web dev staff" }));
+    await userEvent.click(dialog.getByText("Add single permissions"));
+    // It comes with the Program role, so it can't be taken away by itself.
+    await expect(dialog.getByRole("checkbox", { name: /^Invite mentors, alumni and partners/ })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Add and remove web dev staff" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "sam", from: { staffRoles: ["PROGRAM"], extraPermissions: [] }, to: { staffRoles: ["PROGRAM", "WEB_DEV"], extraPermissions: ["web_dev.staff"] } }]));
+  },
+};
+
+/** Nobody can give themselves a staff role, but they can give one up. */
+export const MyStaffRoles: Story = {
+  args: { actor: { roles: ["STAFF"], staffRoles: ["ADMIN", "WEB_DEV"], extraPermissions: [] }, list: { total: 1, page: 1, pageSize: 50, rows: [{ ...rows[0]!, staffRoles: ["ADMIN", "WEB_DEV"] }] } },
+  play: async ({ canvasElement }) => {
+    const dialog = await press(canvasElement, "Staff roles of Carlos Benitez");
+    await expect(dialog.getByRole("checkbox", { name: "Data science staff" })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox", { name: "Web dev staff" })).toBeEnabled();
+  },
+};
+
+/** Program staff can change what mentors, alumni and partners are, and nothing about fellows or staff. */
+export const ProgramStaff: Story = {
+  args: { myId: "sam", actor: { roles: ["STAFF"], staffRoles: ["PROGRAM"], extraPermissions: [] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Remove the account of Daniel Park" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Remove the account of Maya Okafor" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /^Staff roles/ })).toBeNull();
+    const dialog = await open(canvasElement, "Maya Okafor");
+    await expect(dialog.getByRole("checkbox", { name: "Fellow" })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox", { name: "Staff" })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox", { name: "Mentor" })).toBeEnabled();
   },
 };

@@ -38,6 +38,7 @@ import {
 import { invitationIdFromToken } from "./verification";
 import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, gitHubIdsOf, staffCanSignIn, type Db, type InvitationRow, type UserRow } from "./store";
 import { buildEventRow } from "../events/record";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 
 export type HookDeps = {
   db: Db;
@@ -284,6 +285,8 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
       if (decision.changesRole) {
         const updated = await tx.user.updateMany({ where: { id: user.id, role: user.role }, data: { role: decision.role } });
         if (updated.count !== 1) throw new GrantConflict("role");
+        // The first staff can do everything, or nobody could give out staff roles.
+        if (decision.roleSource === "bootstrap") await tx.staffAccess.upsert({ where: { userId: user.id }, update: EVERY_STAFF_ACCESS, create: { userId: user.id, ...EVERY_STAFF_ACCESS } });
         await tx.auditLog.create({
           data: {
             actorId: decision.roleSource === "invitation" ? input.userId : null,
