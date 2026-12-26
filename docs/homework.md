@@ -269,8 +269,9 @@ item with all four there, and who helped them. Nobody grades it. A fellow and wh
 reviews them see the entries from other weeks under each one, so they're all in one
 place at the end of each sprint, when promotions are decided.
 
-The entry also asks who helped them this week, and how, with as many people as they like or
-“No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
+The entry also asks who helped them this week, and how. They finish a sentence for each
+person: “[Name] helped me with ___, and now ___.” The name box lists every other fellow in
+the cohort (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
 and `/homework/review` says “No one helped” under that entry for the section's TA and the
 instructors. No other fellow sees it.
 

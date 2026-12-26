@@ -8,7 +8,7 @@ import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
-import { toClaims, type Claims, type Entry } from "./entry";
+import { MAX_WHO_CHARS, toClaims, type Claims, type Entry } from "./entry";
 import type { Excuse } from "./excuse-state";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
@@ -187,6 +187,16 @@ export async function loadEntries(db: Db, cohortId: string, userId: string, mayR
     select: { id: true, claims: true, item: { select: { week: true, sectionId: true } } },
   });
   return rows.filter(({ item }) => mayRead(item.sectionId)).map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) }));
+}
+
+/** Every other fellow in the cohort, in all its sections, by name. Two with the same name in one section have their GitHub login too. */
+export async function loadHelpers(db: Db, cohortId: string, userId: string): Promise<{ name: string; section: string }[]> {
+  const rows = await db.sectionMember.findMany({ where: { role: "FELLOW", section: { cohortId } }, select: { userId: true, githubLogin: true, user: { select: { name: true } }, section: { select: { name: true } } } });
+  const fellows = rows.filter((row) => row.userId !== userId).map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name }));
+  const sameName = (one: (typeof fellows)[number]) => fellows.filter(({ name, section }) => name === one.name && section === one.section).length > 1;
+  return fellows
+    .map((one) => ({ name: (sameName(one) ? `${one.name} (${one.login})` : one.name).slice(0, MAX_WHO_CHARS), section: one.section }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.section.localeCompare(b.section));
 }
 
 /** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. `everything` is for staff. */

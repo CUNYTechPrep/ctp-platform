@@ -7,6 +7,7 @@ import { CodeRunner } from "@/components/homework/code-runner";
 import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import { EntryBox, EntryList } from "@/components/homework/entry-box";
+import type { Helper } from "@/components/homework/kudos-box";
 import { HintPanel } from "@/components/homework/hint-panel";
 import { LogHelper } from "@/components/homework/log-helper";
 import { SaveNote } from "@/components/homework/save-note";
@@ -41,7 +42,7 @@ export type AnswerProps = DraftOwner & {
   /** Whether they turn in a link to a repo, which is saved as the body. */
   repo?: boolean;
   /** The weekly self-advocacy entry. Null for everything else. */
-  entry: { claims: Claims; before: Entry[] } | null;
+  entry: { claims: Claims; before: Entry[]; helpers: Helper[] } | null;
   /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
   interview: Interview | null;
   /** Null when this problem has no hint button. */
@@ -239,7 +240,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
             )
           ) : entry ? (
-            <EntryBox claims={claims} readOnly={mode === "closed"} onChange={saveClaims} />
+            <EntryBox claims={claims} helpers={entry.helpers} readOnly={mode === "closed"} onChange={saveClaims} />
           ) : repo ? (
             <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
           ) : (
