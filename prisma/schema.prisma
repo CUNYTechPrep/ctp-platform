@@ -355,6 +355,8 @@ model Invitation {
   id             String    @id @default(cuid())
   email          String?
   githubLogin    String?
+  /// The number of the GitHub account that had this login when staff wrote the invitation. With one, only that account matches.
+  githubId       String?
   role           Role
   cohortId       String?
   organizationId String?
@@ -373,6 +375,7 @@ model Invitation {
 
   @@index([email])
   @@index([githubLogin])
+  @@index([githubId])
   @@index([cohortId])
   @@index([organizationId])
   @@index([invitedById])
@@ -570,6 +573,8 @@ model SectionMember {
   userId        String?
   /// Lowercase, like User.githubLogin.
   githubLogin   String
+  /// The number of the GitHub account, like Invitation.githubId.
+  githubId      String?
   role          SectionRole
   /// A fellow on interview prep, who also gets the small tasks.
   interviewPrep Boolean     @default(false)
@@ -581,8 +586,10 @@ model SectionMember {
 
   @@unique([sectionId, githubLogin])
   @@unique([sectionId, userId])
+  @@unique([sectionId, githubId])
   @@index([userId])
   @@index([githubLogin])
+  @@index([githubId])
   @@map("section_members")
 }
 
