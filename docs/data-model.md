@@ -71,7 +71,7 @@ erDiagram
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level (FE2 to FE4) and one row per role badge. Who gave them is in `audit_logs`. Not in an analytics view. |
-| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A fellow can have more than one. Not in an analytics view. |
+| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person can have more than one. Not in an analytics view. |
 | `code_keys` | Replaced by `router_keys`. Nothing reads it, and a later migration removes it. |
 | `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
 | `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). |

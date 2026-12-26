@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
 import { copyText } from "@/lib/copy-text";
 
-import { fellowInList } from "./fellow-in-list";
+import { closeListFirst, PersonBox, personIn } from "./person-box";
 
 type Made = { key: string; linked: boolean; name: string };
 
@@ -21,11 +21,11 @@ const KINDS: Record<KeyKind, { name: string; about: string }> = {
   MODELS: { name: "Models", about: "It works for the router's other models, for trying things on their own computer. It doesn't work for Claude Code." },
 };
 
-/** Makes a key for a fellow and shows it once. It's only in this dialog, and gone when the dialog closes. */
-export function CreateKey({ fellows }: { fellows: KeyHolder[] }) {
+/** Makes a key for someone and shows it once. It's only in this dialog, and gone when the dialog closes. */
+export function CreateKey({ people }: { people: KeyHolder[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState("");
+  const [text, setText] = useState("");
   const [kind, setKind] = useState<KeyKind>("CODE");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,15 +34,16 @@ export function CreateKey({ fellows }: { fellows: KeyHolder[] }) {
   const about = useId();
   const keyBox = useRef<HTMLInputElement>(null);
 
+  const picked = personIn(people, text);
+
   async function create() {
-    const fellow = fellows.find(({ id }) => id === picked);
-    if (!fellow || busy) return;
+    if (!picked || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked, kind }) });
+      const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind }) });
       const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; message?: string } | null;
-      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: fellow.name });
+      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: picked.name });
       else setError(body?.message ?? "Try again in a moment.");
     } catch {
       setError("We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again.");
@@ -68,14 +69,14 @@ export function CreateKey({ fellows }: { fellows: KeyHolder[] }) {
       onOpenChange={(next) => {
         // The key can't be shown again, so a stray click or Escape doesn't close it. Done does.
         if (busy || made) return;
-        setPicked("");
+        setText("");
         setKind("CODE");
         setError(null);
         setOpen(next);
       }}
     >
       <DialogTrigger asChild>
-        <Button disabled={fellows.length === 0}>Create key</Button>
+        <Button disabled={people.length === 0}>Create key</Button>
       </DialogTrigger>
       {made ? (
         <DialogContent
@@ -111,23 +112,12 @@ export function CreateKey({ fellows }: { fellows: KeyHolder[] }) {
           </DialogFooter>
         </DialogContent>
       ) : (
-        <DialogContent key="pick" className="grid-cols-1">
+        <DialogContent key="pick" className="grid-cols-1" onEscapeKeyDown={closeListFirst}>
           <DialogHeader>
             <DialogTitle>Create a key</DialogTitle>
             <DialogDescription>For the classroom router. You see it once, and then you send it to them.</DialogDescription>
           </DialogHeader>
-          <Select value={picked} onValueChange={setPicked} disabled={busy}>
-            <SelectTrigger className="w-full" aria-label="Fellow">
-              <SelectValue placeholder="Pick a fellow" />
-            </SelectTrigger>
-            <SelectContent>
-              {fellows.map((fellow) => (
-                <SelectItem key={fellow.id} value={fellow.id}>
-                  {fellowInList(fellow)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <PersonBox people={people} text={text} onText={setText} busy={busy} />
           <div className="grid gap-1.5">
             <Select value={kind} onValueChange={(next) => setKind(next as KeyKind)} disabled={busy}>
               <SelectTrigger className="w-full" aria-label="What it's for" aria-describedby={about}>

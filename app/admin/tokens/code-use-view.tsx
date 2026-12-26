@@ -12,7 +12,7 @@ import { CreateKey } from "./create-key";
 const inWords = ({ warning, runsOut }: Quota) => (warning === "out" ? "Used up" : warning === "close" ? "Close to running out" : warning === "on-pace" && runsOut ? `Runs out around ${dayInUtc(runsOut)}` : null);
 
 /** What every Claude Code key spent this month, the ones nearest to their budget first. */
-export function CodeUseView({ use, fellows, now, canCreate = false }: { use: CodeUse; fellows: KeyHolder[]; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean }) {
+export function CodeUseView({ use, people, now, canCreate = false }: { use: CodeUse; people: KeyHolder[]; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean }) {
   return (
     <section aria-labelledby="code-use" className="mt-12 grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -28,19 +28,19 @@ export function CodeUseView({ use, fellows, now, canCreate = false }: { use: Cod
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>
-        {canCreate && <CreateKey fellows={fellows.filter(({ active }) => active)} />}
+        {canCreate && <CreateKey people={people.filter((person) => person.as !== null)} />}
       </div>
-      {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} fellows={fellows} now={now} />}
-      {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} fellows={fellows} />}
+      {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} people={people} now={now} />}
+      {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} people={people} />}
     </section>
   );
 }
 
-const holderOf = (fellows: KeyHolder[], routerId: string) => fellows.find(({ keys }) => keys.includes(routerId)) ?? null;
+const holderOf = (people: KeyHolder[], routerId: string) => people.find(({ keys }) => keys.includes(routerId)) ?? null;
 
 /** The keys for the other models. The router has no total for the month for them. */
-function ModelKeys({ keys, fellows }: { keys: { id: string; name: string }[]; fellows: KeyHolder[] }) {
-  const rows = keys.map((key) => ({ key, who: holderOf(fellows, key.id) })).sort((a, b) => (a.who?.name ?? "").localeCompare(b.who?.name ?? "") || a.key.name.localeCompare(b.key.name));
+function ModelKeys({ keys, people }: { keys: { id: string; name: string }[]; people: KeyHolder[] }) {
+  const rows = keys.map((key) => ({ key, who: holderOf(people, key.id) })).sort((a, b) => (a.who?.name ?? "").localeCompare(b.who?.name ?? "") || a.key.name.localeCompare(b.key.name));
   return (
     <div className="mt-4 grid min-w-0 gap-3">
       <div>
@@ -51,7 +51,7 @@ function ModelKeys({ keys, fellows }: { keys: { id: string; name: string }[]; fe
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead scope="col">Fellow</TableHead>
+              <TableHead scope="col">Who</TableHead>
               <TableHead scope="col">Key</TableHead>
               <TableHead scope="col"><span className="sr-only">Change</span></TableHead>
             </TableRow>
@@ -59,10 +59,10 @@ function ModelKeys({ keys, fellows }: { keys: { id: string; name: string }[]; fe
           <TableBody>
             {rows.map(({ key, who }) => (
               <TableRow key={key.id}>
-                <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">{who ? who.name : "Not linked to a fellow"}</TableHead>
+                <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">{who ? who.name : "Not linked to anyone"}</TableHead>
                 <TableCell>{key.name}</TableCell>
                 <TableCell className="text-right">
-                  <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} fellows={fellows} />
+                  <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people} />
                 </TableCell>
               </TableRow>
             ))}
@@ -73,10 +73,10 @@ function ModelKeys({ keys, fellows }: { keys: { id: string; name: string }[]; fe
   );
 }
 
-function Keys({ keys, fellows, now }: { keys: CodeSpend[]; fellows: KeyHolder[]; now: Date }) {
+function Keys({ keys, people, now }: { keys: CodeSpend[]; people: KeyHolder[]; now: Date }) {
   const sum = (part: "used" | "limit") => keys.reduce((all, key) => all + key[part], 0);
   const everyone = monthQuota({ used: sum("used"), limit: sum("limit") }, now);
-  const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(fellows, key.id) })).sort((a, b) => b.key.used / b.key.limit - a.key.used / a.key.limit);
+  const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(people, key.id) })).sort((a, b) => b.key.used / b.key.limit - a.key.used / a.key.limit);
   return (
     <>
       <div className="max-w-xl">
@@ -86,7 +86,7 @@ function Keys({ keys, fellows, now }: { keys: CodeSpend[]; fellows: KeyHolder[];
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead scope="col">Fellow</TableHead>
+              <TableHead scope="col">Who</TableHead>
               <TableHead scope="col" className="text-right">Used</TableHead>
               <TableHead scope="col" className="text-right">Left</TableHead>
               <TableHead scope="col" className="text-right">At this pace</TableHead>
@@ -99,7 +99,7 @@ function Keys({ keys, fellows, now }: { keys: CodeSpend[]; fellows: KeyHolder[];
               return (
                 <TableRow key={key.id}>
                   <TableHead scope="row" className="h-auto min-w-48 py-2 whitespace-normal text-foreground">
-                    {who ? who.name : "Not linked to a fellow"}
+                    {who ? who.name : "Not linked to anyone"}
                     <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
                       <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${Math.min(key.used / key.limit, 1) * 100}%` }} />
                     </span>
@@ -114,7 +114,7 @@ function Keys({ keys, fellows, now }: { keys: CodeSpend[]; fellows: KeyHolder[];
                   <TableCell className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</TableCell>
                   <TableCell className="text-right tabular-nums">{dollars(quota.warning === "out" ? quota.used : quota.projected)}</TableCell>
                   <TableCell className="text-right">
-                    <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" who={who} fellows={fellows} />
+                    <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" who={who} people={people} />
                   </TableCell>
                 </TableRow>
               );

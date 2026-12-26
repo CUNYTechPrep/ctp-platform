@@ -17,17 +17,22 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router key 
 const RUN = randomUUID().slice(0, 8);
 const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
-const people: Record<"staff" | "ana" | "ben" | "both", string> = { staff: "", ana: "", ben: "", both: "" };
+const people: Record<"staff" | "ana" | "ben" | "both" | "alum" | "mentor" | "partner" | "ta" | "oldTa", string> = { staff: "", ana: "", ben: "", both: "", alum: "", mentor: "", partner: "", ta: "", oldTa: "" };
 const [KEY, OTHER] = [`${RUN}-1`, `${RUN}-2`];
 const link = (routerId: string, userId: string | null, kind: KeyKind = "CODE") => linkKey(db, { actorId: people.staff, routerId, kind, userId });
 const rowOf = (routerId: string) => db.routerKey.findUnique({ where: { routerId } });
 
 beforeAll(async () => {
-  for (const [name, role] of [["staff", "STAFF"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["both", "STAFF"]] as [keyof typeof people, Role][]) {
+  for (const [name, role] of [["staff", "STAFF"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["both", "STAFF"], ["alum", "ALUMNI"], ["mentor", "MENTOR"], ["partner", "EPL_PARTNER"], ["ta", "ALUMNI"], ["oldTa", "ALUMNI"]] as [keyof typeof people, Role][]) {
     people[name] = (await db.user.create({ data: { name: `Key ${name} ${RUN}`, email: `key-${name}-${RUN}@ctp-test.example`, role, extraRoles: name === "both" ? ["FELLOW"] : [] } })).id;
   }
+  const section = (name: "ta" | "oldTa", endsOn: Date) =>
+    db.cohort.create({ data: { name: `${name} ${RUN}`, slug: `${name.toLowerCase()}-${RUN}`, season: "SPRING", year: 2097, endsOn, sections: { create: { name: "Friday", slug: "friday", members: { create: { githubLogin: `${name.toLowerCase()}-${RUN}`, role: "TA", userId: people[name] } } } } } });
+  await section("ta", new Date("2097-06-01"));
+  await section("oldTa", new Date("2020-06-01"));
 });
 afterAll(async () => {
+  await db.cohort.deleteMany({ where: { slug: { endsWith: RUN } } });
   await db.auditLog.deleteMany({ where: { actorId: people.staff } });
   await db.user.deleteMany({ where: { id: { in: Object.values(people) } } });
   await prisma.$disconnect();
@@ -54,20 +59,22 @@ describe("router keys", () => {
     expect(await codeKeysOf(db, people.ana)).toEqual([KEY, OTHER]);
     expect(await codeKeysOf(db, people.ben)).toEqual([]);
     const holders = (await listKeyHolders(db)).filter(({ name }) => name.endsWith(RUN));
-    expect(holders.map(({ id, keys, active }) => [id, keys.length, active])).toEqual([[people.ana, 3, true], [people.ben, 0, true], [people.both, 0, true]]);
+    expect(holders.map(({ id, keys, as }) => [id, keys.length, as])).toEqual([[people.ana, 3, "Fellow"], [people.ben, 0, "Fellow"], [people.both, 0, "Staff"], [people.staff, 0, "Staff"], [people.ta, 0, "TA"]]);
   });
 
-  it("are for someone who is staff and a fellow too", async () => {
-    expect(await link(`${RUN}-4`, people.both)).toEqual({ ok: true });
-    expect(await codeKeysOf(db, people.both)).toEqual([`${RUN}-4`]);
+  it.each(["both", "staff", "ta"] as const)("are for %s too", async (name) => {
+    expect(await link(`${RUN}-4-${name}`, people[name])).toEqual({ ok: true });
+    expect(await codeKeysOf(db, people[name])).toEqual([`${RUN}-4-${name}`]);
   });
 
-  it("are only for fellows, and whoever was one still shows up with theirs", async () => {
-    expect(await link(`${RUN}-5`, people.staff)).toMatchObject({ ok: false, status: 409 });
+  it("aren't for alumni, mentors or partners, and whoever had one still shows up with theirs", async () => {
+    for (const name of ["alum", "mentor", "partner", "oldTa"] as const) expect(await link(`${RUN}-5`, people[name])).toMatchObject({ ok: false, status: 409 });
+    await db.user.update({ where: { id: people.ben }, data: { status: "SUSPENDED" } });
+    expect(await link(`${RUN}-5`, people.ben)).toMatchObject({ ok: false, status: 409 });
     expect(await link(`${RUN}-5`, "nobody")).toMatchObject({ ok: false, status: 404 });
     expect(await rowOf(`${RUN}-5`)).toBeNull();
     await db.user.update({ where: { id: people.ana }, data: { role: "ALUMNI" } });
-    expect((await listKeyHolders(db)).find(({ id }) => id === people.ana)).toMatchObject({ active: false, keys: expect.arrayContaining([KEY]) });
+    expect((await listKeyHolders(db)).find(({ id }) => id === people.ana)).toMatchObject({ as: null, keys: expect.arrayContaining([KEY]) });
   });
 
   it("are saved by the router's id, so a key itself is refused", () => {

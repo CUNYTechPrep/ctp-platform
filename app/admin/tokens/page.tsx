@@ -20,11 +20,11 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
   const { days } = await searchParams;
   const period = toPeriod(Array.isArray(days) ? days[0] : days);
   const now = new Date();
-  const [{ tokens, fellows }, use, env] = await Promise.all([withViewer(async (_session, db) => ({ tokens: await loadPlatformTokens(db, period, now), fellows: await listKeyHolders(db) })), getCodeUse(), readRuntimeEnv()]);
+  const [{ tokens, people }, use, env] = await Promise.all([withViewer(async (_session, db) => ({ tokens: await loadPlatformTokens(db, period, now), people: await listKeyHolders(db, now) })), getCodeUse(), readRuntimeEnv()]);
   return (
     <>
       <TokensView tokens={tokens} period={period} />
-      <CodeUseView use={use} fellows={fellows} now={now} canCreate={keyMaker(env) !== null} />
+      <CodeUseView use={use} people={people} now={now} canCreate={keyMaker(env) !== null} />
     </>
   );
 }

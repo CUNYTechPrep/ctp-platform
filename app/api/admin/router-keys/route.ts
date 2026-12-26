@@ -4,7 +4,7 @@ import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/admin/router-keys: staff only. Says which fellow uses a key, by the router's id for it.
+// POST /api/admin/router-keys: staff only. Says who uses a key, by the router's id for it.
 export async function POST(request: Request) {
   return withStaff(request, async ({ db, actorId }) => {
     const parsed = linkKeySchema.safeParse(await readJson(request));

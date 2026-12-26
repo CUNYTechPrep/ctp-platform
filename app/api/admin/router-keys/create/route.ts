@@ -5,12 +5,12 @@ import { readRuntimeEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/admin/router-keys/create: staff only. Makes a key for a fellow. The
+// POST /api/admin/router-keys/create: staff only. Makes a key for a fellow, a TA, an instructor or staff. The
 // answer is the only time that anyone sees the key.
 export async function POST(request: Request) {
   return withStaff(request, async ({ db, actorId }) => {
     const parsed = createKeySchema.safeParse(await readJson(request));
-    if (!parsed.success) return errorResponse(422, "validation", "Pick a fellow and what the key is for.");
+    if (!parsed.success) return errorResponse(422, "validation", "Pick a person and what the key is for.");
     const result = await createRouterKey(db, keyMaker(await readRuntimeEnv()), { actorId, ...parsed.data });
     if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : result.status === 409 ? "conflict" : "unavailable", result.message);
     return jsonResponse({ key: result.key, linked: result.linked }, 201);

@@ -16,7 +16,9 @@ shouldn't be on a public website. `code_keys` had room for one key for each fell
   for models without `code`, and nothing else. The router checks this, not only our form. The platform
   has the token as `CLASSROOM_ROUTER_CREATE_TOKEN`.
 - No key opens the router's `/admin` addresses, so a key can't make another key.
-- Only `STAFF` can create a key, and only for a fellow. The server checks both. TAs and instructors can't.
+- Only `STAFF` can create a key. The server checks it. TAs and instructors can't.
+- A key is for a fellow, for staff, or for whoever is a TA or an instructor now, who may want to try
+  things. Alumni, mentors and partners can't get one by that role alone. The server checks this too.
 - Staff see the key once. The platform doesn't save or log it.
 - `router_keys` replaces `code_keys`. Each key has a UUID of ours, the router's id, a kind and one
   person, and a person can have more than one. The UUID is only for us: the router's API stays as it
@@ -34,7 +36,7 @@ shouldn't be on a public website. `code_keys` had room for one key for each fell
 
 - With a leaked create token, somebody could make keys, and each has the router's limits to spend. The
   new keys show up as not linked. To stop it, change the token in the router and delete those keys.
-- A fellow with two Claude Code keys has two budgets.
+- Somebody with two Claude Code keys has two budgets.
 - The platform can't delete keys, so a lost key still takes the admin token.
 - `code_keys` stays until a later migration, because the old code reads it until the next deploy.
 

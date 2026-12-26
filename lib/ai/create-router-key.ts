@@ -1,4 +1,4 @@
-// Makes a key for a fellow in CTP's classroom router (docs/ai.md).
+// Makes a key for someone in CTP's classroom router (docs/ai.md).
 // Server only. The key goes to the staff member who asked and nowhere else: it's
 // never saved, logged or put in an error. The route checks that it's staff.
 
@@ -57,8 +57,7 @@ export type CreateResult = { ok: true; key: string; linked: boolean } | { ok: fa
 
 export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, kind }: { actorId: string; userId: string; kind: KeyKind }, fetcher: typeof fetch = fetch): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
-  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, status: true } });
-  const refusal = refusalFor(user);
+  const refusal = await refusalFor(db, userId);
   if (refusal) return refusal;
 
   const made = await makeKey(router, kind, fetcher);
@@ -71,7 +70,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
     await db.auditLog.create({ data: { actorId, action: "router_key.created", targetType: "user", targetId: userId, metadata: { routerId: made.id, kind } } });
     linked = (await linkKey(db, { actorId, routerId: made.id, kind, userId })).ok;
   } catch {
-    console.error("router keys: a new key isn't linked to its fellow");
+    console.error("router keys: a new key isn't linked to its person");
   }
   return { ok: true, key: made.key, linked };
 }

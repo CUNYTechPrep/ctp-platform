@@ -148,12 +148,14 @@ for the fellow's own profile.
 
 ### Creating a key
 
-Staff press **Create key** on `/admin/tokens`, and pick a fellow and a kind: `CODE` for Claude Code, or `MODELS`
+Staff press **Create key** on `/admin/tokens`, and pick a person and a kind: `CODE` for Claude Code, or `MODELS`
 for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
-create-only token, and links the new key to the fellow. A fellow can have more than one.
+create-only token, and links the new key to them. Somebody can have more than one.
 
 - The key is in the answer to that one request, and staff see it once. It's never saved or logged, and `audit_logs`
   has only ids (`router_key.created`)
+- Fellows, staff, and TAs and instructors of a cohort that's still going can have a key. Nobody else can, and
+  the server checks it (`lib/ai/router-keys.ts`)
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
   `/admin` address, so a key can't make another key
 - The key's name in the router is its kind and eight random characters, never a person's name
