@@ -90,8 +90,9 @@ function TurnsBox({ id, example, claim: { turns, link }, readOnly, logHelper, on
   }
   return (
     <div className="grid gap-2">
-      <Label htmlFor={`${id}-turns`}>A few turns from your agent log</Label>
+      {/* Above the label, so an open helper doesn't come between the label and its box. */}
       {logHelper}
+      <Label htmlFor={`${id}-turns`}>A few turns from your agent log</Label>
       <Textarea
         id={`${id}-turns`}
         rows={8}

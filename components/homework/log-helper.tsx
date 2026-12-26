@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, EyeOff, ScanSearch } from "lucide-react";
-import { useId, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 
 import type { Post } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,9 @@ import { cn } from "@/lib/utils";
 export type OnUse = (quote: string, dimension: Dimension) => boolean;
 
 const NO_ANSWER = "The platform can't be reached right now. Try again in a moment.";
+
+/** A ref for something that takes the place of the button they pressed, so the keyboard doesn't lose its place. */
+const focusWhenShown = (element: HTMLElement | null) => element?.focus({ preventScroll: true });
 
 function LookYourself() {
   return (
@@ -43,10 +46,10 @@ function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAd
         <ul className="grid gap-3">
           {moments.map(({ quote, why }) => (
             <li key={quote} className="grid gap-2 rounded-lg border border-border p-4">
-              <blockquote className="border-l-2 border-primary pl-3 break-words">{quote}</blockquote>
+              <blockquote className="border-l-2 border-primary pl-3 wrap-anywhere">{quote}</blockquote>
               <p>{why}</p>
               {used[quote] ? (
-                <p role="status" className="text-sm text-muted-foreground">
+                <p ref={focusWhenShown} tabIndex={-1} className="text-sm text-muted-foreground">
                   Added to {used[quote]}.
                 </p>
               ) : (
@@ -71,7 +74,7 @@ function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAd
               )}
               {noRoom === quote && (
                 <p role="alert" className="text-sm text-destructive">
-                  There&apos;s no room for this one there. Make that claim shorter, and add it again.
+                  There&apos;s no room for this one there. Make what&apos;s in that box shorter, and add it again.
                 </p>
               )}
             </li>
@@ -97,6 +100,22 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
   const [problem, setProblem] = useState<string | null>(null);
   const [out, setOut] = useState(false);
 
+  const suggestions = useRef<HTMLDivElement>(null);
+  /** The id of the box to go on in, once it's on the page. */
+  const goTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!goTo.current) return;
+    document.getElementById(goTo.current)?.focus();
+    goTo.current = null;
+  });
+  useEffect(() => {
+    // Only from here, or from the button that just went away. They may be typing in another box by now.
+    const at = document.activeElement;
+    if (advice && (at === document.body || document.getElementById(panel)?.contains(at))) suggestions.current?.focus();
+  }, [advice, panel]);
+  // Next to the button, because the panel may be closed when the answer comes.
+  const status = busy ? "Reading your log…" : advice ? "Your suggestions are ready." : problem && !open ? "That didn't work. Open this to see why." : "";
+
   const hidden = ready ? hiddenIn(ready.text) : 0;
 
   function prepare(text: string) {
@@ -107,6 +126,7 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
       return;
     }
     setProblem(null);
+    goTo.current = "log-ready";
     setReady(next);
     setRaw("");
   }
@@ -119,7 +139,16 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
       setProblem("That file is too big. Copy the part you want to talk about, and paste it.");
       return;
     }
-    prepare(await file.text());
+    const text = await file.text().catch(() => null);
+    if (text === null) setProblem("That file couldn't be read. Pick it again, or copy the part you want to talk about, and paste it.");
+    else prepare(text);
+  }
+
+  function startOver() {
+    goTo.current = "log-raw";
+    setReady(null);
+    setProblem(null);
+    setOut(false);
   }
 
   async function send() {
@@ -142,10 +171,15 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
 
   return (
     <div className="grid min-w-0 gap-3">
-      <Button type="button" size="sm" variant="outline" className="w-fit" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
-        <ScanSearch aria-hidden="true" /> {toClaude ? "Help me pick a part" : "What to look for"}
-        <ChevronDown className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+          <ScanSearch aria-hidden="true" /> {toClaude ? "Help me pick a part" : "What to look for"}
+          <ChevronDown className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
+        </Button>
+        <p role="status" className={cn("text-sm text-muted-foreground", open && "sr-only")}>
+          {status}
+        </p>
+      </div>
       {/* Only hidden when it's closed, so a log they pasted is still there. */}
       <div id={panel} hidden={!open} className={cn("min-w-0 gap-4 rounded-lg border border-border bg-muted/40 p-4", open && "grid")}>
         {toClaude && (
@@ -172,7 +206,7 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
               <Button type="button" size="sm" disabled={busy || ready.text.trim().length < MIN_LOG_CHARS} onClick={() => void send()}>
                 {busy ? "Reading…" : "Send it and get suggestions"}
               </Button>
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setReady(null)}>
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={startOver}>
                 Start over
               </Button>
             </div>
@@ -200,10 +234,12 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
             {problem}
           </p>
         )}
-        {out && ready && <LookYourself />}
-        <div aria-live="polite" className="empty:hidden">
-          {advice && <Advice advice={advice} onUse={onUse} />}
-        </div>
+        {toClaude && out && ready && <LookYourself />}
+        {advice && (
+          <div ref={suggestions} role="group" aria-label="Suggestions" tabIndex={-1}>
+            <Advice advice={advice} onUse={onUse} />
+          </div>
+        )}
       </div>
     </div>
   );
