@@ -50,8 +50,8 @@ export const PAGES = {
         name: "sign in",
         path: "/sign-in",
         matrix: ["desktop-dark", "mobile-light"],
-        // A signed-in viewer is sent on to the home page.
-        expect: { "signed-out": page(), guest: redirect("/"), fellow: redirect("/"), staff: redirect("/") },
+        // A signed-in viewer is sent on to their own profile.
+        expect: { "signed-out": page(), guest: redirect("/people/me"), fellow: redirect("/people/me"), staff: redirect("/people/me") },
       },
     ],
   },
@@ -59,7 +59,7 @@ export const PAGES = {
     variants: [{ name: "check email", path: "/sign-in/check-email", expect: everyone(page()) }],
   },
   "/invite/[token]": {
-    // A link we didn't make. A signed-in viewer is sent on from there to the home page.
+    // A link we didn't make. A signed-in viewer is sent on from there to their profile.
     variants: [{ name: "invitation link that isn't ours", path: "/invite/gate-nothing", expect: everyone(redirect("/sign-in")) }],
   },
   "/sign-in/confirm": {
@@ -73,6 +73,9 @@ export const PAGES = {
   },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
+  },
+  "/people/me": {
+    variants: [{ name: "my own profile", path: "/people/me", expect: { "signed-out": redirect("/sign-in"), guest: redirect(`/people/${PROFILES.guest}`), fellow: redirect(`/people/${PROFILES.maya}`), staff: redirect(`/people/${PROFILES.carlos}`) } }],
   },
   "/people/[id]": {
     variants: [
