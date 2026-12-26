@@ -30,7 +30,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
 
   // The other pages show the newest cohort, so older work has nothing to go back to.
   const fromList = !work.own && work.sectionSlug && (review === "all" || REVIEWS.some(({ week }) => String(week) === review));
-  const back = !work.current ? null : fromList ? { href: `/homework/share?section=${work.sectionSlug}&review=${review}`, text: "Homework review" } : work.own ? { href: `/homework/week/${work.week}`, text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
+  const back = work.closedId ? { href: `/admin/people/closed/${encodeURIComponent(work.closedId)}`, text: "What's kept of this account" } : !work.current ? null : fromList ? { href: `/homework/share?section=${work.sectionSlug}&review=${review}`, text: "Homework review" } : work.own ? { href: `/homework/week/${work.week}`, text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
 
   return (
     <div>
@@ -57,7 +57,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
           {work.hints.length > 0 && (
             <section aria-labelledby="hints" className="grid gap-3">
               <h2 id="hints" className="font-heading text-xl font-semibold">
-                Hints you got
+                {work.own ? "Hints you got" : "Hints they got"}
               </h2>
               <ol className="grid list-decimal gap-2 pl-6">
                 {work.hints.map(({ tier, text }) => (

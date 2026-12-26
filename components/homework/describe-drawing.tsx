@@ -14,27 +14,12 @@ import type { Drawn, Earlier } from "@/lib/homework/describe-drawing";
 import { MAX_DESCRIPTION_CHARS, MAX_EARLIER } from "@/lib/homework/design-limits";
 import type { Diagram } from "@/lib/homework/diagram";
 import { fromFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
+import { DONE, drawWords, LEFT_OUT, noChanges, replyLines } from "@/lib/homework/draw-replies";
 import type { DrawMessage, KeptDrawChat } from "@/lib/homework/kept-draw-chat";
 import { applyChanges, changeToText } from "@/lib/homework/table-changes";
 
 /** Asks for the changes a message makes to a drawing. `problem` says why there are none. */
 export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => Promise<Drawn | { problem: string }>;
-
-const LEFT_OUT = "Something came back that you didn't say, so it's left out. If a name is missing, type it the way you want it written.";
-/** What the chat says about tables, and about a system. */
-const TABLE_WORDS = {
-  example: "a books table with title and shelf_id. A shelves table with id and room. books.shelf_id points to shelves.id.",
-  nothing: "There's nothing to draw in that yet. Say which tables you want and what goes in each one. Working out which ones you need is your part.",
-  notYours: "That didn't turn into anything we can draw. Name each table and column the way you want it written. For an arrow, say what points at what, such as books.shelf_id points to shelves.id.",
-  cantDraw: "I can't draw all of that. I can draw tables, columns, primary keys, and arrows with a few words on them. Anything else can go in what you write under your drawing.",
-};
-const SYSTEM_WORDS: typeof TABLE_WORDS = {
-  example: "the browser sends a message to the chat server. The chat server saves the message in a database.",
-  nothing: "There's nothing to draw in that yet. Say which pieces your system has and what goes between them. Working out which ones you need is your part.",
-  notYours: "That didn't turn into anything we can draw. Name each piece, and say what it does to another one, such as the chat server saves the message in a database.",
-  cantDraw: "I can't draw all of that. I can draw the pieces, and arrows with a few words on them. Anything else can go in what you write under your drawing.",
-};
-const DONE = { used: "It's in your drawing.", "not-used": "Not used.", undone: "Undone." };
 
 /** What a drawing says, as the editor hands it back. Moving a table around changes nothing here. */
 const meaningOf = (diagram: Diagram) => {
@@ -43,24 +28,12 @@ const meaningOf = (diagram: Diagram) => {
   return JSON.stringify([nodes.map(({ id, data }) => [id, data]), edges]);
 };
 
-/** Why nothing can go in, when there are no changes. */
-const noChanges = ({ cantDraw, leftOut }: Drawn, words: typeof TABLE_WORDS) => (cantDraw ? words.cantDraw : leftOut ? words.notYours : words.nothing);
-
-/** A reply and what became of it, for the file. The page shows the same words. */
-function replyLines({ answer, state }: DrawMessage, words: typeof TABLE_WORDS): string[] {
-  if (answer === null) return ["No answer yet."];
-  if ("problem" in answer) return [answer.problem];
-  if (answer.changes.length === 0) return [noChanges(answer, words)];
-  const note = answer.cantDraw ? words.cantDraw : answer.leftOut ? LEFT_OUT : null;
-  return [...answer.changes.map((change) => `- ${changeToText(change)}`), ...(note ? [note] : []), state === "open" ? "Not in your drawing yet." : DONE[state]];
-}
-
 const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
 
 /** A chat beside the drawing: say what to draw, see it, and then put it in. `kept` is where their browser keeps it. Without one, it goes when they leave the page. */
 export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, onReplace }: { /** For the file they can download. */ title: string; /** Pieces of a system, and not only tables. */ system?: boolean; diagram: Diagram; kept?: KeptDrawChat; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void }) {
   const id = useId();
-  const words = system ? SYSTEM_WORDS : TABLE_WORDS;
+  const words = drawWords(system);
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<DrawMessage[]>([]);
   /** Null until the browser has been asked for what it kept. */

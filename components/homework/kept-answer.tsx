@@ -8,6 +8,7 @@ import { ClaimList } from "@/components/homework/entry-box";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { newSaveName, type DraftPatch } from "@/lib/homework/draft-saver";
+import { dropOldSessions } from "@/lib/homework/kept-sessions";
 import { buildsOn, copiesOf, dropCopy, dropOldWork, partFor, wasSaved, type Copy } from "@/lib/homework/kept-work";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { RUNNER_LANGUAGE_LABELS, RUNNER_LANGUAGES, type RunnerLanguage } from "@/lib/runner/protocol";
@@ -23,6 +24,7 @@ function look(props: KeptAnswerProps): Found | null {
   if (props.mode === "look" || props.turnIn.tick) return null;
   try {
     dropOldWork(localStorage, new Date());
+    dropOldSessions(localStorage, new Date());
     const copies = copiesOf(localStorage, props.userId, props.itemId).flatMap((copy) => {
       if (wasSaved(copy.work, props.saveId)) {
         dropCopy(localStorage, copy);

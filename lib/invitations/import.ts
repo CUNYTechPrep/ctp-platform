@@ -13,7 +13,7 @@ import { signInNote } from "../admin/role-change";
 import { lockAsStaff, NOT_STAFF_NOW, placePeople, writeRoles } from "../admin/roles";
 import type { Prisma } from "../../generated/prisma/client";
 import { canCombine } from "../auth/policy";
-import type { Db } from "../auth/store";
+import { hasAccount, type Db } from "../auth/store";
 import { ACCOUNT_ROLES, rolesOf } from "../roles";
 import { accountsIn, type ImportRow } from "./import-rows";
 import { placementProblem } from "./placement";
@@ -24,7 +24,7 @@ export type ImportResult = { ok: true; saved: boolean; rows: ImportRow[]; seen: 
 
 const findAccounts = (tx: Prisma.TransactionClient, emails: string[]) =>
   tx.user.findMany({
-    where: { email: { in: emails }, role: { in: [...ACCOUNT_ROLES] } },
+    where: { email: { in: emails }, ...hasAccount },
     select: { id: true, email: true, name: true, role: true, extraRoles: true, status: true, cohortMemberships: { select: { cohortId: true } }, organizationMemberships: { select: { organizationId: true } } },
   });
 
@@ -63,6 +63,7 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
       }
       const roles = rolesOf(account);
       const about = { email, name: account.name, roles };
+      if (account.status === "CLOSED") return { ...about, will: "nothing", why: "closed" };
       const suspended = account.status !== "ACTIVE";
       if (!roles.includes(role)) {
         const to = [...roles, role];

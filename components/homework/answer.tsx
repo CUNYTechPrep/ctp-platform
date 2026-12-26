@@ -251,7 +251,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 helpers={entry.helpers}
                 readOnly={mode === "closed"}
                 onChange={saveClaims}
-                logHelper={mode === "work" && <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addTurns} />}
+                logHelper={mode === "work" && <LogHelper keeps itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addTurns} />}
               />
             ) : repo ? (
               <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />

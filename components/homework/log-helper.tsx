@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { hiddenIn, hideSecrets, LOOK_FOR, MAX_FILE_BYTES, MAX_LOG_CHARS, MIN_LOG_CHARS, prepareLog, type LogAdvice } from "@/lib/homework/ai-log";
 import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
+import { keepSession, SESSION_DAYS } from "@/lib/homework/kept-sessions";
 import { cn } from "@/lib/utils";
 
 /** Puts turns from the log in the claim for one dimension. False when there's no room. */
@@ -89,7 +90,7 @@ function Advice({ advice: { moments, advice }, onUse }: { advice: LogAdvice; onU
 }
 
 /** Paste a log, see what would be sent, cut what's private, and get suggestions for the weekly entry. It sits closed above the box for the turns, and opens there. */
-export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: string; userId: string; /** False when Haiku isn't set up. */ toClaude: boolean; post: Post; onUse: OnUse }) {
+export function LogHelper({ keeps = false, itemId, userId, toClaude, post, onUse }: { /** Keeps the cleaned session in this browser, for their profile. */ keeps?: boolean; itemId: string; userId: string; /** False when Haiku isn't set up. */ toClaude: boolean; post: Post; onUse: OnUse }) {
   const panel = useId();
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
@@ -100,6 +101,18 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [out, setOut] = useState(false);
+
+  /** Where the browser keeps this session, and what it was before they changed it. `key` is null when it didn't keep it. */
+  const [session, setSession] = useState<{ key: string | null; first: string } | null>(null);
+
+  function keep(text: string, key?: string): string | null {
+    try {
+      return keepSession(localStorage, userId, text, { key });
+    } catch {
+      // Reading `localStorage` can throw too, when it's turned off.
+      return null;
+    }
+  }
 
   const suggestions = useRef<HTMLDivElement>(null);
   /** The id of the box to go on in, once it's on the page. */
@@ -129,6 +142,8 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
     }
     setProblem(null);
     goTo.current = "log-ready";
+    // Start over and Look it over again is still the same session.
+    if (keeps) setSession({ first: next.text, key: keep(next.text, session?.first === next.text ? (session.key ?? undefined) : undefined) });
     setReady({ ...next, shortened: next.shortened || (kept !== undefined && rawIsEnd) });
     // A file can be too big for a box, so what was said in it is enough.
     setRaw(kept ?? next.text);
@@ -200,10 +215,15 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
         ) : ready ? (
           <div className="grid gap-2">
             <Label htmlFor="log-ready">This is what goes to Claude</Label>
-            <Textarea id="log-ready" rows={12} className="font-mono text-sm" value={ready.text} readOnly={busy} maxLength={MAX_LOG_CHARS} aria-describedby="log-ready-note" onChange={(event) => setReady({ ...ready, text: event.target.value })} />
+            <Textarea id="log-ready" rows={12} className="font-mono text-sm" value={ready.text} readOnly={busy} maxLength={MAX_LOG_CHARS} aria-describedby="log-ready-note" onChange={({ target: { value } }) => {
+                setReady({ ...ready, text: value });
+                // What they cut goes from the kept one too.
+                if (session?.key) setSession({ ...session, key: keep(value, session.key) });
+              }} />
             <p id="log-ready-note" className="text-sm text-muted-foreground">
-              Keys, passwords and email addresses that we recognize are hidden. We can&apos;t know them all, so read it and cut anything private.{ready.shortened && " It was long, so only the last part is here."} CTP doesn&apos;t save it.
+              Keys, passwords and email addresses that we recognize are hidden. We can&apos;t know them all, so read it and cut anything private.{ready.shortened && " It was long, so only the last part is here."} CTP doesn&apos;t save it.{session?.key && <> This browser keeps what&apos;s in this box for {SESSION_DAYS} days, for you alone. It&apos;s on your profile, under “Your agent logs”, and you can delete it there.</>}
             </p>
+            {session && !session.key && <p role="status" className="text-sm">Your browser didn&apos;t keep a copy of this session, so it isn&apos;t on your profile. You can still send it.</p>}
             {hidden > 0 && (
               <p className="flex items-center gap-2 text-sm">
                 <EyeOff className="size-4 shrink-0" aria-hidden="true" />
