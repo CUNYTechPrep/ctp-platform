@@ -106,15 +106,11 @@ export function makeBackends({ keys, limitOf }) {
   return { sums, compare, set, show, save };
 }
 
-/** The spending of an account by day and model, with nothing about the keys. The same amounts every time. */
+/** The use of an account by day and key: six of the made-up fellows (prisma/seed.ts), every day the same. */
 export function usageReport(params) {
-  const days = Number(params.get("days") ?? 7);
-  const today = Date.parse(new Date().toISOString().slice(0, 10));
-  const rows = Array.from({ length: days }, (_, back) => days - 1 - back).flatMap((back) => {
-    const day = new Date(today - back * 86_400_000).toISOString().slice(0, 10);
-    const part = (model, usd) => ({ day, model, requests: Math.round(usd * 12), errors: 0, tokens_in: Math.round(usd * 90_000), tokens_out: Math.round(usd * 4000), est_usd: usd });
-    return back % 7 === 6 ? [] : [part("code", 0.4 + ((back * 7) % 11) / 10), ...(back % 3 === 0 ? [part("generate", 0.12)] : [])];
-  });
+  const today = Date.parse(params.get("to") ?? new Date().toISOString().slice(0, 10));
+  const days = Math.round((today - Date.parse(params.get("from"))) / 86_400_000) + 1;
+  const rows = Array.from({ length: days }, (_, back) => new Date(today - back * 86_400_000).toISOString().slice(0, 10)).flatMap((day) => [1, 2, 3, 4, 5, 6].map((key) => ({ day, key: `code-${key}`, key_id: `0000000${key}`, requests: 4 * key, errors: 0, est_usd: key / 25 })));
   const sum = (name) => rows.reduce((all, row) => all + row[name], 0);
-  return { source: "d1", since: rows[0]?.day ?? null, days, by: ["day", "model"], total: { requests: sum("requests"), errors: 0, tokens_in: sum("tokens_in"), tokens_out: sum("tokens_out"), est_usd: sum("est_usd") }, rows };
+  return { source: "d1", since: "2026-01-01", by: ["day", "key"], total: { requests: sum("requests"), errors: 0, est_usd: sum("est_usd") }, rows };
 }

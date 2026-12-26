@@ -375,15 +375,15 @@ async function seedRouterKeys(): Promise<number> {
 
 /**
  * The made-up partner account of `pnpm homework:router`: the seeded EPL partner owns it, and two of the
- * fellows' keys use it. One that was on it before is in the history.
+ * fellows' keys use it. Four others did until a few days ago.
  */
 async function seedBackends(partnerId: string): Promise<number> {
   const backend = "anthropic:abc";
   await db.backendOwner.createMany({ data: [{ backend, userId: partnerId }], skipDuplicates: true });
   if ((await db.backendKey.count({ where: { backend } })) > 0) return 0;
-  const keys = await db.routerKey.findMany({ where: { routerId: { in: ["00000001", "00000003", "00000004"] } }, select: { routerId: true, userId: true } });
+  const keys = await db.routerKey.findMany({ where: { routerId: { in: ["00000001", "00000002", "00000003", "00000004", "00000005", "00000006"] } }, select: { routerId: true, userId: true } });
   const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
-  await db.backendKey.createMany({ data: keys.map(({ routerId, userId }, index) => ({ backend, routerId, userId, fellow: true, addedAt: day(20 - index * 3), removedAt: routerId === "00000004" ? day(6) : null })) });
+  await db.backendKey.createMany({ data: keys.map(({ routerId, userId }, index) => ({ backend, routerId, userId, fellow: true, addedAt: day(100 - index * 3), removedAt: ["00000001", "00000003"].includes(routerId) ? null : day(3 + index) })) });
   return keys.length;
 }
 
