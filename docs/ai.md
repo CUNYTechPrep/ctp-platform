@@ -175,7 +175,9 @@ create-only token, and links the new key to them. Somebody can have more than on
 - `paused` can be resumed. `off` is for good: only the router's admin token can turn the key on again
 - Nothing is deleted. The key stays in the router's list and usage reports, in our tables and in `router_keys`, and
   what it used still counts. An expired key is the same
-- Each change is in `audit_logs`: `router_key.paused`, `router_key.resumed`, `router_key.turned_off`
+- `audit_logs` gets `router_key.change_asked` before the router is asked, and if that can't be written, nothing is sent and
+  staff see that the key still works. Then `router_key.paused`, `router_key.resumed`, `router_key.turned_off` or
+  `router_key.change_refused` says what came of it. Without one of those, the answer was unclear, or the database stopped
 - It can take a minute until every place the router runs in has the change
 - Without `CLASSROOM_ROUTER_PAUSE_TOKEN` there's no button
 
