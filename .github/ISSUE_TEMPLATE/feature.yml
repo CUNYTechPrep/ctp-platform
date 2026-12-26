@@ -37,4 +37,4 @@ body:
     id: stakeholder
     attributes:
       label: Staff stakeholder
-      description: Who set the requirement (docs/github-workflow.md lists them).
+      description: The staff member who set the requirement. Your TPM knows who that is.

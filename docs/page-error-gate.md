@@ -228,8 +228,8 @@ Environment:
 | `PAGE_GATE_CHROMIUM` | Path to a Chromium binary, if Playwright's own is not installed. |
 | `PAGE_GATE_CONCURRENCY` | Default for `--concurrency`. |
 
-Typical run: about 36 s for 136 checks on the current app (11 page routes, 8
-route handlers, 4 viewers), plus the build itself (about 10 s). The gate needs
+Typical run in CI: about 2 minutes for 405 checks (23 page routes, 25 route handlers,
+4 viewers, December 2026), plus the build itself. The gate needs
 `dist/` to be newer than the sources under `app/`, `lib/`, `components/` and
 `proxy.ts`. It refuses to run otherwise, so a stale bundle cannot pass.
 
@@ -284,7 +284,7 @@ The real `app/` is not changed, and the fixtures never reach the real build.
 | `api/gate-fixture/broken` | returns 500 | `expected HTTP 200, got 500` |
 
 The script prints one PASS/FAIL line per case, and exits 1 if any case does not
-produce its reason. It takes about 2.5 minutes, most of it the separate build of
+produce its reason. It takes three to four minutes in CI, most of it the separate build of
 the copy. The gate's full report for the self-test is in
 `page-gate-report/selftest/`.
 
@@ -300,8 +300,8 @@ build run again (`exit 0`, 133 passed, 0 failed, 3 skipped).
 ## CI
 
 `.github/workflows/ci.yml` runs on every push and pull request: Node 22, pnpm,
-a Postgres 16 service, `pnpm db:deploy`, `pnpm db:seed`, typecheck, lint, test,
-`pnpm build` (with the gate), and the self-test. Chromium is installed with
+a Postgres 16 service, `pnpm db:deploy`, `pnpm db:check`, `pnpm db:seed`, typecheck, lint, test,
+the [story tests and the Storybook build](storybook.md#ci), `pnpm build` (with the gate), and the self-test. Chromium is installed with
 `pnpm exec playwright install --with-deps chromium`. The CI config writes `.env`
 and `.dev.vars` with a secret generated in the run (`openssl rand`); nothing
 secret is committed.

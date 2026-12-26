@@ -50,8 +50,31 @@ export const safeTurns = (text: string) => hideSecrets(text.replaceAll("\0", "")
 /** The entry as it's saved. The page hides secrets too, but a save can go out before it does. */
 export const safeClaims = ({ agents, ...claims }: Claims): Claims => ({ ...claims, agents: agents.turns === undefined ? agents : { ...agents, turns: safeTurns(agents.turns) } });
 
-/** What a submission has saved. Null before the first save, and for other kinds of homework. */
-export const toClaims = (saved: unknown): Claims => claimsSchema.safeParse(saved).data ?? NO_CLAIMS;
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** One person from a saved entry, or none. Before the sentence had two blanks, there was one box for it: `how`. */
+function toKudo(saved: unknown): Kudo[] {
+  const { how, ...kudo } = isRecord(saved) ? saved : {};
+  const read = kudoSchema.safeParse(how === undefined ? kudo : { helpedWith: how, now: "", ...kudo }).data;
+  return read ? [read] : [];
+}
+
+/**
+ * What a submission has saved. Null before the first save, and for other kinds of homework. Each part is read alone, so
+ * one that we can't read doesn't blank the others. The next save would lose them.
+ */
+export function toClaims(saved: unknown): Claims {
+  const { agents, execution, ownership, collaboration, kudos } = isRecord(saved) ? saved : {};
+  const { noOne, people } = isRecord(kudos) ? kudos : {};
+  const named = (Array.isArray(people) ? people : []).flatMap(toKudo).slice(0, MAX_KUDOS);
+  return {
+    agents: agentsSchema.safeParse(agents).data ?? EMPTY,
+    execution: claimSchema.safeParse(execution).data ?? EMPTY,
+    ownership: claimSchema.safeParse(ownership).data ?? EMPTY,
+    collaboration: claimSchema.safeParse(collaboration).data ?? EMPTY,
+    kudos: { noOne: noOne === true && named.length === 0, people: named },
+  };
+}
 
 /** One that is turned in. */
 export type Entry = { submissionId: string; week: number; claims: Claims };
