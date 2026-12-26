@@ -377,7 +377,7 @@ model Invitation {
   @@map("invitations")
 }
 
-/// Role changes and invitation events. Rows are append-only: the app never updates them.
+/// What staff, TAs, instructors and the platform change (docs/data-model.md). Rows are append-only: the app never updates them.
 model AuditLog {
   id         String   @id @default(cuid())
   /// Null for system actions or when the actor was deleted.

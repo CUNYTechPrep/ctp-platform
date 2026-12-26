@@ -69,6 +69,7 @@ const saved = async (...args: Parameters<typeof save>) => {
 const hint = async (who: string, slug: string, now = BEFORE_DUE) => nextHint(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), now, ask: true });
 const submit = async (who: string, slug: string, expectedUpdatedAt: string | null, now = BEFORE_DUE, page: { saveId?: string; versionId?: string; openedBy?: string; lateIsFine?: boolean } = {}) =>
   turnIn(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(slug), expectedUpdatedAt, versionId: await newest(slug), openedBy: people[who]!.id, lateIsFine: true, now, ...page });
+const records = async (targetId: string, prefix: string) => db.auditLog.findMany({ where: { targetId, action: { startsWith: prefix } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { action: true, actor: { select: { name: true } }, metadata: true } });
 const later = (ms: number) => new Date(BEFORE_DUE.getTime() + ms);
 const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
 
@@ -98,6 +99,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await db.auditLog.deleteMany({ where: { targetId: { in: Object.values(people).map(({ id }) => id) } } });
   await db.excuseRequest.deleteMany({ where: { item: { cohortId } } });
   await db.submission.deleteMany({ where: { item: { cohortId } } });
 });
@@ -646,6 +648,7 @@ describe("asking to be excused", () => {
     expect(await cellOf()).toBe("excuse-asked");
 
     expect(await answer("ta", true)).toBe("answered");
+    expect(await records(people.cy!.id, "excuse.")).toEqual([{ action: "excuse.approved", actor: { name: "ta" }, metadata: { itemId: await itemId("longest-name"), from: "ASKED", to: "APPROVED" } }]);
     expect((await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")).toMatchObject({ settled: 1, pastDue: 3 });
     expect(await cellOf(AFTER_DUE)).toBe("excused");
     expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: REASON });
@@ -751,6 +754,14 @@ describe("sharing an answer in class", () => {
     expect(await flag("teacher", id, "Your test names")).toBe("saved");
     expect(await flagged("teacher", null)).toMatchObject([{ note: "Your test names" }]);
     expect(await flag("ta", id, null)).toBe("saved");
+    expect(await flag("ta", id, null)).toBe("saved");
+    // Pressing it twice is one change, and no record has the words of a note.
+    const metadata = { itemId: await itemId("longest-name"), submissionId: id };
+    expect(await records(people.cy!.id, "share_flag.")).toEqual([
+      { action: "share_flag.added", actor: { name: "ta" }, metadata },
+      { action: "share_flag.note_changed", actor: { name: "teacher" }, metadata },
+      { action: "share_flag.removed", actor: { name: "ta" }, metadata },
+    ]);
     expect(await flagged("ta", null)).toEqual([]);
     expect((await problem("cy", "longest-name"))!.shared).toBeNull();
     expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ share: { note: null, week: 3 } });

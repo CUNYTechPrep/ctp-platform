@@ -101,6 +101,28 @@ describe("sections and access", () => {
     expect(rows.map(({ githubLogin, userId }) => [githubLogin, userId !== null])).toEqual([[login("new"), false], [login("tue"), true]]);
   });
 
+  it("writes down who came, left or changed, and nothing for a file that changes nothing", async () => {
+    const plan = sections([{ github: login("tue"), role: "FELLOW" }, { github: login("log"), role: "TA" }]);
+    await saveSections(db, plan);
+    const { id: sectionId, name } = await db.section.findFirstOrThrow({ where: { cohortId, slug: "tuesday" } });
+    const { userId: tueId } = await viewer("tue");
+    const added = { id: { notIn: (await db.auditLog.findMany({ select: { id: true } })).map(({ id }) => id) }, OR: [{ targetId: sectionId }, { metadata: { path: ["sectionId"], equals: sectionId } }] };
+    const since = async () => (await db.auditLog.findMany({ where: added, orderBy: { action: "asc" }, select: { actorId: true, action: true, targetType: true, targetId: true, metadata: true } }));
+    await saveSections(db, plan);
+    expect(await since()).toEqual([]);
+
+    const next = { ...plan, sections: plan.sections.map((section) => (section.slug === "tuesday" ? { ...section, name: "Tuesday night", classes: section.classes.slice(0, 1), members: [{ github: login("tue"), role: "FELLOW" as const, interviewPrep: true }, { github: login("late"), role: "TA" as const }] } : section)) };
+    const gone = plan.sections.find(({ slug }) => slug === "tuesday")!.classes.slice(1).map(({ week }) => week);
+    await saveSections(db, next);
+    expect(await since()).toEqual([
+      { actorId: null, action: "section.changed", targetType: "section", targetId: sectionId, metadata: { from: name, to: "Tuesday night", ...(gone.length > 0 ? { weeks: gone } : {}) } },
+      { actorId: null, action: "section.member_added", targetType: "github_login", targetId: login("late"), metadata: { sectionId, role: "TA", interviewPrep: false } },
+      { actorId: null, action: "section.member_changed", targetType: "user", targetId: tueId, metadata: { sectionId, from: "FELLOW", to: "FELLOW", interviewPrep: true } },
+      { actorId: null, action: "section.member_removed", targetType: "github_login", targetId: login("log"), metadata: { sectionId, role: "TA" } },
+    ]);
+    await saveSections(db, plan);
+  });
+
   it("connects someone who signed in before they were added", async () => {
     const { userId } = await viewer("early");
     await saveSections(db, sections([{ github: login("early"), role: "FELLOW" }]));

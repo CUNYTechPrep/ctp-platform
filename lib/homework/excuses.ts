@@ -50,11 +50,20 @@ export async function settleExcuse(tx: Pick<Db, "excuseRequest">, { userId, item
 export async function answerExcuse(db: Db, viewer: HomeworkViewer, id: string, { approve, askedAt }: { approve: boolean; askedAt: Date }, now: Date): Promise<"answered" | "changed" | "missing"> {
   const request = await db.excuseRequest.findUnique({
     where: { id },
-    select: { userId: true, item: { select: { cohortId: true, sectionId: true } }, user: { select: { sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
+    select: { userId: true, itemId: true, item: { select: { cohortId: true, sectionId: true } }, user: { select: { sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
   });
   if (!request || request.userId === viewer.userId) return "missing";
   const { item, user } = request;
   if (!canReadSubmission(viewer, { userId: request.userId, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
-  const { count } = await db.excuseRequest.updateMany({ where: { id, askedAt }, data: { status: approve ? "APPROVED" : "DECLINED", decidedById: viewer.userId, decidedAt: now } });
-  return count === 1 ? "answered" : "changed";
+  return db.$transaction(async (tx) => {
+    // Two people can answer at once. The second waits here, and then its record says what the first did.
+    await tx.$queryRaw`SELECT id FROM excuse_requests WHERE id = ${id} FOR UPDATE`;
+    const before = await tx.excuseRequest.findUnique({ where: { id }, select: { status: true } });
+    const status = approve ? "APPROVED" : "DECLINED";
+    const { count } = await tx.excuseRequest.updateMany({ where: { id, askedAt }, data: { status, decidedById: viewer.userId, decidedAt: now } });
+    if (!before || count !== 1) return "changed";
+    // Never the reason: it can be private, and it goes away when the work is turned in.
+    await tx.auditLog.create({ data: { actorId: viewer.userId, action: approve ? "excuse.approved" : "excuse.declined", targetType: "user", targetId: request.userId, metadata: { itemId: request.itemId, from: before.status, to: status } } });
+    return "answered";
+  });
 }
