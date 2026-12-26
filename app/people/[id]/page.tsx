@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { loadHelpUse } from "@/lib/ai/help-use";
+import { loadPartnerNotice } from "@/lib/ai/partner-account";
+import { getBackends } from "@/lib/ai/router-backends";
 import { withViewer, viewerOf } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { badgesOnProfile, isOnLadder } from "@/lib/badges/badges";
@@ -48,11 +50,12 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     const homework = session && (await loadHomeworkFeed(db, await loadHomeworkViewer(db, session.user), row.userId, new Date()));
     const helpUse = await loadHelpUse(db, session && session.user, row.userId, new Date(), getCodeUse);
     const agentLogs = isOwner ? await loadAgentLogs(db, homework, row.userId, new Date()) : null;
-    return { row, isOwner, homework, helpUse, agentLogs };
+    const partnerNotice = isOwner ? await loadPartnerNotice(db, row.userId, getBackends) : null;
+    return { row, isOwner, homework, helpUse, agentLogs, partnerNotice };
   });
   if (!found) notFound();
 
-  const { row, isOwner, homework, helpUse, agentLogs } = found;
+  const { row, isOwner, homework, helpUse, agentLogs, partnerNotice } = found;
   const { user } = row;
   // Values are validated on save; only http(s) links are rendered anyway.
   const links = [
@@ -83,6 +86,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       badges={badgesOnProfile(user.badges, { isOwner, onLadder: isOnLadder(rolesOf(user), user.cohortMemberships.map(({ role }) => role)) })}
       homework={homework}
       helpUse={helpUse}
+      partnerNotice={partnerNotice}
       agentLogs={agentLogs}
       visibilityNote={isOwner ? VISIBILITY_SHORT[row.visibility as ProfileVisibility] : null}
     />

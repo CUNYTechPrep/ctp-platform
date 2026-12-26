@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { AgentLogs } from "@/components/homework/agent-logs";
+import { PartnerNotice } from "@/components/ctp/partner-notice";
 import { HelpUseSection } from "@/components/homework/help-use";
 import { HomeworkFeed } from "@/components/homework/homework-feed";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,8 @@ export type PublicProfileViewProps = {
   homework: Feed | null;
   /** Null for everyone but this fellow and staff. */
   helpUse: HelpUse | null;
+  /** Only for themselves: the EPL partner who pays for their key can see their name. */
+  partnerNotice?: { since: string | null } | null;
   /** Only for a fellow on their own profile. */
   agentLogs: AgentLogsFor | null;
 };
@@ -61,6 +64,7 @@ export function PublicProfileView({
   visibilityNote,
   homework,
   helpUse,
+  partnerNotice,
   agentLogs,
 }: PublicProfileViewProps) {
   return (
@@ -155,6 +159,7 @@ export function PublicProfileView({
       </div>
       {homework && <HomeworkFeed feed={homework} />}
       {agentLogs && <AgentLogs logs={agentLogs} />}
+      {partnerNotice && <PartnerNotice since={partnerNotice.since} />}
       {helpUse && <HelpUseSection use={helpUse} now={new Date()} />}
     </div>
   );

@@ -87,6 +87,11 @@ export function UserMenu({
         <DropdownMenuItem asChild>
           <Link href={`/people/${publicId}`}>Your profile</Link>
         </DropdownMenuItem>
+        {roles.includes("EPL_PARTNER") ? (
+          <DropdownMenuItem asChild>
+            <Link href="/partner">Your Claude account</Link>
+          </DropdownMenuItem>
+        ) : null}
         {roles.includes("STAFF") ? (
           <DropdownMenuItem asChild>
             <Link href="/admin">Admin</Link>
