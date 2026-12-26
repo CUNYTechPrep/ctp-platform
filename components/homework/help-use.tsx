@@ -1,7 +1,7 @@
 import { Lock } from "lucide-react";
 import Link from "next/link";
 
-import { QuotaGraph } from "@/components/homework/quota-graph";
+import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { HomeworkTokenRows } from "@/components/homework/token-table";
 import { dayInUtc, dollars, monthQuota } from "@/lib/ai/code-use";
 import type { HelpUse } from "@/lib/ai/help-use";
