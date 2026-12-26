@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { PROGRESS, ProgressBadge } from "@/components/homework/progress-badge";
@@ -16,7 +17,7 @@ function byWeek(columns: GridColumn[]) {
   return weeks;
 }
 
-/** Who turned in what: one row per fellow, one column per item, under its week. An item's name opens the item, and a cell with work in it opens the work. */
+/** Who turned in what: one row per fellow, one column per item, under its week. An item's name opens the item, and a cell with work in it opens the work, wherever it's clicked. */
 export function SectionGrid({ grid }: { grid: Grid }) {
   const { columns, rows } = grid;
   /** A line down the table where a week starts. */
@@ -62,7 +63,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 {!row.signedIn && <span className="block text-xs font-normal text-muted-foreground">Hasn&apos;t signed in yet</span>}
               </th>
               {row.cells.map((cell, index) => (
-                <TableCell key={columns[index]!.itemId} className={cn(weekLine(index))}>
+                <TableCell key={columns[index]!.itemId} className={cn("relative", weekLine(index), cell.submissionId && "hover:bg-accent")}>
                   {cell.progress === null ? (
                     <span className="text-muted-foreground">
                       <span aria-hidden="true">–</span>
@@ -71,8 +72,9 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   ) : cell.progress === "waiting" ? (
                     <span className="text-sm text-muted-foreground">Opens after Part 1</span>
                   ) : cell.submissionId ? (
-                    <Link href={`/homework/review/${cell.submissionId}`} className="inline-block rounded-md hover:underline hover:underline-offset-4" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}`}>
+                    <Link href={`/homework/review/${cell.submissionId}`} className="flex items-center gap-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}`}>
                       <ProgressBadge progress={cell.progress} />
+                      <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
                     </Link>
                   ) : (
                     <ProgressBadge progress={cell.progress} />

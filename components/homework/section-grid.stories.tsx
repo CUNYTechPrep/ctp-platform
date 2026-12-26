@@ -40,6 +40,11 @@ export const Default: StoryObj<typeof meta> = {
     await expect(canvas.getAllByText("Week 1")).toHaveLength(1);
     await expect(canvas.getByRole("columnheader", { name: /^Week 1\s*Due Friday, February 5/ })).toHaveAttribute("colspan", "4");
     await expect(canvas.getByRole("link", { name: "Holding a library book" })).toHaveAttribute("href", "/homework/week/1/item-c?section=friday");
+    // The whole cell opens the work, and not only its badge.
+    const work = canvas.getByRole("link", { name: "Maya Okafor, Which plants are thirsty?: Turned in late" });
+    work.scrollIntoView({ block: "center", inline: "center" });
+    const box = work.closest("td")!.getBoundingClientRect();
+    await expect(work.contains(document.elementFromPoint(box.right - 4, box.bottom - 4))).toBe(true);
     // Nothing to open where nothing was started.
     await expect(within(canvas.getAllByRole("rowgroup")[1]!).getAllByRole("link")).toHaveLength(4);
     await expect(canvas.getByText("3 of 4")).toBeVisible();
