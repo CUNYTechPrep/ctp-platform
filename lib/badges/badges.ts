@@ -20,6 +20,9 @@ const ROLE_BADGE_LABELS: Record<RoleBadgeKind, string> = { TPM: "TPM", DEVOPS: "
 export const levelLabel = (level: Level) => `FE${level}`;
 export const roleBadgeLabel = (role: RoleBadgeKind) => ROLE_BADGE_LABELS[role];
 
+/** The name of a role badge that was written down. Null for anything else. */
+export const badgeWord = (kind: string | null) => ROLE_BADGES.flatMap((role) => (role === kind ? [ROLE_BADGE_LABELS[role]] : []))[0] ?? null;
+
 export function badgesFrom(rows: readonly Pick<BadgeRow, "kind" | "level">[]): Badges {
   const level = rows.find(({ kind }) => kind === "LEVEL")?.level;
   return { level: LEVELS.find((each) => each === level) ?? 1, roles: ROLE_BADGES.filter((role) => rows.some(({ kind }) => kind === role)) };
