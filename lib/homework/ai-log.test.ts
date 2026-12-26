@@ -74,6 +74,11 @@ describe("hideSecrets", () => {
     expect(hideSecrets("maya@example.com ran /Users/maya/app and /home/maya/x and C:\\Users\\maya\\x")).toBe("[email] ran /Users/me/app and /home/me/x and C:\\Users\\me\\x");
   });
 
+  it("hides a password on the next line, and leaves who speaks next", () => {
+    for (const before of ["the password is:\n", "the password is: ", "password:\n", "the token is\n"]) expect(hideSecrets(`${before}${long(8)}`)).toBe(`${before}[hidden]`);
+    for (const text of ["Agent: Let me look at the token:\n\nYou: No, stop.", "You: this is the password is\n\nAgent: Thanks."]) expect(hideSecrets(text)).toBe(text);
+  });
+
   it("reads a big file in one go", () => {
     const long = 200_000;
     const start = performance.now();
@@ -103,6 +108,26 @@ describe("prepareLog", () => {
       "{ broken",
     ].join("\n");
     expect(prepareLog(log)).toEqual({ text: "You: Add search.\n\nAgent: Done.\n\nYou: No, only the title.", shortened: false });
+  });
+
+  it("leaves out the agent's own summary of a long session", () => {
+    const log = [line({ isCompactSummary: true, message: { role: "user", content: "I rewrote the test." } }), line({ message: { role: "user", content: "Go on." } })].join("\n");
+    expect(prepareLog(log).text).toBe("You: Go on.");
+  });
+
+  it("keeps a sample chat inside the turn it's in", () => {
+    expect(prepareLog(line({ message: { role: "assistant", content: "Like this:\nYou: Hi\nAgent: Hello" } })).text).toBe("Agent: Like this:\n You: Hi\n Agent: Hello");
+  });
+
+  it("gives the same when it reads what it made once more, also with JSON in it", () => {
+    const { text } = prepareLog([line({ message: { role: "user", content: `Send this:\n${line({ role: "user", content: "hi" })}` } }), line({ message: { role: "assistant", content: "Done." } })].join("\n"));
+    expect(text).toContain("Agent: Done.");
+    expect(prepareLog(text).text).toBe(text);
+  });
+
+  it("starts a long session at a whole turn", () => {
+    const { text } = prepareLog(Array.from({ length: 60 }, (_, at) => line({ message: { role: "user", content: `turn ${at}\n${"word ".repeat(300)}` } })).join("\n"));
+    expect(text).toMatch(/^You: turn \d/);
   });
 
   it("gives nothing for a file it can't read, since that could be all tool output", () => {

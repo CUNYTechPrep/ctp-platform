@@ -38,7 +38,8 @@ const SECRETS: [RegExp, string][] = [
   // The looks for a digit and a letter stop at "=", so a long row of them is read once.
   [/(\b(?:(?=\w*(?:_pass|_pwd|_pw|[a-z]Pass|[a-z]Pwd)\b)\w+|pwd|passphrase)["']?[ \t]*(?::|={1,3}>?)[ \t]*)(?:\[hidden\](?![\w.~+/=!@#$%^&*-])|"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/g, `$1${HIDDEN}`],
   [/(\b(?=\w*(?:_key|[a-z]Key)\b)\w+["']?[ \t]*(?::|={1,3}>?)[ \t]*)(["'`]?)(?=[\w./+-]*\d)(?=[\w./+-]*[a-zA-Z])[\w./+=-]{12,}\2/g, `$1${HIDDEN}`],
-  [/((?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)(["']?\s*(?::|={1,3}>?|\bis\b)\s*)(?:\[hidden\](?![\w.~+/=!@#$%^&*-])|"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1$2${HIDDEN}`],
+  // The value can be on the next line. Who speaks next isn't one.
+  [/((?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)(["']?\s*(?::|={1,3}>?|\bis\b(?!\s*:)|\bis\s*:)\s*)(?!(?<=\n)(?:You|Agent): )(?:\[hidden\](?![\w.~+/=!@#$%^&*-])|"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1$2${HIDDEN}`],
   // Anything long with letters and numbers mixed.
   [/\b(?=\w*\d)(?=\w*[a-zA-Z])\w{32,}/g, HIDDEN],
   [/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
@@ -66,6 +67,8 @@ function parse(text: string): unknown {
 
 /** The entries of a session file: one on each line, or all of them in one list. */
 function entriesOf(raw: string): unknown[] {
+  // What we made from a file before, which can have a line of JSON in it.
+  if (/^\s*(?:You|Agent): /.test(raw)) return [];
   const whole = parse(raw);
   if (Array.isArray(whole)) return whole;
   if (isRecord(whole) && Array.isArray(whole.messages)) return whole.messages;
@@ -75,9 +78,9 @@ function entriesOf(raw: string): unknown[] {
 /** A file made for programs, however it's spaced. */
 const LOOKS_LIKE_JSON = /^\s*(?:\{\s*["}]|\[\s*[[{"\]])/;
 
-/** What someone said in one entry of a session file. Files that a tool read, and what commands printed, stay out. */
+/** What someone said in one entry of a session file. Files that a tool read, what commands printed, and the agent's own summary of a long session stay out. */
 function readTurn(entry: unknown): Turn | null {
-  if (!isRecord(entry) || entry.isMeta === true || entry.isSidechain === true) return null;
+  if (!isRecord(entry) || entry.isMeta === true || entry.isSidechain === true || entry.isCompactSummary === true) return null;
   // Claude Code puts it under "message" and Codex under "payload".
   const said = [entry.message, entry.payload, entry].find((part): part is Record<string, unknown> => isRecord(part) && (part.role === "user" || part.role === "assistant"));
   if (!said) return null;
@@ -93,18 +96,31 @@ function readTurn(entry: unknown): Turn | null {
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-/** Only the end when it's too long, from the start of a line. */
+/**
+ * Where the first whole turn starts, or -1 when the log doesn't say who said what. Cutting the front off can leave the
+ * rest of one turn before it. With more than that, "You: " is only a line in something they pasted.
+ */
+export function firstTurn(log: string): number {
+  const at = log.search(/^(?:You|Agent): /m);
+  return at <= MAX_FELLOW_TURN + 1 ? at : -1;
+}
+
+/** Only the end when it's too long, from the start of a turn or a line. */
 function lastPart(text: string): string {
   if (text.length <= MAX_LOG_CHARS) return text;
   const end = text.slice(-MAX_LOG_CHARS);
-  return end.slice(end.indexOf("\n") + 1);
+  const turn = firstTurn(end);
+  return end.slice(turn >= 0 ? turn : end.indexOf("\n") + 1);
 }
+
+/** One turn on the log. A line in it that starts with "You: " gets a space in front, so it doesn't read as a turn of its own. */
+const turnText = ({ theirs, text }: Turn) => `${theirs ? "You" : "Agent"}: ${cut(hideSecrets(text), theirs ? MAX_FELLOW_TURN : MAX_AGENT_TURN).replace(/\n(?=(?:You|Agent): )/g, "\n ")}`;
 
 /** What would be sent. `shortened` says that the start is left out. */
 export function prepareLog(raw: string): { text: string; shortened: boolean } {
   const turns = entriesOf(raw).flatMap((entry) => readTurn(entry) ?? []);
   // Secrets first, so a cut can't leave half of one behind.
-  const said = turns.length > 0 ? turns.map(({ theirs, text }) => `${theirs ? "You" : "Agent"}: ${cut(hideSecrets(text), theirs ? MAX_FELLOW_TURN : MAX_AGENT_TURN)}`).join("\n\n") : LOOKS_LIKE_JSON.test(raw) ? "" : raw.trim();
+  const said = turns.length > 0 ? turns.map(turnText).join("\n\n") : LOOKS_LIKE_JSON.test(raw) ? "" : raw.trim();
   // A session file where nothing was said, or a kind we can't read, gives nothing. It could be all tool output.
   const hidden = hideSecrets(said);
   return { text: lastPart(hidden).trim(), shortened: hidden.length > MAX_LOG_CHARS };

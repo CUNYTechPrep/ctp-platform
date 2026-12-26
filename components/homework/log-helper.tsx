@@ -33,11 +33,10 @@ function LookYourself() {
   );
 }
 
-function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAdvice; onUse: OnUse }) {
+function Advice({ advice: { moments, advice }, onUse }: { advice: LogAdvice; onUse: OnUse }) {
   /** Which claim each exchange went into, by its turns. */
   const [used, setUsed] = useState<Record<string, string>>({});
   const [noRoom, setNoRoom] = useState<string | null>(null);
-  if (written) return <LookYourself />;
   return (
     <div className="grid gap-4">
       {moments.length === 0 ? (
@@ -94,6 +93,8 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
   const panel = useId();
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
+  /** What's in the box is only the end of a file. */
+  const [rawIsEnd, setRawIsEnd] = useState(false);
   const [ready, setReady] = useState<{ text: string; shortened: boolean } | null>(null);
   const [advice, setAdvice] = useState<LogAdvice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -128,9 +129,10 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
     }
     setProblem(null);
     goTo.current = "log-ready";
-    setReady(next);
+    setReady({ ...next, shortened: next.shortened || (kept !== undefined && rawIsEnd) });
     // A file can be too big for a box, so what was said in it is enough.
     setRaw(kept ?? next.text);
+    if (kept === undefined) setRawIsEnd(next.shortened);
   }
 
   async function pick(event: ChangeEvent<HTMLInputElement>) {
@@ -162,7 +164,10 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
     const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/log`, { openedBy: userId, log: hideSecrets(ready.text).trim().slice(0, MAX_LOG_CHARS) });
     setBusy(false);
     const data = (answer?.data ?? {}) as { advice?: LogAdvice; message?: string };
-    if (answer?.status === 200 && data.advice) {
+    if (answer?.status === 200 && data.advice?.written) {
+      setProblem("No good suggestions came back for this log. You can send it again, and each time counts as one of your logs for today.");
+      setOut(true);
+    } else if (answer?.status === 200 && data.advice) {
       setAdvice(data.advice);
       setRaw("");
       setReady(null);
@@ -218,7 +223,10 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
           <div className="grid gap-4">
             <div className="grid gap-2">
               <Label htmlFor="log-raw">The whole session</Label>
-              <Textarea id="log-raw" rows={4} className="max-h-64 font-mono text-sm" value={raw} aria-describedby="log-raw-note" onChange={(event) => setRaw(event.target.value)} />
+              <Textarea id="log-raw" rows={4} className="max-h-64 font-mono text-sm" value={raw} aria-describedby="log-raw-note" onChange={(event) => {
+                  setRaw(event.target.value);
+                  if (!event.target.value.trim()) setRawIsEnd(false);
+                }} />
               <p id="log-raw-note" className="text-sm text-muted-foreground">
                 Nothing is sent yet. First you see what would go, and you can cut it down.
               </p>
