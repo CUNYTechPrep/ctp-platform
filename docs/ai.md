@@ -210,7 +210,7 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 token and route as the money limits, with `tokens` in place of `limits`.
 
 - The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and
-  "prompt is too long: 123456 tokens > 100000 maximum". A reply stops at its limit
+  "prompt is too long: 2345 tokens > 2000 maximum". A reply stops at its limit
 - For `code` and `summarize` the count is an estimate, and the message ends in `(estimated)`
 - **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
   the one for every key, and null takes it away. It's written down the same way, as `router_key.prompt_limit_change_asked`, and
