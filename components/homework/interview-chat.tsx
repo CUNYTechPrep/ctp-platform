@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 
 import { WHY_NO_HINT } from "@/components/homework/hint-panel";
 import { InlineCode } from "@/components/homework/inline-code";
+import { saveText } from "@/components/homework/save-text";
 import type { Talk } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -102,18 +103,6 @@ function ClearChat({ onClear, disabled }: { onClear: () => void; disabled: boole
       </DialogContent>
     </Dialog>
   );
-}
-
-/** Saves the chat on the fellow's own computer. The page has every line already, so nothing is asked for. */
-function download(title: string, lines: ChatLine[]) {
-  const { name, text } = chatFile({ title, lines, now: new Date() });
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Some browsers read the file only after the click is over.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /**
@@ -276,7 +265,7 @@ export function InterviewChat({ title, opening, talk, changed, ready = true, bes
               </p>
               {lines.length > 0 && (
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => download(title, lines)}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => saveText(chatFile({ title, lines, now: new Date() }))}>
                     <Download aria-hidden="true" /> Download this chat
                   </Button>
                   {kept.lines.length > 0 && <ClearChat onClear={kept.clear} disabled={sending} />}

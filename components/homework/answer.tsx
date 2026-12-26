@@ -243,7 +243,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               mode === "closed" ? (
                 <DesignAnswerView answers={drawing.answers} />
               ) : (
-                <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
+                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
               )
             ) : entry ? (
               <EntryBox

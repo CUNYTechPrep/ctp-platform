@@ -32,6 +32,8 @@ export type DiagramEditorProps = {
   kinds: DiagramKind[];
   /** Names the drawing for screen readers. */
   label: string;
+  /** The exercise, for the chat they can download. Without it, the file goes by `label`. */
+  title?: string;
   onChange: (diagram: Diagram) => void;
   /** Draws what they describe. Then that's how they draw, and the forms only come when it's out. Left out where describing isn't offered. */
   onDescribe?: AskToDraw;
@@ -231,7 +233,7 @@ function DrawingInWords({ diagram }: { diagram: Diagram }) {
 /** The same one each time, or React Flow would start over on every render. */
 const SNAP: [number, number] = [GRID, GRID];
 
-function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorProps) {
+function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: DiagramEditorProps) {
   const [start] = useState(() => toFlow(onGrid(initial)));
   const [nodes, setNodes, onNodesChange] = useNodesState<DiagramFlowNode>(start.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
@@ -372,7 +374,7 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
             <Controls showInteractive={false} fitViewOptions={{ padding: 0.2, maxZoom: 1 }} />
           </ReactFlow>
         </div>
-        {onDescribe && <DescribeDrawing system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
+        {onDescribe && <DescribeDrawing title={title} system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
       </div>
       <p className="text-sm text-muted-foreground">
         {byHand ? "Drag a box to move it, and it snaps to the grid. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : `Drag a ${kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. For everything else, say what you want in the chat.`}

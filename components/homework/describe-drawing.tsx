@@ -1,12 +1,14 @@
 "use client";
 
-import { Send, Undo2, WandSparkles } from "lucide-react";
+import { Download, Send, Undo2, WandSparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { DiagramView } from "@/components/homework/diagram-view";
+import { saveText } from "@/components/homework/save-text";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { drawingChatFile } from "@/lib/homework/chat-file";
 import type { Drawn, Earlier } from "@/lib/homework/describe-drawing";
 import { MAX_DESCRIPTION_CHARS, MAX_EARLIER } from "@/lib/homework/design-limits";
 import type { Diagram } from "@/lib/homework/diagram";
@@ -41,10 +43,22 @@ const meaningOf = (diagram: Diagram) => {
 
 type Message = { text: string; /** Null while it's being drawn. */ answer: Drawn | { problem: string } | null; state: "open" | keyof typeof DONE };
 
+/** Why nothing can go in, when there are no changes. */
+const noChanges = ({ cantDraw, leftOut }: Drawn, words: typeof TABLE_WORDS) => (cantDraw ? words.cantDraw : leftOut ? words.notYours : words.nothing);
+
+/** A reply and what became of it, for the file. The page shows the same words. */
+function replyLines({ answer, state }: Message, words: typeof TABLE_WORDS): string[] {
+  if (answer === null) return ["No answer yet."];
+  if ("problem" in answer) return [answer.problem];
+  if (answer.changes.length === 0) return [noChanges(answer, words)];
+  const note = answer.cantDraw ? words.cantDraw : answer.leftOut ? LEFT_OUT : null;
+  return [...answer.changes.map((change) => `- ${changeToText(change)}`), ...(note ? [note] : []), state === "open" ? "Not in your drawing yet." : DONE[state]];
+}
+
 const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
 
 /** A chat beside the drawing: say what to draw, see it, and then put it in. The log goes when they leave the page. */
-export function DescribeDrawing({ system = false, diagram, onAsk, onReplace, onOut }: { /** Pieces of a system, and not only tables. */ system?: boolean; diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void; /** Opens the forms. */ onOut: () => void }) {
+export function DescribeDrawing({ title, system = false, diagram, onAsk, onReplace, onOut }: { /** For the file they can download. */ title: string; /** Pieces of a system, and not only tables. */ system?: boolean; diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void; /** Opens the forms. */ onOut: () => void }) {
   const id = useId();
   const words = system ? SYSTEM_WORDS : TABLE_WORDS;
   const [text, setText] = useState("");
@@ -106,7 +120,7 @@ export function DescribeDrawing({ system = false, diagram, onAsk, onReplace, onO
     if (answer === null) return <p>Drawing…</p>;
     if ("problem" in answer) return <p>{answer.problem}</p>;
     const { changes, leftOut, cantDraw } = answer;
-    if (changes.length === 0) return <p>{cantDraw ? words.cantDraw : leftOut ? words.notYours : words.nothing}</p>;
+    if (changes.length === 0) return <p>{noChanges(answer, words)}</p>;
     const next = state === "open" ? applyChanges(diagram, changes) : null;
     return (
       <>
@@ -175,11 +189,18 @@ export function DescribeDrawing({ system = false, diagram, onAsk, onReplace, onO
       <div className="grid gap-2">
         <Label htmlFor={`${id}-text`}>What to draw</Label>
         <Textarea ref={box} id={`${id}-text`} rows={2} value={text} maxLength={MAX_DESCRIPTION_CHARS} aria-describedby={`${id}-note`} onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
-        <Button type="button" size="sm" className="w-fit" disabled={busy || !text.trim()} onClick={() => void send()}>
-          <Send aria-hidden="true" /> Draw it
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" disabled={busy || !text.trim()} onClick={() => void send()}>
+            <Send aria-hidden="true" /> Draw it
+          </Button>
+          {messages.length > 0 && (
+            <Button type="button" size="sm" variant="outline" onClick={() => saveText(drawingChatFile({ title, turns: messages.map((message) => ({ said: message.text, reply: replyLines(message, words) })), now: new Date() }))}>
+              <Download aria-hidden="true" /> Download this chat
+            </Button>
+          )}
+        </div>
         <p id={`${id}-note`} className="text-xs text-muted-foreground">
-          What you type here and your drawing go to Claude. Your account isn&apos;t sent. This chat goes when you leave the page.
+          What you type here and your drawing go to Claude. Your account isn&apos;t sent. This chat goes when you leave the page, so download it if you want to keep it.
         </p>
       </div>
     </section>
