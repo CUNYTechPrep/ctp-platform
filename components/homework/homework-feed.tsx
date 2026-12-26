@@ -15,7 +15,7 @@ const WHEN: Record<FeedState, string> = { "not-started": "Due", started: "Due", 
 function Items({ items }: { items: FeedItem[] }) {
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-      {items.map(({ itemId, week, title, kind, state, at, href, shared }) => {
+      {items.map(({ itemId, week, title, kind, state, startedLate, at, href, shared }) => {
         const { label, icon: Icon } = KIND[kind];
         return (
           <li key={itemId} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 p-4 has-[a]:hover:bg-muted/60">
@@ -33,6 +33,7 @@ function Items({ items }: { items: FeedItem[] }) {
               )}
               <p className="text-sm text-muted-foreground">
                 {at ? `${WHEN[state]} ${formatClassTime(at)}` : "No due date yet"}
+                {startedLate && ". Started, not turned in"}
               </p>
               {shared && (
                 <p className="mt-1 text-sm break-words whitespace-pre-wrap">

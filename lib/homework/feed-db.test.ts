@@ -141,6 +141,7 @@ describe("what's still to do", () => {
       expect(await todo(reader)).toEqual(["design: past-due", "other: past-due", "friday-only: past-due"]);
       expect(await short(reader)).toEqual(["entry: excuse-asked", "code: turned-in"]);
     }
+    expect((await feed("ana"))!.todo.map(({ startedLate }) => startedLate)).toEqual([true, false, false]);
     for (const reader of ["bo", "cy", "tuta", "staff", "partner"]) expect(await todo(reader)).toBeNull();
     expect(JSON.stringify(await feed("frita"))).not.toContain("What they wrote");
   });

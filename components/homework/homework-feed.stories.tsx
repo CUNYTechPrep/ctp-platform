@@ -16,7 +16,7 @@ const items: FeedItem[] = [
 ];
 
 const todo: FeedItem[] = [
-  item("g", { title: "Water the ferns", state: "past-due", at: at(5) }),
+  item("g", { title: "Water the ferns", state: "past-due", startedLate: true, at: at(5) }),
   item("h", { week: 2, title: "Coat check", kind: "WRITING", state: "started", at: at(12) }),
   item("i", { week: 2, title: "Self-advocacy, week 2", kind: "ENTRY", state: "not-started", at: at(12) }),
   item("j", { week: 9, title: "The last one", state: "not-started", at: null }),
@@ -34,6 +34,7 @@ export const Own: Story = {
     await expect(open).toHaveLength(4);
     await expect(open![0]).toHaveTextContent("Was due Friday, February 5");
     await expect(within(open![0]!).getByText("Past due")).toBeVisible();
+    await expect(open![0]).toHaveTextContent("Started, not turned in");
     await expect(open![1]).toHaveTextContent("Due Friday, February 12");
     await expect(within(open![1]!).getByText("Started")).toBeVisible();
     await expect(within(open![2]!).getByText("Not started")).toBeVisible();

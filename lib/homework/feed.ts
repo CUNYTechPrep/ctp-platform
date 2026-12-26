@@ -17,6 +17,8 @@ export type FeedItem = {
   title: string;
   kind: HomeworkKindName;
   state: FeedState;
+  /** Past due with something saved. Its state doesn't say that. */
+  startedLate?: boolean;
   /** When it was turned in, asked or answered. For homework that's still to do, when it's due, or null without a date. */
   at: Date | null;
   /** The page this reader can open for it, if there is one. */
@@ -87,7 +89,8 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
     const href = section ? `/homework/review?section=${encodeURIComponent(section.slug)}&week=${item.week}` : page;
     if (!excuse) {
       const due = dueAt(classes.filter((date) => date.sectionId === itsSection), item.week);
-      todo.unshift({ ...about, state: progressOf({ submission, excuse, due, now }), at: due, href, shared: null });
+      const state = progressOf({ submission, excuse, due, now });
+      todo.unshift({ ...about, state, startedLate: state === "past-due" && submission !== undefined, at: due, href, shared: null });
       return [];
     }
     return [{ ...about, state: EXCUSE[excuse.status], at: excuse.decidedAt ?? excuse.askedAt, href, shared: null }];
