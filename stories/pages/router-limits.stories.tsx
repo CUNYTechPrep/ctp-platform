@@ -101,3 +101,31 @@ export const NotSetUp: Story = { render: () => <LimitsView use={{ state: "off" }
 export const NoAnswer: Story = { render: () => <LimitsView use={{ state: "unavailable" }} keyParts={keyParts} />, play: withoutBoxes };
 /** Without the keys either, only the reason is left. */
 export const NothingKnown: Story = { render: () => <LimitsView use={{ state: "unavailable" }} /> };
+
+/** A router that knows it says first what the limits would do. When all keys together don't fit, nothing can be saved. */
+export const TooMuch: Story = {
+  render: () => <LimitsView use={{ state: "ok", limits: [...limits, limit("claude_month", { value: 20, standard: null, set: true, max: 1000 })], tokens }} checks />,
+  play: async ({ canvasElement }) => {
+    const over = [{ backend: "anthropic:main", name: "Main Claude account", kind: "over", keysTotal: 220, limit: 200, withFailover: 200, over: 20 }];
+    const send = spyOn(window, "fetch").mockImplementation(async () => new Response(JSON.stringify({ message: "This can't be done.", over }), { status: 409 }));
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    try {
+      await userEvent.type(canvas.getByRole("textbox", { name: "Claude Code" }), "40");
+      await userEvent.click(canvas.getByRole("button", { name: "Save limits" }));
+      await expect(await screen.findByRole("alert")).toHaveTextContent("so that's $20.00 too much");
+      await expect(screen.getByRole("link", { name: "See the accounts and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");
+      await expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+      await expect(send).toHaveBeenCalledExactlyOnceWith("/api/admin/router-limits?check=1", expect.anything());
+      send.mockImplementation(async () => new Response(JSON.stringify({ ok: true, warnings: [{ ...over[0], kind: "near" }] })));
+      await userEvent.click(screen.getByRole("button", { name: "Back" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await userEvent.click(canvas.getByRole("button", { name: "Save limits" }));
+      await expect(await screen.findByRole("alert")).toHaveTextContent("$220.00 of its $200.00 a month");
+      await userEvent.click(screen.getByRole("button", { name: "Change" }));
+      await waitFor(() => expect(send).toHaveBeenLastCalledWith("/api/admin/router-limits", expect.anything()));
+    } finally {
+      send.mockRestore();
+    }
+  },
+};

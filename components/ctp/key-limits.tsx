@@ -10,7 +10,7 @@ export function KeyLimits({ parts, label }: { parts: KeyPart[]; /** Whose or whi
   return (
     <ul aria-label={label} className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
       {parts.map((part) => {
-        const { name, used, limit, unit, period } = part;
+        const { name, used, limit, unit, period, own } = part;
         const warning = warningOf(part);
         return (
           <li key={name} className="grid min-w-0 content-start gap-1 text-sm whitespace-normal">
@@ -18,6 +18,7 @@ export function KeyLimits({ parts, label }: { parts: KeyPart[]; /** Whose or whi
             <span className="text-muted-foreground">
               <strong className="font-medium text-foreground tabular-nums">{limitAmount(used, unit)}</strong>{" "}
               {limit === 0 ? `used this ${period}. Turned off now` : limit === null ? `used this ${period}, with no limit for the ${period}` : `of ${limitAmount(limit, unit)} ${PERIODS[period]}`}
+              {own && <span className="block">Only for this key</span>}
             </span>
             {limit !== null && limit > 0 && (
               <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-sm bg-muted">

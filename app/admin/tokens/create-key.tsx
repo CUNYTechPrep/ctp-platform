@@ -11,11 +11,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { Fit } from "@/lib/ai/backends";
 import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
 import { dayInNewYork, latestDay, nextMiddleOfMay, standing } from "@/lib/ai/key-dates";
 import { copyText } from "@/lib/copy-text";
 
+import { AnswerNote } from "./answer-note";
 import { closeListFirst, PersonBox, personIn } from "./person-box";
+import { sendChange, type Answer } from "./send-change";
+
+const URL = "/api/admin/router-keys/create";
 
 type Made = { key: string; linked: boolean; recorded: boolean; name: string; until: string | null; /** They picked a last day and the router didn't take it. */ noEnd: boolean };
 
@@ -25,7 +30,7 @@ const KINDS: Record<KeyKind, { name: string; about: string }> = {
 };
 
 /** Makes a key for someone and shows it once. It's only in this dialog, and gone when the dialog closes. */
-export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
+export function CreateKey({ people, now, checks = false, room = {} }: { people: KeyHolder[]; now: Date; /** The router can say if one more key fits in what there is. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -34,6 +39,8 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
   const [noLastDay, setNoLastDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Whether one more key of this kind fits, as soon as they picked the kind. */
+  const [fits, setFits] = useState<{ kind: KeyKind; answer: Answer } | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [said, setSaid] = useState<"copied" | "failed" | null>(null);
   const about = useId();
@@ -41,15 +48,23 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
   const keyBox = useRef<HTMLInputElement>(null);
 
   const picked = personIn(people, text);
+  const answer = fits?.kind === kind ? fits.answer : null;
+  // When it can't be checked they can still try, and the router says no if it has to.
+  const full = answer !== null && !answer.ok && answer.over.length > 0;
+
+  async function look(next: KeyKind) {
+    if (checks) setFits({ kind: next, answer: await sendChange(URL, { kind: next }, { method: "POST", check: true }) });
+  }
 
   async function create() {
     if (!picked || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind, lastDay: noLastDay ? null : lastDay }) });
-      const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; recorded?: boolean; expires?: string | null; message?: string } | null;
+      const response = await fetch(URL, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind, lastDay: noLastDay ? null : lastDay }) });
+      const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; recorded?: boolean; expires?: string | null; message?: string; over?: Fit[] } | null;
       if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, recorded: body.recorded === true, name: picked.name, until: standing({ expires: body.expires ?? undefined }, now), noEnd: !noLastDay && !body.expires });
+      else if (body?.over) setFits({ kind, answer: { ok: false, message: body.message ?? "No key was made.", over: body.over } });
       else setError(body?.message ?? "Try again in a moment.");
     } catch {
       setError("We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again.");
@@ -80,7 +95,9 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
         setLastDay(nextMiddleOfMay(now));
         setNoLastDay(false);
         setError(null);
+        setFits(null);
         setOpen(next);
+        if (next) void look("CODE");
       }}
     >
       <DialogTrigger asChild>
@@ -139,7 +156,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
           </DialogHeader>
           <PersonBox people={people} text={text} onText={setText} busy={busy} />
           <div className="grid gap-1.5">
-            <Select value={kind} onValueChange={(next) => setKind(next as KeyKind)} disabled={busy}>
+            <Select value={kind} onValueChange={(next) => { setKind(next as KeyKind); void look(next as KeyKind); }} disabled={busy}>
               <SelectTrigger className="w-full" aria-label="What it's for" aria-describedby={about}>
                 <SelectValue />
               </SelectTrigger>
@@ -152,7 +169,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
               </SelectContent>
             </Select>
             <p id={about} className="text-sm text-muted-foreground">
-              {KINDS[kind].about}
+              {KINDS[kind].about}{room[kind] && ` ${room[kind]}`}
             </p>
           </div>
           <div className="grid gap-1.5">
@@ -165,6 +182,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
               <Checkbox checked={noLastDay} onCheckedChange={(checked) => setNoLastDay(checked === true)} disabled={busy} /> No last day
             </Label>
           </div>
+          {(full || answer?.ok) && <AnswerNote answer={answer} />}
           {error && (
             <Alert variant="destructive">
               <p className="mb-1 font-medium">There&apos;s no key to show</p>
@@ -172,7 +190,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
             </Alert>
           )}
           <DialogFooter>
-            <Button onClick={() => void create()} disabled={busy || !picked || (!noLastDay && !lastDay)}>
+            <Button onClick={() => void create()} disabled={busy || full || !picked || (!noLastDay && !lastDay)}>
               {busy ? "Creating..." : "Create key"}
             </Button>
           </DialogFooter>

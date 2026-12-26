@@ -7,6 +7,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
+import { AnswerNote } from "./answer-note";
+import { sendChange, type Answer } from "./send-change";
+
 type State = "active" | "paused" | "off";
 const DONE: Record<State, string> = { active: "Resumed", paused: "Paused", off: "Turned off" };
 
@@ -15,30 +18,26 @@ export function StopKey({ routerId, keyName, state, who }: { routerId: string; k
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Why it can't work again: there isn't enough money for it. */
+  const [answer, setAnswer] = useState<Answer | null>(null);
   if (state === "off") return null;
 
   async function change(next: State) {
     setBusy(true);
-    try {
-      const response = await fetch("/api/admin/router-keys/state", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ routerId, state: next }) });
-      if (response.ok) {
-        toast.success(DONE[next], { description: "It can take a minute until the key and this table follow." });
-        setOpen(false);
-      } else {
-        const body = (await response.json().catch(() => null)) as { message?: string } | null;
-        toast.error("Check the key", { description: body?.message ?? "Try again in a moment." });
-      }
-      router.refresh();
-    } catch {
-      toast.error("We couldn't tell if that worked", { description: "Check your connection, then reload the page." });
-    } finally {
-      setBusy(false);
-    }
+    setAnswer(null);
+    const result = await sendChange("/api/admin/router-keys/state", { routerId, state: next }, { method: "POST" });
+    setBusy(false);
+    if (result.ok) {
+      toast.success(DONE[next], { description: "It can take a minute until the key and this table follow." });
+      setOpen(false);
+    } else if (result.over.length > 0) setAnswer(result);
+    else toast.error("Check the key", { description: result.message });
+    router.refresh();
   }
 
   const paused = state === "paused";
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+    <Dialog open={open} onOpenChange={(next) => { if (busy) return; setAnswer(null); setOpen(next); }}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           {paused ? "Resume" : "Stop"}
@@ -53,6 +52,7 @@ export function StopKey({ routerId, keyName, state, who }: { routerId: string; k
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
+          <AnswerNote answer={answer} />
           <div className="grid justify-items-start gap-2">
             <p className="text-sm">{paused ? "It works again, the way it did before." : "Pause it, and it doesn't work until you resume it."}</p>
             <Button onClick={() => void change(paused ? "active" : "paused")} disabled={busy}>

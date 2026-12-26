@@ -35,7 +35,7 @@ const SECTIONS = [
   {
     href: "/admin/tokens",
     title: "Tokens",
-    body: "How much of Claude's help the platform used: each day, for each kind of help, and on which homework.",
+    body: "How much of Claude's help the platform used, the router keys and their limits, and the accounts that pay for it.",
     icon: ChartColumn,
   },
   {

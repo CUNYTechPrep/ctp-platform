@@ -271,3 +271,73 @@ export const RaisePromptLimit: Story = {
     }
   },
 };
+
+const tooMuch = { message: "All keys together could spend more than there is, so no key was made.", over: [{ backend: "anthropic:main", name: "Main Claude account", kind: "over", keysTotal: 210, limit: 200, withFailover: 200, over: 10 }] };
+/** The dialog says it when there's no room for one more key, before they fill in anything. */
+export const NoRoomForAKey: Story = {
+  render: () => <CodeUseView use={use} people={people} now={now} canCreate checks room={{ CODE: "Main Claude account has room for limits of $0.00 a month more." }} />,
+  play: async ({ canvasElement }) => {
+    const send = spyOn(window, "fetch").mockImplementation(answer(tooMuch, 409));
+    const screen = within(document.body);
+    try {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Create key" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await expect(await dialog.findByRole("alert")).toHaveTextContent("so that's $10.00 too much");
+      await expect(dialog.getByRole("link", { name: "See the accounts and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");
+      await waitFor(() => expect(dialog.getByText(/has room for limits of \$0.00/)).toBeVisible());
+      await userEvent.type(dialog.getByRole("combobox", { name: "Person" }), "di m{Enter}");
+      await expect(dialog.getByRole("button", { name: "Create key" })).toBeDisabled();
+      await expect(send).toHaveBeenCalledExactlyOnceWith("/api/admin/router-keys/create?check=1", expect.objectContaining({ body: '{"kind":"CODE"}' }));
+      // The other kind can still fit.
+      send.mockImplementation(answer({ ok: true }, 200));
+      await userEvent.click(dialog.getByRole("combobox", { name: "What it's for" }));
+      await userEvent.click(await screen.findByRole("option", { name: "Models" }));
+      await waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
+      await expect(await dialog.findByRole("button", { name: "Create key" })).toBeEnabled();
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
+
+/** A key that was paused counts already, so this is rare. The dialog stays open and says why. */
+export const NoRoomToResume: Story = {
+  render: () => <CodeUseView use={use} people={people} now={now} canStop />,
+  play: async ({ canvasElement }) => {
+    const send = spyOn(window, "fetch").mockImplementation(answer(tooMuch, 409));
+    const screen = within(document.body);
+    try {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Resume key models-6" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
+      await expect(await screen.findByRole("alert")).toHaveTextContent("Raise the limit of that account first, or set another limit lower.");
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
+
+const every = { value: 10, standard: 10, set: false, max: 90, unit: "usd", period: "month" } as const;
+/** One key can have its own limit, beside the one for every key. */
+export const OwnLimits: Story = {
+  render: () => <CodeUseView use={{ state: "ok", keys: [{ ...key("4", 4.2), limit: 25, parts: [part("code", 4.2, { limit: 25, own: true })] }], models: [] }} people={people} now={now} limits={[{ name: "code", ...every }, { name: "image", ...every }]} />,
+  play: async ({ canvasElement }) => {
+    const send = spyOn(window, "fetch").mockImplementation(answer({ ok: true }, 200));
+    const screen = within(document.body);
+    try {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Limits of key code-4" }));
+      const dialog = within(await screen.findByRole("dialog", { name: "Limits of key code-4" }));
+      // Only what the key works for.
+      await expect(dialog.getAllByRole("textbox")).toHaveLength(1);
+      const box = dialog.getByRole("textbox", { name: "Claude Code" });
+      await expect(box).toHaveValue("25");
+      await expect(box).toHaveAccessibleDescription("dollars a month Every key: $10.00 a month");
+      await userEvent.clear(box);
+      await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
+      await expect(await dialog.findByRole("list", { name: "What changes" })).toHaveTextContent("Claude Code: $10.00 a month, like every key");
+      await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/limits", expect.objectContaining({ method: "PUT", body: '{"routerId":"4","limits":{"code":null}}' })));
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
