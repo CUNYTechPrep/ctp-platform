@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { DiagramEditor, type DiagramEditorProps } from "@/components/homework/diagram-editor";
 import { DiagramView } from "@/components/homework/diagram-view";
@@ -36,12 +36,12 @@ const everyShape: Diagram = {
     { id: "phone", position: { x: 0, y: 0 }, data: { label: "phone", kind: "browser" } },
     { id: "upload", position: { x: 280, y: 0 }, data: { label: "upload server", kind: "server" } },
     { id: "files", position: { x: 560, y: 0 }, data: { label: "file storage", kind: "file-storage" } },
-    { id: "queue", position: { x: 0, y: 190 }, data: { label: "queue", kind: "queue" } },
-    { id: "worker", position: { x: 280, y: 190 }, data: { label: "worker", kind: "server" } },
-    { id: "wall", position: { x: 560, y: 190 }, data: { label: "wall page", kind: "browser" } },
-    { id: "email", position: { x: 0, y: 380 }, data: { label: "email service", kind: "outside-service" } },
-    { id: "names", position: { x: 280, y: 380 }, data: { label: "database", kind: "database" } },
-    { id: "long", position: { x: 560, y: 380 }, data: { label: "the outside service that checks every photo", kind: "outside-service" } },
+    { id: "queue", position: { x: 0, y: 200 }, data: { label: "queue", kind: "queue" } },
+    { id: "worker", position: { x: 280, y: 200 }, data: { label: "worker", kind: "server" } },
+    { id: "wall", position: { x: 560, y: 200 }, data: { label: "wall page", kind: "browser" } },
+    { id: "email", position: { x: 0, y: 400 }, data: { label: "email service", kind: "outside-service" } },
+    { id: "names", position: { x: 280, y: 400 }, data: { label: "database", kind: "database" } },
+    { id: "long", position: { x: 560, y: 400 }, data: { label: "the outside service that checks every photo", kind: "outside-service" } },
   ],
   edges: [
     { id: "1", source: "phone", target: "upload", label: "photo" },
@@ -69,6 +69,30 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+/** A box lands on the grid, by mouse or with the arrow keys, and one from before the grid does too. */
+export const LinesUp: Story = {
+  args: { initial: { ...cards, nodes: cards.nodes.map((node, at) => (at === 1 ? { ...node, position: { x: 263, y: 190 } } : node)) } },
+  play: async ({ canvasElement }) => {
+    const box = (id: string) => canvasElement.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!;
+    await waitFor(() => expect(box("people")).toBeVisible());
+    await expect(box("pets").style.transform).toBe("translate(260px, 200px)");
+    // Looking at it changes nothing that is saved.
+    await expect(onChange).not.toHaveBeenCalled();
+    const { left, top } = box("people").getBoundingClientRect();
+    const at = (x: number, y: number) => ({ clientX: left + 20 + x, clientY: top + 12 + y, view: window, bubbles: true });
+    await fireEvent.mouseDown(box("people"), at(0, 0));
+    for (const step of [5, 23, 47]) await fireEvent.mouseMove(window, at(step, step));
+    await fireEvent.mouseUp(window, at(47, 47));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const dropped = latest().nodes[0]!.position;
+    await expect(dropped.x).toBeGreaterThan(0);
+    await expect([dropped.x % 20, dropped.y % 20]).toEqual([0, 0]);
+    box("people").focus();
+    await userEvent.keyboard("{Enter}{ArrowRight}");
+    await waitFor(() => expect(latest().nodes[0]!.position).toEqual({ x: dropped.x + 20, y: dropped.y }));
+  },
+};
 
 /** Everything here works with the forms alone, so nobody needs a mouse. */
 export const DrawingTables: Story = {

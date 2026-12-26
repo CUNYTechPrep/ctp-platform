@@ -3,6 +3,7 @@
 
 import { MAX_ARROWS, MAX_PIECES } from "./design-limits";
 import type { Diagram, DiagramKind } from "./diagram";
+import { placeAt } from "./diagram-grid";
 import { freshId } from "./fresh-id";
 
 export const CHANGE_KINDS = ["add_table", "add_columns", "rename_table", "rename_column", "remove_table", "remove_columns", "set_primary_key", "remove_primary_key", "add_arrow", "remove_arrow"] as const;
@@ -19,10 +20,10 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 export const findTable = (diagram: Diagram, name: string) => diagram.nodes.find(({ data }) => same(data.label, name));
 export const hasColumn = (columns: readonly string[], name: string) => columns.some((column) => same(column, name));
 
-/** The first place in the grid with nothing on it, because a fellow may have moved the others. */
+/** The first place with nothing on it, because a fellow may have moved the others. */
 function freePlace({ nodes }: Diagram): { x: number; y: number } {
   for (let at = 0; ; at += 1) {
-    const place = { x: (at % 3) * 280, y: Math.floor(at / 3) * 190 };
+    const place = placeAt(at);
     if (nodes.every(({ position }) => Math.abs(position.x - place.x) >= 240 || Math.abs(position.y - place.y) >= 170)) return place;
   }
 }

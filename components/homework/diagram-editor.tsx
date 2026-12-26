@@ -3,7 +3,7 @@
 import "@xyflow/react/dist/base.css";
 import "./diagram.css";
 
-import { ConnectionMode, Controls, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Edge } from "@xyflow/react";
+import { Background, ConnectionMode, Controls, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Edge } from "@xyflow/react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MAX_ARROWS, MAX_PIECES } from "@/lib/homework/design-limits";
 import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
 import { columnOf, fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
+import { GRID, onGrid, placeAt } from "@/lib/homework/diagram-grid";
 import { diagramToText } from "@/lib/homework/diagram-text";
 import { PIECES } from "@/lib/homework/diagram-pieces";
 import { readTableForm } from "@/lib/homework/table-form";
@@ -227,8 +228,11 @@ function DrawingInWords({ diagram }: { diagram: Diagram }) {
   );
 }
 
+/** The same one each time, or React Flow would start over on every render. */
+const SNAP: [number, number] = [GRID, GRID];
+
 function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorProps) {
-  const [start] = useState(() => toFlow(initial));
+  const [start] = useState(() => toFlow(onGrid(initial)));
   const [nodes, setNodes, onNodesChange] = useNodesState<DiagramFlowNode>(start.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -288,8 +292,7 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
       setRefused(`That's the most that fits: ${MAX_PIECES} pieces.`);
       return false;
     }
-    const at = nodes.length;
-    const position = { x: (at % 3) * 280, y: Math.floor(at / 3) * 190 };
+    const position = placeAt(nodes.length);
     setNodes((all) => [...all, { id: freshId(data.label, all), type: "diagram", position, data }]);
     say(`Added ${data.label}.`);
     // After the new piece has been measured.
@@ -314,7 +317,7 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
 
   /** Puts in a whole drawing, from what they described or from Undo. */
   function replaceWith(diagram: Diagram, text: string) {
-    const next = toFlow(diagram);
+    const next = toFlow(onGrid(diagram));
     setNodes(next.nodes);
     setEdges(next.edges);
     setEditingId(null);
@@ -358,17 +361,21 @@ function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorPr
             fitView
             fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
             minZoom={0.2}
+            snapToGrid
+            snapGrid={SNAP}
             preventScrolling={false}
             zoomOnScroll={false}
             proOptions={{ hideAttribution: true }}
           >
+            {/* Half a dot, so the corners of the boxes sit on the dots and not between them. */}
+            <Background gap={GRID} size={1.5} offset={0.75} />
             <Controls showInteractive={false} fitViewOptions={{ padding: 0.2, maxZoom: 1 }} />
           </ReactFlow>
         </div>
         {onDescribe && <DescribeDrawing system={kinds.length > 1} diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
       </div>
       <p className="text-sm text-muted-foreground">
-        {byHand ? "Drag a box to move it. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : `Drag a ${kinds.length > 1 ? "piece" : "table"} to move it. For everything else, say what you want in the chat.`}
+        {byHand ? "Drag a box to move it, and it snaps to the grid. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : `Drag a ${kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. For everything else, say what you want in the chat.`}
         {kinds.includes("table") && " An arrow between two tables is dashed until it's on a column."}
       </p>
       {refused && (
