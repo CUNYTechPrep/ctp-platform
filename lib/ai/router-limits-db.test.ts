@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PrismaClient } from "../../generated/prisma-node/client";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
-import { limitsSchema, readRouterLimits, saveRouterLimits } from "./router-limits";
+import { limitsSchema, promptLimitSchema, readRouterLimits, savePromptLimit, saveRouterLimits } from "./router-limits";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router limit tests (see .env)");
@@ -48,6 +48,16 @@ describe("readRouterLimits", () => {
     expect(fetcher).toHaveBeenCalledWith("https://router.example/admin/limits", expect.objectContaining({ method: "GET", redirect: "manual", headers: expect.objectContaining({ authorization: "Bearer made-up-token" }) }));
   });
 
+  it("has the token limits when the router does, and leaves them out when it doesn't", async () => {
+    const prompt = { value: 60_000, default: 50_000, set: true, min: 1000, max: 400_000, unit: "tokens", period: "request" };
+    const tokensOf = async (tokens: unknown) => {
+      const use = await readRouterLimits(router, answers({ ...good, tokens }));
+      return use.state === "ok" ? use.tokens : use;
+    };
+    expect(await tokensOf({ later: prompt, prompt })).toEqual([{ name: "prompt", value: 60_000, standard: 50_000, set: true, min: 1000, max: 400_000 }]);
+    for (const other of [undefined, null, {}, { later: prompt }, { prompt: { ...prompt, unit: "usd" } }, { prompt: { ...prompt, value: 1.5 } }]) expect(await tokensOf(other)).toBeUndefined();
+  });
+
   it("says so without settings or an answer", async () => {
     expect(await readRouterLimits(null)).toEqual({ state: "off" });
     expect(await readRouterLimits({ ...router, url: "https://router.example/other" }, answers(good))).toEqual({ state: "off" });
@@ -61,6 +71,13 @@ describe("saveRouterLimits", () => {
     expect(await saveRouterLimits(db, router, { actorId: staff, limits: { image: 3, embed: null } }, fetcher)).toEqual({ ok: true });
     expect(fetcher).toHaveBeenCalledWith("https://router.example/admin/limits", expect.objectContaining({ method: "PUT", body: '{"limits":{"image":3,"embed":null}}' }));
     expect(await changes()).toEqual([{ action: "router_limits.changed", metadata: { limits: { image: 3, embed: null } } }]);
+  });
+
+  it("sends the token limits by themselves", async () => {
+    const fetcher = answers(good);
+    expect(await saveRouterLimits(db, router, { actorId: staff, tokens: { prompt: 80_000, reply_code: null } }, fetcher)).toEqual({ ok: true });
+    expect(fetcher).toHaveBeenCalledWith("https://router.example/admin/limits", expect.objectContaining({ body: '{"tokens":{"prompt":80000,"reply_code":null}}' }));
+    expect(await changes()).toContainEqual({ action: "router_limits.changed", metadata: { tokens: { prompt: 80_000, reply_code: null } } });
   });
 
   it("says so when it didn't work, and writes nothing down", async () => {
@@ -77,5 +94,35 @@ describe("saveRouterLimits", () => {
     const ok = (limits: unknown) => limitsSchema.safeParse({ limits }).success;
     expect([{ code: 0 }, { code: 2.5, speak: null }].map(ok)).toEqual([true, true]);
     expect([{}, { code: -1 }, { code: "5" }, { code: Infinity }, { other: 1 }, null].map(ok)).toEqual(Array(6).fill(false));
+    const tokens = (list: unknown) => limitsSchema.safeParse({ tokens: list }).success;
+    expect([{ prompt: 80_000 }, { reply_code: null }].map(tokens)).toEqual([true, true]);
+    expect([{}, { prompt: 0 }, { prompt: 1.5 }, { prompt: "80000" }, { other: 5 }].map(tokens)).toEqual(Array(5).fill(false));
+    expect(limitsSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("savePromptLimit", () => {
+  const change = { routerId: "a1b2c3d4", tokens: 200_000 };
+
+  it("changes one key, and writes it down", async () => {
+    const fetcher = answers({ id: "a1b2c3d4", prompt_tokens: { limit: 200_000, own: 200_000 } });
+    expect(await savePromptLimit(db, router, { actorId: staff, ...change }, fetcher)).toEqual({ ok: true });
+    expect(fetcher).toHaveBeenCalledWith("https://router.example/admin/keys/a1b2c3d4/prompt-limit", expect.objectContaining({ method: "PUT", redirect: "manual", body: '{"tokens":200000}' }));
+    expect(await changes()).toContainEqual({ action: "router_key.prompt_limit_changed", metadata: change });
+  });
+
+  it("says so when it didn't work, and writes nothing down", async () => {
+    const before = await changes();
+    for (const [fetcher, status] of [[answers({}, 400), 422], [answers({}, 404), 404], [answers({}, 403), 502], [answers({}, 500), 502], [answers({ id: "other" }), 502]] as const) {
+      expect(await savePromptLimit(db, router, { actorId: staff, ...change }, fetcher)).toMatchObject({ ok: false, status });
+    }
+    expect(await savePromptLimit(db, null, { actorId: staff, ...change })).toMatchObject({ status: 503 });
+    expect(await changes()).toEqual(before);
+  });
+
+  it("takes the id of a key and whole tokens, never a key", () => {
+    const ok = (body: unknown) => promptLimitSchema.safeParse(body).success;
+    expect([change, { ...change, tokens: null }].map(ok)).toEqual([true, true]);
+    expect([{ ...change, routerId: "sk-made-up-key" }, { ...change, routerId: "a/../b" }, { ...change, tokens: 0 }, { ...change, tokens: 1.5 }, { routerId: "a1" }].map(ok)).toEqual(Array(5).fill(false));
   });
 });
