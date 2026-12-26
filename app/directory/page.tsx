@@ -8,7 +8,7 @@ import { directoryHref, parseDirectoryParams } from "@/lib/profiles/directory-pa
 import { DirectoryView } from "./directory-view";
 
 export const metadata: Metadata = {
-  title: "Directory | CTP Spring Platform",
+  title: "Directory | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";

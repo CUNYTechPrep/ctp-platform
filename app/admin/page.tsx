@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { requireRole } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
-  title: "Admin | CTP Spring Platform",
+  title: "Admin | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export default async function AdminPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Admin" description="Staff tools for the spring platform." />
+      <PageHeader title="Admin" description="Staff tools for the engineering platform." />
       <div className="grid gap-6 md:grid-cols-2">
         {SECTIONS.map((section) => (
           <Card key={section.href}>

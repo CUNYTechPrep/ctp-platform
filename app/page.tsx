@@ -10,8 +10,8 @@ export default function HomePage() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        title="CTP Spring Platform"
-        description="The CUNY Tech Prep spring platform for fellows, mentors, alumni, staff and employer partners."
+        title="CTP Engineering Platform"
+        description="The CUNY Tech Prep engineering platform for fellows, mentors, alumni, staff and employer partners."
         actions={
           <Button asChild variant="outline">
             <Link href="/design-system">Design system</Link>

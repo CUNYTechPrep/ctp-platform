@@ -6,7 +6,7 @@ import { readSignInLink } from "@/lib/auth/sign-in-link";
 import { ConfirmView } from "./confirm-view";
 
 export const metadata: Metadata = {
-  title: "Finish signing in | CTP Spring Platform",
+  title: "Finish signing in | CTP Engineering Platform",
   robots: { index: false },
 };
 

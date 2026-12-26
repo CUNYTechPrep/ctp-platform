@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 
 export const metadata: Metadata = {
-  title: "Code runner | CTP Spring Platform",
+  title: "Code runner | CTP Engineering Platform",
 };
 
 export default function CodeRunnerPage() {

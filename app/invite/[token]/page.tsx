@@ -7,7 +7,7 @@ import { invitationForToken } from "@/lib/invitations/link";
 import { InviteView } from "./invite-view";
 
 export const metadata: Metadata = {
-  title: "Your invitation | CTP Spring Platform",
+  title: "Your invitation | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";

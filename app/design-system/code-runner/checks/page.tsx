@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { RunnerChecks } from "./runner-checks";
 
 export const metadata: Metadata = {
-  title: "Code runner checks | CTP Spring Platform",
+  title: "Code runner checks | CTP Engineering Platform",
 };
 
 export default function RunnerChecksPage() {

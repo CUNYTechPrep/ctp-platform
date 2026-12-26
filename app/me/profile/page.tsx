@@ -12,7 +12,7 @@ import { AvatarUploader } from "./avatar-uploader";
 import { ProfileEditor } from "./profile-editor";
 
 export const metadata: Metadata = {
-  title: "Edit your profile | CTP Spring Platform",
+  title: "Edit your profile | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";

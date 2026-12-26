@@ -12,8 +12,8 @@ import { avatarSrc } from "@/lib/avatars/keys";
 import type { Role } from "@/lib/roles";
 
 export const metadata: Metadata = {
-  title: "CTP Spring Platform",
-  description: "CUNY Tech Prep spring platform: core and design system.",
+  title: "CTP Engineering Platform",
+  description: "CUNY Tech Prep engineering platform: core and design system.",
 };
 
 /** Who gets the Homework link. What they see there depends on their section. */

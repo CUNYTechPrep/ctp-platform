@@ -61,7 +61,7 @@ export function magicLinkMessage(input: { to: string; url: string }): MailMessag
   return linkMessage({
     ...input,
     subject: "Your CTP sign-in link",
-    lead: ["Sign in to the CUNY Tech Prep Spring Platform."],
+    lead: ["Sign in to the CUNY Tech Prep Engineering Platform."],
     button: "Sign in",
     notes: ["Open the link, then press Finish signing in. It works once and expires in 15 minutes.", "If you did not ask for it, you can ignore this email."],
   });
@@ -84,7 +84,7 @@ export type InvitationMail = {
 export function invitationMessage(input: InvitationMail): MailMessage {
   const { to, role, link, signInUrl, githubLogin } = input;
   const ends = endDate.format(input.expiresAt);
-  const lead = ["You're invited to the CUNY Tech Prep Spring Platform.", `Your role: ${role}.`];
+  const lead = ["You're invited to the CUNY Tech Prep Engineering Platform.", `Your role: ${role}.`];
   const subject = "Your invitation to the CUNY Tech Prep platform";
   if (link) {
     return linkMessage({

@@ -1,6 +1,6 @@
-# CTP Spring Platform
+# CTP Engineering Platform
 
-The CUNY Tech Prep (CTP) spring platform: one place for the program's people and their work. Fellows (college students learning software engineering in cohorts) work alongside mentors, alumni, staff, recruiters and EPL (employer) partners, and the public meets them at demo night.
+The CUNY Tech Prep (CTP) engineering platform: one place for the program's people and their work. Fellows (college students learning software engineering in cohorts) work alongside mentors, alumni, staff, recruiters and EPL (employer) partners, and the public meets them at demo night.
 
 This repo holds the **core** (sign-in, roles, profiles, the shared data model) and the **design system**. Features are built on top of both.
 

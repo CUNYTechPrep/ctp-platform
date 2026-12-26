@@ -10,7 +10,7 @@ import { requireUser } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
 
 export const metadata: Metadata = {
-  title: "Your account | CTP Spring Platform",
+  title: "Your account | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";

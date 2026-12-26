@@ -1,6 +1,6 @@
 # Architecture decision records
 
-This folder holds the architecture and stack decisions for the CTP Spring
+This folder holds the architecture and stack decisions for the CTP Engineering
 Platform. Each record says what was decided, why, what it costs, and what was
 considered and rejected. A record describes one decision.
 

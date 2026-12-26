@@ -1,6 +1,6 @@
-# CTP Spring Platform
+# CTP Engineering Platform
 
-The CUNY Tech Prep spring platform: core (sign-in, roles, profiles, shared
+The CUNY Tech Prep engineering platform: core (sign-in, roles, profiles, shared
 schema), profiles, the directory, staff invitations and the design system. An
 App Router app that builds and runs on Cloudflare Workers.
 
