@@ -322,7 +322,8 @@ what's flagged for each review class, to go through in class.
 
 **The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
 columns are in the order fellows see the items, `cells` lines up with `columns`,
-and each column carries its heading in the backup sheet. Fellows who haven't
+and each column carries its heading in the backup sheet. The table puts them under one
+heading for each week, with the due date. Fellows who haven't
 signed in yet have a row too.
 
 ## Small tasks in two parts
