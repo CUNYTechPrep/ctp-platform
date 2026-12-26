@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createDraftSaver, RETRY_AFTER_MS, SAVE_AFTER_MS, type SaveAnswer, type SaveState, type Send } from "./draft-saver";
+import type { Unsaved } from "./kept-work";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -173,5 +174,43 @@ describe("stuck", () => {
     finish({ updatedAt: "1" });
     await vi.advanceTimersByTimeAsync(0);
     expect(saver.stuck).toBe(false);
+  });
+
+  it("keeps what isn't saved until it is, and what was typed during a save too", async () => {
+    const keep = vi.fn((work: Unsaved | null) => work !== null);
+    let finish: (answer: SaveAnswer) => void = () => {};
+    const send = vi.fn<Send>().mockImplementationOnce(() => new Promise((resolve) => (finish = resolve))).mockResolvedValueOnce(null).mockResolvedValue({ updatedAt: "2" });
+    const saver = createDraftSaver({ updatedAt: "0", send, onState: () => {}, newId: () => "save", keep });
+    saver.change({ code: { python: "a" } });
+    expect(keep).toHaveBeenLastCalledWith({ patch: { code: { python: "a" } }, expectedUpdatedAt: "0", name: "save", tries: 0, sent: false });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(keep).toHaveBeenLastCalledWith({ patch: { code: { python: "a" } }, expectedUpdatedAt: "0", name: "save", tries: 1, sent: true });
+    saver.change({ code: { typescript: "b" } });
+    expect(keep).toHaveBeenLastCalledWith({ patch: { code: { python: "a", typescript: "b" } }, expectedUpdatedAt: "0", name: "save", tries: 1, sent: false });
+    finish({ updatedAt: "1" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(keep).toHaveBeenLastCalledWith({ patch: { code: { typescript: "b" } }, expectedUpdatedAt: "1", name: "save", tries: 0, sent: false });
+    // This try gets no answer, so it stays.
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(saver.kept).toBe(true);
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS);
+    expect(keep).toHaveBeenLastCalledWith(null);
+    expect(saver.kept).toBe(false);
+  });
+
+  it("keeps what is typed after saving can't work anymore", async () => {
+    const keep = vi.fn((work: Unsaved | null) => work !== null);
+    const saver = createDraftSaver({ updatedAt: "0", send: async () => ({ status: 401 }), onState: () => {}, keep });
+    saver.change({ body: "a" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    saver.change({ body: "ab" });
+    expect(keep).toHaveBeenLastCalledWith(expect.objectContaining({ patch: { body: "ab" } }));
+  });
+
+  it("goes on from what an earlier page couldn't save, as its next try", async () => {
+    const send = vi.fn<Send>(async () => ({ updatedAt: "3" }));
+    const saver = createDraftSaver({ updatedAt: "2", send, onState: () => {}, restored: { patch: { body: "a" }, expectedUpdatedAt: "1", name: "before", tries: 4, sent: true } });
+    expect(await saver.flush()).toBe(true);
+    expect(send).toHaveBeenCalledExactlyOnceWith({ body: "a", expectedUpdatedAt: "1", saveId: "before.5" });
   });
 });

@@ -1,7 +1,8 @@
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { unfinishedDiagram } from "./design-answers";
-import { isEarlierTry, nextUpdate } from "./drafts";
+import { nextUpdate } from "./drafts";
+import { isEarlierTry } from "./save-id";
 import { unfinishedEntry, unfinishedLink } from "./entry";
 import { settleExcuse } from "./excuses";
 import { canStillChange, openTo } from "./fellow";

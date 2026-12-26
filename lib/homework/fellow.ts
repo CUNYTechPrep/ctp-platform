@@ -121,6 +121,8 @@ export type ProblemWork = {
   status: SubmissionStatus;
   submittedAt: Date | null;
   updatedAt: Date;
+  /** The name of the last save, so the page knows its own when the answer got lost. */
+  saveId: string | null;
   body: string;
   claims: Claims;
   drafts: Partial<Record<RunnerLanguage, string>>;
@@ -211,7 +213,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       hintsOn: true,
       diagrams: true,
       versions: { ...newestPublished, select: { id: true } },
-      submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, ...workSelect, shareFlag: { select: { note: true } } } },
+      submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, saveId: true, ...workSelect, shareFlag: { select: { note: true } } } },
       excuses: { where: { userId }, select: { status: true, reason: true } },
     },
   });
@@ -248,6 +250,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       status: submission.status,
       submittedAt: submission.submittedAt,
       updatedAt: submission.updatedAt,
+      saveId: submission.saveId,
       ...pickWork(submission),
     },
   };
