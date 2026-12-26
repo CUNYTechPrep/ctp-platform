@@ -145,17 +145,17 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   }
 
   /** False when there's no room for all of it. */
-  function addQuote(quote: string, dimension: Dimension): boolean {
+  function addTurns(picked: string, dimension: Dimension): boolean {
     const claim = claims[dimension];
     const after = (text: string, added: string) => `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${added}`;
-    // A quote is from the log, and Agents has a box for that.
+    // Agents has a box for turns.
     if (dimension === "agents") {
-      const turns = after(claims.agents.turns ?? "", quote);
+      const turns = after(claims.agents.turns ?? "", picked);
       if (turns.length > MAX_TURNS_CHARS) return false;
       saveClaims({ ...claims, agents: { ...claims.agents, turns } });
       return true;
     }
-    const text = after(claim.text, `“${quote}”`);
+    const text = after(claim.text, picked);
     if (text.length > MAX_CLAIM_CHARS) return false;
     saveClaims({ ...claims, [dimension]: { ...claim, text } });
     return true;
@@ -253,7 +253,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 helpers={entry.helpers}
                 readOnly={mode === "closed"}
                 onChange={saveClaims}
-                logHelper={mode === "work" && <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addQuote} />}
+                logHelper={mode === "work" && <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addTurns} />}
               />
             ) : repo ? (
               <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />

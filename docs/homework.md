@@ -289,7 +289,7 @@ and `/homework/review` says “No one helped” under that entry for the section
 instructors. No other fellow sees it.
 
 **The AI log helper** is in the Agents part of the weekly entry, right above the box for
-the turns. It's closed until a fellow presses “Help me pick a part”. They paste a session with
+the turns. It's closed until a fellow presses “Find good turns with AI”. They paste a session with
 their coding agent, or pick its file, and Haiku suggests up to three moments and one thing
 to try next time. They choose what goes in their entry.
 
@@ -300,7 +300,10 @@ to try next time. They choose what goes in their entry.
   the last 40,000 characters. It can't recognize every secret, so the fellow sees
   what would go and can cut more before they send it.
 - The server hides secrets once more, and `lib/homework/read-log.ts` checks the
-  reply. Each quote has to be in the log, and nothing can grade them.
+  reply. Each suggestion is a short exchange: two to four turns of the fellow and the
+  agent. Every turn has to be in the log, in that order, and said by who it says
+  (`lib/homework/exchange.ts`). Where turns were left out it says “[…]”. Pasted text that
+  doesn't say who said what can't be checked for that, so there Haiku says who it was. Nothing can grade them.
 - The log and the suggestions aren't saved. `log_reads` has a row for each one read,
   for the limit of five a day and what it cost in tokens.
 - With no Haiku, the button is “What to look for”, and opens a list of moments to find.

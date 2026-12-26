@@ -12,8 +12,8 @@ import { hiddenIn, hideSecrets, LOOK_FOR, MAX_FILE_BYTES, MAX_LOG_CHARS, MIN_LOG
 import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
 import { cn } from "@/lib/utils";
 
-/** Puts a quote in the claim for one dimension. False when there's no room. */
-export type OnUse = (quote: string, dimension: Dimension) => boolean;
+/** Puts turns from the log in the claim for one dimension. False when there's no room. */
+export type OnUse = (turns: string, dimension: Dimension) => boolean;
 
 const NO_ANSWER = "The platform can't be reached right now. Try again in a moment.";
 
@@ -34,7 +34,7 @@ function LookYourself() {
 }
 
 function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAdvice; onUse: OnUse }) {
-  /** Which claim each quote went into, by the quote. */
+  /** Which claim each exchange went into, by its turns. */
   const [used, setUsed] = useState<Record<string, string>>({});
   const [noRoom, setNoRoom] = useState<string | null>(null);
   if (written) return <LookYourself />;
@@ -44,13 +44,13 @@ function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAd
         <p>Nothing in this part stood out. That happens when the agent did most of the work. Try another session.</p>
       ) : (
         <ul className="grid gap-3">
-          {moments.map(({ quote, why }) => (
-            <li key={quote} className="grid gap-2 rounded-lg border border-border p-4">
-              <blockquote className="border-l-2 border-primary pl-3 wrap-anywhere">{quote}</blockquote>
+          {moments.map(({ turns, why }) => (
+            <li key={turns} className="grid gap-2 rounded-lg border border-border p-4">
+              <blockquote className="border-l-2 border-primary pl-3 font-mono text-sm whitespace-pre-wrap wrap-anywhere">{turns}</blockquote>
               <p>{why}</p>
-              {used[quote] ? (
+              {used[turns] ? (
                 <p ref={focusWhenShown} tabIndex={-1} className="text-sm text-muted-foreground">
-                  Added to {used[quote]}.
+                  Added to {used[turns]}.
                 </p>
               ) : (
                 <div role="group" aria-label="Add to your entry" className="flex flex-wrap items-center gap-2">
@@ -62,9 +62,9 @@ function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAd
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        const added = onUse(quote, id);
-                        setNoRoom(added ? null : quote);
-                        if (added) setUsed((now) => ({ ...now, [quote]: name }));
+                        const added = onUse(turns, id);
+                        setNoRoom(added ? null : turns);
+                        if (added) setUsed((now) => ({ ...now, [turns]: name }));
                       }}
                     >
                       {name}
@@ -72,7 +72,7 @@ function Advice({ advice: { moments, advice, written }, onUse }: { advice: LogAd
                   ))}
                 </div>
               )}
-              {noRoom === quote && (
+              {noRoom === turns && (
                 <p role="alert" className="text-sm text-destructive">
                   There&apos;s no room for this one there. Make what&apos;s in that box shorter, and add it again.
                 </p>
@@ -118,7 +118,8 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
 
   const hidden = ready ? hiddenIn(ready.text) : 0;
 
-  function prepare(text: string) {
+  /** `kept` is what "Start over" goes back to. */
+  function prepare(text: string, kept?: string) {
     const next = prepareLog(text);
     setAdvice(null);
     if (next.text.length < MIN_LOG_CHARS) {
@@ -128,7 +129,8 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
     setProblem(null);
     goTo.current = "log-ready";
     setReady(next);
-    setRaw("");
+    // A file can be too big for a box, so what was said in it is enough.
+    setRaw(kept ?? next.text);
   }
 
   async function pick(event: ChangeEvent<HTMLInputElement>) {
@@ -162,6 +164,7 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
     const data = (answer?.data ?? {}) as { advice?: LogAdvice; message?: string };
     if (answer?.status === 200 && data.advice) {
       setAdvice(data.advice);
+      setRaw("");
       setReady(null);
     } else {
       setProblem(data.message ?? NO_ANSWER);
@@ -173,7 +176,7 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
     <div className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
-          <ScanSearch aria-hidden="true" /> {toClaude ? "Help me pick a part" : "What to look for"}
+          <ScanSearch aria-hidden="true" /> {toClaude ? "Find good turns with AI" : "What to look for"}
           <ChevronDown className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
         </Button>
         <p role="status" className={cn("text-sm text-muted-foreground", open && "sr-only")}>
@@ -219,7 +222,7 @@ export function LogHelper({ itemId, userId, toClaude, post, onUse }: { itemId: s
               <p id="log-raw-note" className="text-sm text-muted-foreground">
                 Nothing is sent yet. First you see what would go, and you can cut it down.
               </p>
-              <Button type="button" size="sm" className="w-fit" disabled={!raw.trim()} onClick={() => prepare(raw)}>
+              <Button type="button" size="sm" className="w-fit" disabled={!raw.trim()} onClick={() => prepare(raw, raw)}>
                 Look it over
               </Button>
             </div>
