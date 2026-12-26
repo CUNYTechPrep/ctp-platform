@@ -203,6 +203,10 @@ Speaking and listening go in from outside: `onReply` hands over each new reply,
 and `beside` puts a control next to **Send** that can fill the message box. Both
 meet in `InterviewBox` in `components/homework/answer.tsx`.
 
+On a code problem the interviewer is on the left, under the problem and its app map,
+and the code is on the right. A phone shows them in that order. On a design exercise
+it's to the right of the problem, and the chat that draws is to the right of the drawing.
+
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
@@ -216,6 +220,31 @@ something written under it. After that it's like any other work: it can change
 until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
+
+An arrow between tables can be on a column at each end (`sourceColumn` and
+`targetColumn`), which is how a foreign key is drawn: the column it leaves gets an FK
+tag, and the one it points at is highlighted. A table's primary key (`keys`) gets a PK tag, only when
+the fellow says which column it is. Without columns the arrow is dashed. Nothing puts
+an arrow on a column because their names match. Seeing that is part of the exercise.
+
+**Describing a drawing** is how fellows draw on exercises with `diagrams: tables`,
+because saying what you want to build is the practice. By hand they only move tables. A fellow types what they want, Haiku turns it into changes, and
+the page shows them before they go in. Undo takes the last one back. It's a chat to
+the right of the drawing, and under it on a phone. The last few messages go along, so
+“call it visits instead” works. The log is only on the page and goes when they leave.
+
+- It draws only what they say, because choosing the tables is the exercise. The
+  prompt says so, and code checks it (`lib/homework/describe-drawing.ts`): a new name has to be
+  words they typed next to each other (`own-words.ts`), and an arrow is drawn only
+  when they say something connects. What fails is left out, and the page says so
+  without naming it.
+- Sentences copied from the problem don't count as a description.
+- A fellow can still list the wrong tables, and it draws those.
+- What they type isn't saved. `drawing_asks` has a row for each time, for the limit of
+  30 a day and what it cost in tokens.
+- An arrow is on a column only when they said that column is its end.
+- With no Haiku, the chat isn't there and the mouse and the forms do everything. When Haiku
+  stops answering or the day's limit is reached, the forms open under the drawing.
 
 **The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
 claim for each dimension (Agents, Execution, Ownership and Collaboration), with a

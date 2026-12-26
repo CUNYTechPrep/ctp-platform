@@ -1,0 +1,166 @@
+"use client";
+
+import { Send, Undo2, WandSparkles } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+
+import { DiagramView } from "@/components/homework/diagram-view";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import type { Drawn, Earlier } from "@/lib/homework/describe-drawing";
+import { MAX_DESCRIPTION_CHARS, MAX_EARLIER } from "@/lib/homework/design-limits";
+import type { Diagram } from "@/lib/homework/diagram";
+import { fromFlow, toFlow } from "@/lib/homework/diagram-flow";
+import { applyChanges, changeToText } from "@/lib/homework/table-changes";
+
+/** Asks for the changes a message makes to a drawing. `problem` says why there are none. */
+export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => Promise<Drawn | { problem: string; /** Nothing can be described right now, so they need the forms. */ out?: boolean }>;
+
+const NOTHING = "There's nothing to draw in that yet. Say which tables you want and what goes in each one. Working out which ones you need is your part.";
+const NOT_YOURS = "That didn't turn into anything we can draw. Name each table and column the way you want it written. For an arrow, say what points at what, such as books.shelf_id points to shelves.id.";
+const LEFT_OUT = "Something came back that you didn't say, so it's left out. If a name is missing, type it the way you want it written.";
+const CANT_DRAW = "I can't draw all of that. I can draw tables, columns, primary keys, and arrows with a few words on them. Anything else can go in what you write under your drawing.";
+const DONE = { used: "It's in your drawing.", "not-used": "Not used.", undone: "Undone." };
+
+/** What a drawing says, as the editor hands it back. Moving a table around changes nothing here. */
+const meaningOf = (diagram: Diagram) => {
+  const flow = toFlow(diagram);
+  const { nodes, edges } = fromFlow(flow.nodes, flow.edges);
+  return JSON.stringify([nodes.map(({ id, data }) => [id, data]), edges]);
+};
+
+type Message = { text: string; /** Null while it's being drawn. */ answer: Drawn | { problem: string } | null; state: "open" | keyof typeof DONE };
+
+const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
+
+/** A chat beside the drawing: say what to draw, see it, and then put it in. The log goes when they leave the page. */
+export function DescribeDrawing({ diagram, onAsk, onReplace, onOut }: { diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void; /** Opens the forms. */ onOut: () => void }) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+  /** The drawing before the last change that went in, and what it became. */
+  const [undo, setUndo] = useState<{ before: Diagram; after: string } | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const last = messages.at(-1);
+  const busy = last?.answer === null;
+  const lastUsed = messages.map(({ state }) => state).lastIndexOf("used");
+  // Once they change something by hand, undoing would take that away too.
+  const canUndo = undo !== null && undo.after === meaningOf(diagram);
+
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages]);
+
+  const mark = (at: number, change: Partial<Message>) => setMessages((all) => all.map((message, index) => (index === at ? { ...message, ...change } : message)));
+
+  async function send() {
+    const said = text.trim();
+    if (!said || busy) return;
+    const at = messages.length;
+    const earlier = messages.slice(-MAX_EARLIER).map((message) => ({ text: message.text, used: message.state === "used" }));
+    // Only the newest one can go in, so an older one can't undo it by surprise.
+    setMessages((all) => [...all.map((message) => (message.state === "open" ? { ...message, state: "not-used" as const } : message)), { text: said, answer: null, state: "open" }]);
+    setText("");
+    const answer = await onAsk(said, diagram, earlier);
+    mark(at, { answer });
+    if ("problem" in answer && answer.out) onOut();
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    // While an accent or a character is being put together, Enter belongs to that.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    void send();
+  }
+
+  function put(at: number, next: Diagram) {
+    setUndo({ before: diagram, after: meaningOf(next) });
+    onReplace(next, "Your drawing is changed.");
+    mark(at, { state: "used" });
+    box.current?.focus();
+  }
+
+  function takeBack(at: number) {
+    if (!undo) return;
+    // Tables they moved since then stay where they put them.
+    const places = new Map(diagram.nodes.map((node) => [node.id, node.position]));
+    onReplace({ ...undo.before, nodes: undo.before.nodes.map((node) => ({ ...node, position: places.get(node.id) ?? node.position })) }, "The last change is undone.");
+    setUndo(null);
+    mark(at, { state: "undone" });
+    box.current?.focus();
+  }
+
+  function reply({ answer, state }: Message, at: number) {
+    if (answer === null) return <p>Drawing…</p>;
+    if ("problem" in answer) return <p>{answer.problem}</p>;
+    const { changes, leftOut, cantDraw } = answer;
+    if (changes.length === 0) return <p>{cantDraw ? CANT_DRAW : leftOut ? NOT_YOURS : NOTHING}</p>;
+    const next = state === "open" ? applyChanges(diagram, changes) : null;
+    return (
+      <>
+        <ul className="grid list-disc gap-1 pl-5">
+          {changes.map((change, index) => (
+            <li key={index}>{changeToText(change)}</li>
+          ))}
+        </ul>
+        {(cantDraw || leftOut) && <p className="text-sm">{cantDraw ? CANT_DRAW : LEFT_OUT}</p>}
+        {next ? (
+          <>
+            <DiagramView diagram={next} caption="How it would look" className="h-44" />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={() => put(at, next)}>
+                Use this
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="text-foreground" onClick={() => mark(at, { state: "not-used" })}>
+                Don&apos;t use it
+              </Button>
+            </div>
+          </>
+        ) : (
+          state !== "open" && <p className="text-sm font-semibold">{DONE[state]}</p>
+        )}
+        {at === lastUsed && canUndo && (
+          <Button type="button" size="sm" variant="outline" className="w-fit text-foreground" onClick={() => takeBack(at)}>
+            <Undo2 aria-hidden="true" /> Undo
+          </Button>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <section aria-label="Describe your drawing" className="flex min-h-0 min-w-0 flex-col gap-3 rounded-lg border border-border p-4">
+      <p className="flex items-center gap-2 font-semibold">
+        <WandSparkles className="size-4 text-primary" aria-hidden="true" /> Describe it, and we&apos;ll draw it
+      </p>
+      <div ref={log} role="log" aria-label="What you asked to draw" tabIndex={0} className="max-h-112 min-h-0 flex-1 overflow-y-auto lg:max-h-none">
+        <ol className="grid gap-3 break-words">
+          <li className={BUBBLE}>
+            <p>Say what to add, change or remove. I draw only what you say, and you see it before it goes in.</p>
+            <p className="text-sm">For example: a books table with title and shelf_id. A shelves table with id and room. books.shelf_id points to shelves.id.</p>
+          </li>
+          {messages.map((message, at) => (
+            <li key={at} className="grid gap-3">
+              <p className="ml-auto max-w-[85%] min-w-0 rounded-lg bg-primary p-3 whitespace-pre-wrap text-primary-foreground">
+                <span className="sr-only">You: </span>
+                {message.text}
+              </p>
+              <div className={BUBBLE}>{reply(message, at)}</div>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-text`}>What to draw</Label>
+        <Textarea ref={box} id={`${id}-text`} rows={2} value={text} maxLength={MAX_DESCRIPTION_CHARS} aria-describedby={`${id}-note`} onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
+        <Button type="button" size="sm" className="w-fit" disabled={busy || !text.trim()} onClick={() => void send()}>
+          <Send aria-hidden="true" /> Draw it
+        </Button>
+        <p id={`${id}-note`} className="text-xs text-muted-foreground">
+          What you type here and your drawing go to Claude. Your account isn&apos;t sent. This chat goes when you leave the page.
+        </p>
+      </div>
+    </section>
+  );
+}

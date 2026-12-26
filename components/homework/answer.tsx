@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CodeRunner } from "@/components/homework/code-runner";
+import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import { EntryBox, EntryList } from "@/components/homework/entry-box";
 import { HintPanel } from "@/components/homework/hint-panel";
@@ -17,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
+import type { Drawn } from "@/lib/homework/describe-drawing";
 import type { DiagramKind } from "@/lib/homework/diagram";
 import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
@@ -24,6 +26,7 @@ import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
+import { cn } from "@/lib/utils";
 
 export type AnswerProps = DraftOwner & {
   title: string;
@@ -43,9 +46,11 @@ export type AnswerProps = DraftOwner & {
   interview: Interview | null;
   /** Null when this problem has no hint button. */
   hints: HintState | null;
-  /** Whether a hint sends their work to Claude. */
+  /** Whether Haiku is there, so a hint sends their work to Claude. */
   toClaude: boolean;
   turnIn: TurnInView;
+  /** The problem, when the interviewer goes next to it: under it for code, and to its right for a drawing. */
+  beside?: ReactNode;
   /** Stories pass their own. */
   send?: Send;
   makeRunner?: () => Runner;
@@ -97,7 +102,7 @@ function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: 
 }
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, beside, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
   const [given, setHints] = useState(firstHints);
   // Turning it in late closes the hints too, with the page still open.
@@ -154,6 +159,16 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     return next;
   }
 
+  // Tables only, for now. The other pieces can't be described yet.
+  const canDescribe = mode === "work" && toClaude && drawing !== null && drawing.kinds.every((kind) => kind === "table");
+  const describe: AskToDraw = async (text, diagram, earlier) => {
+    const answer = await post(`${api}/drawing`, { openedBy: userId, text, diagram, earlier });
+    if (answer?.status === 200) return answer.data as Drawn;
+    // The day's limit is a 409. A turned in answer is one too, and then the page is about to say so.
+    const out = !answer || answer.status === 409 || answer.status >= 500;
+    return { out, problem: (answer?.data as { message?: string } | undefined)?.message ?? "The platform can't be reached right now. Try again in a moment, or use the forms under your drawing." };
+  };
+
   // The interviewer reads the saved work too.
   async function saveForInterviewer(): Promise<boolean> {
     if (draft.saver && !(await draft.saver.flush())) return false;
@@ -188,7 +203,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
-  return (
+  const interviewer = interview && mode !== "look" && (
+    <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+  );
+
+  const work = (
     <div className="grid min-w-0 content-start gap-6">
       {!turnIn.tick && (
         <div className="grid min-w-0 gap-4" inert={turningIn}>
@@ -209,7 +228,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
             mode === "closed" ? (
               <DesignAnswerView answers={drawing.answers} />
             ) : (
-              <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} />
+              <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
             )
           ) : entry ? (
             <EntryBox claims={claims} readOnly={mode === "closed"} onChange={saveClaims} />
@@ -229,10 +248,31 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
           <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addQuote} />
         </div>
       )}
-      {interview && mode !== "look" && <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />}
+      {!beside && interviewer}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
       {entry && <EntryList title="Your entries from other weeks" entries={entry.before} />}
+    </div>
+  );
+  if (!beside) return work;
+  // A drawing has its own chat to the right of it, so the interviewer goes on the right too, next to the problem.
+  if (drawing)
+    return (
+      <div className="grid gap-8">
+        <div className={cn("grid gap-4", interviewer && "lg:grid-cols-[minmax(0,1fr)_22rem]")}>
+          <div className="min-w-0">{beside}</div>
+          {interviewer && <div className="min-w-0">{interviewer}</div>}
+        </div>
+        {work}
+      </div>
+    );
+  return (
+    <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
+      <div className="grid min-w-0 content-start gap-6">
+        {beside}
+        {interviewer}
+      </div>
+      {work}
     </div>
   );
 }

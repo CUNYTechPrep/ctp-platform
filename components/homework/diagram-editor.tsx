@@ -7,6 +7,7 @@ import { ConnectionMode, Controls, ReactFlow, ReactFlowProvider, useEdgesState, 
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
+import { DescribeDrawing, type AskToDraw } from "@/components/homework/describe-drawing";
 import { diagramNodeTypes, type DiagramFlowNode } from "@/components/homework/diagram-node";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,8 +17,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_ARROWS, MAX_PIECES } from "@/lib/homework/design-limits";
 import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
-import { freshId, fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
+import { columnOf, fromFlow, onNearestSides, toFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
+import { diagramToText } from "@/lib/homework/diagram-text";
 import { PIECES } from "@/lib/homework/diagram-pieces";
+import { freshId } from "@/lib/homework/fresh-id";
+import { cn } from "@/lib/utils";
 
 export type DiagramEditorProps = {
   initial: Diagram;
@@ -26,6 +30,8 @@ export type DiagramEditorProps = {
   /** Names the drawing for screen readers. */
   label: string;
   onChange: (diagram: Diagram) => void;
+  /** Draws what they describe. Then that's how they draw, and the forms only come when it's out. Left out where describing isn't offered. */
+  onDescribe?: AskToDraw;
 };
 
 /** One column on each line. Blank lines and repeats are dropped. */
@@ -36,6 +42,7 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
   const [kind, setKind] = useState<DiagramKind>(editing?.data.kind ?? kinds[0]!);
   const [name, setName] = useState(editing?.data.label ?? "");
   const [columns, setColumns] = useState((editing?.data.columns ?? []).join("\n"));
+  const [keys, setKeys] = useState((editing?.data.keys ?? []).join(", "));
   const nameBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (editing) nameBox.current?.focus();
@@ -45,10 +52,14 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
     event.preventDefault();
     const label = name.trim();
     if (!label) return;
-    const added = onSubmit({ label, kind, ...(kind === "table" ? { columns: toColumns(columns) } : {}) });
+    const rows = toColumns(columns);
+    const named = keys.toLowerCase().split(",").map((key) => key.trim());
+    const primary = rows.filter((column) => named.includes(column.toLowerCase()));
+    const added = onSubmit({ label, kind, ...(kind === "table" ? { columns: rows, ...(primary.length > 0 ? { keys: primary } : {}) } : {}) });
     if (editing || !added) return;
     setName("");
     setColumns("");
+    setKeys("");
     nameBox.current?.focus();
   }
 
@@ -73,10 +84,19 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
         <Input ref={nameBox} id={`${id}-name`} value={name} maxLength={80} autoComplete="off" onChange={(event) => setName(event.target.value)} />
       </div>
       {kind === "table" && (
+        <>
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-columns`}>Columns, one on each line</Label>
           <Textarea id={`${id}-columns`} rows={4} className="font-mono" value={columns} spellCheck={false} onChange={(event) => setColumns(event.target.value)} />
         </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={`${id}-keys`}>Primary key (optional)</Label>
+          <Input id={`${id}-keys`} className="font-mono" value={keys} autoComplete="off" spellCheck={false} aria-describedby={`${id}-keys-note`} onChange={(event) => setKeys(event.target.value)} />
+          <p id={`${id}-keys-note`} className="text-sm text-muted-foreground">
+            The name of one of the columns above. For more than one, put a comma between them.
+          </p>
+        </div>
+        </>
       )}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={!name.trim()}>
@@ -96,20 +116,28 @@ function PieceForm({ kinds, editing, onSubmit, onCancel }: { kinds: DiagramKind[
   );
 }
 
+/** A select can't have an empty value, and no column is longer than 80. */
+const WHOLE_TABLE = "-".repeat(81);
+
 function ArrowForm({ nodes, onAdd }: { nodes: DiagramFlowNode[]; onAdd: (arrow: Omit<Diagram["edges"][number], "id">) => boolean }) {
   const id = useId();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  /** "" is the whole table. */
+  const [columns, setColumns] = useState({ from: "", to: "" });
   const [label, setLabel] = useState("");
   const [bothWays, setBothWays] = useState(false);
   const has = (value: string) => nodes.some((node) => node.id === value);
+  const columnsOf = (value: string) => nodes.find((node) => node.id === value)?.data.columns ?? [];
+  const columnIn = (value: string, column: string) => (columnsOf(value).includes(column) ? column : undefined);
   const ready = has(from) && has(to) && from !== to;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!ready) return;
-    if (!onAdd({ source: from, target: to, bothWays, label: label.trim() || undefined })) return;
+    if (!onAdd({ source: from, target: to, sourceColumn: columnIn(from, columns.from), targetColumn: columnIn(to, columns.to), bothWays, label: label.trim() || undefined })) return;
     setTo("");
+    setColumns({ from: "", to: "" });
     setLabel("");
     setBothWays(false);
   }
@@ -132,12 +160,38 @@ function ArrowForm({ nodes, onAdd }: { nodes: DiagramFlowNode[]; onAdd: (arrow: 
     </div>
   );
 
+  const columnPicker = (name: string, table: string, end: "from" | "to") =>
+    columnsOf(table).length > 0 && (
+      <div className="grid min-w-0 gap-1.5">
+        <Label htmlFor={`${id}-${end}-column`}>{name}</Label>
+        <Select value={columnIn(table, columns[end]) ?? WHOLE_TABLE} onValueChange={(value) => setColumns((now) => ({ ...now, [end]: value === WHOLE_TABLE ? "" : value }))}>
+          <SelectTrigger id={`${id}-${end}-column`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={WHOLE_TABLE}>The whole table</SelectItem>
+            {columnsOf(table).map((column) => (
+              <SelectItem key={column} value={column}>
+                {column}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    );
+
   return (
     <form onSubmit={submit} className="grid content-start gap-3 rounded-lg border border-border p-4" aria-label="Add an arrow">
       <p className="font-semibold">Add an arrow</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {picker("From", from, setFrom)}
-        {picker("To", to, setTo)}
+        <div className="grid min-w-0 content-start gap-3">
+          {picker("From", from, setFrom)}
+          {columnPicker("From column", from, "from")}
+        </div>
+        <div className="grid min-w-0 content-start gap-3">
+          {picker("To", to, setTo)}
+          {columnPicker("To column", to, "to")}
+        </div>
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-label`}>What it says (optional)</Label>
@@ -154,7 +208,20 @@ function ArrowForm({ nodes, onAdd }: { nodes: DiagramFlowNode[]; onAdd: (arrow: 
   );
 }
 
-function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
+/** What's drawn, for screen readers, when there are no forms that list it. */
+function DrawingInWords({ diagram }: { diagram: Diagram }) {
+  const { parts, arrows } = diagramToText(diagram);
+  return (
+    <ul className="sr-only" aria-label="Everything in the diagram">
+      {parts.length === 0 && <li>Nothing yet.</li>}
+      {[...parts, ...arrows.map((arrow) => `Arrow: ${arrow}`)].map((line, index) => (
+        <li key={index}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
+function Editor({ initial, kinds, label, onChange, onDescribe }: DiagramEditorProps) {
   const [start] = useState(() => toFlow(initial));
   const [nodes, setNodes, onNodesChange] = useNodesState<DiagramFlowNode>(start.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
@@ -162,6 +229,8 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
   const [said, setSaid] = useState("");
   /** Why the last thing they tried did nothing. */
   const [refused, setRefused] = useState("");
+  const [describingIsOut, setDescribingIsOut] = useState(false);
+  const byHand = !onDescribe || describingIsOut;
   const say = (text: string) => {
     setSaid(text);
     setRefused("");
@@ -210,9 +279,9 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
     return true;
   }
 
-  function addArrow({ source, target, bothWays, label: text }: Omit<Diagram["edges"][number], "id">): boolean {
+  function addArrow({ source, target, sourceColumn, targetColumn, bothWays, label: text }: Omit<Diagram["edges"][number], "id">): boolean {
     if (source === target) return false;
-    if (edges.some((edge) => edge.source === source && edge.target === target)) {
+    if (edges.some((edge) => edge.source === source && edge.target === target && edge.data?.sourceColumn === sourceColumn && edge.data?.targetColumn === targetColumn)) {
       setRefused("That arrow is already there.");
       return false;
     }
@@ -220,9 +289,19 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
       setRefused(`That's the most that fits: ${MAX_ARROWS} arrows.`);
       return false;
     }
-    setEdges((all) => [...all, toFlowEdge({ id: freshId(`${source} to ${target}`, all), source, target, bothWays, label: text })]);
+    setEdges((all) => [...all, toFlowEdge({ id: freshId(`${source} to ${target}`, all), source, target, sourceColumn, targetColumn, bothWays, label: text })]);
     say(`Added an arrow from ${nameOf(source)} to ${nameOf(target)}.`);
     return true;
+  }
+
+  /** Puts in a whole drawing, from what they described or from Undo. */
+  function replaceWith(diagram: Diagram, text: string) {
+    const next = toFlow(diagram);
+    setNodes(next.nodes);
+    setEdges(next.edges);
+    setEditingId(null);
+    say(text);
+    setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1 }), 50);
   }
 
   function removePiece(id: string) {
@@ -234,39 +313,49 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
 
   return (
     <div className="grid gap-4">
-      <div className="ctp-diagram h-96 overflow-hidden rounded-lg border border-border bg-background" role="group" aria-label={`${label}. Everything here can also be done with the forms below.`}>
-        <ReactFlow
-          nodes={nodes}
-          edges={drawn}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={({ source, target }) => addArrow({ source, target })}
-          onNodeDoubleClick={(_event, node) => setEditingId(node.id)}
-          onDelete={(gone) => say(`Removed ${[...gone.nodes.map(({ data }) => data.label), ...(gone.nodes.length === 0 ? gone.edges.map(({ source, target }) => `the arrow from ${nameOf(source)} to ${nameOf(target)}`) : [])].join(", ")}.`)}
-          nodeTypes={diagramNodeTypes}
-          connectionMode={ConnectionMode.Loose}
-          deleteKeyCode={["Backspace", "Delete"]}
-          fitView
-          fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
-          minZoom={0.2}
-          preventScrolling={false}
-          zoomOnScroll={false}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Controls showInteractive={false} />
-        </ReactFlow>
+      <div className={cn("grid gap-4", onDescribe && "lg:h-144 lg:grid-cols-[minmax(0,1fr)_22rem]")}>
+        <div className={cn("ctp-diagram h-96 overflow-hidden rounded-lg border border-border bg-background", onDescribe && "lg:h-full", !byHand && "ctp-diagram--moving")} role="group" aria-label={`${label}. ${byHand ? "Everything here can also be done with the forms below." : "Say what to draw in the chat next to it."}`}>
+          <ReactFlow
+            nodes={nodes}
+            edges={drawn}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={({ source, target, sourceHandle, targetHandle }) => addArrow({ source, target, sourceColumn: columnOf(sourceHandle), targetColumn: columnOf(targetHandle) })}
+            nodesConnectable={byHand}
+            onNodeDoubleClick={(_event, node) => byHand && setEditingId(node.id)}
+            onDelete={(gone) => say(`Removed ${[...gone.nodes.map(({ data }) => data.label), ...(gone.nodes.length === 0 ? gone.edges.map(({ source, target }) => `the arrow from ${nameOf(source)} to ${nameOf(target)}`) : [])].join(", ")}.`)}
+            nodeTypes={diagramNodeTypes}
+            connectionMode={ConnectionMode.Loose}
+            deleteKeyCode={byHand ? ["Backspace", "Delete"] : null}
+            fitView
+            fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+            minZoom={0.2}
+            preventScrolling={false}
+            zoomOnScroll={false}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Controls showInteractive={false} />
+          </ReactFlow>
+        </div>
+        {onDescribe && <DescribeDrawing diagram={fromFlow(nodes, edges)} onAsk={onDescribe} onReplace={replaceWith} onOut={() => setDescribingIsOut(true)} />}
       </div>
-      <p className="text-sm text-muted-foreground">Drag a box to move it. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse.</p>
+      <p className="text-sm text-muted-foreground">
+        {byHand ? "Drag a box to move it. Drag from a dot on one box to another to draw an arrow. The forms do the same without a mouse." : "Drag a table to move it. For everything else, say what you want in the chat."}
+        {kinds.includes("table") && " An arrow between two tables is dashed until it's on a column."}
+      </p>
       {refused && (
         <p role="alert" className="text-sm text-destructive">
           {refused}
         </p>
       )}
-      <div className="grid gap-4 md:grid-cols-2">
-        <PieceForm key={editing?.id ?? "new"} kinds={kinds} editing={editing} onSubmit={savePiece} onCancel={() => setEditingId(null)} />
-        <ArrowForm nodes={nodes} onAdd={addArrow} />
-      </div>
-      {nodes.length > 0 && (
+      {!byHand && <DrawingInWords diagram={fromFlow(nodes, edges)} />}
+      {byHand && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <PieceForm key={editing?.id ?? "new"} kinds={kinds} editing={editing} onSubmit={savePiece} onCancel={() => setEditingId(null)} />
+          <ArrowForm nodes={nodes} onAdd={addArrow} />
+        </div>
+      )}
+      {byHand && nodes.length > 0 && (
         <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Everything in the diagram">
           {nodes.map((node) => (
             <li key={node.id} className="flex items-center gap-2 px-4 py-2">
@@ -287,7 +376,8 @@ function Editor({ initial, kinds, label, onChange }: DiagramEditorProps) {
             </li>
           ))}
           {edges.map((edge) => {
-            const name = `${nameOf(edge.source)} ${edge.data?.bothWays ? "and" : "to"} ${nameOf(edge.target)}`;
+            const end = (id: string, column: unknown) => (typeof column === "string" ? `${nameOf(id)}.${column}` : nameOf(id));
+            const name = `${end(edge.source, edge.data?.sourceColumn)} ${edge.data?.bothWays ? "and" : "to"} ${end(edge.target, edge.data?.targetColumn)}`;
             return (
               <li key={edge.id} className="flex items-center gap-2 px-4 py-2">
                 <span className="min-w-0 flex-1">
