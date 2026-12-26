@@ -247,7 +247,13 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               <DesignAnswerEditor initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} />
             )
           ) : entry ? (
-            <EntryBox claims={claims} helpers={entry.helpers} readOnly={mode === "closed"} onChange={saveClaims} />
+            <EntryBox
+              claims={claims}
+              helpers={entry.helpers}
+              readOnly={mode === "closed"}
+              onChange={saveClaims}
+              logHelper={mode === "work" && <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addQuote} />}
+            />
           ) : repo ? (
             <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
           ) : (
@@ -257,11 +263,6 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
             </div>
           )}
           {mode === "work" && <SaveNote state={ready ? draft.state : "loading"} why={draft.why} kept={draft.kept} />}
-        </div>
-      )}
-      {entry && mode === "work" && (
-        <div inert={turningIn || !ready}>
-          <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addQuote} />
         </div>
       )}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}

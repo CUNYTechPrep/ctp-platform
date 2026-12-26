@@ -9,6 +9,8 @@ const onUse = fn<OnUse>();
 const LOG = `You: ${"Add a search box to the list of parts. ".repeat(6)}\n\nAgent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.\nPASSWORD=made-up`;
 const advice = { moments: [{ quote: "No, only touch the search file.", why: "You kept the change small, so your team could review it in a minute." }], advice: "Say which files it may touch before it starts.", written: false };
 
+const open = (canvas: ReturnType<typeof within>) => userEvent.click(canvas.getByRole("button", { name: "Help me pick a part" }));
+
 const meta = {
   title: "Homework/LogHelper",
   component: LogHelper,
@@ -35,7 +37,8 @@ export const FromLogToEntry: Story = {
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { advice } });
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByLabelText("Your log"));
+    await open(canvas);
+    await userEvent.click(canvas.getByLabelText("The whole session"));
     await userEvent.paste(LOG);
     await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
     const ready = await canvas.findByLabelText<HTMLTextAreaElement>("This is what goes to Claude");
@@ -55,6 +58,7 @@ export const FromLogToEntry: Story = {
 export const FromAFile: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await open(canvas);
     const lines = LOG.split("\n\n").map((content) => JSON.stringify({ message: { role: "user", content } }));
     await userEvent.upload(canvas.getByLabelText("Or pick the session's file"), new File([lines.join("\n")], "session.jsonl"));
     await expect(await canvas.findByLabelText("This is what goes to Claude")).toBeVisible();
@@ -64,7 +68,8 @@ export const FromAFile: Story = {
 export const TooShort: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.type(canvas.getByLabelText("Your log"), "Fix it");
+    await open(canvas);
+    await userEvent.type(canvas.getByLabelText("The whole session"), "Fix it");
     await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
     await expect(canvas.getByRole("alert")).toHaveTextContent("too little to read");
   },
@@ -76,7 +81,8 @@ export const NoRoom: Story = {
     post.mockResolvedValue({ status: 200, data: { advice } });
     onUse.mockReturnValue(false);
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByLabelText("Your log"));
+    await open(canvas);
+    await userEvent.click(canvas.getByLabelText("The whole session"));
     await userEvent.paste(LOG);
     await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Send it and get suggestions" }));
@@ -91,7 +97,8 @@ export const CantAnswer: Story = {
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 503, data: { message: "The helper can't answer right now. Try again in a minute." } });
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByLabelText("Your log"));
+    await open(canvas);
+    await userEvent.click(canvas.getByLabelText("The whole session"));
     await userEvent.paste(LOG);
     await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Send it and get suggestions" }));
@@ -101,4 +108,28 @@ export const CantAnswer: Story = {
   },
 };
 
-export const Out: Story = { args: { toClaude: false } };
+/** Closed until they ask for it, and closing it doesn't lose what they pasted. */
+export const Closed: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const button = canvas.getByRole("button", { name: "Help me pick a part" });
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(canvas.getByLabelText("The whole session")).not.toBeVisible();
+    await userEvent.click(button);
+    await userEvent.type(canvas.getByLabelText("The whole session"), "You: Why?");
+    await userEvent.click(button);
+    await expect(canvas.getByLabelText("The whole session")).not.toBeVisible();
+    await userEvent.click(button);
+    await expect(canvas.getByLabelText("The whole session")).toHaveValue("You: Why?");
+    await userEvent.click(button);
+  },
+};
+
+export const Out: Story = {
+  args: { toClaude: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "What to look for" }));
+    await expect(canvas.getByText("You noticed something wrong before it went out.")).toBeVisible();
+  },
+};
