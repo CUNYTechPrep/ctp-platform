@@ -13,7 +13,7 @@ import { loadFlagged } from "@/lib/homework/share";
 import { nextReview, REVIEWS } from "@/lib/homework/share-state";
 import { currentWeek } from "@/lib/homework/weeks";
 
-export const metadata: Metadata = { title: "Homework review | CTP Spring Platform" };
+export const metadata: Metadata = { title: "Homework review | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 export function InviteView({ email, token }: { email: string; token: string }) {
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Welcome to CTP" description="CUNY Tech Prep staff invited you to the Spring Platform." />
+      <PageHeader title="Welcome to CTP" description="CUNY Tech Prep staff invited you to the Engineering Platform." />
       <EmptyState
         icon={<Mail aria-hidden="true" />}
         title="Your account is ready"

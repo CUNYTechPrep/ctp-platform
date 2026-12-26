@@ -14,7 +14,7 @@ import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-ac
 import { loadSectionGrid } from "@/lib/homework/review";
 import { weekParam } from "@/lib/homework/weeks";
 
-export const metadata: Metadata = { title: "Who turned in what | CTP Spring Platform" };
+export const metadata: Metadata = { title: "Who turned in what | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

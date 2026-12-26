@@ -11,7 +11,7 @@ import { readRuntimeEnv } from "@/lib/env";
 import { SignInView } from "./sign-in-view";
 
 export const metadata: Metadata = {
-  title: "Sign in | CTP Spring Platform",
+  title: "Sign in | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";
