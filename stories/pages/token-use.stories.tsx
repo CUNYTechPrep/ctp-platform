@@ -1,0 +1,66 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, within } from "storybook/test";
+
+import { TokensView } from "@/app/admin/tokens/tokens-view";
+import { TokenTable } from "@/app/homework/token-table";
+import type { PlatformTokens, Used } from "@/lib/ai/tokens";
+
+const used = (tokensIn: number, tokensOut: number, requests: number, people: number): Used => ({ tokensIn, tokensOut, requests, people });
+const none = used(0, 0, 0, 0);
+const days = Array.from({ length: 30 }, (_, index) => ({ day: `2027-03-${String(index + 1).padStart(2, "0")}`, used: index % 7 === 5 ? none : used(9_000 + ((index * 7_919) % 31_000), 1_200 + ((index * 577) % 2_600), 20, 9) }));
+const tokens: PlatformTokens = {
+  all: used(612_400, 61_300, 548, 41),
+  days,
+  features: [
+    { feature: "INTERVIEWER", used: used(402_000, 38_200, 310, 33) },
+    { feature: "HINTS", used: used(118_000, 9_100, 121, 28) },
+    { feature: "TRYING", used: used(92_400, 14_000, 117, 4) },
+  ],
+  items: [
+    { itemId: "a", week: 2, title: "Which plants are thirsty?", used: used(410_000, 41_000, 340, 30) },
+    { itemId: "b", week: 1, title: "Tables for a vet's office", used: used(202_400, 20_300, 208, 22) },
+  ],
+  people: [
+    { userId: "1", name: "Maya Okafor", used: used(61_000, 5_100, 44, 1) },
+    { userId: "2", name: null, used: used(22_000, 2_400, 19, 1) },
+  ],
+};
+
+const meta = { title: "Pages/TokenUse", component: TokensView, args: { tokens, period: 30 }, parameters: { layout: "padded" } } satisfies Meta<typeof TokensView>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Platform: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("673,700")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "30 days" })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(canvas.getByText("Show each day as a table"));
+    const table = canvas.getByRole("region", { name: "Tokens for each day" });
+    await expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent("Mar 30");
+  },
+};
+
+export const NothingUsed: Story = {
+  args: { tokens: { all: none, days: days.map(({ day }) => ({ day, used: none })), features: [], items: [], people: [] } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Nothing used yet")).toBeVisible();
+  },
+};
+
+export const OnTheHomeworkPage: Story = {
+  render: () => (
+    <TokenTable
+      items={[
+        { itemId: "a", week: 1, title: "Which plants are thirsty?", used: used(40_000, 4_000, 60, 11), features: { INTERVIEWER: 30_000, HINTS: 14_000 } },
+        { itemId: "b", week: 1, title: "Tables for a vet's office", used: used(9_000, 900, 12, 3), features: { DRAWING: 9_900 } },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole("rowheader", { name: /plants/ }).closest("tr")!;
+    await expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["30,000", "14,000", "0", "44,000", "11", "4,000"]);
+  },
+};
+
+export const NothingOnTheHomeworkPage: Story = { render: () => <TokenTable items={[]} /> };

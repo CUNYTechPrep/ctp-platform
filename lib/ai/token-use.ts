@@ -1,0 +1,92 @@
+// What the help from Claude used, in tokens. The numbers were saved with each
+// reply. What anyone wrote isn't in the database, and nothing here says what
+// a request was about.
+
+import type { Db } from "../auth/store";
+import { startOfDayInNewYork } from "../homework/weeks";
+import { total, type HomeworkTokens, type Period, type PlatformTokens, type TokenFeature, type Used } from "./tokens";
+
+const DAY = 24 * 60 * 60 * 1000;
+/** Midnight in New York, so many days ago that today is the last of them. */
+export const startOfPeriod = (days: number, now: Date) => startOfDayInNewYork(new Date(startOfDayInNewYork(now).getTime() + DAY / 2 - (days - 1) * DAY));
+
+type Row = { by: number; day: string | null; feature: TokenFeature | null; itemId: string | null; userId: string | null } & Used;
+
+// Fixed text, put together below. Every value goes in as $1, never into the text.
+//
+// A hint from the interviewer is saved as a hint and as a line in the chat, with
+// the same tokens. It's counted once, with the hints.
+const USED = `
+  SELECT 'HINTS' AS feature, s."itemId", s."userId", h."createdAt", h."tokensIn", h."tokensOut" FROM hints h JOIN submissions s ON s.id = h."submissionId"
+  UNION ALL
+  SELECT CASE WHEN looking THEN 'TRYING' WHEN kind = 'FEEDBACK' THEN 'FEEDBACK' ELSE 'INTERVIEWER' END, "itemId", "userId", "createdAt", "tokensIn", "tokensOut" FROM chat_messages WHERE kind <> 'HINT'
+  UNION ALL
+  SELECT 'DRAWING', "itemId", "userId", "createdAt", "tokensIn", "tokensOut" FROM drawing_asks
+  UNION ALL
+  SELECT 'LOG', "itemId", "userId", "createdAt", "tokensIn", "tokensOut" FROM log_reads`;
+
+const SUMS = `count(*)::int AS requests, sum("tokensIn")::float8 AS "tokensIn", sum("tokensOut")::float8 AS "tokensOut", count(DISTINCT "userId")::int AS people`;
+
+const toUsed = ({ requests, tokensIn, tokensOut, people }: Used): Used => ({ requests, tokensIn, tokensOut, people });
+const mostFirst = <T extends { used: Used }>(rows: T[]) => rows.sort((a, b) => total(b.used) - total(a.used));
+
+async function titlesOf(db: Db, ids: string[]) {
+  const items = await db.homeworkItem.findMany({ where: { id: { in: ids } }, select: { id: true, week: true, position: true, versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } });
+  return new Map(items.map(({ id, week, position, versions }) => [id, { week, position, title: versions[0]?.title ?? "Untitled" }]));
+}
+
+const NOTHING: Used = { requests: 0, tokensIn: 0, tokensOut: 0, people: 0 };
+const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** For staff: everything the platform asked Claude for in the last so many days. */
+export async function loadPlatformTokens(db: Db, days: Period, now: Date): Promise<PlatformTokens> {
+  const since = startOfPeriod(days, now);
+  // GROUPING says which of the four a row was not grouped by, one bit each.
+  const rows = await db.$queryRawUnsafe<Row[]>(`
+    WITH used AS (${USED}), counted AS (
+      SELECT *, to_char("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day
+      FROM used WHERE "tokensIn" + "tokensOut" > 0 AND "createdAt" >= $1::timestamptz AT TIME ZONE 'UTC'
+    )
+    SELECT GROUPING(day, feature, "itemId", "userId")::int AS by, day, feature, "itemId", "userId", ${SUMS}
+    FROM counted GROUP BY GROUPING SETS ((day), (feature), ("itemId"), ("userId"), ())`, since.toISOString());
+  const grouped = (by: number) => rows.filter((row) => row.by === by);
+  const perItem = grouped(0b1101);
+  const perPerson = mostFirst(grouped(0b1110).map((row) => ({ userId: row.userId!, used: toUsed(row) }))).slice(0, 10);
+  const [titles, users] = await Promise.all([titlesOf(db, perItem.map(({ itemId }) => itemId!)), db.user.findMany({ where: { id: { in: perPerson.map(({ userId }) => userId) } }, select: { id: true, name: true, githubLogin: true } })]);
+  const everyDay = Array.from({ length: days }, (_, index) => NEW_YORK_DAY.format(new Date(since.getTime() + DAY / 2 + index * DAY)));
+  const perDay = new Map(grouped(0b0111).map((row) => [row.day, toUsed(row)]));
+  const all = grouped(0b1111)[0];
+  return {
+    all: all && all.requests > 0 ? toUsed(all) : NOTHING,
+    days: everyDay.map((day) => ({ day, used: perDay.get(day) ?? NOTHING })),
+    features: mostFirst(grouped(0b1011).map((row) => ({ feature: row.feature!, used: toUsed(row) }))),
+    items: mostFirst(perItem.map((row) => ({ itemId: row.itemId!, week: titles.get(row.itemId!)!.week, title: titles.get(row.itemId!)!.title, used: toUsed(row) }))),
+    people: perPerson.map((row) => {
+      const user = users.find(({ id }) => id === row.userId);
+      return { ...row, name: user?.name.trim() || user?.githubLogin || null };
+    }),
+  };
+}
+
+/** For instructors: what fellows used on each piece of homework in these cohorts, in the order of the homework. */
+export async function loadHomeworkTokens(db: Db, cohortIds: string[]): Promise<HomeworkTokens[]> {
+  const rows = await db.$queryRawUnsafe<Row[]>(`
+    WITH used AS (${USED}), counted AS (
+      SELECT used.* FROM used JOIN homework_items i ON i.id = used."itemId"
+      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND i."cohortId" = ANY($1)
+    )
+    SELECT GROUPING(feature)::int AS by, feature, "itemId", ${SUMS}
+    FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, cohortIds);
+  const items = rows.filter(({ by }) => by === 1);
+  const titles = await titlesOf(db, items.map(({ itemId }) => itemId!));
+  const place = ({ itemId }: Row) => titles.get(itemId!)!;
+  return items
+    .sort((a, b) => place(a).week - place(b).week || place(a).position - place(b).position)
+    .map((row) => ({
+      itemId: row.itemId!,
+      week: place(row).week,
+      title: place(row).title,
+      used: toUsed(row),
+      features: Object.fromEntries(rows.filter(({ by, itemId }) => by === 0 && itemId === row.itemId).map((part) => [part.feature!, total(part)])),
+    }));
+}
