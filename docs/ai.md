@@ -192,7 +192,9 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 
 - **Now** has the limits that hold at the moment, and says which ones staff set
 - An empty box is the router's default, and 0 turns that part off for everyone. The router says how high each can go
-- Only what changed is sent, and `audit_logs` has it (`router_limits.changed`)
+- Only what changed is sent. `audit_logs` gets `router_limits.change_asked` before the router is asked, and if that can't be
+  written, nothing is sent. Then `router_limits.changed` or `router_limits.change_refused` says what came of it. Without
+  either, the answer was unclear, or the database stopped: look at the limits on the page
 - The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
 - Without `CLASSROOM_ROUTER_LIMITS_TOKEN` the page says it isn't set up
 
@@ -205,7 +207,8 @@ token and route as the money limits, with `tokens` in place of `limits`.
   "prompt is too long: 123456 tokens > 100000 maximum". A reply stops at its limit
 - For `code` and `summarize` the count is an estimate, and the message ends in `(estimated)`
 - **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
-  the one for every key, and null takes it away. `audit_logs` has `router_key.prompt_limit_changed`
+  the one for every key, and null takes it away. It's written down the same way, as `router_key.prompt_limit_change_asked`, and
+  then `router_key.prompt_limit_changed` or `router_key.prompt_limit_change_refused`
 - The list of keys has `prompt_tokens` for each key: the limit now, and its own one or null. A profile shows a fellow the limit
   of their own keys
 - A router without token limits leaves `tokens` out, and then the page has no section for them
