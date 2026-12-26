@@ -224,7 +224,7 @@ export const AskingForHints: Story = {
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { hints: [{ tier: 1, text: "Who else has to do something before the book is at the desk?" }], block: "locked" } });
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/Your account isn't sent/)).toBeVisible();
+    await expect(canvas.getByText(/Claude isn't told who you are/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Get a hint" })).toBeDisabled();
     await userEvent.type(canvas.getByLabelText("Your answer"), "They press Hold.");
     await userEvent.click(canvas.getByRole("button", { name: "Get a hint" }));
@@ -595,7 +595,7 @@ export const LookingWithTheInterviewer: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/You can't read a fellow's chat/)).toBeVisible();
-    await expect(canvas.getByText(/neither is anything you try in the answer/)).toBeVisible();
+    await expect(canvas.getByText(/nothing you try in the answer or that a fellow wrote is sent/)).toBeVisible();
     for (const name of [/^I'm stuck/, /^I'm done/, /^Turn in/]) await expect(canvas.queryByRole("button", { name })).toBeNull();
     await userEvent.type(canvas.getByLabelText("Your message"), "What if the list is empty?");
     await expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled();

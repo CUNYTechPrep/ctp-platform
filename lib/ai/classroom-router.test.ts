@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getRouter, makeAsk, MAX_REPLY_TOKENS } from "./classroom-router";
+import { getRouter, hasRouter, makeAsk, MAX_REPLY_TOKENS } from "./classroom-router";
 
 const request = { messages: [{ role: "system" as const, content: "Be short." }, { role: "user" as const, content: "Hello" }], reply: { name: "hint", schema: { type: "object" } } };
 const completion = (content: unknown, finish_reason = "stop") => Response.json({ choices: [{ message: { content }, finish_reason }], usage: { prompt_tokens: 40, completion_tokens: 9 } });
@@ -12,7 +12,7 @@ function ask(...answers: (Response | Error)[]) {
     return next;
   });
   const wait = vi.fn(async () => {});
-  return { fetcher, wait, asked: makeAsk({ url: "https://router.example/v1/chat/completions", key: "k", model: "haiku" }, { fetcher, wait })(request) };
+  return { fetcher, wait, asked: makeAsk({ url: "https://router.example/v1/chat/completions", key: "k", model: "haiku" }, "user_1", { fetcher, wait })(request) };
 }
 
 describe("the classroom router", () => {
@@ -32,6 +32,31 @@ describe("the classroom router", () => {
       reasoning_effort: "low",
       response_format: { type: "json_schema", json_schema: { name: "hint", strict: true, schema: { type: "object" } } },
     });
+  });
+
+  const sentBy = async (onBehalfOf: string | null, url = "https://router.example/v1/chat/completions") => {
+    const fetcher = vi.fn<typeof fetch>(async () => completion("{}"));
+    await makeAsk({ url, key: "k", model: "haiku" }, onBehalfOf, { fetcher })(request);
+    const [, init] = fetcher.mock.calls[0]!;
+    return { header: new Headers(init!.headers).get("x-on-behalf-of"), body: String(init!.body) };
+  };
+
+  it("says who it's for in a header, and never in the body", async () => {
+    const { header, body } = await sentBy("cmabc_1-X");
+    expect(header).toBe("cmabc_1-X");
+    expect(body).not.toContain("cmabc_1-X");
+  });
+
+  it("sends no header for nobody, or for what isn't an id, like an email address", async () => {
+    for (const id of [null, "", "ana@example.com", "Ana Diaz", "a\nb", "x".repeat(65)]) expect((await sentBy(id)).header).toBeNull();
+  });
+
+  it("doesn't tell a provider who it's for", async () => expect((await sentBy("cmabc", "https://api.anthropic.com/v1/chat/completions")).header).toBeNull());
+
+  it("says it again on a second try", async () => {
+    const { fetcher, asked } = ask(new Response("", { status: 429 }), completion("{}"));
+    await asked;
+    expect(fetcher.mock.calls.map(([, init]) => new Headers(init!.headers).get("x-on-behalf-of"))).toEqual(["user_1", "user_1"]);
   });
 
   it("reads JSON that came in a code block", async () => {
@@ -74,13 +99,15 @@ describe("the classroom router", () => {
 
   it("is null until all three settings are there", async () => {
     const env = { CLASSROOM_ROUTER_URL: "https://router.example/v1/", CLASSROOM_ROUTER_KEY: "k", CLASSROOM_ROUTER_MODEL: "haiku" };
-    expect(await getRouter(env)).toBeTypeOf("function");
-    for (const name of Object.keys(env)) expect(await getRouter({ ...env, [name]: " " })).toBeNull();
+    expect(await getRouter(null, env)).toBeTypeOf("function");
+    expect(await hasRouter(env)).toBe(true);
+    expect(await hasRouter({ ...env, CLASSROOM_ROUTER_KEY: "" })).toBe(false);
+    for (const name of Object.keys(env)) expect(await getRouter(null, { ...env, [name]: " " })).toBeNull();
   });
 
   it("only sends the key over https, or to this computer", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const at = (url: string) => getRouter({ CLASSROOM_ROUTER_URL: url, CLASSROOM_ROUTER_KEY: "k", CLASSROOM_ROUTER_MODEL: "haiku" });
+    const at = (url: string) => getRouter(null, { CLASSROOM_ROUTER_URL: url, CLASSROOM_ROUTER_KEY: "k", CLASSROOM_ROUTER_MODEL: "haiku" });
     expect(await at("http://localhost:8790/v1")).toBeTypeOf("function");
     for (const url of ["http://router.example/v1", "http://localhost.example/v1"]) expect(await at(url)).toBeNull();
     expect(log).toHaveBeenCalledTimes(2);

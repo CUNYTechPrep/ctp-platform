@@ -184,7 +184,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
               {out === null && (
                 <div className="grid gap-2">
                   <p id="message-note" className="max-w-prose text-sm text-muted-foreground">
-                    {looking ? "What you write here goes to Claude the way you wrote it. Your account isn't sent, and neither is anything you try in the answer or anything a fellow wrote." : "What you write here and your work go to Claude the way you wrote them. Your account isn't sent."}
+                    {looking ? "What you write here goes to Claude the way you wrote it. Claude isn't told who you are, and nothing you try in the answer or that a fellow wrote is sent." : "What you write here and your work go to Claude the way you wrote them. Claude isn't told who you are."}
                   </p>
                   <Label htmlFor="message">Your message</Label>
                   <Textarea id="message" rows={2} value={text} maxLength={MAX_MESSAGE_CHARS} aria-describedby="message-note message-keys" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />

@@ -31,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!say.success) return errorResponse(400, "bad_request", `Write a message of up to ${MAX_MESSAGE_CHARS.toLocaleString("en-US")} characters.`);
     if (say.data.openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
     // A page that showed the interviewer as out never said that anything goes to Claude.
-    const router = say.data.toClaude ? await getRouter() : null;
+    const router = say.data.toClaude ? await getRouter(userId) : null;
     const said = await talk(db, { place, userId, itemId: id, now: new Date(), looking }, say.data, router, say.data.kept);
     if (said.result === "missing") return nothingHere();
     if (said.result === "busy") return errorResponse(409, "conflict", "Your last message is still being answered, maybe in another tab.");

@@ -226,7 +226,7 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
           )}
         </div>
         <p id={`${id}-note`} className="text-xs text-muted-foreground">
-          What you type here and your drawing go to Claude. Your account isn&apos;t sent. {!kept || stays === false ? "This chat goes when you leave the page, so download it if you want to keep it." : "This chat is only in this browser. On a shared computer, clear it before you go."}
+          What you type here and your drawing go to Claude. Claude isn&apos;t told who you are. {!kept || stays === false ? "This chat goes when you leave the page, so download it if you want to keep it." : "This chat is only in this browser. On a shared computer, clear it before you go."}
         </p>
       </div>
     </section>

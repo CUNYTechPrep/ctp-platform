@@ -299,6 +299,8 @@ describe("feedback", () => {
     expect(text).toContain("Your work\n3 of 5 tests pass.\nKeep: “longest = names[0]”");
     expect(text).toContain("How you talked it through\nKeep: “longest name so far”");
     const { messages } = ask.mock.calls[0]![0];
+    // Who asks is for the router alone, in a header (lib/ai/classroom-router.ts).
+    expect(JSON.stringify(messages)).not.toContain(people.ana!.id);
     expect(messages.map(({ role }) => role)).toEqual(["system", "user"]);
     expect(messages[1]!.content).toContain("I keep the longest name so far");
     expect(messages[0]!.content).not.toContain("longest name so far");

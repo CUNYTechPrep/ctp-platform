@@ -10,7 +10,7 @@ import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { SharedNotice } from "@/components/homework/shared-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { getRouter } from "@/lib/ai/classroom-router";
+import { hasRouter } from "@/lib/ai/classroom-router";
 import { allowedKinds } from "@/lib/homework/design-answers";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
@@ -31,13 +31,13 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const { week: weekText, slug } = await params;
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
-  const router = await getRouter();
+  const toClaude = await hasRouter();
   const { problem, helpers, interview, hints, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
     const who = { place, userId, itemId: problem.itemId, now: new Date() };
-    const interview = await loadInterview(db, { ...who, looking: !canWork }, router !== null);
+    const interview = await loadInterview(db, { ...who, looking: !canWork }, toClaude);
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
     const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place.cohortId, userId) : [];
     return { problem, helpers, interview, hints, userId, sectionName: place.sectionName, inSection, canWork };
@@ -71,7 +71,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries, helpers } : null}
       interview={interview}
       hints={hints}
-      toClaude={router !== null}
+      toClaude={toClaude}
       turnIn={{
         turnedIn: work?.status === "SUBMITTED" && work.submittedAt ? formatClassTime(work.submittedAt) : null,
         due: due && formatClassTime(due),

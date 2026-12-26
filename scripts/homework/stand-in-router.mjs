@@ -73,10 +73,10 @@ createServer(async (request, response) => {
   if (["GET", "POST"].includes(request.method) && request.url === "/admin/keys") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     if (request.method === "GET") return response.end(JSON.stringify({ keys: CODE_KEYS }));
-    const { name, scopes = ["generate", "vision"], expires } = JSON.parse(body);
+    const { name, scopes = ["generate", "vision"], expires, on_behalf_of } = JSON.parse(body);
     const id = randomBytes(4).toString("hex");
-    CODE_KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 5 });
-    return response.writeHead(201).end(JSON.stringify({ id, name, scopes, expires, key: `sk-made-up-${id}` }));
+    CODE_KEYS.push({ id, name, scopes, expires, on_behalf_of, code_usd_used_this_month: 0, code_usd_per_month: 5 });
+    return response.writeHead(201).end(JSON.stringify({ id, name, scopes, expires, on_behalf_of, key: `sk-made-up-${id}` }));
   }
   const change = /^\/admin\/keys\/(\w+)\/state$/.exec(request.url ?? "");
   if (request.method === "POST" && change) {
@@ -99,7 +99,7 @@ createServer(async (request, response) => {
   if (response.writableEnded) return undefined;
   const words = (text) => Math.round(text.length / 4);
   const content = JSON.stringify(reply);
-  console.log(`${name}: ${content}`);
+  console.log(`${name}, for ${request.headers["x-on-behalf-of"] ?? "nobody"}: ${content}`);
   return response.end(
     JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content) } }),
   );

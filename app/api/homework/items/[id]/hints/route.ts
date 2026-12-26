@@ -18,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!body.success) return errorResponse(422, "validation", "Send { openedBy, toClaude }.");
     if (body.data.openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
     // A page from before Claude was set up never said that their work goes there, so it gets the written hint.
-    const router = body.data.toClaude ? await getRouter() : null;
+    const router = body.data.toClaude ? await getRouter(userId) : null;
     const state = await nextHint(db, { place, userId, itemId: id, now: new Date(), ask: true, router });
     return state ? jsonResponse(state) : nothingHere();
   });

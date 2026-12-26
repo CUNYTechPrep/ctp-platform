@@ -33,7 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!body.success) return errorResponse(422, "validation", `Send { openedBy, text, diagram, earlier }, with up to ${MAX_DESCRIPTION_CHARS.toLocaleString("en-US")} characters of text.`);
     const { openedBy, ...asked } = body.data;
     if (openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
-    const router = await getRouter();
+    const router = await getRouter(userId);
     if (!router) return errorResponse(503, "unavailable", OUT);
     const answer = await describeDrawing(db, { place, userId, itemId: id, now: new Date() }, asked, router);
     if (answer.result === "missing") return nothingHere();

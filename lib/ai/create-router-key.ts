@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import type { Db } from "../auth/store";
 import { stringVar, type RuntimeEnv } from "../env";
+import { routerUserId } from "./classroom-router";
 import { stopsAfter } from "./key-dates";
 import { KEY_KINDS, linkKey, refusalFor, routerIdSchema, type KeyKind } from "./router-keys";
 
@@ -29,14 +30,16 @@ export const keyMaker = (env: RuntimeEnv) => routerWith(env, "CLASSROOM_ROUTER_C
 type Made = { made: "yes"; id: string; key: string; expires: string | null } | { made: "no" } | { made: "unknown" };
 
 /** "no" only when the router said so. Without a clear answer there may be a key. */
-async function makeKey({ url, token }: Router, kind: KeyKind, expires: Date | null, fetcher: typeof fetch): Promise<Made> {
+async function makeKey({ url, token }: Router, userId: string, kind: KeyKind, expires: Date | null, fetcher: typeof fetch): Promise<Made> {
+  const onBehalfOf = routerUserId(userId);
   try {
     const response = await fetcher(url, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
       // The router puts key names in its logs, so there's no name of a person in it. Without
-      // scopes the router gives every model but code.
-      body: JSON.stringify({ name: `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`, ...(kind === "CODE" ? { scopes: ["code"] } : {}), ...(expires ? { expires: expires.toISOString() } : {}) }),
+      // scopes the router gives every model but code. With the id, its own records can say who each
+      // request was for. A router that doesn't know that field leaves it out.
+      body: JSON.stringify({ name: `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`, ...(kind === "CODE" ? { scopes: ["code"] } : {}), ...(expires ? { expires: expires.toISOString() } : {}), ...(onBehalfOf ? { on_behalf_of: onBehalfOf } : {}) }),
       // A redirect could take the token to another address.
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -65,7 +68,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   const refusal = await refusalFor(db, userId);
   if (refusal) return refusal;
 
-  const made = await makeKey(router, kind, expires, fetcher);
+  const made = await makeKey(router, userId, kind, expires, fetcher);
   if (made.made === "no") return { ok: false, status: 502, message: "The classroom router refused to make a key. Check its settings." };
   if (made.made === "unknown") return { ok: false, status: 502, message: "We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again." };
 

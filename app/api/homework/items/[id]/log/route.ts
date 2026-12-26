@@ -30,7 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const body = bodySchema.safeParse(json);
     if (!body.success) return errorResponse(422, "validation", `Send between ${MIN_LOG_CHARS} and ${MAX_LOG_CHARS.toLocaleString("en-US")} characters.`);
     if (body.data.openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
-    const router = await getRouter();
+    const router = await getRouter(userId);
     if (!router) return errorResponse(503, "unavailable", OUT);
     const read = await readLog(db, { place, userId, itemId: id, now: new Date() }, body.data.log, router);
     if (read.result === "missing") return nothingHere();

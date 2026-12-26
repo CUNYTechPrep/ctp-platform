@@ -24,7 +24,19 @@ export const MAX_REPLY_TOKENS = 3_000;
 const TIMEOUT_MS = 20_000;
 const RETRY_AFTER_MS = 1_000;
 
+/**
+ * Who a request is for: the id of their account here, for the router's own count of who used what.
+ * Null when it's for nobody. It only goes in a header to the router, never in a message, so Claude doesn't get it.
+ */
+export type OnBehalfOf = string | null;
+const USER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** An id as the router takes it. Anything else is left out, because the router would refuse it. */
+export const routerUserId = (id: OnBehalfOf) => (id !== null && USER_ID.test(id) ? id : null);
+
 type Settings = { url: string; key: string; model: string };
+
+/** On your own computer the address can be Anthropic's (docs/ai.md), and no id goes to a provider. */
+const isProvider = (url: string) => /(^|\.)anthropic\.com$/.test(new URL(url).hostname);
 
 function settingsFrom(env: RuntimeEnv): Settings | null {
   const [url, key, model] = ["CLASSROOM_ROUTER_URL", "CLASSROOM_ROUTER_KEY", "CLASSROOM_ROUTER_MODEL"].map((name) => stringVar(env, name));
@@ -51,10 +63,12 @@ const unwrap = (text: string) => /^\s*```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/.e
 
 type Completion = { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null;
 
-export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) }: { fetcher?: typeof fetch; wait?: (ms: number) => Promise<void> } = {}): AskRouter {
+export function makeAsk(settings: Settings, onBehalfOf: OnBehalfOf, { fetcher = fetch, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) }: { fetcher?: typeof fetch; wait?: (ms: number) => Promise<void> } = {}): AskRouter {
+  const id = isProvider(settings.url) ? null : routerUserId(onBehalfOf);
+  const headers = { "content-type": "application/json", authorization: `Bearer ${settings.key}`, ...(id ? { "x-on-behalf-of": id } : {}) };
   const post = async (body: string): Promise<Response | null> => {
     try {
-      return await fetcher(settings.url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${settings.key}` }, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      return await fetcher(settings.url, { method: "POST", headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
       return null;
     }
@@ -96,8 +110,11 @@ export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: numbe
   };
 }
 
-/** Null when the router isn't set up here. */
-export async function getRouter(env?: RuntimeEnv): Promise<AskRouter | null> {
+/** The router, for one person's requests. Null when it isn't set up here. */
+export async function getRouter(onBehalfOf: OnBehalfOf, env?: RuntimeEnv): Promise<AskRouter | null> {
   const settings = settingsFrom(env ?? (await readRuntimeEnv()));
-  return settings && makeAsk(settings);
+  return settings && makeAsk(settings, onBehalfOf);
 }
+
+/** For a page that only has to know if there's help from Claude. */
+export const hasRouter = async (env?: RuntimeEnv): Promise<boolean> => settingsFrom(env ?? (await readRuntimeEnv())) !== null;
