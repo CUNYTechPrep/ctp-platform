@@ -71,11 +71,11 @@ afterAll(async () => {
 
 describe("sections and access", () => {
   it("connects people to the section they were added to, and gives nobody else anything", async () => {
-    expect(await saveSections(db, sections([{ github: login("tue"), role: "FELLOW" }, { github: login("ta"), role: "TA" }]))).toEqual({ ok: true });
+    expect(await saveSections(db, sections([{ github: login("tue"), role: "FELLOW" }, { github: login("ta"), role: "TA" }]))).toMatchObject({ ok: true });
     const [tue, fri, ta, teacher, stranger] = await Promise.all(["tue", "fri", "ta", "teacher", "stranger"].map(viewer));
     const tuesday = { id: tue!.places[0]!.sectionId, cohortId };
     const friday = { id: fri!.places[0]!.sectionId, cohortId };
-    const work = { userId: tue!.userId, cohortId, sectionId: null, authorSections: [tuesday] };
+    const work = { authorClosed: false, userId: tue!.userId, cohortId, sectionId: null, authorSections: [tuesday] };
 
     expect([tue, fri, ta, teacher, stranger].map((who) => canReadSubmission(who!, work))).toEqual([true, false, true, true, false]);
     // The author is in this section too, and the homework is from another cohort.
@@ -134,7 +134,7 @@ describe("sections and access", () => {
     const [tuesday, friday] = both.sections as [(typeof both.sections)[number], (typeof both.sections)[number]];
     const mover = { github: login("early"), role: "FELLOW" as const };
     expect(await saveSections(db, { ...both, sections: [{ ...friday, members: [...friday.members, mover] }] })).toEqual({ ok: false, message: expect.stringContaining("already a fellow in tuesday") });
-    expect(await saveSections(db, { ...both, sections: [{ ...tuesday, members: [] }, { ...friday, members: [...friday.members, mover] }] })).toEqual({ ok: true });
+    expect(await saveSections(db, { ...both, sections: [{ ...tuesday, members: [] }, { ...friday, members: [...friday.members, mover] }] })).toMatchObject({ ok: true });
     await saveSections(db, both);
   });
 

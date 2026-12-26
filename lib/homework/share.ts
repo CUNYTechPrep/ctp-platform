@@ -11,11 +11,11 @@ import { canBeShared, hasItem, type HomeworkReview } from "./share-state";
 export async function flagToShare(db: Db, viewer: HomeworkViewer, submissionId: string, note: string | null): Promise<"saved" | "missing" | "not-turned-in"> {
   const submission = await db.submission.findUnique({
     where: { id: submissionId },
-    select: { userId: true, itemId: true, status: true, item: { select: { kind: true, cohortId: true, sectionId: true } }, user: { select: { sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
+    select: { userId: true, itemId: true, status: true, item: { select: { kind: true, cohortId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
   });
-  if (!submission || submission.userId === viewer.userId) return "missing";
+  if (!submission || submission.userId === viewer.userId || submission.user.status === "CLOSED") return "missing";
   const { userId, itemId, status, item, user } = submission;
-  if (!canBeShared(item.kind) || !canReadSubmission(viewer, { userId, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
+  if (!canBeShared(item.kind) || !canReadSubmission(viewer, { userId, authorClosed: false, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
   if (note !== null && status !== "SUBMITTED") return "not-turned-in";
   await db.$transaction(async (tx) => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
@@ -41,6 +41,7 @@ export async function loadFlagged(db: Db, section: ReviewSection, review: Homewo
   const rows = await db.shareFlag.findMany({
     where: {
       submission: {
+        user: { status: { not: "CLOSED" } },
         // Homework for this section only stays on its list when its fellow moves.
         OR: [{ item: { sectionId: section.id } }, { item: { sectionId: null }, user: { sectionMemberships: { some: { sectionId: section.id, role: "FELLOW" } } } }],
         item: { cohortId: section.cohortId, ...(review && { kind: review.kind, week: { gte: review.from, lte: review.to } }) },

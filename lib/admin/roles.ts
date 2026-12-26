@@ -72,8 +72,9 @@ export async function changeRoles(
 
   return db.$transaction(async (tx): Promise<RoleChangeResult> => {
     if (!(await lockAsStaff(tx, actorId, [userId]))) return { ok: false, status: 403, message: NOT_STAFF_NOW };
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, status: true } });
     if (!user) return { ok: false, status: 404, message: "There's no such account." };
+    if (user.status === "CLOSED") return { ok: false, status: 409, message: "This account is closed, so its roles stay as they are." };
     const now = rolesOf(user);
     if (!sameRoles(now, from)) return { ok: false, status: 409, message: "Their roles changed since you opened this page. It shows the latest now, so look again." };
     const problem = roleChangeProblem({ from: now, to, isSelf: actorId === userId });

@@ -73,7 +73,7 @@ beforeAll(async () => {
     { name: "Friday", slug: "friday", classes: CLASSES, members: [fellow("ana", true), fellow("bo", true), fellow("dee"), fellow("eli", true), { github: `ta-${RUN}`, role: "TA" }] },
     { name: "Tuesday", slug: "tuesday", classes: CLASSES, members: [fellow("cy", true), { github: `teacher-${RUN}`, role: "INSTRUCTOR" }] },
   ];
-  expect(await saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections }))).toEqual({ ok: true });
+  expect(await saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections }))).toMatchObject({ ok: true });
   for (const name of ["ana", "bo", "cy", "dee", "eli", "ta", "teacher"]) {
     const user = await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
     const place = fellowPlace(await loadHomeworkViewer(db, user));

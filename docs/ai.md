@@ -188,6 +188,7 @@ create-only token, and links the new key to them. Somebody can have more than on
   `router_key.change_refused` says what came of it. Without one of those, the answer was unclear, or the database stopped
 - It can take a minute until every place the router runs in has the change
 - Without `CLASSROOM_ROUTER_PAUSE_TOKEN` there's no button
+- Removing someone's account turns off all their keys first, so for someone with keys it needs this token too ([auth.md](auth.md#removing-an-account))
 
 ### Setting the limits
 

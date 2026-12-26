@@ -9,9 +9,12 @@ import { Toaster } from "../../components/ui/sonner";
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their roles changed since you opened this page." }, 409));
 
+const halfway = createFetchStub(() => jsonResponse({ error: "unavailable", message: "The classroom router didn't confirm that key 2b2b2b2b is off. Try again in a minute. The account is still open. Turned off already: key 1a1a1a1a." }, 502));
+const pictureLeft = createFetchStub(() => jsonResponse({ ok: true, pictureLeft: true }));
+
 const createdAt = new Date("2027-01-25");
-const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: "ACTIVE" | "SUSPENDED" = "ACTIVE") => ({ id, name, email: `${id}@example.com`, roles, status, createdAt, publicId: id, cohorts: ["Spring 2027"] });
-const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
+const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, status, createdAt, publicId: id, keys, cohorts: ["Spring 2027"] });
+const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("maya", "Maya Okafor", ["FELLOW"], "ACTIVE", 2), row("ines", "Ines Duarte", ["STAFF"], "ACTIVE", 1), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
 
 const meta = {
   title: "Pages/Admin people",
@@ -32,13 +35,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const open = async (canvasElement: HTMLElement, name: string) => {
-  await userEvent.click(within(canvasElement).getByRole("button", { name: `Change the roles of ${name}` }));
+const press = async (canvasElement: HTMLElement, button: string) => {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: button }));
   const dialog = await within(document.body).findByRole("dialog");
   // It fades in.
   await waitFor(() => expect(dialog).toBeVisible());
   return within(dialog);
 };
+const open = (canvasElement: HTMLElement, name: string) => press(canvasElement, `Change the roles of ${name}`);
+const openRemove = (canvasElement: HTMLElement, name: string) => press(canvasElement, `Remove the account of ${name}`);
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown);
 
 export const Everyone: Story = {};
@@ -100,5 +105,74 @@ export const ChangedMeanwhile: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(within(document.body).getByText("Nothing was changed")).toBeVisible());
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** It says who, how many keys, what goes and what stays, and does nothing before the second press. */
+export const RemovesAnAccount: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await openRemove(canvasElement, "Maya Okafor");
+    await expect(dialog.getByRole("heading", { name: "Remove the account of Maya Okafor?" })).toBeVisible();
+    await expect(dialog.getByText("Their 2 router keys are turned off first, for good.")).toBeVisible();
+    await expect(dialog.getByText("Their profile, picture and badges are deleted.")).toBeVisible();
+    await expect(dialog.queryByText(/They're on staff/)).toBeNull();
+    await expect(post.spy).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Remove account" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "maya" }]));
+    await expect(post.spy.mock.calls[0]![0]).toBe("/api/admin/people/remove");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(routerMock.refresh).toHaveBeenCalled();
+  },
+};
+
+export const RemoveAsks: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await openRemove(canvasElement, "Daniel Park");
+    await expect(dialog.getByText("They have no router keys to turn off.")).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(post.spy).not.toHaveBeenCalled();
+  },
+};
+
+/** Someone else on staff can be removed. Yourself never, so there's always someone left. */
+export const RemoveStaff: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: "Remove the account of Carlos Benitez" })).toBeNull();
+    const dialog = await openRemove(canvasElement, "Ines Duarte");
+    await expect(dialog.getByText("Their router key is turned off first, for good.")).toBeVisible();
+    await expect(dialog.getByText(/Invitations they sent keep working/)).toBeVisible();
+  },
+};
+
+/** The router didn't confirm a key. The account stays open, and the dialog too. */
+export const RouterStopsHalfway: Story = {
+  beforeEach: halfway.install,
+  play: async ({ canvasElement }) => {
+    const dialog = await openRemove(canvasElement, "Maya Okafor");
+    await userEvent.click(dialog.getByRole("button", { name: "Remove account" }));
+    await expect(await dialog.findByRole("alert")).toHaveTextContent("The account is still open. Turned off already: key 1a1a1a1a.");
+    await userEvent.click(dialog.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(halfway.spy).toHaveBeenCalledTimes(2));
+  },
+};
+
+export const PictureFileLeft: Story = {
+  beforeEach: pictureLeft.install,
+  play: async ({ canvasElement }) => {
+    const dialog = await openRemove(canvasElement, "Daniel Park");
+    await userEvent.click(dialog.getByRole("button", { name: "Remove account" }));
+    await waitFor(() => expect(within(document.body).getByText(/its file couldn't be deleted/)).toBeVisible());
+  },
+};
+
+/** Removed accounts. Nothing about them can be changed here. */
+export const ClosedAccounts: Story = {
+  args: { closed: true, list: { total: 1, page: 1, pageSize: 50, rows: [{ ...row("noor", "Noor Haddad", ["FELLOW"], "CLOSED", 1), publicId: null, cohorts: [] }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Closed" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("link", { name: "What's kept of Noor Haddad" })).toHaveAttribute("href", "/admin/people/closed/noor");
+    await expect(canvas.queryByRole("button", { name: /roles of|account of/ })).toBeNull();
   },
 };

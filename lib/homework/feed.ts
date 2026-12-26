@@ -36,9 +36,10 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
   // Most people who open a profile are neither, so nothing more is looked up for them.
   if (!own && !viewer.places.some(({ role }) => role !== "FELLOW")) return null;
   const place = fellowPlace(own ? viewer : await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }));
+  // A closed account is in no section, so it has no feed.
   if (!place) return null;
   const { cohortId, sectionId } = place;
-  const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, cohortId, sectionId: itemSectionId, authorSections: [{ id: sectionId, cohortId }] });
+  const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, authorClosed: false, cohortId, sectionId: itemSectionId, authorSections: [{ id: sectionId, cohortId }] });
 
   const rows = (
     await db.homeworkItem.findMany({
