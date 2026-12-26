@@ -27,7 +27,7 @@ afterAll(async () => {
 });
 
 describe("events table", () => {
-  it("stores a recorded event, and shows the software factory teams how many there were that day", async () => {
+  it("stores a recorded event, and shows the platform data teams how many there were that day", async () => {
     // Far back, so nothing else is counted on these days.
     const day = "1999-03-04";
     const viewer = await db.user.create({ data: { name: "viewer", email: `viewer-${SUBJECT}@ctp-test.example`, role: "MENTOR" } });

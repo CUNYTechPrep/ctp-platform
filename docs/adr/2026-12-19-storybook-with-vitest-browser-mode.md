@@ -1,6 +1,6 @@
 # Storybook 11 with its Vitest integration for component and page tests
 
-- **Status:** Accepted
+- **Status:** Accepted. The catalogue is now on the platform: [The design system pages show the stories, with an explanation for each component](2026-12-26-design-system-from-stories.md).
 - **Date:** 2026-12-19
 
 ## Context

@@ -1,5 +1,7 @@
 # Token cost log
 
+This covers the first build of the platform, on December 19 and 20, 2026. It isn't kept up to date.
+
 Prices (Anthropic API list rates, USD per million tokens):
 
 | Model | Input | Cache write | Cache read | Output |
