@@ -402,24 +402,24 @@ export const WeeklyEntryAgentTurns: Story = {
 export const WeeklyEntryPickTurns: Story = {
   args: { hints: null, toClaude: true, entry: { claims: NO_CLAIMS, helpers, before: [] } },
   play: async ({ canvasElement }) => {
-    const quote = "No, only touch the search file.";
-    post.mockResolvedValue({ status: 200, data: { advice: { moments: [{ quote, why: "You kept the change small." }], advice: "Say which files it may touch first.", written: false } } });
+    const picked = "Agent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.";
+    post.mockResolvedValue({ status: 200, data: { advice: { moments: [{ turns: picked, why: "You kept the change small." }], advice: "Say which files it may touch first.", written: false } } });
     const canvas = within(canvasElement);
     const agents = within(canvas.getByRole("group", { name: "Agents" }));
-    await userEvent.click(agents.getByRole("button", { name: "Help me pick a part" }));
+    await userEvent.click(agents.getByRole("button", { name: "Find good turns with AI" }));
     const top = (element: HTMLElement) => element.getBoundingClientRect().top;
     const turns = agents.getByLabelText("A few turns from your agent log");
     await expect(top(agents.getByLabelText("The whole session"))).toBeLessThan(top(agents.getByText("A few turns from your agent log")));
     await expect(top(agents.getByText("A few turns from your agent log"))).toBeLessThan(top(turns));
     await userEvent.click(agents.getByLabelText("The whole session"));
-    await userEvent.paste(`You: ${"Add a search box to the list of parts. ".repeat(6)}\n\nYou: ${quote}`);
+    await userEvent.paste(`You: ${"Add a search box to the list of parts. ".repeat(6)}\n\n${picked}`);
     await userEvent.click(agents.getByRole("button", { name: "Look it over" }));
     await userEvent.click(await agents.findByRole("button", { name: "Send it and get suggestions" }));
     const addTo = within(await agents.findByRole("group", { name: "Add to your entry" }));
     await userEvent.click(addTo.getByRole("button", { name: "Agents" }));
-    await expect(turns).toHaveValue(quote);
+    await expect(turns).toHaveValue(picked);
     await expect(agents.getByText("Added to Agents.")).toBeVisible();
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: quote } } })), { timeout: 3_000 });
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: picked } } })), { timeout: 3_000 });
   },
 };
 
@@ -477,7 +477,7 @@ export const WeeklyEntryClosed: Story = {
   play: async ({ canvasElement }) => {
     const agents = within(within(canvasElement).getByRole("group", { name: "Agents" }));
     await expect(agents.getByLabelText("A few turns from your agent log")).toHaveAttribute("readonly");
-    await expect(agents.queryByRole("button", { name: /Help me pick a part|What to look for/ })).toBeNull();
+    await expect(agents.queryByRole("button", { name: /Find good turns with AI|What to look for/ })).toBeNull();
   },
 };
 

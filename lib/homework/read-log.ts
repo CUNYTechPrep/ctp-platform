@@ -8,16 +8,16 @@ import type { HomeworkPlace } from "./access";
 import { hideSecrets, type LogAdvice, type Moment } from "./ai-log";
 import { openTo } from "./fellow";
 import { lockFellow } from "./hints";
-import { findQuote, noteProblems } from "./reply-rules";
+import { exchangeFrom, MAX_PICKED_TURNS, type PickedTurn } from "./exchange";
+import { noteProblems } from "./reply-rules";
 import { startOfDayInNewYork } from "./weeks";
 import { theirWords } from "./work-text";
 
 export const LOGS_A_DAY = 5;
 export const MAX_MOMENTS = 3;
-const MAX_MOMENT_CHARS = 400;
 const MAX_WHY_WORDS = 40;
 
-const RULES = `A coding fellow gives you part of a log from their work with an AI coding agent. Each week they write two or three lines about something they did well, with something that shows it. Help them find it.
+const RULES = `A coding fellow gives you part of a log from their work with an AI coding agent. Each week they write a sentence or two about something they did well, and paste a few turns that show it: what they asked, what the agent said, and what they did next. Help them find those turns.
 
 Look for moments where the fellow's own judgment shows:
 - They noticed that the agent got something wrong.
@@ -29,7 +29,9 @@ Look for moments where the fellow's own judgment shows:
 
 Give:
 - moments: ${MAX_MOMENTS} at most, the best first. None is fine when nothing stands out, for example when the agent did all the work. Never make one up.
-  - quote: copied exactly from the log, 300 characters at most. The fellow's own words when you can.
+  - turns: a short exchange, two to ${MAX_PICKED_TURNS} turns in the order of the log, that makes sense without the rest. It has at least one turn of the fellow and one of the agent, and the fellow's judgment shows in it. Take turns that follow each other when you can. Only when the log has nothing the agent said, one turn of the fellow is fine.
+    - who: "You" for the fellow, "Agent" for the agent.
+    - said: copied exactly from that turn, without the "You:" or "Agent:" in front. One piece with nothing left out in the middle, 200 characters at most. From a long turn, take the sentence that matters.
   - why: why it shows good work, said to the fellow, ${MAX_WHY_WORDS} words at most. Say what they did, and what it saved or prevented.
 - advice: one thing to try in the next session, ${MAX_WHY_WORDS} words at most.
 
@@ -40,25 +42,30 @@ Rules:
 - "[hidden]" stands for something private. Don't guess what it was, and don't quote it.
 - Talk to them as "you". Plain sentences, no markdown.`;
 
-const MOMENT = { type: "object", properties: { quote: { type: "string" }, why: { type: "string" } }, required: ["quote", "why"], additionalProperties: false };
+const TURN = { type: "object", properties: { who: { type: "string", enum: ["You", "Agent"] }, said: { type: "string" } }, required: ["who", "said"], additionalProperties: false };
+const MOMENT = { type: "object", properties: { turns: { type: "array", items: TURN }, why: { type: "string" } }, required: ["turns", "why"], additionalProperties: false };
 const REPLY = { name: "log_moments", schema: { type: "object", properties: { moments: { type: "array", items: MOMENT }, advice: { type: "string" } }, required: ["moments", "advice"], additionalProperties: false } };
 
 const WRITTEN: LogAdvice = { moments: [], advice: "", written: true };
+
+const isTurn = (turn: unknown): turn is PickedTurn => {
+  const { who, said } = (turn ?? {}) as Partial<Record<keyof PickedTurn, unknown>>;
+  return (who === "You" || who === "Agent") && typeof said === "string";
+};
 
 /** The parts of Haiku's reply that can be shown. Null when the advice can't. */
 function check(json: unknown, log: string): LogAdvice | null {
   const { moments, advice } = (json ?? {}) as { moments?: unknown; advice?: unknown };
   if (typeof advice !== "string" || noteProblems(advice, [], MAX_WHY_WORDS).length > 0) return null;
   const fine = (Array.isArray(moments) ? moments : []).flatMap((moment: unknown): Moment[] => {
-    const { quote, why } = (moment ?? {}) as Partial<Record<keyof Moment, unknown>>;
-    if (typeof quote !== "string" || typeof why !== "string") return [];
-    // Who said it is our word, not theirs.
-    const said = findQuote(quote.trim().replace(/^(You|Agent):\s+/, ""), [log]);
-    return said && said.length <= MAX_MOMENT_CHARS && !said.includes("[hidden]") && noteProblems(why, [], MAX_WHY_WORDS).length === 0 ? [{ quote: said, why: why.replace(/\s+/g, " ").trim() }] : [];
+    const { turns, why } = (moment ?? {}) as Partial<Record<keyof Moment, unknown>>;
+    if (!Array.isArray(turns) || !turns.every(isTurn) || typeof why !== "string" || noteProblems(why, [], MAX_WHY_WORDS).length > 0) return [];
+    const exchange = exchangeFrom(turns, log);
+    return exchange ? [{ turns: exchange, why: why.replace(/\s+/g, " ").trim() }] : [];
   });
   // All of them failed, so it's worth another try.
   if (fine.length === 0 && Array.isArray(moments) && moments.length > 0) return null;
-  const each = fine.filter(({ quote }, at) => fine.findIndex((other) => other.quote === quote) === at);
+  const each = fine.filter(({ turns }, at) => fine.findIndex((other) => other.turns === turns) === at);
   return { moments: each.slice(0, MAX_MOMENTS), advice: advice.trim(), written: false };
 }
 

@@ -7,9 +7,10 @@ import type { Post } from "@/components/homework/use-interview";
 const post = fn<Post>();
 const onUse = fn<OnUse>();
 const LOG = `You: ${"Add a search box to the list of parts. ".repeat(6)}\n\nAgent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.\nPASSWORD=made-up`;
-const advice = { moments: [{ quote: "No, only touch the search file.", why: "You kept the change small, so your team could review it in a minute." }], advice: "Say which files it may touch before it starts.", written: false };
+const TURNS = "Agent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.";
+const advice = { moments: [{ turns: TURNS, why: "You kept the change small, so your team could review it in a minute." }], advice: "Say which files it may touch before it starts.", written: false };
 
-const open = (canvas: ReturnType<typeof within>) => userEvent.click(canvas.getByRole("button", { name: "Help me pick a part" }));
+const open = (canvas: ReturnType<typeof within>) => userEvent.click(canvas.getByRole("button", { name: "Find good turns with AI" }));
 
 const meta = {
   title: "Homework/LogHelper",
@@ -52,7 +53,7 @@ export const FromLogToEntry: Story = {
     await expect(canvas.getByRole("group", { name: "Suggestions" })).toHaveFocus();
     await expect(JSON.stringify(post.mock.calls)).not.toContain("made-up");
     await userEvent.click(canvas.getByRole("button", { name: "Ownership" }));
-    await expect(onUse).toHaveBeenCalledWith("No, only touch the search file.", "ownership");
+    await expect(onUse).toHaveBeenCalledWith(TURNS, "ownership");
     await expect(canvas.getByText("Added to Ownership.")).toHaveFocus();
   },
 };
@@ -63,7 +64,8 @@ export const FromAFile: Story = {
     await open(canvas);
     const lines = LOG.split("\n\n").map((content) => JSON.stringify({ message: { role: "user", content } }));
     await userEvent.upload(canvas.getByLabelText("Or pick the session's file"), new File([lines.join("\n")], "session.jsonl"));
-    await expect(await canvas.findByLabelText("This is what goes to Claude")).toBeVisible();
+    await expect(await canvas.findByLabelText("This is what goes to Claude")).toBeVisible();    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+    await expect(canvas.getByLabelText<HTMLTextAreaElement>("The whole session").value).toContain("No, only touch the search file.");
   },
 };
 
@@ -77,7 +79,7 @@ export const TooShort: Story = {
   },
 };
 
-/** A quote goes in whole or not at all. */
+/** An exchange goes in whole or not at all. */
 export const NoRoom: Story = {
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { advice } });
@@ -108,7 +110,10 @@ export const CantAnswer: Story = {
     await expect(canvas.getByLabelText("This is what goes to Claude")).toBeVisible();
     await expect(canvas.getByText("You noticed something wrong before it went out.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
-    await expect(canvas.getByLabelText("The whole session")).toHaveFocus();
+    const raw = canvas.getByLabelText("The whole session");
+    await expect(raw).toHaveFocus();
+    // Still there, so they don't have to paste it again.
+    await expect(raw).toHaveValue(LOG);
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
@@ -145,7 +150,7 @@ export const ClosedWhileReading: Story = {
 export const Closed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const button = canvas.getByRole("button", { name: "Help me pick a part" });
+    const button = canvas.getByRole("button", { name: "Find good turns with AI" });
     await expect(button).toHaveAttribute("aria-expanded", "false");
     await expect(canvas.getByLabelText("The whole session")).not.toBeVisible();
     await userEvent.click(button);
