@@ -138,8 +138,12 @@ for the fellow's own profile.
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
-  `expires`, `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`. Of the other
-  keys it takes only `id`, `name` and `expires`
+  `expires`, `state` and `budgets`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
+  `code_usd_per_month`
+- `budgets` has what the key used of each part and its limit now. The pages show only the parts in the key's `scopes`,
+  and the hourly limit for Claude when one of them is text or images. A `limit` of null is no limit. When a part is
+  missing, the page says that it doesn't know, and never shows a zero
+- `loadHelpUse` gives a profile only that person's own keys, and only to them and staff
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
   this list, the create-only one makes keys, the pause-only one stops them, and the limits one sets the limits. None can do anything else. They go in a
   header, from the server, never in the address
@@ -186,6 +190,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 same ones, and the router enforces them. `lib/ai/router-limits.ts` sends a `GET` or a `PUT` to `/admin/limits`, next to
 the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in `/keys`.
 
+- **Now** has the limits that hold at the moment, and says which ones staff set
 - An empty box is the router's default, and 0 turns that part off for everyone. The router says how high each can go
 - Only what changed is sent, and `audit_logs` has it (`router_limits.changed`)
 - The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
