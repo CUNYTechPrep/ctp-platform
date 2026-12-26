@@ -69,12 +69,13 @@ erDiagram
 | `users` | One row per person who can sign in. `role` is the platform role. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in. |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[slug]`. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
+| `badges` | The badges a fellow has now: one level (FE2 to FE4) and one row per role badge. Who gave them is in `audit_logs`. Not in an analytics view. |
 | `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
 | `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). |
 | `organizations` | Employers, EPL partners, universities, nonprofits. |
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
 | `invitations` | How staff grant roles. See below. |
-| `audit_logs` | Append-only record of role changes and invitation events. `actorId` is null for system actions. |
+| `audit_logs` | Append-only record of role changes, badges and invitation events. `actorId` is null for system actions. |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a cohort, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |

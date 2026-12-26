@@ -149,6 +149,7 @@ export async function findProfileBySlug(db: Db, slug: string) {
           name: true,
           role: true,
           status: true,
+          badges: { select: { kind: true, level: true, shown: true } },
           cohortMemberships: {
             orderBy: { createdAt: "asc" },
             select: { role: true, track: true, cohort: { select: { name: true, slug: true } } },

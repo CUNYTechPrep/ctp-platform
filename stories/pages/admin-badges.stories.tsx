@@ -1,0 +1,99 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
+import { BadgesView } from "../../app/admin/badges/badges-view";
+import { Toaster } from "../../components/ui/sonner";
+
+const post = createFetchStub(() => jsonResponse({ ok: true }));
+const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their badges changed since you opened this page." }, 409));
+
+const cohorts = ["Spring 2027"];
+const rows = [
+  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", role: "FELLOW" as const, badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts },
+  { id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", role: "FELLOW" as const, badges: { level: 1 as const, roles: [] }, cohorts },
+  { id: "priya", name: "Priya Nair", githubLogin: null, role: "ALUMNI" as const, badges: { level: 3 as const, roles: [] }, cohorts: [] },
+];
+
+const meta = {
+  title: "Pages/Admin badges",
+  component: BadgesView,
+  args: { list: { total: rows.length, page: 1, rows }, q: "", pageCount: 1 },
+  parameters: { pathname: "/admin/badges" },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  beforeEach: post.install,
+} satisfies Meta<typeof BadgesView>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const open = async (canvasElement: HTMLElement, name: string) => {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: `Change the badges of ${name}` }));
+  const dialog = await within(document.body).findByRole("dialog");
+  // It fades in.
+  await waitFor(() => expect(dialog).toBeVisible());
+  return within(dialog);
+};
+const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown);
+
+export const Everyone: Story = {};
+
+export const NobodyFound: Story = { args: { list: { total: 0, page: 1, rows: [] }, q: "zed" } };
+
+/** Picking a badge asks first, and names the fellow and the badge. */
+export const GivesALevel: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Omar Reyes");
+    await userEvent.click(dialog.getByRole("button", { name: "FE2" }));
+    await expect(dialog.getByRole("heading", { name: "Give Omar Reyes the FE2 badge?" })).toBeVisible();
+    await expect(post.spy).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Go back" }));
+    await expect(dialog.getByRole("heading", { name: "Badges of Omar Reyes" })).toBeVisible();
+    await expect(post.spy).not.toHaveBeenCalled();
+
+    await userEvent.click(dialog.getByRole("button", { name: "FE2" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Give FE2" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "omar", change: { kind: "LEVEL", from: 1, to: 2 } }]));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(routerMock.refresh).toHaveBeenCalled();
+  },
+};
+
+export const TakesARoleBadgeAway: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Maya Okafor");
+    await userEvent.click(dialog.getByRole("button", { name: "Take away DevOps" }));
+    await expect(dialog.getByRole("heading", { name: "Take the DevOps badge away from Maya Okafor?" })).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Take DevOps away" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "maya", change: { kind: "DEVOPS", give: false } }]));
+  },
+};
+
+/** Someone who isn't a fellow anymore keeps their badges, and gets no new ones. */
+export const FormerFellow: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Priya Nair");
+    await expect(dialog.getByRole("button", { name: "FE4" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Give TPM" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "FE2" })).toBeEnabled();
+  },
+};
+
+export const ChangedMeanwhile: Story = {
+  beforeEach: refused.install,
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Omar Reyes");
+    await userEvent.click(dialog.getByRole("button", { name: "Give Security" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Give Security" }));
+    await waitFor(() => expect(within(document.body).getByText("Nothing was changed")).toBeVisible());
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};

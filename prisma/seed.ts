@@ -48,6 +48,7 @@ import { canBeShared } from "../lib/homework/share-state";
 import { readProblemFolders } from "../scripts/homework/read-folder";
 import { PrismaClient } from "../generated/prisma-node/client";
 import {
+  BadgeKind,
   OrganizationKind,
   ProfileVisibility,
   Role,
@@ -342,6 +343,23 @@ async function seedSampleEvents(): Promise<number> {
 }
 
 /**
+ * Some badges, so the profiles and the admin page have something in them. A badge that's
+ * already there stays as it is. Maya hasn't chosen to show hers, like every new fellow.
+ */
+async function seedBadges(): Promise<number> {
+  const fellows = await db.user.findMany({ where: { email: { endsWith: "@example.com" }, role: Role.FELLOW }, select: { id: true, githubLogin: true }, orderBy: { email: "asc" } });
+  const isMaya = ({ githubLogin }: { githubLogin: string | null }) => githubLogin === "example-maya-okafor";
+  const others = fellows.filter((fellow) => !isMaya(fellow));
+  const badges = [
+    ...fellows.filter(isMaya).flatMap(({ id: userId }) => [{ userId, kind: BadgeKind.LEVEL, level: 2, shown: false }, { userId, kind: BadgeKind.DEVOPS, level: null, shown: false }]),
+    ...others.flatMap(({ id: userId }, index) => (index % 3 === 0 ? [{ userId, kind: BadgeKind.LEVEL, level: 2 + ((index / 3) % 3), shown: index % 2 === 0 }] : [])),
+    ...others.flatMap(({ id: userId }, index) => (index % 5 === 0 ? [{ userId, kind: [BadgeKind.TPM, BadgeKind.DEVOPS, BadgeKind.SECURITY, BadgeKind.PLATFORM][(index / 5) % 4]!, level: null, shown: index % 2 === 0 }] : [])),
+  ];
+  await db.badge.createMany({ data: badges, skipDuplicates: true });
+  return badges.length;
+}
+
+/**
  * Two sections of fake people, and the example homework, published. It goes
  * through the same checks and import as the real homework, so a broken example
  * stops the seed. An instructor still publishes the real one by hand.
@@ -598,6 +616,7 @@ async function main(): Promise<void> {
 
   const fakePeople = await seedFakePeople({ [COHORT_SLUG]: cohort.id, [PAST_COHORT_SLUG]: pastCohort.id });
 
+  const badges = await seedBadges();
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
 
@@ -606,6 +625,7 @@ async function main(): Promise<void> {
     cohorts: 2,
     organizations: await db.organization.count(),
     generatedPeople: fakePeople,
+    badges,
     sampleEvents,
     homework,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),
