@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 import { canCombine, methodsFor } from "../auth/policy";
-import { ACCOUNT_ROLES, ROLES, type Role } from "../roles";
+import { ACCOUNT_ROLES, canHaveAccount, ROLES, type Role } from "../roles";
 
 /** A change says what the page showed, so nobody undoes a change they haven't seen. A cohort and an organization are only ever added. */
 export const roleChangeSchema = z
@@ -30,12 +30,17 @@ export function roleChangeProblem({ from, to, isSelf }: { from: readonly Role[];
   return null;
 }
 
-/** A way of signing in that they'd lose. They're signed out then, because they may have come in that way. */
-export const losesMethod = (from: readonly Role[], to: readonly Role[]) => methodsFor(from).some((method) => !methodsFor(to).includes(method));
+/**
+ * Whether the change signs them out: they lose a way of signing in, and may have come in that
+ * way. A stored guest or recruiter can't sign in now, but may still have a session from before,
+ * and nobody knows how that one started.
+ */
+export const signsOut = (from: readonly Role[], to: readonly Role[]) => !from.every(canHaveAccount) || methodsFor(from).some((method) => !methodsFor(to).includes(method));
 
-/** What staff should know when that happens, or null. */
+/** What staff should know about signing in after the change, or null. */
 export function signInNote(from: readonly Role[], to: readonly Role[], email: string): string | null {
-  if (!losesMethod(from, to)) return null;
+  if (!signsOut(from, to)) return null;
+  if (methodsFor(to).length > 1) return "They'll be signed out, and can sign in again with GitHub or an email link.";
   return methodsFor(to).includes("github")
     ? `They'll be signed out, and can only sign in with GitHub from now on. If they haven't used it here yet, ${email} has to be a verified email on their GitHub account.`
     : `They'll be signed out, and can only sign in with an email link to ${email} from now on.`;

@@ -6,7 +6,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { placementProblem } from "../invitations/placement";
 import { rolesOf, storedRoles, type Role } from "../roles";
-import { losesMethod, roleChangeProblem, sameRoles } from "./role-change";
+import { signsOut, roleChangeProblem, sameRoles } from "./role-change";
 
 type Tx = Prisma.TransactionClient;
 export type RoleSource = "admin" | "csv";
@@ -35,7 +35,7 @@ export async function writeRoles(tx: Tx, { actorId, source, changes }: { actorId
     groups.set(key, [...(groups.get(key) ?? []), userId]);
   }
   for (const [key, ids] of groups) await tx.user.updateMany({ where: { id: { in: ids } }, data: JSON.parse(key) as ReturnType<typeof storedRoles> });
-  await tx.session.deleteMany({ where: { userId: { in: changes.filter(({ from, to }) => losesMethod(from, to)).map(({ userId }) => userId) } } });
+  await tx.session.deleteMany({ where: { userId: { in: changes.filter(({ from, to }) => signsOut(from, to)).map(({ userId }) => userId) } } });
   await tx.auditLog.createMany({
     data: changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source } })),
   });

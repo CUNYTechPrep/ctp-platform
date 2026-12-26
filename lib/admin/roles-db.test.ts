@@ -70,6 +70,15 @@ describe("changeRoles", () => {
     expect(await sessions(id)).toBe(0);
   });
 
+  it("ends the old session of a stored guest who gets a role", async () => {
+    for (const to of ["STAFF", "MENTOR"] as const) {
+      const id = await make(`guest-${to.toLowerCase()}`, "GUEST");
+      await signIn(id);
+      expect(await change(id, ["GUEST"], [to])).toEqual({ ok: true });
+      expect(await sessions(id)).toBe(0);
+    }
+  });
+
   it("refuses a pair that can't sign in, no roles at all, and a page that was out of date", async () => {
     const id = await make("partner", "EPL_PARTNER");
     expect(await change(id, ["EPL_PARTNER"], ["EPL_PARTNER", "STAFF"])).toMatchObject({ ok: false, status: 409 });
