@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Db } from "../auth/store";
 import { can, EXTRA_PERMISSIONS, fellowsOf, STAFF_ACCESS, STAFF_ROLES, staffOf, storedAccess, type Permission, type StaffAccess, type StaffRole, type TrackName, type Who } from "../permissions";
 import { hasRole, rolesOf } from "../roles";
-import { lockFor, NOT_STAFF_NOW } from "./roles";
+import { lockFor, NOT_STAFF_NOW, otherAdmins } from "./roles";
 import { accessProblem, sameAccess, tidyAccess } from "./staff-access";
 
 const accessSchema = z.object({ staffRoles: z.array(z.enum(STAFF_ROLES)).max(STAFF_ROLES.length), extraPermissions: z.array(z.enum(EXTRA_PERMISSIONS as [Permission, ...Permission[]])).max(EXTRA_PERMISSIONS.length) }).strict();
@@ -17,8 +17,6 @@ export type StaffAccessResult = { ok: true } | { ok: false; status: 403 | 404 | 
 export async function changeStaffAccess(db: Db, { actorId, userId, from, to: asked }: { actorId: string; userId: string; from: StaffAccess; to: StaffAccess }): Promise<StaffAccessResult> {
   const to = tidyAccess(asked);
   return db.$transaction(async (tx): Promise<StaffAccessResult> => {
-    // One at a time, so two Admins can't both step back and leave nobody.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('staff-access'))::text`;
     // Everyone on staff can give up something of their own. accessProblem says who can do more.
     const actor = await lockFor(tx, ["admin.open"], actorId, [userId]);
     if (!actor) return { ok: false, status: 403, message: NOT_STAFF_NOW };
@@ -28,8 +26,7 @@ export async function changeStaffAccess(db: Db, { actorId, userId, from, to: ask
     const now = storedAccess(user.staffAccess);
     if (!sameAccess(now, from)) return { ok: false, status: 409, message: "Their staff roles changed since you opened this page. It shows the latest now, so look again." };
     if (sameAccess(now, to)) return { ok: false, status: 409, message: "They have this already, so nothing changed." };
-    const otherAdmins = await tx.user.count({ where: { id: { not: userId }, status: "ACTIVE", ...hasRole("STAFF"), staffAccess: { staffRoles: { has: "ADMIN" } } } });
-    const problem = accessProblem({ actor, from: now, to, isSelf: actorId === userId, otherAdmins });
+    const problem = accessProblem({ actor, from: now, to, isSelf: actorId === userId, otherAdmins: await otherAdmins(tx, userId) });
     if (problem) return { ok: false, status: 403, message: problem };
     await tx.staffAccess.upsert({ where: { userId }, update: to, create: { userId, ...to } });
     await tx.auditLog.create({ data: { actorId, action: "user.staff_access_changed", targetType: "user", targetId: userId, metadata: { from: [...now.staffRoles, ...now.extraPermissions], to: [...to.staffRoles, ...to.extraPermissions] } } });

@@ -149,6 +149,7 @@ return (
                   <TableCell>{row.organization?.name ?? "None"}</TableCell>
                   <TableCell>
                     <Badge variant={row.status === "pending" ? "default" : "outline"}>{STATUS_LABELS[row.status]}</Badge>
+                    {row.status === "pending" && !row.works && <p className="mt-1 max-w-56 text-sm whitespace-normal text-muted-foreground">Doesn&apos;t work anymore, because whoever sent it can&apos;t give this role now. Revoke it and invite them again.</p>}
                   </TableCell>
                   <TableCell>{dateFormat.format(row.expiresAt)}</TableCell>
                   <TableCell>{row.invitedBy}</TableCell>

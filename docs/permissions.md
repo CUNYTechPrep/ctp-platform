@@ -33,12 +33,32 @@ every profile. The rest comes from their **staff roles**, which add up:
 | Program staff | Mentors, alumni and partners |
 | Cohort manager | Inviting and adding fellows |
 
-- **Whose fellow:** the track in the newest cohort they're in. A fellow without a track is for the staff of either
+- **Whose fellow:** the tracks they're in now, and it takes the staff of every one of them. A cohort that's over doesn't count. A fellow without a track is for the staff of either
+- **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model account. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
 - **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `router.limits` and `router.accounts` come only with Admin
 - **Nobody gives themselves more**, and there's always an Admin. Anyone can give up something of their own
 - **Someone with `web_dev.staff` or `data_science.staff`** adds and removes that track's staff on `/admin/tracks/web-dev` or `/admin/tracks/data-science`, and can't pass that on
-- **Only staff see staff roles.** To everyone else it's "Staff". Don't send them to a page that others can open
+- **An invitation** gives its role only while whoever sent it could still give that role. Staff see on `/admin/invitations` when one doesn't work anymore
+- **Only staff see staff roles.** They're in a table of their own, `staff_access`, which counts only with the Staff role. To everyone else it's "Staff". Don't send them to a page that others can open
 - **Someone new on staff** has no staff roles until an Admin picks them. The first staff, from `BOOTSTRAP_STAFF_GITHUB_LOGINS`, get Admin and both tracks
+
+## Taking someone off staff
+
+Take away the tick at Staff, under **Change** on `/admin/people`. It first shows what they lose, and then takes all of it in one step:
+staff roles and permissions, sections they look after, router keys (turned off for good), model accounts they own, and open invitations they
+sent. `lib/admin/take-off-staff.ts` is the only code that takes the Staff role away. When the router doesn't confirm a key, they
+stay on staff, and running it again goes on from there. Removing an account ends the same things.
+
+## When there's no Admin
+
+The platform always keeps one Admin whose account is open. If nobody can reach that account, make someone else on staff an Admin:
+
+```
+pnpm staff:restore-admin their-github-login           # says who it would be
+pnpm staff:restore-admin their-github-login --save    # saves it to DATABASE_URL
+```
+
+If nobody on staff can sign in at all, use the [bootstrap list](auth.md#bootstrap-staff).
 
 ## Checking one
 
@@ -46,7 +66,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 - **A route:** `withPermission(request, TRACK_FELLOWS, async ({ db, actorId, who }) => ...)` in `lib/admin/staff-request.ts`. Any one of a list is enough to come in. It also checks that the request came from our own pages
 - **For one person, invitation or key:** ask `lib/admin/scope.ts`, like `badgeRefusal(db, who, userId)`. Coming in isn't enough
 - **Anywhere else:** `can(user, "router.limits")`, for example to leave out a button. Hiding a button is never the check
-- **A change to someone else's account:** `lockFor(tx, PEOPLE_PERMISSIONS, actorId, ids)` looks again inside the transaction, because someone may have just lost it
+- **A change to someone else's account:** `lockFor(tx, PEOPLE_PERMISSIONS, actorId, ids)` looks again inside the transaction, because someone may have just lost it. These changes wait for each other. If you also need the `router_keys` lock, take that one first
 
 Never ask for the Staff role itself. `lib/permissions.test.ts` fails for an admin page or route without a permission, and for code
 that looks for `"STAFF"` to decide what someone may do.

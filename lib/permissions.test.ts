@@ -64,7 +64,7 @@ describe("every admin page and route asks for a permission", () => {
 
 it("is the only place that says what the Staff role may do", () => {
   // Here it's about the role itself: giving it, showing it, or who can have a key.
-  const ABOUT_THE_ROLE = ["lib/permissions.ts", "lib/admin/roles.ts", "lib/admin/scope.ts", "lib/admin/staff-service.ts", "app/admin/people/people-view.tsx", "app/admin/invitations/add-role.tsx", "app/admin/invitations/import-form.tsx", "app/admin/people/change-roles.tsx", "app/admin/people/remove-account.tsx", "lib/admin/role-change.ts", "lib/ai/router-keys.ts"];
+  const ABOUT_THE_ROLE = ["lib/permissions.ts", "lib/admin/roles.ts", "lib/admin/scope.ts", "lib/admin/staff-service.ts", "lib/admin/take-off-staff.ts", "lib/admin/restore-admin.ts", "app/admin/people/people-view.tsx", "app/admin/invitations/add-role.tsx", "app/admin/invitations/import-form.tsx", "app/admin/people/change-roles.tsx", "app/admin/people/remove-account.tsx", "lib/admin/role-change.ts", "lib/ai/router-keys.ts"];
   const found = globSync(["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"]).filter((path) => !/\.test\.|^lib\/dev-data\//.test(path) && /includes\("STAFF"\)|requireRole\([^)]*"STAFF"|[!=]== "STAFF"/.test(read(path)));
   expect(found.filter((path) => !ABOUT_THE_ROLE.includes(path))).toEqual([]);
 });

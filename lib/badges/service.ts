@@ -2,6 +2,7 @@
 
 import type { Db } from "../auth/store";
 import { tracksIn } from "../admin/scope";
+import { isGoingOn } from "../going-on";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 
@@ -77,7 +78,7 @@ async function showFirstLevel(db: Db, userId: string, shown: boolean): Promise<b
 }
 
 /** Every fellow, and whoever still has a badge from when they were one, by name. */
-export async function listBadgeHolders(db: Db, { q, page: asked = 1 }: { q?: string; page?: number }) {
+export async function listBadgeHolders(db: Db, { q, page: asked = 1, now = new Date() }: { q?: string; page?: number; now?: Date }) {
   const page = Math.max(1, asked);
   const where = {
     OR: [{ ...hasRole("FELLOW"), status: "ACTIVE" as const }, { badges: { some: { OR: [{ level: null }, { level: { gt: 1 } }] } } }],
@@ -90,12 +91,12 @@ export async function listBadgeHolders(db: Db, { q, page: asked = 1 }: { q?: str
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * BADGES_PAGE_SIZE,
       take: BADGES_PAGE_SIZE,
-      select: { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: [{ cohort: { year: "asc" } }, { cohort: { season: "asc" } }], select: { role: true, track: true, cohort: { select: { name: true } } } } },
+      select: { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: [{ cohort: { year: "asc" } }, { cohort: { season: "asc" } }], select: { role: true, track: true, cohort: { select: { name: true, endsOn: true } } } } },
     }),
   ]);
   return {
     total,
     page,
-    rows: rows.map(({ badges, cohortMemberships, role, extraRoles, ...person }) => ({ ...person, roles: rolesOf({ role, extraRoles }), badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name), tracks: tracksIn(cohortMemberships.filter(({ role: as }) => as === "FELLOW").reverse()) })),
+    rows: rows.map(({ badges, cohortMemberships, role, extraRoles, ...person }) => ({ ...person, roles: rolesOf({ role, extraRoles }), badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name), tracks: tracksIn(cohortMemberships.filter(({ role: as, cohort }) => as === "FELLOW" && isGoingOn(cohort, now))) })),
   };
 }

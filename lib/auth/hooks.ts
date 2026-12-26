@@ -39,6 +39,7 @@ import { invitationIdFromToken } from "./verification";
 import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, gitHubIdsOf, staffCanSignIn, type Db, type InvitationRow, type UserRow } from "./store";
 import { buildEventRow } from "../events/record";
 import { EVERY_STAFF_ACCESS } from "../permissions";
+import { SENDER, senderMayGive } from "../admin/scope";
 
 export type HookDeps = {
   db: Db;
@@ -272,6 +273,10 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
     await deps.db.$transaction(async (tx) => {
       let claimed = false;
       if (decision.invitationId && invitation) {
+        // Changes to staff wait until this is done, and this waits for them. Two sign-ins don't wait for each other.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(hashtext('staff-access'))::text`;
+        const sent = await tx.invitation.findUnique({ where: { id: invitation.id }, select: { role: true, invitedBy: SENDER } });
+        if (!sent || !senderMayGive(sent)) throw new GrantConflict("sender");
         // The clock is read here, at claim time. An invitation that expired after the screen must not be claimed.
         const claimAt = deps.now();
         const claim = await tx.invitation.updateMany({

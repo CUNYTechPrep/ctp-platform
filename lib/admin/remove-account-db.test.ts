@@ -265,10 +265,10 @@ describe("a closed account", () => {
     await db.verification.deleteMany({ where: { id: { in: links.map(({ id }) => id) } } });
   });
 
-  it("ends their own invitations and no others", async () => {
+  it("ends the invitations for them and the ones they sent, and no others", async () => {
     const all = await db.invitation.findMany({ where: { OR: [{ email: { contains: RUN } }, { githubLogin: { contains: RUN } }] } });
-    expect(all.filter(({ revokedAt }) => revokedAt).map(({ email, githubLogin }) => email ?? githubLogin).sort()).toEqual([login("ana"), mail("ana")].sort());
-    expect(all.filter(({ revokedAt }) => !revokedAt)).toHaveLength(2);
+    expect(all.filter(({ revokedAt }) => revokedAt).map(({ email, githubLogin }) => email ?? githubLogin).sort()).toEqual([login("ana"), mail("ana"), mail("invited-by-ana")].sort());
+    expect(all.filter(({ revokedAt }) => !revokedAt)).toHaveLength(1);
   });
 
   it("is in the audit log without a name or an address", async () => {

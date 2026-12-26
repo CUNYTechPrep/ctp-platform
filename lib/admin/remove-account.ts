@@ -11,29 +11,22 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import { endOwners } from "../ai/owner-rows";
 import type { Router } from "../ai/create-router-key";
-import { setKeyState } from "../ai/stop-router-key";
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { AvatarStore } from "../avatars/store";
-import { statusWhere } from "../invitations/status";
 import { rolesOf } from "../roles";
-import { loadWho, lockFor, NOT_STAFF_NOW } from "./roles";
-import { mayRemove, NOT_THEIRS, PEOPLE_PERMISSIONS } from "./scope";
+import { endStaffAccess, keysOf, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
+import { loadWho, lockFor, NOT_STAFF_NOW, otherAdmins } from "./roles";
+import { adminsOnly, PEOPLE_PERMISSIONS, removeRefusal } from "./scope";
+import { LAST_ADMIN } from "./staff-access";
 
 export const removeAccountSchema = z.object({ userId: z.string().min(1).max(64) }).strict();
 
-type Refused = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
-export type RemoveResult = { ok: true; /** The profile doesn't have it anymore, but the file couldn't be deleted. */ pictureLeft: boolean } | Refused;
+export type RemoveResult = { ok: true; /** The profile doesn't have it anymore, but the file couldn't be deleted. */ pictureLeft: boolean } | Stopped;
 
 /** What the audit entry has, so staff can see where someone was, and put them back there by hand. */
 export const closedMetadataSchema = z.object({ keys: z.number(), cohorts: z.array(z.string()), sections: z.array(z.string()), organizations: z.array(z.string()) });
 
-const keysOf = async (db: Pick<Db, "routerKey">, userId: string) => (await db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true } })).map(({ routerId }) => routerId);
-
-/** Why it stopped, and what has happened by then. */
-function stillOpen(status: Refused["status"], why: string, off: string[]): Refused {
-  const done = off.length === 0 ? "No key was turned off." : `Turned off already: ${off.length === 1 ? "key" : "keys"} ${off.join(", ")}.`;
-  return { ok: false, status, message: `${why} The account is still open. ${done}` };
-}
+const STILL = "The account is still open.";
 
 export async function removeAccount(db: Db, { router, pictures, now }: { router: Router | null; pictures: AvatarStore | null; now: Date }, { actorId, userId }: { actorId: string; userId: string }, fetcher: typeof fetch = fetch): Promise<RemoveResult> {
   if (actorId === userId) return { ok: false, status: 409, message: "You can't remove your own account. Ask someone else on staff." };
@@ -42,34 +35,23 @@ export async function removeAccount(db: Db, { router, pictures, now }: { router:
   if (user.status === "CLOSED") return { ok: true, pictureLeft: false };
   // Before any key is off, and again at the end, because either of them can have got other roles meanwhile.
   const who = await loadWho(db, actorId);
-  if (!who || !mayRemove(who, rolesOf(user))) return { ok: false, status: 403, message: NOT_THEIRS };
+  const refusal = who ? removeRefusal(who, { roles: rolesOf(user), guarded: (await adminsOnly(db, [userId], now)).has(userId) }) : NOT_STAFF_NOW;
+  if (refusal) return { ok: false, status: 403, message: refusal };
 
-  const keys = await keysOf(db, userId);
-  if (keys.length > 0 && !router) return stillOpen(503, "They have router keys, and turning keys off isn't set up here yet.", []);
-  const off: string[] = [];
-  for (const routerId of keys) {
-    const result = await setKeyState(db, router, { actorId, routerId, state: "off" }, fetcher);
-    if (!result.ok && result.platform) return stillOpen(409, `Key ${routerId} is the platform's own. Pick another one for the platform on the Model accounts page first.`, off);
-    // The router says 409 for a key that's off for good already.
-    if (!result.ok && (result.status !== 409 || result.over)) {
-      return result.status === 404
-        ? stillOpen(502, `The classroom router doesn't have key ${routerId}. If it was deleted there, take it off them on the Keys page, under Tokens. Then try again.`, off)
-        : stillOpen(502, `The classroom router didn't confirm that key ${routerId} is off. Try again in a minute.`, off);
-    }
-    off.push(routerId);
-  }
+  const keys = await turnKeysOff(db, router, { actorId, userId, still: STILL }, fetcher);
+  if (!keys.ok) return keys;
 
-  const closed = await db.$transaction((tx) => close(tx, { actorId, userId, off, now }), { timeout: 20_000 });
+  const closed = await db.$transaction((tx) => close(tx, { actorId, userId, off: keys.off, now }), { timeout: 20_000 });
   if (!closed.ok) return closed;
   return { ok: true, pictureLeft: closed.avatarKey !== null && !(await deletePicture(pictures, closed.avatarKey)) };
 }
 
-async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }: { actorId: string; userId: string; off: string[]; now: Date }): Promise<{ ok: true; avatarKey: string | null } | Refused> {
+async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }: { actorId: string; userId: string; off: string[]; now: Date }): Promise<{ ok: true; avatarKey: string | null } | Stopped> {
   // The same lock as linkKey, and before the one on the accounts as it does. So a key is linked before this
   // and found here, or after this and refused.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
   const who = await lockFor(tx, PEOPLE_PERMISSIONS, actorId, [userId]);
-  if (!who) return stillOpen(403, NOT_STAFF_NOW, off);
+  if (!who) return stopped(403, NOT_STAFF_NOW, STILL, off);
   const user = await tx.user.findUnique({
     where: { id: userId },
     select: {
@@ -78,6 +60,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
       status: true,
       role: true,
       extraRoles: true,
+      staffAccess: { select: { staffRoles: true } },
       profile: { select: { avatarKey: true } },
       cohortMemberships: { select: { cohortId: true } },
       sectionMemberships: { select: { sectionId: true } },
@@ -87,8 +70,10 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   if (!user) return { ok: false, status: 404, message: "There's no such account." };
   // Someone else on staff was faster.
   if (user.status === "CLOSED") return { ok: true, avatarKey: null };
-  if (!mayRemove(who, rolesOf(user))) return stillOpen(403, NOT_THEIRS, off);
-  if ((await keysOf(tx, userId)).some((routerId) => !off.includes(routerId))) return stillOpen(409, "They got another router key just now. Try again.", off);
+  const refusal = removeRefusal(who, { roles: rolesOf(user), guarded: (await adminsOnly(tx, [userId], now)).has(userId) });
+  if (refusal) return stopped(403, refusal, STILL, off);
+  if (user.staffAccess?.staffRoles.includes("ADMIN") && user.status === "ACTIVE" && (await otherAdmins(tx, userId)) === 0) return stopped(409, LAST_ADMIN, STILL, off);
+  if ((await keysOf(tx, userId)).some((routerId) => !off.includes(routerId))) return stopped(409, "They got another router key just now. Try again.", STILL, off);
 
   const { email, githubLogin } = user;
   const theirGitHub = forGitHubAccount({ githubLogin, githubIds: await gitHubIdsOf(tx, userId) });
@@ -106,23 +91,16 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   // Also a place that was given to their GitHub account and isn't connected yet.
   await tx.sectionMember.deleteMany({ where: { OR: [{ userId }, ...theirGitHub.map((match) => ({ ...match, userId: null }))] } });
 
-  const invitations = await tx.invitation.updateManyAndReturn({
-    where: { AND: [statusWhere("pending", now), { OR: [{ email }, ...theirGitHub] }] },
-    data: { revokedAt: now },
-    select: { id: true, role: true, email: true, githubLogin: true },
-  });
+  // The ones for them, and the ones they sent.
+  await revokeInvitations(tx, actorId, { OR: [{ email }, { invitedById: userId }, ...theirGitHub] }, now);
+  await endStaffAccess(tx, actorId, userId);
   const metadata: z.infer<typeof closedMetadataSchema> = {
     keys: off.length,
     cohorts: user.cohortMemberships.map(({ cohortId }) => cohortId),
     sections: user.sectionMemberships.map(({ sectionId }) => sectionId),
     organizations: user.organizationMemberships.map(({ organizationId }) => organizationId),
   };
-  await tx.auditLog.createMany({
-    data: [
-      { actorId, action: "user.closed", targetType: "user", targetId: userId, metadata },
-      ...invitations.map(({ id, ...invitation }) => ({ actorId, action: "invitation.revoked", targetType: "invitation", targetId: id, metadata: invitation })),
-    ],
-  });
+  await tx.auditLog.create({ data: { actorId, action: "user.closed", targetType: "user", targetId: userId, metadata } });
   return { ok: true, avatarKey: user.profile?.avatarKey ?? null };
 }
 

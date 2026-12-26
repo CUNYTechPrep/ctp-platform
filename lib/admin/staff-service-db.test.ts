@@ -21,25 +21,26 @@ const RUN = randomUUID().slice(0, 8);
 const ids: Record<string, string> = {};
 const has = (...staffRoles: StaffRole[]): StaffAccess => ({ staffRoles, extraPermissions: [] });
 
-const make = async (name: string, role: Role, more: { staffRoles?: StaffRole[]; tracks?: (TrackName | null)[] } = {}) => {
+const make = async (name: string, role: Role, more: { staffRoles?: StaffRole[]; tracks?: (TrackName | null | undefined)[] } = {}) => {
   const { staffRoles = [], tracks = [] } = more;
   ids[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `staff-${name}-${RUN}@ctp-test.example`, role, emailVerified: true, ...(role === "STAFF" ? { staffAccess: { create: { staffRoles } } } : {}) } })).id;
-  // The first one is the oldest cohort.
-  for (const [index, track] of tracks.entries()) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId: ids[`cohort${index}`]!, role: "FELLOW", track } });
+  for (const [index, track] of tracks.entries()) if (track !== undefined) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId: ids[`cohort${index}`]!, role: "FELLOW", track } });
 };
 const access = async (name: string) => storedAccess((await db.staffAccess.findUnique({ where: { userId: ids[name]! } })));
 const change = (actor: string, name: string, from: StaffAccess, to: StaffAccess) => changeStaffAccess(db, { actorId: ids[actor]!, userId: ids[name]!, from, to });
 const who = async (name: string): Promise<Who> => (await loadWho(db, ids[name]!))!;
 
 beforeAll(async () => {
-  for (const index of [0, 1]) ids[`cohort${index}`] = (await db.cohort.create({ data: { name: `Staff ${RUN} ${index}`, slug: `staff-${RUN}-${index}`, season: "SPRING", year: 2090 + index } })).id;
+  // The first one is over.
+  for (const index of [0, 1, 2]) ids[`cohort${index}`] = (await db.cohort.create({ data: { name: `Staff ${RUN} ${index}`, slug: `staff-${RUN}-${index}`, season: "SPRING", year: 2020 + index, endsOn: index === 0 ? new Date("2020-06-01") : null } })).id;
   await make("me", "STAFF", { staffRoles: ["ADMIN", "WEB_DEV"] });
   await make("ds", "STAFF", { staffRoles: ["DATA_SCIENCE"] });
   await make("new", "STAFF");
-  await make("web", "FELLOW", { tracks: ["WEB_DEV"] });
-  await make("data", "FELLOW", { tracks: ["DATA_SCIENCE"] });
+  await make("web", "FELLOW", { tracks: [undefined, "WEB_DEV"] });
+  await make("data", "FELLOW", { tracks: [undefined, "DATA_SCIENCE"] });
   await make("moved", "FELLOW", { tracks: ["WEB_DEV", "DATA_SCIENCE"] });
-  await make("none", "FELLOW", { tracks: [null] });
+  await make("none", "FELLOW", { tracks: [undefined, null] });
+  await make("both", "FELLOW", { tracks: [undefined, "WEB_DEV", "DATA_SCIENCE"] });
   await db.routerKey.create({ data: { routerId: `${RUN}-data`, kind: "CODE", userId: ids.data! } });
 });
 afterAll(async () => {
@@ -50,12 +51,12 @@ afterAll(async () => {
 });
 
 describe("whose fellow it is", () => {
-  it("goes by the track of their newest cohort, and nobody's track is anyone's", async () => {
+  it("goes by every track they're in now, not one that's over, and nobody's track is anyone's", async () => {
     const [me, ds, none] = [await who("me"), await who("ds"), await who("new")];
-    const badges = async (someone: Who) => Object.fromEntries(await Promise.all(["web", "data", "moved", "none"].map(async (name) => [name, (await badgeRefusal(db, someone, ids[name]!)) === null])));
-    expect(await badges(me)).toEqual({ web: true, data: false, moved: false, none: true });
-    expect(await badges(ds)).toEqual({ web: false, data: true, moved: true, none: true });
-    expect(await badges(none)).toEqual({ web: false, data: false, moved: false, none: false });
+    const badges = async (someone: Who) => Object.fromEntries(await Promise.all(["web", "data", "moved", "none", "both"].map(async (name) => [name, (await badgeRefusal(db, someone, ids[name]!)) === null])));
+    expect(await badges(me)).toEqual({ web: true, data: false, moved: false, none: true, both: false });
+    expect(await badges(ds)).toEqual({ web: false, data: true, moved: true, none: true, both: false });
+    expect(await badges(none)).toEqual({ web: false, data: false, moved: false, none: false, both: false });
   });
 
   it("goes for keys too, and an Admin alone looks after the ones of staff and of nobody", async () => {
@@ -86,12 +87,6 @@ describe("changing staff roles", () => {
     await db.staffAccess.create({ data: { userId: ids.web!, staffRoles: ["ADMIN"] } });
     expect(permissionsOf(await who("web")).size).toBe(0);
     await db.staffAccess.delete({ where: { userId: ids.web! } });
-  });
-
-  it("takes them away with the Staff role", async () => {
-    await make("leaving", "STAFF", { staffRoles: ["PROGRAM"] });
-    expect(await changeRoles(db, { actorId: ids.me!, userId: ids.leaving!, from: ["STAFF"], to: ["MENTOR"], source: "admin" })).toEqual({ ok: true });
-    expect(await access("leaving")).toEqual(has());
   });
 
   it("lets data science staff change nobody's account", async () => {

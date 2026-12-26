@@ -2,6 +2,7 @@
 // client from withDb(); nothing here caches a client.
 
 import type { PrismaClient } from "../../generated/prisma/client";
+import { SENDER, senderMayGive } from "../admin/scope";
 import type { Role } from "../roles";
 import type { UserStatus } from "./policy";
 
@@ -81,6 +82,7 @@ export async function staffCanSignIn(db: Db): Promise<boolean> {
  * The open invitation for this person: not accepted, not revoked, not expired,
  * for a role that comes with an account, and matching the email or the GitHub
  * account. Earliest first when several match. With invitationId, only that one will do.
+ * It also has to be from someone who could still give that role.
  */
 export async function findOpenInvitation(
   db: Db,
@@ -88,7 +90,7 @@ export async function findOpenInvitation(
 ): Promise<InvitationRow | null> {
   const matches = [...(input.email ? [{ email: input.email }] : []), ...forGitHubAccount(input)];
   if (matches.length === 0) return null;
-  return db.invitation.findFirst({
+  const open = await db.invitation.findMany({
     where: {
       ...(input.invitationId ? { id: input.invitationId } : {}),
       acceptedAt: null,
@@ -97,6 +99,10 @@ export async function findOpenInvitation(
       OR: matches,
     },
     orderBy: { createdAt: "asc" },
-    select: { id: true, role: true, cohortId: true, organizationId: true },
+    select: { id: true, role: true, cohortId: true, organizationId: true, invitedBy: SENDER },
   });
+  const found = open.find(senderMayGive);
+  if (!found) return null;
+  const { invitedBy: _, ...invitation } = found;
+  return invitation;
 }

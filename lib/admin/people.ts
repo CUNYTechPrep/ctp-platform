@@ -5,6 +5,7 @@ import { canReviewSection, fellowPlace, MEMBER_ROWS, viewerFrom, type HomeworkVi
 import { privatePageLabel } from "../people/private-page";
 import { STAFF_ACCESS, storedAccess } from "../permissions";
 import { rolesOf } from "../roles";
+import { adminsOnly } from "./scope";
 
 export const PEOPLE_PAGE_SIZE = 50;
 
@@ -36,6 +37,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       },
     }),
   ]);
+  const guarded = await adminsOnly(db, rows.map(({ id }) => id), new Date());
   return {
     total,
     page,
@@ -48,6 +50,8 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       email: row.email,
       roles: rolesOf(row),
       ...storedAccess(row.staffAccess),
+      /** Only an Admin may change or remove this account. */
+      adminsOnly: guarded.has(row.id),
       status: row.status,
       createdAt: row.createdAt,
       publicId: row.profile?.publicId ?? null,

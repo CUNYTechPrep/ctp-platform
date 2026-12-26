@@ -2,10 +2,10 @@
 
 import { z } from "zod";
 
-import type { SectionRole } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
+import { looksAfter } from "../going-on";
 import { hasRole, rolesOf } from "../roles";
-import { FELLOW_PLACES, mayHandleKeys } from "../admin/scope";
+import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import type { Who } from "../permissions";
 import { recordNewHolder } from "./backend-keys";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
@@ -38,11 +38,7 @@ export async function keysOf(db: Db, userId: string): Promise<{ routerId: string
   return db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true, kind: true } });
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const active = { status: "ACTIVE" } as const;
-/** The sections someone looks after now. A cohort's last day counts, like in lib/homework/access.ts. */
-const looksAfter = (now: Date) => ({ role: { in: ["TA", "INSTRUCTOR"] as SectionRole[] }, section: { cohort: { OR: [{ endsOn: null }, { endsOn: { gt: new Date(now.getTime() - 2 * DAY_MS) } }] } } });
-
 /**
  * Who can get a key: fellows, staff, and whoever is a TA or an instructor now. Alumni, mentors and
  * partners can't by that role alone. It's the same rule as `inProgram` in lib/homework/access.ts.
@@ -54,7 +50,7 @@ export async function listKeyHolders(db: Db, now = new Date(), who: Who | null =
   const rows = await db.user.findMany({
     where: { OR: [canHaveKey(now), { routerKeys: { some: {} } }] },
     orderBy: [{ name: "asc" }, { id: "asc" }],
-    select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true } }, cohortMemberships: FELLOW_PLACES, sectionMemberships: { where: looksAfter(now), select: { role: true } } },
+    select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true } }, cohortMemberships: fellowPlaces(now), sectionMemberships: { where: looksAfter(now), select: { role: true } } },
   });
   return rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships: sections, ...user }) => {
     const roles = rolesOf(user);

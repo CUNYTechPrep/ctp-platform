@@ -7,8 +7,8 @@ import { endOwners } from "../ai/owner-rows";
 import type { Db } from "../auth/store";
 import { placementProblem } from "../invitations/placement";
 import { can, STAFF_ACCESS, storedAccess, type Permission, type Who } from "../permissions";
-import { rolesOf, storedRoles, type Role } from "../roles";
-import { mayChangeRoles, mayGiveRole, NOT_THEIRS, PEOPLE_PERMISSIONS } from "./scope";
+import { hasRole, rolesOf, storedRoles, type Role } from "../roles";
+import { adminsOnly, changeRefusal, mayGiveRole, NOT_THEIRS, PEOPLE_PERMISSIONS } from "./scope";
 import { signsOut, roleChangeProblem, sameRoles } from "./role-change";
 
 type Tx = Prisma.TransactionClient;
@@ -17,10 +17,11 @@ export type RoleSource = "admin" | "csv";
 /**
  * Holds these accounts until the transaction ends, so two changes can't cross. Then it
  * looks again whether the person who asks may do this, because someone may just have
- * taken that away. So whoever makes a change may make it when it's made, and since nobody can
- * take Staff from themselves, there's always someone left on staff.
+ * taken that away. Changes to accounts and to staff roles wait for each other, so the count of
+ * Admins is right until the transaction ends. Take the router_keys lock before this one, never after.
  */
 export async function lockFor(tx: Tx, permissions: readonly Permission[], actorId: string, userIds: string[]): Promise<Who | null> {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('staff-access'))::text`;
   // In one order, so two of these never wait for each other.
   await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${[...new Set([actorId, ...userIds])]}) ORDER BY id FOR UPDATE`;
   const who = await loadWho(tx, actorId);
@@ -33,6 +34,9 @@ export async function loadWho(tx: Tx | Db, userId: string): Promise<Who | null> 
   return user?.status === "ACTIVE" ? { roles: rolesOf(user), ...storedAccess(user.staffAccess) } : null;
 }
 
+/** How many Admins there are besides this person. */
+export const otherAdmins = (tx: Tx | Db, userId: string): Promise<number> => tx.user.count({ where: { id: { not: userId }, status: "ACTIVE", ...hasRole("STAFF"), staffAccess: { staffRoles: { has: "ADMIN" } } } });
+
 export type RolesWritten = { userId: string; from: readonly Role[]; to: readonly Role[] };
 
 /** Saves new roles. Never touches the status, so a suspended account stays suspended. */
@@ -44,7 +48,6 @@ export async function writeRoles(tx: Tx, { actorId, source, changes }: { actorId
     groups.set(key, [...(groups.get(key) ?? []), userId]);
   }
   for (const [key, ids] of groups) await tx.user.updateMany({ where: { id: { in: ids } }, data: JSON.parse(key) as ReturnType<typeof storedRoles> });
-  await tx.staffAccess.deleteMany({ where: { userId: { in: changes.filter(({ to }) => !to.includes("STAFF")).map(({ userId }) => userId) } } });
   await tx.session.deleteMany({ where: { userId: { in: changes.filter(({ from, to }) => signsOut(from, to)).map(({ userId }) => userId) } } });
   await endOwners(tx, actorId, { userId: { in: changes.filter(({ to }) => !to.includes("EPL_PARTNER")).map(({ userId }) => userId) } });
   await tx.auditLog.createMany({
@@ -89,9 +92,12 @@ export async function changeRoles(
     if (user.status === "CLOSED") return { ok: false, status: 409, message: "This account is closed, so its roles stay as they are." };
     const now = rolesOf(user);
     if (!sameRoles(now, from)) return { ok: false, status: 409, message: "Their roles changed since you opened this page. It shows the latest now, so look again." };
-    if (!mayChangeRoles(who, now, to)) return { ok: false, status: 403, message: NOT_THEIRS };
+    const refusal = changeRefusal(who, { from: now, to, guarded: (await adminsOnly(tx, [userId], new Date())).has(userId) });
+    if (refusal) return { ok: false, status: 403, message: refusal };
     const problem = roleChangeProblem({ from: now, to, isSelf: actorId === userId });
     if (problem) return { ok: false, status: 409, message: problem };
+
+    if (now.includes("STAFF") && !to.includes("STAFF")) return { ok: false, status: 409, message: "Look at what they lose with the Staff role first. Reload the page and try again." };
 
     const changed = !sameRoles(now, to);
     // The place is for the role that was just added.

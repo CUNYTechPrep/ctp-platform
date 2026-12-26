@@ -22,6 +22,7 @@ those numbers, and keys that stopped have to stay in the statistics.
 - Their work is for `STAFF` only. This is the one case where that role opens homework, and TAs and instructors lose it.
 - Only `STAFF` can do it, and nobody to themselves. So someone is always left on staff.
 - Opening an account again is done by hand for now.
+- Changed later the same day: open invitations they sent are revoked too, and only an Admin removes staff ([staff roles](2026-12-26-staff-roles.md)).
 
 ## Consequences
 

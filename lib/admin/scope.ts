@@ -2,8 +2,9 @@
 // may do, and this says to whom: a fellow belongs to the staff of their track.
 
 import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
-import { can, canLookAfter, type Permission, type TrackName, type Who } from "../permissions";
+import { forGitHubAccount, type Db } from "../auth/store";
+import { goingOn, looksAfter } from "../going-on";
+import { can, canLookAfter, STAFF_ACCESS, storedAccess, type Permission, type TrackName, type Who } from "../permissions";
 import { ROLES, rolesOf, type Role } from "../roles";
 
 type Reads = Db | Prisma.TransactionClient;
@@ -29,19 +30,48 @@ export const mayGiveRole = (who: Who, role: Role) => can(who, FOR_ROLE(role));
 export const rolesToGive = (who: Who) => ROLES.filter((role) => mayGiveRole(who, role));
 /** Only the roles that change count. */
 export const mayChangeRoles = (who: Who, from: readonly Role[], to: readonly Role[]) => [...from, ...to].filter((role) => from.includes(role) !== to.includes(role)).every((role) => mayGiveRole(who, role));
-/** May close an account with these roles. */
-export const mayRemove = (who: Who, roles: readonly Role[]) => roles.every((role) => mayGiveRole(who, role));
 
-/** Where someone is or was a fellow, the newest cohort first. */
-export const FELLOW_PLACES = { where: { role: "FELLOW" }, orderBy: [{ cohort: { year: "desc" } }, { cohort: { season: "desc" } }], select: { track: true } } satisfies Prisma.User$cohortMembershipsArgs;
-const OF_PERSON = { role: true, extraRoles: true, cohortMemberships: FELLOW_PLACES } satisfies Prisma.UserSelect;
+export const ONLY_ADMINS = "Only an Admin can change this account.";
 
-/** A fellow's track in the newest cohort they're in. Empty without one. */
-export const tracksIn = (memberships: readonly { track: TrackName | null }[]): TrackName[] => (memberships[0]?.track ? [memberships[0].track] : []);
+/** The accounts among these that only an Admin may change or remove: anyone on staff, a TA or an instructor now, or the owner of a model account. */
+export async function adminsOnly(db: Reads, userIds: readonly string[], now: Date): Promise<Set<string>> {
+  const users = await db.user.findMany({
+    where: { id: { in: [...userIds] } },
+    select: { id: true, role: true, extraRoles: true, githubLogin: true, staffAccess: { select: { userId: true } }, accounts: { where: { providerId: "github" }, select: { accountId: true } }, _count: { select: { ownsBackends: true, sectionMemberships: { where: looksAfter(now) } } } },
+  });
+  // A place that was given to their GitHub account counts before they open the homework, too.
+  const theirs = users.flatMap(({ id, githubLogin, accounts }) => forGitHubAccount({ githubLogin: githubLogin?.toLowerCase() ?? null, githubIds: accounts.map(({ accountId }) => accountId) }).map((match) => ({ id, match })));
+  const waiting = theirs.length === 0 ? [] : await db.sectionMember.findMany({ where: { AND: [looksAfter(now), { userId: null, OR: theirs.map(({ match }) => match) }] }, select: { githubLogin: true, githubId: true } });
+  return new Set(
+    users
+      .filter((user) => {
+        const [ids, login] = [user.accounts.map(({ accountId }) => accountId), user.githubLogin?.toLowerCase()];
+        return rolesOf(user).includes("STAFF") || user.staffAccess !== null || user._count.ownsBackends + user._count.sectionMemberships > 0 || waiting.some((place) => (place.githubId === null ? place.githubLogin === login : ids.includes(place.githubId)));
+      })
+      .map(({ id }) => id),
+  );
+}
+
+/** Why this person may not change that account's roles or places, or null. `guarded` is what adminsOnly() says. */
+export const changeRefusal = (who: Who, { from, to, guarded }: { from: readonly Role[]; to: readonly Role[]; guarded: boolean }) => (guarded && !can(who, "staff.manage") ? ONLY_ADMINS : mayChangeRoles(who, from, to) ? null : NOT_THEIRS);
+/** The same for removing an account with these roles. */
+export const removeRefusal = (who: Who, { roles, guarded }: { roles: readonly Role[]; guarded: boolean }) => changeRefusal(who, { from: roles, to: [], guarded });
+
+/** Whoever sent an invitation, to see if it still works. */
+export const SENDER = { select: { name: true, role: true, extraRoles: true, status: true, staffAccess: STAFF_ACCESS } } satisfies Prisma.UserDefaultArgs;
+/** An invitation gives a role only while its sender could give it. */
+export const senderMayGive = ({ role, invitedBy }: { role: Role; invitedBy: Prisma.UserGetPayload<typeof SENDER> }) => invitedBy.status === "ACTIVE" && mayGiveRole({ roles: rolesOf(invitedBy), ...storedAccess(invitedBy.staffAccess) }, role);
+
+/** Where someone is a fellow now. A cohort that's over doesn't count. */
+export const fellowPlaces = (now: Date) => ({ where: { role: "FELLOW", cohort: goingOn(now) }, select: { track: true } }) satisfies Prisma.User$cohortMembershipsArgs;
+const ofPerson = (now: Date) => ({ role: true, extraRoles: true, cohortMemberships: fellowPlaces(now) }) satisfies Prisma.UserSelect;
+
+/** The tracks someone is a fellow in now. */
+export const tracksIn = (memberships: readonly { track: TrackName | null }[]): TrackName[] => [...new Set(memberships.flatMap(({ track }) => track ?? []))];
 
 /** Why this person may not change the badges of that fellow, or null. An account that isn't there is for the caller to answer. */
-export async function badgeRefusal(db: Reads, who: Who, userId: string): Promise<string | null> {
-  const person = await db.user.findUnique({ where: { id: userId }, select: OF_PERSON });
+export async function badgeRefusal(db: Reads, who: Who, userId: string, now = new Date()): Promise<string | null> {
+  const person = await db.user.findUnique({ where: { id: userId }, select: ofPerson(now) });
   return !person || canLookAfter(who, tracksIn(person.cohortMemberships)) ? null : OTHER_TRACK;
 }
 
@@ -54,8 +84,8 @@ export function mayHandleKeys(who: Who, roles: readonly Role[], fellowPlaces: re
 }
 
 /** Why this person may not make, stop or change a key of that account, or null. A key of nobody (null) is for whoever has keys.staff. */
-export async function keyRefusal(db: Reads, who: Who, userId: string | null): Promise<string | null> {
-  const person = userId === null ? null : await db.user.findUnique({ where: { id: userId }, select: OF_PERSON });
+export async function keyRefusal(db: Reads, who: Who, userId: string | null, now = new Date()): Promise<string | null> {
+  const person = userId === null ? null : await db.user.findUnique({ where: { id: userId }, select: ofPerson(now) });
   if (!person) return can(who, "keys.staff") ? null : NOT_THEIRS;
   return mayHandleKeys(who, rolesOf(person), person.cohortMemberships);
 }

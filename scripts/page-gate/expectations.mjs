@@ -317,13 +317,20 @@ export const APIS = [
     route: "/api/admin/people/staff-access",
     method: "POST",
     path: "/api/admin/people/staff-access",
-    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), partner: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so nobody's account is removed.
     route: "/api/admin/people/remove",
     method: "POST",
     path: "/api/admin/people/remove",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so nobody leaves staff.
+    route: "/api/admin/people/take-off-staff",
+    method: "POST",
+    path: "/api/admin/people/take-off-staff",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

@@ -102,14 +102,13 @@ describe("changeRoles", () => {
     expect((await db.user.findUniqueOrThrow({ where: { id } })).status).toBe("SUSPENDED");
   });
 
-  it("doesn't let staff take the role from themselves, or two of them from each other at once", async () => {
+  it("doesn't let staff take the role from themselves, and shows what goes before anyone else does", async () => {
     expect(await change(staff, ["STAFF"], ["MENTOR"])).toMatchObject({ ok: false, status: 409 });
     expect(await change(staff, ["STAFF"], ["STAFF", "MENTOR"])).toEqual({ ok: true });
-    const [a, b] = [await make("staff-a", "STAFF"), await make("staff-b", "STAFF")];
-    const results = await Promise.all([change(b, ["STAFF"], ["MENTOR"], a), change(a, ["STAFF"], ["MENTOR"], b)]);
-    expect(results.filter(({ ok }) => ok)).toHaveLength(1);
-    expect(results.find(({ ok }) => !ok)).toMatchObject({ status: 403 });
-    expect([...(await now(a)), ...(await now(b))].filter((role) => role === "STAFF")).toHaveLength(1);
+    const other = await make("staff-a", "STAFF");
+    // lib/admin/take-off-staff.ts does this.
+    expect(await change(other, ["STAFF"], ["MENTOR"])).toMatchObject({ ok: false, status: 409 });
+    expect(await now(other)).toEqual(["STAFF"]);
   });
 
   it("refuses anyone who isn't staff, suspended staff too", async () => {

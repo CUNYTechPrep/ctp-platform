@@ -75,6 +75,7 @@ function Outcome({ rows, role, done }: { rows: ImportRow[]; role: Role; done: bo
     { title: `Are ${label} already, so nothing changes`, lines: nothing("has-role").map(say) },
     { title: "Have an open invitation, which stays as it is", lines: nothing("invited").map(withRoles) },
     { title: "Had their account removed, so nothing changes", lines: nothing("closed").map(say) },
+    { title: "Can only be changed by an Admin, so nothing changes", lines: nothing("admins-only").map(withRoles) },
     { title: `Can't be ${label} as well, so nothing changes`, lines: nothing("cannot-combine").map(withRoles) },
   ];
   return (

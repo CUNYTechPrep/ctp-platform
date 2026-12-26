@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { listPeople } from "@/lib/admin/people";
-import { mayRemove, rolesToGive } from "@/lib/admin/scope";
+import { removeRefusal, rolesToGive } from "@/lib/admin/scope";
 import { accessInWords } from "@/lib/admin/staff-access";
 import { can, type Permission, type Who } from "@/lib/permissions";
 
@@ -86,9 +86,9 @@ export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: 
                   <TableCell>
                     {!closed && (
                       <div className="flex gap-1">
-                        {gives.length > 0 && <ChangeRoles gives={gives} person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />}
+                        {gives.length > 0 && (!person.adminsOnly || can(actor, "staff.manage")) && <ChangeRoles gives={gives} person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />}
                         {person.roles.includes("STAFF") && (managesStaff || person.id === myId) && <StaffAccessButton person={{ id: person.id, name: person.name.trim() || person.email, staffRoles: person.staffRoles, extraPermissions: person.extraPermissions }} actor={actor} isSelf={person.id === myId} />}
-                        {mayRemove(actor, person.roles) && person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
+                        {removeRefusal(actor, { roles: person.roles, guarded: person.adminsOnly }) === null && person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
                       </div>
                     )}
                   </TableCell>

@@ -14,6 +14,9 @@ Everyone on staff keeps the one role that others see, Staff. What they may do is
 roles, which are sets of permissions, and single permissions for one person. It counts only while they have the Staff role.
 An Admin gives them out and doesn't look after any track's fellows without that track's role. Nobody can give themselves more.
 
+The accounts of staff, of TAs and instructors now, and of owners of model accounts are for Admins to change. Leaving staff is one
+step that takes everything that came with it, after showing it. An invitation counts only while its sender could give that role.
+
 Whoever was staff before gets Admin and both tracks, so nothing changes until someone takes a role away.
 
 ## Consequences
@@ -26,6 +29,7 @@ Whoever was staff before gets Admin and both tracks, so nothing changes until so
 ### Negative
 
 - Someone new on staff can do little until an Admin picks their staff roles.
+- Reducing what someone can do also ends invitations of theirs that are still open. The list of invitations says so.
 - An Admin can still ask another Admin for a track. The audit log has both.
 
 ### Follow-ups
