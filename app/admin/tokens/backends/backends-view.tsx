@@ -111,14 +111,14 @@ function AccountCard({ backend, backends, keys, owners, partners }: { backend: B
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 id={heading} className="font-heading text-lg font-semibold break-words">{name}</h3>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span className="flex items-center gap-1.5">
               {ready ? <CircleCheck aria-hidden="true" className="size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="size-4 shrink-0" />}
               {ready ? "Its secret is set" : "Its secret isn't set, so nothing can use it"}
             </span>
             <span>In the router: {id}</span>
             {account?.partner && <Badge variant="secondary">An EPL partner pays</Badge>}
-          </p>
+          </div>
         </div>
         <EditBackend backend={backend} others={backends.filter((other) => other.account && !other.account.partner && other.ready && other.id !== id)} />
       </div>
