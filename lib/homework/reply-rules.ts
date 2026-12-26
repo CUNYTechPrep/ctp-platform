@@ -67,14 +67,19 @@ const TEST_RESULT = /\btests?\b[^.?!]{0,20}\b(pass|fail)(es|ed|ing)?\b|\b(pass|f
 
 /** The quote as they wrote it, spaces and all, or null when it isn't theirs. Only a new line becomes a space. */
 export function findQuote(quote: string, theirs: readonly string[]): string | null {
-  if (quote.trim().length < 2) return null;
-  const words = quote.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const pattern = new RegExp(words.join("\\s+"));
   for (const text of theirs) {
-    const found = pattern.exec(text)?.[0];
-    if (found) return found.replace(/\s*\n\s*/g, " ");
+    const found = whereQuote(quote, text);
+    if (found) return found.said;
   }
   return null;
+}
+
+/** The same in one text, and where it ends there. */
+export function whereQuote(quote: string, text: string): { said: string; end: number } | null {
+  if (quote.trim().length < 2) return null;
+  const words = quote.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const found = new RegExp(words.join("\\s+")).exec(text);
+  return found && { said: found[0].replace(/\s*\n\s*/g, " "), end: found.index + found[0].length };
 }
 
 /** What is wrong with something Haiku says about them. It helps them practice, and it's never a grade. */

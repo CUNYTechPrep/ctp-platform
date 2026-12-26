@@ -564,7 +564,10 @@ describe("the weekly entry", () => {
 describe("the AI log helper", () => {
   const LOG = `You: ${"Add a search box. ".repeat(12)}\n\nAgent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.`;
   const says = (json: object): RouterAnswer => ({ ok: true, json, tokensIn: 900, tokensOut: 90 });
-  const good = { moments: [{ quote: "No, only touch the search file.", why: "You kept the change small, so it's easy to review." }], advice: "Say which files it may touch before it starts." };
+  const picked = [{ who: "Agent", said: "Done, and I changed the whole page." }, { who: "You", said: "No, only touch the search file." }];
+  const why = "You kept the change small, so it's easy to review.";
+  const good = { moments: [{ turns: picked, why }], advice: "Say which files it may touch before it starts." };
+  const shown = { ...good, moments: [{ turns: "Agent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.", why }] };
   const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answers.shift()!);
   const read = async (ask: AskRouter, text = LOG, slug = "self-advocacy-1", now = BEFORE_DUE) => readLog(db, { place: people.cy!.place, userId: people.cy!.id, itemId: await itemId(slug), now }, text, ask);
 
@@ -574,7 +577,7 @@ describe("the AI log helper", () => {
 
   it("suggests moments with their words, hides secrets again, and saves only that one was read", async () => {
     const ask = router(says(good));
-    expect(await read(ask, `${LOG}\nmy password is hunter22`)).toEqual({ result: "ok", advice: { ...good, written: false } });
+    expect(await read(ask, `${LOG}\nmy password is hunter22`)).toEqual({ result: "ok", advice: { ...shown, written: false } });
     expect(ask.mock.calls[0]![0].messages[1]!.content).not.toContain("hunter22");
     const [row, ...more] = await db.logRead.findMany({ where: { item: { cohortId } } });
     expect(more).toEqual([]);
@@ -583,11 +586,11 @@ describe("the AI log helper", () => {
   });
 
   it("drops what isn't in the log or grades them, and tries once more when nothing is left", async () => {
-    const [moment] = good.moments;
-    const mixed = says({ ...good, moments: [{ quote: "I never said this", why: "You kept it small." }, { ...moment, why: "This is FE3 work." }, { ...moment!, quote: `You: ${moment!.quote}` }, moment] });
-    expect(await read(router(mixed))).toMatchObject({ advice: { moments: good.moments } });
-    const none = says({ ...good, moments: [{ quote: "I never said this", why: "You kept it small." }] });
-    expect(await read(router(none, says(good)))).toMatchObject({ advice: { moments: good.moments } });
+    const madeUp = { turns: [picked[0], { who: "You", said: "I never said this" }], why };
+    const mixed = says({ ...good, moments: [madeUp, { turns: "Done", why }, { turns: [{ who: "Someone", said: "Done" }], why }, { turns: picked, why: "This is FE3 work." }, { turns: picked, why }, { turns: picked, why }] });
+    expect((await read(router(mixed))) as object).toMatchObject({ advice: { moments: shown.moments } });
+    const none = says({ ...good, moments: [madeUp] });
+    expect(await read(router(none, says(good)))).toMatchObject({ advice: { moments: shown.moments } });
     expect(await read(router(none, none))).toMatchObject({ result: "ok", advice: { written: true, moments: [] } });
     expect(await read(router(says({ ...good, moments: [] })))).toMatchObject({ advice: { written: false, moments: [] } });
   });
