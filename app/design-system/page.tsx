@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AlertCircle, Info, Inbox, Mail, Plus, Users } from "lucide-react";
 
 import { EmptyState } from "@/components/ctp/empty-state";
@@ -19,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireProgram } from "@/lib/auth/program";
 import { ACCOUNT_ROLES, ROLE_LABELS, type AccountRole } from "@/lib/roles";
+import { CodeEditorDemo } from "./code-editor-demo";
 import { DialogDemo, DropdownDemo, SheetDemo, ToastDemo, TooltipDemo } from "./overlays";
 import { ProfileForm } from "./profile-form";
 
@@ -199,6 +201,13 @@ export default async function DesignSystemPage() {
             <Input id="ds-disabled" placeholder="Not editable" disabled />
           </div>
         </div>
+      </Section>
+
+      <Section id="code-editor" title="Code editor" description="The code box from the homework. Try it: nothing you type here is saved.">
+        <CodeEditorDemo />
+        <Button asChild variant="outline" className="self-start">
+          <Link href="/design-system/code-runner">Run code in the code runner</Link>
+        </Button>
       </Section>
 
       <Section id="cards" title="Cards">

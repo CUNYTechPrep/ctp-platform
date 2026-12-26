@@ -169,6 +169,7 @@ component with fixture data:
 | `app/people/[slug]` | `app/people/[slug]/profile-view.tsx` | `pages/public-profile` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
 | `app/admin/invitations` | `invitations-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
+| `app/design-system` | `code-editor-demo.tsx` | `pages/code-editor-demo` |
 | `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |
 

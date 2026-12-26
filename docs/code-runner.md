@@ -7,6 +7,7 @@ Try it at `/design-system/code-runner`. To check a browser, open
 `/design-system/code-runner/checks` in it and press **Run the checks**. Both are for fellows, staff,
 TAs and instructors. `pnpm check:runner` opens them without signing in, because it has no database.
 `RUNNER_CHECKS` does that, and it only works on your own computer (`lib/auth/runner-checks.ts`).
+The code box alone, without running anything, is on the design system page (`/design-system#code-editor`).
 
 ## Using it
 
