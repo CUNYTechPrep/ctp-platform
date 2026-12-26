@@ -92,9 +92,9 @@ const rolesNow = async (name: string) => rolesOf(await db.user.findUniqueOrThrow
 
 describe("importPeople", () => {
   it("invites each new address once, with an audit row", async () => {
-    await person("old-guest", { role: Role.GUEST });
+    await person("no-role", { role: null });
     await upload([email("waiting")], { role: "EPL_PARTNER" });
-    const result = await upload([email("new"), email("new"), email("waiting"), email("old-guest")]);
+    const result = await upload([email("new"), email("new"), email("waiting"), email("no-role")]);
     expect(result).toEqual({
       ok: true,
       saved: true,
@@ -102,7 +102,7 @@ describe("importPeople", () => {
       rows: [
         { email: email("new"), will: "invite" },
         { email: email("waiting"), will: "nothing", why: "invited", roles: ["EPL_PARTNER"] },
-        { email: email("old-guest"), will: "invite" },
+        { email: email("no-role"), will: "invite" },
       ],
     });
     expect(await db.invitation.count({ where: { email: { in: [email("new"), email("waiting")] } } })).toBe(2);

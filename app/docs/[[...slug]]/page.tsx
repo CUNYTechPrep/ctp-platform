@@ -7,7 +7,7 @@ import { DocsNav } from "@/components/docs/docs-nav";
 import { DocsSearch } from "@/components/docs/docs-search";
 import { docsComponents } from "@/components/docs/docs-text";
 import { requireProgram } from "@/lib/auth/program";
-import { requirePlatformUser } from "@/lib/auth/session";
+import { requireUser } from "@/lib/auth/session";
 import { loadMenu } from "@/lib/docs/load-menu";
 import { source } from "@/lib/docs/source";
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // menu and the search show the ones for them (lib/docs/audience.ts).
 export default async function DocsPage({ params }: Props) {
   const { slug } = await params;
-  await requirePlatformUser(["/docs", ...(slug ?? [])].join("/"));
+  await requireUser(["/docs", ...(slug ?? [])].join("/"));
   const page = source.getPage(slug);
   if (!page) notFound();
   // The design system: closed, and not only left out of the menu.

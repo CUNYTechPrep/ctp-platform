@@ -2,7 +2,7 @@
 // client from withDb(); nothing here caches a client.
 
 import type { PrismaClient } from "../../generated/prisma/client";
-import { ACCOUNT_ROLES, type Role } from "../roles";
+import type { Role } from "../roles";
 import type { UserStatus } from "./policy";
 
 export type Db = PrismaClient;
@@ -11,7 +11,7 @@ export type UserRow = {
   id: string;
   email: string;
   emailVerified: boolean;
-  role: Role;
+  role: Role | null;
   extraRoles: Role[];
   status: UserStatus;
   githubLogin: string | null;
@@ -47,8 +47,8 @@ export async function findClosedByLogin(db: Db, githubLogin: string): Promise<Us
   return db.user.findFirst({ where: { githubLogin, status: "CLOSED" }, select: USER_SELECT });
 }
 
-/** The accounts that nobody is invited to again: they can sign in, or staff closed them. A stored guest or recruiter doesn't count. */
-export const hasAccount = { OR: [{ role: { in: [...ACCOUNT_ROLES] } }, { status: "CLOSED" as const }] };
+/** The accounts that nobody is invited to again: they have a role, or staff closed them. */
+export const hasAccount = { OR: [{ role: { not: null } }, { status: "CLOSED" as const }] };
 
 /** Which of these addresses have such an account. */
 export async function emailsWithAccount(db: Pick<Db, "user">, emails: string[]): Promise<Set<string>> {
@@ -94,7 +94,6 @@ export async function findOpenInvitation(
       acceptedAt: null,
       revokedAt: null,
       expiresAt: { gt: input.now },
-      role: { in: [...ACCOUNT_ROLES] },
       OR: matches,
     },
     orderBy: { createdAt: "asc" },

@@ -13,7 +13,6 @@ describe("generateFakePeople", () => {
     expect(byRole("MENTOR")).toBe(DEFAULT_COUNTS.mentors);
     expect(byRole("ALUMNI")).toBe(DEFAULT_COUNTS.alumni);
     expect(byRole("STAFF")).toBe(DEFAULT_COUNTS.staff);
-    expect(byRole("RECRUITER")).toBe(DEFAULT_COUNTS.recruiters);
     expect(byRole("EPL_PARTNER")).toBe(DEFAULT_COUNTS.eplPartners);
   });
 
@@ -44,8 +43,8 @@ describe("generateFakePeople", () => {
     }
   });
 
-  it("puts recruiters and partners at an organization and outside cohorts", () => {
-    for (const person of people.filter((p) => p.role === "RECRUITER" || p.role === "EPL_PARTNER")) {
+  it("puts partners at an organization and outside cohorts", () => {
+    for (const person of people.filter((p) => p.role === "EPL_PARTNER")) {
       expect(person.organization).not.toBeNull();
       expect(person.cohort).toBeNull();
     }

@@ -27,7 +27,7 @@ import { recordEventSafely } from "../events/record";
 import { nameFromGitHub } from "../profiles/name";
 import { emailFailureRefusal } from "./messages";
 import { normalizeLogin, REFUSAL_MESSAGES } from "./policy";
-import { canHaveAccount, isRole } from "../roles";
+import { isRole } from "../roles";
 import { safeNextPath } from "./redirect";
 import { signInLinkUrl } from "./sign-in-link";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
@@ -135,7 +135,8 @@ export function createAuth(options: CreateAuthOptions) {
     ],
     user: {
       additionalFields: {
-        role: { type: "string", required: false, input: false, defaultValue: "GUEST" },
+        // None until the sign-in gives one (hooks.ts).
+        role: { type: "string", required: false, input: false },
         // No default here: the database has one.
         extraRoles: { type: "string[]", required: false, input: false },
         githubLogin: { type: "string", required: false, input: true },
@@ -204,7 +205,7 @@ export function createAuth(options: CreateAuthOptions) {
               throw new APIError("FORBIDDEN", { code: refusal.code, message: refusal.message });
             }
             const signedIn = await deps.db.user.findUnique({ where: { id: session.userId }, select: { role: true } });
-            if (signedIn) {
+            if (signedIn?.role) {
               await recordEventSafely(deps.db, "core.user.signed_in", {
                 actorId: session.userId,
                 subjectId: session.userId,
@@ -214,12 +215,12 @@ export function createAuth(options: CreateAuthOptions) {
           },
         },
         update: {
-          // Each visit moves a session's end date. Not for a guest or a recruiter, who have no
-          // account any more: a session they still have ends on the date it already had.
+          // Each visit moves a session's end date. Not for an account without a
+          // role: a session it still has ends on the date it already had.
           before: async (data, ctx) => {
             const current = ctx?.context.session;
             const role: unknown = current?.user.role;
-            if (!current || !data.expiresAt || typeof role !== "string" || !isRole(role) || canHaveAccount(role)) return undefined;
+            if (!current || !data.expiresAt || (typeof role === "string" && isRole(role))) return undefined;
             return { data: { ...data, expiresAt: current.session.expiresAt } };
           },
         },

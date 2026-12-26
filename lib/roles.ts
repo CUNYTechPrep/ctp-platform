@@ -7,36 +7,21 @@ export const ROLES = [
   "MENTOR",
   "ALUMNI",
   "STAFF",
-  "RECRUITER",
   "EPL_PARTNER",
-  "GUEST",
 ] as const;
 
 export type Role = (typeof ROLES)[number];
 
-/**
- * Roles that come with an account. Recruiters and guests look at the public
- * pages and have none, so nobody can be invited or sign in as one. The two stay
- * in ROLES because the database has them.
- */
-export const ACCOUNT_ROLES = ["FELLOW", "MENTOR", "ALUMNI", "STAFF", "EPL_PARTNER"] as const satisfies readonly Role[];
-
-export type AccountRole = (typeof ACCOUNT_ROLES)[number];
-
-export function canHaveAccount(role: Role): role is AccountRole {
-  return (ACCOUNT_ROLES as readonly Role[]).includes(role);
-}
-
 /** The order people's roles are kept and shown in. The first one is `users.role`, and the rest are `users.extraRoles`. */
-const MAIN_FIRST: readonly Role[] = ["STAFF", "FELLOW", "ALUMNI", "MENTOR", "EPL_PARTNER", "RECRUITER", "GUEST"];
+const MAIN_FIRST: readonly Role[] = ["STAFF", "FELLOW", "ALUMNI", "MENTOR", "EPL_PARTNER"];
 
-/** How a person's roles are stored. Never empty: everyone has a main role. */
-export type StoredRoles = { role: Role; extraRoles: Role[] };
+/** How a person's roles are stored. The main one is null until they have a role. */
+export type StoredRoles = { role: Role | null; extraRoles: Role[] };
 
-/** Every role a person has. Use this and not `role` on its own to decide what they may open. */
-export const rolesOf = ({ role, extraRoles }: { role: Role; extraRoles: readonly Role[] }): Role[] => [role, ...extraRoles];
+/** Every role a person has, and none for an account without a role yet. Use this and not `role` on its own to decide what they may open. */
+export const rolesOf = ({ role, extraRoles }: { role: Role | null; extraRoles: readonly Role[] }): Role[] => (role ? [role, ...extraRoles] : []);
 
-export function storedRoles(roles: readonly Role[]): StoredRoles {
+export function storedRoles(roles: readonly Role[]): { role: Role; extraRoles: Role[] } {
   const [role, ...extraRoles] = MAIN_FIRST.filter((each) => roles.includes(each));
   if (!role) throw new Error("everyone needs at least one role");
   return { role, extraRoles };
@@ -50,9 +35,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   MENTOR: "Mentor",
   ALUMNI: "Alumni",
   STAFF: "Staff",
-  RECRUITER: "Recruiter",
   EPL_PARTNER: "EPL Partner",
-  GUEST: "Guest",
 };
 
 export function isRole(value: string): value is Role {

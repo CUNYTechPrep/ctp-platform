@@ -29,7 +29,9 @@ describe("an entry in words", () => {
     expect(read(row("user.placed", { role: "FELLOW", cohortId: "spring", organizationId: "old" })).details).toEqual(["Cohort: Spring 2027", "Organization: One that's gone", "As: Fellow"]);
     expect(read(row("excuse.declined", { itemId: "item", from: "APPROVED", to: "DECLINED" }))).toMatchObject({ says: "Carlos Benitez didn't excuse Ana Lima from homework", details: ["Homework: The longest name (week 1)", "Before: Excused"] });
     expect(says(row("invitation.created", { role: "FELLOW", email: "new@example.com" }, { targetType: "invitation", targetId: "gone" }))).toBe("Carlos Benitez invited new@example.com");
-    expect(says(row("user.role_changed", { from: "GUEST", to: "FELLOW", source: "invitation" }, { actorId: "ana" }))).toBe("Ana Lima got their role by signing in");
+    expect(says(row("user.role_changed", { from: null, to: "FELLOW", source: "invitation" }, { actorId: "ana" }))).toBe("Ana Lima got their role by signing in");
+    // Records from when an account without a role was a guest.
+    expect(read(row("user.role_changed", { from: "GUEST", to: "FELLOW", source: "invitation" }, { actorId: "ana" })).details).toContain("After: Fellow");
   });
 
   it("names the platform, a script or an account that's gone", () => {

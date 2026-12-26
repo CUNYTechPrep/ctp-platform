@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { roleChangeProblem, sameRoles, signInNote, STAFF_NOTE } from "@/lib/admin/role-change";
-import { ACCOUNT_ROLES, canHaveAccount, ROLE_LABELS, rolesInWords, type AccountRole, type Role } from "@/lib/roles";
+import { ROLES, ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
 
 import { saveRoles } from "./save-roles";
 
@@ -22,7 +22,7 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
   const { id, name, email, roles: from } = person;
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [to, setTo] = useState<AccountRole[]>([]);
+  const [to, setTo] = useState<Role[]>([]);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -46,7 +46,7 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
       onOpenChange={(next) => {
         if (busy) return;
         if (next) {
-          setTo(from.filter(canHaveAccount));
+          setTo([...from]);
           setAsking(false);
         }
         setOpen(next);
@@ -84,7 +84,7 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
               <DialogDescription>They can open whatever any of their roles allows. A change counts from the next page they open.</DialogDescription>
             </DialogHeader>
             <ul className="flex flex-col gap-3">
-              {ACCOUNT_ROLES.map((role) => (
+              {ROLES.map((role) => (
                 <li key={role} className="flex items-center gap-3">
                   <Checkbox
                     id={`role-${id}-${role}`}

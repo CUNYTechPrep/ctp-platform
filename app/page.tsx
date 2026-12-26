@@ -8,7 +8,7 @@ import { isInProgram } from "@/lib/auth/program";
 import { OWN_PROFILE } from "@/lib/auth/redirect";
 import { getSession } from "@/lib/auth/session";
 import { runsLocally, signInOptions } from "@/lib/auth/sign-in-options";
-import { ACCOUNT_ROLES } from "@/lib/roles";
+import { ROLES } from "@/lib/roles";
 
 import { SignInView } from "./sign-in/sign-in-view";
 
@@ -50,7 +50,7 @@ export default async function HomePage() {
             <CardDescription>An account can have several roles. Each role keeps its colour across the whole platform.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            {ACCOUNT_ROLES.map((role) => (
+            {ROLES.map((role) => (
               <RoleBadge key={role} role={role} />
             ))}
           </CardContent>

@@ -5,7 +5,6 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { rolesOf } from "../roles";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
@@ -29,7 +28,7 @@ async function makeUser(label: string, role: Role, extra: { status?: "ACTIVE" | 
   const user = await db.user.create({
     data: { name: extra.name ?? named(label), email: email(label), role, emailVerified: true, status: extra.status ?? "ACTIVE" },
   });
-  const profile = await ensureProfile(db, { id: user.id, roles: [user.role] });
+  const profile = await ensureProfile(db, { id: user.id });
   return { user, profile };
 }
 
@@ -64,14 +63,9 @@ describe("ensureProfile", () => {
     expect(profile.userId).toBe(user.id);
     expect(isPublicId(profile.publicId)).toBe(true);
     expect(profile.visibility).toBe("PLATFORM");
-    const again = await ensureProfile(db, { id: user.id, roles: [Role.FELLOW] });
+    const again = await ensureProfile(db, { id: user.id });
     expect(again).toMatchObject({ id: profile.id, publicId: profile.publicId });
     expect(await db.profile.count({ where: { userId: user.id } })).toBe(1);
-  });
-
-  it("starts guests as PRIVATE", async () => {
-    const { profile } = await makeUser("guest", Role.GUEST);
-    expect(profile.visibility).toBe("PRIVATE");
   });
 
   it("gives two people with one name addresses that say nothing about it", async () => {
@@ -82,7 +76,7 @@ describe("ensureProfile", () => {
 
   it("makes one profile when two requests of one person come at once", async () => {
     const user = await db.user.create({ data: { name: named("race"), email: email("race"), role: "FELLOW" } });
-    const [one, two] = await Promise.all([1, 2].map(() => ensureProfile(db, { id: user.id, roles: rolesOf(user) })));
+    const [one, two] = await Promise.all([1, 2].map(() => ensureProfile(db, { id: user.id })));
     expect(one!.id).toBe(two!.id);
   });
 });
@@ -97,7 +91,7 @@ describe("findProfile", () => {
 
 describe("saveProfile", () => {
   it("saves the name, and their address stays the same", async () => {
-    const { user, profile } = await makeUser("nameless", Role.GUEST, { name: "" });
+    const { user, profile } = await makeUser("nameless", Role.FELLOW, { name: "" });
     const name = named("Newly Named");
     expect(await saveProfile(db, { userId: user.id, values: input({ name }) })).toMatchObject({ ok: true, profile: { publicId: profile.publicId } });
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).name).toBe(name);
@@ -162,7 +156,7 @@ describe("saveProfile", () => {
 });
 
 describe("directory query", () => {
-  // One profile per visibility, a guest, staff, and a suspended user. Names carry
+  // One profile per visibility, an alum, staff, and a suspended user. Names carry
   // DIRQ so the search only sees these rows.
   const DIRQ = `Dirq${RUN}`;
   const dirq = (label: string) => `${DIRQ} ${label}`;
@@ -174,14 +168,13 @@ describe("directory query", () => {
 
   let fellowPlatform: { id: string; role: Role };
   let partnerPrivate: { id: string; role: Role };
-  let guestPublic: { id: string; role: Role };
   let staff: { id: string; role: Role };
 
   beforeAll(async () => {
     await fixture("public", Role.MENTOR, "PUBLIC");
     fellowPlatform = await fixture("platform", Role.FELLOW, "PLATFORM");
     partnerPrivate = await fixture("private", Role.EPL_PARTNER, "PRIVATE");
-    guestPublic = await fixture("guest", Role.GUEST, "PUBLIC");
+    await fixture("alum", Role.ALUMNI, "PUBLIC");
     staff = await fixture("staff", Role.STAFF, "PRIVATE");
     await fixture("suspended", Role.FELLOW, "PUBLIC", "SUSPENDED");
   });
@@ -192,27 +185,27 @@ describe("directory query", () => {
   };
 
   it("shows a signed-out visitor only PUBLIC profiles from ACTIVE users", async () => {
-    expect((await namesFor(null)).names).toEqual([dirq("public"), dirq("guest")].sort());
+    expect((await namesFor(null)).names).toEqual([dirq("public"), dirq("alum")].sort());
   });
 
-  it("shows a guest only PUBLIC profiles", async () => {
-    expect((await namesFor({ userId: guestPublic.id, roles: ["GUEST"] })).names).toEqual([dirq("public"), dirq("guest")].sort());
+  it("shows an account without a role only PUBLIC profiles", async () => {
+    expect((await namesFor({ userId: "someone-else", roles: [] })).names).toEqual([dirq("public"), dirq("alum")].sort());
   });
 
   it("shows a platform member PLATFORM and PUBLIC profiles, not PRIVATE ones", async () => {
     expect((await namesFor({ userId: fellowPlatform.id, roles: ["FELLOW"] })).names).toEqual(
-      [dirq("public"), dirq("platform"), dirq("guest")].sort(),
+      [dirq("public"), dirq("platform"), dirq("alum")].sort(),
     );
   });
 
   it("shows the owner their own PRIVATE profile and nothing else PRIVATE", async () => {
     const result = (await namesFor({ userId: partnerPrivate.id, roles: ["EPL_PARTNER"] })).names;
-    expect(result).toEqual([dirq("public"), dirq("platform"), dirq("guest"), dirq("private")].sort());
+    expect(result).toEqual([dirq("public"), dirq("platform"), dirq("alum"), dirq("private")].sort());
   });
 
   it("shows staff every ACTIVE profile, including PRIVATE ones", async () => {
     const result = (await namesFor({ userId: staff.id, roles: ["STAFF"] })).names;
-    expect(result).toEqual([dirq("public"), dirq("platform"), dirq("private"), dirq("guest"), dirq("staff")].sort());
+    expect(result).toEqual([dirq("public"), dirq("platform"), dirq("private"), dirq("alum"), dirq("staff")].sort());
   });
 
   it("never lists suspended users, even to staff", async () => {
@@ -220,7 +213,7 @@ describe("directory query", () => {
   });
 
   it("leaves out someone who has no name yet", async () => {
-    const { user } = await makeUser("dirq-nameless", Role.GUEST, { name: "" });
+    const { user } = await makeUser("dirq-nameless", Role.FELLOW, { name: "" });
     await db.profile.update({ where: { userId: user.id }, data: { visibility: "PUBLIC" } });
     const { rows } = await listDirectory(db, { userId: staff.id, roles: ["STAFF"] }, {});
     expect(rows.filter((row) => row.user.name === "")).toEqual([]);

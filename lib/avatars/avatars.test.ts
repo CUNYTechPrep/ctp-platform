@@ -28,7 +28,7 @@ const TEXT = new TextEncoder().encode("not an image at all, just text");
 
 async function makeUser(label: string, role: Role) {
   const user = await db.user.create({ data: { name: `Avatar ${label} ${RUN}`, email: `${label}-${RUN}@${DOMAIN}`, role, emailVerified: true } });
-  const profile = await ensureProfile(db, { id: user.id, roles: [role] });
+  const profile = await ensureProfile(db, { id: user.id });
   return { user, profile };
 }
 
@@ -114,11 +114,11 @@ describe("removeAvatar and readAvatar", () => {
     await db.profile.update({ where: { userId: owner.user.id }, data: { visibility: "PLATFORM" } });
 
     const fellow = { userId: "viewer-fellow", roles: ["FELLOW" as const] };
-    const guest = { userId: "viewer-guest", roles: ["GUEST" as const] };
+    const roleless = { userId: "viewer-without-role", roles: [] };
     expect(await readAvatar(db, store, up.key, null)).toBeNull();
-    expect(await readAvatar(db, store, up.key, guest)).toBeNull();
+    expect(await readAvatar(db, store, up.key, roleless)).toBeNull();
     expect(await readAvatar(db, store, up.key, fellow)).not.toBeNull();
-    expect(await readAvatar(db, store, up.key, { userId: owner.user.id, roles: ["GUEST"] })).not.toBeNull();
+    expect(await readAvatar(db, store, up.key, { userId: owner.user.id, roles: ["FELLOW"] })).not.toBeNull();
 
     await db.profile.update({ where: { userId: owner.user.id }, data: { visibility: "PRIVATE" } });
     expect(await readAvatar(db, store, up.key, fellow)).toBeNull();

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { requirePlatformUser, withViewer, viewerOf } from "@/lib/auth/session";
+import { requireUser, withViewer, viewerOf } from "@/lib/auth/session";
 import { DIRECTORY_PAGE_SIZE, listDirectory } from "@/lib/profiles/service";
 import { directoryHref, parseDirectoryParams } from "@/lib/profiles/directory-params";
 
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-// Platform members (not guests). Lists the profiles this viewer may see, with
+// Everyone who's signed in. Lists the profiles this viewer may see, with
 // search by name and filters by role and cohort. The filters are a plain GET
 // form, so the page works without JavaScript.
 export default async function DirectoryPage({
@@ -21,7 +21,7 @@ export default async function DirectoryPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePlatformUser("/directory");
+  await requireUser("/directory");
   const params = parseDirectoryParams(await searchParams);
 
   const data = await withViewer(async (session, db) => {
