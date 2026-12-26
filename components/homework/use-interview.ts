@@ -35,11 +35,11 @@ export type Talk = {
  * interviewer reads what's saved. `onReply` gets each new reply, for example to
  * read it out loud.
  */
-export function useInterview({ itemId, userId, first, post, beforeSend, tests, onAnswered, onReply }: { itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; /** How the tests went for the code they have now. */ tests?: () => TestsRun | null; onAnswered?: () => void; onReply?: (reply: ChatLine) => void }): Talk {
+export function useInterview({ looking, itemId, userId, first, post, beforeSend, tests, onAnswered, onReply }: { /** A TA or an instructor. Their chat is another one than a chat they had as a fellow. */ looking?: boolean; itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; /** How the tests went for the code they have now. */ tests?: () => TestsRun | null; onAnswered?: () => void; onReply?: (reply: ChatLine) => void }): Talk {
   const [talked, setInterview] = useState(first);
   // `first` is new when the page reads the server again, so it can close a chat that was open.
   const interview = first.closed && !talked.closed ? { ...talked, closed: true } : talked;
-  const kept = useKeptChat(userId, itemId);
+  const kept = useKeptChat(userId, itemId, looking);
   const lines = useMemo(() => mergeChat(kept.lines, interview.hints), [kept.lines, interview.hints]);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

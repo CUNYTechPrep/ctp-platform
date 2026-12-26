@@ -882,12 +882,14 @@ model ChatMessage {
   notCovered Boolean     @default(false)
   tokensIn   Int         @default(0)
   tokensOut  Int         @default(0)
+  /// From a TA or an instructor trying the interviewer out. Never counted with the fellows'.
+  looking    Boolean     @default(false)
   createdAt  DateTime    @default(now())
 
   item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
   user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([itemId, userId, position])
+  @@unique([itemId, userId, looking, position])
   @@index([userId, createdAt])
   @@map("chat_messages")
 }
