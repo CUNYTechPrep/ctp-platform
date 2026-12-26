@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
 import { TokensView } from "@/app/admin/tokens/tokens-view";
-import { TokenTable } from "@/app/homework/token-table";
+import { OwnTokens, TokenTable } from "@/app/homework/token-table";
 import type { PlatformTokens, Used } from "@/lib/ai/tokens";
 
 const used = (tokensIn: number, tokensOut: number, requests: number, people: number): Used => ({ tokensIn, tokensOut, requests, people });
@@ -60,6 +60,16 @@ export const OnTheHomeworkPage: Story = {
   play: async ({ canvasElement }) => {
     const row = within(canvasElement).getByRole("rowheader", { name: /plants/ }).closest("tr")!;
     await expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["30,000", "14,000", "0", "44,000", "11", "4,000"]);
+  },
+};
+
+/** A fellow sees their own numbers, without anyone else's or the average. */
+export const AFellowsOwn: Story = {
+  render: () => <OwnTokens items={[{ itemId: "a", week: 1, title: "Which plants are thirsty?", used: used(4_000, 400, 6, 1), features: { INTERVIEWER: 3_000, HINTS: 1_400 } }]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Homework", "Interviewer", "Hints", "Total"]);
+    await expect(canvas.getByText(/You used 4,400 tokens/)).toBeVisible();
   },
 };
 

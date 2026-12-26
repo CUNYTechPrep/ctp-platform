@@ -30,8 +30,9 @@ const SUMS = `count(*)::int AS requests, sum("tokensIn")::float8 AS "tokensIn", 
 const toUsed = ({ requests, tokensIn, tokensOut, people }: Used): Used => ({ requests, tokensIn, tokensOut, people });
 const mostFirst = <T extends { used: Used }>(rows: T[]) => rows.sort((a, b) => total(b.used) - total(a.used));
 
-async function titlesOf(db: Db, ids: string[]) {
-  const items = await db.homeworkItem.findMany({ where: { id: { in: ids } }, select: { id: true, week: true, position: true, versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } });
+/** `published` leaves out the title of a draft, for fellows. */
+async function titlesOf(db: Db, ids: string[], published = false) {
+  const items = await db.homeworkItem.findMany({ where: { id: { in: ids } }, select: { id: true, week: true, position: true, versions: { where: published ? { publishedAt: { not: null } } : {}, orderBy: { number: "desc" }, take: 1, select: { title: true } } } });
   return new Map(items.map(({ id, week, position, versions }) => [id, { week, position, title: versions[0]?.title ?? "Untitled" }]));
 }
 
@@ -45,7 +46,7 @@ export async function loadPlatformTokens(db: Db, days: Period, now: Date): Promi
   const rows = await db.$queryRawUnsafe<Row[]>(`
     WITH used AS (${USED}), counted AS (
       SELECT *, to_char("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day
-      FROM used WHERE "tokensIn" + "tokensOut" > 0 AND "createdAt" BETWEEN $1::timestamptz AT TIME ZONE 'UTC' AND $2::timestamptz AT TIME ZONE 'UTC'
+      FROM used WHERE "tokensIn" + "tokensOut" > 0 AND "createdAt" >= ($1::timestamptz AT TIME ZONE 'UTC') AND "createdAt" <= ($2::timestamptz AT TIME ZONE 'UTC')
     )
     SELECT GROUPING(day, feature, "itemId", "userId")::int AS by, day, feature, "itemId", "userId", ${SUMS}
     FROM counted GROUP BY GROUPING SETS ((day), (feature), ("itemId"), ("userId"), ())`, since.toISOString(), now.toISOString());
@@ -69,16 +70,21 @@ export async function loadPlatformTokens(db: Db, days: Period, now: Date): Promi
 }
 
 /** For instructors: what fellows used on each piece of homework in these cohorts, in the order of the homework. */
-export async function loadHomeworkTokens(db: Db, cohortIds: string[]): Promise<HomeworkTokens[]> {
+export const loadHomeworkTokens = (db: Db, cohortIds: string[]) => countHomework(db, cohortIds, null);
+
+/** For a fellow: only what they used themselves. `userId` has to be the one who's signed in. */
+export const loadOwnTokens = (db: Db, cohortId: string, userId: string) => countHomework(db, [cohortId], userId);
+
+async function countHomework(db: Db, cohortIds: string[], userId: string | null): Promise<HomeworkTokens[]> {
   const rows = await db.$queryRawUnsafe<Row[]>(`
     WITH used AS (${USED}), counted AS (
       SELECT used.* FROM used JOIN homework_items i ON i.id = used."itemId"
-      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND i."cohortId" = ANY($1)
+      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND i."cohortId" = ANY($1) AND ($2::text IS NULL OR used."userId" = $2::text)
     )
     SELECT GROUPING(feature)::int AS by, feature, "itemId", ${SUMS}
-    FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, cohortIds);
+    FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, cohortIds, userId);
   const items = rows.filter(({ by }) => by === 1);
-  const titles = await titlesOf(db, items.map(({ itemId }) => itemId!));
+  const titles = await titlesOf(db, items.map(({ itemId }) => itemId!), userId !== null);
   const place = ({ itemId }: Row) => titles.get(itemId!)!;
   return items
     .sort((a, b) => place(a).week - place(b).week || place(a).position - place(b).position)

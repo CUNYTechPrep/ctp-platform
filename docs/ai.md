@@ -114,7 +114,8 @@ and tries once more. After that the fellow gets the written version.
 ### What it used
 
 `lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens`,
-and instructors see each piece of homework at the bottom of `/homework`. A hint from the
+and instructors see each piece of homework at the bottom of `/homework`. A fellow sees
+only their own there (`loadOwnTokens`). A hint from the
 interviewer is saved twice, as a hint and as a line of the chat, and counts once. A message that
 got no answer, or that sounded like someone is in trouble, isn't saved, so its tokens
 are missing. The router's own count is the one to pay by.
