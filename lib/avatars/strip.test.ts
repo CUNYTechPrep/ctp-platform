@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ICC, JPEG, jpegWithNotes, PLACE, PNG, pngWithNotes, WEBP, webpWithNotes } from "./sample-pictures";
+import { ICC, JPEG, jpegWithNotes, movingWebp, PLACE, PNG, pngWithNotes, WEBP, webpWithNotes, text } from "./sample-pictures";
 import { stripPicture } from "./strip";
 
 const read = (bytes: Uint8Array | null) => String.fromCharCode(...bytes!);
@@ -31,8 +31,24 @@ describe.each(KINDS)("stripPicture for %s", (type, clean, withNotes) => {
   });
 
   it("can't vouch for a file that stops halfway", () => {
-    for (let length = 12; length < 40; length += 1) expect(stripPicture(clean.slice(0, length), type)).toBeNull();
+    // The last byte of a WebP can be padding, which it reads fine without.
+    for (let length = 12; length < clean.length - 1; length += 1) expect(stripPicture(clean.slice(0, length), type)).toBeNull();
   });
+});
+
+it("takes notes out of places where only a picture made by hand has them", () => {
+  const jpeg = [...JPEG];
+  // A small copy of the picture in the JFIF part, and a kind of part that nothing uses.
+  const copy = [0xff, 0xe0, 0, 16 + 3 + PLACE.length, ...jpeg.slice(6, 18), 1, 1, 9, 9, 9, ...text(PLACE)];
+  const unknown = [0xff, 0xf0, 0, 2 + PLACE.length, ...text(PLACE)];
+  expect(stripPicture(Uint8Array.from([0xff, 0xd8, ...copy, ...unknown, ...jpeg.slice(20)]), "image/jpeg")).toEqual(JPEG);
+  expect(stripPicture(movingWebp(PLACE), "image/webp")).toEqual(movingWebp(null));
+});
+
+it("reads on past an extra FF in a JPEG's own bytes", () => {
+  const at = JPEG.lastIndexOf(0xd0) - 1;
+  const bytes = Uint8Array.from([...JPEG.slice(0, at), 0xff, ...JPEG.slice(at)]);
+  expect(stripPicture(bytes, "image/jpeg")).toEqual(bytes);
 });
 
 it("keeps a JPEG's colours", () => {

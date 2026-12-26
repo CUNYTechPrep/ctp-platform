@@ -1,6 +1,6 @@
 // Tiny whole pictures for tests, put together by hand so each part can be seen.
 
-const text = (value: string) => [...value].map((letter) => letter.charCodeAt(0));
+export const text = (value: string) => [...value].map((letter) => letter.charCodeAt(0));
 export const PLACE = "40.7282N 73.7949W";
 
 /** An Exif block with a place in it, and which way up. */
@@ -36,3 +36,9 @@ const webpWith = (flags: number, notes: number[]) => {
 };
 export const WEBP = webpWith(0x10, []);
 export const webpWithNotes = (turn: number) => Uint8Array.from([...webpWith(0x1c, [...riff("EXIF", exif(turn, "II")), ...riff("XMP ", text(PLACE)), ...riff("junk", text(PLACE))]), ...text(PLACE)]);
+/** A moving picture with one frame, and maybe a note inside that frame. */
+export const movingWebp = (note: string | null) => {
+  const frame = [...Array<number>(16).fill(3), ...riff("ALPH", [1]), ...(note ? riff("EXIF", text(note)) : []), ...riff("VP8 ", [5, 6, 7])];
+  const all = [...text("WEBP"), ...riff("VP8X", [0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ...riff("ANIM", [0, 0, 0, 0, 0, 0]), ...riff("ANMF", frame)];
+  return Uint8Array.from([...text("RIFF"), all.length & 255, all.length >> 8, 0, 0, ...all]);
+};
