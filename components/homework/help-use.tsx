@@ -7,10 +7,22 @@ import { HomeworkTokenRows } from "@/components/homework/token-table";
 import { dayInUtc, dollars, monthQuota } from "@/lib/ai/code-use";
 import type { HelpUse } from "@/lib/ai/help-use";
 import { standing } from "@/lib/ai/key-dates";
+import { tokenAmount, type PromptLimit } from "@/lib/ai/limit-names";
 import { total } from "@/lib/ai/tokens";
 
 const HOUR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric" });
 const hourInNewYork = (date: Date) => HOUR.format(date).replace(/\u202f/g, " ");
+
+/** How long one prompt can be, and where to read what to do about a longer one. */
+const PromptLine = ({ prompt, name }: { prompt?: PromptLimit; /** Of the key, when there's more than one. */ name?: string }) =>
+  prompt && (
+    <p className="text-sm text-muted-foreground">
+      One prompt{name && ` with key ${name}`} can have up to {tokenAmount(prompt.limit)}.{" "}
+      <Link href="/docs/token-use#when-a-prompt-is-too-long" className="text-link underline underline-offset-4">
+        What to do when it&apos;s too long
+      </Link>
+    </p>
+  );
 
 /** What a fellow used of Claude's help and what's left, on their profile. The page only has it for that fellow and staff. */
 export function HelpUseSection({ use: { own, limits, tokens, code, models }, now }: { use: HelpUse; now: Date }) {
@@ -65,6 +77,7 @@ export function HelpUseSection({ use: { own, limits, tokens, code, models }, now
               {months.length > 1 ? `Key ${key.name}` : "The key"} {standing(key, now)}.{key.state === "paused" && " Ask staff about it."}
             </p>
           ))}
+          {months.map(({ key: { id, name, prompt } }) => <PromptLine key={id} prompt={prompt} name={months.length > 1 ? name : undefined} />)}
           {months.map(({ key: { id, name, parts } }) => {
             // The graph above is Claude Code.
             const others = parts?.filter((part) => part.name !== "code") ?? [];
@@ -92,6 +105,7 @@ export function HelpUseSection({ use: { own, limits, tokens, code, models }, now
                   </p>
                   {key.parts ? <KeyLimits parts={key.parts} label={`Limits of key ${key.name}`} /> : <p className="text-sm text-muted-foreground">These numbers aren&apos;t available right now.</p>}
                   {note && <p className="text-sm text-muted-foreground">{note}</p>}
+                  <PromptLine prompt={key.prompt} />
                 </div>
               );
             })}

@@ -84,6 +84,11 @@ const LIMITS = {
   safety: limit(3, 30),
 };
 
+/** Tokens in one request. */
+const tokens = (value, max) => ({ value, default: value, set: false, min: 1000, max, unit: "tokens", period: "request" });
+const TOKENS = { prompt: tokens(60_000, 400_000), reply_code: tokens(3000, 12_000), reply_generate: tokens(1500, 12_000), reply_vision: tokens(1500, 12_000), reply_summarize: tokens(1200, 12_000) };
+const promptOf = ({ prompt: own = null }) => ({ limit: Math.max(TOKENS.prompt.value, own ?? 0), own });
+
 const budgetsOf = (key) => Object.fromEntries(Object.entries(LIMITS).map(([name, { value, unit, period }]) => [name, { used: name === "code" ? (key.code_usd_used_this_month ?? 0) : (USED[key.id]?.[name] ?? 0), limit: value, unit, period }]));
 
 createServer(async (request, response) => {
@@ -92,7 +97,7 @@ createServer(async (request, response) => {
   response.setHeader("content-type", "application/json");
   if (["GET", "POST"].includes(request.method) && request.url === "/admin/keys") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
-    if (request.method === "GET") return response.end(JSON.stringify({ keys: KEYS.map((key) => ({ ...key, budgets: budgetsOf(key) })) }));
+    if (request.method === "GET") return response.end(JSON.stringify({ keys: KEYS.map(({ prompt, ...key }) => ({ ...key, budgets: budgetsOf(key), prompt_tokens: promptOf({ prompt }) })) }));
     const { name, scopes = ["generate", "vision"], expires } = JSON.parse(body);
     const id = randomBytes(4).toString("hex");
     KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 10 });
@@ -100,12 +105,22 @@ createServer(async (request, response) => {
   }
   if (["GET", "PUT"].includes(request.method) && request.url === "/admin/limits") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
-    for (const [name, value] of Object.entries(request.method === "PUT" ? JSON.parse(body).limits : {})) {
-      if (!LIMITS[name] || value > LIMITS[name].max) return response.writeHead(400).end("{}");
-      LIMITS[name] = { ...LIMITS[name], value: value ?? LIMITS[name].default, set: value !== null };
-    }
+    const asked = request.method === "PUT" ? JSON.parse(body) : {};
+    const changes = [[LIMITS, asked.limits], [TOKENS, asked.tokens]].flatMap(([list, part]) => Object.entries(part ?? {}).map(([name, value]) => ({ list, name, value })));
+    if (changes.some(({ list, name, value }) => !list[name] || (value !== null && (value > list[name].max || value < (list[name].min ?? 0))))) return response.writeHead(400).end("{}");
+    for (const { list, name, value } of changes) list[name] = { ...list[name], value: value ?? list[name].default, set: value !== null };
     for (const key of KEYS) key.code_usd_per_month = LIMITS.code.value;
-    return response.end(JSON.stringify({ limits: LIMITS, changed: null }));
+    return response.end(JSON.stringify({ limits: LIMITS, tokens: TOKENS, changed: null }));
+  }
+  const longer = /^\/admin\/keys\/(\w+)\/prompt-limit$/.exec(request.url ?? "");
+  if (request.method === "PUT" && longer) {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    const { tokens: own } = JSON.parse(body);
+    if (own !== null && !(own > TOKENS.prompt.value && own <= TOKENS.prompt.max)) return response.writeHead(400).end("{}");
+    const key = KEYS.find(({ id }) => id === longer[1]);
+    if (!key) return response.writeHead(404).end("{}");
+    key.prompt = own ?? undefined;
+    return response.end(JSON.stringify({ id: key.id, prompt_tokens: promptOf(key) }));
   }
   const change = /^\/admin\/keys\/(\w+)\/state$/.exec(request.url ?? "");
   if (request.method === "POST" && change) {

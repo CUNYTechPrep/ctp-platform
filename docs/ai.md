@@ -138,7 +138,7 @@ for the fellow's own profile.
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
-  `expires`, `state` and `budgets`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
+  `expires`, `state`, `budgets` and `prompt_tokens`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
   `code_usd_per_month`
 - `budgets` has what the key used of each part and its limit now. The pages show only the parts in the key's `scopes`,
   and the hourly limit for Claude when one of them is text or images. A `limit` of null is no limit. When a part is
@@ -196,13 +196,31 @@ create-only token, and links the new key to them. Somebody can have more than on
 same ones, and the router enforces them. `lib/ai/router-limits.ts` sends a `GET` or a `PUT` to `/admin/limits`, next to
 the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in `/keys`.
 
-- **Now** has the limits that hold at the moment, and says which ones staff set
+- One list (`app/admin/tokens/limits-form.tsx`) has each limit's amount now, whether staff set it, the default and the box to
+  change it. A new kind of limit is a row or a group there, not another section
+- Staff see the old and new amounts before they save. Money and tokens go in one request, and the router takes all of it or nothing
 - An empty box is the router's default, and 0 turns that part off for everyone. The router says how high each can go
 - Only what changed is sent. `audit_logs` gets `router_limits.change_asked` before the router is asked, and if that can't be
   written, nothing is sent. Then `router_limits.changed` or `router_limits.change_refused` says what came of it. Without
   either, the answer was unclear, or the database stopped: look at the limits on the page
 - The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
-- Without `CLASSROOM_ROUTER_LIMITS_TOKEN` the page says it isn't set up
+- Without `CLASSROOM_ROUTER_LIMITS_TOKEN`, or without an answer, the list has no boxes and says why. The amounts then come from
+  the list of keys (`budgets`), when that's there
+
+### Setting the tokens of a request
+
+**Tokens in one request**, in the same list on `/admin/tokens`, sets how long a prompt and a reply can be, for every key. It uses the same address,
+token and route as the money limits, with `tokens` in place of `limits`.
+
+- The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and
+  "prompt is too long: 123456 tokens > 100000 maximum". A reply stops at its limit
+- For `code` and `summarize` the count is an estimate, and the message ends in `(estimated)`
+- **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
+  the one for every key, and null takes it away. It's written down the same way, as `router_key.prompt_limit_change_asked`, and
+  then `router_key.prompt_limit_changed` or `router_key.prompt_limit_change_refused`
+- The list of keys has `prompt_tokens` for each key: the limit now, and its own one or null. A profile shows a fellow the limit
+  of their own keys
+- A router without token limits leaves `tokens` out, and then the list doesn't have them
 
 ### Working on it without a key
 

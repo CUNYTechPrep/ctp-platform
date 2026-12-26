@@ -27,8 +27,8 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <TokensView tokens={tokens} period={period} />
-      <CodeUseView use={use} people={people} now={now} canCreate={keyMaker(env) !== null} canStop={routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null} />
-      <LimitsView use={limits} />
+      <CodeUseView use={use} people={people} now={now} canCreate={keyMaker(env) !== null} canStop={routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null} prompt={(limits.state === "ok" && limits.tokens?.find(({ name }) => name === "prompt")) || null} />
+      <LimitsView use={limits} keyParts={use.state === "ok" ? [...use.keys, ...use.models].flatMap(({ parts = [] }) => parts) : []} />
     </>
   );
 }
