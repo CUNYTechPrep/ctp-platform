@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
 import { createDraftSaver, type DraftSaver, type SaveState, type Send } from "@/lib/homework/draft-saver";
+import { leftWork } from "@/lib/homework/last-saved";
 
 /** Whose page this is, and the version it shows. Both go with every save. */
 export type DraftOwner = { itemId: string; versionId: string; userId: string };
@@ -49,12 +51,14 @@ export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send }
     const onLeave = (event: BeforeUnloadEvent) => {
       if (made.unsaved) event.preventDefault();
     };
+    const stopAsking = askBeforeLeaving(() => made.stuck);
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("beforeunload", onLeave);
     return () => {
+      stopAsking();
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("beforeunload", onLeave);
-      void made.flush();
+      leftWork(userId, itemId, () => made.updatedAt, made.flush());
       made.dispose();
       first.current.updatedAt = made.updatedAt;
       saver.current = null;

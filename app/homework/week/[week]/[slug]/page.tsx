@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
-import { Answer } from "@/components/homework/answer";
+import { LatestAnswer } from "@/components/homework/latest-work";
 import { AppMap } from "@/components/homework/app-map";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
@@ -47,7 +47,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const now = new Date();
   const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, now) ? "work" : "closed";
   const answer = (
-    <Answer
+    <LatestAnswer
       // Nothing typed here stays on the page when someone else signs in.
       key={`${userId} ${problem.itemId}`}
       title={problem.title}
