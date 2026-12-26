@@ -107,7 +107,7 @@ export const Behind: Story = {
   },
 };
 
-/** Nothing gets through, so a link in the app asks before it takes them away. */
+/** Nothing gets through and the browser won't keep it, so a link in the app asks before it takes them away. */
 export const LeavingUnsaved: Story = {
   render: (args) => (
     <div className="grid gap-4">
@@ -119,6 +119,9 @@ export const LeavingUnsaved: Story = {
   ),
   play: async ({ canvasElement }) => {
     const ask = spyOn(window, "confirm").mockReturnValue(false);
+    const full = spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Full", "QuotaExceededError");
+    });
     const canvas = within(canvasElement);
     const away = canvas.getByRole("link", { name: "All homework" });
     send.mockResolvedValue(null);
@@ -136,6 +139,7 @@ export const LeavingUnsaved: Story = {
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledTimes(2);
     ask.mockRestore();
+    full.mockRestore();
   },
 };
 

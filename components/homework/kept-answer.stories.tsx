@@ -1,0 +1,122 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+
+import { KeptAnswer } from "@/components/homework/kept-answer";
+import type { Send } from "@/lib/homework/draft-saver";
+import { workKey, writeWork, type Unsaved } from "@/lib/homework/kept-work";
+
+const send = fn<Send>();
+const KEY = workKey("me", "item");
+const [FIRST, LATER] = ["2027-02-01T12:00:00.000Z", "2027-02-01T12:30:00.000Z"];
+const MINE = "The desk gets a note, and calls the next person.";
+const unsaved: Unsaved = { patch: { body: MINE }, expectedUpdatedAt: FIRST, name: "before", tries: 2, sent: false };
+const keep = (work: Partial<Unsaved> = {}) => () => localStorage.setItem(KEY, writeWork({ ...unsaved, ...work }, new Date()));
+
+const meta = {
+  title: "Homework/KeptAnswer",
+  component: KeptAnswer,
+  args: {
+    title: "Holding a library book",
+    itemId: "item",
+    versionId: "v1",
+    userId: "me",
+    updatedAt: FIRST,
+    saveId: "other.1",
+    mode: "work",
+    code: null,
+    drawing: null,
+    body: "The desk gets a note.",
+    maxLength: 50_000,
+    entry: null,
+    interview: null,
+    hints: null,
+    toClaude: false,
+    turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false, excuse: null },
+    send,
+  },
+  beforeEach: () => {
+    localStorage.removeItem(KEY);
+    send.mockReset();
+    send.mockResolvedValue({ updatedAt: LATER });
+    return () => localStorage.removeItem(KEY);
+  },
+} satisfies Meta<typeof KeptAnswer>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** It's back in the box, it gets saved, and then this browser lets go of it. */
+export const PutBack: Story = {
+  beforeEach: keep(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByLabelText("Your answer")).toHaveValue(MINE));
+    await expect(canvas.getByText(/hadn't been saved, so we put it back/)).toBeVisible();
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"));
+    await expect(send).toHaveBeenCalledExactlyOnceWith({ body: MINE, expectedUpdatedAt: FIRST, saveId: "before.3" });
+    await expect(localStorage.getItem(KEY)).toBeNull();
+  },
+};
+
+/** The tab closed before the answer came, and the save got through. There's nothing to say. */
+export const SavedAfterAll: Story = {
+  args: { body: MINE, updatedAt: LATER, saveId: "before.2" },
+  beforeEach: keep({ sent: true }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+    await expect(canvas.queryByText(/put it back/)).toBeNull();
+    await expect(send).not.toHaveBeenCalled();
+  },
+};
+
+/** They worked somewhere else since, so they see both and pick this one. */
+export const ChooseThisBrowser: Story = {
+  args: { body: "I started over at the library.", updatedAt: LATER },
+  beforeEach: keep(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Which one do you want to keep?")).toBeVisible();
+    await expect(canvas.getByText(MINE)).toBeVisible();
+    await expect(canvas.getByText("I started over at the library.")).toBeVisible();
+    await expect(send).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Keep the one in this browser" }));
+    await expect(canvas.getByLabelText("Your answer")).toHaveValue(MINE);
+    await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ body: MINE, expectedUpdatedAt: LATER })));
+  },
+};
+
+export const ChooseTheSavedOne: Story = {
+  ...ChooseThisBrowser,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Keep the one on CTP" }));
+    await expect(canvas.getByLabelText("Your answer")).toHaveValue("I started over at the library.");
+    await expect(localStorage.getItem(KEY)).toBeNull();
+    await expect(send).not.toHaveBeenCalled();
+  },
+};
+
+/** It closed before the work was saved, so it can only be read. */
+export const TooLate: Story = {
+  args: { mode: "closed", turnIn: { turnedIn: "Thursday, February 4 at 8:12 PM", due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false, excuse: null } },
+  beforeEach: keep(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText("What's in this browser"));
+    await expect(canvas.getByText(MINE)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Delete it from this browser" }));
+    await expect(localStorage.getItem(KEY)).toBeNull();
+  },
+};
+
+/** Saving stops working while they type. The page says where the work is, and leaving doesn't ask. */
+export const CannotSave: Story = {
+  play: async ({ canvasElement }) => {
+    send.mockResolvedValue(null);
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your answer"), " Then?");
+    await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("your work is kept in this browser"), { timeout: 4_000 });
+    await expect(localStorage.getItem(KEY)).toContain("Then?");
+  },
+};

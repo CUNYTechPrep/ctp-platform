@@ -13,9 +13,16 @@ const LOUD: Partial<Record<SaveState, string>> = {
   refused: "This can't be saved the way it is. Copy your work, then reload the page.",
 };
 
+/** The same, when this browser has what isn't saved. */
+const KEPT: Partial<Record<SaveState, string>> = {
+  retrying: "Can't save to CTP right now, so your work is kept in this browser. It'll keep trying.",
+  stale: "You changed this somewhere else, maybe in another tab. Your work is kept in this browser. Reload, and pick the one to keep.",
+  "signed-out": "You're signed out, or signed in as someone else, so this isn't saving. Your work is kept in this browser. Sign in as yourself and open this page again to save it.",
+};
+
 /** Whether the work on the page is saved. `why` is the server's reason for refusing it, which knows more than we do here. */
-export function SaveNote({ state, why }: { state: SaveState; why?: string }) {
-  const problem = (state === "refused" && why) || LOUD[state];
+export function SaveNote({ state, why, kept = false }: { state: SaveState; why?: string; kept?: boolean }) {
+  const problem = (state === "refused" && why) || (kept && KEPT[state]) || LOUD[state];
   return (
     <div role="status" data-testid="save-note" className="text-sm">
       {problem ? (

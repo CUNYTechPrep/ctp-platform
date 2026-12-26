@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
 import { createDraftSaver, type DraftSaver, type SaveState, type Send } from "@/lib/homework/draft-saver";
+import { workKeeper, workKey, type KeptWork } from "@/lib/homework/kept-work";
 import { leftWork } from "@/lib/homework/last-saved";
 
 /** Whose page this is, and the version it shows. Both go with every save. */
@@ -35,27 +36,29 @@ export function sendTo({ itemId, versionId, userId }: DraftOwner, leaving: () =>
   };
 }
 
-/** Saves work as it's typed, and once more when the page is hidden. Null when nothing here is to be saved. */
-export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send }: DraftOwner & { updatedAt: string | null; enabled: boolean; send?: Send }): { saver: DraftSaver | null; state: SaveState; why: string | undefined } {
-  const [{ state, why }, setState] = useState<{ state: SaveState; why?: string }>({ state: "idle" });
+/** Saves work as it's typed, and once more when the page is hidden. What isn't saved yet is kept in this browser. Null when nothing here is to be saved. */
+export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send, restored }: DraftOwner & { updatedAt: string | null; enabled: boolean; send?: Send; restored?: KeptWork }): { saver: DraftSaver | null; state: SaveState; why: string | undefined; kept: boolean } {
+  const [{ state, why, kept }, setState] = useState<{ state: SaveState; why?: string; kept: boolean }>({ state: "idle", kept: false });
   const saver = useRef<DraftSaver | null>(null);
-  const first = useRef({ updatedAt, send });
+  const first = useRef({ updatedAt, send, restored });
 
   useEffect(() => {
     if (!enabled) return;
     let leaving = false;
-    const made = createDraftSaver({ updatedAt: first.current.updatedAt, send: first.current.send ?? sendTo({ itemId, versionId, userId }, () => leaving), onState: (next) => setState({ state: next, why: made.why }) });
+    const made = createDraftSaver({ updatedAt: first.current.updatedAt, send: first.current.send ?? sendTo({ itemId, versionId, userId }, () => leaving), onState: (next) => setState({ state: next, why: made.why, kept: made.kept }), restored: first.current.restored, keep: workKeeper(workKey(userId, itemId)).keep });
     saver.current = made;
+    if (first.current.restored) void made.flush();
+    first.current.restored = undefined;
     const onHide = () => {
       if (document.visibilityState !== "hidden") return;
       leaving = true;
       void made.flush().finally(() => (leaving = false));
     };
-    // The browser's own "leave this page?" question, only while something isn't saved.
+    // The browser's own "leave this page?" question, only while something isn't saved and this browser didn't keep it.
     const onLeave = (event: BeforeUnloadEvent) => {
-      if (made.unsaved) event.preventDefault();
+      if (made.unsaved && !made.kept) event.preventDefault();
     };
-    const stopAsking = askBeforeLeaving(() => made.stuck);
+    const stopAsking = askBeforeLeaving(() => made.stuck && !made.kept);
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("beforeunload", onLeave);
     return () => {
@@ -76,5 +79,7 @@ export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send }
     state,
     /** The server's reason, when it refused what they wrote. */
     why,
+    /** What isn't saved is in this browser. */
+    kept,
   };
 }

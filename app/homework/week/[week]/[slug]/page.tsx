@@ -61,6 +61,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       versionId={problem.versionId}
       userId={userId}
       updatedAt={work?.updatedAt.toISOString() ?? null}
+      saveId={work?.saveId ?? null}
       mode={mode}
       drawing={problem.diagrams === "NONE" ? null : { answers: work?.answers ?? [], kinds: allowedKinds(problem.diagrams) }}
       body={work?.body ?? ""}

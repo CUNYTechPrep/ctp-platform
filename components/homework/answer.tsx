@@ -22,6 +22,7 @@ import type { Drawn } from "@/lib/homework/describe-drawing";
 import type { DiagramKind } from "@/lib/homework/diagram";
 import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
+import type { KeptWork } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
@@ -51,6 +52,8 @@ export type AnswerProps = DraftOwner & {
   turnIn: TurnInView;
   /** The problem, when the interviewer goes next to it: under it for code, and to its right for a drawing. */
   beside?: ReactNode;
+  /** Work from this browser that wasn't saved. It's in the boxes already, and gets saved first. */
+  restored?: KeptWork;
   /** Stories pass their own. */
   send?: Send;
   makeRunner?: () => Runner;
@@ -102,12 +105,12 @@ function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: 
 }
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, beside, send, makeRunner, post = postJson }: AnswerProps) {
-  const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send });
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
+  const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send, restored });
   const [given, setHints] = useState(firstHints);
   // Turning it in late closes the hints too, with the page still open.
   const hints: HintState | null = given && mode === "closed" && given.block !== "done" ? { ...given, block: "closed" } : given;
-  const [changed, setChanged] = useState(false);
+  const [changed, setChanged] = useState(restored !== undefined);
   /** Counts changes, so an answer about older work doesn't hide a newer one. */
   const edits = useRef(0);
   /** How many the interviewer has read. */
@@ -248,7 +251,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               <Textarea id="answer" rows={16} defaultValue={body} maxLength={maxLength} readOnly={mode === "closed"} onChange={(event) => change({ body: event.target.value })} />
             </div>
           )}
-          {mode === "work" && <SaveNote state={draft.state} why={draft.why} />}
+          {mode === "work" && <SaveNote state={draft.state} why={draft.why} kept={draft.kept} />}
         </div>
       )}
       {entry && mode === "work" && (

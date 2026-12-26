@@ -4,6 +4,7 @@
 
 import type { DesignAnswer } from "./design-answers";
 import type { Claims } from "./entry";
+import type { Unsaved } from "./kept-work";
 import type { RunnerLanguage } from "../runner/protocol";
 
 export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<RunnerLanguage, string>>; body?: string; claims?: Claims; answers?: DesignAnswer[] };
@@ -26,18 +27,21 @@ const OVER: Record<number, SaveState> = { 401: "signed-out", 403: "closed", 404:
  * localhost, so without it a problem couldn't open at http://192.168.x.x, where
  * you try the platform on your phone.
  */
-const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+export const newSaveName = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-export function createDraftSaver({ updatedAt, send, onState, newId = randomId }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string }) {
-  let pending: DraftPatch = {};
-  let latest = updatedAt;
+export function createDraftSaver({ updatedAt, send, onState, newId = newSaveName, restored, keep }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string; /** What an earlier page couldn't save. It goes on from there. */ restored?: Unsaved; /** Keeps what isn't saved in the browser, and says whether that worked. Null means it can go. */ keep?: (work: Unsaved | null) => boolean }) {
+  let pending: DraftPatch = restored?.patch ?? {};
+  /** On its way, and not saved until there's an answer. */
+  let onItsWay: DraftPatch = {};
+  let kept = false;
+  let latest = restored ? restored.expectedUpdatedAt : updatedAt;
   /**
    * Every try since the last answer shares a name and has its own number. A try
    * without an answer may still have been saved, and from the name the server
    * knows that the next one builds on ours and not on another tab's.
    */
-  let name = newId();
-  let tries = 0;
+  let name = restored?.name ?? newId();
+  let tries = restored?.tries ?? 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let going: Promise<void> | null = null;
   let state: SaveState = "idle";
@@ -55,6 +59,11 @@ export function createDraftSaver({ updatedAt, send, onState, newId = randomId }:
     onState(next);
   };
 
+  const remember = () => {
+    const patch = merge(onItsWay, pending);
+    kept = keep?.(isEmpty(patch) ? null : { patch, expectedUpdatedAt: latest, name, tries, sent: isEmpty(pending) }) ?? false;
+  };
+
   const later = (ms: number) => {
     clearTimeout(timer);
     if (!disposed) timer = setTimeout(() => void save(), ms);
@@ -70,18 +79,24 @@ export function createDraftSaver({ updatedAt, send, onState, newId = randomId }:
 
   async function sendOnce() {
     const sending = pending;
+    onItsWay = sending;
     pending = {};
-    show("saving");
     tries += 1;
+    remember();
+    show("saving");
     const answer = await send({ ...sending, expectedUpdatedAt: latest, saveId: `${name}.${tries}` });
     if (answer && "updatedAt" in answer) {
       settle(answer.updatedAt);
+      onItsWay = {};
+      remember();
       if (isEmpty(pending)) show("saved");
       else later(SAVE_AFTER_MS);
       return;
     }
     // Keep what didn't get through. Anything typed since then wins.
     pending = merge(sending, pending);
+    onItsWay = {};
+    remember();
     failing = true;
     const end = answer && (OVER[answer.status] ?? (answer.status < 500 && answer.status !== 429 ? "refused" : undefined));
     if (end === "refused") {
@@ -109,6 +124,7 @@ export function createDraftSaver({ updatedAt, send, onState, newId = randomId }:
   return {
     change(patch: DraftPatch) {
       pending = merge(pending, patch);
+      remember();
       if (over) return;
       // What they just typed isn't saved yet, so don't say that it is.
       if (state === "saved") show("idle");
@@ -127,6 +143,10 @@ export function createDraftSaver({ updatedAt, send, onState, newId = randomId }:
     /** Something isn't saved, and one more try as they leave most likely won't help. */
     get stuck() {
       return failing && (!isEmpty(pending) || going !== null);
+    },
+    /** What isn't saved is in this browser, so closing the page doesn't lose it. */
+    get kept() {
+      return kept;
     },
     get updatedAt() {
       return latest;
