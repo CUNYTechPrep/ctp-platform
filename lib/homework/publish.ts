@@ -1,4 +1,5 @@
 import type { Db } from "../auth/store";
+import { lockCohort, LONG_WRITE } from "./long-write";
 
 /**
  * Shows a draft version to fellows, with its settings. Fellows who already
@@ -14,7 +15,7 @@ export async function publishVersion(db: Db, versionId: string, actorId: string 
   if (!version) return "missing";
   return db.$transaction(async (tx) => {
     // The same lock an import takes, so neither one works from what the other is changing.
-    await tx.$executeRaw`SELECT 1 FROM "cohorts" WHERE "id" = ${version.item.cohortId} FOR UPDATE`;
+    await lockCohort(tx, version.item.cohortId);
     if (await tx.homeworkVersion.findFirst({ where: { id: versionId, publishedAt: { not: null } }, select: { id: true } })) return "already";
     if (await tx.homeworkVersion.findFirst({ where: { itemId: version.itemId, number: { gt: version.number }, publishedAt: { not: null } }, select: { id: true } })) return "newer";
     // Once something is out, an import can't change those settings, so an older draft is safe then.
@@ -27,5 +28,6 @@ export async function publishVersion(db: Db, versionId: string, actorId: string 
     await tx.homeworkItem.update({ where: { id: version.itemId }, data: { diagrams: version.diagrams, hintsOn: version.hintsOn, interviewerOn: version.interviewerOn } });
     await tx.auditLog.create({ data: { action: "homework.published", actorId, targetType: "homework_item", targetId: version.itemId, metadata: { version: version.number } } });
     return "published";
-  });
+    // It can have a long import to wait for.
+  }, LONG_WRITE);
 }

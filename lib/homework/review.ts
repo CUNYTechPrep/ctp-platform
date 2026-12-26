@@ -9,7 +9,7 @@ import type { ExcuseToRead } from "./excuse-state";
 import { toClaims, type Claims, type Entry } from "./entry";
 import { isSettled, loadEntries, progressOf, type Progress } from "./fellow";
 import type { HomeworkKindName } from "./problem-files";
-import { canBeShared, reviewOf } from "./share-state";
+import { canBeShared, hasItem, reviewOf } from "./share-state";
 import { dueAt } from "./weeks";
 import { toWork, workSelect } from "./work";
 
@@ -41,7 +41,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const who = { userId: true, user: { select: { name: true, githubLogin: true } } } as const;
   const [leftWork, leftAsking] = await Promise.all([
     db.submission.findMany({ where: { ...hasLeft, status: "SUBMITTED" }, select: who }),
-    db.excuseRequest.findMany({ where: { ...hasLeft, status: { not: "DECLINED" } }, select: who }),
+    db.excuseRequest.findMany({ where: hasLeft, select: who }),
   ]);
   const left = [...new Map([...leftWork, ...leftAsking].map((row) => [row.userId, row])).values()].map(({ userId, user }) => ({ id: userId, userId, githubLogin: user.githubLogin ?? "No name", interviewPrep: true, user, left: true }));
   const everyone = [...members.map((member) => ({ ...member, left: false })), ...left];
@@ -65,23 +65,26 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
     const { id, userId } = member;
     const cells = columns.map(({ itemId, due, interviewPrep }, index): GridCell => {
       const submission = byCell.get(cellOf({ userId, itemId }));
-      // What they never turned in or asked about here isn't theirs to do anymore.
-      if (member.left && !(ownItems.has(itemId) && (submission?.status === "SUBMITTED" || excuseByCell.has(cellOf({ userId, itemId }))))) return { progress: null, submissionId: null, submittedAt: null, noOneHelped: false };
+      const excuse = excuseByCell.get(cellOf({ userId, itemId }));
+      // What they never turned in or asked about here isn't theirs to do anymore. A no doesn't make it theirs again.
+      if (member.left && !(ownItems.has(itemId) && (submission?.status === "SUBMITTED" || (excuse && excuse.status !== "DECLINED")))) return { progress: null, submissionId: null, submittedAt: null, noOneHelped: false };
       const first = shown[index]!.opensAfterId;
       // What they turned in always shows, also after someone left interview prep. A draft doesn't: they can't open it anymore, so it can't be late.
       const closed = submission?.status === "SUBMITTED" ? undefined : interviewPrep && !member.interviewPrep ? null : first && !firstsIn.has(cellOf({ userId, itemId: first })) ? "waiting" : undefined;
-      return { progress: closed === undefined ? progressOf({ submission, excuse: excuseByCell.get(cellOf({ userId, itemId })), due, now }) : closed, submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null, noOneHelped: submission?.status === "SUBMITTED" && toClaims(submission.claims).kudos.noOne };
+      return { progress: closed === undefined ? progressOf({ submission, excuse, due, now }) : closed, submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null, noOneHelped: submission?.status === "SUBMITTED" && toClaims(submission.claims).kudos.noOne };
     });
     return { memberId: id, name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: cells.filter(({ progress }) => progress !== null && progress !== "waiting").length, settled: cells.filter(({ progress }) => progress !== null && progress !== "waiting" && isSettled(progress)).length, pastDue: cells.filter(({ progress }) => progress === "past-due").length };
   });
+  // A request that got a no stays with the answered ones, where the TA can change it, and is all there is of them.
+  const withWork = rows.filter(({ left, cells }) => !left || cells.some(({ progress }) => progress !== null));
   const toRead = excuses
     .filter((excuse) => byCell.get(cellOf(excuse))?.status !== "SUBMITTED" && (ownItems.has(excuse.itemId) || members.some(({ userId }) => userId === excuse.userId)))
     .map(({ id, itemId, userId, status, reason, askedAt }) => {
       const { week, title } = columns.find((column) => column.itemId === itemId)!;
       return { id, status, reason, askedAt: askedAt.toISOString(), week, title, fellow: nameOf(everyone.find((member) => member.userId === userId)!) };
     });
-  rows.sort((a, b) => a.name.localeCompare(b.name, "en"));
-  return { section, weeks: [...new Set(items.map((item) => item.week))], columns, rows, excuses: toRead };
+  withWork.sort((a, b) => a.name.localeCompare(b.name, "en"));
+  return { section, weeks: [...new Set(items.map((item) => item.week))], columns, rows: withWork, excuses: toRead };
 }
 
 export type ReviewedWork = {
@@ -110,7 +113,7 @@ export type ReviewedWork = {
   /** The language they turn in first. */
   code: { language: RunnerLanguage; code: string }[];
   /** For a TA or an instructor, on an answer that can be shared in class. The note is null when it isn't flagged. */
-  share: { note: string | null; week: number | null } | null;
+  share: { note: string | null; week: number | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
   /** Only for the fellow who got them. Asking for a hint costs nobody anything. */
   hints: { tier: number; text: string }[];
 };
@@ -164,7 +167,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
-    share: own || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, week: reviewOf(item.kind, item.week)?.week ?? null },
+    share: own || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, week: reviewOf(item.kind, item.week)?.week ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own ? submission.hints : [],
   };
 }

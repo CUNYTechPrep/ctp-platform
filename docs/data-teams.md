@@ -78,7 +78,7 @@ The migration `20261221180000_analytics_views` creates the `analytics` schema:
 | `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track | nothing personal |
 | `analytics.organizations` | id, slug, name, kind | nothing (companies, not people) |
 | `analytics.organization_memberships` | `person_id`, `organization_id` | job title |
-| `analytics.events` | every product event: name, module, `person_id` of whoever did it, subject, properties, time. See [events.md](events.md) | which profile it was, when someone changed their own. Properties never hold personal data |
+| `analytics.events` | every product event: name, module, `person_id` of whoever did it, subject, properties, time. See [events.md](events.md) | a profile's id: a code stands in for it, and nothing at all when someone changed their own. Properties never hold personal data |
 | `analytics.experiment_assignments` | experiment key, unit type, `unit_id` (a person id or a random visitor id), variant, assigned and first exposed times. See [experiments.md](experiments.md) | nothing personal |
 | `analytics.feature_flags` | each flag's key, state, rollout share and roles | the free-text description |
 | `analytics.invitations` | role, cohort, organization, whether it was by email or GitHub, created, expires, accepted, revoked | the invitee's email and GitHub login, who sent it |
@@ -104,8 +104,9 @@ Not in the schema at all: sessions, accounts, verifications and the audit log.
 - `lib/analytics/views.test.ts` fails the build if any view in `analytics` has
   a column that looks personal, if anything in it is a table rather than a view,
   or if `ctp_data_reader` can read an app table.
-- No id that also shows up next to a person somewhere else. A profile's id is
-  fine when someone looks at it, and gives its owner away next to their own `person_id`.
+- No id that leads to a person somewhere else. The app's ids hold the moment they were
+  made, so one can be matched to a `created_at`. That's why events show a code for a
+  profile, and nothing next to its owner's own `person_id`.
 - Small groups can still point to one person (for example, the only data
   science fellow from one campus). When you publish a result, leave out groups
   of fewer than five people.

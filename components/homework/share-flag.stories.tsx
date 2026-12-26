@@ -29,6 +29,14 @@ export const NotFlagged: Story = {
   },
 };
 
+/** Homework for one section only stays there when its fellow moves, and they can't open it anymore. */
+export const MovedAway: Story = {
+  args: { left: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByLabelText("Note for Fellow")).toHaveAccessibleDescription(/Maya Okafor doesn't have this homework anymore, so they won't see the flag/);
+  },
+};
+
 export const WithoutANote: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Flag to share" }));

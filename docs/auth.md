@@ -289,7 +289,7 @@ other roles.
   in the `verifications` table in plain text (Better Auth's default `storeToken:
   "plain"`), until they are used or expire. Switching to `storeToken: "hashed"`
   is a follow-up.
-- **The link in the email** opens `/sign-in/confirm`, a page with a Sign in button, because mail
+- **The link in the email** opens `/sign-in/confirm`, a page with a Finish signing in button, because mail
   systems open links to check them and Better Auth's own address uses a link up when it's
   opened. The button sends a form to `POST /api/sign-in-link`, which asks Better Auth
   (`lib/auth/sign-in-link.ts`). A mail system that also presses buttons would still use it up.

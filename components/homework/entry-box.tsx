@@ -1,8 +1,9 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ChangeEvent } from "react";
 
 import { KudosBox, KudosToRead, type Helper } from "@/components/homework/kudos-box";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,16 +30,13 @@ export function ClaimList({ claims }: { claims: Claims }) {
           <dt className="font-medium">{name}</dt>
           <dd className="grid gap-1">
             <p className="whitespace-pre-wrap break-words">{claims[id].text || "Nothing written yet."}</p>
-            {id === "agents" && claims.agents.turns?.trim() ? (
+            {id === "agents" && claims.agents.turns?.trim() && (
               <figure className="grid gap-1">
                 <figcaption className="text-sm text-muted-foreground">From the agent log</figcaption>
                 <blockquote className="border-l-2 border-primary pl-3 font-mono text-sm whitespace-pre-wrap break-words">{claims.agents.turns}</blockquote>
               </figure>
-            ) : id === "agents" && !claims.agents.link ? (
-              <span className="text-muted-foreground">Nothing from the agent log.</span>
-            ) : (
-              <ClaimLink link={claims[id].link} />
             )}
+            {id !== "agents" || claims.agents.link ? <ClaimLink link={claims[id].link} /> : !claims.agents.turns?.trim() && <span className="text-muted-foreground">Nothing from the agent log.</span>}
           </dd>
         </div>
       ))}
@@ -70,10 +68,26 @@ export function EntryList({ title, entries }: { title: string; entries: Entry[] 
   );
 }
 
-/** Turns pasted from a session with a coding agent. A link saved here before there was a box for them shows as its text. */
+/** Only what they type and delete themselves. A paste, a drop and a phone's suggestion can all bring in a whole key. */
+const BY_HAND = /^(insertText|insertCompositionText|insertLineBreak|delete)/;
+
+/** Turns pasted from a session with a coding agent. A link saved here before there was a box for them stays next to it, because hiding would break one with a long id. */
 function TurnsBox({ id, example, claim: { turns, link }, readOnly, onChange }: { id: string; example: string; claim: Claim; readOnly: boolean; onChange: (patch: Partial<Claim>) => void }) {
-  const value = turns ?? link;
-  const save = (next: string) => onChange({ turns: next, link: "" });
+  const value = turns ?? "";
+  const save = (next: string) => onChange({ turns: next });
+
+  function onType({ target: box, nativeEvent }: ChangeEvent<HTMLTextAreaElement>) {
+    const typed = box.value;
+    const byHand = BY_HAND.test((nativeEvent as InputEvent).inputType ?? "");
+    // Hidden at once, and before it's cut, so no part of a key is left at the end. While they type, it waits until
+    // they leave the box, so words don't change under them. When it's full, another letter doesn't push out the end.
+    const next = !byHand ? safeTurns(typed) : typed.length > MAX_TURNS_CHARS ? value : typed;
+    if (next !== value) save(next);
+    if (next === typed) return;
+    // React puts the cursor at the end when the text isn't what they typed.
+    const at = Math.max(0, next.length - (typed.length - box.selectionEnd));
+    requestAnimationFrame(() => box.setSelectionRange(at, at));
+  }
   return (
     <div className="grid gap-2">
       <Label htmlFor={`${id}-turns`}>A few turns from your agent log</Label>
@@ -85,8 +99,7 @@ function TurnsBox({ id, example, claim: { turns, link }, readOnly, onChange }: {
         readOnly={readOnly}
         spellCheck={false}
         aria-describedby={`${id}-note`}
-        // A paste is hidden at once. While they type, it waits until they leave the box, so words don't change under them.
-        onChange={(event) => save((event.nativeEvent as InputEvent).inputType === "insertFromPaste" ? safeTurns(event.target.value) : event.target.value.slice(0, MAX_TURNS_CHARS))}
+        onChange={onType}
         onBlur={() => {
           const safe = safeTurns(value);
           if (!readOnly && safe !== value) save(safe);
@@ -99,6 +112,17 @@ function TurnsBox({ id, example, claim: { turns, link }, readOnly, onChange }: {
         <p role="status" className="text-sm">
           That&apos;s all that fits, so the end may be cut off. Keep only the turns that matter.
         </p>
+      )}
+      {link && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>The link you saved before:</span>
+          <ClaimLink link={link} />
+          {!readOnly && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ link: "" })}>
+              Remove the link
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

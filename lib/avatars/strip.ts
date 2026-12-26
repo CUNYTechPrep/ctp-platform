@@ -48,11 +48,23 @@ function turnIn(exif: Uint8Array): number | null {
 const onlyTurn = (turn: number) => Uint8Array.from([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, turn, 0, 0, 0, 0, 0, 0, 0]);
 const EXIF_MARK = Uint8Array.from([0x45, 0x78, 0x69, 0x66, 0, 0]);
 
+/** JFIF says how dense the dots are, and can carry a small copy of the picture, maybe from before it was cropped. This is one without the copy. */
+function onlyJfif(body: Uint8Array): Uint8Array | null {
+  if (body.length < 14) return null;
+  const kept = Uint8Array.from([0xff, 0xe0, 0, 16, ...body.subarray(0, 14)]);
+  kept.set([0, 0], 16);
+  return kept;
+}
+
+/** The parts that draw a JPEG: its frames, tables, line count and restarts. */
+const JPEG_KEPT = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcc, 0xcd, 0xce, 0xcf, 0xdb, 0xdc, 0xdd]);
+
 function stripJpeg(bytes: Uint8Array): Uint8Array | null {
   const parts = [bytes.subarray(0, 2)];
   let at = 2;
   let turned = false;
   let picture = false;
+  let ended = false;
   while (at < bytes.length) {
     if (bytes[at] !== 0xff) return null;
     // Any number of FF can come before a marker.
@@ -60,7 +72,10 @@ function stripJpeg(bytes: Uint8Array): Uint8Array | null {
     const marker = bytes[at + 1];
     if (marker === undefined) break;
     // The end. A phone can put a second photo or a video after it, with a place of its own.
-    if (marker === 0xd9) break;
+    if (marker === 0xd9) {
+      ended = true;
+      break;
+    }
     if (at + 4 > bytes.length) return null;
     const length = (bytes[at + 2]! << 8) | bytes[at + 3]!;
     let end = at + 2 + length;
@@ -68,8 +83,8 @@ function stripJpeg(bytes: Uint8Array): Uint8Array | null {
     const body = bytes.subarray(at + 4, end);
     if (marker === 0xda) {
       picture = true;
-      // The picture's own bytes go on until the next real marker. FF00 and D0 to D7 are part of them.
-      while (end < bytes.length && !(bytes[end] === 0xff && bytes[end + 1] !== 0 && !(bytes[end + 1]! >= 0xd0 && bytes[end + 1]! <= 0xd7))) end += 1;
+      // The picture's own bytes go on until the next real marker. FF00 and D0 to D7 are part of them, and so is an FF before another FF.
+      while (end < bytes.length && !(bytes[end] === 0xff && bytes[end + 1] !== 0 && bytes[end + 1] !== 0xff && !(bytes[end + 1]! >= 0xd0 && bytes[end + 1]! <= 0xd7))) end += 1;
       parts.push(bytes.subarray(at, end));
     } else if (marker === 0xe1 && ascii(body, 0, 6) === "Exif\0\0") {
       const turn = turned ? null : turnIn(body);
@@ -78,16 +93,17 @@ function stripJpeg(bytes: Uint8Array): Uint8Array | null {
         const kept = join([EXIF_MARK, onlyTurn(turn)]);
         parts.push(Uint8Array.from([0xff, 0xe1, 0, kept.length + 2]), kept);
       }
-    } else if ((marker >= 0xe0 && marker <= 0xef) || marker === 0xfe) {
-      // JFIF, the colours and Adobe's note on them change how it looks. The rest are notes.
-      const looks = (marker === 0xe0 && ascii(body, 0, 5) === "JFIF\0") || (marker === 0xe2 && ascii(body, 0, 12) === "ICC_PROFILE\0") || (marker === 0xee && ascii(body, 0, 5) === "Adobe");
-      if (looks) parts.push(bytes.subarray(at, end));
+    } else if (marker === 0xe0 && ascii(body, 0, 5) === "JFIF\0") {
+      const kept = onlyJfif(body);
+      if (kept) parts.push(kept);
     } else {
-      parts.push(bytes.subarray(at, end));
+      // The colours and Adobe's note on them change how it looks. The other notes don't.
+      const looks = JPEG_KEPT.has(marker) || (marker === 0xe2 && ascii(body, 0, 12) === "ICC_PROFILE\0") || (marker === 0xee && ascii(body, 0, 5) === "Adobe");
+      if (looks) parts.push(bytes.subarray(at, end));
     }
     at = end;
   }
-  return picture ? join([...parts, Uint8Array.from([0xff, 0xd9])]) : null;
+  return picture && ended ? join([...parts, Uint8Array.from([0xff, 0xd9])]) : null;
 }
 
 const PNG_KEPT = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "cICP", "sBIT", "bKGD", "pHYs", "acTL", "fcTL", "fdAT"]);
@@ -133,6 +149,34 @@ function stripPng(bytes: Uint8Array): Uint8Array | null {
 const WEBP_KEPT = new Set(["VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF", "ICCP"]);
 const WEBP_HAS_EXIF = 0x08;
 const WEBP_HAS_XMP = 0x04;
+/** Where a frame's size, place and time end, and its own parts begin. */
+const FRAME_START = 16;
+const FRAME_KEPT = new Set(["VP8 ", "VP8L", "ALPH"]);
+
+function webpChunk(name: string, body: Uint8Array): Uint8Array {
+  const chunk = new Uint8Array(8 + body.length + (body.length % 2));
+  chunk.set([...name].map((letter) => letter.charCodeAt(0)));
+  viewOf(chunk).setUint32(4, body.length, true);
+  chunk.set(body, 8);
+  return chunk;
+}
+
+/** One frame of a moving picture, which has parts of its own. */
+function stripFrame(frame: Uint8Array): Uint8Array | null {
+  const parts = [frame.subarray(0, FRAME_START)];
+  const view = viewOf(frame);
+  let picture = false;
+  for (let at = FRAME_START; at + 8 <= frame.length; ) {
+    const name = ascii(frame, at, 4);
+    const length = view.getUint32(at + 4, true);
+    const end = at + 8 + length;
+    if (end > frame.length) return null;
+    if (name === "VP8 " || name === "VP8L") picture = true;
+    if (FRAME_KEPT.has(name)) parts.push(webpChunk(name, frame.subarray(at + 8, end)));
+    at = end + (length % 2);
+  }
+  return picture ? join(parts) : null;
+}
 
 function stripWebp(bytes: Uint8Array): Uint8Array | null {
   const parts: Uint8Array[] = [];
@@ -149,8 +193,9 @@ function stripWebp(bytes: Uint8Array): Uint8Array | null {
     if (end > all) return null;
     if (name === "VP8 " || name === "VP8L" || name === "ANMF") picture = true;
     if (WEBP_KEPT.has(name)) {
-      const chunk = new Uint8Array(8 + length + (length % 2));
-      chunk.set(bytes.subarray(at, end));
+      const body = name === "ANMF" ? stripFrame(bytes.subarray(at + 8, end)) : bytes.subarray(at + 8, end);
+      if (!body) return null;
+      const chunk = webpChunk(name, body);
       parts.push(chunk);
       if (name === "VP8X") header = chunk;
     }

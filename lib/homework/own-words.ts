@@ -4,6 +4,7 @@
 const FILLER = new Set(["a", "an", "the", "of", "for", "its", "their"]);
 
 const singular = (word: string) => {
+  if (word === "ids") return "id";
   if (word.length <= 3) return word;
   if (word.endsWith("ies")) return `${word.slice(0, -3)}y`;
   if (/(ss|x|ch|sh)es$/.test(word)) return word.slice(0, -2);
@@ -67,6 +68,12 @@ export function almostSame(one: string, other: string): boolean {
   const [a, b] = [one, other].map((name) => wordsOf(name).map(({ word }) => word).join("")) as [string, string];
   return a !== b && Math.min(a.length, b.length) >= SHORT && a[0] === b[0] && a.replace(/\D/g, "") === b.replace(/\D/g, "") && oneSlip(a, b);
 }
+
+/** Words that are one letter away from a name now and then, and are never a slip for it. */
+const REAL_WORDS = new Set(["used", "uses", "from", "form", "older", "other", "their", "there", "these", "those", "then", "than", "them", "they", "this", "that", "with", "when", "where", "want", "same", "some", "into", "over", "after"]);
+
+/** For a new name, which nothing in the drawing backs up. "Cached" isn't a slip for "cache", and "used" isn't one for "user". */
+export const couldBeSlip = (typed: string, name: string) => !REAL_WORDS.has(typed) && ![`${name}d`, `${name}r`].includes(typed.toLowerCase());
 
 /** What they typed that is one slip away from a name: "vists" for "visits". Null when there isn't any. */
 export function typedLike(text: string): (name: string) => string | null {

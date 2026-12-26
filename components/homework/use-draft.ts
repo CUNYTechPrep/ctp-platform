@@ -12,7 +12,8 @@ export type DraftOwner = { itemId: string; versionId: string; userId: string };
 /** Browsers refuse bigger bodies than 64 KiB when a request has to outlive the page. */
 const KEEPALIVE_MAX_BYTES = 60_000;
 
-function sendTo({ itemId, versionId, userId }: DraftOwner, leaving: () => boolean): Send {
+/** Exported for its test. */
+export function sendTo({ itemId, versionId, userId }: DraftOwner, leaving: () => boolean): Send {
   return async (patch) => {
     const body = JSON.stringify({ ...patch, versionId, openedBy: userId });
     try {

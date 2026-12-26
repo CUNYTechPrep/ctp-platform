@@ -14,7 +14,8 @@ export const MAX_FILE_BYTES = 30_000_000;
 const HIDDEN = "[hidden]";
 
 // Wide on purpose. A name hidden by mistake costs nothing, and a key that gets through can.
-// What is hidden already stays as it is, because the server does this once more.
+// What is hidden already stays as it is, because the server does this once more. When
+// only the front of a value was, the rest of it goes too.
 // Each one reads a long word once, not again from every letter, because a file can be big.
 const SECRETS: [RegExp, string][] = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN],
@@ -23,16 +24,21 @@ const SECRETS: [RegExp, string][] = [
   // postgres://name:password@host
   [/(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]*:[^\s/@]+@/gi, `$1${HIDDEN}@`],
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{12,}/g, `$1 ${HIDDEN}`],
-  // curl -u name:password, and a key with nothing after the colon.
-  [/(?<![\w-])(-[a-zA-Z]{0,8}[uU]|--(?:proxy-)?user)([ \t]*=?[ \t]*)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"':]+:[^\s"']*)/g, `$1$2${HIDDEN}`],
+  // curl -u name:password, and a key with nothing after the colon or before it. Not the "-status: open" of a removed line.
+  [/(?<=[ \t]|\\\n)(-[a-zA-Z]{0,8}[uU]|--(?:proxy-)?user(?=[ \t=]))([ \t]*=?[ \t]*)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"':]{0,200}:(?=\S)(?:"[^"\n]*"|'[^'\n]*'|[^\s"'])*|[^\s"':]{1,200}:)/g, `$1$2${HIDDEN}`],
+  // The same where the pasted part starts at the option, or it's in a code span. There a line can also be one removed from a file: "-ul:hover {".
+  [/(?<=^|[`"'(])(-[a-zA-Z]{0,8}[uU](?=[ \t="'])|-u(?!l[:. ])|--(?:proxy-)?user(?=[ \t=]))([ \t]*=?[ \t]*)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"'`:]{0,200}:(?=[^\s`])(?:"[^"\n]*"|'[^'\n]*'|[^\s"'`])*|(?<=[ \t=])[^\s"'`:]{1,200}:(?=`|[ \t]*$))/gm, `$1$2${HIDDEN}`],
   // Lines of an .env file, also in a diff or a quote, or with a line number in front.
-  [/^([ \t]*(?:\d{1,6}[ \t]*[:|→\t][ \t]*)?[ \t+>$|-]*(?:(?:export|set|ENV|ARG)[ \t]+)?[A-Z][A-Z0-9_]{2,}[ \t]*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
+  [/^([ \t]*(?:\d{1,6}[ \t:|→>$+-]+|[+>$|-][ \t+>$|-]*)?(?:(?:export|set|ENV|ARG)[ \t]+)?[A-Z][A-Z0-9_]{2,}[ \t]*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
   // OPENAI_KEY: or DB_PASS= anywhere in a line. The first look finds the word, so a long name is only read once.
-  [/(\b(?=[A-Z0-9_]*_(?:KEY|PASS|PWD|PW|PASSPHRASE|SECRET|TOKEN|DSN|CREDS?)(?:_|\b))[A-Z][A-Z0-9_]*["']?[ \t]*(?::|={1,3})[ \t]*)(?:\[hidden\]|"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/g, `$1${HIDDEN}`],
+  [/(\b(?=[A-Z0-9_]*_(?:KEY|PASS|PWD|PW|PASSPHRASE|SECRET|TOKEN|DSN|CREDS?)(?:_|\b))[A-Z][A-Z0-9_]*["']?[ \t]*(?::|={1,3}>?)[ \t]*)(?:\[hidden\](?![\w.~+/=!@#$%^&*-])|"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/g, `$1${HIDDEN}`],
+  // { user: "maya", pass: "…" }. Without quotes it's "tests pass: nice".
+  [/(\bpass["']?[ \t]*[:=][ \t]*)(?:"[^"\n]+"|'[^'\n]+')/g, `$1${HIDDEN}`],
   // db_pass and dbPass always. stripe_key and stripeKey only when the value looks like a key, because sortKey is a word too.
-  [/(\b(?:(?=\w*(?:_pass|_pwd|_pw|[a-z]Pass|[a-z]Pwd)\b)\w+|pwd|passphrase)["']?[ \t]*[:=][ \t]*)(?:\[hidden\]|"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/g, `$1${HIDDEN}`],
-  [/(\b(?=\w*(?:_key|[a-z]Key)\b)\w+["']?[ \t]*[:=][ \t]*)(["'`]?)(?=[\w./+=-]*\d)(?=[\w./+=-]*[a-zA-Z])[\w./+=-]{12,}\2/g, `$1${HIDDEN}`],
-  [/((?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)(["']?\s*(?:[:=]|\bis\b)\s*)(?:\[hidden\]|"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1$2${HIDDEN}`],
+  // The looks for a digit and a letter stop at "=", so a long row of them is read once.
+  [/(\b(?:(?=\w*(?:_pass|_pwd|_pw|[a-z]Pass|[a-z]Pwd)\b)\w+|pwd|passphrase)["']?[ \t]*(?::|={1,3}>?)[ \t]*)(?:\[hidden\](?![\w.~+/=!@#$%^&*-])|"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/g, `$1${HIDDEN}`],
+  [/(\b(?=\w*(?:_key|[a-z]Key)\b)\w+["']?[ \t]*(?::|={1,3}>?)[ \t]*)(["'`]?)(?=[\w./+-]*\d)(?=[\w./+-]*[a-zA-Z])[\w./+=-]{12,}\2/g, `$1${HIDDEN}`],
+  [/((?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)(["']?\s*(?::|={1,3}>?|\bis\b)\s*)(?:\[hidden\](?![\w.~+/=!@#$%^&*-])|"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1$2${HIDDEN}`],
   // Anything long with letters and numbers mixed.
   [/\b(?=\w*\d)(?=\w*[a-zA-Z])\w{32,}/g, HIDDEN],
   [/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],

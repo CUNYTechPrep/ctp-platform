@@ -35,10 +35,13 @@ function say(line, port, timeout) {
     let [answer, connected] = ["", false];
     const socket = net.connect(port, "127.0.0.1", () => {
       connected = true;
+      // A run that's busy can take a while to answer.
+      socket.setTimeout(timeout);
       socket.write(`${line}\n`);
     });
     socket.setEncoding("utf8").on("data", (text) => (answer += text));
-    socket.setTimeout(timeout, () => socket.destroy());
+    // On WSL with mirrored networking, a port nobody uses never answers instead of refusing.
+    socket.setTimeout(Math.min(timeout, 2_000), () => socket.destroy());
     // Stopping ends the other process, which can look like an error here.
     socket.on("error", () => {});
     socket.on("close", () => resolve(connected ? answer : null));

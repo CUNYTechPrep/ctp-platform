@@ -48,13 +48,11 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
         {sections.length > 1 && <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: link(slug, week), text: name, current: slug === section.slug }))} />}
         {weeks.length > 1 && <FilterLinks label="Week" options={[{ href: link(section.slug, null), text: "All", current: week === null }, ...weeks.map((number) => ({ href: link(section.slug, number), text: String(number), current: number === week }))]} />}
       </div>
+      <ExcuseRequests requests={excuses} />
       {rows.length === 0 || columns.length === 0 ? (
         <EmptyState icon={<Users aria-hidden="true" />} title={rows.length === 0 ? "Nobody is in this section yet" : "Nothing is out for this week"} body={rows.length === 0 ? "Fellows show up here once they're added to the section." : "Homework shows up here once it's published."} />
       ) : (
-        <>
-          <ExcuseRequests requests={excuses} />
-          <SectionGrid grid={grid} />
-        </>
+        <SectionGrid grid={grid} />
       )}
     </div>
   );

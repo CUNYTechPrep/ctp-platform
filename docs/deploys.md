@@ -126,9 +126,10 @@ to `.github/`. Keep secrets in environments, never at repo level.
 
 ### Check it
 
-1. Push a branch and open a PR: CI waits for your approval on `preview`, then
+1. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in. This
+   comes first, because only a deploy turns preview URLs on. Until then every preview fails.
+2. Push a branch and open a PR: CI waits for your approval on `preview`, then
    comments a `pr-<number>` URL.
-2. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in.
 3. Put your GitHub login in a section on staging
    ([homework.md](homework.md#sections-and-dates)) and open
    `/homework/week/2/coat-check` there. When you see the problem, paste this into the

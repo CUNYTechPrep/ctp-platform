@@ -52,7 +52,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
             </h2>
             {work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
           </section>
-          {work.share && <ShareFlag submissionId={id} fellow={work.fellow} note={work.share.note} week={work.share.week} />}
+          {work.share && <ShareFlag submissionId={id} fellow={work.fellow} note={work.share.note} week={work.share.week} left={work.share.left} />}
           <EntryList title="Entries from other weeks" entries={work.entries} />
           {work.hints.length > 0 && (
             <section aria-labelledby="hints" className="grid gap-3">

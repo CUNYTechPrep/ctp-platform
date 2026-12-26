@@ -19,12 +19,12 @@ const maybeSplit = (word: string) => {
 };
 
 /** And "hash map" is "hashmap" too. Not after "a", or "a way" would be "away", and not between numbers. */
-const anySpelling = (phrase: string) =>
+const anySpelling = (phrase: string, split: (word: string) => string) =>
   phrase
     .split(/(\p{L}+| )/u)
     .filter(Boolean)
     .map((part, index, parts) => {
-      if (part !== " ") return /^\p{L}/u.test(part) ? maybeSplit(part) : escaped(part);
+      if (part !== " ") return /^\p{L}/u.test(part) ? split(part) : escaped(part);
       const [before, after] = [parts[index - 1] ?? "", parts[index + 1] ?? ""];
       return before === "a" || (/\p{N}$/u.test(before) && /^\p{N}/u.test(after)) ? " " : " ?";
     })
@@ -42,7 +42,9 @@ export function saysNever(text: string, neverSay: readonly string[]): string | n
       if (needle === "") return false;
       const start = /^[\p{L}\p{N}]/u.test(needle) ? "(?<![\\p{L}\\p{N}])" : "";
       const end = /[\p{L}\p{N}]$/u.test(needle) ? "(?:e?s)?(?![\\p{L}\\p{N}])" : "";
-      return new RegExp(`${start}${anySpelling(needle)}${end}`, "u").test(haystack);
+      // "forEach" is code. Apart, it's "for each", which any sentence can have.
+      const split = /\p{Ll}\p{Lu}/u.test(phrase) ? (word: string) => word : maybeSplit;
+      return new RegExp(`${start}${anySpelling(needle, split)}${end}`, "u").test(haystack);
     }) ?? null
   );
 }

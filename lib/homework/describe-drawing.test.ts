@@ -24,6 +24,7 @@ describe("a name has to be words they typed next to each other", () => {
     ["one table for the categories", "category"],
     ["first and last name", "first_name"],
     ["first and last name", "last_name"],
+    ["both have ids", "id"],
   ])("%s: %s", (text, name) => expect(saidIn(text)(name)).toBe(true));
 
   it.each([
@@ -101,6 +102,16 @@ describe("changes to the tables", () => {
     expect(changeToText(link("owner_id", "id"))).toBe("Add an arrow from pets.owner_id to people.id");
   });
 
+  it("changes what an arrow says, whatever columns it's on", () => {
+    const start = applyChanges(EMPTY, [people, change({ do: "add_table", table: "pets", columns: ["owner_id", "vet_id"] }), { ...arrow, from_column: "owner_id", to_column: "id" }]);
+    const says = (more = {}) => ({ ...arrow, label: "belongs to", ...more });
+    for (const said of [says(), says({ from_column: "owner_id" }), says({ from_column: "owner_id", to_column: "id" })]) expect(applyChange(start, said)!.edges).toEqual([{ ...start.edges[0], label: "belongs to" }]);
+    // Now there are two, so they have to say which.
+    const two = applyChange(start, { ...arrow, from_column: "vet_id", to_column: "id" })!;
+    expect(applyChange(two, says())).toBeNull();
+    expect(applyChange(two, says({ from_column: "vet_id" }))!.edges.map(({ label }) => label)).toEqual([undefined, "belongs to"]);
+  });
+
   it("marks a primary key, which follows its column", () => {
     const key = (...columns: string[]) => change({ do: "set_primary_key", table: "people", columns });
     const on = applyChange(TWO, key("ID"))!;
@@ -145,6 +156,18 @@ describe("what Haiku sends back", () => {
     expect(checkChanges(sent, start, "pets has an owner_id")).toEqual({ changes: [], leftOut: true });
     expect(checkChanges(sent, start, "pets belongs to people")).toEqual({ changes: [{ ...arrow, label: "belongs to" }], leftOut: false });
     expect(checkChanges(sent, start, "arrow from pets to people")).toEqual({ changes: [arrow], leftOut: false });
+  });
+
+  it("doesn't take an arrow from a word that means something else, or from an older arrow", () => {
+    const visits = change({ do: "add_table", table: "visits", columns: ["id", "pet_id"] });
+    const start = applyChanges(EMPTY, [people, change({ do: "add_table", table: "pets", columns: ["id", "owner_id"] }), visits]);
+    const sent = { changes: [change({ do: "add_arrow", table: "visits", to: "pets", from_column: "pet_id", to_column: "id" })] };
+    const got = (text: string, before = "") => checkChanges(sent, start, text, before ? [{ text: before, used: true }] : [])!.changes.length;
+    expect(got("a visits table with id and pet_id", "pets.owner_id points to people.id")).toBe(0);
+    for (const text of ["visits has pet_id and date joined", "visits has a column called link", "visits: one line per visit to a vet", "pet_id is a foreign key"]) expect([text, got(text)]).toEqual([text, 0]);
+    for (const text of ["link visits to pets", "join visits and pets on pet_id and id", "visits.pet_id is an FK to pets.id", "pet_id is a foreign_key for pets id", "visits.pet_id => pets.id", "one-to-many from pets to visits", "link them", "connect them", "visits is new, so connect it to people and pets"]) expect([text, got(text)]).toEqual([text, 1]);
+    // About two others.
+    expect(got("pets connect to people. visits have a date")).toBe(0);
   });
 
   it("puts an arrow only on columns they said are its ends", () => {
@@ -220,6 +243,25 @@ describe("what Haiku sends back", () => {
       expect(got("A browser. A server.", browser, server, to("browser", "server"))).toEqual([["Add browser", "Add server"], true]);
       expect(got("The browser and server talk both ways", browser, server, to("browser", "server", { both_ways: true }))).toEqual([["Add browser", "Add server", "Add an arrow both ways between browser and server"], false]);
       expect(got("The browser calls the server", browser, server, to("browser", "server", { both_ways: true }))[0]).toContain("Add an arrow from browser to server");
+    });
+
+    it("draws an arrow only between the pieces a sentence is about", () => {
+      const email = piece("email service", "outside-service");
+      expect(got("The server emails the receipt to the gateway", server, piece("gateway", "outside-service"), to("server", "gateway"))[1]).toBe(false);
+      expect(got("The browser connects to the server. A database.", browser, server, database, to("server", "database"))[1]).toBe(true);
+      expect(got("a server and an email service", server, email, to("server", "email service"))).toEqual([["Add server", "Add email service (outside service)"], true]);
+      expect(got("The browser calls the server. Add a database.", browser, server, database, to("server", "database"))[0]).not.toContain("Add an arrow from server to database");
+      expect(got("There's a server. It reads from a database.", server, database, to("server", "database"))[0]).toContain("Add an arrow from server to database");
+      expect(got("Two servers use one database", piece("server 1", "server"), database, to("server 1", "database"))[0]).toContain("Add an arrow from server 1 to database");
+      const start = applyChanges(EMPTY, [{ ...change({ do: "add_piece", table: "Postgres" }), piece: "database" }]);
+      expect(checkChanges({ changes: [server, to("server", "Postgres")] }, start, "a server saves the photo in the database", [], true)).toMatchObject({ changes: [{ table: "server" }, { to: "Postgres" }], leftOut: false });
+    });
+
+    it("doesn't take another word for a misspelled name", () => {
+      expect(got("The page is cached on the server", server, piece("cache", "cache"))).toEqual([["Add server"], true]);
+      expect(got("The photos are queued, then the worker shrinks them", piece("queue", "queue"))).toEqual([[], true]);
+      expect(got("The photos are stored by the server", server, piece("store", "file-storage"), to("server", "store"))).toEqual([["Add server"], true]);
+      expect(got("a sever that shrinks photos", server)).toEqual([["Add sever (server)"], false]);
     });
 
     it("puts two things that go the same way on one arrow, when they said both", () => {

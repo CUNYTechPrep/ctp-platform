@@ -28,12 +28,13 @@ export const FirstTime: Story = {
 
 /** The Back button brought back an old page, so it asks for a new one and never shows the old work. */
 export const CameBack: Story = {
-  args: { itemId: "came-back" },
+  args: { itemId: "came-back", beside: <p>The problem.</p> },
   beforeEach: () => leftWork("me", "came-back", () => LATER, Promise.resolve()),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("status")).toHaveTextContent("Getting your latest work…");
     await expect(canvas.queryByText("Their work.")).toBeNull();
+    await expect(canvas.getByText("The problem.")).toBeVisible();
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
   },
 };
@@ -54,5 +55,16 @@ export const TooSlow: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: "Reload the page" }, { timeout: 9_000 }));
     await expect(reload).toHaveBeenCalled();
+  },
+};
+
+/** The last save is still on its way. A reload would end it, so there's no button for that. */
+export const StillSaving: Story = {
+  args: { itemId: "still-saving" },
+  beforeEach: () => leftWork("me", "still-saving", () => FIRST, new Promise(() => {})),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/still being saved. Keep this page open/, {}, { timeout: 9_000 });
+    await expect(canvas.queryByRole("button")).toBeNull();
   },
 };
