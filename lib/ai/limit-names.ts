@@ -22,6 +22,8 @@ export const LIMIT_ORDER = Object.keys(LIMIT_NAMES) as LimitName[];
 export type RouterLimit = { name: LimitName; value: number | null; standard: number | null; set: boolean; max: number; unit: "usd" | "credits"; period: "month" | "hour" };
 /** What one key used of one part, and its limit now. A `limit` of null is no limit of its own. */
 export type KeyPart = { name: LimitName; used: number; limit: number | null; unit: RouterLimit["unit"]; period: RouterLimit["period"]; /** Only there when this key has a limit of its own. */ own?: true };
+export const shareOf = ({ used, limit }: KeyPart) => (limit ? Math.min(used / limit, 1) : 0);
+export const warningOf = (part: KeyPart) => (shareOf(part) >= 1 ? "Used up" : shareOf(part) >= 0.8 ? "Close to the limit" : null);
 /** The tokens of one request. A longer prompt is refused, and a longer reply stops there. */
 export const TOKEN_NAMES = {
   prompt: "One prompt",
