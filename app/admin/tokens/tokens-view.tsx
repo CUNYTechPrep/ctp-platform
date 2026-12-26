@@ -31,7 +31,7 @@ function Tile({ label, value, more }: { label: string; value: string; more?: str
 export function Section({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="grid min-w-0 gap-3">
+    <section aria-labelledby={id} className="grid min-w-0 grid-cols-1 gap-3">
       <div>
         <h2 id={id} className="font-heading text-xl font-semibold">{title}</h2>
         {body && <p className="text-muted-foreground">{body}</p>}
