@@ -4,8 +4,8 @@
 
 import { z } from "zod";
 
-import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
 import type { Db } from "../auth/store";
+import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
 import { LONG_WRITE } from "./long-write";
 
 const slug = z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes.");
@@ -57,11 +57,11 @@ export type SectionsInput = z.infer<typeof sectionsSchema>;
  * With `mayRemove`, only those GitHub logins can lose their place, and anybody
  * else who is in a section stays as they are. The seed uses it for its made-up people.
  *
+ * Whoever had their account removed stays out, also when they are in the file. `leftOut` has their logins.
+ *
  * With `findGitHub`, each login is looked up once, and the place stays with that GitHub account from then on.
  * `lookedUp` has the new ones, so an instructor can see that they're the right people. Without it, as for
  * made-up people, a place goes by the login.
- *
- * Whoever had their account removed stays out, also when they are in the file. `leftOut` has their logins.
  */
 export async function saveSections(
   db: Db,
