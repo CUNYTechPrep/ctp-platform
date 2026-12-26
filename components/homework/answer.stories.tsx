@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { hydrateRoot } from "react-dom/client";
+import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
@@ -65,9 +65,16 @@ export const Writing: Story = {
   },
 };
 
+let hydrated: Root | undefined;
+
 /** The page is on the screen before its scripts run, and nothing could save what's typed then. */
 export const BeforeItCanSave: Story = {
   render: () => <div data-testid="from-server" />,
+  // Not at the end of play, because the accessibility check comes after it and needs the page.
+  beforeEach: () => () => {
+    hydrated?.unmount();
+    hydrated = undefined;
+  },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const page = canvas.getByTestId("from-server");
@@ -76,12 +83,11 @@ export const BeforeItCanSave: Story = {
     await expect(canvas.getByTestId("save-note")).toHaveTextContent("You can start once this has loaded.");
     // A screen reader can't read anything in an inert part of the page.
     await expect(canvas.getByTestId("save-note").closest("[inert]")).toBeNull();
-    const root = hydrateRoot(page, <Answer {...args} />);
+    hydrated = hydrateRoot(page, <Answer {...args} />);
     await waitFor(() => expect(canvas.getByLabelText("Your answer").closest("[inert]")).toBeNull());
     await userEvent.type(canvas.getByLabelText("Your answer"), "Now it counts.");
     await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"), { timeout: 4000 });
     await expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Now it counts." }));
-    root.unmount();
   },
 };
 
