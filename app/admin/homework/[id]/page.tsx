@@ -16,7 +16,7 @@ import { NO_CLAIMS } from "@/lib/homework/entry";
 import { withHomeworkReader } from "@/lib/homework/page-access";
 import { loadVersionPreview } from "@/lib/homework/publishing";
 
-export const metadata: Metadata = { title: "Homework preview | CTP Spring Platform" };
+export const metadata: Metadata = { title: "Homework preview | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

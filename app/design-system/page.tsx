@@ -21,8 +21,8 @@ import { DialogDemo, DropdownDemo, SheetDemo, ToastDemo, TooltipDemo } from "./o
 import { ProfileForm } from "./profile-form";
 
 export const metadata: Metadata = {
-  title: "Design system | CTP Spring Platform",
-  description: "Tokens, typography and components used across the CTP spring platform.",
+  title: "Design system | CTP Engineering Platform",
+  description: "Tokens, typography and components used across the CTP engineering platform.",
 };
 
 // Literal class names on purpose: Tailwind only generates classes it can read

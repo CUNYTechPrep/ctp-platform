@@ -17,7 +17,7 @@ import { loadReviewedWork } from "@/lib/homework/review";
 import { REVIEWS } from "@/lib/homework/share-state";
 import { formatClassTime } from "@/lib/homework/weeks";
 
-export const metadata: Metadata = { title: "A fellow's homework | CTP Spring Platform" };
+export const metadata: Metadata = { title: "A fellow's homework | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

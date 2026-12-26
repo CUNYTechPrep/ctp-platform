@@ -8,7 +8,7 @@ import { INVITATION_STATUSES, type InvitationStatus } from "@/lib/invitations/st
 import { InvitationsView, invitationsHref } from "./invitations-view";
 
 export const metadata: Metadata = {
-  title: "Invitations | Admin | CTP Spring Platform",
+  title: "Invitations | Admin | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";

@@ -14,7 +14,7 @@ import { ROLE_LABELS } from "@/lib/roles";
 import { PublicProfileView } from "./profile-view";
 
 export const metadata: Metadata = {
-  title: "Profile | CTP Spring Platform",
+  title: "Profile | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";
