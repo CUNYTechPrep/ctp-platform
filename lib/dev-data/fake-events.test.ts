@@ -4,7 +4,7 @@ import { SEED_EVENT_PREFIX, generateFakeEvents, type SeededPerson } from "./fake
 const people: SeededPerson[] = Array.from({ length: 10 }, (_, i) => ({
   userId: `u${i}`,
   profileId: `p${i}`,
-  role: i === 9 ? "GUEST" : i < 6 ? "FELLOW" : "MENTOR",
+  role: i < 6 ? "FELLOW" : "MENTOR",
   visibility: i % 3 === 0 ? "PUBLIC" : i % 3 === 1 ? "PLATFORM" : "PRIVATE",
   skillCount: i,
   hasBio: i % 2 === 0,
@@ -37,8 +37,7 @@ describe("generateFakeEvents", () => {
     }
   });
 
-  it("never records a guest signing in, a view of a private profile, or a self-view", () => {
-    expect(rows.filter((r) => r.name === "core.user.signed_in" && r.actorId === "u9")).toEqual([]);
+  it("never records a view of a private profile, or a self-view", () => {
     const privateProfiles = new Set(people.filter((p) => p.visibility === "PRIVATE").map((p) => p.profileId));
     const views = rows.filter((r) => r.name === "core.profile.viewed");
     expect(views.length).toBeGreaterThan(0);

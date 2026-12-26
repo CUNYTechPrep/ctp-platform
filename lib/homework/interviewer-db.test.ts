@@ -76,9 +76,9 @@ beforeAll(async () => {
   const cohort = await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2097 } });
   const classes = [new Date("2097-02-01T20:00:00Z"), DUE].map((date, index) => ({ week: index + 1, startsAt: date.toISOString() }));
   await saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections: [{ name: "Friday", slug: "friday", classes, members: [...["ana", "bo"].map((name) => ({ github: `${name}-${RUN}`, role: "FELLOW" })), { github: `ta-${RUN}`, role: "TA" }] }, { name: "Tuesday", slug: "tuesday", classes, members: [{ github: `teacher-${RUN}`, role: "INSTRUCTOR" }] }] }));
-  for (const name of ["ta", "teacher", "stranger"]) await db.user.create({ data: { name, email: `${name}-${RUN}@chat-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
+  for (const name of ["ta", "teacher", "stranger"]) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@chat-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
   for (const name of ["ana", "bo"]) {
-    const user = await db.user.create({ data: { name, email: `${name}-${RUN}@chat-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
+    const user = await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@chat-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
     people[name] = { id: user.id, place: fellowPlace(await loadHomeworkViewer(db, user))! };
   }
   const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));

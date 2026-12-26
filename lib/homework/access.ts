@@ -20,7 +20,7 @@ export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlu
 /** `places` starts with the newest cohort. */
 export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** Has the platform's Staff role. That opens the work of closed accounts and nothing else. */ isStaff?: boolean };
 
-const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER", "RECRUITER"];
+const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER"];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -63,7 +63,7 @@ export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => new
 const IN_PROGRAM: readonly Role[] = ["FELLOW", "STAFF"];
 
 /** Whether someone is in the program now (lib/auth/program.ts). `viewer` is null when their sections aren't loaded. */
-export const inProgram = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places"> | null) => roles.some((role) => IN_PROGRAM.includes(role)) || (!roles.includes("GUEST") && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
+export const inProgram = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places"> | null) => roles.some((role) => IN_PROGRAM.includes(role)) || (roles.length > 0 && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
 
 /** May read what fellows of this section turned in. */
 export function canReviewSection(viewer: HomeworkViewer, section: { id: string; cohortId: string }): boolean {

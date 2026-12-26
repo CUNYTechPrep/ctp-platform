@@ -89,10 +89,10 @@ beforeAll(async () => {
     }),
   );
   for (const name of ["ana", "bo", "cy"]) {
-    const user = await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
+    const user = await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
     people[name] = { id: user.id, place: fellowPlace(await loadHomeworkViewer(db, user))! };
   }
-  for (const name of ["ta", "teacher"]) await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
+  for (const name of ["ta", "teacher"]) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
   const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   problems = parsed.problems.map((item) => (item.slug === "library-hold" ? { ...item, sectionSlug: "tuesday" } : item));
@@ -542,7 +542,7 @@ describe("the weekly entry", () => {
 
   it("leaves out who the directory hides, also before they open their homework", async () => {
     const named = async () => (await loadHelpers(db, cohortId, people.cy!.id)).map(({ name }) => name);
-    const late = await db.user.create({ data: { name: "late", email: `late-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `new-${RUN}` } });
+    const late = await db.user.create({ data: { name: "late", role: "FELLOW", email: `late-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `new-${RUN}` } });
     try {
       expect(await named()).toEqual(["ana", "bo", "late"]);
       await db.profile.createMany({ data: [{ userId: late.id, visibility: "PRIVATE" }, { userId: people.ana!.id, visibility: "PLATFORM" }] });

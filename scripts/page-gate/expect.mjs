@@ -2,7 +2,7 @@
 // says what one viewer should get from one route: a page that loads, a refusal
 // with a specific HTTP status, a redirect, or a deliberate skip with a reason.
 
-export const VIEWER_IDS = ["signed-out", "guest", "fellow", "staff"];
+export const VIEWER_IDS = ["signed-out", "fellow", "staff"];
 
 /** The page loads: HTTP 200, no redirect, no not-found page. */
 export const page = () => ({ kind: "page" });
@@ -16,7 +16,7 @@ export const redirect = (to) => ({ kind: "redirect", to });
 /** Not checked for this viewer. The reason is printed in the report. */
 export const skip = (reason) => ({ kind: "skip", reason });
 
-/** The same expectation for all four viewers. */
+/** The same expectation for all viewers. */
 export const everyone = (expectation) => Object.fromEntries(VIEWER_IDS.map((id) => [id, expectation]));
 
 /** Key for expectations about URLs that match no route (the not-found page). */

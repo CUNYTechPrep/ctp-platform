@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { Role } from "../roles";
 import { ROLES } from "../roles";
-import { canViewProfile, defaultVisibilityFor, visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
+import { canViewProfile, visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
 
 const OTHER = "user-other";
 const OWNER = "user-owner";
@@ -11,7 +10,8 @@ const VISIBILITIES: ProfileVisibility[] = ["PUBLIC", "PLATFORM", "PRIVATE"];
 const viewers: Array<{ name: string; viewer: Viewer }> = [
   { name: "signed out", viewer: null },
   ...ROLES.map((role) => ({ name: `${role} (other)`, viewer: { userId: OTHER, roles: [role] } as Viewer })),
-  { name: "owner as GUEST", viewer: { userId: OWNER, roles: ["GUEST"] } },
+  { name: "no role (other)", viewer: { userId: OTHER, roles: [] } },
+  { name: "owner without a role", viewer: { userId: OWNER, roles: [] } },
   { name: "owner as FELLOW", viewer: { userId: OWNER, roles: ["FELLOW"] } },
 ];
 
@@ -28,19 +28,16 @@ describe("canViewProfile", () => {
     ["signed-out visitor sees PUBLIC", null, "PUBLIC", true],
     ["signed-out visitor cannot see PLATFORM", null, "PLATFORM", false],
     ["signed-out visitor cannot see PRIVATE", null, "PRIVATE", false],
-    ["guest sees PUBLIC", { userId: OTHER, roles: ["GUEST"] }, "PUBLIC", true],
-    ["guest cannot see PLATFORM", { userId: OTHER, roles: ["GUEST"] }, "PLATFORM", false],
-    ["guest cannot see PRIVATE", { userId: OTHER, roles: ["GUEST"] }, "PRIVATE", false],
+    ["someone without a role sees PUBLIC", { userId: OTHER, roles: [] }, "PUBLIC", true],
+    ["someone without a role cannot see PLATFORM", { userId: OTHER, roles: [] }, "PLATFORM", false],
+    ["someone without a role cannot see PRIVATE", { userId: OTHER, roles: [] }, "PRIVATE", false],
     ["fellow sees PLATFORM", { userId: OTHER, roles: ["FELLOW"] }, "PLATFORM", true],
-    ["recruiter sees PLATFORM", { userId: OTHER, roles: ["RECRUITER"] }, "PLATFORM", true],
     ["fellow cannot see PRIVATE", { userId: OTHER, roles: ["FELLOW"] }, "PRIVATE", false],
     ["partner cannot see PRIVATE", { userId: OTHER, roles: ["EPL_PARTNER"] }, "PRIVATE", false],
     ["staff sees PRIVATE", { userId: OTHER, roles: ["STAFF"] }, "PRIVATE", true],
     ["a mentor who is also staff sees PRIVATE", { userId: OTHER, roles: ["MENTOR", "STAFF"] }, "PRIVATE", true],
     ["staff sees PLATFORM", { userId: OTHER, roles: ["STAFF"] }, "PLATFORM", true],
     ["owner sees own PRIVATE", { userId: OWNER, roles: ["FELLOW"] }, "PRIVATE", true],
-    ["owner who is a guest sees own PRIVATE", { userId: OWNER, roles: ["GUEST"] }, "PRIVATE", true],
-    ["owner who is a guest sees own PLATFORM", { userId: OWNER, roles: ["GUEST"] }, "PLATFORM", true],
   ])("%s", (_name, viewer, visibility, expected) => {
     expect(canViewProfile(viewer, { userId: OWNER, visibility })).toBe(expected);
   });
@@ -59,14 +56,5 @@ describe("canViewProfile", () => {
 
   it("staff directory filter has no restriction", () => {
     expect(visibleProfilesWhere({ userId: OTHER, roles: ["STAFF"] })).toEqual({});
-  });
-});
-
-describe("defaultVisibilityFor", () => {
-  it("keeps guests private and gives every other role the platform default", () => {
-    expect(defaultVisibilityFor(["GUEST"])).toBe("PRIVATE");
-    for (const role of ROLES.filter((r): r is Exclude<Role, "GUEST"> => r !== "GUEST")) {
-      expect(defaultVisibilityFor([role])).toBe("PLATFORM");
-    }
   });
 });

@@ -135,6 +135,16 @@ createServer(async (request, response) => {
     if (searchParams.get("check") !== "1") response.statusCode = 201;
     return change(request, response, add, () => (searchParams.get("check") === "1" ? {} : { id, name, scopes, expires, key: `sk-made-up-${id}` }));
   }
+  if (request.method === "GET" && path === "/admin/usage" && !searchParams.has("from")) {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    // Workers AI, which runs one of these, doesn't say what it put in its cache. The oldest key has no counts at all.
+    const usage = (key, model, i) => ({ key: key.name, key_id: key.id, model, requests: 40 + i * 13, tokens_in: 90_000 + i * 21_000, tokens_out: 9_000 + i * 1_700, ...(i === 0 ? { cached_read: null, cached_read_of: 0 } : { cached_read: 20_000 + i * 9_000, cached_read_of: 90_000 + i * 21_000 }), ...(model === "code" || i === 0 ? { cached_write: null, cached_write_of: 0 } : { cached_write: 3_000 + i * 500, cached_write_of: 90_000 + i * 21_000 }) });
+    if (searchParams.get("by") === "day,model") {
+      const days = Array.from({ length: Number(searchParams.get("days")) }, (_, ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10));
+      return response.end(JSON.stringify({ rows: days.flatMap((day, ago) => ["code", "generate", "summarize"].slice(0, 1 + (ago % 3)).map((model, i) => ({ ...usage(KEYS[i], model, i + (ago % 4)), day }))) }));
+    }
+    return response.end(JSON.stringify({ rows: KEYS.map((key, i) => usage(key, key.scopes.includes("code") ? "code" : key.scopes[0], i)) }));
+  }
   if (["GET", "PUT"].includes(request.method) && path === "/admin/limits") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const asked = request.method === "PUT" ? JSON.parse(body) : {};

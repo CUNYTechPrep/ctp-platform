@@ -7,7 +7,7 @@ import type { Db } from "../auth/store";
 import { hasRole, rolesOf, type Role } from "../roles";
 import type { ProfileInput } from "./validation";
 import { profileData } from "./validation";
-import { defaultVisibilityFor, visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
+import { visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
 
 export type ProfileRow = {
   id: string;
@@ -45,14 +45,14 @@ const PROFILE_SELECT = {
 
 /**
  * The profile for a user, created if it does not exist. The database gives it a random
- * address. Visibility follows defaultVisibilityFor. Two racing calls for the same user:
+ * address. Two racing calls for the same user:
  * the loser's unique-violation reads the winner's row.
  */
-export async function ensureProfile(db: Db, user: { id: string; roles: readonly Role[] }): Promise<ProfileRow> {
+export async function ensureProfile(db: Db, user: { id: string }): Promise<ProfileRow> {
   const existing = await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT });
   if (existing) return existing;
   try {
-    return await db.profile.create({ data: { userId: user.id, visibility: defaultVisibilityFor(user.roles) }, select: PROFILE_SELECT });
+    return await db.profile.create({ data: { userId: user.id }, select: PROFILE_SELECT });
   } catch (error) {
     const winner = isUniqueViolation(error) ? await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT }) : null;
     if (!winner) throw error;

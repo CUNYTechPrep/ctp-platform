@@ -18,8 +18,9 @@ export const Default: Story = {
   },
 };
 
-export const InTheProgram: Story = {
-  args: { inProgram: true },
+/** For someone in the program who runs the platform themselves. */
+export const OnYourOwnComputer: Story = {
+  args: { showDesign: true },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Design system" })).toHaveAttribute("href", "/docs/design-system");
   },

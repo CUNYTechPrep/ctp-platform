@@ -1,4 +1,4 @@
-# Data for fellows and the software factory teams
+# Data for fellows and the platform data teams
 
 Two rules keep fellows away from each other's private data:
 
@@ -6,8 +6,8 @@ Two rules keep fellows away from each other's private data:
    database is filled by `pnpm db:seed` with invented people. No real person's
    row is ever copied into one. The only real people on staging are the ones who
    signed in there to try it.
-2. **The software factory teams read masked views.** They're the teams that build AI
-   applications, called Data teams in older records. When one needs numbers from
+2. **The platform data teams read masked views.** They're the teams that do the more
+   data science work, called Data teams in older records and code comments. When one needs numbers from
    production, it signs in to Neon with a read-only role that can only see the
    `analytics` schema: views with every personal field removed.
 
@@ -20,13 +20,13 @@ other app table in production, even as a developer.
 
 | What | Count | Source |
 | --- | --- | --- |
-| Hand-written users, one per role (the page-error gate and Storybook sign in as these) | 7 | `prisma/seed.ts` |
+| Hand-written users, one per role (the page-error gate and Storybook sign in as these) | 5 | `prisma/seed.ts` |
 | Web dev fellows in Spring 2027 | 44 | `lib/dev-data/fake-people.ts` |
 | Data science fellows in Spring 2027 | 16 | same |
 | Mentors in Spring 2027 | 12 | same |
 | Alumni from Spring 2026, some at a seeded employer | 10 | same |
 | Staff | 3 | same |
-| Recruiters and EPL partners at four seeded organizations | 8 | same |
+| EPL partners at the seeded partner organizations | 4 | same |
 | A removed account (`status = CLOSED`) with one piece of homework | 1 | `prisma/seed.ts` |
 
 Everyone is invented: names drawn from fixed lists, `@example.com` addresses,
@@ -68,15 +68,15 @@ If you signed in to your own local database with your real email or GitHub accou
 run `SEED_ALLOW_REAL_USERS=1 pnpm db:seed`. Only do that on a database on your own
 machine.
 
-## Masked views for the software factory teams
+## Masked views for the platform data teams
 
 The `analytics` schema has two kinds of views: who is on the platform and in which group, a row for each person, and
-what people did and filled in, as counts ([why](adr/2026-12-26-counts-in-analytics-views.md)). Times are days.
+what people did and filled in, as counts ([why](adr/2026-12-26-counts-in-analytics-views.md)). Times are days, except when a flag last changed.
 
 | View | What it holds | Left out |
 | --- | --- | --- |
 | `analytics.people` | `person_id`, role (the main one), roles (all of them), whether the email is verified, whether a GitHub account is linked, the day they joined. Accounts that staff removed aren't in it | name, email, GitHub login, picture, whether an account is suspended |
-| `analytics.cohorts` | every column | nothing (no people) |
+| `analytics.cohorts` | id, slug, name, season, year, first and last day | nothing (no people) |
 | `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track, the day they joined | nothing personal |
 | `analytics.organizations` | id, slug, name, kind | nothing (companies, not people) |
 | `analytics.organization_memberships` | `person_id`, `organization_id`, the day they joined | job title |
@@ -84,7 +84,7 @@ what people did and filled in, as counts ([why](adr/2026-12-26-counts-in-analyti
 | `analytics.profile_counts` | for each cohort, role and track with at least five people: how many have a headline, bio, picture, skills, LinkedIn, GitHub link and website (`has_…`), and how many profiles are public, platform or private (`is_…`) | anybody's own profile |
 | `analytics.experiment_assignments` | experiment key, unit type, `unit_id` (a person id or a random visitor id), variant, the days they were assigned and first exposed. See [experiments.md](experiments.md) | nothing personal |
 | `analytics.experiment_results` | for each experiment, variant, event name and number of days (7, 14 or 28): how many people, how many of them did it in the days after they first met the experiment, and the mean and standard deviation | who did it. A variant with fewer than five people whose days are over |
-| `analytics.feature_flags` | each flag's key, state, rollout share and roles | the free-text description |
+| `analytics.feature_flags` | each flag's key, state, rollout share, roles and when it last changed | the free-text description |
 | `analytics.invitations` | role, cohort, organization, whether it was by email or GitHub, the days it was created, expires, was accepted and was revoked | the invitee's email and GitHub login, who sent it |
 
 `person_id` is the user's internal id. It lets you join the views to each other
@@ -98,7 +98,7 @@ that would let somebody else.
 for the fake people, and a practice experiment with a known effect
 ([experiments.md](experiments.md#practice-data)).
 
-Not in the schema at all: sessions, accounts, verifications and the audit log.
+Not in the schema at all: sessions, accounts, verifications, the audit log, badges, router keys, sections, homework and the use of Haiku.
 
 ### Rules for new views
 
@@ -108,7 +108,8 @@ Not in the schema at all: sessions, accounts, verifications and the audit log.
   field (`has_bio`) is fine.
 - `lib/analytics/views.test.ts` fails the build if any view in `analytics` has
   a column that looks personal, if anything in it is a table rather than a view,
-  or if `ctp_data_reader` can read an app table.
+  if `ctp_data_reader` can read an app table, if `person_id` or `unit_id` is in a new
+  view or next to a new column, or if a view has a time or another id.
 - `person_id` goes only next to who someone is on the platform, never next to what they did, saw or filled in. A
   team that needs that adds a view with counts, like `event_counts`, with a row only for groups of at least five
   when it's about a small group. A number for each project or each event is fine, because those aren't people.

@@ -1,8 +1,8 @@
 # Workers AI, Vectorize and Haiku
 
-The platform uses Workers AI for text embeddings (and later for AI-written
+The platform has Workers AI for text embeddings (and later for AI-written
 summaries and drafts) and Vectorize to store and search those embeddings, for
-example for mentor matching ("Matching with embeddings" in the platform plan).
+example for mentor matching ("Matching with embeddings" in the platform plan). No page uses them yet.
 
 Text from Haiku comes another way, through CTP's classroom router. See
 [the classroom router](#the-classroom-router).
@@ -86,7 +86,7 @@ Read** to the token.
 
 Homework hints, the interviewer, its feedback, the AI log helper and describing a drawing ask Haiku through CTP's classroom router, which keeps the
 provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
-code that talks to it, in OpenAI's chat format, for Claude too.
+code in the app that asks it for text, in OpenAI's chat format, for Claude too. The TPM brief has a script of its own ([tpm-brief.md](tpm-brief.md)).
 
 | Setting | What it is |
 | --- | --- |
@@ -117,14 +117,14 @@ What each request asks of the router:
   the page says "Not reported"
 
 Everyone's requests share one key. After a 429 or a 5xx the Worker waits a second
-and tries once more. After that the fellow gets the written version.
+and tries once more. After that the fellow gets the written version. A message, a log or a drawing has none, so they send it again.
 
 ### What it used
 
 Fellows see their daily limits on their profile (`lib/homework/limits-today.ts`), counted with the
 same filters that enforce them. `lib/homework/quota.ts` has the projection and when it warns.
 
-`lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens`,
+`lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens/homework`,
 and instructors see each piece of homework at the bottom of `/homework`. A fellow sees
 only their own, on their profile, and staff see it there too (`lib/ai/help-use.ts`). A hint from the
 interviewer is saved twice, as a hint and as a line of the chat, and counts once. A message that
@@ -134,12 +134,12 @@ are missing. The router's own count is the one to pay by.
 Those still count as a try. `lib/homework/ai-tries.ts` counts every time the interviewer, the log helper or a
 described drawing asks Haiku, before it's asked, and never gives one back. At 150 a day it stops until tomorrow, as at the
 other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
-Hints have no tries to give back, so their own limit is enough.
+Hints from **Get a hint** have no tries to give back, so their own limit is enough. **I'm stuck** in the chat takes a try.
 
 ### What Claude Code spent
 
 Fellows code with an agent on a router key of their own, with a budget for each calendar month
-in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens` and
+in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens/keys` and
 for the fellow's own profile.
 
 The pages call this kind of key Claude Code, but the router only answers in OpenAI's format for now. So a key
@@ -154,6 +154,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
+- The pages about tokens share a menu, in `app/admin/tokens/tokens-frame.tsx`. A new page goes there, and checks for itself who may open it
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
   `expires`, `state`, `budgets` and `prompt_tokens`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
   `code_usd_per_month`
@@ -164,14 +165,20 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
   this list, the create-only one makes keys, the pause-only one stops them, and the limits one sets the limits. None can do anything else. They go in a
   header, from the server, never in the address
-- Staff say on `/admin/tokens` which key is whose. `router_keys` has a UUID of ours and
+- Staff say on `/admin/tokens/keys` which key is whose. `router_keys` has a UUID of ours and
   the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
 - With a setting missing, or no answer in 3 seconds, the pages say the numbers aren't available
 - The router has one total for the month, so the graph is a straight line at the average pace
+- `/admin/tokens/usage` is from `lib/ai/router-usage.ts`: a `GET` with the same token to `/admin/usage`, next to
+  the list of keys. It shows tokens in and out, and what was read from the cache and put there, by model, person or key.
+  `lib/ai/usage-table.ts` filters and sorts it, and keeps the choices in the address. `/admin/tokens` asks for the same by day
+- The router gives null for a cached count that the model's provider didn't report, and in `cached_read_of` the tokens in that
+  came with one. The page says "Not reported" for null, and counts the share only from `cached_read_of`. An older router
+  has no `cached_read_of`, so a 0 from it is "Not reported" too
 
 ### Creating a key
 
-Staff press **Create key** on `/admin/tokens`, and pick a person, a last day and a kind: `CODE` for Claude Code, or `MODELS`
+Staff press **Create key** on `/admin/tokens/keys`, and pick a person, a last day and a kind: `CODE` for Claude Code, or `MODELS`
 for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
 create-only token, and links the new key to them. Somebody can have more than one.
 
@@ -185,7 +192,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
   `/admin` address, so a key can't make another key
 - The key's name in the router is its kind and eight random characters, never a person's name
-- If the router doesn't answer clearly, there may be a key that nobody has. Delete it with the router's admin token
+- If the router doesn't answer clearly, there may be a key that nobody has. The audit log has its name. Find it on `/admin/tokens/keys` and turn it off there
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
   refuses the key from then on. It can't be changed later. A router without support for `expires` makes a key
   without an end, and staff see that (`lib/ai/key-dates.ts`)
@@ -198,7 +205,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 
 ### Pausing a key, or turning it off
 
-**Stop** on `/admin/tokens` works on every key the router has, also one that isn't linked to anyone.
+**Stop** on `/admin/tokens/keys` works on every key the router has, also one that isn't linked to anyone.
 `lib/ai/stop-router-key.ts` sends a `POST` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/state` with the pause-only token.
 
 - `paused` can be resumed. `off` is for good: only the router's admin token can turn the key on again
@@ -213,7 +220,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 
 ### Setting the limits
 
-**Limits for each key** on `/admin/tokens` sets what one key can spend on each part of the router. Every key has the
+**Limits for each key** on `/admin/tokens/limits` sets what one key can spend on each part of the router. Every key has the
 same ones, and the router enforces them. `lib/ai/router-limits.ts` sends a `GET` or a `PUT` to `/admin/limits`, next to
 the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in `/keys`.
 
@@ -266,7 +273,7 @@ says that it isn't set up, and everything else works as before.
 
 ### Setting the tokens of a request
 
-**Tokens in one request**, in the same list on `/admin/tokens`, sets how long a prompt and a reply can be, for every key. It uses the same address,
+**Tokens in one request**, in the same list on `/admin/tokens/limits`, sets how long a prompt and a reply can be, for every key. It uses the same address,
 token and route as the money limits, with `tokens` in place of `limits`.
 
 - The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and

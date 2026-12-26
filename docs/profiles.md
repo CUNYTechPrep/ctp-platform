@@ -14,8 +14,8 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
 | Viewer | `PUBLIC` | `PLATFORM` | `PRIVATE` |
 | --- | --- | --- | --- |
 | Signed out | yes | no | no |
-| `GUEST` | yes | no | no |
-| Any other role | yes | yes | no |
+| No role yet | yes | no | no |
+| Any role | yes | yes | no |
 | Owner | yes | yes | yes |
 | `STAFF` | yes | yes | yes |
 
@@ -35,15 +35,12 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
 `/people/[id]` and `/api/avatars/[...key]` answer **404** when the viewer may
 not see the profile. A 403 would confirm that a private profile exists at that
 address. With 404, a hidden profile looks the same as one that does not exist.
-`/directory` and the admin pages are different: the page as a whole is for
-platform members or staff, so a guest gets the 403 page there (as before).
+The admin pages are different: the page as a whole is for staff, so a fellow
+gets the 403 page there.
 
 ### Defaults
 
 - New profiles are `PLATFORM`, the schema default.
-- Guests start `PRIVATE`. A guest's details are not shown to members until the guest
-  opens the editor and chooses otherwise. Nobody can sign in as a new guest any more
-  (see [auth.md](auth.md#policy)).
 
 ## Creation
 
@@ -78,7 +75,8 @@ same user's profile are resolved by the unique constraint: the loser reads the w
 
 Avatar, name ("New member" when there is none), role badge, headline, pronouns and location, bio, skills, links,
 and cohort and organization memberships. The owner also sees a "Visible to"
-line and an edit link. Signed-out visitors can open PUBLIC profiles.
+line and an edit link. Anyone with the link can open a PUBLIC profile.
+No signed-out page links to one, and search engines are asked not to list them ([deploys.md](deploys.md#search-engines-and-ai-crawlers)).
 
 A fellow's profile also has what they used of Claude's help, and what's left of their limits. Only
 that fellow and staff get it (`lib/ai/help-use.ts`), whatever the profile's visibility is.
@@ -87,6 +85,9 @@ A fellow's profile also has their homework, for that fellow, their TA and the
 instructors only. The visibility setting doesn't open it to anyone else: see
 [who sees what](homework.md#who-sees-what). They have to be able to open the profile
 too, so on a `PRIVATE` one a TA or an instructor only has it when they're also `STAFF`.
+
+Fellows also have their agent logs on their own profile. Nobody else gets that part,
+staff included, because their browser keeps the logs ([homework.md](homework.md#who-sees-what)).
 
 ## Badges
 
@@ -107,7 +108,7 @@ why is in [the decision](adr/2026-12-26-badges.md).
 
 ## Directory (`/directory`)
 
-Platform members (not guests) see every profile the rule allows, ordered by name,
+Everyone who's signed in sees every profile the rule allows, ordered by name,
 24 per page. Filters: name (case-insensitive substring), role and cohort. They
 are a plain GET form, so the page works without JavaScript. Parameters that do
 not parse are dropped rather than producing an error (`lib/profiles/directory-params.ts`).
@@ -159,8 +160,8 @@ preview shows before upload, and the header and public profile update after it.
 
 `/admin` is for `STAFF` only, except `/admin/homework`, which is for homework instructors
 ([homework.md](homework.md#who-sees-what)). Each page checks the role on the server (signed-out
-visitors go to `/sign-in`, other roles get a 403), and so does each invitation route under
-`app/api/admin/` (401 when signed out, 403 for other roles). The header link is a convenience, not a guard.
+visitors go to `/sign-in`, other roles get a 403), and so does each staff route under
+`app/api/admin/` (401 when signed out, 403 for other roles). The header link is a convenience, not a guard. The Tokens page is in [ai.md](ai.md#what-it-used), and the audit log in [data-model.md](data-model.md#audit-log).
 
 ### Invitations (`/admin/invitations`)
 
@@ -172,7 +173,6 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
   The form and the route use the same zod schema. Emails are stored lowercase,
   and a leading `@` is removed from GitHub logins. The route looks a login up on GitHub, stores the account's
   number, and answers with the name there, which the page shows. A login that GitHub doesn't know is refused.
-  Recruiters and guests have no accounts, so those roles aren't offered.
 - **Create many from a CSV file** (`POST /api/admin/invitations/import`): up to 500
   addresses, all with the same role, cohort, organization and expiry. The browser
   reads the file (`lib/invitations/csv.ts`) and shows who it found, which lines it
@@ -206,7 +206,7 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 - **Audit.** Every create writes `invitation.created`, and every revoke writes
   `invitation.revoked`, in the same transaction as the change. Every email writes
   `invitation.emailed` once it is sent. Metadata holds the
-  role, the target and the expiry. Revoke uses a conditional update, so a
+  role and the target, and for a new invitation also the expiry. Revoke uses a conditional update, so a
   concurrent accept or revoke makes it fail cleanly.
 
 ### People (`/admin/people`)
@@ -263,6 +263,8 @@ is a second layer.
 | Reading a CSV file | `lib/invitations/csv.test.ts` | unit |
 | CSV upload, invitation emails and their links | `lib/invitations/invite-many.test.ts` | integration (local Postgres) |
 | Invitation create, revoke, audit rows | `lib/invitations/invitations.test.ts` | integration (local Postgres) |
+| Badges | `lib/badges/badges.test.ts`, `lib/badges/badges-db.test.ts` | unit, integration |
+| Changing roles, removing an account | `lib/admin/roles-db.test.ts`, `lib/admin/remove-account-db.test.ts` | integration (local Postgres) |
 
 The integration tests run in [a database of their own](data-model.md#the-tests-own-database).
 They create their fixtures with a per-run suffix and delete them in `afterAll`. The

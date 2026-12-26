@@ -32,8 +32,7 @@ export function generateFakeEvents(people: readonly SeededPerson[], options: { e
     rows.push({ id: `${SEED_EVENT_PREFIX}${String(rows.length + 1).padStart(5, "0")}`, ...row });
   };
 
-  const signedIn = people.filter((p) => p.role !== "GUEST");
-  for (const person of signedIn) {
+  for (const person of people) {
     const signIns = 2 + Math.floor(random() * (person.role === "FELLOW" ? 14 : 5));
     for (let i = 0; i < signIns; i += 1) {
       push(
@@ -69,7 +68,7 @@ export function generateFakeEvents(people: readonly SeededPerson[], options: { e
   for (let i = 0; i < views && viewable.length > 0; i += 1) {
     const profile = viewable[Math.floor(random() * viewable.length)];
     const loggedOut = profile.visibility === "PUBLIC" && random() < 0.45;
-    const viewer = loggedOut ? null : signedIn[Math.floor(random() * signedIn.length)];
+    const viewer = loggedOut ? null : people[Math.floor(random() * people.length)];
     if (viewer && viewer.userId === profile.userId) continue;
     push(
       buildEventRow("core.profile.viewed", {

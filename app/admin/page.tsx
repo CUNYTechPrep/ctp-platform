@@ -23,7 +23,7 @@ const SECTIONS = [
   {
     href: "/admin/people",
     title: "People",
-    body: "Everyone with an account: role, status and cohort, with a link to each profile.",
+    body: "Everyone with an account: role, status and cohort, with a link to each profile and each fellow's AI help.",
     icon: Users,
   },
   {
@@ -35,7 +35,7 @@ const SECTIONS = [
   {
     href: "/admin/tokens",
     title: "Tokens",
-    body: "How much of Claude's help the platform used, the router keys and their limits, and the accounts that pay for it.",
+    body: "What the models used, every key and its limits, the accounts that pay, and Claude's help in the homework.",
     icon: ChartColumn,
   },
   {

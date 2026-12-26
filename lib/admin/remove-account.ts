@@ -48,7 +48,7 @@ export async function removeAccount(db: Db, { router, pictures, now }: { router:
     // The router says 409 for a key that's off for good already.
     if (!result.ok && (result.status !== 409 || result.over)) {
       return result.status === 404
-        ? stillOpen(502, `The classroom router doesn't have key ${routerId}. If it was deleted there, take it off them on the Tokens page. Then try again.`, off)
+        ? stillOpen(502, `The classroom router doesn't have key ${routerId}. If it was deleted there, take it off them on the Keys page, under Tokens. Then try again.`, off)
         : stillOpen(502, `The classroom router didn't confirm that key ${routerId} is off. Try again in a minute.`, off);
     }
     off.push(routerId);

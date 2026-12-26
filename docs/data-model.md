@@ -22,6 +22,8 @@ erDiagram
   users ||--o{ invitations : "sends (invitedBy)"
   users ||--o{ invitations : "accepts (acceptedBy)"
   users ||--o{ audit_logs : "acts in"
+  users ||--o{ badges : "has now"
+  users ||--o{ router_keys : "has"
   cohorts ||--o{ cohort_memberships : "has"
   cohorts ||--o{ invitations : "offers seat in"
   organizations ||--o{ organization_memberships : "has"
@@ -70,7 +72,7 @@ erDiagram
 | `users` | One row per person who can sign in. `role` is the main platform role, and `extraRoles` has any others. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in for a while. `CLOSED` is an account staff removed: the row stays with their work, and only staff see it ([auth.md](auth.md#removing-an-account)). |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
-| `badges` | The badges a fellow has now: one level (FE2 to FE4) and one row per role badge. Who gave them is in `audit_logs`. Not in an analytics view. |
+| `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
 | `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person can have more than one. A paused, expired or turned off key keeps its row. Not in an analytics view. |
 | `backend_owners` | Which EPL partners pay for which of the router's accounts. Only counts while they have the role and an active account, and while the router says that a partner pays: read it with `lib/ai/backend-owners.ts`. Not in an analytics view. |
 | `backend_keys` | From when to when a router key used an account of its own, and who had it. Not in an analytics view. |
@@ -88,26 +90,26 @@ erDiagram
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |
 | `submissions`, `code_drafts`, `design_answers`, `hints` | One fellow's work on one item, a draft per language, their drawings, and the hints they were given. |
-| `chat_messages` | Each line of a chat with the interviewer, without its words. |
+| `chat_messages` | Each line of a chat with the interviewer, without its words. A TA's or an instructor's own try is marked (`looking`) and never counted with the fellows'. |
 | `log_reads` | That Haiku read an AI log for a fellow's weekly entry, and its tokens. The log isn't saved. |
 | `drawing_asks` | That Haiku drew tables a fellow described, and its tokens. What they typed isn't saved. |
 | `ai_tries` | How often someone asked Haiku on their last day of doing so, answered or not: a number and the day. One row for each person, for the limit of tries. Never in an analytics view. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
 | `share_flags` | An answer picked to share in a homework review class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
 
-Conventions: ids are `cuid()` strings; table names are snake_case plurals
-(`@@map`); every table has `createdAt`, and mutable tables have `updatedAt`.
+Conventions: ids are `cuid()` strings, except in `router_keys` (a UUID) and `ai_tries` (the person); table names are snake_case plurals
+(`@@map`); most tables have `createdAt`, and `updatedAt` when rows change.
 Foreign keys and lookup fields are indexed.
 
 ### Profile visibility
 
 | Value | Who can see the profile |
 | --- | --- |
-| `PUBLIC` | Anyone, including demo-night guests |
-| `PLATFORM` (default) | Signed-in users who are not `GUEST` |
+| `PUBLIC` | Anyone, also signed out |
+| `PLATFORM` (default) | Everyone who's signed in |
 | `PRIVATE` | The owner and staff only |
 
-Guests start `PRIVATE`. A profile the viewer may not see answers 404, not 403.
+A profile the viewer may not see answers 404, not 403.
 The rule lives in `lib/profiles/visibility.ts`; see [profiles.md](profiles.md).
 A profile is created the first time its user loads a signed-in page.
 
@@ -121,8 +123,9 @@ A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
 | `FELLOW`, `STAFF` | Program fellows, staff | Invitation (GitHub sign-in) |
 | `MENTOR`, `ALUMNI` | Mentors, alumni | Invitation (GitHub or magic link) |
 | `EPL_PARTNER` | Employer partner contacts | Invitation (magic link) |
-| `RECRUITER` | Recruiters | Not given out: recruiters have no accounts |
-| `GUEST` | The column's default, before a role is given | Not given out: guests have no accounts |
+
+`users.role` is null until someone has a role, and an account without one opens nothing. Recruiters and
+guests have no accounts ([ADR](adr/2026-12-26-no-recruiter-or-guest-role.md)).
 
 An invitation names an email, a GitHub login, or both. A DB CHECK constraint
 rejects an invitation with neither (blank strings count as empty). Emails and
@@ -140,7 +143,7 @@ changes go through `lib/admin/roles.ts`, which writes a `user.roles_changed` row
 
 Someone can have several roles. `role` is the main one and `extraRoles` has the others, so read
 them with `rolesOf()`, and find people with `hasRole()`, both in `lib/roles.ts`. Two CHECKs keep out the main role
-twice, `GUEST` and `RECRUITER` next to another role, and `EPL_PARTNER` with `FELLOW` or `STAFF`. Why:
+twice, other roles without a main one, and `EPL_PARTNER` with `FELLOW` or `STAFF`. Why:
 [ADR](adr/2026-12-26-several-roles.md).
 
 ## Audit log

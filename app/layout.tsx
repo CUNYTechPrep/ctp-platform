@@ -9,16 +9,19 @@ import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { isInProgram } from "@/lib/auth/program";
 import { getSession } from "@/lib/auth/session";
+import { runsLocally } from "@/lib/auth/sign-in-options";
 import { avatarSrc } from "@/lib/avatars/keys";
 
 export const metadata: Metadata = {
   title: "CTP Engineering Platform",
   description: "CUNY Tech Prep engineering platform: core and design system.",
+  robots: { index: false, follow: false },
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
   const inProgram = await isInProgram();
+  const showDesign = inProgram && (await runsLocally());
   const userMenu = session ? (
     <UserMenu
       name={session.user.name}
@@ -40,12 +43,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             >
               Skip to content
             </a>
-            <SiteHeader userMenu={userMenu} inProgram={inProgram} showHelp={session !== null && !session.user.roles.includes("GUEST")} />
+            <SiteHeader userMenu={userMenu} inProgram={inProgram} showDesign={showDesign} isMember={session !== null} />
             {session && !session.user.name.trim() && <NameNotice />}
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}
             </main>
-            <SiteFooter inProgram={inProgram} />
+            <SiteFooter showDesign={showDesign} />
           </div>
           <Toaster />
         </ThemeProvider>

@@ -73,7 +73,7 @@ export function LimitsView({ use, keyParts = [], checks = false }: { use: Router
   const heading = useRef<HTMLHeadingElement>(null);
   const rows = use.state === "ok" ? [...use.limits.map(moneyRow), ...(use.tokens ?? []).map(tokenRow)] : rowsOfKeys(keyParts);
   return (
-    <section aria-labelledby="key-limits" className="mt-12 grid min-w-0 gap-6">
+    <section aria-labelledby="key-limits" className="grid min-w-0 gap-6">
       <div>
         <h2 id="key-limits" ref={heading} tabIndex={-1} className="font-heading text-xl font-semibold">Limits for each key</h2>
         <p className="max-w-prose text-muted-foreground">{WHY[use.state]}{use.state === "ok" && checks && " A key can have its own with Limits next to it."}</p>
@@ -99,7 +99,7 @@ function Groups({ rows, boxes }: { rows: Row[]; boxes?: Boxes }) {
       )}
       {tokens.length > 0 && (
         <Group id="limits-tokens" title="Tokens in one request" about="Long prompts cost the most. The router refuses a prompt over its limit, and says why. A reply over its limit stops there." rows={tokens} boxes={boxes}>
-          Prompt limit next to a key can give that one longer prompts.
+          Prompt limit next to a key, on the Keys page, can give that one longer prompts.
         </Group>
       )}
     </>

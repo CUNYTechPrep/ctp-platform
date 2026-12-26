@@ -16,7 +16,6 @@ export const isInProgram = cache(async (): Promise<boolean> => {
   const session = await getSession();
   if (!session) return false;
   if (inProgram(session.user.roles, null)) return true;
-  if (session.user.roles.includes("GUEST")) return false;
   return withViewer(async (viewer, db) => viewer !== null && inProgram(viewer.user.roles, await loadHomeworkViewer(db, viewer.user)));
 });
 

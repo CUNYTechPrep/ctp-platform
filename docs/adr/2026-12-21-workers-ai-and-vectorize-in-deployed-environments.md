@@ -1,6 +1,6 @@
 # Workers AI and Vectorize, bound only in deployed environments
 
-- **Status:** Proposed
+- **Status:** Proposed. Text from Haiku comes another way, with a key, since [Haiku answers through the classroom router, and the platform checks every reply](2026-12-22-haiku-through-the-classroom-router.md).
 - **Date:** 2026-12-21
 
 ## Context

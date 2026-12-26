@@ -6,7 +6,6 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { rolesOf } from "../roles";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
@@ -206,7 +205,7 @@ describe("GitHub callback (real Better Auth route, simulated GitHub)", () => {
     const email = simulate(`link-${label.replaceAll(" ", "-")}-${RUN}`);
     profile.name = githubName;
     const user = await db.user.create({ data: { name: "Kept Name", email, emailVerified: true, role: Role.MENTOR } });
-    const open = await ensureProfile(db, { ...user, roles: rolesOf(user) });
+    const open = await ensureProfile(db, user);
     stubGitHub();
     expect(locationOf(await completeCallback("code-link")).pathname).toBe("/me");
     expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({ name: kept, githubLogin: profile.login.toLowerCase() });
