@@ -181,8 +181,8 @@ model Verification {
 model Profile {
   id          String            @id @default(cuid())
   userId      String            @unique
-  /// Public URL segment for /people/[slug].
-  slug        String            @unique
+  /// The address of the profile, /people/[id]. Random, so it says nothing about whose it is.
+  publicId    String            @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   headline    String?
   bio         String?
   pronouns    String?

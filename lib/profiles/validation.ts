@@ -5,7 +5,6 @@
 import { z } from "zod";
 
 import { nameSchema } from "./name";
-import { isValidSlug, SLUG_MAX, SLUG_MIN } from "./slug";
 import { PROFILE_VISIBILITIES } from "./visibility";
 
 export const LIMITS = {
@@ -70,12 +69,6 @@ export function normalizeSkills(values: readonly string[]): string[] {
 
 export const profileSchema = z.object({
   name: nameSchema,
-  slug: z
-    .string()
-    .trim()
-    .min(SLUG_MIN, `The address must be at least ${SLUG_MIN} characters.`)
-    .max(SLUG_MAX, `The address must be ${SLUG_MAX} characters or fewer.`)
-    .refine(isValidSlug, "Use lowercase letters, numbers and single hyphens, for example ada-lovelace."),
   headline: optionalText(LIMITS.headline, "Headline"),
   bio: optionalText(LIMITS.bio, "Bio"),
   pronouns: optionalText(LIMITS.pronouns, "Pronouns"),
@@ -103,7 +96,6 @@ export const profileSaveSchema = profileSchema.extend({
 export function profileData(input: ProfileInput) {
   const blankToNull = (value: string) => (value === "" ? null : value);
   return {
-    slug: input.slug,
     headline: blankToNull(input.headline),
     bio: blankToNull(input.bio),
     pronouns: blankToNull(input.pronouns),

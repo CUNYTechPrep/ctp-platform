@@ -47,7 +47,7 @@ describe("events table", () => {
   });
 
   it("doesn't let a reader match a page they opened to the person whose page it is", async () => {
-    const make = (name: string) => db.user.create({ data: { name, email: `${name}-${SUBJECT}@ctp-test.example`, profile: { create: { slug: `${name}-${SUBJECT}`.slice(0, 40) } } }, include: { profile: true } });
+    const make = (name: string) => db.user.create({ data: { name, email: `${name}-${SUBJECT}@ctp-test.example`, profile: { create: {} } }, include: { profile: true } });
     const [owner, viewer] = [await make("owner"), await make("viewer")];
     try {
       const about = { subjectId: owner.profile!.id };

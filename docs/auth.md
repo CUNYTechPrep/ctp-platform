@@ -239,9 +239,14 @@ It can't be on for staging or production. `localSignInOn` in
 
 The page-error gate checks the 404 in every build.
 
+## Where signing in ends
+
+On your own profile. `/people/me` (`OWN_PROFILE` in `lib/auth/redirect.ts`) sends each person to theirs,
+because the address isn't known before they're signed in. With `?next=`, they go to that page instead.
+
 ## Route protection
 
-- `proxy.ts` redirects requests to `/me`, `/admin` and `/directory` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[slug]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
+- `proxy.ts` redirects requests to `/me`, `/admin` and `/directory` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role. Any one of the person's roles is enough.

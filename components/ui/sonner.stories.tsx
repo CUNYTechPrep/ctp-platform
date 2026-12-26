@@ -10,7 +10,7 @@ const meta = {
   component: Toaster,
   render: () => (
     <>
-      <Button variant="outline" onClick={() => toast.success("Profile saved", { description: "Your public address is /people/ada." })}>
+      <Button variant="outline" onClick={() => toast.success("Profile saved", { description: "Everyone who can see your profile sees it now." })}>
         Save
       </Button>
       <Toaster />

@@ -28,10 +28,7 @@ export async function PUT(request: Request) {
       values,
       expectedUpdatedAt: new Date(expectedUpdatedAt),
     });
-    if (!result.ok) {
-      if (result.reason === "stale") return errorResponse(409, "conflict", result.message);
-      return errorResponse(422, "validation", result.message, { [result.field]: result.message });
-    }
+    if (!result.ok) return errorResponse(409, "conflict", result.message);
     await recordEventSafely(db, "core.profile.updated", {
       actorId: session.user.id,
       subjectId: result.profile.id,
@@ -42,6 +39,6 @@ export async function PUT(request: Request) {
         hasLinkedin: Boolean(result.profile.linkedinUrl),
       },
     });
-    return jsonResponse({ profile: { slug: result.profile.slug, updatedAt: result.profile.updatedAt.toISOString() } });
+    return jsonResponse({ profile: { updatedAt: result.profile.updatedAt.toISOString() } });
   });
 }

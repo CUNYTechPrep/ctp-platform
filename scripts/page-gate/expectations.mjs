@@ -4,6 +4,7 @@
 // docs/page-error-gate.md, "Adding an expectation").
 
 import { ALL_COMBOS, UNKNOWN_URL, everyone, page, redirect, skip, status } from "./expect.mjs";
+import { PROFILES } from "./config.mjs";
 
 const SIGNED_IN_ONLY = {
   "signed-out": redirect("/sign-in"),
@@ -52,8 +53,8 @@ export const PAGES = {
         name: "sign in",
         path: "/sign-in",
         matrix: ["desktop-dark", "mobile-light"],
-        // A signed-in viewer is sent on to the home page.
-        expect: { "signed-out": page(), guest: redirect("/"), fellow: redirect("/"), staff: redirect("/") },
+        // A signed-in viewer is sent on to their own profile.
+        expect: { "signed-out": page(), guest: redirect("/people/me"), fellow: redirect("/people/me"), staff: redirect("/people/me") },
       },
     ],
   },
@@ -61,7 +62,7 @@ export const PAGES = {
     variants: [{ name: "check email", path: "/sign-in/check-email", expect: everyone(page()) }],
   },
   "/invite/[token]": {
-    // A link we didn't make. A signed-in viewer is sent on from there to the home page.
+    // A link we didn't make. A signed-in viewer is sent on from there to their profile.
     variants: [{ name: "invitation link that isn't ours", path: "/invite/gate-nothing", expect: everyone(redirect("/sign-in")) }],
   },
   "/sign-in/confirm": {
@@ -76,24 +77,27 @@ export const PAGES = {
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
-  "/people/[slug]": {
+  "/people/me": {
+    variants: [{ name: "my own profile", path: "/people/me", expect: { "signed-out": redirect("/sign-in"), guest: redirect(`/people/${PROFILES.guest}`), fellow: redirect(`/people/${PROFILES.maya}`), staff: redirect(`/people/${PROFILES.carlos}`) } }],
+  },
+  "/people/[id]": {
     variants: [
       {
         name: "public profile",
-        path: "/people/daniel-park",
+        path: `/people/${PROFILES.daniel}`,
         matrix: ["desktop-light", "mobile-dark"],
         expect: everyone(page()),
       },
       {
         // PLATFORM: hidden from guests and signed-out visitors (404, not 403).
         name: "platform profile (owner is the fellow)",
-        path: "/people/maya-okafor",
+        path: `/people/${PROFILES.maya}`,
         expect: { "signed-out": status(404), guest: status(404), fellow: page(), staff: page() },
       },
       {
         // PRIVATE: owner (the guest) and staff only.
         name: "private profile (owner is the guest)",
-        path: "/people/guest-visitor",
+        path: `/people/${PROFILES.guest}`,
         expect: { "signed-out": status(404), guest: page(), fellow: status(404), staff: page() },
       },
     ],

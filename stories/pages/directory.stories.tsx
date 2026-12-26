@@ -5,8 +5,8 @@ import type { ProfileCardData } from "../../components/ctp/profile-card";
 import { DirectoryView } from "../../app/directory/directory-view";
 import type { Role } from "../../lib/roles";
 
-const person = (name: string, role: Role, slug: string, headline: string | null): ProfileCardData => ({
-  slug,
+const person = (name: string, role: Role, publicId: string, headline: string | null): ProfileCardData => ({
+  publicId,
   headline,
   location: "Queens, NY",
   pronouns: null,
@@ -16,7 +16,7 @@ const person = (name: string, role: Role, slug: string, headline: string | null)
 });
 
 const sample: ProfileCardData[] = [
-  person("Maya Okafor", "FELLOW", "maya-okafor", "Web development fellow"),
+  person("Maya Okafor", "FELLOW", "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", "Web development fellow"),
   person("Carlos Benitez", "MENTOR", "carlos-benitez", "Platform mentor"),
   person("Priya Raman", "ALUMNI", "priya-raman", "Data engineer, class of 2025"),
   person("Dev Patel", "STAFF", "dev-patel", null),
@@ -49,7 +49,7 @@ export const Results: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Showing 1 to 6 of 6 people")).toBeVisible();
     await expect(canvas.getByRole("list", { name: "People" }).children).toHaveLength(6);
-    await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/people/maya-okafor");
+    await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
   },
 };
 

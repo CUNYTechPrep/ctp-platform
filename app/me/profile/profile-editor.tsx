@@ -19,13 +19,12 @@ import { PROFILE_VISIBILITIES, VISIBILITY_LABELS, type ProfileVisibility } from 
 export type ProfileEditorValues = ProfileInput;
 
 // The profile form. The same zod schema runs here and in PUT /api/me/profile.
-// Server field errors (for example a taken address) are shown on the field.
+// Server field errors are shown on the field.
 // updatedAt is the version of the profile when this page loaded. The save sends it
 // back, and the server refuses the save (409) if the profile changed since, for
 // example in another tab, so a stale form cannot revert a privacy change.
-export function ProfileEditor({ initial, updatedAt }: { initial: ProfileEditorValues; updatedAt: string }) {
+export function ProfileEditor({ initial, publicId, updatedAt }: { initial: ProfileEditorValues; publicId: string; updatedAt: string }) {
   const router = useRouter();
-  const [savedSlug, setSavedSlug] = useState(initial.slug);
   const [version, setVersion] = useState(updatedAt);
 
   // The page refreshes after a picture change, which also changes updatedAt. An untouched
@@ -34,7 +33,6 @@ export function ProfileEditor({ initial, updatedAt }: { initial: ProfileEditorVa
   useEffect(() => {
     if (form.formState.isDirty) return;
     form.reset(initial);
-    setSavedSlug(initial.slug);
     setVersion(updatedAt);
     // Only the version identifies new server state; `initial` is a fresh object on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -59,7 +57,7 @@ export function ProfileEditor({ initial, updatedAt }: { initial: ProfileEditorVa
       return;
     }
     const body = (await response.json().catch(() => null)) as
-      | { profile?: { slug: string; updatedAt: string }; message?: string; fieldErrors?: Record<string, string> }
+      | { profile?: { updatedAt: string }; message?: string; fieldErrors?: Record<string, string> }
       | null;
 
     if (response.status === 409) {
@@ -74,10 +72,9 @@ export function ProfileEditor({ initial, updatedAt }: { initial: ProfileEditorVa
       toast.error("The profile was not saved", { description: body?.message ?? "Try again in a moment." });
       return;
     }
-    setSavedSlug(body.profile.slug);
     setVersion(body.profile.updatedAt);
-    form.reset({ ...values, slug: body.profile.slug });
-    toast.success("Profile saved", { description: `Your public address is /people/${body.profile.slug}.` });
+    form.reset(values);
+    toast.success("Profile saved");
     router.refresh();
   }
 
@@ -217,27 +214,13 @@ export function ProfileEditor({ initial, updatedAt }: { initial: ProfileEditorVa
         />
         <FormField
           control={form.control}
-          name="slug"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Public address</FormLabel>
-              <FormControl>
-                <Input autoComplete="off" spellCheck={false} {...field} />
-              </FormControl>
-              <FormDescription>Your profile lives at /people/{field.value || "your-name"}.</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
           name="visibility"
           render={({ field }) => (
-            <FormItem>
+            <FormItem className="md:col-span-2">
               <FormLabel>Who can see your profile</FormLabel>
               <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full md:max-w-lg">
                     <SelectValue placeholder="Choose who can see this profile" />
                   </SelectTrigger>
                 </FormControl>
@@ -265,7 +248,7 @@ export function ProfileEditor({ initial, updatedAt }: { initial: ProfileEditorVa
             {form.formState.isSubmitting ? "Saving..." : "Save profile"}
           </Button>
           <Button asChild variant="ghost">
-            <Link href={`/people/${savedSlug}`}>View public profile</Link>
+            <Link href={`/people/${publicId}`}>View public profile</Link>
           </Button>
         </div>
         </fieldset>

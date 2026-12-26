@@ -1,7 +1,7 @@
 # Profiles, directory and avatars
 
 Every signed-in user has one profile. It is what other members see on
-`/people/[slug]` and in `/directory`. This page covers who may see a profile,
+`/people/[id]` and in `/directory`. This page covers who may see a profile,
 how profiles and avatars are stored and served, and the staff admin flows.
 Decisions behind it: [Avatars in R2, served through the Worker under the profile visibility rule](adr/2026-12-19-avatars-served-through-the-worker.md)
 (avatar storage and serving) and [Profile visibility, profile creation and 404 for hidden profiles](adr/2026-12-19-profile-visibility-and-creation.md)
@@ -32,7 +32,7 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
 
 ### Why a hidden profile answers 404, not 403
 
-`/people/[slug]` and `/api/avatars/[...key]` answer **404** when the viewer may
+`/people/[id]` and `/api/avatars/[...key]` answer **404** when the viewer may
 not see the profile. A 403 would confirm that a private profile exists at that
 address. With 404, a hidden profile looks the same as one that does not exist.
 `/directory` and the admin pages are different: the page as a whole is for
@@ -52,27 +52,19 @@ a signed-in request loads it. `loadSession()` calls it, so every signed-in page
 and route has a profile, and so does every account, including seeded ones.
 Creating it in a sign-in hook would have covered only new sign-ins.
 
-The slug comes from the name (`slugFromName`: ASCII, lowercase, hyphens, at most
-40 characters, a fallback when nothing usable remains). Someone who signed in by
-email has no name yet, so theirs is random (`member-3f9a1c2e`) and never comes from
-the email. The first name they save gives them an address with it. A taken slug gets a
-numeric suffix: `maya-okafor`, `maya-okafor-2`, up to 200. When all of those are
-taken, a random 8-character suffix is tried (`maya-okafor-3f9a1c2e`). Two requests
-racing to create the same user's profile are resolved by the unique constraint: the
-loser reads the winner's row. Two different users racing for the same free slug: the
-loser's insert fails on the unique constraint, and it allocates again (up to 3 attempts)
-before giving up.
+The address is `publicId`, a random UUID the database makes. Nobody picks it and it never
+changes, so a link says nothing about the person, or about anyone with the same name. Why:
+[the decision](adr/2026-12-26-profile-uuid-addresses.md). Two requests racing to create the
+same user's profile are resolved by the unique constraint: the loser reads the winner's row.
 
 ## Editing (`/me/profile`)
 
 - Fields: name (80, needed), headline (120), bio (1000), pronouns (40), location (80), website,
   LinkedIn and GitHub URLs (200, `http://` or `https://` only), skills (up to 15,
-  each up to 30, case-insensitive duplicates removed), public address (slug)
-  and visibility.
+  each up to 30, case-insensitive duplicates removed) and visibility.
 - The same zod schema (`lib/profiles/validation.ts`) runs in the browser (react-hook-form)
   and in `PUT /api/me/profile`. The server never trusts the client.
-- Field errors come back as `fieldErrors` (HTTP 422). A slug used by another
-  profile is refused with a message on the address field, not a server error.
+- Field errors come back as `fieldErrors` (HTTP 422).
 - Blank optional text is stored as null.
 - **Stale saves are refused.** The editor sends the profile's `updatedAt` as it was
   loaded (`expectedUpdatedAt`). The save is a compare-and-swap on that version: if
@@ -82,7 +74,7 @@ before giving up.
   them and must reload after copying them. The check covers the details form only;
   the picture has its own compare-and-swap on the avatar key.
 
-## Public profile (`/people/[slug]`)
+## Public profile (`/people/[id]`)
 
 Avatar, name ("New member" when there is none), role badge, headline, pronouns and location, bio, skills, links,
 and cohort and organization memberships. The owner also sees a "Visible to"
@@ -265,7 +257,6 @@ is a second layer.
 | Area | File | Kind |
 | --- | --- | --- |
 | Visibility rule and its query | `lib/profiles/visibility.test.ts` | unit |
-| Slugs | `lib/profiles/slug.test.ts` | unit |
 | Profile input rules | `lib/profiles/validation.test.ts` | unit |
 | Directory parameters | `lib/profiles/directory-params.test.ts` | unit |
 | Avatar magic bytes, size, keys | `lib/avatars/validate.test.ts` | unit |

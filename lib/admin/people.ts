@@ -25,7 +25,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number }) {
         extraRoles: true,
         status: true,
         createdAt: true,
-        profile: { select: { slug: true } },
+        profile: { select: { publicId: true } },
         cohortMemberships: { orderBy: { createdAt: "asc" }, select: { cohort: { select: { name: true } } } },
       },
     }),
@@ -41,7 +41,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number }) {
       roles: rolesOf(row),
       status: row.status,
       createdAt: row.createdAt,
-      profileSlug: row.profile?.slug ?? null,
+      publicId: row.profile?.publicId ?? null,
       cohorts: row.cohortMemberships.map((m) => m.cohort.name),
     })),
   };

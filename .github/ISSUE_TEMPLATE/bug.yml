@@ -30,4 +30,4 @@ body:
     id: url
     attributes:
       label: Page or route
-      placeholder: /people/maya-okafor
+      placeholder: /homework/week/1

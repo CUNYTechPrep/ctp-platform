@@ -4,6 +4,8 @@
 
 import { randomBytes } from "node:crypto";
 
+import { OWN_PROFILE } from "./redirect";
+
 export type VerificationReader = {
   findVerificationValue(identifier: string): Promise<{ value: string } | null>;
 };
@@ -49,6 +51,6 @@ export async function createSignInPath(writer: VerificationWriter, invitation: {
     value: JSON.stringify({ type: "magic-link", email: invitation.email }),
     expiresAt: new Date(now.getTime() + PRESSED_LINK_SECONDS * 1000),
   });
-  const query = new URLSearchParams({ token, callbackURL: "/", errorCallbackURL: "/sign-in" });
+  const query = new URLSearchParams({ token, callbackURL: OWN_PROFILE, errorCallbackURL: "/sign-in" });
   return `/api/auth/magic-link/verify?${query.toString()}`;
 }

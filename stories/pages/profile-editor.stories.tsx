@@ -7,7 +7,6 @@ import { routerMock } from "../../.storybook/mocks/next-navigation";
 
 const initial = {
   name: "Maya Okafor",
-  slug: "maya-okafor",
   headline: "Web development fellow",
   bio: "Building accessible web apps.",
   pronouns: "she/her",
@@ -21,12 +20,12 @@ const initial = {
 
 // The editor saves with fetch (PUT /api/me/profile). The stub answers for the save.
 const updatedAt = "2026-01-15T12:00:00.000Z";
-const save = createFetchStub(() => jsonResponse({ profile: { slug: "maya-okafor", updatedAt } }));
+const save = createFetchStub(() => jsonResponse({ profile: { updatedAt } }));
 
 const meta = {
   title: "Pages/Profile editor",
   component: ProfileEditor,
-  args: { initial, updatedAt },
+  args: { initial, publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", updatedAt },
   parameters: { pathname: "/me/profile" },
   beforeEach: save.install,
 } satisfies Meta<typeof ProfileEditor>;
@@ -39,6 +38,9 @@ export const Default: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("Headline")).toHaveValue("Web development fellow");
     await expect(canvas.getByRole("button", { name: "Save profile" })).toBeEnabled();
+    // The address is random, and nobody picks it.
+    await expect(canvas.queryByLabelText("Public address")).toBeNull();
+    await expect(canvas.getByRole("link", { name: "View public profile" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
   },
 };
 
@@ -62,7 +64,6 @@ export const ValidationThenSave: Story = {
     await expect(init.method).toBe("PUT");
     const body = JSON.parse(String(init.body));
     await expect(body).toMatchObject({
-      slug: "maya-okafor",
       headline: "Web development fellow",
       websiteUrl: "https://example.org",
       skills: ["TypeScript", "React"],
@@ -73,21 +74,19 @@ export const ValidationThenSave: Story = {
   },
 };
 
-// A server field error (the address is taken) appears on that field.
-export const ServerRejectsAddress: Story = {
+// A server field error appears on that field.
+export const ServerRejectsAField: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    save.spy.mockImplementation(async () =>
-      jsonResponse({ message: "Some details need changing.", fieldErrors: { slug: "That public address is already taken." } }, 422),
-    );
+    save.spy.mockImplementation(async () => jsonResponse({ message: "Some details need changing.", fieldErrors: { headline: "That headline is too long." } }, 422));
     await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
-    await expect(await canvas.findByText("That public address is already taken.")).toBeVisible();
+    await expect(await canvas.findByText("That headline is too long.")).toBeVisible();
   },
 };
 
 /** Someone who signed in by email. They can't save without a name. */
 export const NoNameYet: Story = {
-  args: { initial: { ...initial, name: "", slug: "member-3f9a1c2e", headline: "", bio: "", pronouns: "", location: "", githubUrl: "", skills: [] } },
+  args: { initial: { ...initial, name: "", headline: "", bio: "", pronouns: "", location: "", githubUrl: "", skills: [] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
