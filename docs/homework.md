@@ -207,9 +207,11 @@ Speaking and listening go in from outside: `onReply` hands over each new reply,
 and `beside` puts a control next to **Send** that can fill the message box. Both
 meet in `InterviewBox` in `components/homework/answer.tsx`.
 
-On a code problem the interviewer is on the left, under the problem and its app map,
-and the code is on the right. A phone shows them in that order. On a design exercise
-it's to the right of the problem, and the chat that draws is to the right of the drawing.
+With an interviewer, the problem and its app map are the first turn of the chat, the way
+an interview starts, and “Back to the problem” scrolls up to it. On a code problem the chat is on
+the left and the code is on the right. A phone shows them in that order. On a design exercise the
+chat goes above the drawing, and the chat that draws is to the right of the drawing. When Haiku
+is out, the problem is still there.
 
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
