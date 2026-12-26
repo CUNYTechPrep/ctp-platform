@@ -1,5 +1,5 @@
 import net from "node:net";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { freePort } from "../page-gate/worker.mjs";
 import { findRun, holdControl, stopRun } from "./control.mjs";
@@ -56,4 +56,21 @@ it("says so when another program has the port", async () => {
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   open.push(() => server.close());
   await expect(findRun({ port: server.address().port })).rejects.toThrow(/Another program/);
+});
+
+it("gives up after two seconds on a port that never answers", async () => {
+  // A connection that is never made.
+  const connect = vi.spyOn(net, "connect").mockImplementation(() => new net.Socket());
+  open.push(() => connect.mockRestore());
+  const start = performance.now();
+  expect(await findRun({ port: 1 })).toBeNull();
+  expect(performance.now() - start).toBeGreaterThan(1_500);
+  expect(performance.now() - start).toBeLessThan(4_000);
+});
+
+it("waits longer for a run that's there and busy", async () => {
+  const server = net.createServer((socket) => setTimeout(() => socket.end(`${JSON.stringify({ root: "/work/one", ready: false })}\n`), 2_500));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  open.push(() => server.close());
+  expect(await findRun({ port: server.address().port })).toEqual({ root: "/work/one", ready: false });
 });

@@ -371,6 +371,9 @@ export const WeeklyEntryWithAnOldLink: Story = {
     await expect(agents.getByRole("link", { name: OLD_LINK })).toBeVisible();
     await userEvent.type(turns, "You: Why?");
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...before, agents: { text: "I asked for a check.", link: OLD_LINK, turns: "You: Why?" } } })), { timeout: 3_000 });
+    await userEvent.click(agents.getByRole("button", { name: "Remove the link" }));
+    await expect(agents.queryByRole("link", { name: OLD_LINK })).toBeNull();
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...before, agents: { text: "I asked for a check.", link: "", turns: "You: Why?" } } })), { timeout: 3_000 });
   },
 };
 

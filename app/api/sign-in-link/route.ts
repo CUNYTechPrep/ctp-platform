@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const refused = sameOriginOrResponse(request);
   if (refused) return refused;
-  // Room for the token and two of our own paths, each up to 2,048 characters before it's encoded.
-  const body = await readBodyLimited(request, 16_000);
+  // Room for the token and two of our own paths. Each is up to 2,048 characters, and one can take 9 bytes here.
+  const body = await readBodyLimited(request, 40_000);
   const form = new URLSearchParams(new TextDecoder().decode(body ?? undefined));
   const link = readSignInLink((name) => form.get(name));
   if (!link) return new Response(null, { status: 303, headers: { Location: "/sign-in?error=INVALID_TOKEN", "Cache-Control": "no-store" } });

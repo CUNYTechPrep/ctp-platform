@@ -165,7 +165,9 @@ describe("what Haiku sends back", () => {
     const got = (text: string, before = "") => checkChanges(sent, start, text, before ? [{ text: before, used: true }] : [])!.changes.length;
     expect(got("a visits table with id and pet_id", "pets.owner_id points to people.id")).toBe(0);
     for (const text of ["visits has pet_id and date joined", "visits has a column called link", "visits: one line per visit to a vet", "pet_id is a foreign key"]) expect([text, got(text)]).toEqual([text, 0]);
-    for (const text of ["link visits to pets", "join visits and pets on pet_id and id", "visits.pet_id is an FK to pets.id", "pet_id is a foreign_key for pets id", "visits.pet_id => pets.id", "one-to-many from pets to visits", "link them"]) expect([text, got(text)]).toEqual([text, 1]);
+    for (const text of ["link visits to pets", "join visits and pets on pet_id and id", "visits.pet_id is an FK to pets.id", "pet_id is a foreign_key for pets id", "visits.pet_id => pets.id", "one-to-many from pets to visits", "link them", "connect them", "visits is new, so connect it to people and pets"]) expect([text, got(text)]).toEqual([text, 1]);
+    // About two others.
+    expect(got("pets connect to people. visits have a date")).toBe(0);
   });
 
   it("puts an arrow only on columns they said are its ends", () => {
@@ -245,6 +247,8 @@ describe("what Haiku sends back", () => {
 
     it("draws an arrow only between the pieces a sentence is about", () => {
       const email = piece("email service", "outside-service");
+      expect(got("The server emails the receipt to the gateway", server, piece("gateway", "outside-service"), to("server", "gateway"))[1]).toBe(false);
+      expect(got("The browser connects to the server. A database.", browser, server, database, to("server", "database"))[1]).toBe(true);
       expect(got("a server and an email service", server, email, to("server", "email service"))).toEqual([["Add server", "Add email service (outside service)"], true]);
       expect(got("The browser calls the server. Add a database.", browser, server, database, to("server", "database"))[0]).not.toContain("Add an arrow from server to database");
       expect(got("There's a server. It reads from a database.", server, database, to("server", "database"))[0]).toContain("Add an arrow from server to database");

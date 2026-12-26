@@ -83,7 +83,9 @@ describe("hideSecrets", () => {
   });
 
   it("leaves talk about code alone", () => {
-    for (const text of ["The keyboard shortcut is broken.", "Add an index on user_id, then run the 12 tests.", "for (const item of items) total += item.price;", "See https://example.com/docs/a-very-long-page-name-that-goes-on-and-on", "All 12 tests pass: nice.", "bypass: true", "primary_key: id, foreign_key: user_id", "sort({ sortKey: createdAt, key: item.id })", "- The first one works.\n+ The second doesn't.", "git push -u origin main", "docker run --user node app", "- [ ] MAX is 5", "-status: open\n+status: closed", "-button:hover {", "--user-select: none;"]) expect(hideSecrets(text)).toBe(text);
+    for (const text of ["-u maya:shortpw", "Run `-u maya:shortpw` again", "(--user maya:shortpw)", "ran it:\n-u maya:shortpw", "-umaya:shortpw", "-su 'maya:shortpw'", `stripeKey: "${"a-".repeat(101)}1"`]) expect(hideSecrets(text)).toContain("[hidden]");
+    expect(hideSecrets("Run `-u maya:shortpw` again")).toBe("Run `-u [hidden]` again");
+    for (const text of ["The keyboard shortcut is broken.", "Add an index on user_id, then run the 12 tests.", "for (const item of items) total += item.price;", "See https://example.com/docs/a-very-long-page-name-that-goes-on-and-on", "All 12 tests pass: nice.", "bypass: true", "primary_key: id, foreign_key: user_id", "sort({ sortKey: createdAt, key: item.id })", "- The first one works.\n+ The second doesn't.", "git push -u origin main", "docker run --user node app", "- [ ] MAX is 5", "-status: open\n+status: closed", "-button:hover {", "-ul:hover {", "--user-select: none;"]) expect(hideSecrets(text)).toBe(text);
   });
 });
 

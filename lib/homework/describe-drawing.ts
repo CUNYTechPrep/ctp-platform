@@ -125,32 +125,40 @@ const namesIn = (sentence: string) => {
   return (label: string) => exactly(label) || nearly(label) !== null;
 };
 
+/** "Connect them" is about these two, unless it names something else that's drawn: "pets connect to owners" says nothing about visits. */
+function couldBeAbout(sentence: string, from: string, to: string, names: readonly string[]): boolean {
+  const said = namesIn(sentence);
+  if ((said(from) || said(to)) && /\b(it|them|these|those|both|they|this)\b/i.test(sentence)) return true;
+  // "Pets" is said in "pet visits" too.
+  return !names.some((name) => name !== from && name !== to && !saidIn(from)(name) && !saidIn(to)(name) && said(name));
+}
+
 /** Whether they said that these two connect. In the message before this one only by name, so an old arrow doesn't let in one that they never asked for. */
-function saidToConnect(text: string, before: string, from: string, to: string): boolean {
+function saidToConnect(text: string, before: string, from: string, to: string, names: readonly string[]): boolean {
   const now = arrowSentences(text);
   return (
     [...now, ...arrowSentences(before)].map(namesIn).some((said) => said(from) && said(to)) ||
-    now.some((sentence) => CONNECTS.test(sentence) || (FOREIGN_KEY.test(sentence) && namesIn(sentence)(to)) || (MAY_CONNECT.test(sentence) && /\b(them|these|those|both)\b/i.test(sentence)))
+    now.some((sentence) => (CONNECTS.test(sentence) && couldBeAbout(sentence, from, to, names)) || (FOREIGN_KEY.test(sentence) && namesIn(sentence)(to)) || (MAY_CONNECT.test(sentence) && /\b(them|these|those|both)\b/i.test(sentence)))
   );
 }
 
 /** In a system, saying what one piece does to another is saying that they connect. */
-const TALKS = /\b(sen[dt]s?|sending|calls?|calling|talk\w*|ask\w*|reads?|reading|writes?|writing|sav(e[sd]?|ing)|stor(e[sd]?|ing)|gets?|getting|fetch\w*|request\w*|go(es)?|pass\w*|push\w*|pull\w*|puts?|putting|tak(es?|ing)|adds?|upload\w*|download\w*|load(s|ed|ing)?|forward\w*|rout(es?|ed|ing)|return\w*|repl(y|ies)|answer\w*|respond\w*|publish\w*|subscrib\w*|us(es?|ing)|hits?|quer(y|ies)|look(s|ed)?|check\w*|notif\w*|email(ed|ing)|deliver\w*|serv(es?|ing)|show\w*|split\w*|shar(es?|ing)|spread\w*|between|in front of|behind|both ways|back and forth|each other)\b/i;
+const TALKS = /\b(sen[dt]s?|sending|calls?|calling|talk\w*|ask\w*|reads?|reading|writes?|writing|sav(e[sd]?|ing)|stor(e[sd]?|ing)|gets?|getting|fetch\w*|request\w*|go(es)?|pass\w*|push\w*|pull\w*|puts?|putting|tak(es?|ing)|adds?|upload\w*|download\w*|load(s|ed|ing)?|forward\w*|rout(es?|ed|ing)|return\w*|repl(y|ies)|answer\w*|respond\w*|publish\w*|subscrib\w*|us(es?|ing)|hits?|quer(y|ies)|look(s|ed)?|check\w*|notif\w*|email(ed|ing)|emails (the|a|an|it|them|him|her|their|every\w*|each|users?|people)|deliver\w*|serv(es?|ing)|show\w*|split\w*|shar(es?|ing)|spread\w*|between|in front of|behind|both ways|back and forth|each other)\b/i;
 
 /**
  * Whether they said that these two pieces talk to each other. One sentence has to
  * name both. "It saves the photo in storage" names one and "it", and for a piece
  * that's drawn already they may use another word, such as "the database" for one called Postgres.
  */
-function saidToTalk(text: string, before: string, from: string, to: string, isDrawn: (label: string) => boolean): boolean {
+function saidToTalk(text: string, before: string, from: string, to: string, names: readonly string[], isDrawn: (label: string) => boolean): boolean {
   const talking = (typed: string) => sentencesWith(typed, [CONNECTS, MAY_CONNECT, TALKS]);
   // "Two servers" are server 1 and server 2.
-  const names = (sentence: string, label: string) => namesIn(sentence)(label) || namesIn(sentence)(label.replace(/ \d+$/, ""));
+  const has = (sentence: string, label: string) => namesIn(sentence)(label) || namesIn(sentence)(label.replace(/ \d+$/, ""));
   return (
-    [...talking(text), ...talking(before)].some((sentence) => names(sentence, from) && names(sentence, to)) ||
+    [...talking(text), ...talking(before)].some((sentence) => has(sentence, from) && has(sentence, to)) ||
     talking(text).some((sentence) => {
-      if (CONNECTS.test(sentence)) return true;
-      const other = names(sentence, from) ? to : names(sentence, to) ? from : null;
+      if (CONNECTS.test(sentence) && couldBeAbout(sentence, from, to, names)) return true;
+      const other = has(sentence, from) ? to : has(sentence, to) ? from : null;
       return other !== null && (isDrawn(other) || /\b(it|its|they|them|their|both|each|this|these|those)\b/i.test(sentence));
     })
   );
@@ -180,7 +188,6 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
   // "The other way around" is about the message right before it.
   const before = earlier.at(-1)?.text ?? "";
   const recent = `${before}\n${text}`;
-  const connects = (from: string, to: string) => (system ? saidToTalk(text, before, from, to, (label) => findTable(diagram, label) !== undefined) : saidToConnect(text, before, from, to));
   /** Said, or misspelled by one letter, for a column that's drawn. Not when what they typed is as close to another column. */
   const orMisspelled = (text: string) => {
     const [exactly, nearly] = [saidIn(text), typedLike(text)];
@@ -246,7 +253,9 @@ export function checkChanges(json: unknown, diagram: Diagram, text: string, earl
       const end = (column: string, table: string) => (column && saidAsEnd(column, findTable(now, table)?.data.columns ?? []) ? column : "");
       const ends = { from_column: end(change.from_column, change.table), to_column: end(change.to_column, change.to) };
       leftOut ||= ends.from_column !== change.from_column || ends.to_column !== change.to_column;
-      change = connects(change.table, change.to) ? { ...change, ...ends, ...(change.both_ways && !BOTH_WAYS.test(recent) ? { both_ways: undefined } : {}), label: change.label && change.label.split(",").every((part) => said(part)) ? change.label : "" } : null;
+      const names = now.nodes.map(({ data }) => data.label);
+      const connects = system ? saidToTalk(text, before, change.table, change.to, names, (label) => findTable(diagram, label) !== undefined) : saidToConnect(text, before, change.table, change.to, names);
+      change = connects ? { ...change, ...ends, ...(change.both_ways && !BOTH_WAYS.test(recent) ? { both_ways: undefined } : {}), label: change.label && change.label.split(",").every((part) => said(part)) ? change.label : "" } : null;
     }
     const next = change && applyChange(now, change);
     if (!change || !next) {

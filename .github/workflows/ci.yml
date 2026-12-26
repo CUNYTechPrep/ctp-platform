@@ -125,7 +125,7 @@ jobs:
       pull-requests: write
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
-      # The PR's own commit. GITHUB_SHA is GitHub's merge of it, which nobody finds in the PR.
+      # The PR's own commit. What's built is GITHUB_SHA, GitHub's merge of it into the base branch, which nobody finds in the PR, so previews name both.
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -189,7 +189,7 @@ jobs:
           # Without this, tee's success hides a failed upload.
           set -o pipefail
           pnpm exec wrangler versions upload --preview-alias "pr-${PR_NUMBER}" \
-            --message "PR #${PR_NUMBER} at ${HEAD_SHA::7}" 2>&1 | tee upload.log
+            --message "PR #${PR_NUMBER} at ${HEAD_SHA::7}, merged as ${GITHUB_SHA::7}" 2>&1 | tee upload.log
           url="$(grep -Eo 'https://pr-[0-9]+-[a-z0-9.-]+\.workers\.dev' upload.log | head -n 1 || true)"
           if [ -z "$url" ]; then
             echo "::error::The upload finished, but wrangler printed no preview URL. See its output above."
@@ -204,7 +204,7 @@ jobs:
         run: |
           marker='<!-- ctp-preview -->'
           body="${marker}
-          Preview for ${HEAD_SHA::7}: ${URL}
+          Preview for ${HEAD_SHA::7}, merged into the base branch as ${GITHUB_SHA::7}: ${URL}
 
           Uses the staging database (fake people, and whoever signed in to try it). Sign-in sends you to staging, so test signed-in pages there."
           existing="$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" --paginate \

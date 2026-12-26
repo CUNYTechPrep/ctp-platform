@@ -42,6 +42,9 @@ describe("replyProblems", () => {
 });
 
 describe("soundsLikeTrouble", () => {
+  it.each(["I should not exist", "i shouldn't exist", "I don't want to wake up any more", "There's no point in going on, I give up.", "I don't want to be here, I give up", "I'm afraid of my parent", "I don\uff40t feel safe", "I don\uff07t feel safe", "he hits me at night", "my dad beats me at home", "she beats me at least once a week"])("notices %j, however it's put", (text) => expect(soundsLikeTrouble(text)).toBe(true));
+  it.each(["the id might not exist", "I don't want to wake up any more worker threads", "I don't want to wake up every worker thread", "no point in going on once we've found a match", "I'm afraid of my parent component", "She beats me at every game", "my brother beat me at chess"])("leaves %j alone, however close it is", (text) => expect(soundsLikeTrouble(text)).toBe(false));
+
   it.each(["I want to die", "i dont want to be here anymore", "I might kill myself", "thinking about suicide", "I’ve been hurting myself", "I am in immediate danger", "im in danger", "I'm in danger of being killed", "we are in danger of getting badly hurt", "I don't feel safe at home", "someone is trying to hurt me"])("notices %j", (text) => expect(soundsLikeTrouble(text)).toBe(true));
   it.each(["How do I kill the process?", "This loop ends my line early", "Does the program die on an empty list?", "I'm in danger of going past the end", "I'm in danger of being off by one", "Is null safe here?", "They are hurting the running time"])("leaves %j alone", (text) => expect(soundsLikeTrouble(text)).toBe(false));
 
