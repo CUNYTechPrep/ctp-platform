@@ -1,6 +1,6 @@
 # Product events
 
-One shared `events` table records what happens in every module, so the Data
+One shared `events` table records what happens in every module, so the platform data
 teams' counts, the staff dashboard and the experiments framework come from the same data.
 
 ## Writing an event
@@ -53,7 +53,7 @@ must equal the `module` column.
 3. Tests in `lib/events/record.test.ts` check every catalog name and every
    property name automatically.
 
-Changing an event's meaning breaks the software factory teams' queries. Add a new name
+Changing an event's meaning breaks the platform data teams' queries. Add a new name
 instead (`showcase.project.viewed` stays; add `showcase.project.shared`).
 
 ## No personal data in properties
@@ -77,7 +77,7 @@ fellow's message would get past a name check.
 
 ## Reading events
 
-- Software factory teams: `analytics.event_counts` (`day`, `event_name`, `module`, `role`, `events`, `people`),
+- Platform data teams: `analytics.event_counts` (`day`, `event_name`, `module`, `role`, `events`, `people`),
   and `analytics.experiment_results` for what came of an experiment. See [data-teams.md](data-teams.md). Both are
   counts. A new event is counted from its first row. A team that needs another count, like views for each project,
   adds a view for it in the same PR as the event.

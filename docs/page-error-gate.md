@@ -176,7 +176,7 @@ profile answers 404, not 403").
 
 ## Reading the report
 
-Each run writes three things to `page-gate-report/` (git-ignored):
+Each run writes four things to `page-gate-report/` (git-ignored):
 
 - `report.txt`: a line per check, then the failures with their reasons and a
   screenshot path, then the skipped checks, then a one-line verdict.
@@ -228,9 +228,9 @@ Environment:
 | `PAGE_GATE_CHROMIUM` | Path to a Chromium binary, if Playwright's own is not installed. |
 | `PAGE_GATE_CONCURRENCY` | Default for `--concurrency`. |
 
-Typical run in CI: about 2 minutes for 405 checks (23 page routes, 25 route handlers,
+Typical run in CI: about 2 and a half minutes for 613 checks (28 page routes, 35 route handlers,
 4 viewers, December 2026), plus the build itself. The gate needs
-`dist/` to be newer than the sources under `app/`, `lib/`, `components/` and
+`dist/` to be newer than the sources under `app/`, `lib/`, `components/`, `content/` and
 `proxy.ts`. It refuses to run otherwise, so a stale bundle cannot pass.
 
 Failures that stop the gate before any check (bad expectations, no seed, no
