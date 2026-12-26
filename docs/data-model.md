@@ -74,6 +74,7 @@ erDiagram
 | `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person can have more than one. A paused, expired or turned off key keeps its row. Not in an analytics view. |
 | `backend_owners` | Which EPL partners pay for which of the router's accounts. Only counts while they have the role and an active account, and while the router says that a partner pays: read it with `lib/ai/backend-owners.ts`. Not in an analytics view. |
 | `backend_keys` | From when to when a router key used an account of its own, and who had it. Not in an analytics view. |
+| `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
 | `code_keys` | Replaced by `router_keys`. Nothing reads it, and a later migration removes it. |
 | `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
