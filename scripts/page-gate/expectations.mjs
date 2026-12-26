@@ -138,6 +138,10 @@ export const PAGES = {
       { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
     ],
   },
+  "/admin/tokens/backends": {
+    // The gate has no router, so the page says that it isn't set up. The stories have the rest.
+    variants: [{ name: "model accounts", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
+  },
   "/admin/audit": {
     variants: [
       { name: "audit log", path: "/admin/audit", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
@@ -307,6 +311,26 @@ export const APIS = [
     route: "/api/admin/router-limits",
     method: "PUT",
     path: "/api/admin/router-limits",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no account changes.
+    route: "/api/admin/router-backends",
+    method: "PUT",
+    path: "/api/admin/router-backends",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/backend-owners",
+    method: "POST",
+    path: "/api/admin/backend-owners",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no key's limits change.
+    route: "/api/admin/router-keys/limits",
+    method: "PUT",
+    path: "/api/admin/router-keys/limits",
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {
