@@ -105,6 +105,12 @@ createServer(async (request, response) => {
     KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 10 });
     return response.writeHead(201).end(JSON.stringify({ id, name, scopes, expires, key: `sk-made-up-${id}` }));
   }
+  if (request.method === "GET" && request.url.startsWith("/admin/usage?")) {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    // Workers AI, which runs one of these, doesn't say what it put in its cache. The oldest key has no counts at all.
+    const usage = (key, model, i) => ({ key: key.name, key_id: key.id, model, requests: 40 + i * 13, tokens_in: 90_000 + i * 21_000, tokens_out: 9_000 + i * 1_700, ...(i === 0 ? { cached_read: null, cached_read_of: 0 } : { cached_read: 20_000 + i * 9_000, cached_read_of: 90_000 + i * 21_000 }), ...(model === "code" || i === 0 ? { cached_write: null, cached_write_of: 0 } : { cached_write: 3_000 + i * 500, cached_write_of: 90_000 + i * 21_000 }) });
+    return response.end(JSON.stringify({ rows: KEYS.map((key, i) => usage(key, key.scopes.includes("code") ? "code" : key.scopes[0], i)) }));
+  }
   if (["GET", "PUT"].includes(request.method) && request.url === "/admin/limits") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const asked = request.method === "PUT" ? JSON.parse(body) : {};

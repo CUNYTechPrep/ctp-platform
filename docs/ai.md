@@ -167,6 +167,11 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
   the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
 - With a setting missing, or no answer in 3 seconds, the pages say the numbers aren't available
 - The router has one total for the month, so the graph is a straight line at the average pace
+- **Every key** on `/admin/tokens` is from `lib/ai/router-usage.ts`: a `GET` with the same token to `/admin/usage`, next to
+  the list of keys. It shows tokens in and out, and what was read from the cache and put there, by model, person and key
+- The router gives null for a cached count that the model's provider didn't report, and in `cached_read_of` the tokens in that
+  came with one. The page says "Not reported" for null, and counts the share only from `cached_read_of`. An older router
+  has no `cached_read_of`, so a 0 from it is "Not reported" too
 
 ### Creating a key
 
