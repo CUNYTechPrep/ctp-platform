@@ -2,15 +2,20 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { KeptAnswer } from "@/components/homework/kept-answer";
+import { SAMPLE_TESTS } from "@/lib/runner/sample";
 import type { Send } from "@/lib/homework/draft-saver";
-import { workKey, writeWork, type Unsaved } from "@/lib/homework/kept-work";
+import { copiesOf, workKey, writeWork, type KeptWork } from "@/lib/homework/kept-work";
 
 const send = fn<Send>();
 const KEY = workKey("me", "item");
 const [FIRST, LATER] = ["2027-02-01T12:00:00.000Z", "2027-02-01T12:30:00.000Z"];
 const MINE = "The desk gets a note, and calls the next person.";
-const unsaved: Unsaved = { patch: { body: MINE }, expectedUpdatedAt: FIRST, name: "before", tries: 2, sent: false };
-const keep = (work: Partial<Unsaved> = {}) => () => localStorage.setItem(KEY, writeWork({ ...unsaved, ...work }, new Date()));
+// Yesterday, because a copy goes after a month.
+const at = new Date(Date.now() - 86_400_000).toISOString();
+const unsaved: KeptWork = { patch: { body: MINE }, expectedUpdatedAt: FIRST, name: "before", tries: 2, sent: false, at };
+const keep = (...works: Partial<KeptWork>[]) => () => (works.length > 0 ? works : [{}]).forEach((work, index) => localStorage.setItem(`${KEY}:${index}`, writeWork({ ...unsaved, ...work })));
+const inBrowser = () => copiesOf(localStorage, "me", "item");
+const clear = () => inBrowser().forEach(({ key }) => localStorage.removeItem(key));
 
 const meta = {
   title: "Homework/KeptAnswer",
@@ -35,10 +40,10 @@ const meta = {
     send,
   },
   beforeEach: () => {
-    localStorage.removeItem(KEY);
+    clear();
     send.mockReset();
     send.mockResolvedValue({ updatedAt: LATER });
-    return () => localStorage.removeItem(KEY);
+    return clear;
   },
 } satisfies Meta<typeof KeptAnswer>;
 
@@ -54,7 +59,7 @@ export const PutBack: Story = {
     await expect(canvas.getByText(/hadn't been saved, so we put it back/)).toBeVisible();
     await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("Saved"));
     await expect(send).toHaveBeenCalledExactlyOnceWith({ body: MINE, expectedUpdatedAt: FIRST, saveId: "before.3" });
-    await expect(localStorage.getItem(KEY)).toBeNull();
+    await expect(inBrowser()).toEqual([]);
   },
 };
 
@@ -64,7 +69,7 @@ export const SavedAfterAll: Story = {
   beforeEach: keep({ sent: true }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+    await waitFor(() => expect(inBrowser()).toEqual([]));
     await expect(canvas.queryByText(/put it back/)).toBeNull();
     await expect(send).not.toHaveBeenCalled();
   },
@@ -79,6 +84,9 @@ export const ChooseThisBrowser: Story = {
     await expect(await canvas.findByText("Which one do you want to keep?")).toBeVisible();
     await expect(canvas.getByText(MINE)).toBeVisible();
     await expect(canvas.getByText("I started over at the library.")).toBeVisible();
+    // Both say when they're from.
+    await expect(canvas.getByText(/^What's in this browser, from \w+/)).toBeVisible();
+    await expect(canvas.getByText("What's saved on CTP, from Monday, February 1 at 7:30 AM")).toBeVisible();
     await expect(send).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Keep the one in this browser" }));
     await expect(canvas.getByLabelText("Your answer")).toHaveValue(MINE);
@@ -92,8 +100,34 @@ export const ChooseTheSavedOne: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Keep the one on CTP" }));
     await expect(canvas.getByLabelText("Your answer")).toHaveValue("I started over at the library.");
-    await expect(localStorage.getItem(KEY)).toBeNull();
+    await expect(inBrowser()).toEqual([]);
     await expect(send).not.toHaveBeenCalled();
+  },
+};
+
+/** Two tabs couldn't save, so there are two copies next to the one on CTP. */
+export const ChooseFromTwoTabs: Story = {
+  args: ChooseThisBrowser.args,
+  beforeEach: keep({}, { patch: { body: "A sign says who has it." }, name: "other-tab", at: new Date(Date.parse(at) + 60_000).toISOString() }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/2 copies of your work/)).toBeVisible();
+    await expect(canvas.getByText("A sign says who has it.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Keep copy 2" }));
+    await expect(canvas.getByLabelText("Your answer")).toHaveValue(MINE);
+    await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ body: MINE, expectedUpdatedAt: LATER })));
+    await waitFor(() => expect(inBrowser()).toEqual([]));
+  },
+};
+
+/** They wrote in both languages, and every box says which one it is. */
+export const ChooseCode: Story = {
+  args: { updatedAt: LATER, code: { drafts: { typescript: "// on CTP", python: "# on CTP" }, tests: SAMPLE_TESTS, language: "typescript", testsFolded: false } },
+  beforeEach: keep({ patch: { language: "python", code: { typescript: "// mine", python: "# mine" } } }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const text of ["// mine", "# mine", "// on CTP", "# on CTP"]) await expect(await canvas.findByText(text)).toBeVisible();
+    await expect(canvas.getAllByText("Python")).toHaveLength(2);
   },
 };
 
@@ -106,7 +140,7 @@ export const TooLate: Story = {
     await userEvent.click(await canvas.findByText("What's in this browser"));
     await expect(canvas.getByText(MINE)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Delete it from this browser" }));
-    await expect(localStorage.getItem(KEY)).toBeNull();
+    await expect(inBrowser()).toEqual([]);
   },
 };
 
@@ -117,6 +151,6 @@ export const CannotSave: Story = {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your answer"), " Then?");
     await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("your work is kept in this browser"), { timeout: 4_000 });
-    await expect(localStorage.getItem(KEY)).toContain("Then?");
+    await expect(inBrowser()[0]!.work.patch.body).toContain("Then?");
   },
 };
