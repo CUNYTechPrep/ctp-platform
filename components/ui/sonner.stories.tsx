@@ -10,10 +10,11 @@ const meta = {
   component: Toaster,
   render: () => (
     <>
-      <Button variant="outline" onClick={() => toast.success("Profile saved", { description: "Everyone who can see your profile sees it now." })}>
+      <Button variant="outline" onClick={() => toast.success("Profile saved", { toasterId: "story", description: "Everyone who can see your profile sees it now." })}>
         Save
       </Button>
-      <Toaster />
+      {/* Its own place for toasts: the design system page has one already. */}
+      <Toaster id="story" />
     </>
   ),
 } satisfies Meta<typeof Toaster>;

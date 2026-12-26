@@ -43,8 +43,18 @@ export const SignedIn: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toHaveAttribute("href", "/homework");
-    await expect(within(canvasElement).getByRole("link", { name: "Design System" })).toHaveAttribute("href", "/design-system");
+    await expect(within(canvasElement).getByRole("link", { name: "Design System" })).toHaveAttribute("href", "/docs/design-system");
     await expect(within(canvasElement).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/docs");
+  },
+};
+
+/** The design system is in the help pages, and only its own link is the current one there. */
+export const InTheDesignSystem: Story = {
+  args: { inProgram: true, showHelp: true },
+  parameters: { pathname: "/docs/design-ctp" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Design System" })).toHaveAttribute("aria-current", "page");
+    await expect(within(canvasElement).getByRole("link", { name: "Help" })).not.toHaveAttribute("aria-current");
   },
 };
 
