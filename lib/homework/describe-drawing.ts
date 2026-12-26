@@ -18,6 +18,7 @@ import { dueAt, startOfDayInNewYork } from "./weeks";
 import { theirWords } from "./work-text";
 
 export const DRAWINGS_A_DAY = 30;
+export const drawingsOfToday = (userId: string, now: Date) => ({ userId, createdAt: { gte: startOfDayInNewYork(now) } });
 
 /** `leftOut` when something came back that they didn't say, so it isn't in the changes. */
 export type Drawn = { changes: TableChange[]; leftOut: boolean; /** They said something clear that a drawing here has no way to show. */ cantDraw?: boolean };
@@ -313,7 +314,7 @@ export async function describeDrawing(db: Db, { place, userId, itemId, now }: As
   // The row goes in first and takes a place in the day, so two tabs can't both take the last one.
   const id = await db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
-    if ((await tx.drawingAsk.count({ where: { userId, createdAt: { gte: startOfDayInNewYork(now) } } })) >= DRAWINGS_A_DAY) return null;
+    if ((await tx.drawingAsk.count({ where: drawingsOfToday(userId, now) })) >= DRAWINGS_A_DAY) return null;
     return (await tx.drawingAsk.create({ data: { itemId, userId, createdAt: now }, select: { id: true } })).id;
   });
   if (!id) return { result: "limit" };

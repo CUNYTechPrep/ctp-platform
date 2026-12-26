@@ -14,6 +14,7 @@ import { startOfDayInNewYork } from "./weeks";
 import { theirWords } from "./work-text";
 
 export const LOGS_A_DAY = 5;
+export const logsOfToday = (userId: string, now: Date) => ({ userId, createdAt: { gte: startOfDayInNewYork(now) } });
 export const MAX_MOMENTS = 3;
 const MAX_WHY_WORDS = 40;
 
@@ -91,7 +92,7 @@ export async function readLog(db: Db, { place, userId, itemId, now }: { place: H
   // The row goes in first and takes a place in the day, so two tabs can't both take the last one.
   const id = await db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
-    if ((await tx.logRead.count({ where: { userId, createdAt: { gte: startOfDayInNewYork(now) } } })) >= LOGS_A_DAY) return null;
+    if ((await tx.logRead.count({ where: logsOfToday(userId, now) })) >= LOGS_A_DAY) return null;
     return (await tx.logRead.create({ data: { itemId, userId, createdAt: now }, select: { id: true } })).id;
   });
   if (!id) return { result: "limit" };

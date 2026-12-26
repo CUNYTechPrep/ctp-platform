@@ -52,8 +52,9 @@ type Chat = {
 
 const versionText = { id: true, prompt: true, appMap: true, starters: { select: { language: true, code: true } } } as const satisfies Prisma.HomeworkVersionSelect;
 
-const messagesToday = (db: Pick<Db, "chatMessage">, userId: string, looking: boolean, now: Date) =>
-  db.chatMessage.count({ where: { userId, looking, kind: { in: ["MESSAGE", "STUCK", "DONE"] }, createdAt: { gte: startOfDayInNewYork(now) } } });
+/** What counts toward the messages of a day, here and on the page that shows the limits. */
+export const messagesOfToday = (userId: string, looking: boolean, now: Date) => ({ userId, looking, kind: { in: ["MESSAGE" as const, "STUCK" as const, "DONE" as const] }, createdAt: { gte: startOfDayInNewYork(now) } });
+const messagesToday = (db: Pick<Db, "chatMessage">, userId: string, looking: boolean, now: Date) => db.chatMessage.count({ where: messagesOfToday(userId, looking, now) });
 
 async function readChat(db: Db, { place, userId, itemId, now, looking = false }: Who): Promise<Chat | null> {
   const item = await db.homeworkItem.findFirst({

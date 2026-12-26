@@ -125,6 +125,12 @@ export const PAGES = {
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
     ],
   },
+  "/admin/tokens": {
+    variants: [
+      { name: "tokens", path: "/admin/tokens", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
+    ],
+  },
   "/homework": {
     // The guest isn't in a section, and reads what to do about it.
     variants: [
