@@ -18,7 +18,7 @@ export const PERIODS = [7, 30, 90] as const;
 export type Period = (typeof PERIODS)[number];
 export const toPeriod = (value: string | undefined): Period => PERIODS.find((days) => String(days) === value) ?? 30;
 
-export type Used = { requests: number; tokensIn: number; tokensOut: number; people: number };
+export type Used = { requests: number; tokensIn: number; tokensOut: number; /** The parts of `tokensIn` that Claude read from its cache and put there. Null when no answer said, which isn't 0. */ tokensCached: number | null; tokensStored: number | null; /** The `tokensIn` of the answers that did say what was read. */ cachedOf: number; people: number };
 export const total = ({ tokensIn, tokensOut }: Pick<Used, "tokensIn" | "tokensOut">) => tokensIn + tokensOut;
 
 /** Tokens in and out together, for each kind of help that was used. */

@@ -55,7 +55,7 @@ describe("createRouterKey", () => {
     const [url, init] = fetcher.mock.calls[0]!;
     expect([url, init?.method, init?.redirect, new Headers(init?.headers).get("authorization")]).toEqual([env.CLASSROOM_ROUTER_USAGE_URL, "POST", "manual", "Bearer made-up-token"]);
     const sent = JSON.parse(String(init?.body)) as { name: string };
-    expect(sent).toEqual({ name: expect.stringMatching(/^code-[0-9a-f]{8}$/), scopes: ["code"] });
+    expect(sent).toEqual({ name: expect.stringMatching(/^code-[0-9a-f]{8}$/), scopes: ["code"], expires: null });
     const log = await db.auditLog.findMany({ where: { targetId: people.ana } });
     expect(log.map(({ action }) => action).sort()).toEqual(["router_key.create_asked", "router_key.created", "router_key.given"]);
     const asked = log.find(({ action }) => action === "router_key.create_asked")!;
@@ -67,7 +67,7 @@ describe("createRouterKey", () => {
   it("makes a second one, for the models and never for code too", async () => {
     const fetcher = good(`${RUN}-m`, ["generate", "vision"]);
     expect(await create("ana", fetcher, "MODELS")).toEqual({ ok: true, key: KEY, linked: true, recorded: true, expires: null });
-    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ name: expect.stringMatching(/^models-[0-9a-f]{8}$/) });
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ name: expect.stringMatching(/^models-[0-9a-f]{8}$/), expires: null });
     expect(await keysOf("ana")).toEqual([[`${RUN}-a`, "CODE"], [`${RUN}-m`, "MODELS"]]);
     for (const scopes of [["generate", "code"], ["code"], []]) expect(await create("ben", good(`${RUN}-n`, scopes), "MODELS")).toMatchObject({ ok: false, status: 502 });
   });
@@ -99,6 +99,7 @@ describe("createRouterKey", () => {
   });
 
   it("says no only when the router did, and otherwise that there may be a key", async () => {
+    expect(await create("ben", answers({ error: "no" }, 429))).toMatchObject({ ok: false, message: expect.stringContaining("as many keys as it may") });
     expect(await create("ben", answers({ error: "no" }, 403))).toMatchObject({ ok: false, message: expect.stringContaining("refused") });
     const broken = vi.fn<typeof fetch>(async () => Promise.reject(new Error(KEY)));
     for (const fetcher of [broken, answers({}, 502), answers({ id: "x", key: KEY }), answers({ id: KEY, key: KEY, scopes: ["code"] }), answers({ id: "x", key: KEY, scopes: ["code", "generate"] })]) {
@@ -108,7 +109,7 @@ describe("createRouterKey", () => {
     }
     expect(await keysOf("ben")).toEqual([]);
     const actions = (await db.auditLog.findMany({ where: { targetId: people.ben } })).map(({ action }) => action);
-    expect(actions.filter((action) => action === "router_key.create_refused")).toHaveLength(1);
+    expect(actions.filter((action) => action === "router_key.create_refused")).toHaveLength(2);
     expect(actions).not.toContain("router_key.created");
   });
 

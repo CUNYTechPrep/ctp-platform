@@ -8,15 +8,30 @@
 
 import { readRuntimeEnv, stringVar, type RuntimeEnv } from "../env";
 
-export type RouterMessage = { role: "system" | "user" | "assistant"; content: string };
+export type RouterMessage =
+  | { role: "user" | "assistant"; content: string }
+  /** `fixed` is how `content` starts, when that's the same in many requests. Nothing about one fellow belongs in it. */
+  | { role: "system"; content: string; fixed?: string };
 export type RouterRequest = {
   messages: RouterMessage[];
   /** The shape of the JSON that comes back. */
   reply: { name: string; schema: Record<string, unknown> };
 };
-export type Tokens = { tokensIn: number; tokensOut: number };
+/** What the answers said they used. `tokensCached` and `tokensStored` are the parts of `tokensIn` that Claude read from its cache and put there. Null when it didn't say: we never guess. */
+export type Tokens = { tokensIn: number; tokensOut: number; tokensCached: number | null; tokensStored: number | null };
+export const noTokens = (): Tokens => ({ tokensIn: 0, tokensOut: 0, tokensCached: 0, tokensStored: 0 });
+/** What an answer has at least. */
+type Told = Pick<Tokens, "tokensIn" | "tokensOut"> & Partial<Tokens>;
+export function addTokens(to: Tokens, { tokensIn, tokensOut, tokensCached = null, tokensStored = null }: Told) {
+  to.tokensIn += tokensIn;
+  to.tokensOut += tokensOut;
+  if (tokensIn === 0) return; // no request, so nothing to say about it
+  const sum = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
+  to.tokensCached = sum(to.tokensCached, tokensCached);
+  to.tokensStored = sum(to.tokensStored, tokensStored);
+}
 /** "unavailable" when the router can't be used right now, "unusable" when an answer came but there's nothing in it to show. */
-export type RouterAnswer = ({ ok: true; json: unknown } | { ok: false; reason: "unavailable" | "unusable" }) & Tokens;
+export type RouterAnswer = ({ ok: true; json: unknown } | { ok: false; reason: "unavailable" | "unusable" }) & Told;
 export type AskRouter = (request: RouterRequest) => Promise<RouterAnswer>;
 
 /** Thinking counts too. Enough for a short answer, and it can't run away. */
@@ -42,14 +57,21 @@ const count = (value: unknown) => (typeof value === "number" && Number.isFinite(
 /** Lets go of an answer nobody reads. A connection that already broke is no reason to stop. */
 const drop = (response: Response | null) => response?.body?.cancel().catch(() => {});
 
-/** The same shape in words. A router that turns this into another format for Claude may leave `response_format` out. */
-const inThisShape = (schema: Record<string, unknown>) => `Answer with one JSON object in this shape, and nothing around it:\n${JSON.stringify(schema)}`;
-const withShape = ([first, ...rest]: RouterMessage[], schema: Record<string, unknown>): RouterMessage[] =>
-  first?.role === "system" ? [{ role: "system", content: `${first.content}\n\n${inThisShape(schema)}` }, ...rest] : [{ role: "system", content: inThisShape(schema) }, ...(first ? [first, ...rest] : [])];
-/** Without `response_format`, Claude can put its JSON in a code block. */
+/**
+ * The system message in two parts, with a mark on the one that stays the same, so Claude can keep it ready for
+ * 5 minutes. A router that doesn't know the mark joins the parts with a line break, and gets the same text as before.
+ */
+const inParts = (message: RouterMessage) => {
+  if (message.role !== "system") return message;
+  const { role, content, fixed } = message;
+  if (!fixed || !content.startsWith(fixed)) return { role, content };
+  const rest = content.slice(fixed.length).replace(/^\n/, "");
+  return { role, content: [{ type: "text", text: fixed, cache_control: { type: "ephemeral" } }, ...(rest ? [{ type: "text", text: rest }] : [])] };
+};
+/** A router that leaves `response_format` out can get its JSON in a code block. */
 const unwrap = (text: string) => /^\s*```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/.exec(text)?.[1] ?? text;
 
-type Completion = { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null;
+type Completion = { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: { cached_tokens?: unknown; cache_write_tokens?: unknown } | null } } | null;
 
 export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) }: { fetcher?: typeof fetch; wait?: (ms: number) => Promise<void> } = {}): AskRouter {
   const post = async (body: string): Promise<Response | null> => {
@@ -63,7 +85,7 @@ export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: numbe
   return async ({ messages, reply }) => {
     const body = JSON.stringify({
       model: settings.model,
-      messages: withShape(messages, reply.schema),
+      messages: messages.map(inParts),
       max_tokens: MAX_REPLY_TOKENS,
       reasoning_effort: "low",
       response_format: { type: "json_schema", json_schema: { name: reply.name, strict: true, schema: reply.schema } },
@@ -83,7 +105,11 @@ export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: numbe
     }
 
     const completion = (await response.json().catch(() => null)) as Completion;
-    const tokens = { tokensIn: count(completion?.usage?.prompt_tokens), tokensOut: count(completion?.usage?.completion_tokens) };
+    const usage = completion?.usage;
+    const tokensIn = count(usage?.prompt_tokens);
+    const part = (value: unknown) => (typeof value === "number" ? Math.min(tokensIn, count(value)) : null);
+    const details = usage?.prompt_tokens_details;
+    const tokens = { tokensIn, tokensOut: count(usage?.completion_tokens), tokensCached: part(details?.cached_tokens), tokensStored: part(details?.cache_write_tokens) };
     const choice = completion?.choices?.[0];
     const text = choice?.message?.content;
     // Anything but "stop" was cut off or declined.
