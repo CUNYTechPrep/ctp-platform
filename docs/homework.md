@@ -252,6 +252,7 @@ pieces of a system, because saying what you want to build is the practice. By ha
 the page shows them before they go in. Undo takes the last one back. It's a chat to
 the right of the drawing, and under it on a phone. The last few messages go along, so
 “call it visits instead” works. The log is only on the page and goes when they leave.
+**Download this chat** saves it as a text file (`chat-file.ts`), made on the page like the interviewer's.
 
 - It draws only what they say, because choosing the tables is the exercise. The
   prompt says so, and code checks it (`lib/homework/describe-drawing.ts`): a new name has to be

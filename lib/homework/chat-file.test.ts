@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chatFile } from "./chat-file";
+import { chatFile, drawingChatFile } from "./chat-file";
 import { FEEDBACK_NOTE, type ChatLine } from "./interview-state";
 
 const line = (position: number, kind: ChatLine["kind"], text: string, tier: number | null = null): ChatLine => ({ position, kind, text, tier });
@@ -37,5 +37,24 @@ What do you hold first?
   it("makes a file name any computer takes", () => {
     expect(chatFile({ title: 'Who\'s "next"? A/B: 1', lines: [], now }).name).toBe("interview-who-s-next-a-b-1-2027-02-03.txt");
     expect(chatFile({ title: "¿?", lines: [], now }).name).toBe("interview-2027-02-03.txt");
+  });
+});
+
+describe("drawingChatFile", () => {
+  it("has what they asked for and what came of it", () => {
+    const turns = [{ said: "a pets table", reply: ["- Add the table pets, with no columns yet", "It's in your drawing."] }];
+    expect(drawingChatFile({ title: "Tables for a vet's office", turns, now })).toEqual({
+      name: "drawing-tables-for-a-vet-s-office-2027-02-03.txt",
+      text: `Tables for a vet's office
+What you asked to draw, downloaded 2027-02-03
+
+You
+a pets table
+
+Reply
+- Add the table pets, with no columns yet
+It's in your drawing.
+`,
+    });
   });
 });

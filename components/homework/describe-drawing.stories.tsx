@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
@@ -58,6 +58,22 @@ export const DescribeUseAndUndo: Story = {
     await expect(canvas.queryByRole("button", { name: "Undo" })).toBeNull();
     // The log keeps what was asked, and what became of it.
     await expect(within(canvas.getByRole("log")).getByText("Undone.")).toBeVisible();
+  },
+};
+
+/** The page makes the file itself, with what became of each message. */
+export const Downloading: Story = {
+  args: { title: "Tables for a vet's office" },
+  play: async ({ canvasElement }) => {
+    const click = spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const made = spyOn(URL, "createObjectURL");
+    await expect(within(canvasElement).queryByRole("button", { name: "Download this chat" })).toBeNull();
+    const canvas = await describeIt(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Download this chat" }));
+    await expect(click).toHaveBeenCalledOnce();
+    await expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/^drawing-tables-for-a-vet-s-office-\d{4}-\d\d-\d\d\.txt$/);
+    await expect(await (made.mock.calls[0]![0] as Blob).text()).toContain(`You\n${ASKED}\n\nReply\n- Add the table pets: id, name, person_id\n- Add an arrow from pets.person_id to people.id\nIt's in your drawing.`);
   },
 };
 

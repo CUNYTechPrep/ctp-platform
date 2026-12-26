@@ -36,7 +36,10 @@ const TAG = "flex shrink-0 items-center gap-0.5 rounded border border-current px
 /** One column. It says when it's the primary key, and when an arrow leaves from it. One that is only pointed at isn't called a key, because they didn't say so. */
 function ColumnRow({ column, isKey, pointsAway, pointedAt }: { column: string; isKey: boolean; pointsAway: boolean; pointedAt: boolean }) {
   return (
-    <li className={cn("relative flex items-center gap-1.5 px-3 py-1 font-mono text-[13px]", (pointsAway || pointedAt) && "bg-accent text-accent-foreground")}>
+    <li
+      // The last row follows the round corners of the table, or its color would stick out past them.
+      className={cn("relative flex items-center gap-1.5 px-3 py-1 font-mono text-[13px] last:rounded-b-[calc(var(--radius-lg)-1px)]", (pointsAway || pointedAt) && "bg-accent text-accent-foreground")}
+    >
       <Handle id={rowHandle("left", column)} type="source" position={Position.Left} />
       <Handle id={rowHandle("right", column)} type="source" position={Position.Right} />
       <span className="min-w-0 flex-1 wrap-anywhere">{column}</span>
