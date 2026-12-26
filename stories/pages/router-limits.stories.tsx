@@ -41,5 +41,15 @@ export const Limits: Story = {
   },
 };
 
+/** What holds now is there in words, also what staff didn't set. */
+export const Now: Story = {
+  render: () => <LimitsView use={{ state: "ok", limits: [limit("code", { value: 8, standard: 8 }), limit("claude", { value: 0.8, standard: 0.8, period: "hour" }), limit("vision", { value: null, standard: null }), limit("image", { value: 4, standard: 3, set: true }), limit("embed", { value: 0, standard: 1.5, set: true }), limit("speak", { value: 9000, standard: 9000, max: 120_000, unit: "credits" })] }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("term").map((term) => term.parentElement!.textContent)).toEqual(["Claude Code$8.00 a monthDefault", "Claude models, all together$0.80 an hourDefault", "Looking at imagesNo limit of its ownDefault", "Making images$4.00 a monthSet by staff. Default: $3.00", "EmbeddingsTurned offSet by staff. Default: $1.50", "Speech9,000 credits a monthDefault"]);
+    await expect(canvas.getByText(/still stop at the hourly limit/)).toBeVisible();
+  },
+};
+
 export const NotSetUp: Story = { render: () => <LimitsView use={{ state: "off" }} /> };
 export const NoAnswer: Story = { render: () => <LimitsView use={{ state: "unavailable" }} /> };

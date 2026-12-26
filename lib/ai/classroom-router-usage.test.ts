@@ -28,6 +28,25 @@ describe("readCodeUse", () => {
     expect(fetcher).toHaveBeenCalledWith(env.CLASSROOM_ROUTER_USAGE_URL, expect.objectContaining({ headers: expect.objectContaining({ authorization: "Bearer made-up" }), redirect: "manual" }));
   });
 
+  describe("the parts of a key", () => {
+    const budget = (used: number, limit: number | null, more = {}) => ({ used, limit, unit: "usd", period: "month", ...more });
+    const budgets = { code: budget(1, 8), claude: budget(0.1, 0.8, { period: "hour" }), generate: budget(0.3, null), speak: budget(100, 9000, { unit: "credits" }), image: budget(0, 3), later: { anything: true } };
+    const partsWith = async (scopes: string[], more: unknown = budgets) => {
+      const use = await readCodeUse(env, answers({ keys: [{ id: "a1", name: "x", scopes, code_usd_used_this_month: 1, code_usd_per_month: 8, budgets: more }] }));
+      return use.state === "ok" ? [...use.keys, ...use.models][0]?.parts : use;
+    };
+
+    it("are only the ones it works for, and Claude's hour with text or images", async () => {
+      expect(await partsWith(["code"])).toEqual([{ name: "code", ...budgets.code }]);
+      expect(await partsWith(["speak", "generate"])).toEqual([{ name: "claude", ...budgets.claude }, { name: "generate", ...budgets.generate }, { name: "speak", ...budgets.speak }]);
+      expect(await partsWith(["later"])).toBeUndefined();
+    });
+
+    it("are missing, never made up, when the router leaves one out or says something else", async () => {
+      for (const wrong of [null, "none", {}, { ...budgets, image: undefined }, { ...budgets, image: { used: 1, unit: "usd", period: "month" } }, { ...budgets, image: budget(0, 3, { unit: "tokens" }) }]) expect(await partsWith(["image", "speak"], wrong)).toBeUndefined();
+    });
+  });
+
   it("is off without both settings, and sends the token only over https", async () => {
     const fetcher = answers({ keys: [] });
     for (const wrong of [{}, { ...env, CLASSROOM_ROUTER_USAGE_TOKEN: " " }, { ...env, CLASSROOM_ROUTER_USAGE_URL: "" }, { ...env, CLASSROOM_ROUTER_USAGE_URL: "http://router.example/admin/keys" }]) expect(await readCodeUse(wrong, fetcher)).toEqual({ state: "off" });

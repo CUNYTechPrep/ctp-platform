@@ -9,7 +9,7 @@ import { PrismaClient } from "../../generated/prisma-node/client";
 import type { Role } from "../../generated/prisma-node/enums";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
-import { codeKeysOf, linkKey, linkKeySchema, listKeyHolders, type KeyKind } from "./router-keys";
+import { keysOf, linkKey, linkKeySchema, listKeyHolders, type KeyKind } from "./router-keys";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router key tests (see .env)");
@@ -56,15 +56,15 @@ describe("router keys", () => {
 
   it("can be more than one for a person, of both kinds", async () => {
     for (const [routerId, kind] of [[KEY, "CODE"], [OTHER, "CODE"], [`${RUN}-3`, "MODELS"]] as const) expect(await link(routerId, people.ana, kind)).toEqual({ ok: true });
-    expect(await codeKeysOf(db, people.ana)).toEqual([KEY, OTHER]);
-    expect(await codeKeysOf(db, people.ben)).toEqual([]);
+    expect(await keysOf(db, people.ana)).toEqual([{ routerId: KEY, kind: "CODE" }, { routerId: OTHER, kind: "CODE" }, { routerId: `${RUN}-3`, kind: "MODELS" }]);
+    expect(await keysOf(db, people.ben)).toEqual([]);
     const holders = (await listKeyHolders(db)).filter(({ name }) => name.endsWith(RUN));
     expect(holders.map(({ id, keys, as }) => [id, keys.length, as])).toEqual([[people.ana, 3, "Fellow"], [people.ben, 0, "Fellow"], [people.both, 0, "Staff"], [people.staff, 0, "Staff"], [people.ta, 0, "TA"]]);
   });
 
   it.each(["both", "staff", "ta"] as const)("are for %s too", async (name) => {
     expect(await link(`${RUN}-4-${name}`, people[name])).toEqual({ ok: true });
-    expect(await codeKeysOf(db, people[name])).toEqual([`${RUN}-4-${name}`]);
+    expect(await keysOf(db, people[name])).toEqual([{ routerId: `${RUN}-4-${name}`, kind: "CODE" }]);
   });
 
   it("aren't for alumni, mentors or partners, and whoever had one still shows up with theirs", async () => {

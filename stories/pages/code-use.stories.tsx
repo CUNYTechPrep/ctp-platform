@@ -3,6 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { CodeUseView } from "@/app/admin/tokens/code-use-view";
 import type { CodeUse } from "@/lib/ai/code-use";
+import type { KeyPart } from "@/lib/ai/limit-names";
 import type { KeyHolder } from "@/lib/ai/router-keys";
 
 const meta = { title: "Pages/CodeUse", parameters: { layout: "padded" } } satisfies Meta;
@@ -53,6 +54,35 @@ export const Staff: Story = {
     await expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+const part = (name: KeyPart["name"], used: number, more: Partial<KeyPart> = {}): KeyPart => ({ name, used, limit: 1.5, unit: "usd", period: "month", ...more });
+
+/** Under each key, what it used of each part it works for. A key for Claude Code alone has that in its own row. */
+export const StaffSeesLimits: Story = {
+  render: () => (
+    <CodeUseView
+      use={{
+        state: "ok",
+        keys: [{ ...key("4", 4.2), limit: 8, parts: [part("code", 4.2, { limit: 8 })] }, { ...key("1", 1.35), limit: 8, parts: [part("code", 1.35, { limit: 8 }), part("safety", 0.004)] }],
+        models: [{ id: "6", name: "models-6", parts: [part("claude", 0.75, { limit: 0.8, period: "hour" }), part("generate", 0.31, { limit: null }), part("summarize", 1.5), part("image", 0, { limit: 3 }), part("embed", 0, { limit: 0 }), part("speak", 1200, { limit: 9000, unit: "credits" })] }, { id: "7", name: "models-7" }],
+      }}
+      people={people}
+      now={now}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const partsOf = (name: string) => within(canvas.getByRole("list", { name: `Limits of key ${name}` })).getAllByRole("listitem").map(({ textContent }) => textContent);
+    await expect(canvas.queryByRole("list", { name: "Limits of key code-4" })).toBeNull();
+    await expect(partsOf("code-1")).toEqual(["Safety checksless than $0.01 of $1.50 a month"]);
+    await expect(partsOf("models-6")).toEqual(["Claude models, all together$0.75 of $0.80 an hour Close to the limit", "Text$0.31 used this month, with no limit for the month", "Summaries$1.50 of $1.50 a month Used up", "Speech1,200 credits of 9,000 credits a month"]);
+    await userEvent.click(canvas.getByText(/^2 more, not used/));
+    await expect(partsOf("models-6 for what it didn't use")).toEqual(["Making images$0.00 of $3.00 a month", "Embeddings$0.00 used this month. Turned off now"]);
+    // Never a made-up number.
+    await expect(canvas.getByText("The classroom router didn't say what this key used, or its limits.")).toBeVisible();
+    await expect(canvas.getByText(/still stop at the hourly limit/)).toBeVisible();
   },
 };
 
