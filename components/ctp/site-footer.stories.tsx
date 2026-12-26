@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
+import { expect, within } from "storybook/test";
+
 import { SiteFooter } from "@/components/ctp/site-footer";
 
 const meta = {
@@ -10,4 +12,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("link")).toBeNull();
+  },
+};
+
+export const InTheProgram: Story = {
+  args: { inProgram: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Design system" })).toHaveAttribute("href", "/design-system");
+  },
+};

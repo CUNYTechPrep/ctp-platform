@@ -8,6 +8,7 @@ on:
       - "lib/runner/**"
       - "app/runner/**"
       - "app/design-system/code-runner/**"
+      - "lib/auth/runner-checks.ts"
       - "components/homework/**"
       - "scripts/runner-assets/**"
       - "scripts/runner-checks/**"
