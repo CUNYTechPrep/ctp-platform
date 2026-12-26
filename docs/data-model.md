@@ -1,15 +1,16 @@
 # Data model
 
 The shared schema for the platform: people and their roles, profiles, cohorts,
-organizations, invitations and an audit log. Fake people for development and
-the masked `analytics` views for the Data teams are in
-[data-teams.md](data-teams.md). Later steps (Better Auth, profiles,
-invitation admin) build on these tables.
+organizations, invitations, an audit log, product events, experiments and homework.
+Fake people for development and the masked `analytics` views are in
+[data-teams.md](data-teams.md).
 
 Source of truth: `prisma/schema.prisma`. The initial migration is
 `prisma/migrations/20261219183519_init`.
 
 ## Overview
+
+The main tables. [Tables](#tables) lists them all.
 
 ```mermaid
 erDiagram
@@ -75,10 +76,12 @@ erDiagram
 | `invitations` | How staff grant roles. See below. |
 | `audit_logs` | Append-only record of role changes and invitation events. `actorId` is null for system actions. |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
+| `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a cohort, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
-| `homework_staff_notes`, `hint_notes` | Staff only: written hints, notes and the words a hint may never use. |
-| `submissions`, `code_drafts`, `hints` | One fellow's work on one item, a draft per language, and the hints they were given. |
+| `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |
+| `submissions`, `code_drafts`, `design_answers`, `hints` | One fellow's work on one item, a draft per language, their drawings, and the hints they were given. |
+| `chat_messages` | Each line of a chat with the interviewer, without its words. |
 | `log_reads` | That Haiku read an AI log for a fellow's weekly entry, and its tokens. The log isn't saved. |
 | `drawing_asks` | That Haiku drew tables a fellow described, and its tokens. What they typed isn't saved. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
@@ -116,24 +119,21 @@ A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
 An invitation names an email, a GitHub login, or both. A DB CHECK constraint
 rejects an invitation with neither (blank strings count as empty). Emails and
 GitHub logins are stored in lowercase, and matching is exact. Invitations carry
-an optional `cohortId` and `organizationId`, meant to create the matching
+an optional `cohortId` and `organizationId`, which create the matching
 membership rows when accepted. Invitations can expire (`expiresAt`) and be
 revoked (`revokedAt`).
 
-The sign-in grant is built (`lib/auth/hooks.ts`) and so is the staff invitation
-admin (`/admin/invitations`, see [profiles.md](profiles.md#staff-admin)). The
-grant works as follows: on sign-in, an
-unaccepted invitation matching the email or GitHub login sets `users.role`,
-sets `acceptedAt` and `acceptedById`, and writes an `audit_logs` row. Role
-changes should write `audit_logs` rows too, with `targetType = "user"` and the
-old and new role in `metadata`.
+Staff invite people at `/admin/invitations` ([profiles.md](profiles.md#staff-admin)), and
+the role is given at the first sign-in ([auth.md](auth.md#policy)). There's no way to
+change a role later yet. When there is, it has to write an `audit_logs` row with
+`targetType = "user"` and the old and new role in `metadata`, as the first grant does.
 
 ## Running locally against Postgres
 
 `pnpm local` does all of this for you, with a Postgres that comes with the platform
 ([local.md](local.md)). What follows is for a Postgres you installed yourself.
 
-Requires Postgres 16 (the sandbox has it installed as cluster `16 main`).
+Requires Postgres 16.
 
 ```bash
 # one-time: role and database

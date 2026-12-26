@@ -31,8 +31,8 @@ One folder for each problem: `<cohort>/week-01/01-longest-name/`.
 | `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
-`TICK`, `ENTRY` or `REPO`), `hints` and `interviewer` (`true` or `false`), and `diagrams`: `false`,
-`tables` for tables only, or `true` for every piece. Four more are optional: `sheet`, the column heading in the backup sheet, `section`,
+`TICK`, `ENTRY` or `REPO`). The rest are optional: `hints` (`true` unless you write `false`),
+`interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
 when only one section has it, and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts).
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
@@ -223,11 +223,10 @@ is out, the problem is still there.
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
-**Design exercises** are answered with drawings and never with photos: one to
+**Design exercises** (`diagrams: tables` or `true`) are answered with drawings and never with photos: one to
 five, each with a title and what it shows. `diagrams` in `problem.md` says which
-pieces a fellow can add (`lib/homework/design-answers.ts`). Everything in the
-editor (`components/homework/diagram-editor.tsx`) can be done with the mouse or
-with the forms under the drawing. Moving a box saves, and doesn't count as a
+pieces a fellow can add (`lib/homework/design-answers.ts`). With `false`, a writing exercise is only a text box. Fellows draw by
+describing it, as below (`components/homework/diagram-editor.tsx`). Moving a box saves, and doesn't count as a
 change for the next hint. A drawing is turned in with something in it and
 something written under it. After that it's like any other work: it can change
 until the due date, and a TA reads what was saved last.
