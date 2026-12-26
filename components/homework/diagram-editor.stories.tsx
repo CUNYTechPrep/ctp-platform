@@ -171,6 +171,18 @@ export const ChangingAndRemoving: Story = {
     await userEvent.type(name, "animals");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(latest().nodes[1]).toEqual({ ...cards.nodes[1], data: { ...cards.nodes[1]!.data, label: "animals" } }));
+    // Saving leaves the form open, for the next change. A click next to the boxes closes it, and nothing is picked then.
+    const form = () => canvas.queryByRole("form", { name: /^Change animals/ });
+    await expect(within(form()!).getByText("Saved")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Close" })).toBeVisible();
+    await userEvent.type(name, " here");
+    await expect(within(form()!).queryByText("Saved")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(latest().nodes[1]!.data.label).toBe("animals here"));
+    await expect(form()).toBeVisible();
+    await userEvent.click(canvasElement.querySelector(".react-flow__pane")!);
+    await waitFor(() => expect(form()).toBeNull());
+    await expect(canvasElement.querySelector(".react-flow__node.selected")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Remove people" }));
     await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "pets" }], edges: [] }));
   },
@@ -231,7 +243,7 @@ export const ChangingAnArrow: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", label: "lives with", bothWays: true }]));
 
-    await userEvent.click(canvas.getByRole("button", { name: "Change the arrow pets and people" }));
+    await expect(canvas.getByRole("form", { name: /^Change the arrow/ })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(latest().edges).toEqual([]));
     await expect(canvas.getByRole("form", { name: /^Add an arrow/ })).toBeVisible();
@@ -254,6 +266,8 @@ export const DrawingAnArrow: Story = {
     await fireEvent.mouseDown(dot("pets", "left:name"), from);
     await fireEvent.mouseMove(document, { ...from, clientX: from.clientX - 20 });
     await waitFor(() => expect(getComputedStyle(dot("people", "right:id")).opacity).toBe("1"));
+    // It has the same right angles as the arrow it becomes, and no long curve.
+    await waitFor(() => expect(canvasElement.querySelector(".react-flow__connection-path")).toHaveAttribute("d", expect.stringMatching(/^[^C]+$/)));
     await fireEvent.mouseMove(document, to);
     await fireEvent.mouseUp(document, to);
     await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", sourceColumn: "name", targetColumn: "id" }]));

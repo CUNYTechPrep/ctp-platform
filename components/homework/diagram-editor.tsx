@@ -3,7 +3,7 @@
 import "@xyflow/react/dist/base.css";
 import "./diagram.css";
 
-import { Background, ConnectionMode, Controls, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Edge } from "@xyflow/react";
+import { Background, ConnectionLineType, ConnectionMode, Controls, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Edge } from "@xyflow/react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
@@ -43,7 +43,7 @@ export type DiagramEditorProps = {
 /** Keeps what they changed in an open form. False when it can't be kept the way they typed it, and the form says why. */
 type Settle = RefObject<(() => boolean) | null>;
 /** What an open form needs, besides what it's about. */
-type Opened = { settle: Settle; /** A new one each time they pick it, so its first box gets the focus again. */ picked: { focus: boolean }; onClose: () => void; onRemove: () => void };
+type Opened = { settle: Settle; /** A new one each time they pick it, so its first box gets the focus again. */ picked: { focus: boolean }; /** Escape. It's still picked in the drawing after, for the arrow keys and Delete. */ onClose: () => void; /** The button. It isn't picked anymore either. */ onDone: () => void; onRemove: () => void };
 
 /** Puts them in the first box to change, with what it says selected. The page stays where it is. */
 function useFocusOn(box: RefObject<HTMLInputElement | null>, picked: Opened["picked"] | undefined) {
@@ -59,10 +59,10 @@ const onEscape = (close: (() => void) | undefined) => (event: KeyboardEvent<HTML
   if (event.key === "Escape" && close && event.currentTarget.contains(event.target as Node)) close();
 };
 
-/** Save, Cancel and Remove for something that's drawn, or one button to add it. */
-function FormButtons({ add, ready, opened }: { add: ReactNode; ready: boolean; opened: Opened | undefined }) {
+/** Save, Close and Remove for something that's drawn, or one button to add it. Saving leaves the form open. */
+function FormButtons({ add, ready, opened, changed, saved }: { add: ReactNode; ready: boolean; opened: Opened | undefined; changed: boolean; saved: boolean }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button type="submit" size="sm" disabled={!ready}>
         {opened ? "Save" : (
           <>
@@ -72,12 +72,18 @@ function FormButtons({ add, ready, opened }: { add: ReactNode; ready: boolean; o
       </Button>
       {opened && (
         <>
-          <Button type="button" size="sm" variant="outline" onClick={opened.onClose}>
-            Cancel
+          <Button type="button" size="sm" variant="outline" onClick={opened.onDone}>
+            {changed ? "Cancel" : "Close"}
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={opened.onRemove}>
             <Trash2 aria-hidden="true" /> Remove
           </Button>
+          {/* A screen reader hears what changed from the drawing. */}
+          {saved && !changed && (
+            <span aria-hidden="true" className="text-sm text-muted-foreground">
+              Saved
+            </span>
+          )}
         </>
       )}
     </div>
@@ -95,7 +101,8 @@ function PieceForm({ label, kinds, editing, opened, onSubmit }: { /** Names the 
   const nameBox = useRef<HTMLInputElement>(null);
   useFocusOn(nameBox, opened?.picked);
   const typed = JSON.stringify([kind, name, columns, keys]);
-  const [before] = useState(typed);
+  const [before, setBefore] = useState(typed);
+  const [saved, setSaved] = useState(false);
   useImperativeHandle(opened?.settle, () => () => typed === before || save());
 
   function save(): boolean {
@@ -113,7 +120,12 @@ function PieceForm({ label, kinds, editing, opened, onSubmit }: { /** Names the 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!save()) return;
-    if (opened) return opened.onClose();
+    if (opened) {
+      // It stays open until they pick something else or nothing.
+      setBefore(typed);
+      setSaved(true);
+      return;
+    }
     setName("");
     setColumns("");
     setKeys("");
@@ -160,7 +172,7 @@ function PieceForm({ label, kinds, editing, opened, onSubmit }: { /** Names the 
           {problem}
         </p>
       )}
-      <FormButtons add="Add" ready={name.trim() !== ""} opened={opened} />
+      <FormButtons add="Add" ready={name.trim() !== ""} opened={opened} changed={typed !== before} saved={saved} />
     </form>
   );
 }
@@ -185,7 +197,8 @@ function ArrowForm({ drawing, nodes, editing, opened, onSubmit }: { drawing: str
   const columnIn = (value: string, column: string) => (columnsOf(value).includes(column) ? column : undefined);
   const ready = has(from) && has(to) && from !== to;
   const typed = JSON.stringify([from, to, columns, label, bothWays]);
-  const [before] = useState(typed);
+  const [before, setBefore] = useState(typed);
+  const [saved, setSaved] = useState(false);
   /** Two ends on the same piece aren't an arrow. */
   const [problem, setProblem] = useState("");
   useImperativeHandle(opened?.settle, () => () => typed === before || save());
@@ -198,7 +211,12 @@ function ArrowForm({ drawing, nodes, editing, opened, onSubmit }: { drawing: str
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!save()) return;
-    if (opened) return opened.onClose();
+    if (opened) {
+      // It stays open until they pick something else or nothing.
+      setBefore(typed);
+      setSaved(true);
+      return;
+    }
     setTo("");
     setColumns({ from: "", to: "" });
     setLabel("");
@@ -271,7 +289,7 @@ function ArrowForm({ drawing, nodes, editing, opened, onSubmit }: { drawing: str
           {problem}
         </p>
       )}
-      <FormButtons add="Add arrow" ready={ready} opened={opened} />
+      <FormButtons add="Add arrow" ready={ready} opened={opened} changed={typed !== before} saved={saved} />
     </form>
   );
 }
@@ -350,9 +368,9 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
   const arrow = picked?.type === "arrow" ? edges.find((edge) => edge.id === picked.id) : undefined;
   const nameOf = (id: string) => nodes.find((node) => node.id === id)?.data.label ?? id;
 
-  const select = (now: Pick<Picked, "type" | "id">) => {
-    setNodes((all) => all.map((node) => ({ ...node, selected: now.type === "piece" && node.id === now.id })));
-    setEdges((all) => all.map((edge) => ({ ...edge, selected: now.type === "arrow" && edge.id === now.id })));
+  const select = (now: Pick<Picked, "type" | "id"> | null) => {
+    setNodes((all) => all.map((node) => ({ ...node, selected: now?.type === "piece" && node.id === now.id })));
+    setEdges((all) => all.map((edge) => ({ ...edge, selected: now?.type === "arrow" && edge.id === now.id })));
   };
 
   /** Opens the form for a piece or an arrow. What they changed in the one that's open is kept first. */
@@ -464,6 +482,10 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
     settle,
     picked: picked!,
     onClose: close,
+    onDone: () => {
+      select(null);
+      close();
+    },
     onRemove: () => {
       remove();
       close();
@@ -552,6 +574,8 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
             nodeTypes={diagramNodeTypes}
             edgeTypes={diagramEdgeTypes}
             connectionMode={ConnectionMode.Loose}
+            // Right angles while they drag, like the arrow they get.
+            connectionLineType={ConnectionLineType.SmoothStep}
             // React Flow would listen on the whole page, and take pieces out of a drawing they aren't in. deleteWithKey is ours.
             deleteKeyCode={null}
             fitView

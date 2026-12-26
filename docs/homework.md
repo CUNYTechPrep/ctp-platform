@@ -251,6 +251,7 @@ grid when it's opened to work on, and is saved that way with the next change.
 is the practice. Palette has the same things by hand. One click on a piece picks it, and shows the dots
 its arrows start from. A double click on a piece or an arrow opens its form there, with the name
 ready to type over. While Palette is open, one click goes to the next thing. What they changed is kept, and when it can't be, the form stays and says why.
+Saving leaves the form open. A click on an empty spot closes it, and nothing is picked then.
 Both tabs stay on the page, so nothing half typed is lost.
 
 **Describing a drawing** works on every design exercise, with tables or with the
