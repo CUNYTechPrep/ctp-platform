@@ -59,7 +59,8 @@ describe("the session", () => {
   };
 
   beforeAll(async () => {
-    userId = (await db.user.findUniqueOrThrow({ where: { email }, select: { id: true } })).id;
+    // The seed makes this person too, in a database that has it.
+    userId = (await db.user.upsert({ where: { email }, update: {}, create: { email, name: "Daniel Park", emailVerified: true }, select: { id: true } })).id;
   });
   afterAll(async () => {
     await db.session.deleteMany({ where: { token: { in: tokens } } });

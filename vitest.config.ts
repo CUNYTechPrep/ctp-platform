@@ -10,6 +10,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Gives the tests a database of their own, never the one in .env.
+    globalSetup: "scripts/test-database/setup.ts",
     include: ["lib/**/*.test.ts", "scripts/**/*.test.mjs"],
   },
 });
