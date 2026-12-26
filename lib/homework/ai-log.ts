@@ -78,20 +78,39 @@ function entriesOf(raw: string): unknown[] {
 /** A file made for programs, however it's spaced. */
 const LOOKS_LIKE_JSON = /^\s*(?:\{\s*["}]|\[\s*[[{"\]])/;
 
-/** What someone said in one entry of a session file. Files that a tool read, what commands printed, and the agent's own summary of a long session stay out. */
-function readTurn(entry: unknown): Turn | null {
-  if (!isRecord(entry) || entry.isMeta === true || entry.isSidechain === true || entry.isCompactSummary === true) return null;
-  // Claude Code puts it under "message" and Codex under "payload".
+/** What the tool adds around their words, or sends in their name. Some of it has an id in the tag. */
+const ADDED_BY_THE_TOOL = [
+  /<(system-reminder|task-notification|agent-message|command-[\w-]+|local-command-[\w-]+)(?:\s[^>]*)?>[\s\S]*?<\/\1(?:\s[^>]*)?>/g,
+  /^\[(?:Request interrupted by user|Image: )[^\]\n]*\][ \t]*$/gm,
+];
+
+/** Who a message came from, when the file says so. Notices and other agents write as the user too. */
+const fromSomeoneElse = (origin: unknown) => isRecord(origin) && typeof origin.kind === "string" && origin.kind !== "human";
+
+/** The part of an entry that has who said it and what. */
+function saidIn(entry: Record<string, unknown>): { role: unknown; content: unknown } | undefined {
+  // Claude Code keeps what they type while the agent works on its own, as an attachment.
+  const waiting = entry.attachment;
+  if (isRecord(waiting)) return waiting.type === "queued_command" && waiting.commandMode === "prompt" && !fromSomeoneElse(waiting.origin) ? { role: "user", content: waiting.prompt } : undefined;
+  // It puts the rest under "message". Entries of other types there are copies of what it sent to the model.
+  if (isRecord(entry.message) && typeof entry.type === "string" && entry.type !== "user" && entry.type !== "assistant" && entry.type !== "message") return undefined;
+  // Codex puts it under "payload".
   const said = [entry.message, entry.payload, entry].find((part): part is Record<string, unknown> => isRecord(part) && (part.role === "user" || part.role === "assistant"));
+  return said && { role: said.role, content: said.content };
+}
+
+/** What someone said in one entry of a session file. Files that a tool read, what commands printed, notices nobody typed, and the agent's own summary of a long session stay out. */
+function readTurn(entry: unknown): Turn | null {
+  if (!isRecord(entry) || entry.isMeta === true || entry.isSidechain === true || entry.isCompactSummary === true || fromSomeoneElse(entry.origin)) return null;
+  const said = saidIn(entry);
   if (!said) return null;
   const parts = typeof said.content === "string" ? [{ type: "text", text: said.content }] : Array.isArray(said.content) ? said.content : [];
-  const text = parts
+  const all = parts
     .flatMap((part: unknown) => (isRecord(part) && (part.type === "text" || part.type === "input_text" || part.type === "output_text") && typeof part.text === "string" ? [part.text] : []))
-    .join("\n")
-    // What the tool adds around their words.
-    .replace(/<(system-reminder|command-[\w-]+|local-command-[\w-]+)>[\s\S]*?<\/\1>/g, "")
-    .trim();
-  return text ? { theirs: said.role === "user", text } : null;
+    .join("\n");
+  const theirs = said.role === "user";
+  const text = (theirs ? ADDED_BY_THE_TOOL.reduce((left, added) => left.replace(added, ""), all) : all).trim();
+  return text ? { theirs, text } : null;
 }
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
