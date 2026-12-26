@@ -42,7 +42,7 @@ class Safe extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 /** Links in an example go nowhere, because the people and the homework in it don't exist. */
-function OneExample({ example: { Show, prepare } }: { example: Example }) {
+function OneExample({ example: { about, Show, prepare } }: { example: Example }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const clean = prepare();
@@ -51,6 +51,7 @@ function OneExample({ example: { Show, prepare } }: { example: Example }) {
   }, [prepare]);
   return (
     <div onClickCapture={(event) => (event.target as Element).closest("a[href]") && event.preventDefault()} onSubmit={(event) => event.preventDefault()} className="min-w-0">
+      {about && <p className="mb-3 max-w-prose text-muted-foreground">{about}</p>}
       <ExampleLinks>{ready && <Show />}</ExampleLinks>
     </div>
   );

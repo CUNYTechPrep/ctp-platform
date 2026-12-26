@@ -13,6 +13,7 @@ type Parts = {
   beforeEach?: Before | Before[];
   name?: string;
   tags?: string[];
+  parameters?: { about?: string };
 };
 export type StoryFile = { default: Parts & { component?: ComponentType<Args> }; __namedExportsOrder?: string[] } & Record<string, unknown>;
 
@@ -20,6 +21,8 @@ export type Example = {
   /** The name of the export. */
   id: string;
   name: string;
+  /** What to try, and what is played back. */
+  about?: string;
   Show: ComponentType;
   /** Sets up what the story needs, and gives back how to clean up. */
   prepare: () => () => void;
@@ -52,7 +55,7 @@ export function examplesFrom({ default: meta, __namedExportsOrder, ...rest }: St
       const after = [...list(meta.beforeEach), ...list(story.beforeEach)].map((before) => before());
       return () => after.forEach((clean) => typeof clean === "function" && clean());
     };
-    return [{ id, name: story.name ?? inWords(id), Show, prepare }];
+    return [{ id, name: story.name ?? inWords(id), ...(story.parameters?.about ? { about: story.parameters.about } : {}), Show, prepare }];
   });
 }
 

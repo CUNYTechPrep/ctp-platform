@@ -72,6 +72,7 @@ type Story = StoryObj<typeof meta>;
 
 /** A box lands on the grid, by mouse or with the arrow keys, and one from before the grid does too. */
 export const LinesUp: Story = {
+  parameters: { about: "Drag a table, or pick it and use the arrow keys. It always lands on the grid." },
   args: { initial: { ...cards, nodes: cards.nodes.map((node, at) => (at === 1 ? { ...node, position: { x: 263, y: 190 } } : node)) } },
   play: async ({ canvasElement }) => {
     const box = (id: string) => canvasElement.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!;
@@ -96,6 +97,7 @@ export const LinesUp: Story = {
 
 /** Everything here works with the forms alone, so nobody needs a mouse. */
 export const DrawingTables: Story = {
+  parameters: { about: "An empty drawing. Type a name under Palette and press Add." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const add = async (name: string, columns: string, key = "") => {
@@ -135,6 +137,7 @@ export const DrawingTables: Story = {
 
 /** What can't be kept is said, and stays in the form. */
 export const NothingDropped: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [name, columns, key] = ["Name", "Columns, one on each line", "Primary key (optional)"].map((label) => canvas.getByLabelText<HTMLInputElement>(label)) as [HTMLInputElement, HTMLInputElement, HTMLInputElement];
@@ -160,6 +163,7 @@ export const NothingDropped: Story = {
 
 /** Removing a box takes its arrows with it. */
 export const ChangingAndRemoving: Story = {
+  parameters: { about: "Double-click a table or the arrow to change it. Removing a table takes its arrows with it." },
   args: { initial: cards },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -190,6 +194,7 @@ export const ChangingAndRemoving: Story = {
 
 /** A double click opens the form. After that one click goes to the next thing, and what they changed is kept. */
 export const DoubleClickToChange: Story = {
+  tags: ["!design-system"],
   args: { initial: cards },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -230,6 +235,7 @@ export const DoubleClickToChange: Story = {
 
 /** An arrow opens too, with what it says and where it goes. */
 export const ChangingAnArrow: Story = {
+  tags: ["!design-system"],
   args: { initial: cards },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -252,6 +258,7 @@ export const ChangingAnArrow: Story = {
 
 /** From a dot on the table they clicked to one on another. The other one shows its dots while they drag. */
 export const DrawingAnArrow: Story = {
+  parameters: { about: "Click a table, and drag from one of its dots to the other table." },
   args: { initial: { ...cards, edges: [] } },
   play: async ({ canvasElement }) => {
     const table = (id: string) => canvasElement.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!;
@@ -277,6 +284,7 @@ export const DrawingAnArrow: Story = {
 
 /** The Delete key only takes away from the drawing they're in. */
 export const TwoDrawings: Story = {
+  tags: ["!design-system"],
   args: { initial: cards },
   render: (args) => (
     <div className="grid gap-6">
@@ -309,6 +317,7 @@ export const TwoDrawings: Story = {
 
 /** A drawing to look at lets a finger scroll past it, and opens bigger. */
 export const LookingAtOne: Story = {
+  parameters: { about: "For reading, so nothing in it can be changed. The button opens it bigger." },
   render: () => <DiagramView diagram={everyShape} caption="The photo wall" />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -324,6 +333,7 @@ export const LookingAtOne: Story = {
 };
 
 export const EveryPiece: Story = {
+  parameters: { about: "A system. Pick a kind of piece, give it a name and press Add." },
   args: { initial: system, kinds: DIAGRAM_KINDS.filter((kind) => kind !== "store") },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -337,6 +347,7 @@ export const EveryPiece: Story = {
 
 /** A foreign key: the arrow is on two columns, and it lets go of one that's gone. */
 export const ColumnToColumn: Story = {
+  parameters: { about: "Add an arrow under Palette and pick a column at each end. The columns then say PK and FK." },
   args: { initial: { nodes: [cards.nodes[0]!, { ...cards.nodes[1]!, data: { ...cards.nodes[1]!.data, columns: ["id", "person_id"] } }], edges: [] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -371,6 +382,7 @@ export const ColumnToColumn: Story = {
 
 /** Queues, pages, files and outside services look like what they are, and no arrow goes behind a box. */
 export const EveryShape: Story = {
+  parameters: { about: "Each kind of piece has its own shape. Drag them, or double-click one to change it." },
   args: { initial: everyShape, kinds: DIAGRAM_KINDS.filter((kind) => kind !== "store") },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(everyShape.edges.length));

@@ -4,6 +4,8 @@ import { expect, fireEvent, fn, spyOn, userEvent, waitFor, within } from "storyb
 import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
 import type { Diagram } from "@/lib/homework/diagram";
+import type { TableChange } from "@/lib/homework/table-changes";
+import { drawsInTurn } from "@/lib/stories/replies";
 
 const onDescribe = fn<AskToDraw>();
 const onChange = fn<(diagram: Diagram) => void>();
@@ -15,6 +17,9 @@ const drawn = {
   ],
   leftOut: false,
 };
+const change = (what: Partial<TableChange> & Pick<TableChange, "do" | "table">): TableChange => ({ columns: [], to: "", label: "", from_column: "", to_column: "", ...what });
+/** After the first reply went in, the next one is about what's there then. */
+const steps = [drawn.changes, [change({ do: "set_primary_key", table: "pets", columns: ["id"] })], [change({ do: "add_table", table: "visits", columns: ["id", "pet_id"] }), change({ do: "add_arrow", table: "visits", to: "pets", from_column: "pet_id", to_column: "id" })]];
 const ASKED = "pets with id, name and person_id. pets.person_id points to people.id";
 const BOX = "What to draw";
 
@@ -26,7 +31,7 @@ const meta = {
   beforeEach: () => {
     onChange.mockReset();
     onDescribe.mockReset();
-    onDescribe.mockResolvedValue(drawn);
+    onDescribe.mockImplementation(drawsInTurn(steps));
   },
 } satisfies Meta<typeof DiagramEditor>;
 
@@ -42,6 +47,7 @@ async function describeIt(canvasElement: HTMLElement) {
 
 /** Nothing changes until they say so, and Undo takes it back. */
 export const DescribeUseAndUndo: Story = {
+  parameters: { about: "Type anything and press Draw it, and then Use this. Three replies are written already, whatever you type: a pets table, its primary key, and a visits table." },
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await expect(await canvas.findByText("Add the table pets: id, name, person_id")).toBeVisible();
@@ -63,6 +69,7 @@ export const DescribeUseAndUndo: Story = {
 
 /** The page makes the file itself, with what became of each message. */
 export const Downloading: Story = {
+  tags: ["!design-system"],
   args: { title: "Tables for a vet's office" },
   play: async ({ canvasElement }) => {
     const click = spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -79,6 +86,7 @@ export const Downloading: Story = {
 
 /** The next message goes with the ones before it, and takes the place of a change they didn't use. */
 export const SayingItBetter: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await canvas.findByRole("button", { name: "Use this" });
@@ -91,6 +99,7 @@ export const SayingItBetter: Story = {
 
 /** Moving a table is tidying up. It stays where they put it, and Undo is still there. */
 export const UndoAfterMovingATable: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
@@ -107,6 +116,7 @@ export const UndoAfterMovingATable: Story = {
 
 /** A double click on a table goes to its form. The chat, and what they were typing in it, is still there after. */
 export const ChatAndPalette: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await canvas.findByRole("button", { name: "Use this" });
@@ -138,6 +148,7 @@ export const ChatAndPalette: Story = {
 
 /** Moving a table isn't a click, so they stay in the chat. The keyboard picks it, moves it and takes it away. */
 export const MovingStaysInTheChat: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
@@ -156,8 +167,9 @@ export const MovingStaysInTheChat: Story = {
 };
 
 export const LookingItOver: Story = {
+  parameters: { about: "Type anything and press Draw it. Part of the reply is something the fellow didn't say, so it's left out, and the chat says so." },
   beforeEach: () => {
-    onDescribe.mockResolvedValue({ ...drawn, leftOut: true });
+    onDescribe.mockImplementation(drawsInTurn(steps, true));
   },
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
@@ -167,6 +179,7 @@ export const LookingItOver: Story = {
 };
 
 export const NotUsed: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Don't use it" }));
@@ -179,6 +192,7 @@ export const NotUsed: Story = {
 
 /** Deciding what to draw is the exercise. */
 export const AskedWhatToDraw: Story = {
+  parameters: { about: "Type anything and press Draw it. The drawing doesn't change, on purpose: deciding what to draw is the fellow's part." },
   beforeEach: () => {
     onDescribe.mockResolvedValue({ changes: [], leftOut: false });
   },
@@ -189,6 +203,7 @@ export const AskedWhatToDraw: Story = {
 };
 
 export const PrimaryKey: Story = {
+  tags: ["!design-system"],
   beforeEach: () => {
     onDescribe.mockResolvedValue({ changes: [{ do: "set_primary_key", table: "people", columns: ["id"], to: "", label: "", from_column: "", to_column: "" }], leftOut: false });
   },
@@ -204,6 +219,7 @@ export const PrimaryKey: Story = {
 
 /** It says so, instead of saying they didn't describe anything. */
 export const CantDrawThat: Story = {
+  parameters: { about: "Type anything and press Draw it. The drawing doesn't change, on purpose: this is what the chat says when it can't draw something." },
   beforeEach: () => {
     onDescribe.mockResolvedValue({ changes: [], leftOut: false, cantDraw: true });
   },
@@ -215,17 +231,19 @@ export const CantDrawThat: Story = {
 
 /** A system: the pieces, and what goes between them. */
 export const DescribeASystem: Story = {
+  parameters: { about: "Type anything and press Draw it, and then Use this. Two replies are written already: a browser and a chat server, and then a database." },
   args: { initial: { nodes: [], edges: [] }, kinds: ["box", "browser", "server", "database", "table"] },
   beforeEach: () => {
-    const none = { columns: [], to: "", label: "", from_column: "", to_column: "" };
-    onDescribe.mockResolvedValue({
-      changes: [
-        { ...none, do: "add_piece", table: "browser", piece: "browser" },
-        { ...none, do: "add_piece", table: "chat server", piece: "server" },
-        { ...none, do: "add_arrow", table: "browser", to: "chat server", label: "message" },
-      ],
-      leftOut: false,
-    });
+    onDescribe.mockImplementation(
+      drawsInTurn([
+        [
+          change({ do: "add_piece", table: "browser", piece: "browser" }),
+          change({ do: "add_piece", table: "chat server", piece: "server" }),
+          change({ do: "add_arrow", table: "browser", to: "chat server", label: "message" }),
+        ],
+        [change({ do: "add_piece", table: "messages", piece: "database" }), change({ do: "add_arrow", table: "chat server", to: "messages", label: "saves" })],
+      ]),
+    );
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -240,7 +258,9 @@ export const DescribeASystem: Story = {
 
 /** Two arrows that go opposite ways, beside, across from and above each other. The words on all of them can be read. */
 export const OppositeWays: Story = {
+  parameters: { about: "There's no chat here. Drag a piece, and the words on its arrows stay apart." },
   args: {
+    onDescribe: undefined,
     kinds: ["box", "server"],
     initial: {
       nodes: [["worker", 0, 200], ["file storage", 280, 0], ["wall page", 560, 0], ["list", 280, 200]].map(([label, x, y]) => ({ id: String(label), position: { x: Number(x), y: Number(y) }, data: { label: String(label), kind: "server" as const } })),
@@ -256,6 +276,7 @@ export const OppositeWays: Story = {
 
 /** With nobody to describe it to, the forms still do everything. */
 export const Out: Story = {
+  parameters: { about: "Type anything and press Draw it. The chat can't draw right now, so it points to Palette, and that still works." },
   beforeEach: () => {
     onDescribe.mockResolvedValue({ problem: "This can't draw right now. Try again in a minute, or use the forms under Palette." });
   },

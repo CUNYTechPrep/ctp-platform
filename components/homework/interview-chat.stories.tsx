@@ -6,7 +6,7 @@ import { InterviewChat } from "@/components/homework/interview-chat";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { ProblemText } from "@/components/homework/problem-text";
 import { Button } from "@/components/ui/button";
-import type { ChatLine, Interview } from "@/lib/homework/interview-state";
+import type { ChatLine, Interview, Say } from "@/lib/homework/interview-state";
 import { chatKey } from "@/lib/homework/kept-chat";
 
 const post = fn<Post>();
@@ -49,6 +49,36 @@ const PROBLEM = "A party app prints name tags, and the printer needs to know how
 /** What this browser kept from before. */
 const keep = (chat: ChatLine[]) => () => localStorage.setItem(chatKey("me", "sample"), JSON.stringify(chat));
 
+/**
+ * An interviewer with written replies, for whoever tries an example. It goes the way
+ * the real one does: messages, hints, two closing questions, and then feedback.
+ */
+function answering(hints: ChatLine[] = [], sent = 0) {
+  let position = 100;
+  let closings = 0;
+  const reply = ({ action }: Say): Omit<ChatLine, "position"> => {
+    if (action === "stuck") return { kind: "HINT", text: `This is an example, so hint ${hints.length + 1} is written already. What do you know after you've looked at one name?`, tier: (hints.at(-1)?.tier ?? 0) + 1 };
+    if (action === "message") return { kind: "QUESTION", text: "This is an example, so this reply is written already. What does your code hold on to while it goes through the list?", tier: null };
+    if (closings >= 2) return { kind: "FEEDBACK", text: feedback[1]!.text, tier: null };
+    closings += 1;
+    return { kind: "CLOSING", text: finished[closings === 1 ? 7 : 9]!.text, tier: null };
+  };
+  post.mockImplementation(async (_path, body) => {
+    const say = body as Say;
+    const theirs: ChatLine = { position: (position += 1), tier: null, ...(say.action === "message" ? { kind: "MESSAGE", text: say.text } : say.action === "stuck" ? { kind: "STUCK", text: "I'm stuck." } : { kind: "DONE", text: closings >= 2 ? "How did I do?" : "I'm done." }) };
+    const line: ChatLine = { position: (position += 1), ...reply(say) };
+    if (line.kind === "HINT") hints = [...hints, line];
+    if (say.action === "message") sent += 1;
+    const lastTier = hints.at(-1)?.tier ?? 0;
+    return { status: 200, data: { interview: { ...fresh, sent, hints, stuck: lastTier >= 4 ? "done" : line.kind === "HINT" ? "locked" : null, done: null, next: closings >= 2 ? "feedback" : "question" }, said: [theirs, line] } };
+  });
+}
+/** What this browser kept, with an interviewer that goes on from there. */
+const goingOn = (chat: ChatLine[]) => () => {
+  keep(chat)();
+  answering(lines.slice(4), 2);
+};
+
 type ChatProps = { itemId: string; first: Interview; changed: boolean; withMicrophone: boolean };
 
 function Chat({ itemId, first, changed, withMicrophone }: ChatProps) {
@@ -78,6 +108,7 @@ const meta = {
   beforeEach: () => {
     localStorage.removeItem(chatKey("me", "sample"));
     post.mockReset();
+    answering();
     onReply.mockReset();
     beforeSend.mockReset();
     beforeSend.mockResolvedValue(true);
@@ -89,6 +120,7 @@ type Story = StoryObj<typeof meta>;
 
 /** The interviewer starts with the problem, and it stays one press away. */
 export const StartsWithTheProblem: Story = {
+  parameters: { about: "A long chat, and the problem is its first message. Scroll up to it, or press Back to the problem." },
   beforeEach: keep(finished),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -103,6 +135,7 @@ export const StartsWithTheProblem: Story = {
 
 /** A reply doesn't take them away from what they went up to read, and what they send themselves is shown. */
 export const ReadingWhileItAnswers: Story = {
+  tags: ["!design-system"],
   beforeEach: keep(finished),
   play: async ({ canvasElement }) => {
     const answers: ((value: { status: number; data: unknown }) => void)[] = [];
@@ -128,6 +161,7 @@ export const ReadingWhileItAnswers: Story = {
 
 /** When the first message can't be sent there's no chat yet, so it's back at the problem. */
 export const FirstMessageFails: Story = {
+  tags: ["!design-system"],
   render: (args) => (
     // Small enough that the problem alone has to scroll.
     <div className="[&_[role=log]]:max-h-24">
@@ -148,6 +182,7 @@ export const FirstMessageFails: Story = {
 
 /** Before anyone has said anything there's nowhere to go back from. */
 export const BeforeTheFirstMessage: Story = {
+  parameters: { about: "Type anything and send it. The replies are written already. I'm stuck and I'm done work after that." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/A party app prints name tags/)).toBeVisible();
@@ -157,6 +192,7 @@ export const BeforeTheFirstMessage: Story = {
 };
 
 export const Asking: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 1 }, said: lines.slice(0, 2) } });
     const canvas = within(canvasElement);
@@ -178,6 +214,7 @@ export const Asking: Story = {
 
 /** What they type while it answers is still there after. */
 export const TypingOn: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     let answer: (value: { status: number; data: unknown }) => void = () => {};
     post.mockReturnValue(new Promise((resolve) => (answer = resolve)));
@@ -190,10 +227,11 @@ export const TypingOn: Story = {
   },
 };
 
-export const Going: Story = { args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } }, beforeEach: keep(lines) };
+export const Going: Story = { parameters: { about: "In the middle of an interview. Send a message, or press I'm done twice for the closing questions and then the feedback." }, args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } }, beforeEach: goingOn(lines) };
 
 /** Someone else used this browser before. */
 export const NotTheirs: Story = {
+  tags: ["!design-system"],
   beforeEach: () => {
     const other = chatKey("someone-else", "sample");
     localStorage.setItem(other, JSON.stringify(lines));
@@ -209,6 +247,8 @@ export const NotTheirs: Story = {
 
 /** They wrote on another computer. The hints are there, and what was said isn't. */
 export const AnotherBrowser: Story = {
+  parameters: { about: "They wrote on another computer, so this one has only the hints." },
+  beforeEach: () => answering(lines.slice(4), 2),
   args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -218,6 +258,7 @@ export const AnotherBrowser: Story = {
 };
 
 export const Clearing: Story = {
+  tags: ["!design-system"],
   args: Going.args,
   beforeEach: keep(lines),
   play: async ({ canvasElement }) => {
@@ -235,6 +276,7 @@ export const Clearing: Story = {
 
 /** They clear the chat in another tab while this one waits for a reply. It stays cleared. */
 export const ClearedMeanwhile: Story = {
+  tags: ["!design-system"],
   args: { first: { ...fresh, sent: 1 } },
   beforeEach: keep(lines.slice(0, 2)),
   play: async ({ canvasElement }) => {
@@ -274,6 +316,7 @@ export const NothingKept: Story = {
 
 /** The file is made in the browser, from the lines on the page. */
 export const Downloading: Story = {
+  tags: ["!design-system"],
   args: { first: { ...fresh, sent: 2, closed: true, stuck: "closed" } },
   beforeEach: keep(lines),
   play: async ({ canvasElement }) => {
@@ -290,8 +333,11 @@ export const Downloading: Story = {
 
 /** What they typed stays in the box when it couldn't be sent. */
 export const CantAnswer: Story = {
-  play: async ({ canvasElement }) => {
+  parameters: { about: "Send anything. The interviewer can't be reached, so your words stay in the box, and it shows what people usually ask." },
+  beforeEach: () => {
     post.mockResolvedValue({ status: 503, data: { interview: { ...fresh, common }, message: "The interviewer can't answer right now." } });
+  },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your message"), "Hello?{Enter}");
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("can't answer right now"));
@@ -302,8 +348,11 @@ export const CantAnswer: Story = {
 
 /** The limit was reached in another tab. The box goes, and what they typed is still there to copy. */
 export const LimitWhileTyping: Story = {
-  play: async ({ canvasElement }) => {
+  parameters: { about: "Send anything. The limit for today was reached in another tab, so the box goes and what you typed can still be copied." },
+  beforeEach: () => {
     post.mockResolvedValue({ status: 409, data: { interview: { ...fresh, out: "day-limit", common }, message: "Your message wasn't sent." } });
+  },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your message"), "One more thing{Enter}");
     await waitFor(() => expect(canvas.queryByLabelText("Your message")).toBeNull());
@@ -313,6 +362,7 @@ export const LimitWhileTyping: Story = {
 
 /** The due date passed, and the page read the server again while the chat was open. */
 export const ClosesWhileOpen: Story = {
+  parameters: { about: "Type something, and then press Read the page again. The homework is turned in by then, so the chat closes and keeps what you typed." },
   render: (args) => {
     const [closed, setClosed] = useState(false);
     return (
@@ -334,8 +384,11 @@ export const ClosesWhileOpen: Story = {
 };
 
 export const NotSavedYet: Story = {
-  play: async ({ canvasElement }) => {
+  parameters: { about: "Send anything. The code isn't saved yet, so nothing is sent." },
+  beforeEach: () => {
     beforeSend.mockResolvedValue(false);
+  },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your message"), "Hello?{Enter}");
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("isn't saved yet"));
@@ -345,9 +398,14 @@ export const NotSavedYet: Story = {
 
 /** With no Haiku, the buttons give what an instructor wrote. */
 export const Out: Story = {
+  parameters: { about: "There's no AI here at all. I'm stuck gives a hint that an instructor wrote, and I'm done gives a closing question." },
   args: { first: { ...fresh, out: "off", common, stuck: null, done: null } },
+  beforeEach: () => {
+    const hint = { status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "locked", done: null, hints: lines.slice(4) }, said: lines.slice(4) } };
+    const closing = { status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "done", done: "finished" }, said: finished.slice(6, 8) } };
+    post.mockImplementation(async (_path, body) => ((body as Say).action === "stuck" ? hint : closing));
+  },
   play: async ({ canvasElement }) => {
-    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "locked", done: null, hints: lines.slice(4) }, said: lines.slice(4) } });
     const canvas = within(canvasElement);
     await expect(canvas.queryByLabelText("Your message")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "I'm stuck" }));
@@ -360,10 +418,13 @@ export const Out: Story = {
 
 /** After both closing questions, the button gives feedback. It says that it isn't a grade. */
 export const GettingFeedback: Story = {
+  parameters: { about: "Both closing questions are answered. Press Get my feedback." },
   args: { first: { ...fresh, sent: 3, stuck: "locked", done: null, next: "feedback" } },
-  beforeEach: keep(finished),
-  play: async ({ canvasElement }) => {
+  beforeEach: () => {
+    keep(finished)();
     post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 3, stuck: "locked", done: null, next: "feedback" }, said: feedback } });
+  },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Get my feedback" }));
     await waitFor(() => expect(canvas.getByRole("heading", { name: "How you talked it through" })).toBeVisible());
@@ -373,13 +434,16 @@ export const GettingFeedback: Story = {
   },
 };
 
-export const LimitReached: Story = { args: { first: { ...fresh, sent: 2, out: "problem-limit", common, stuck: "done", done: "finished", next: "feedback" } }, beforeEach: keep(lines) };
-export const Closed: Story = { args: { first: { ...fresh, sent: 2, closed: true, stuck: "closed" } }, beforeEach: keep(lines) };
+export const LimitReached: Story = { parameters: { about: "Every message and every feedback for this problem is used, so there's nothing left to send. What people usually ask is there to read." }, args: { first: { ...fresh, sent: 2, out: "problem-limit", common, stuck: "done", done: "finished", next: "feedback" } }, beforeEach: keep(lines) };
+export const Closed: Story = { parameters: { about: "Turned in, so there's nothing to send. The chat can still be read and downloaded." }, args: { first: { ...fresh, sent: 2, closed: true, stuck: "closed" } }, beforeEach: keep(lines) };
 
 /** What they wrote isn't kept, and the way to get help stays on the page. */
 export const GettingHelp: Story = {
-  play: async ({ canvasElement }) => {
+  parameters: { about: "Send anything. This is what someone sees when their message sounds like they may be in danger." },
+  beforeEach: () => {
     post.mockResolvedValue({ status: 200, data: { interview: fresh, help: "You can call or text 988 at any hour to talk with someone." } });
+  },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your message"), "It's all too much{Enter}");
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("988"));
@@ -390,6 +454,7 @@ export const GettingHelp: Story = {
 };
 
 export const WithSomethingBeside: Story = {
+  parameters: { about: "Press Speak. It fills the box, the way a microphone would." },
   args: { withMicrophone: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

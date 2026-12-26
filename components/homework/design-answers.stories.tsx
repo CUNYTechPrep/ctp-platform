@@ -3,6 +3,8 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
+import type { TableChange } from "@/lib/homework/table-changes";
+import { drawsInTurn } from "@/lib/stories/replies";
 
 const onChange = fn<(answers: DesignAnswer[]) => void>();
 const answer: DesignAnswer = {
@@ -30,6 +32,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Empty: Story = {
+  parameters: { about: "Nothing drawn yet. Give it a title, and add a table under Palette." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Title"), "Cards");
@@ -41,6 +44,7 @@ export const Empty: Story = {
 };
 
 export const TwoDiagrams: Story = {
+  parameters: { about: "One drawing. Press Add another diagram for the next one, up to five." },
   args: { initial: [answer] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -53,14 +57,16 @@ export const TwoDiagrams: Story = {
 };
 
 const KEY = "ctp-drawing-chat:me:story";
-const said = (text: string) => ({ text, state: "used", answer: { changes: [], leftOut: false } });
+const addTable = (table: string, columns: string[]): TableChange => ({ do: "add_table", table, columns, to: "", label: "", from_column: "", to_column: "" });
+const said = (table: string, state: "used" | "undone") => ({ text: `a ${table} table`, state, answer: { changes: [addTable(table, ["id", "name"])], leftOut: false } });
 const keptTexts = () => (JSON.parse(localStorage.getItem(KEY) ?? "[]") as { text: string }[][]).map((chat) => chat.map(({ text }) => text));
 
 /** The chat about each drawing is still there after a reload or a new sign-in, until they clear it. */
 export const KeepsTheChats: Story = {
-  args: { initial: [answer, { ...answer, title: "Another way" }], chatKey: KEY, onDescribe: async () => ({ changes: [], leftOut: false }) },
+  parameters: { about: "Each drawing has its own chat, still there from before. Type anything and press Draw it: the replies are written already, a visits table and then a vets table." },
+  args: { initial: [answer, { ...answer, title: "Another way" }], chatKey: KEY, onDescribe: drawsInTurn([[addTable("visits", ["id", "pet_id"])], [addTable("vets", ["id", "name"])]]) },
   beforeEach: () => {
-    localStorage.setItem(KEY, JSON.stringify([[said("a pets table")], [said("a vets table")]]));
+    localStorage.setItem(KEY, JSON.stringify([[said("pets", "used")], [said("vets", "undone")]]));
     return () => localStorage.removeItem(KEY);
   },
   play: async ({ canvasElement }) => {
@@ -105,6 +111,7 @@ export const BrowserRefuses: Story = {
 };
 
 export const ToRead: Story = {
+  parameters: { about: "What a TA sees. Nothing in it can be changed." },
   render: () => <DesignAnswerView answers={[answer]} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

@@ -49,6 +49,22 @@ describe("the stories on the design system page", () => {
     }
   });
 
+  // Tests don't run on the page. Two stories that only differ in what their test does look the same there.
+  it("shows no two examples that start the same, and none that needs its test to work", () => {
+    for (const file of shown) {
+      const seen = new Map<string, string>();
+      for (const story of readFileSync(file, "utf8").split(/^export const /m).slice(1)) {
+        const name = /^\w+/.exec(story)![0];
+        const [before, play = ""] = story.split(/^  play:/m);
+        if (before!.includes('"!design-system"')) continue;
+        const start = before!.slice(before!.indexOf("=")).replace(/^\/\*\*.*|^\/\/.*|^  parameters: \{ about: .*|[\s{};]/gm, "");
+        expect(seen.get(start), `${file}: ${name} starts like this one. Give it a start of its own, or tags: ["!design-system"]`).toBeUndefined();
+        seen.set(start, name);
+        expect(play, `${file}: ${name} sets a reply in its test. Do it in beforeEach`).not.toMatch(/\.mock(Resolved|Rejected|Return|Implementation)/);
+      }
+    }
+  });
+
   it("shows no story that changes the browser itself to get ready", () => {
     for (const file of shown) {
       for (const story of readFileSync(file, "utf8").split(/^export const /m).slice(1)) {

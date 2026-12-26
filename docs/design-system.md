@@ -35,6 +35,10 @@ What to know about the examples:
 - They're the real stories, without their tests. `storybook/test` is a stand-in in the app
   (`scripts/stories/plugin.ts`), and `beforeEach` still runs.
 - A file with a `beforeEach`, or with more than five stories, shows one at a time.
+- `parameters: { about: "…" }` is a line above the example. Say what to try, and say it when a
+  reply is written already or when nothing is meant to change.
+- Tests don't run here, so an example has to work by itself. Set written replies in `beforeEach`,
+  not in `play`. A test fails when two examples in a file start the same.
 - A story that's only a test gets `tags: ["!design-system"]`. One that changes the browser itself
   to get ready, with `spyOn`, has to have it.
 - Links to made-up people or homework use `AppLink` (`components/ctp/app-link.tsx`), so nothing is
