@@ -206,7 +206,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   const usable = interview.out === null && !spent ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
-    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : say.action === "done" && interview.next === "feedback" ? await feedbackReply(chat, router, say.tests, soFar(chat, kept)) : await chatReply(chat, usable, theirs, soFar(chat, kept));
+    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : say.action === "done" && interview.next === "feedback" ? await feedbackReply(chat, router, say.tests, soFar(chat, kept)) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking);
     // Another tab went on after waiting a minute, so there's no place left for this reply. A hint comes back the next time they ask.
     if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, looking, position: position + 1, now }, reply))) reply = "unavailable";
   } catch (error) {
@@ -246,7 +246,7 @@ async function feedbackReply(chat: Chat, router: AskRouter | null, tests: TestsR
   return { kind: "FEEDBACK", ...(await writeFeedback(router, { ...chat, lines, tests })) };
 }
 
-async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[]): Promise<Reply | "trouble" | "unavailable"> {
+async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean): Promise<Reply | "trouble" | "unavailable"> {
   const asked = howMany("CLOSING", chat);
   const written = (tokens = {}): Reply => (now.kind === "MESSAGE" ? { kind: "ANSWER", text: NO_GOOD_REPLY, source: "WRITTEN", ...tokens } : { kind: "CLOSING", text: chat.notes.interview!.closingQuestions[asked]!, source: "WRITTEN", ...tokens });
   if (!router) return written();
@@ -257,6 +257,7 @@ async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MES
     lines: before,
     now,
     closing,
+    looking,
     allowed: now.kind === "DONE" ? ["CLOSING"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],
   });
   const tokens = { tokensIn: answer.tokensIn, tokensOut: answer.tokensOut };

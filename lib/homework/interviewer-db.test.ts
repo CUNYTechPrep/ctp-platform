@@ -406,7 +406,7 @@ describe("a TA or an instructor", () => {
       const result = await tell("What if nobody is coming?", ask, await asReviewer(name));
       expect(linesOf(result)).toEqual([["MESSAGE", "What if nobody is coming?"], ["ANSWER", "Then give back null."]]);
       expect(chatOf(result)).toMatchObject({ sent: 1, out: null, closed: false });
-      expect(JSON.stringify(ask.mock.calls[0]![0].messages)).not.toMatch(/umbrella|giraffe/);
+      expect(JSON.stringify(ask.mock.calls[0]![0].messages)).not.toMatch(/umbrella|giraffe|STUCK_RULE|button/);
     }
     // And it left the fellow's own chat and work alone.
     expect(await loadInterview(db, who(), true)).toMatchObject({ sent: 1 });

@@ -5,8 +5,8 @@
 import { ChatKind } from "../../generated/prisma/enums";
 import { MAX_KEPT_CHARS, MAX_KEPT_LINES, type ChatLine } from "./interview-state";
 
-/** One for each fellow and problem, so someone else who signs in on this computer doesn't see it. */
-export const chatKey = (userId: string, itemId: string) => `ctp-interview:${userId}:${itemId}`;
+/** One for each fellow and problem, so someone else who signs in on this computer doesn't see it. A fellow who becomes a TA starts another one. */
+export const chatKey = (userId: string, itemId: string, looking = false) => `ctp-interview${looking ? "-looking" : ""}:${userId}:${itemId}`;
 
 function isLine(value: unknown): value is ChatLine {
   if (typeof value !== "object" || value === null) return false;

@@ -76,7 +76,7 @@ const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. T
 
 function InterviewBox({ looking, title, opening, changed, ready, ...chat }: { looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
-  const talk = useInterview(chat);
+  const talk = useInterview({ looking, ...chat });
   return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
 }
 

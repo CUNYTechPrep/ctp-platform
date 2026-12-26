@@ -50,6 +50,9 @@ export const outIn = (place: HomeworkPlace) =>
     versions: { some: { publishedAt: { not: null } } },
   }) satisfies Prisma.HomeworkItemWhereInput;
 
+/** Whose work goes on the page. Staff look at the homework, so no work is theirs there, also not from when they were a fellow. */
+const workOf = (userId: string, everything: boolean) => (everything ? { id: { in: [] } } : { userId });
+
 /** Leaves out interview prep's items for a fellow who isn't on it. */
 const meantFor = (place: HomeworkPlace, userId: string) =>
   ({ OR: [{ interviewPrep: false }, { cohort: { sections: { some: { id: place.sectionId, members: { some: { userId, role: "FELLOW", interviewPrep: true } } } } } }] }) satisfies Prisma.HomeworkItemWhereInput;
@@ -89,8 +92,8 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
         interviewPrep: true,
         opensAfterId: true,
         versions: { ...newestPublished, select: { title: true } },
-        submissions: { where: { userId }, select: { status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { id: true } } } },
-        excuses: { where: { userId }, select: { status: true } },
+        submissions: { where: workOf(userId, everything), select: { status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { id: true } } } },
+        excuses: { where: workOf(userId, everything), select: { status: true } },
       },
     }),
     classDates(db, place),
@@ -225,8 +228,8 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       hintsOn: true,
       diagrams: true,
       versions: { ...newestPublished, select: { id: true } },
-      submissions: { where: { userId }, select: { versionId: true, status: true, submittedAt: true, updatedAt: true, saveId: true, ...workSelect, shareFlag: { select: { note: true } } } },
-      excuses: { where: { userId }, select: { status: true, reason: true } },
+      submissions: { where: workOf(userId, everything), select: { versionId: true, status: true, submittedAt: true, updatedAt: true, saveId: true, ...workSelect, shareFlag: { select: { note: true } } } },
+      excuses: { where: workOf(userId, everything), select: { status: true, reason: true } },
     },
   });
   if (!item) return null;
@@ -257,7 +260,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
     shared: submission?.shareFlag ? { note: submission.shareFlag.note, review: review && { week: review.week, at: classes.find(({ week }) => week === review.week)?.startsAt ?? null } } : null,
-    entries: item.kind === "ENTRY" ? (await loadEntries(db, place.cohortId, userId)).filter((entry) => entry.week !== item.week) : [],
+    entries: item.kind === "ENTRY" && !everything ? (await loadEntries(db, place.cohortId, userId)).filter((entry) => entry.week !== item.week) : [],
     work: submission && {
       status: submission.status,
       submittedAt: submission.submittedAt,
