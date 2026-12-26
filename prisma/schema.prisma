@@ -119,6 +119,7 @@ model User {
   chatMessages            ChatMessage[]
   badges                  Badge[]
   codeKey                 CodeKey?
+  routerKeys              RouterKey[]
 
   @@map("users")
 }
@@ -234,7 +235,29 @@ model Badge {
   @@map("badges")
 }
 
-/// Which of the classroom router's keys a fellow uses for Claude Code. Only the router's id for it, never the key. Who set it is in audit_logs.
+/// CODE is for Claude Code and nothing else. MODELS is for the router's other models. The router can't change it later.
+enum RouterKeyKind {
+  CODE
+  MODELS
+}
+
+/// The classroom router's keys and whose they are, never the key itself. A person can have more than one. Who set it is in audit_logs.
+model RouterKey {
+  /// Ours. The router doesn't know it, and it never works as a key.
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// The id the router gave the key.
+  routerId  String        @unique
+  kind      RouterKeyKind
+  userId    String
+  createdAt DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("router_keys")
+}
+
+/// Replaced by RouterKey, and nothing reads it. A later migration removes it (docs/migrations.md).
 model CodeKey {
   /// The id the router gave the key.
   id        String   @id
