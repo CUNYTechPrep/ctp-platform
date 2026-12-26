@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { NameNotice } from "@/components/ctp/name-notice";
 import { SiteFooter } from "@/components/ctp/site-footer";
 import { SiteHeader } from "@/components/ctp/site-header";
 import { UserMenu } from "@/components/ctp/user-menu";
@@ -42,6 +43,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               Skip to content
             </a>
             <SiteHeader userMenu={userMenu} showHomework={session !== null && HOMEWORK_ROLES.has(session.user.role)} />
+            {session && !session.user.name.trim() && <NameNotice />}
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}
             </main>

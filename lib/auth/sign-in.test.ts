@@ -13,9 +13,9 @@ import { createAdapter } from "../db";
 import { MailerError, type MailMessage, type Mailer } from "../email";
 import { type AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
-import { EMAIL_DAILY_LIMIT_MESSAGE, EMAIL_UNAVAILABLE_MESSAGE } from "./messages";
+import { EMAIL_DAILY_LIMIT_MESSAGE, EMAIL_UNAVAILABLE_MESSAGE, SIGN_IN_BUSY_MESSAGE } from "./messages";
 import { applySignInGrant, methodFromEndpoint, screenSessionCreate, validateUserInfoHook, type HookDeps } from "./hooks";
-import { createMemoryStore } from "./rate-limit";
+import { MAGIC_LINK_IP_RULE, createMemoryStore, hashKeyPart } from "./rate-limit";
 import { type Db } from "./store";
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -49,7 +49,11 @@ const mailer: Mailer = {
 const now = () => new Date();
 const deps: HookDeps = { db, bootstrapStaffLogins: config.bootstrapStaffLogins, now };
 
-const auth = createAuth({ db, config, kv: createMemoryStore(), mailer, now });
+const kv = createMemoryStore();
+const auth = createAuth({ db, config, kv, mailer, now });
+
+/** As if this many people on one network had asked for a link just now. */
+const askedFrom = async (ip: string, count: number) => kv.put(`rl:magic-link:ip:${await hashKeyPart(ip)}`, `${count}:${Date.now() + 600_000}`, 600);
 
 const email = (name: string) => `${name}-${RUN}@${DOMAIN}`;
 
@@ -223,14 +227,51 @@ describe("magic link: email failures", () => {
 });
 
 describe("magic link: per-IP limit", () => {
-  it("refuses the 31st request from one client IP, across different addresses", async () => {
-    const statuses: number[] = [];
-    for (let i = 0; i < 31; i += 1) {
-      const response = await requestMagicLink(email(`ip-${i}`), { "cf-connecting-ip": "203.0.113.77" });
-      statuses.push(response.status);
-    }
-    expect(statuses.slice(0, 30).every((status) => status === 200)).toBe(true);
-    expect(statuses[30]).toBe(429);
+  it("lets a full room in from one client IP, and refuses the one after that", async () => {
+    const venue = { "cf-connecting-ip": "203.0.113.77" };
+    await askedFrom("203.0.113.77", MAGIC_LINK_IP_RULE.max - 1);
+    expect((await requestMagicLink(email("ip-last"), venue)).status).toBe(200);
+    expect((await requestMagicLink(email("ip-over"), venue)).status).toBe(429);
+  });
+
+  it("does not tell someone to wait 15 minutes when the limit could not be counted", async () => {
+    const busy = createAuth({ db, config, kv: { ...kv, consume: () => ({ allowed: false, retryAfterSeconds: 1, busy: true }) }, mailer, now });
+    const response = await busy.handler(
+      new Request(`${BASE}/api/auth/sign-in/magic-link`, { method: "POST", headers: { "content-type": "application/json", origin: BASE }, body: JSON.stringify({ email: email("busy"), callbackURL: "/" }) }),
+    );
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ code: "sign_in_busy", message: SIGN_IN_BUSY_MESSAGE });
+  });
+});
+
+describe("names", () => {
+  it("does not take a name from whoever asked for the link", async () => {
+    const address = email("named-by-stranger");
+    await auth.handler(
+      new Request(`${BASE}/api/auth/sign-in/magic-link`, { method: "POST", headers: { "content-type": "application/json", origin: BASE }, body: JSON.stringify({ email: address, name: "x".repeat(5000), callbackURL: "/" }) }),
+    );
+    await followLink(await latestLinkFor(address));
+    expect((await db.user.findUniqueOrThrow({ where: { email: address } })).name).toBe("");
+  });
+
+  it("does not answer Better Auth's own update endpoint", async () => {
+    const address = email("updater");
+    await requestMagicLink(address);
+    const verified = await followLink(await latestLinkFor(address));
+    const cookie = verified.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+    const update = await auth.handler(
+      new Request(`${BASE}/api/auth/update-user`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, cookie }, body: JSON.stringify({ name: "Someone Else", image: "https://example.com/x.png" }) }),
+    );
+    expect(update.status).toBe(404);
+    expect(await db.user.findUniqueOrThrow({ where: { email: address } })).toMatchObject({ name: "", image: null });
+  });
+
+  it("takes GitHub's name, and a blank one does not replace theirs", async () => {
+    const { create, update } = auth.options.databaseHooks!.user!;
+    const github = { path: "/callback/:id", params: { id: "github" } } as never;
+    expect(await create!.before!({ name: " Ada \n Lovelace " } as never, github)).toMatchObject({ data: { name: "Ada Lovelace" } });
+    expect(await update!.before!({ name: "Ada", image: "a" }, github)).toEqual({ data: { name: "Ada", image: "a" } });
+    expect(await update!.before!({ name: " ", image: "a" }, github)).toStrictEqual({ data: { name: undefined, image: "a" } });
   });
 });
 
@@ -238,9 +279,7 @@ describe("magic link: limit order", () => {
   it("checks the source IP before the address, so a blocked IP cannot use up an address's allowance", async () => {
     const victim = email("ip-first-victim");
     const attackerIp = { "cf-connecting-ip": "203.0.113.78" };
-    for (let i = 0; i < 30; i += 1) {
-      await requestMagicLink(email(`ip-first-spray-${i}`), attackerIp);
-    }
+    await askedFrom("203.0.113.78", MAGIC_LINK_IP_RULE.max);
     // The IP is at its limit, so these are refused on the IP and must not debit the victim's allowance.
     for (let i = 0; i < 5; i += 1) {
       expect((await requestMagicLink(victim, attackerIp)).status).toBe(429);

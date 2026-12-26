@@ -90,6 +90,20 @@ export function ProfileEditor({ initial, updatedAt }: { initial: ProfileEditorVa
         <fieldset disabled={form.formState.isSubmitting} className="contents">
         <FormField
           control={form.control}
+          name="name"
+          render={({ field }) => (
+            <FormItem className="md:col-span-2">
+              <FormLabel>Name</FormLabel>
+              <FormControl>
+                <Input autoComplete="name" {...field} />
+              </FormControl>
+              <FormDescription>The name people know you by.</FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
           name="headline"
           render={({ field }) => (
             <FormItem className="md:col-span-2">

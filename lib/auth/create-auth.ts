@@ -22,6 +22,7 @@ import {
   type HookDeps,
 } from "./hooks";
 import { recordEventSafely } from "../events/record";
+import { nameFromGitHub } from "../profiles/name";
 import { emailFailureRefusal } from "./messages";
 import { normalizeLogin } from "./policy";
 import { safeNextPath } from "./redirect";
@@ -120,8 +121,14 @@ export function createAuth(options: CreateAuthOptions) {
         updateUserInfoOnLink: true,
       },
     },
+    // Names change only through PUT /api/me/profile, which checks them.
+    disabledPaths: ["/update-user"],
     databaseHooks: {
       user: {
+        create: {
+          // A sign-in link can be asked for with a name in it, by anyone and for any address. So only GitHub's counts.
+          before: async (user, ctx) => ({ data: { ...user, name: isOAuthCallback(ctx) ? nameFromGitHub(user.name) : "" } }),
+        },
         update: {
           before: async (data, ctx) => {
             if (data.githubLogin !== undefined && !isOAuthCallback(ctx)) {
@@ -130,7 +137,14 @@ export function createAuth(options: CreateAuthOptions) {
                 message: "The GitHub login is set by GitHub sign-in and cannot be changed here.",
               });
             }
-            return undefined;
+            // Linking GitHub to an account brings GitHub's name along. A blank one doesn't replace theirs.
+            // It has to be undefined: Better Auth lays this over what it had, so a name left out would come back.
+            if (data.name === undefined) return undefined;
+            return { data: { ...data, name: nameFromGitHub(data.name) || undefined } };
+          },
+          // A profile editor left open now holds an old name, so its save has to be refused as out of date.
+          after: async (user, ctx) => {
+            if (isOAuthCallback(ctx)) await db.profile.updateMany({ where: { userId: user.id }, data: { updatedAt: now() } });
           },
         },
       },

@@ -12,8 +12,8 @@ describe("consumeRateLimit", () => {
     expect(results).toEqual([true, true, true, true, true, false]);
   });
 
-  it("reports the window as the retry hint when refused", async () => {
-    const store = createMemoryStore();
+  it("reports what is left of the window as the retry hint when refused", async () => {
+    const store = createMemoryStore(() => 0);
     const rule = { max: 1, windowSeconds: 900 };
     await consumeRateLimit(store, "k", rule);
     expect(await consumeRateLimit(store, "k", rule)).toEqual({ allowed: false, retryAfterSeconds: 900 });
@@ -46,6 +46,41 @@ describe("consumeRateLimit", () => {
     await consumeRateLimit(store, "k", rule); // refused, not stored
     clock += 31_000; // 61s after the only counted request
     expect((await consumeRateLimit(store, "k", rule)).allowed).toBe(true);
+  });
+});
+
+describe("the window is fixed", () => {
+  const rule = { max: 30, windowSeconds: 900 };
+
+  /** KV as it is: it only reads and writes, and forgets nothing sooner than a minute. */
+  function kvLike(now: () => number): KeyValueStore {
+    const memory = createMemoryStore(now);
+    return { get: memory.get, put: (key, value, ttl) => memory.put(key, value, Math.max(60, ttl)) };
+  }
+
+  it.each([
+    ["memory", (now: () => number) => createMemoryStore(now)],
+    ["KV", kvLike],
+  ])("lets a steady line of people in, however long it goes on (%s)", async (_, make) => {
+    let clock = 0;
+    const store = make(() => clock);
+    // One every 40 seconds for two hours. That is 23 in any window, so nobody is over the limit.
+    for (let i = 0; i < 180; i += 1) {
+      expect((await consumeRateLimit(store, "venue", rule, { now: () => clock })).allowed).toBe(true);
+      clock += 40_000;
+    }
+  });
+
+  it("opens again when the window ends, even while requests keep coming (KV)", async () => {
+    let clock = 0;
+    const store = kvLike(() => clock);
+    const ask = () => consumeRateLimit(store, "k", { max: 2, windowSeconds: 900 }, { now: () => clock });
+    await ask();
+    clock = 890_000;
+    await ask();
+    expect(await ask()).toEqual({ allowed: false, retryAfterSeconds: 10 });
+    clock = 900_001;
+    expect((await ask()).allowed).toBe(true);
   });
 });
 
@@ -99,27 +134,32 @@ describe("createMemoryStore size bound", () => {
 });
 
 describe("consumeRateLimit with a failing store", () => {
-  const failingWrites: KeyValueStore = {
-    async get() {
-      return null;
-    },
-    async put() {
-      throw new Error("KV put throttled");
-    },
+  const noWait = async () => {};
+  const broken = (part: "get" | "put", times = Infinity): KeyValueStore => {
+    const memory = createMemoryStore();
+    let failed = 0;
+    const fail = () => {
+      if (failed >= times) return;
+      failed += 1;
+      throw new Error("KV throttled");
+    };
+    return {
+      async get(key) {
+        if (part === "get") fail();
+        return memory.get(key);
+      },
+      async put(key, value, ttl) {
+        if (part === "put") fail();
+        return memory.put(key, value, ttl);
+      },
+    };
   };
 
-  it("refuses with a short retry hint when the counter cannot be written, instead of throwing", async () => {
-    const decision = await consumeRateLimit(failingWrites, "k", MAGIC_LINK_IP_RULE);
-    expect(decision).toEqual({ allowed: false, retryAfterSeconds: 1 });
+  it.each(["get", "put"] as const)("refuses as busy, and does not throw, when %s keeps failing", async (part) => {
+    expect(await consumeRateLimit(broken(part), "k", MAGIC_LINK_IP_RULE, { wait: noWait })).toEqual({ allowed: false, retryAfterSeconds: 1, busy: true });
   });
 
-  it("refuses when the counter cannot be read", async () => {
-    const failingReads: KeyValueStore = {
-      async get() {
-        throw new Error("KV get failed");
-      },
-      async put() {},
-    };
-    expect(await consumeRateLimit(failingReads, "k", MAGIC_LINK_IP_RULE)).toEqual({ allowed: false, retryAfterSeconds: 1 });
+  it("tries again when two people at one venue write in the same second", async () => {
+    expect(await consumeRateLimit(broken("put", 1), "k", MAGIC_LINK_IP_RULE, { wait: noWait })).toEqual({ allowed: true });
   });
 });

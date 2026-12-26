@@ -32,7 +32,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 
 | Entry point | Hook (`lib/auth/create-auth.ts`) | What it refuses |
 | --- | --- | --- |
-| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 30 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. |
+| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 300 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. |
 | Magic-link verify `GET /api/auth/magic-link/verify` | `hooks.before` | Refusals that appeared after the link was sent (for example a role change). Redirects to the sign-in page with `error=<code>`. The token is not consumed. |
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
@@ -250,10 +250,14 @@ other roles.
   or is suspended. We accept that: the sign-in page must tell a fellow to use
   GitHub, and the per-email rate limit bounds how fast an address can be probed.
   The rate limiter counts refused requests too.
-- **Rate limits.** 5 magic-link requests per email per 15 minutes, and 30 per
+- **Rate limits.** 5 magic-link requests per email per 15 minutes, and 300 per
   client IP per 15 minutes. The IP limit only applies when Cloudflare sets
   `cf-connecting-ip` (production), and it is generous because demo-night
-  visitors share one venue network. The 6th request for an address gets HTTP 429. Better Auth's built-in limiter is off, because it stores counts
+  visitors share one venue network. The 15 minutes start with the first request and
+  don't move, so people who keep coming can't hold a limit shut. The 6th request for
+  an address gets HTTP 429 (`rate_limited`). KV takes about one write a second for a
+  key, so a count that can't be saved is tried again for about three seconds. After
+  that the page says to wait a few seconds (`sign_in_busy`, 429). Better Auth's built-in limiter is off, because it stores counts
   per isolate.
 - **Magic-link tokens** are valid for 15 minutes and for one use. They are stored
   in the `verifications` table in plain text (Better Auth's default `storeToken:
@@ -270,6 +274,9 @@ other roles.
   marked `input: true`, so `githubLogin` is `input: true`. The update hook
   refuses any write that does not come from `/callback/*`, so a client cannot
   claim another person's login.
+- **Names.** Only GitHub sign-in and `PUT /api/me/profile` set a name, and both go
+  through `lib/profiles/name.ts`. Better Auth's `/update-user` is off, and a name
+  sent with a request for a link is dropped, because anyone can ask for a link to any address.
 - **Session cookies.** Better Auth sessions live in the database
   (`storeSessionInDatabase` default). They are `HttpOnly`, `SameSite=Lax`, and
   `Secure` on HTTPS. Better Auth's default lifetime applies.
@@ -282,7 +289,7 @@ other roles.
 - `githubLogin` is written when a GitHub account is created or linked (with
   `updateUserInfoOnLink`). Later GitHub sign-ins do not refresh it, so a changed
   GitHub login is not picked up.
-- Linking GitHub also overwrites the name and avatar from GitHub, once, at link time.
+- Linking GitHub also overwrites the name and avatar from GitHub, once, at link time. A blank GitHub name is ignored. A profile editor that was open at the time has to be reloaded before it can save.
 - An invitation for a person who already holds a role is not applied. Changing an
   existing role is part of the admin step.
 - If two sign-ins race to accept one invitation, or to grant one `GUEST`, one

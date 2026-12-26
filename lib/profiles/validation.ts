@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 
+import { nameSchema } from "./name";
 import { isValidSlug, SLUG_MAX, SLUG_MIN } from "./slug";
 import { PROFILE_VISIBILITIES } from "./visibility";
 
@@ -68,6 +69,7 @@ export function normalizeSkills(values: readonly string[]): string[] {
 }
 
 export const profileSchema = z.object({
+  name: nameSchema,
   slug: z
     .string()
     .trim()
@@ -97,7 +99,7 @@ export const profileSaveSchema = profileSchema.extend({
   expectedUpdatedAt: z.iso.datetime({ message: "Reload the page and try again." }),
 });
 
-/** Database values for a parsed profile: blank text becomes null, skills are normalised. */
+/** Database values for a parsed profile: blank text becomes null, skills are normalised. The name is on the user, so it is not here. */
 export function profileData(input: ProfileInput) {
   const blankToNull = (value: string) => (value === "" ? null : value);
   return {

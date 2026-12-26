@@ -44,6 +44,10 @@ export function slugWithRandomSuffix(base: string, token: string): string {
   return `${base.slice(0, SLUG_MAX - suffix.length).replace(/-+$/g, "")}${suffix}`;
 }
 
+/** The slug of someone who has no name yet. It is random and not from their email, because other people can see it. */
+export const slugWithoutName = (randomToken: () => string = randomHexToken) => slugWithRandomSuffix("member", randomToken());
+export const isSlugWithoutName = (slug: string) => /^member-[0-9a-f]{8}$/.test(slug);
+
 const RANDOM_TOKEN_TRIES = 3;
 
 /**
