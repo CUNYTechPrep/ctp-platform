@@ -247,6 +247,9 @@ export const ColumnToColumn: Story = {
     await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", sourceColumn: "person_id", targetColumn: "id" }]));
     await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1));
     await expect(canvas.getByText("FK")).toBeVisible();
+    // The colored row is the last one, and stays inside the table's round corners.
+    const row = getComputedStyle(canvas.getByText("FK").closest("li")!);
+    await expect([row.borderBottomLeftRadius, row.borderBottomRightRadius]).toEqual(["11px", "11px"]);
     await expect(canvas.getByText("pets.person_id to people.id")).toBeVisible();
 
     await userEvent.click(canvas.getByRole("button", { name: "Change pets" }));
