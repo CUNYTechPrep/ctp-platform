@@ -37,3 +37,5 @@ CLASSROOM_ROUTER_USAGE_TOKEN=
 CLASSROOM_ROUTER_CREATE_TOKEN=
 # Lets staff pause keys and turn them off at /admin/tokens. The router's own token for that.
 CLASSROOM_ROUTER_PAUSE_TOKEN=
+# Lets staff set the spending limits at /admin/tokens. The router's own token for that.
+CLASSROOM_ROUTER_LIMITS_TOKEN=

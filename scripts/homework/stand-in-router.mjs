@@ -66,6 +66,21 @@ const CODE_KEYS = [4.2, 1.35, 5, 2.6, 0.4, 0, 3.1].map((used, index) => ({
   code_usd_per_month: 5,
 }));
 
+const limit = (value, max, more = {}) => ({ value, default: value, set: false, max, unit: "usd", period: "month", ...more });
+const LIMITS = {
+  code: limit(5, 100),
+  claude: limit(0.5, 10, { period: "hour" }),
+  generate: limit(null, 20),
+  vision: limit(null, 20),
+  summarize: limit(1, 20),
+  image: limit(2, 50),
+  speak: limit(6000, 120_000, { unit: "credits" }),
+  transcribe: limit(1, 20),
+  embed: limit(1, 20),
+  decide: limit(1, 20),
+  safety: limit(1, 20),
+};
+
 createServer(async (request, response) => {
   let body = "";
   for await (const chunk of request) body += chunk;
@@ -77,6 +92,15 @@ createServer(async (request, response) => {
     const id = randomBytes(4).toString("hex");
     CODE_KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 5 });
     return response.writeHead(201).end(JSON.stringify({ id, name, scopes, expires, key: `sk-made-up-${id}` }));
+  }
+  if (["GET", "PUT"].includes(request.method) && request.url === "/admin/limits") {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    for (const [name, value] of Object.entries(request.method === "PUT" ? JSON.parse(body).limits : {})) {
+      if (!LIMITS[name] || value > LIMITS[name].max) return response.writeHead(400).end("{}");
+      LIMITS[name] = { ...LIMITS[name], value: value ?? LIMITS[name].default, set: value !== null };
+    }
+    for (const key of CODE_KEYS) key.code_usd_per_month = LIMITS.code.value;
+    return response.end(JSON.stringify({ limits: LIMITS, changed: null }));
   }
   const change = /^\/admin\/keys\/(\w+)\/state$/.exec(request.url ?? "");
   if (request.method === "POST" && change) {
@@ -104,5 +128,5 @@ createServer(async (request, response) => {
     JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content) } }),
   );
 }).listen(PORT, () => {
-  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\nCLASSROOM_ROUTER_PAUSE_TOKEN=any\n`);
+  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\nCLASSROOM_ROUTER_PAUSE_TOKEN=any\nCLASSROOM_ROUTER_LIMITS_TOKEN=any\n`);
 });

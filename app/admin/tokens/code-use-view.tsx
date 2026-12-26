@@ -38,6 +38,9 @@ export function CodeUseView({ use, people, now, canCreate = false, canStop = fal
   );
 }
 
+/** How much of its budget a key used. A budget of 0 has nothing left. */
+const share = ({ used, limit }: CodeSpend) => (limit > 0 ? Math.min(used / limit, 1) : 1);
+
 const holderOf = (people: KeyHolder[], routerId: string) => people.find(({ keys }) => keys.includes(routerId)) ?? null;
 
 /** Keys that don't work anymore stay in the tables, under the ones that do. */
@@ -86,7 +89,7 @@ function ModelKeys({ keys, people, now, canStop }: { keys: Omit<CodeSpend, "used
 function Keys({ keys, people, now, canStop }: { keys: CodeSpend[]; people: KeyHolder[]; now: Date; canStop: boolean }) {
   // What's left of a key that doesn't work can't be used, but what it used counts.
   const everyone = monthQuota({ used: keys.reduce((all, { used }) => all + used, 0), limit: keys.reduce((all, key) => all + (works(key, now) ? key.limit : key.used), 0) }, now);
-  const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || b.key.used / b.key.limit - a.key.used / a.key.limit);
+  const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || share(b.key) - share(a.key) || b.key.used - a.key.used);
   return (
     <>
       <div className="max-w-xl">
@@ -113,7 +116,7 @@ function Keys({ keys, people, now, canStop }: { keys: CodeSpend[]; people: KeyHo
                   <TableHead scope="row" className="h-auto min-w-48 py-2 whitespace-normal text-foreground">
                     {who ? who.name : "Not linked to anyone"}
                     <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
-                      <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${Math.min(key.used / key.limit, 1) * 100}%` }} />
+                      <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${share(key) * 100}%` }} />
                     </span>
                     <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}</span>
                     {warning && (
