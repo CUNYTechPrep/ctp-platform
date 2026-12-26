@@ -1,18 +1,31 @@
 import { Lock } from "lucide-react";
 import Link from "next/link";
 
+import { claudeNote, KeyLimits } from "@/components/ctp/key-limits";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { HomeworkTokenRows } from "@/components/homework/token-table";
 import { dayInUtc, dollars, monthQuota } from "@/lib/ai/code-use";
 import type { HelpUse } from "@/lib/ai/help-use";
 import { standing } from "@/lib/ai/key-dates";
+import { tokenAmount, type PromptLimit } from "@/lib/ai/limit-names";
 import { total } from "@/lib/ai/tokens";
 
 const HOUR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric" });
 const hourInNewYork = (date: Date) => HOUR.format(date).replace(/\u202f/g, " ");
 
+/** How long one prompt can be, and where to read what to do about a longer one. */
+const PromptLine = ({ prompt, name }: { prompt?: PromptLimit; /** Of the key, when there's more than one. */ name?: string }) =>
+  prompt && (
+    <p className="text-sm text-muted-foreground">
+      One prompt{name && ` with key ${name}`} can have up to {tokenAmount(prompt.limit)}.{" "}
+      <Link href="/docs/token-use#when-a-prompt-is-too-long" className="text-link underline underline-offset-4">
+        What to do when it&apos;s too long
+      </Link>
+    </p>
+  );
+
 /** What a fellow used of Claude's help and what's left, on their profile. The page only has it for that fellow and staff. */
-export function HelpUseSection({ use: { own, limits, tokens, code }, now }: { use: HelpUse; now: Date }) {
+export function HelpUseSection({ use: { own, limits, tokens, code, models }, now }: { use: HelpUse; now: Date }) {
   const all = tokens.reduce((sum, { used }) => sum + total(used), 0);
   const months = code !== null && code !== "unavailable" ? code.map((key) => ({ key, quota: monthQuota(key, now) })) : [];
   return (
@@ -64,6 +77,38 @@ export function HelpUseSection({ use: { own, limits, tokens, code }, now }: { us
               {months.length > 1 ? `Key ${key.name}` : "The key"} {standing(key, now)}.{key.state === "paused" && " Ask staff about it."}
             </p>
           ))}
+          {months.map(({ key: { id, name, prompt } }) => <PromptLine key={id} prompt={prompt} name={months.length > 1 ? name : undefined} />)}
+          {months.map(({ key: { id, name, parts } }) => {
+            // The graph above is Claude Code.
+            const others = parts?.filter((part) => part.name !== "code") ?? [];
+            return others.length > 0 && <KeyLimits key={id} parts={others} label={`Other limits of key ${name}`} />;
+          })}
+        </div>
+      )}
+
+      {models !== null && (
+        <div className="grid min-w-0 gap-4">
+          <div>
+            <h3 className="font-heading text-base font-semibold">Other models</h3>
+            <p className="max-w-prose text-sm text-muted-foreground">
+              {models === "unavailable" ? "These numbers aren't available right now. The key still works." : `What ${models.length > 1 ? "each key" : "the key"} used so far, and its limit for each part. Months and hours are in UTC.`}
+            </p>
+          </div>
+          {models !== "unavailable" &&
+            models.map((key) => {
+              const note = claudeNote(key.parts ?? []);
+              const about = standing(key, now);
+              return (
+                <div key={key.id} className="grid min-w-0 gap-3 rounded-lg border border-border p-4">
+                  <p className="font-medium break-words">
+                    Key {key.name} {about && <span className="text-sm font-normal text-muted-foreground">{about}.{key.state === "paused" && " Ask staff about it."}</span>}
+                  </p>
+                  {key.parts ? <KeyLimits parts={key.parts} label={`Limits of key ${key.name}`} /> : <p className="text-sm text-muted-foreground">These numbers aren&apos;t available right now.</p>}
+                  {note && <p className="text-sm text-muted-foreground">{note}</p>}
+                  <PromptLine prompt={key.prompt} />
+                </div>
+              );
+            })}
         </div>
       )}
 

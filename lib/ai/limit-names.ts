@@ -1,4 +1,4 @@
-// The spending limits that staff can set, by their name in the router. No server
+// The limits that staff can set, by their name in the router. No server
 // code, so the form and its stories can use it.
 
 export const LIMIT_NAMES = {
@@ -19,4 +19,34 @@ export const LIMIT_ORDER = Object.keys(LIMIT_NAMES) as LimitName[];
 
 /** For each key. A `value` or `standard` of null is no limit of its own. `set` is whether staff changed it. */
 export type RouterLimit = { name: LimitName; value: number | null; standard: number | null; set: boolean; max: number; unit: "usd" | "credits"; period: "month" | "hour" };
-export type RouterLimits = { state: "off" } | { state: "unavailable" } | { state: "ok"; limits: RouterLimit[] };
+/** What one key used of one part, and its limit now. A `limit` of null is no limit of its own. */
+export type KeyPart = { name: LimitName; used: number; limit: number | null; unit: RouterLimit["unit"]; period: RouterLimit["period"] };
+/** The tokens of one request. A longer prompt is refused, and a longer reply stops there. */
+export const TOKEN_NAMES = {
+  prompt: "One prompt",
+  reply_code: "A reply in Claude Code",
+  reply_generate: "A reply in text",
+  reply_vision: "A reply about an image",
+  reply_summarize: "A summary",
+} as const;
+export type TokenName = keyof typeof TOKEN_NAMES;
+export const TOKEN_ORDER = Object.keys(TOKEN_NAMES) as TokenName[];
+export type TokenLimit = { name: TokenName; value: number; standard: number; set: boolean; min: number; max: number };
+/** The longest prompt one key can send. `own` is what staff set for this key alone. */
+export type PromptLimit = { limit: number; own: number | null };
+export const tokenAmount = (value: number) => `${value.toLocaleString("en-US")} tokens`;
+/** The parts that read a prompt. A key for images or speech alone has no use for a limit on it. */
+const WITH_PROMPTS: readonly string[] = ["code", "generate", "vision", "summarize"];
+export const readsPrompts = (scopes: readonly string[]) => scopes.some((scope) => WITH_PROMPTS.includes(scope));
+
+export type RouterLimits = { state: "off" } | { state: "unavailable" } | { state: "ok"; limits: RouterLimit[]; /** Missing when the router doesn't have them. */ tokens?: TokenLimit[] };
+
+const CENTS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+/** "$2.50" or "800 credits". A bit of a cent isn't nothing. */
+export const limitAmount = (value: number, unit: RouterLimit["unit"]) => (unit === "credits" ? `${value.toLocaleString("en-US")} credits` : value > 0 && value < 0.01 ? "less than $0.01" : CENTS.format(value));
+export const PERIODS = { month: "a month", hour: "an hour" } as const;
+
+/** Text and images can run on Claude, and then they count for the hourly limit of the Claude models too. */
+const ON_CLAUDE: readonly string[] = ["generate", "vision"];
+export const partsOf = (scopes: readonly string[]) => LIMIT_ORDER.filter((name) => scopes.includes(name) || (name === "claude" && scopes.some((scope) => ON_CLAUDE.includes(scope))));

@@ -28,6 +28,36 @@ describe("readCodeUse", () => {
     expect(fetcher).toHaveBeenCalledWith(env.CLASSROOM_ROUTER_USAGE_URL, expect.objectContaining({ headers: expect.objectContaining({ authorization: "Bearer made-up" }), redirect: "manual" }));
   });
 
+  it("has the prompt limit of a key that reads prompts, and only a whole one", async () => {
+    const promptWith = async (scopes: string[], prompt_tokens: unknown) => {
+      const use = await readCodeUse(env, answers({ keys: [{ id: "a1", name: "x", scopes, code_usd_used_this_month: 1, code_usd_per_month: 8, prompt_tokens }] }));
+      return use.state === "ok" ? [...use.keys, ...use.models][0]?.prompt : use;
+    };
+    expect(await promptWith(["code"], { limit: 60_000, own: null })).toEqual({ limit: 60_000, own: null });
+    expect(await promptWith(["image", "generate"], { limit: 90_000, own: 90_000 })).toEqual({ limit: 90_000, own: 90_000 });
+    expect(await promptWith(["image", "speak"], { limit: 60_000, own: null })).toBeUndefined();
+    for (const wrong of [undefined, null, {}, { limit: "60000", own: null }, { limit: 60_000 }]) expect(await promptWith(["code"], wrong)).toBeUndefined();
+  });
+
+  describe("the parts of a key", () => {
+    const budget = (used: number, limit: number | null, more = {}) => ({ used, limit, unit: "usd", period: "month", ...more });
+    const budgets = { code: budget(1, 8), claude: budget(0.1, 0.8, { period: "hour" }), generate: budget(0.3, null), speak: budget(100, 9000, { unit: "credits" }), image: budget(0, 3), later: { anything: true } };
+    const partsWith = async (scopes: string[], more: unknown = budgets) => {
+      const use = await readCodeUse(env, answers({ keys: [{ id: "a1", name: "x", scopes, code_usd_used_this_month: 1, code_usd_per_month: 8, budgets: more }] }));
+      return use.state === "ok" ? [...use.keys, ...use.models][0]?.parts : use;
+    };
+
+    it("are only the ones it works for, and Claude's hour with text or images", async () => {
+      expect(await partsWith(["code"])).toEqual([{ name: "code", ...budgets.code }]);
+      expect(await partsWith(["speak", "generate"])).toEqual([{ name: "claude", ...budgets.claude }, { name: "generate", ...budgets.generate }, { name: "speak", ...budgets.speak }]);
+      expect(await partsWith(["later"])).toBeUndefined();
+    });
+
+    it("are missing, never made up, when the router leaves one out or says something else", async () => {
+      for (const wrong of [null, "none", {}, { ...budgets, image: undefined }, { ...budgets, image: { used: 1, unit: "usd", period: "month" } }, { ...budgets, image: budget(0, 3, { unit: "tokens" }) }]) expect(await partsWith(["image", "speak"], wrong)).toBeUndefined();
+    });
+  });
+
   it("is off without both settings, and sends the token only over https", async () => {
     const fetcher = answers({ keys: [] });
     for (const wrong of [{}, { ...env, CLASSROOM_ROUTER_USAGE_TOKEN: " " }, { ...env, CLASSROOM_ROUTER_USAGE_URL: "" }, { ...env, CLASSROOM_ROUTER_USAGE_URL: "http://router.example/admin/keys" }]) expect(await readCodeUse(wrong, fetcher)).toEqual({ state: "off" });

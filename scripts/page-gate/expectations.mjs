@@ -289,6 +289,13 @@ export const APIS = [
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {
+    // The gate sends no body, so no key's limit changes.
+    route: "/api/admin/router-keys/prompt-limit",
+    method: "PUT",
+    path: "/api/admin/router-keys/prompt-limit",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
     // The gate sends no body, so no key is stopped.
     route: "/api/admin/router-keys/state",
     method: "POST",

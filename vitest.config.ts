@@ -4,6 +4,8 @@ import { defineConfig } from "vitest/config";
 // Unit tests run in plain Node (lib/ and the page-error gate in scripts/). Keep them away from vite.config.ts, which loads
 // the Cloudflare and vinext plugins for the app build.
 export default defineConfig({
+  // tsconfig.json leaves JSX as it is, for the app build. A test that loads a page needs it compiled.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     // Same "@/*" alias as tsconfig.json, so tests can import app code.
     alias: { "@/": fileURLToPath(new URL("./", import.meta.url)) },

@@ -3,6 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { CodeUseView } from "@/app/admin/tokens/code-use-view";
 import type { CodeUse } from "@/lib/ai/code-use";
+import type { KeyPart, TokenLimit } from "@/lib/ai/limit-names";
 import type { KeyHolder } from "@/lib/ai/router-keys";
 
 const meta = { title: "Pages/CodeUse", parameters: { layout: "padded" } } satisfies Meta;
@@ -53,6 +54,35 @@ export const Staff: Story = {
     await expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+const part = (name: KeyPart["name"], used: number, more: Partial<KeyPart> = {}): KeyPart => ({ name, used, limit: 1.5, unit: "usd", period: "month", ...more });
+
+/** Under each key, what it used of each part it works for. A key for Claude Code alone has that in its own row. */
+export const StaffSeesLimits: Story = {
+  render: () => (
+    <CodeUseView
+      use={{
+        state: "ok",
+        keys: [{ ...key("4", 4.2), limit: 8, parts: [part("code", 4.2, { limit: 8 })] }, { ...key("1", 1.35), limit: 8, parts: [part("code", 1.35, { limit: 8 }), part("safety", 0.004)] }],
+        models: [{ id: "6", name: "models-6", parts: [part("claude", 0.75, { limit: 0.8, period: "hour" }), part("generate", 0.31, { limit: null }), part("summarize", 1.5), part("image", 0, { limit: 3 }), part("embed", 0, { limit: 0 }), part("speak", 1200, { limit: 9000, unit: "credits" })] }, { id: "7", name: "models-7" }],
+      }}
+      people={people}
+      now={now}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const partsOf = (name: string) => within(canvas.getByRole("list", { name: `Limits of key ${name}` })).getAllByRole("listitem").map(({ textContent }) => textContent);
+    await expect(canvas.queryByRole("list", { name: "Limits of key code-4" })).toBeNull();
+    await expect(partsOf("code-1")).toEqual(["Safety checksless than $0.01 of $1.50 a month"]);
+    await expect(partsOf("models-6")).toEqual(["Claude models, all together$0.75 of $0.80 an hour Close to the limit", "Text$0.31 used this month, with no limit for the month", "Summaries$1.50 of $1.50 a month Used up", "Speech1,200 credits of 9,000 credits a month"]);
+    await userEvent.click(canvas.getByText(/^2 more, not used/));
+    await expect(partsOf("models-6 for what it didn't use")).toEqual(["Making images$0.00 of $3.00 a month", "Embeddings$0.00 used this month. Turned off now"]);
+    // Never a made-up number.
+    await expect(canvas.getByText("The classroom router didn't say what this key used, or its limits.")).toBeVisible();
+    await expect(canvas.getByText(/still stop at the hourly limit/)).toBeVisible();
   },
 };
 
@@ -190,6 +220,52 @@ export const StaffKeyRefused: Story = {
       const screen = await createFor(canvasElement);
       await expect(await screen.findByRole("alert")).toHaveTextContent("The classroom router refused");
       await expect(screen.queryByRole("textbox", { name: "The key" })).toBeNull();
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
+
+const everyKey: TokenLimit = { name: "prompt", value: 60_000, standard: 60_000, set: false, min: 1000, max: 400_000 };
+
+/** One key can send longer prompts than the others. A key for images alone, or one that's off, has no button. */
+export const RaisePromptLimit: Story = {
+  render: () => (
+    <CodeUseView
+      use={{
+        state: "ok",
+        keys: [{ ...key("1", 2.7), prompt: { limit: 60_000, own: null } }, { ...key("2", 1), state: "off", prompt: { limit: 60_000, own: null } }],
+        models: [{ id: "6", name: "models-6", prompt: { limit: 90_000, own: 90_000 } }, { id: "7", name: "models-7" }],
+      }}
+      people={people}
+      now={now}
+      prompt={everyKey}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    const send = spyOn(window, "fetch").mockImplementation(async () => new Response('{"ok":true}'));
+    try {
+      await expect(canvas.getAllByRole("button", { name: /^Prompt limit/ }).map((button) => button.textContent)).toEqual(["Prompt limit of key code-1", "Prompt limit of key models-6"]);
+      await expect(canvas.getByRole("cell", { name: "models-6 Prompts up to 90,000 tokens" })).toBeVisible();
+      await userEvent.click(canvas.getByRole("button", { name: "Prompt limit of key code-1" }));
+      const box = screen.getByLabelText("Tokens in one prompt");
+      await expect(box).toHaveValue("");
+      await userEvent.type(box, "60000");
+      await expect(box).toHaveAccessibleDescription("Type a whole number over 60,000, up to 400,000.");
+      await expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.clear(box);
+      await userEvent.type(box, "120000{Enter}");
+      await expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/prompt-limit", expect.objectContaining({ method: "PUT", body: JSON.stringify({ routerId: "1", tokens: 120_000 }) }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      // An empty box takes the key's own limit away.
+      await userEvent.click(canvas.getByRole("button", { name: "Prompt limit of key models-6" }));
+      await expect(screen.getByLabelText("Tokens in one prompt")).toHaveValue("90000");
+      await userEvent.clear(screen.getByLabelText("Tokens in one prompt"));
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/prompt-limit", expect.objectContaining({ body: JSON.stringify({ routerId: "6", tokens: null }) }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     } finally {
       send.mockRestore();
     }
