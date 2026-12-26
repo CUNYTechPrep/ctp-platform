@@ -1,5 +1,5 @@
 name: Data question
-description: A Data team analysis, model or dashboard.
+description: An analysis, model or dashboard on the platform's data.
 labels: ["type: data"]
 body:
   - type: textarea

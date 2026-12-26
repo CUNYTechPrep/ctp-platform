@@ -1,4 +1,4 @@
-# Data for fellows and the Data teams
+# Data for fellows and the software factory teams
 
 Two rules keep fellows away from each other's private data:
 
@@ -6,7 +6,8 @@ Two rules keep fellows away from each other's private data:
    database is filled by `pnpm db:seed` with invented people. No real person's
    row is ever copied into one. The only real people on staging are the ones who
    signed in there to try it.
-2. **The Data teams read masked views.** When a Data team needs numbers from
+2. **The software factory teams read masked views.** They're the teams that build AI
+   applications, called Data teams in older records. When one needs numbers from
    production, it signs in to Neon with a read-only role that can only see the
    `analytics` schema: views with every personal field removed.
 
@@ -66,7 +67,7 @@ If you signed in to your own local database with your real email or GitHub accou
 run `SEED_ALLOW_REAL_USERS=1 pnpm db:seed`. Only do that on a database on your own
 machine.
 
-## Masked views for the Data teams
+## Masked views for the software factory teams
 
 The migration `20261221180000_analytics_views` creates the `analytics` schema:
 
@@ -118,7 +119,7 @@ It has `USAGE` on `analytics` and `SELECT` on every view there, now and in later
 migrations, and no rights on the app tables. The views run with their owner's
 rights, so the reader needs nothing else.
 
-Ryan's setup, once per Data team, in the Neon SQL editor on the production
+Ryan's setup, once per software factory team, in the Neon SQL editor on the production
 branch, as the owner role. Create the login with SQL, **not** with **Roles →
 New role** in the console: console-made roles join `neon_superuser`, which
 can read every table, and that membership can't be removed.
@@ -134,12 +135,12 @@ SELECT has_table_privilege('data_tuesday', 'public.users', 'SELECT');
 ```
 
 Then give the team the connection string for that role through the team's
-private channel, never in the repo. If a Data team role was already made in
+private channel, never in the repo. If a team's role was already made in
 the console, delete it there and make it again with SQL.
 
 ## Local practice
 
-Data teams can practise every query on their own dev database first:
+The teams can practise every query on their own dev database first:
 
 ```bash
 pnpm db:deploy && pnpm db:seed

@@ -2,7 +2,7 @@
 
 Every team builds on one Postgres schema (`prisma/schema.prisma`), so a schema
 change can break another team's module, the masked `analytics` views or a
-Data team's queries. This is the process for any change under `prisma/`.
+software factory team's queries. This is the process for any change under `prisma/`.
 
 ## Steps
 
@@ -20,7 +20,7 @@ Data team's queries. This is the process for any change under `prisma/`.
 
 5. **Hand-written SQL** goes at the end of the new `migration.sql`: CHECK
    constraints, views, data backfills. If the table holds people's data and
-   the Data teams need it, add a masked view in `analytics` in the same
+   the software factory teams need it, add a masked view in `analytics` in the same
    migration (rules in [data-teams.md](data-teams.md)).
 6. **Commit the schema and the migration together**, in their own commit.
 7. **Open the PR.** CI runs the checks below. The Platform rotation and the
@@ -36,7 +36,7 @@ Data team's queries. This is the process for any change under `prisma/`.
 | A new migration's timestamp is newer than every migration on the base | Migrations run in name order; an older name would run out of order | same |
 | A migration folder holds only `migration.sql` | Prisma reads only that file | same |
 | Every schema change has a migration, and every migration matches the schema | Otherwise the next `pnpm db:migrate` creates a surprise migration for someone else | `pnpm db:check` in the main CI job |
-| Views in `analytics` hide personal fields | The Data teams' rule | `lib/analytics/views.test.ts` |
+| Views in `analytics` hide personal fields | The software factory teams' rule | `lib/analytics/views.test.ts` |
 
 The check only runs again when your PR changes. So if someone merges a migration
 while yours is open, it still looks green until you update the branch, which GitHub

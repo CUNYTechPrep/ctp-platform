@@ -213,4 +213,13 @@ describe("stuck", () => {
     expect(await saver.flush()).toBe(true);
     expect(send).toHaveBeenCalledExactlyOnceWith({ body: "a", expectedUpdatedAt: "1", saveId: "before.5" });
   });
+
+  it("says that it's not kept anymore once the browser's copy is gone", () => {
+    let there = true;
+    const saver = createDraftSaver({ updatedAt: null, send: vi.fn<Send>(async () => null), onState: () => {}, keep: (work) => work !== null, has: () => there });
+    saver.change({ body: "a" });
+    expect(saver.kept).toBe(true);
+    there = false;
+    expect(saver.kept).toBe(false);
+  });
 });

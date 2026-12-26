@@ -11,6 +11,11 @@ import { kudoSentence, MAX_KUDOS, MAX_KUDO_CHARS, MAX_WHO_CHARS, namedKudos, typ
 export type Helper = { name: string; section: string };
 
 const NO_ONE = "No one this week";
+const plain = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "");
+const isNoOne = (who: string) => plain(who) === plain(NO_ONE);
+const SHORT_FOR_NO_ONE = ["no one", "noone", "no-one", "nobody"];
+/** The name they started, when they type in the box that says "No one this week" or delete from it. */
+const nameOver = (typed: string) => (typed.startsWith(NO_ONE) ? typed.slice(NO_ONE.length).trimStart() : typed.length > 1 && NO_ONE.startsWith(typed) ? "" : typed);
 const NEW_KUDO: Kudo = { who: "", helpedWith: "", now: "" };
 
 export function KudosToRead({ kudos }: { kudos: Kudos }) {
@@ -42,14 +47,20 @@ export function KudosBox({ kudos: { noOne, people }, helpers, readOnly, onChange
   const save = (next: Kudo[]) => onChange({ noOne: false, people: next });
   const patch = (at: number, values: Partial<Kudo>) => save(lines.map((line, index) => (index === at ? { ...line, ...values } : line)));
   // It's only an answer on its own, so it isn't in the list once there's a second person.
-  const options = [...(lines.length === 1 ? [{ value: NO_ONE }] : []), ...helpers.map(({ name, section }) => ({ value: name, hint: section }))];
+  const options = [...(lines.length === 1 ? [{ value: NO_ONE, last: true }] : []), ...helpers.map(({ name, section }) => ({ value: name, hint: section }))];
 
   function changeWho(at: number, who: string) {
-    if (lines.length === 1 && who === NO_ONE) {
+    if (lines.length === 1 && isNoOne(who)) {
       if (!noOne) setBefore(lines[0]!);
       onChange({ noOne: true, people: [] });
-    } else if (noOne) save([{ ...before, who }]);
+    } else if (noOne) save([{ ...before, who: nameOver(who) }]);
     else patch(at, { who });
+  }
+
+  /** "No one" on its own is that answer too, but only once they've left the box. It could still become a name. */
+  function leaveWho() {
+    const { who, helpedWith, now } = lines[0]!;
+    if (!readOnly && !noOne && lines.length === 1 && SHORT_FOR_NO_ONE.includes(plain(who)) && !(helpedWith + now).trim()) changeWho(0, NO_ONE);
   }
 
   return (
@@ -59,7 +70,7 @@ export function KudosBox({ kudos: { noOne, people }, helpers, readOnly, onChange
       {lines.map(({ who, helpedWith, now }, index) => (
         <div key={index} role="group" aria-label={`Person ${index + 1}`} className="grid gap-3 not-first-of-type:border-t not-first-of-type:border-border not-first-of-type:pt-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-            <Combobox label="Who helped you" className="w-full sm:w-56" placeholder="Pick or type a name" value={who} options={options} noMatch="No fellow has that name. You can still use it." maxLength={MAX_WHO_CHARS} readOnly={readOnly} autoFocus={added && index === lines.length - 1} onChange={(value) => changeWho(index, value)} />
+            <Combobox label="Who helped you" className="w-full sm:w-56" placeholder="Pick or type a name" value={who} options={options} noMatch="No fellow has that name. You can still use it." maxLength={MAX_WHO_CHARS} readOnly={readOnly} autoFocus={added && index === lines.length - 1} onChange={(value) => changeWho(index, value)} onLeave={leaveWho} />
             {!noOne && (
               <>
                 <span>helped me with</span>

@@ -10,7 +10,7 @@ toggle and the menus. The decision is in [Storybook 11 with its Vitest integrati
 pnpm storybook         Storybook dev server on http://localhost:6006
 pnpm build-storybook   static Storybook in storybook-static/ (git-ignored)
 pnpm test:stories      every story, in both themes (needs Chromium; no database)
-pnpm test              unit tests for lib/ and scripts/ (unchanged)
+pnpm test              unit tests for lib/ and scripts/
 pnpm test:all          pnpm test, then pnpm test:stories
 ```
 
@@ -37,7 +37,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import { Button } from "@/components/ui/button";
 
 const meta = {
-  title: "UI/Button",              // "UI/…" components/ui, "CTP/…" components/ctp, "Pages/…" pages
+  title: "UI/Button",              // "UI/…" components/ui, "CTP/…" components/ctp, "Homework/…" components/homework, "Pages/…" pages
   component: Button,
   args: { children: "Save profile" },
 } satisfies Meta<typeof Button>;
@@ -163,15 +163,20 @@ component with fixture data:
 | --- | --- | --- |
 | `app/sign-in` | `app/sign-in/sign-in-view.tsx` | `pages/sign-in` |
 | `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
+| `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
+| `app/invite/[token]` | `app/invite/[token]/invite-view.tsx` | `pages/invite` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/people/[slug]` | `app/people/[slug]/profile-view.tsx` | `pages/public-profile` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
-| `app/admin/invitations` | `app/admin/invitations/invitations-view.tsx` | `pages/admin-invitations`, `pages/invitation-form` |
+| `app/admin/invitations` | `invitations-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
+| `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |
+
+The homework pages are built from `components/homework/`, with the stories beside each component.
 
 The extracted components take plain values. The page still does the access check
 and the query, and computes the values it passes in. The page-error gate and the
-unit tests cover those pages after the split (see the build record for the run).
+unit tests cover those pages.
 
 ## CI
 
@@ -180,7 +185,7 @@ unit tests cover those pages after the split (see the build record for the run).
 1. `pnpm test:stories`: every story, both themes, with axe and the interactions.
 2. `pnpm build-storybook`: the static build, so a story that does not compile fails.
 
-The page-error gate (`pnpm build`, then `pnpm verify:pages:selftest`) is unchanged.
+The [page-error gate](page-error-gate.md) runs after these.
 
 ## Evidence (how the checks were shown to fail)
 

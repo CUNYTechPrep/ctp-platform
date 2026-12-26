@@ -74,12 +74,13 @@ export function findQuote(quote: string, theirs: readonly string[]): string | nu
   return null;
 }
 
-/** The same in one text, and where it ends there. */
-export function whereQuote(quote: string, text: string): { said: string; end: number } | null {
+/** The same in one text, and where it is there. `whole` is for whole words only, so "no" isn't in "know". */
+export function whereQuote(quote: string, text: string, whole = false): { said: string; start: number; end: number } | null {
   if (quote.trim().length < 2) return null;
   const words = quote.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const found = new RegExp(words.join("\\s+")).exec(text);
-  return found && { said: found[0].replace(/\s*\n\s*/g, " "), end: found.index + found[0].length };
+  const [before, after] = whole ? [/^\w/.test(quote.trim()) ? "(?<!\\w)" : "", /\w$/.test(quote.trim()) ? "(?!\\w)" : ""] : ["", ""];
+  const found = new RegExp(before + words.join("\\s+") + after).exec(text);
+  return found && { said: found[0].replace(/\s*\n\s*/g, " "), start: found.index, end: found.index + found[0].length };
 }
 
 /** What is wrong with something Haiku says about them. It helps them practice, and it's never a grade. */

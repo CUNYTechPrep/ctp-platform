@@ -24,7 +24,7 @@ import type { Drawn } from "@/lib/homework/describe-drawing";
 import type { DiagramKind } from "@/lib/homework/diagram";
 import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
-import type { KeptWork } from "@/lib/homework/kept-work";
+import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview, TestsRun } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
@@ -55,7 +55,7 @@ export type AnswerProps = DraftOwner & {
   /** The problem, when this lays it out: as the first turn of the chat if there is an interviewer, and above or beside their work if not. */
   beside?: ReactNode;
   /** Work from this browser that wasn't saved. It's in the boxes already, and gets saved first. */
-  restored?: KeptWork;
+  restored?: Copy;
   /** Stories pass their own. */
   send?: Send;
   makeRunner?: () => Runner;
@@ -73,10 +73,10 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ title, opening, changed, ...chat }: { title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
+function InterviewBox({ title, opening, changed, ready, ...chat }: { title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const talk = useInterview(chat);
-  return <InterviewChat title={title} opening={opening} talk={talk} changed={changed} />;
+  return <InterviewChat title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
 }
 
 /** The work is in a repo, so they only turn in its link. */
@@ -218,9 +218,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   }
 
   const interviewer = interview && mode !== "look" && (
-    <div inert={!ready}>
-      <InterviewBox title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
-    </div>
+    <InterviewBox title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (

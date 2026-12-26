@@ -101,6 +101,51 @@ export const StartsWithTheProblem: Story = {
   },
 };
 
+/** A reply doesn't take them away from what they went up to read, and what they send themselves is shown. */
+export const ReadingWhileItAnswers: Story = {
+  beforeEach: keep(finished),
+  play: async ({ canvasElement }) => {
+    const answers: ((value: { status: number; data: unknown }) => void)[] = [];
+    post.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const canvas = within(canvasElement);
+    const log = canvas.getByRole("log");
+    const atEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+    await userEvent.type(canvas.getByLabelText("Your message"), "And then?{Enter}");
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await waitFor(() => expect(atEnd()).toBe(true));
+    await userEvent.click(canvas.getByRole("button", { name: "Back to the problem" }));
+    await waitFor(() => expect(log.scrollTop).toBe(0));
+    // The browser says that it scrolled a moment after it did.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    answers[0]!({ status: 200, data: { interview: { ...fresh, sent: 4 }, said: [{ position: 11, kind: "MESSAGE", text: "And then?", tier: null }, { position: 12, kind: "ANSWER", text: "Then you build it.", tier: null }] } });
+    await expect(await canvas.findByText("Then you build it.")).toBeInTheDocument();
+    await expect(log.scrollTop).toBe(0);
+    await userEvent.type(canvas.getByLabelText("Your message"), "OK{Enter}");
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await waitFor(() => expect(atEnd()).toBe(true));
+  },
+};
+
+/** When the first message can't be sent there's no chat yet, so it's back at the problem. */
+export const FirstMessageFails: Story = {
+  render: (args) => (
+    // Small enough that the problem alone has to scroll.
+    <div className="[&_[role=log]]:max-h-24">
+      <Chat {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 503, data: { interview: fresh, message: "The interviewer can't answer right now." } });
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Your message"), "Hello?{Enter}");
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("can't answer right now"));
+    await waitFor(() => expect(canvas.getByRole("log").scrollTop).toBe(0));
+    // Where their words go is said before they send any.
+    const [note, send] = [canvas.getByText(/go to Claude the way you wrote them/), canvas.getByRole("button", { name: "Send" })];
+    await expect(note.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+};
+
 /** Before anyone has said anything there's nowhere to go back from. */
 export const BeforeTheFirstMessage: Story = {
   play: async ({ canvasElement }) => {

@@ -53,12 +53,12 @@ must equal the `module` column.
 3. Tests in `lib/events/record.test.ts` check every catalog name and every
    property name automatically.
 
-Changing an event's meaning breaks the Data teams' queries. Add a new name
+Changing an event's meaning breaks the software factory teams' queries. Add a new name
 instead (`showcase.project.viewed` stays; add `showcase.project.shared`).
 
 ## No personal data in properties
 
-Properties are read by the Data teams, so they hold ids, enums, counts and
+Properties are read by the software factory teams, so they hold ids, enums, counts and
 yes/no flags only. No names, emails, logins, free text, links or anything a
 person typed. `recordEvent` refuses a property whose name looks personal
 (`lib/analytics/personal-fields.ts`), and the catalog schemas refuse unknown
@@ -77,7 +77,7 @@ fellow's message would get past a name check.
 
 ## Reading events
 
-- Data teams: `analytics.events` (`event_id`, `event_name`, `module`,
+- Software factory teams: `analytics.events` (`event_id`, `event_name`, `module`,
   `person_id`, `subject_type`, `subject_id`, `properties`, `occurred_at`). See
   [data-teams.md](data-teams.md). For a profile, `subject_id` is a code
   that's the same for every visit to that page, and it's empty when someone changed their own.
