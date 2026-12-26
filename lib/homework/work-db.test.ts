@@ -536,6 +536,24 @@ describe("the weekly entry", () => {
     }
   });
 
+  it("leaves out who the directory hides, also before they open their homework", async () => {
+    const named = async () => (await loadHelpers(db, cohortId, people.cy!.id)).map(({ name }) => name);
+    const late = await db.user.create({ data: { name: "late", email: `late-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `new-${RUN}` } });
+    try {
+      expect(await named()).toEqual(["ana", "bo", "late"]);
+      await db.profile.createMany({ data: [{ userId: late.id, slug: `late-${RUN}`, visibility: "PRIVATE" }, { userId: people.ana!.id, slug: `ana-${RUN}`, visibility: "PLATFORM" }] });
+      expect(await named()).toEqual(["ana", "bo"]);
+      await db.profile.update({ where: { userId: people.ana!.id }, data: { visibility: "PRIVATE" } });
+      expect(await named()).toEqual(["bo"]);
+      await db.user.update({ where: { id: people.bo!.id }, data: { status: "SUSPENDED" } });
+      expect(await named()).toEqual([]);
+    } finally {
+      await db.user.update({ where: { id: people.bo!.id }, data: { status: "ACTIVE" } });
+      await db.profile.deleteMany({ where: { userId: people.ana!.id } });
+      await db.user.delete({ where: { id: late.id } });
+    }
+  });
+
   it("shows the ones from other weeks to the fellow and at a review", async () => {
     for (const week of [1, 2]) await submit("cy", `self-advocacy-${week}`, await saved("cy", `self-advocacy-${week}`, { expectedUpdatedAt: null, claims: claimsOf(`Week ${week} went well.`) }));
     await saved("ana", "self-advocacy-1", { expectedUpdatedAt: null, claims: { ...NO_CLAIMS, execution: { ...NO_CLAIMS.execution, text: "Not ready yet." } } });
