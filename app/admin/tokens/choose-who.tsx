@@ -55,7 +55,7 @@ export function ChooseWho({ keyId, keyName, who, free }: { keyId: string; keyNam
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Who uses key {keyName}?</DialogTitle>
-          <DialogDescription>They see what it used on their homework page. Fellows with another key aren&apos;t in the list.</DialogDescription>
+          <DialogDescription>They see what it used on their profile. Fellows with another key aren&apos;t in the list.</DialogDescription>
         </DialogHeader>
         <Select value={picked} onValueChange={setPicked} disabled={busy}>
           <SelectTrigger className="w-full" aria-label="Fellow">

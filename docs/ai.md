@@ -113,12 +113,12 @@ and tries once more. After that the fellow gets the written version.
 
 ### What it used
 
-Fellows see their daily limits on `/homework` (`lib/homework/limits-today.ts`), counted with the
+Fellows see their daily limits on their profile (`lib/homework/limits-today.ts`), counted with the
 same filters that enforce them. `lib/homework/quota.ts` has the projection and when it warns.
 
 `lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens`,
 and instructors see each piece of homework at the bottom of `/homework`. A fellow sees
-only their own there (`loadOwnTokens`). A hint from the
+only their own, on their profile, and staff see it there too (`lib/ai/help-use.ts`). A hint from the
 interviewer is saved twice, as a hint and as a line of the chat, and counts once. A message that
 got no answer, or that sounded like someone is in trouble, isn't saved, so its tokens
 are missing. The router's own count is the one to pay by.
@@ -127,7 +127,7 @@ are missing. The router's own count is the one to pay by.
 
 Fellows use Claude Code with a router key of their own, with a budget for each calendar month
 in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens` and
-for the fellow's own `/homework`.
+for the fellow's own profile.
 
 | Setting | What it is |
 | --- | --- |

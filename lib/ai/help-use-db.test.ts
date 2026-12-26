@@ -1,0 +1,74 @@
+// Who gets what a fellow used of Claude's help, on the fellow's profile, against the
+// local Postgres (DATABASE_URL). Fixtures have a per-run suffix and are removed in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import { ROLES } from "../roles";
+import type { CodeUse } from "./code-use";
+import { loadHelpUse } from "./help-use";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the help use tests (see .env)");
+
+const RUN = randomUUID().slice(0, 8);
+const NOW = new Date("2027-02-10T17:00:00Z");
+const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = prisma as unknown as Db;
+const ids = { ana: "", ben: "", cohort: "", item: "" };
+const spend = (id: string, used: number) => ({ id: `${RUN}-${id}`, name: `code-${id}`, used, limit: 5 });
+const router = vi.fn(async (): Promise<CodeUse> => ({ state: "ok", keys: [spend("ana", 4), spend("ben", 1)] }));
+const load = (reader: Parameters<typeof loadHelpUse>[1], fellowId = ids.ana, read = router) => loadHelpUse(db, reader, fellowId, NOW, read);
+
+beforeAll(async () => {
+  for (const name of ["ana", "ben"] as const) ids[name] = (await db.user.create({ data: { name, email: `help-${name}-${RUN}@ctp-test.example`, role: "FELLOW" } })).id;
+  ids.cohort = (await db.cohort.create({ data: { name: RUN, slug: `help-${RUN}`, season: "SPRING", year: 2098 } })).id;
+  await db.section.create({ data: { cohortId: ids.cohort, name: "Friday", slug: "friday", members: { create: [{ githubLogin: `ana-${RUN}`, role: "FELLOW", userId: ids.ana }] } } });
+  ids.item = (await db.homeworkItem.create({ data: { cohortId: ids.cohort, slug: `help-${RUN}`, week: 1, position: 1, kind: "CODE", sheetHeading: "Help", versions: { create: { number: 1, title: "A small problem", prompt: "", contentHash: RUN, publishedAt: NOW } } } })).id;
+  await db.logRead.create({ data: { itemId: ids.item, userId: ids.ana, tokensIn: 400, tokensOut: 40, createdAt: NOW } });
+  await db.codeKey.createMany({ data: [{ id: `${RUN}-ana`, userId: ids.ana }, { id: `${RUN}-ben`, userId: ids.ben }] });
+});
+afterAll(async () => {
+  await db.homeworkItem.deleteMany({ where: { id: ids.item } });
+  await db.cohort.deleteMany({ where: { id: ids.cohort } });
+  await db.user.deleteMany({ where: { id: { in: [ids.ana, ids.ben] } } });
+  await prisma.$disconnect();
+});
+
+describe("what a fellow used, on their profile", () => {
+  it("is there for the fellow, with their own numbers", async () => {
+    const use = await load({ id: ids.ana, roles: ["FELLOW"] });
+    expect(use).toMatchObject({ own: true, tokens: [{ title: "A small problem", used: { tokensIn: 400, tokensOut: 40 } }], code: { id: `${RUN}-ana`, used: 4 } });
+    expect(use!.limits.map(({ name, quota }) => [name, quota.used])).toContainEqual(["Agent logs", 1]);
+    // Nothing about anyone else's key.
+    expect(JSON.stringify(use)).not.toContain(`${RUN}-ben`);
+  });
+
+  it("is there for staff, also with another role", async () => {
+    expect(await load({ id: "someone", roles: ["STAFF"] })).toMatchObject({ own: false, code: { used: 4 } });
+    expect(await load({ id: "someone", roles: ["ALUMNI", "STAFF"] })).toMatchObject({ own: false });
+  });
+
+  it.each(ROLES.filter((role) => role !== "STAFF"))("isn't there for someone else who is %s", async (role) => {
+    router.mockClear();
+    expect(await load({ id: ids.ben, roles: [role] })).toBeNull();
+    expect(router).not.toHaveBeenCalled();
+  });
+
+  it("isn't there for a signed-out visitor", async () => {
+    expect(await load(null)).toBeNull();
+  });
+
+  it("isn't on the profile of someone in no section", async () => {
+    expect(await load({ id: ids.ben, roles: ["FELLOW"] }, ids.ben)).toBeNull();
+  });
+
+  it("says so when the router has no answer, or doesn't know the key", async () => {
+    const answers: CodeUse[] = [{ state: "off" }, { state: "unavailable" }, { state: "ok", keys: [spend("ben", 1)] }];
+    for (const answer of answers) expect(await load({ id: ids.ana, roles: ["FELLOW"] }, ids.ana, vi.fn(async () => answer))).toMatchObject({ code: "unavailable" });
+  });
+});

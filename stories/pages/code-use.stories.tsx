@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { CodeUseView } from "@/app/admin/tokens/code-use-view";
-import { OwnCodeUse } from "@/app/homework/code-use";
 import type { CodeUse } from "@/lib/ai/code-use";
 
 const meta = { title: "Pages/CodeUse", parameters: { layout: "padded" } } satisfies Meta;
@@ -40,21 +39,3 @@ export const Staff: Story = {
 
 export const StaffNotSetUp: Story = { render: () => <CodeUseView use={{ state: "off" }} fellows={fellows} now={now} /> };
 export const StaffNoAnswer: Story = { render: () => <CodeUseView use={{ state: "unavailable" }} fellows={fellows} now={now} /> };
-
-/** Only their own key is on the page. */
-export const Fellow: Story = {
-  render: () => <OwnCodeUse use={use} keyId="2" now={now} />,
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement).toHaveTextContent("$3.00 of $5.00 used, $2.00 left");
-    await expect(canvasElement).toHaveTextContent("At this pace it runs out around Mar 26. It starts over on Apr 1.");
-  },
-};
-
-/** Never a zero when the numbers aren't there. */
-export const FellowNotAvailable: Story = {
-  render: () => <OwnCodeUse use={{ state: "unavailable" }} keyId="2" now={now} />,
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement).toHaveTextContent("What you used isn't available right now.");
-    await expect(canvasElement).not.toHaveTextContent("$");
-  },
-};
