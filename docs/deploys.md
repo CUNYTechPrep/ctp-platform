@@ -23,7 +23,9 @@ and the page-error gate) on every push and PR. After it passes:
   URL without changing what staging serves, and CI comments the URL on the PR
   (one comment, updated on each push). Skipped for forks, and for PRs that
   change `prisma/migrations`, because previews share the staging database and
-  staging only gets migrations from `main`.
+  staging only gets migrations from `main`. A failed upload, or one without a
+  preview URL, fails the job. The comment then still has the last preview that
+  worked, and it names its commit.
 - **deploy-staging** (pushes to `main`): `pnpm db:deploy`, `pnpm db:seed`
   (refuses a database that real people were in first, see
   [data-teams.md](data-teams.md#the-seed-refuses-real-people)),
