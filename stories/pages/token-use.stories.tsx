@@ -79,7 +79,7 @@ const limits = [limit("Interviewer messages", 60, every(12, 9)), limit("Drawings
 
 /** On a fellow's own profile. Each limit for today: fine, too fast, nearly out, and out. */
 export const OnTheirProfile: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: true, limits, tokens: OWN, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10 }] }} />,
+  render: () => <HelpUseSection now={now} use={{ own: true, limits, tokens: OWN, models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10 }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 2, name: "Your AI help" })).toBeVisible();
@@ -98,10 +98,10 @@ export const OnTheirProfile: Story = {
 
 /** For staff, on a fellow's profile. Nothing used yet, and no answer from the router: never a zero for that. */
 export const ForStaff: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: false, limits: [limit("Interviewer messages", 60, []), limit("Hints", 12, [])], tokens: [], code: "unavailable" }} />,
+  render: () => <HelpUseSection now={now} use={{ own: false, limits: [limit("Interviewer messages", 60, []), limit("Hints", 12, [])], tokens: [], code: "unavailable", models: "unavailable" }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("heading", { level: 2, name: "AI help" })).toBeVisible();
-    await expect(canvasElement).toHaveTextContent("These numbers aren't available right now.");
+    await expect(within(canvasElement).getAllByText(/These numbers aren't available right now\./)).toHaveLength(2);
     await expect(canvasElement).not.toHaveTextContent("$");
   },
 };
@@ -110,12 +110,41 @@ export const NothingOnTheHomeworkPage: Story = { render: () => <TokenTable items
 
 /** Each key has a budget of its own, so each has a graph with its name. */
 export const FellowWithTwoKeys: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], code: [{ id: "1", name: "code-1", used: 8.4, limit: 10, expires: "2098-05-16T04:00:00.000Z" }, { id: "2", name: "code-2", used: 1, limit: 10, state: "paused" }] }} />,
+  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10, expires: "2098-05-16T04:00:00.000Z" }, { id: "2", name: "code-2", used: 1, limit: 10, state: "paused" }] }} />,
   play: async ({ canvasElement }) => {
     const [first, second] = within(canvasElement).getAllByRole("figure");
     await expect(first).toHaveTextContent(/Key code-1.*\$8\.40 of \$10\.00/);
     await expect(second).toHaveTextContent(/Key code-2.*\$1\.00 of \$10\.00/);
     await expect(within(canvasElement).getByText("Key code-1 works until May 15, 2098.")).toBeVisible();
     await expect(within(canvasElement).getByText("Key code-2 is paused. Ask staff about it.")).toBeVisible();
+  },
+};
+
+/** Someone who can only look: each part of their own key, with its limit. A key the router said nothing about has no numbers. */
+export const FellowWithModelKeys: Story = {
+  render: () => (
+    <HelpUseSection
+      now={now}
+      use={{
+        own: true,
+        limits: [],
+        tokens: [],
+        code: null,
+        models: [
+          { id: "6", name: "models-6", expires: "2098-05-16T04:00:00.000Z", parts: [{ name: "claude", used: 0.12, limit: 0.8, unit: "usd", period: "hour" }, { name: "generate", used: 0.31, limit: null, unit: "usd", period: "month" }, { name: "image", used: 3, limit: 3, unit: "usd", period: "month" }, { name: "speak", used: 1200, limit: 9000, unit: "credits", period: "month" }] },
+          { id: "7", name: "models-7", state: "paused" },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const parts = within(canvas.getByRole("list", { name: "Limits of key models-6" })).getAllByRole("listitem").map(({ textContent }) => textContent);
+    await expect(parts).toEqual(["Claude models, all together$0.12 of $0.80 an hour", "Text$0.31 used this month, with no limit for the month", "Making images$3.00 of $3.00 a month Used up", "Speech1,200 credits of 9,000 credits a month"]);
+    await expect(canvas.getByText(/still stop at the hourly limit/)).toBeVisible();
+    await expect(canvas.getByText(/is paused\. Ask staff about it\./)).toBeVisible();
+    await expect(canvas.getByText("These numbers aren't available right now.")).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
   },
 };

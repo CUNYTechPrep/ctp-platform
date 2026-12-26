@@ -1,17 +1,31 @@
-// Reads what each Claude Code key spent from CTP's classroom router (docs/ai.md).
+// Reads what each key spent, and its limits, from CTP's classroom router (docs/ai.md).
 // Server only: the token stays here, and a fellow's page gets only their own key's sums.
 
 import { z } from "zod";
 
 import { readRuntimeEnv, stringVar, type RuntimeEnv } from "../env";
 import type { CodeUse } from "./code-use";
+import { partsOf, type KeyPart } from "./limit-names";
 
 const TIMEOUT_MS = 3_000;
 const KEEP_MS = 60_000;
 
 const answerSchema = z.object({
-  keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), state: z.enum(["paused", "off"]).optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().nonnegative().optional() })),
+  keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), state: z.enum(["paused", "off"]).optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().nonnegative().optional(), budgets: z.record(z.string(), z.unknown()).optional().catch(undefined) })),
 });
+/** Only null is no limit. Anything else that isn't a number is something we don't know. */
+const budgetSchema = z.object({ used: z.number().nonnegative(), limit: z.number().nonnegative().nullable(), unit: z.enum(["usd", "credits"]), period: z.enum(["month", "hour"]) });
+
+/** What a key used of each part it works for. Undefined when the router left one out, because a list with a gap looks complete. */
+function toParts(scopes: string[], budgets: Record<string, unknown> | undefined): KeyPart[] | undefined {
+  const parts: KeyPart[] = [];
+  for (const name of partsOf(scopes)) {
+    const { success, data } = budgetSchema.safeParse(budgets?.[name]);
+    if (!success) return undefined;
+    parts.push({ name, ...data });
+  }
+  return parts.length > 0 ? parts : undefined;
+}
 
 export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch): Promise<CodeUse> {
   const [url, token] = ["CLASSROOM_ROUTER_USAGE_URL", "CLASSROOM_ROUTER_USAGE_TOKEN"].map((name) => stringVar(env, name));
@@ -29,10 +43,14 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
       return { state: "unavailable" };
     }
     const { keys } = answerSchema.parse(await response.json());
+    const all = keys.map(({ expires, state, budgets, ...key }) => {
+      const parts = toParts(key.scopes, budgets);
+      return { ...key, about: { id: key.id, name: key.name || key.id, ...(expires ? { expires } : {}), ...(state ? { state } : {}), ...(parts ? { parts } : {}) } };
+    });
     return {
       state: "ok",
-      keys: keys.flatMap(({ id, name, scopes, expires, state, code_usd_used_this_month: used, code_usd_per_month: limit }) => (scopes.includes("code") && used !== undefined && limit !== undefined ? [{ id, name: name || id, used, limit, ...(expires ? { expires } : {}), ...(state ? { state } : {}) }] : [])),
-      models: keys.flatMap(({ id, name, scopes, expires, state }) => (scopes.length > 0 && !scopes.includes("code") ? [{ id, name: name || id, ...(expires ? { expires } : {}), ...(state ? { state } : {}) }] : [])),
+      keys: all.flatMap(({ about, scopes, code_usd_used_this_month: used, code_usd_per_month: limit }) => (scopes.includes("code") && used !== undefined && limit !== undefined ? [{ ...about, used, limit }] : [])),
+      models: all.flatMap(({ about, scopes }) => (scopes.length > 0 && !scopes.includes("code") ? [about] : [])),
     };
   } catch {
     console.error("classroom router: no Claude Code numbers, because it didn't answer in time or not in its format");

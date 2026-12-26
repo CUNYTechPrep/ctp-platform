@@ -27,9 +27,9 @@ export type KeyHolder = {
 type Refusal = { ok: false; status: 404 | 409; message: string };
 export type LinkResult = { ok: true } | Refusal;
 
-/** The router's ids of someone's Claude Code keys. The page checks who's asking. */
-export async function codeKeysOf(db: Db, userId: string): Promise<string[]> {
-  return (await db.routerKey.findMany({ where: { userId, kind: "CODE" }, orderBy: { createdAt: "asc" }, select: { routerId: true } })).map(({ routerId }) => routerId);
+/** The router's ids of someone's keys. The page checks who's asking. */
+export async function keysOf(db: Db, userId: string): Promise<{ routerId: string; kind: KeyKind }[]> {
+  return db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true, kind: true } });
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

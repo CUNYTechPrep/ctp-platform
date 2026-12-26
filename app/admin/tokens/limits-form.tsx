@@ -7,11 +7,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { dollars } from "@/lib/ai/code-use";
-import { LIMIT_NAMES, type RouterLimit, type RouterLimits } from "@/lib/ai/limit-names";
+import { LIMIT_NAMES, limitAmount, PERIODS, type RouterLimit, type RouterLimits } from "@/lib/ai/limit-names";
 
-const amount = ({ unit }: RouterLimit, value: number) => (unit === "usd" ? dollars(value) : `${value.toLocaleString("en-US")} credits`);
-const standardOf = (limit: RouterLimit) => (limit.standard === null ? "no limit of its own" : amount(limit, limit.standard));
+const standardOf = ({ standard, unit }: RouterLimit) => (standard === null ? "no limit of its own" : limitAmount(standard, unit));
 const startOf = ({ set, value }: RouterLimit) => (set && value !== null ? String(value) : "");
 
 /** What's wrong with what they typed, or null. */
@@ -36,8 +34,28 @@ export function LimitsView({ use }: { use: RouterLimits }) {
               : "Every key gets the same ones. At a limit, that part stops working for the key until the month or the hour is over. Months and hours are in UTC."}
         </p>
       </div>
+      {use.state === "ok" && <LimitsNow limits={use.limits} />}
       {use.state === "ok" && <LimitsForm key={JSON.stringify(use.limits)} limits={use.limits} />}
     </section>
+  );
+}
+
+/** What holds at the moment, and whether staff chose it. */
+function LimitsNow({ limits }: { limits: RouterLimit[] }) {
+  return (
+    <div className="grid gap-3">
+      <h3 className="font-heading text-base font-semibold">Now</h3>
+      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        {limits.map((limit) => (
+          <div key={limit.name} className="min-w-0 border-l-2 border-border pl-3">
+            <dt className="text-sm text-muted-foreground">{LIMIT_NAMES[limit.name]}</dt>
+            <dd className="font-medium tabular-nums">{limit.value === null ? "No limit of its own" : limit.value === 0 ? "Turned off" : `${limitAmount(limit.value, limit.unit)} ${PERIODS[limit.period]}`}</dd>
+            <dd className="text-sm text-muted-foreground">{limit.set ? `Set by staff. Default: ${standardOf(limit)}` : "Default"}</dd>
+          </div>
+        ))}
+      </dl>
+      {limits.some(({ name, value }) => value === null && (name === "generate" || name === "vision")) && <p className="text-sm text-muted-foreground">Without a limit of their own, text and images still stop at the hourly limit for all the Claude models together.</p>}
+    </div>
   );
 }
 
@@ -70,7 +88,8 @@ function LimitsForm({ limits }: { limits: RouterLimit[] }) {
   }
 
   return (
-    <form onSubmit={(event) => void save(event)} noValidate className="grid gap-6 rounded-lg border border-border p-4">
+    <form onSubmit={(event) => void save(event)} noValidate aria-labelledby="change-limits" className="grid gap-6 rounded-lg border border-border p-4">
+      <h3 id="change-limits" className="font-heading text-base font-semibold">Change the limits</h3>
       <p className="text-sm text-muted-foreground">Leave a box empty for the default. With 0, nobody can use that part.</p>
       <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
         {limits.map((limit) => {
