@@ -116,6 +116,7 @@ model User {
   submissions             Submission[]
   logReads                LogRead[]
   drawingAsks             DrawingAsk[]
+  aiTries                 AiTries?
   excuseRequests          ExcuseRequest[]          @relation("asksToBeExcused")
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
   shareFlags              ShareFlag[]
@@ -886,6 +887,19 @@ model DrawingAsk {
   @@index([userId, createdAt])
   @@index([itemId])
   @@map("drawing_asks")
+}
+
+/// How often someone asked Haiku on one day, answered or not. One row for each person,
+/// which starts over on their next day. It says nothing about what they asked.
+model AiTries {
+  userId String   @id
+  /// Midnight in New York.
+  day    DateTime
+  tries  Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ai_tries")
 }
 
 /// A fellow asked to be excused from one piece of homework. The reason can be

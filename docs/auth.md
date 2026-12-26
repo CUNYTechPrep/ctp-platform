@@ -51,7 +51,7 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 | --- | --- |
 | Sessions, unused sign-in links, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
 | Profile, picture, badges | Submissions, drafts, hints, excuses, flags |
-| Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `hints` |
+| Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `hints`, and the tries of their last day (`ai_tries`) |
 | Open invitations to them (revoked) | `router_keys`, `audit_logs`, `events`, and the invitations they sent |
 
 - Nobody can remove themselves, and whoever removes someone is locked and checked again as staff in the transaction. So
