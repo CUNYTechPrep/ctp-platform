@@ -199,6 +199,7 @@ export async function startWorker({ root, port, logPath, databaseUrl, secret, ti
     CLASSROOM_ROUTER_USAGE_TOKEN: "",
     CLASSROOM_ROUTER_CREATE_TOKEN: "",
     CLASSROOM_ROUTER_PAUSE_TOKEN: "",
+    CLASSROOM_ROUTER_LIMITS_TOKEN: "",
   });
   try {
     const envFiles = [...(existsSync(devVars) ? [devVars] : []), overrides.file];

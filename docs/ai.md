@@ -135,12 +135,13 @@ for the fellow's own profile.
 | `CLASSROOM_ROUTER_USAGE_TOKEN` | The router's read-only token, which the router calls `ADMIN_READ_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
   `expires`, `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`. Of the other
   keys it takes only `id`, `name` and `expires`
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
-  this list, the create-only one makes keys, and the pause-only one stops them. None can do anything else. They go in a
+  this list, the create-only one makes keys, the pause-only one stops them, and the limits one sets the limits. None can do anything else. They go in a
   header, from the server, never in the address
 - Staff say on `/admin/tokens` which key is whose. `router_keys` has a UUID of ours and
   the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
@@ -178,6 +179,19 @@ create-only token, and links the new key to them. Somebody can have more than on
 - Each change is in `audit_logs`: `router_key.paused`, `router_key.resumed`, `router_key.turned_off`
 - It can take a minute until every place the router runs in has the change
 - Without `CLASSROOM_ROUTER_PAUSE_TOKEN` there's no button
+
+### Setting the limits
+
+**Limits for each key** on `/admin/tokens` sets what one key can spend on each part of the router. Every key has the
+same ones, and the router enforces them. `lib/ai/router-limits.ts` sends a `GET` or a `PUT` to `/admin/limits`, next to
+the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in `/keys`.
+
+- An empty box is the router's default, and 0 turns that part off for everyone. The router says how high each can go
+- Only what changed is sent. `audit_logs` gets `router_limits.change_asked` before the router is asked, and if that can't be
+  written, nothing is sent. Then `router_limits.changed` or `router_limits.change_refused` says what came of it. Without
+  either, the answer was unclear, or the database stopped: look at the limits on the page
+- The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
+- Without `CLASSROOM_ROUTER_LIMITS_TOKEN` the page says it isn't set up
 
 ### Working on it without a key
 

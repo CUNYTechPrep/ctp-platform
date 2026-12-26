@@ -10,8 +10,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const now = new Date("2027-03-16T12:00:00Z");
-const key = (id: string, used: number) => ({ id, name: `code-${id}`, used, limit: 5 });
-const use: CodeUse = { state: "ok", keys: [{ ...key("1", 1.35), expires: "2027-05-16T04:00:00.000Z" }, { ...key("2", 3), expires: "2027-03-01T05:00:00.000Z" }, key("3", 5), key("4", 4.2), key("5", 0)], models: [{ id: "6", name: "models-6", state: "paused" }, { id: "7", name: "models-7" }] };
+const key = (id: string, used: number) => ({ id, name: `code-${id}`, used, limit: 10 });
+const use: CodeUse = { state: "ok", keys: [{ ...key("1", 2.7), expires: "2027-05-16T04:00:00.000Z" }, { ...key("2", 6), expires: "2027-03-01T05:00:00.000Z" }, key("3", 10), key("4", 8.4), key("5", 0)], models: [{ id: "6", name: "models-6", state: "paused" }, { id: "7", name: "models-7" }] };
 const person = (id: string, name: string, as: KeyHolder["as"], keys: string[]): KeyHolder => ({ id, name, handle: `example-${id}`, as, keys });
 const people = [person("ana", "Ana Ruiz", "Fellow", ["1", "6"]), person("ben", "Ben Cole", "TA", ["2"]), person("cy", "Cy Park", null, ["3"]), person("di", "Di Moss", "Staff", [])];
 const optionsIn = (screen: { getAllByRole: (role: "option") => HTMLElement[] }) => screen.getAllByRole("option").map(({ textContent }) => textContent);
@@ -91,7 +91,7 @@ async function createFor(canvasElement: HTMLElement, kind?: string, noLastDay = 
 
 /** It works on every key, also one that an app may be using. A key that's off for good has no button. */
 export const StaffStopsKey: Story = {
-  render: () => <CodeUseView use={{ ...use, keys: [key("4", 1), { ...key("2", 3), state: "off" }] }} people={people} now={now} canStop />,
+  render: () => <CodeUseView use={{ ...use, keys: [key("4", 2), { ...key("2", 6), state: "off" }] }} people={people} now={now} canStop />,
   play: async ({ canvasElement }) => {
     const send = spyOn(window, "fetch").mockImplementation(fn(answer({ ok: true }, 200)));
     const canvas = within(canvasElement);
