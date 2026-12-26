@@ -49,6 +49,14 @@ describe("hideSecrets", () => {
     ["curl with letters together", `curl -su maya:${long(8)} https://example.com`],
     ["curl -u without a space", `curl -umaya:${long(8)} https://example.com`],
     ["curl --user", `curl --user=${long(12)}: https://example.com`],
+    ["curl -u with only the password in quotes", `curl -u maya:"${long(8)} x" https://example.com`],
+    ["curl -u without a name", `curl -u :${long(12)} https://example.com`],
+    ["curl -u on a line of its own", `curl \\\n-u maya:${long(8)} \\\n  https://example.com`],
+    ["an added line with its number", `   12 + OPENAI=${long(9)}`],
+    ["a small one that's compared", `if (dbPass === "${long(8)}")`],
+    ["a login for a mail server", `auth: { user: "maya", pass: "${long(8)}" }`],
+    ["all of a key that goes on after what we know", `webhookSecret: ${"wh"}sec_${long(20)}+xyz/${long(8)}`],
+    ["all of a password that starts like a key", `password: ${"np"}g_${long(8)}!${long(4)}`],
   ])("hides %s", (_name, text) => {
     const hidden = hideSecrets(text);
     expect(hidden).toContain("[hidden]");
@@ -69,13 +77,13 @@ describe("hideSecrets", () => {
   it("reads a big file in one go", () => {
     const long = 200_000;
     const start = performance.now();
-    for (const text of ["a".repeat(long), "a.".repeat(long / 2), "\n".repeat(long), "a-".repeat(long / 2), "A1".repeat(long / 2), "A_KEY".repeat(long / 5), "a_key".repeat(long / 5), "aPass".repeat(long / 5), "-u".repeat(long / 2), "-u ".repeat(long / 3), " +".repeat(long / 2), "A_KEY ".repeat(long / 6), "1 ".repeat(long / 2)]) hideSecrets(text);
+    for (const text of ["a".repeat(long), "a.".repeat(long / 2), "\n".repeat(long), "a-".repeat(long / 2), "A1".repeat(long / 2), "A_KEY".repeat(long / 5), "a_key".repeat(long / 5), "aPass".repeat(long / 5), "-u".repeat(long / 2), "-u ".repeat(long / 3), " +".repeat(long / 2), "A_KEY ".repeat(long / 6), "1 ".repeat(long / 2), " ".repeat(long), `1${"\t".repeat(long)}`, " -u=".repeat(long / 4), " -u:'".repeat(long / 5), "-u,".repeat(long / 3), "aKey=".repeat(long / 5), "x_pass==".repeat(long / 8)]) hideSecrets(text);
     // Going over it again from every letter would take minutes.
     expect(performance.now() - start).toBeLessThan(5_000);
   });
 
   it("leaves talk about code alone", () => {
-    for (const text of ["The keyboard shortcut is broken.", "Add an index on user_id, then run the 12 tests.", "for (const item of items) total += item.price;", "See https://example.com/docs/a-very-long-page-name-that-goes-on-and-on", "All 12 tests pass: nice.", "bypass: true", "primary_key: id, foreign_key: user_id", "sort({ sortKey: createdAt, key: item.id })", "- The first one works.\n+ The second doesn't.", "git push -u origin main", "docker run --user node app", "- [ ] MAX is 5"]) expect(hideSecrets(text)).toBe(text);
+    for (const text of ["The keyboard shortcut is broken.", "Add an index on user_id, then run the 12 tests.", "for (const item of items) total += item.price;", "See https://example.com/docs/a-very-long-page-name-that-goes-on-and-on", "All 12 tests pass: nice.", "bypass: true", "primary_key: id, foreign_key: user_id", "sort({ sortKey: createdAt, key: item.id })", "- The first one works.\n+ The second doesn't.", "git push -u origin main", "docker run --user node app", "- [ ] MAX is 5", "-status: open\n+status: closed", "-button:hover {", "--user-select: none;"]) expect(hideSecrets(text)).toBe(text);
   });
 });
 
