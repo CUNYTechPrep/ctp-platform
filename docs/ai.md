@@ -101,12 +101,20 @@ What each request asks of the router:
 
 - `POST {CLASSROOM_ROUTER_URL}/chat/completions` with a Bearer key
 - `response_format` with a JSON schema, because every reply is checked by its parts. The
-  same shape is in the instructions, for a router that can't pass this on to Claude
+  router has to pass this on to Claude: the shape isn't in the instructions too
+- `cache_control` on the start of the instructions, when that's the same in every request
+  (`fixed` in `lib/ai/classroom-router.ts`). Claude keeps it for 5 minutes, and reading it costs
+  a tenth of the input price. Putting it there costs 1.25 times the price, so it pays when about
+  one request in five finds it. Nothing about one fellow goes in that part. Under 512 tokens
+  Haiku 5.5 doesn't keep it. A router that doesn't know the mark sends the same text without it
 - `reasoning_effort: "low"`, so thinking stays cheap. A router can leave it out.
   Then Haiku thinks more, and a reply that runs out of room is thrown away for the
   written version
 - `max_tokens: 3000`, thinking included
-- `usage` in the answer, with thinking counted. It's saved with each hint and reply
+- `usage` in the answer, with thinking counted. It's saved with each hint and reply.
+  `prompt_tokens_details.cached_tokens` is what Claude read from its cache, and
+  `cache_write_tokens` what it put there. We never guess them: without them it's saved as null, and
+  the page says "Not reported"
 
 Everyone's requests share one key. After a 429 or a 5xx the Worker waits a second
 and tries once more. After that the fellow gets the written version.
