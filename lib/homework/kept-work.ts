@@ -7,6 +7,7 @@ import { z } from "zod";
 import { designAnswersSchema } from "./design-answers";
 import { newSaveName, type DraftPatch } from "./draft-saver";
 import { claimsSchema, safeClaims } from "./entry";
+import { setBeforeSessions } from "./kept-sessions";
 import { isEarlierTry } from "./save-id";
 
 /** What wasn't saved, and where its saving had got to, so the next page can go on from there. */
@@ -117,7 +118,7 @@ export function workKeeper(start: string, restored?: Copy, store: () => Store = 
           if (now !== patch) at = clock().toISOString();
           patch = now;
           const text = writeWork({ ...work, at });
-          store().setItem(key, text);
+          setBeforeSessions(store(), key, text);
           ours = text;
         } else {
           store().removeItem(key);
