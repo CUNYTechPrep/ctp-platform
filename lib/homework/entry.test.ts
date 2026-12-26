@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 
-import { claimsSchema, isEmptyEntry, MAX_TURNS_CHARS, namedKudos, NO_CLAIMS, safeClaims, safeLink, toClaims, unfinishedEntry, type Claim, type Claims, type Kudos } from "./entry";
+import { claimsSchema, isEmptyEntry, kudoSentence, MAX_TURNS_CHARS, namedKudos, NO_CLAIMS, safeClaims, safeLink, toClaims, unfinishedEntry, type Claim, type Claims, type Kudos } from "./entry";
 
 const LINK = "https://example.com/1";
 const claim: Claim = { text: "I fixed it.", link: LINK };
-const sam = { who: "Sam", how: "Showed me how to read the logs." };
+const sam = { who: "Sam", helpedWith: "reading the logs", now: "I check them first" };
 const full: Claims = { agents: claim, execution: claim, ownership: claim, collaboration: claim, kudos: { noOne: false, people: [sam] } };
 
 it("only makes a link of a web address", () => {
@@ -46,18 +46,25 @@ it("saves turns without keys, and never longer than it can read back", () => {
 
 it("asks who helped them, and takes no one for an answer", () => {
   const missing = (people: Kudos["people"], noOne = false) => unfinishedEntry({ ...full, kudos: { noOne, people } });
-  expect(missing([])).toMatch(/or tick “No one this week”/);
+  expect(missing([])).toMatch(/or pick “No one this week”/);
   expect(missing([], true)).toBeNull();
-  expect(missing([sam, { who: "Theo", how: "Paired with me." }, { who: " ", how: "" }])).toBeNull();
-  expect(missing([sam, { who: "Theo", how: "" }])).toBe("Say how Theo helped you.");
-  expect(missing([{ who: "", how: "Paired with me." }])).toMatch(/no name yet/);
-  expect(namedKudos({ noOne: false, people: [{ who: "", how: " " }, sam] })).toEqual([sam]);
+  expect(missing([sam, { ...sam, who: "Theo" }, { who: " ", helpedWith: "", now: "" }])).toBeNull();
+  expect(missing([sam, { ...sam, who: "Theo", helpedWith: "" }])).toBe("Say what Theo helped you with.");
+  expect(missing([{ ...sam, now: " " }])).toBe("Say what's different now that Sam helped you.");
+  expect(missing([{ ...sam, who: "" }])).toMatch(/no name yet/);
+  expect(namedKudos({ noOne: false, people: [{ who: "", helpedWith: " ", now: "" }, sam] })).toEqual([sam]);
   // It can't say both.
   expect(claimsSchema.safeParse({ ...full, kudos: { noOne: true, people: [sam] } }).success).toBe(false);
 });
 
+it("reads as one sentence, with a line for a blank and one period", () => {
+  expect(kudoSentence(sam)).toBe("Sam helped me with reading the logs, and now I check them first.");
+  expect(kudoSentence({ who: "Sam ", helpedWith: "my demo.", now: "it works!" })).toBe("Sam helped me with my demo, and now it works!");
+  expect(kudoSentence({ who: "Sam", helpedWith: "", now: "" })).toBe("Sam helped me with ___, and now ___.");
+});
+
 it("isn't empty once there's an answer to any part of it", () => {
-  expect(isEmptyEntry({ ...NO_CLAIMS, kudos: { noOne: false, people: [{ who: "", how: "" }] } })).toBe(true);
+  expect(isEmptyEntry({ ...NO_CLAIMS, kudos: { noOne: false, people: [{ who: "", helpedWith: "", now: "" }] } })).toBe(true);
   expect(isEmptyEntry({ ...NO_CLAIMS, kudos: { noOne: true, people: [] } })).toBe(false);
   expect(isEmptyEntry({ ...NO_CLAIMS, kudos: full.kudos })).toBe(false);
 });
