@@ -187,7 +187,9 @@ same ones, and the router enforces them. `lib/ai/router-limits.ts` sends a `GET`
 the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in `/keys`.
 
 - An empty box is the router's default, and 0 turns that part off for everyone. The router says how high each can go
-- Only what changed is sent, and `audit_logs` has it (`router_limits.changed`)
+- Only what changed is sent. `audit_logs` gets `router_limits.change_asked` before the router is asked, and if that can't be
+  written, nothing is sent. Then `router_limits.changed` or `router_limits.change_refused` says what came of it. Without
+  either, the answer was unclear, or the database stopped: look at the limits on the page
 - The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
 - Without `CLASSROOM_ROUTER_LIMITS_TOKEN` the page says it isn't set up
 
