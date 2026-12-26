@@ -21,7 +21,14 @@ const merge = (a: DraftPatch, b: DraftPatch): DraftPatch => ({ ...a, ...b, ...(a
 const isEmpty = (patch: DraftPatch) => Object.keys(patch).length === 0;
 const OVER: Record<number, SaveState> = { 401: "signed-out", 403: "closed", 404: "gone", 409: "stale" };
 
-export function createDraftSaver({ updatedAt, send, onState, newId = () => crypto.randomUUID() }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string }) {
+/**
+ * A random name. Not crypto.randomUUID(): browsers only have that on https and
+ * localhost, so without it a problem couldn't open at http://192.168.x.x, where
+ * you try the platform on your phone.
+ */
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+export function createDraftSaver({ updatedAt, send, onState, newId = randomId }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string }) {
   let pending: DraftPatch = {};
   let latest = updatedAt;
   /**
