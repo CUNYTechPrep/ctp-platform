@@ -1,6 +1,6 @@
 # Cloudflare Email Service for magic-link email
 
-- **Status:** Accepted. Supersedes the email provider in [GitHub and magic-link sign-in with Better Auth, roles from invitations](2026-12-19-github-and-magic-link-sign-in.md).
+- **Status:** Accepted. Guests and recruiters have no accounts, and invitations are emailed too, since [Accounts by invitation only](2026-12-25-accounts-by-invitation-only.md). Supersedes the email provider in [GitHub and magic-link sign-in with Better Auth, roles from invitations](2026-12-19-github-and-magic-link-sign-in.md).
 - **Date:** 2026-12-20
 
 ## Context

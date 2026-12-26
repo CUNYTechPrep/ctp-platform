@@ -44,7 +44,7 @@ the same import.
 ### Follow-ups
 
 - A GitHub Action in the private repo that runs the check and sends the files.
-- Tests that build a very large input. The real Week 4 needs one.
+- Tests that build a very large input.
 
 ## Alternatives considered
 

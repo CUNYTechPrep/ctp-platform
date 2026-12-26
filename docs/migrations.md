@@ -2,7 +2,7 @@
 
 Every team builds on one Postgres schema (`prisma/schema.prisma`), so a schema
 change can break another team's module, the masked `analytics` views or a
-software factory team's queries. This is the process for any change under `prisma/`.
+platform data team's queries. This is the process for any change under `prisma/`.
 
 ## Steps
 
@@ -20,7 +20,7 @@ software factory team's queries. This is the process for any change under `prism
 
 5. **Hand-written SQL** goes at the end of the new `migration.sql`: CHECK
    constraints, views, data backfills. If the table holds people's data and
-   the software factory teams need it, add a masked view in `analytics` in the same
+   the platform data teams need it, add a masked view in `analytics` in the same
    migration (rules in [data-teams.md](data-teams.md)).
 6. **Commit the schema and the migration together**, in their own commit.
 7. **Open the PR.** CI runs the checks below. The Platform rotation and the
@@ -36,7 +36,7 @@ software factory team's queries. This is the process for any change under `prism
 | A new migration's timestamp is newer than every migration on the base | Migrations run in name order; an older name would run out of order | same |
 | A migration folder holds only `migration.sql` | Prisma reads only that file | same |
 | Every schema change has a migration, and every migration matches the schema | Otherwise the next `pnpm db:migrate` creates a surprise migration for someone else | `pnpm db:check` in the main CI job |
-| Views in `analytics` hide personal fields | The software factory teams' rule | `lib/analytics/views.test.ts` |
+| Views in `analytics` hide personal fields | The platform data teams' rule | `lib/analytics/views.test.ts` |
 
 The check only runs again when your PR changes. So if someone merges a migration
 while yours is open, it still looks green until you update the branch, which GitHub
@@ -71,8 +71,8 @@ in the PR.
 `.github/CODEOWNERS` names who must approve changes to shared paths: the schema
 and data access (`prisma/`, `lib/db.ts`, `lib/roles.ts`, `lib/auth/`,
 `lib/analytics/`, the event catalog, the experiment registry), the design
-system (`components/ui/`, `components/ctp/`, `app/globals.css`), and platform
-config (`wrangler.jsonc`, `package.json`, `.github/`, `scripts/`). Module code
+system (`components/ui/`, `components/ctp/`, `app/globals.css`), platform
+config (`wrangler.jsonc`, `package.json`, `.github/`, `scripts/`), and homework with its code runner. Other module code
 has no owner, so teams review their own work.
 
 Ryan's setup: in **Settings → Branches**, add a rule (or ruleset) for `main`
