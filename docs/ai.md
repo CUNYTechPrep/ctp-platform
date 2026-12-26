@@ -123,6 +123,11 @@ interviewer is saved twice, as a hint and as a line of the chat, and counts once
 got no answer, or that sounded like someone is in trouble, isn't saved, so its tokens
 are missing. The router's own count is the one to pay by.
 
+Those still count as a try. `lib/homework/ai-tries.ts` counts every time the interviewer, the log helper or a
+described drawing asks Haiku, before it's asked, and never gives one back. At 150 a day it stops until tomorrow, as at the
+other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
+Hints have no tries to give back, so their own limit is enough.
+
 ### What Claude Code spent
 
 Fellows use Claude Code with a router key of their own, with a budget for each calendar month

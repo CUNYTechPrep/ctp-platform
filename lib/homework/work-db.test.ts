@@ -12,6 +12,7 @@ import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "./access";
+import { TRIES_A_DAY } from "./ai-tries";
 import { describeDrawing, DRAWINGS_A_DAY } from "./describe-drawing";
 import { saveDraft, type DraftInput } from "./drafts";
 import { NO_CLAIMS, type Claim, type Claims } from "./entry";
@@ -29,6 +30,7 @@ import { flagToShare, loadFlagged } from "./share";
 import { REVIEWS } from "./share-state";
 import { saveSections, sectionsSchema } from "./sections";
 import { turnIn } from "./turn-in";
+import { startOfDayInNewYork } from "./weeks";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -620,6 +622,16 @@ describe("the AI log helper", () => {
     expect(await read(ask)).toEqual({ result: "limit" });
     expect(ask).not.toHaveBeenCalled();
     expect((await read(ask, LOG, "self-advocacy-1", AFTER_DUE)).result).toBe("ok");
+  });
+
+  it("stops with every other ask when the tries of the day are used up", async () => {
+    const [userId, day] = [people.cy!.id, startOfDayInNewYork(BEFORE_DUE)];
+    await db.aiTries.upsert({ where: { userId }, create: { userId, day, tries: TRIES_A_DAY }, update: { day, tries: TRIES_A_DAY } });
+    const ask = router();
+    expect(await read(ask)).toEqual({ result: "limit" });
+    expect(await describeDrawing(db, { place: people.cy!.place, userId, itemId: await itemId("vet-office"), now: BEFORE_DUE }, { text: "a pets table with name", diagram: { nodes: [], edges: [] }, earlier: [] }, ask)).toEqual({ result: "limit" });
+    expect(ask).not.toHaveBeenCalled();
+    await db.aiTries.delete({ where: { userId } });
   });
 
   it("is only there for a weekly entry", async () => {
