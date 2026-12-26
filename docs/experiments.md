@@ -44,8 +44,10 @@ deploy.
    await logExposure(db, assignment); // when the person actually meets the experiment
    ```
 
-4. **Analyse.** Read `analytics.experiment_assignments` and `analytics.events`
-   (see below). Analyse by exposure (`first_exposed_at`), not assignment.
+4. **Analyse.** Read `analytics.experiment_results` (see below). It has the number of people, how many of them did
+   each thing in the 7, 14 or 28 days after they first met the experiment, and the mean and standard deviation, which
+   is what a test of two shares or two means needs. It goes by exposure, not assignment. A variant shows up once five
+   people's days are over. `analytics.experiment_assignments` shows whether the split came out as planned.
 5. **End it.** Set `status: "stopped"` (or an `endsAt`) and ship the winner
    as plain code.
 
@@ -80,18 +82,12 @@ interval. Try:
 
 ```sql
 SET ROLE ctp_data_reader;
-SELECT a.variant,
-       count(*) AS units,
-       avg((EXISTS (
-         SELECT 1 FROM analytics.events e
-          WHERE e.event_name = 'core.profile.updated'
-            AND e.person_id = a.unit_id
-            AND e.occurred_at > a.first_exposed_at
-            AND e.occurred_at < a.first_exposed_at + interval '14 days'
-       ))::int) AS saved_within_14_days
-  FROM analytics.experiment_assignments a
- WHERE a.experiment_key = 'practice_profile_prompt'
- GROUP BY a.variant;
+SELECT variant, people, people_with_event,
+       round(people_with_event::numeric / people, 2) AS saved_within_14_days
+  FROM analytics.experiment_results
+ WHERE experiment_key = 'practice_profile_prompt'
+   AND event_name = 'core.profile.updated'
+   AND days = 14;
 ```
 
 ## Feature flags
