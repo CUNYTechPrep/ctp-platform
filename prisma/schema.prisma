@@ -849,6 +849,9 @@ model Hint {
   workHash     String
   tokensIn     Int        @default(0)
   tokensOut    Int        @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
   createdAt    DateTime   @default(now())
 
   submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
@@ -861,12 +864,15 @@ model Hint {
 /// Haiku read a fellow's AI log for their weekly entry. The log isn't saved. This
 /// is only for the daily limit and what it cost.
 model LogRead {
-  id        String   @id @default(cuid())
-  itemId    String
-  userId    String
-  tokensIn  Int      @default(0)
-  tokensOut Int      @default(0)
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  itemId       String
+  userId       String
+  tokensIn     Int      @default(0)
+  tokensOut    Int      @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
+  createdAt    DateTime @default(now())
 
   item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
   user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -879,12 +885,15 @@ model LogRead {
 /// A fellow described a change to their tables, and Haiku drew it. What they typed
 /// isn't saved. This is only for the daily limit and what it cost.
 model DrawingAsk {
-  id        String   @id @default(cuid())
-  itemId    String
-  userId    String
-  tokensIn  Int      @default(0)
-  tokensOut Int      @default(0)
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  itemId       String
+  userId       String
+  tokensIn     Int      @default(0)
+  tokensOut    Int      @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
+  createdAt    DateTime @default(now())
 
   item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
   user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -955,27 +964,30 @@ model ShareFlag {
 /// are only in the fellow's browser. This is what the limits, the hints and the
 /// closing questions go by.
 model ChatMessage {
-  id         String      @id @default(cuid())
-  itemId     String
-  userId     String
+  id           String      @id @default(cuid())
+  itemId       String
+  userId       String
   /// 1, 2, 3... Two tabs can't both take the same place.
-  position   Int
-  kind       ChatKind
+  position     Int
+  kind         ChatKind
   /// For a message: long enough to say what they tried, so it can open the next hint.
-  opensHint  Boolean     @default(false)
+  opensHint    Boolean     @default(false)
   /// For a reply: a fingerprint of its words, to tell if the browser sent back other ones.
-  replyHash  String?
+  replyHash    String?
   /// For a reply: who wrote it.
-  source     HintSource?
+  source       HintSource?
   /// For a hint: 1 to 4.
-  tier       Int?
+  tier         Int?
   /// The facts had no answer to what they asked, so a fact may be missing.
-  notCovered Boolean     @default(false)
-  tokensIn   Int         @default(0)
-  tokensOut  Int         @default(0)
+  notCovered   Boolean     @default(false)
+  tokensIn     Int         @default(0)
+  tokensOut    Int         @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
   /// From a TA or an instructor trying the interviewer out. Never counted with the fellows'.
-  looking    Boolean     @default(false)
-  createdAt  DateTime    @default(now())
+  looking      Boolean     @default(false)
+  createdAt    DateTime    @default(now())
 
   item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
   user User         @relation(fields: [userId], references: [id], onDelete: Cascade)

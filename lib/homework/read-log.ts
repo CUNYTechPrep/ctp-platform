@@ -2,7 +2,7 @@
 // fellow decides what to use. It's no grade, and the log isn't saved: only that
 // one was read, for the daily limit.
 
-import type { AskRouter, Tokens } from "../ai/classroom-router";
+import { addTokens, noTokens, type AskRouter, type Tokens } from "../ai/classroom-router";
 import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { hideSecrets, type LogAdvice, type Moment } from "./ai-log";
@@ -73,13 +73,12 @@ function check(json: unknown, log: string): LogAdvice | null {
 
 export async function askAboutLog(ask: AskRouter, text: string): Promise<(LogAdvice & Tokens) | null> {
   const log = hideSecrets(text);
-  const tokens = { tokensIn: 0, tokensOut: 0 };
-  const messages = [{ role: "system" as const, content: RULES }, { role: "user" as const, content: theirWords("log", log) }];
+  const tokens = noTokens();
+  const messages = [{ role: "system" as const, content: RULES, fixed: RULES }, { role: "user" as const, content: theirWords("log", log) }];
   // The same ask again when nothing in the reply can be shown.
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const answer = await ask({ messages, reply: REPLY });
-    tokens.tokensIn += answer.tokensIn;
-    tokens.tokensOut += answer.tokensOut;
+    addTokens(tokens, answer);
     if (!answer.ok && answer.reason === "unavailable") return tokens.tokensOut > 0 ? { ...WRITTEN, ...tokens } : null;
     const shown = answer.ok ? check(answer.json, log) : null;
     if (shown) return { ...shown, ...tokens };
@@ -102,7 +101,7 @@ export async function readLog(db: Db, { place, userId, itemId, now }: { place: H
     await db.logRead.deleteMany({ where: { id } });
     return { result: "unavailable" };
   }
-  const { tokensIn, tokensOut, ...advice } = read;
-  await db.logRead.update({ where: { id }, data: { tokensIn, tokensOut } });
+  const { tokensIn, tokensOut, tokensCached, tokensStored, ...advice } = read;
+  await db.logRead.update({ where: { id }, data: { tokensIn, tokensOut, tokensCached, tokensStored } });
   return { result: "ok", advice };
 }

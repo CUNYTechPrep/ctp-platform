@@ -1,5 +1,7 @@
 # Review notes — Opus reviewing Haiku's work
 
+This is the review log from the first build, on December 19 and 20, 2026. It isn't kept up to date, and some open findings are fixed since.
+
 Opus 5.5 planned the build and reviewed each step; every line of app code was written by Haiku 5.5 subagents, one per step.
 
 How the review worked (after the user's process changes at 18:17–18:19 UTC):
