@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { AppLink } from "@/components/ctp/app-link";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { Badge } from "@/components/ui/badge";
@@ -24,9 +23,9 @@ export function ProfileCard({ profile }: { profile: ProfileCardData }) {
       <CardHeader className="flex flex-row items-center gap-4">
         <UserAvatar name={profile.user.name} image={avatarSrc({ avatarKey: profile.avatarKey })} size="lg" />
         <div className="flex min-w-0 flex-col gap-1">
-          <Link href={`/people/${profile.publicId}`} className="truncate font-heading text-lg font-semibold hover:underline">
+          <AppLink href={`/people/${profile.publicId}`} className="truncate font-heading text-lg font-semibold hover:underline">
             {profile.user.name}
-          </Link>
+          </AppLink>
           <RoleBadges roles={profile.user.roles} />
         </div>
       </CardHeader>

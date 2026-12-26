@@ -14,6 +14,10 @@ pnpm test              unit tests for lib/ and scripts/
 pnpm test:all          pnpm test, then pnpm test:stories
 ```
 
+**To look at the components, open `/docs/design-system` on the platform.** It shows these same
+stories, with what each component is for ([design-system.md](design-system.md)). Storybook itself
+is for running the tests, and for working on one story.
+
 Code: `.storybook/` (config, preview, mocks), `vitest.storybook.config.ts`,
 stories in `components/**/*.stories.tsx` (beside the component) and
 `stories/pages/*.stories.tsx` (pages).

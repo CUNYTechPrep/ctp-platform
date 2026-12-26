@@ -32,6 +32,16 @@ export const Menu: Story = {
   },
 };
 
+/** A long page also has its parts in the menu. */
+export const WithTheParts: Story = {
+  args: { sections: [{ url: "#saving", title: "Saving" }, { url: "#turning-in", title: "Turning it in" }] },
+  play: async ({ canvasElement }) => {
+    const [part] = within(canvasElement).getAllByRole("link", { name: "Saving" });
+    await expect(part).toHaveAttribute("href", "#saving");
+    await expect(part!.closest("ul")!.parentElement).toHaveTextContent(/^Doing your homework/);
+  },
+};
+
 export const Searching: Story = {
   render: () => <DocsSearch />,
   play: async ({ canvasElement }) => {

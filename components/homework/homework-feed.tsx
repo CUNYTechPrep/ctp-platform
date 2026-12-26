@@ -1,6 +1,6 @@
 import { CircleSlash, Flag, Lock } from "lucide-react";
-import Link from "next/link";
 
+import { AppLink } from "@/components/ctp/app-link";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { KIND } from "@/components/homework/week-list";
 import { Badge } from "@/components/ui/badge";
@@ -25,9 +25,9 @@ function Items({ items }: { items: FeedItem[] }) {
                 Week {week}, {label.toLowerCase()}
               </p>
               {href ? (
-                <Link href={href} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+                <AppLink href={href} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                   {title}
-                </Link>
+                </AppLink>
               ) : (
                 <p className="font-medium">{title}</p>
               )}

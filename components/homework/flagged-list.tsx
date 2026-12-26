@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { AppLink } from "@/components/ctp/app-link";
 import type { FlaggedAnswer } from "@/lib/homework/share";
 
 /** The answers to go through in a homework review, each a link to the work. */
@@ -11,9 +10,9 @@ export function FlaggedList({ answers, back }: { answers: FlaggedAnswer[]; /** G
           <p className="text-sm text-muted-foreground">
             Week {week}, {title}
           </p>
-          <Link href={`/homework/review/${submissionId}${back}`} aria-label={`${fellow}, ${title}`} className="w-fit font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+          <AppLink href={`/homework/review/${submissionId}${back}`} aria-label={`${fellow}, ${title}`} className="w-fit font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
             {fellow}
-          </Link>
+          </AppLink>
           {left && <span className="text-xs text-muted-foreground">Not in this section anymore</span>}
           {note && <p className="whitespace-pre-wrap break-words">{note}</p>}
         </li>

@@ -20,8 +20,9 @@ one MDX file each. Why it's built this way:
 | `reviewers` | TAs and instructors |
 | `instructors` | Instructors |
 | `staff` | CTP staff |
+| `program` | Fellows, staff, TAs and instructors. For the design system |
 
-This is a filter and not a lock. The files are public, and a link to a page opens for
+This is a filter and not a lock, except for `program`: those pages answer 403 to everyone else. The files are public, and a link to a page opens for
 anyone signed in. Never put a real person, a real homework problem, a hint or a secret in one.
 Link only to pages that the same readers have in their menu. A test checks that.
 
