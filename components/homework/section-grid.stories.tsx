@@ -36,6 +36,10 @@ export const Default: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Maya Okafor, Which plants are thirsty?: Turned in late" })).toHaveAttribute("href", "/homework/review/1b");
+    // One heading for the week, over its four items.
+    await expect(canvas.getAllByText("Week 1")).toHaveLength(1);
+    await expect(canvas.getByRole("columnheader", { name: /^Week 1\s*Due Friday, February 5/ })).toHaveAttribute("colspan", "4");
+    await expect(canvas.getByRole("columnheader", { name: "Holding a library book" })).toBeVisible();
     // Nothing to open where nothing was started.
     await expect(canvas.getAllByRole("link")).toHaveLength(4);
     await expect(canvas.getByText("3 of 4")).toBeVisible();
@@ -76,6 +80,7 @@ export const TwoParts: StoryObj<typeof meta> = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("columnheader").slice(0, 4).map((heading) => heading.textContent)).toEqual(["Fellow", expect.stringMatching(/^Week 1/), expect.stringMatching(/^Week 2/), "Turned in or excused"]);
     await expect(canvas.getAllByText("Not on interview prep")).toHaveLength(2);
     await expect(canvas.getByText("Opens after Part 1")).toBeVisible();
     await expect(canvas.getByText("0 of 1")).toBeVisible();
