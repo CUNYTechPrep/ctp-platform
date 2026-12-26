@@ -5,6 +5,9 @@
 // - An instructor sees every section of the cohort, and publishes.
 //
 // Being a fellow developer, or platform STAFF, gives no access by itself.
+// An alum has no homework, their own from before included, unless they look after
+// a section of a cohort that's still going. A TA can be an alum: there's no account
+// role for TAs.
 // Anyone else gets a 404, so the page never says that the work exists.
 
 import type { Db } from "../auth/store";
@@ -13,24 +16,35 @@ import type { SectionRole } from "../../generated/prisma/enums";
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
 /** `places` starts with the newest cohort. */
-export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[] };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** Their account is an alum's, so their own old work isn't theirs to open either. */ alum?: boolean };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Finds the sections a signed-in person is in. Someone added by GitHub login
  * before their first sign-in is connected to their account here.
  */
-export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin: string | null }): Promise<HomeworkViewer> {
+export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin: string | null }, now = new Date()): Promise<HomeworkViewer> {
   if (user.githubLogin) {
     await db.sectionMember.updateMany({ where: { githubLogin: user.githubLogin.toLowerCase(), userId: null }, data: { userId: user.id } });
   }
-  const rows = await db.sectionMember.findMany({
-    where: { userId: user.id },
-    select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true } } },
-    orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { cohort: { season: "desc" } } }, { section: { slug: "asc" } }],
-  });
+  const [account, rows] = await Promise.all([
+    // Looked up here, so no page can forget to say who's an alum.
+    db.user.findUnique({ where: { id: user.id }, select: { role: true } }),
+    db.sectionMember.findMany({
+      where: { userId: user.id },
+      select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true, cohort: { select: { endsOn: true } } } } },
+      orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { cohort: { season: "desc" } } }, { section: { slug: "asc" } }],
+    }),
+  ]);
+  const alum = account?.role === "ALUMNI";
+  /** A cohort's last day counts. One without an end is still going. */
+  const isOver = (endsOn: Date | null) => endsOn !== null && endsOn.getTime() + 2 * DAY_MS <= now.getTime();
+  const theirs = alum ? rows.filter(({ role, section }) => role !== "FELLOW" && !isOver(section.cohort.endsOn)) : rows;
   return {
     userId: user.id,
-    places: rows.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
+    alum,
+    places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
   };
 }
 
@@ -65,7 +79,8 @@ export async function reviewSections(db: Db, viewer: HomeworkViewer): Promise<Re
  */
 export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: string; cohortId: string; sectionId: string | null; authorSections: { id: string; cohortId: string }[] }): boolean {
   const { userId, cohortId, sectionId, authorSections } = submission;
-  if (userId === viewer.userId || viewer.places.some((place) => place.role === "INSTRUCTOR" && place.cohortId === cohortId)) return true;
+  if (userId === viewer.userId && !viewer.alum) return true;
+  if (viewer.places.some((place) => place.role === "INSTRUCTOR" && place.cohortId === cohortId)) return true;
   if (sectionId !== null) return canReviewSection(viewer, { id: sectionId, cohortId });
   return authorSections.some((section) => section.cohortId === cohortId && canReviewSection(viewer, section));
 }

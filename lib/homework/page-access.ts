@@ -29,6 +29,7 @@ export async function withHomeworkReader<T>(next: string, fn: (reader: HomeworkR
   return withViewer(async (session, db) => {
     if (!session) notFound();
     const viewer = await loadHomeworkViewer(db, session.user);
+    if (viewer.alum && viewer.places.length === 0) notFound();
     const own = fellowPlace(viewer);
     const sections = own ? [] : await reviewSections(db, viewer);
     const picked = section === undefined ? sections[0] : sections.find(({ slug }) => slug === section);

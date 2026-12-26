@@ -878,6 +878,47 @@ describe("a second cohort", () => {
   });
 });
 
+describe("an alum", () => {
+  const asAlum = async (who: string, check: () => Promise<void>) => {
+    const { id, role } = await db.user.findUniqueOrThrow({ where: { email: `${who}-${RUN}@ctp-test.example` } });
+    await db.user.update({ where: { id }, data: { role: "ALUMNI" } });
+    await check().finally(() => db.user.update({ where: { id }, data: { role } }));
+  };
+
+  it("has no homework, not even their own from before, and their old section stays saved", async () => {
+    await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } });
+    expect(await loadReviewedWork(db, await viewerOf("cy"), id, BEFORE_DUE)).toMatchObject({ own: true });
+    await asAlum("cy", async () => {
+      const cy = await viewerOf("cy");
+      expect(cy).toEqual({ userId: people.cy!.id, alum: true, places: [] });
+      expect(fellowPlace(cy)).toBeNull();
+      expect(await reviewSections(db, cy)).toEqual([]);
+      expect(await loadReviewedWork(db, cy, id, BEFORE_DUE)).toBeNull();
+    });
+    expect(fellowPlace(await viewerOf("cy"))).toMatchObject({ sectionSlug: "tuesday" });
+  });
+
+  it("still reviews as a TA or an instructor, until the cohort is over", async () => {
+    await submit("cy", "longest-name", await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python", code: { "python": "x = 1" } }));
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } });
+    for (const who of ["ta", "teacher"]) {
+      await asAlum(who, async () => {
+        expect(await loadReviewedWork(db, await viewerOf(who), id, BEFORE_DUE)).toMatchObject({ own: false });
+        const user = await db.user.findUniqueOrThrow({ where: { email: `${who}-${RUN}@ctp-test.example` } });
+        await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2027-05-14") } });
+        try {
+          const placesAt = async (now: string) => (await loadHomeworkViewer(db, user, new Date(now))).places.length;
+          expect(await placesAt("2027-05-15T03:00:00Z")).toBe(1);
+          expect(await placesAt("2027-05-16T04:00:00Z")).toBe(0);
+        } finally {
+          await db.cohort.update({ where: { id: cohortId }, data: { endsOn: null } });
+        }
+      });
+    }
+  });
+});
+
 describe("describing a drawing", () => {
   const says = (json: object): RouterAnswer => ({ ok: true, json, tokensIn: 700, tokensOut: 60 });
   const pets = { do: "add_table", table: "pets", columns: ["name"], to: "", label: "", from_column: "", to_column: "" };
