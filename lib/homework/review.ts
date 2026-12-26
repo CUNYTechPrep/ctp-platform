@@ -13,7 +13,7 @@ import { canBeShared, reviewOf } from "./share-state";
 import { dueAt } from "./weeks";
 import { toWork, workSelect } from "./work";
 
-export type GridColumn = { itemId: string; week: number; title: string; /** Only interview prep gets it. */ interviewPrep: boolean; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null };
+export type GridColumn = { itemId: string; slug: string; week: number; title: string; /** Only interview prep gets it. */ interviewPrep: boolean; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null };
 export type GridCell = { /** "waiting" until their Part 1 is in, which is never late. Null when it isn't for them. */ progress: Progress | "waiting" | null; submissionId: string | null; submittedAt: Date | null; /** A weekly entry that is turned in, with “No one this week” for who helped. Not a mistake, but a reason to check in. */ noOneHelped: boolean };
 export type GridRow = { memberId: string; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused. */ settled: number; /** How many they have by now. */ open: number; pastDue: number };
 export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now. */ excuses: ExcuseToRead[] };
@@ -27,13 +27,13 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
     db.homeworkItem.findMany({
       where: { cohort: { sections: { some: { id: section.id } } }, OR: [{ sectionId: null }, { sectionId: section.id }], versions: { some: { publishedAt: { not: null } } } },
       orderBy: [{ week: "asc" }, { position: "asc" }],
-      select: { id: true, sectionId: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } },
+      select: { id: true, slug: true, sectionId: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } },
     }),
     db.classSession.findMany({ where: { sectionId: section.id }, select: { week: true, startsAt: true } }),
     db.sectionMember.findMany({ where: { sectionId: section.id, role: "FELLOW" }, select: { id: true, githubLogin: true, userId: true, interviewPrep: true, user: { select: { name: true } } } }),
   ]);
   const shown = items.filter((item) => week === null || item.week === week);
-  const columns = shown.map((item) => ({ itemId: item.id, week: item.week, interviewPrep: item.interviewPrep, title: item.versions[0]!.title, sheetHeading: item.sheetHeading, due: dueAt(classes, item.week) }));
+  const columns = shown.map((item) => ({ itemId: item.id, slug: item.slug, week: item.week, interviewPrep: item.interviewPrep, title: item.versions[0]!.title, sheetHeading: item.sheetHeading, due: dueAt(classes, item.week) }));
 
   // Homework for this section only stays here when its fellow moves. Their new section doesn't have it.
   const ownItems = new Set(shown.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id));
