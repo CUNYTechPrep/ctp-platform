@@ -315,7 +315,10 @@ describe("a closed account", () => {
       expect(await Promise.all(["ta", "ben", "mentor", "ana"].map((name) => reads(name, work[slug])))).toEqual([false, false, false, false]);
       expect(await reads("staff", work[slug])).toBe(true);
     }
-    expect(await loadReviewedWork(db, await viewer("staff"), work.code!, NOW)).toMatchObject({ closedId: ids.ana, fellow: `ana ${RUN}`, body: "What they wrote", share: null, hints: [] });
+    expect(await loadReviewedWork(db, await viewer("staff"), work.code!, NOW)).toMatchObject({ closedId: ids.ana, fellow: `ana ${RUN}`, body: "What they wrote", share: null, hints: [{ tier: 1 }] });
+    // A TA never sees which hints a fellow asked for.
+    await db.hint.create({ data: { submissionId: work.ben!, tier: 1, text: "", source: "WRITTEN", workHash: "" } });
+    expect(await loadReviewedWork(db, await viewer("ta"), work.ben!, NOW)).toMatchObject({ hints: [] });
     // Staff who aren't in a section still can't read the work of an open account, and the TA still can.
     expect([await reads("staff", work.ben), await reads("ta", work.ben)]).toEqual([false, true]);
   });

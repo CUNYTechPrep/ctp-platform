@@ -57,7 +57,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
           {work.hints.length > 0 && (
             <section aria-labelledby="hints" className="grid gap-3">
               <h2 id="hints" className="font-heading text-xl font-semibold">
-                Hints you got
+                {work.own ? "Hints you got" : "Hints they got"}
               </h2>
               <ol className="grid list-decimal gap-2 pl-6">
                 {work.hints.map(({ tier, text }) => (

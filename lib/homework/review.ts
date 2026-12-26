@@ -116,7 +116,7 @@ export type ReviewedWork = {
   code: { language: RunnerLanguage; code: string }[];
   /** For a TA or an instructor, on an answer that can be shared in class. The note is null when it isn't flagged. */
   share: { note: string | null; week: number | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
-  /** Only for the fellow who got them. Asking for a hint costs nobody anything. */
+  /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
   hints: { tier: number; text: string }[];
 };
 
@@ -172,6 +172,6 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
     share: own || closed || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, week: reviewOf(item.kind, item.week)?.week ?? null, left: !hasItem(item.sectionId, sections) },
-    hints: own ? submission.hints : [],
+    hints: own || closed ? submission.hints : [],
   };
 }
