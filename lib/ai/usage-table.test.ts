@@ -42,6 +42,13 @@ describe("the table", () => {
     expect(lines({ key: "nobody" })).toEqual([]);
   });
 
+  it("tells two keys with the same name apart", () => {
+    const twins = [{ ...row("a", "code", 2), keyName: "test" }, { ...row("b", "code", 1), keyName: "test" }];
+    const { lines: both, choices } = usageTable(twins, [], toUsageFilters({ by: "key" }));
+    expect(both.map(({ name }) => name)).toEqual(["test (a)", "test (b)"]);
+    expect(choices.keys.map(({ text }) => text)).toEqual(["test (a)", "test (b)"]);
+  });
+
   it("keeps what wasn't reported last in both orders", () => {
     expect(lines({ by: "key", sort: "cached" })).toEqual(["key-a", "key-b", "key-c"]);
     expect(lines({ by: "key", sort: "cached", order: "asc" })).toEqual(["key-a", "key-b", "key-c"]);

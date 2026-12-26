@@ -60,13 +60,18 @@ const AMOUNTS: Record<Exclude<UsageColumn, "name">, (used: Used) => number | nul
 export function usageTable(rows: readonly RouterUsageRow[], people: readonly KeyHolder[], filters: UsageFilters): UsageTable {
   const holders = new Map(people.flatMap((person) => person.keys.map((key) => [key, { id: person.id, name: person.name }] as const)));
   const known = rows.map((row) => ({ ...row, who: holders.get(row.keyId) ?? NOBODY }));
+  // Two keys can have the same name in the router. Then the id tells them apart.
+  const ids = new Map<string, Set<string>>();
+  for (const { keyId, keyName } of rows) ids.set(keyName, (ids.get(keyName) ?? new Set()).add(keyId));
+  const nameOf = ({ keyId, keyName }: RouterUsageRow) => (ids.get(keyName)!.size > 1 ? `${keyName} (${keyId})` : keyName);
   const choices = (pick: (row: (typeof known)[number]) => Choice) =>
     [...new Map(known.map((row) => [pick(row).value, pick(row)])).values()].sort((a, b) => Number(a.value === NOBODY.id) - Number(b.value === NOBODY.id) || a.text.localeCompare(b.text) || a.value.localeCompare(b.value));
 
   const shown = known.filter(({ model, keyId, who }) => (!filters.model || model === filters.model) && (!filters.key || keyId === filters.key) && (!filters.person || who.id === filters.person));
   const groups = new Map<string, { key: string; name: string; more?: string; all: Used[] }>();
-  for (const { model, keyId, keyName, who, used } of shown) {
-    const line = filters.by === "model" ? { key: model, name: model } : filters.by === "person" ? { key: who.id, name: who.name } : { key: keyId, name: keyName, more: who.name };
+  for (const row of shown) {
+    const { model, keyId, who, used } = row;
+    const line = filters.by === "model" ? { key: model, name: model } : filters.by === "person" ? { key: who.id, name: who.name } : { key: keyId, name: nameOf(row), more: who.name };
     const group = groups.get(line.key) ?? { ...line, all: [] };
     group.all.push(used);
     groups.set(line.key, group);
@@ -82,7 +87,7 @@ export function usageTable(rows: readonly RouterUsageRow[], people: readonly Key
     return turn * (mine - other) || names;
   });
   return {
-    choices: { models: choices(({ model }) => ({ value: model, text: model })), people: choices(({ who }) => ({ value: who.id, text: who.name })), keys: choices(({ keyId, keyName }) => ({ value: keyId, text: keyName })) },
+    choices: { models: choices(({ model }) => ({ value: model, text: model })), people: choices(({ who }) => ({ value: who.id, text: who.name })), keys: choices((row) => ({ value: row.keyId, text: nameOf(row) })) },
     lines,
     all: sumUsed(shown.map(({ used }) => used)),
   };
