@@ -49,6 +49,7 @@ function UsedTable({ label, first, rows, bars = true, people = true }: { label: 
             <TableHead scope="col">{first}</TableHead>
             <TableHead scope="col" className="text-right">Tokens</TableHead>
             <TableHead scope="col" className="text-right">In</TableHead>
+            <TableHead scope="col" className="text-right">Of that, cached</TableHead>
             <TableHead scope="col" className="text-right">Out</TableHead>
             <TableHead scope="col" className="text-right">Requests</TableHead>
             {people && <TableHead scope="col" className="text-right">People</TableHead>}
@@ -71,6 +72,7 @@ function UsedTable({ label, first, rows, bars = true, people = true }: { label: 
               </TableHead>
               <TableCell className="text-right font-medium tabular-nums">{number(total(used))}</TableCell>
               <TableCell className="text-right tabular-nums">{number(used.tokensIn)}</TableCell>
+              <TableCell className="text-right tabular-nums">{number(used.tokensCached)}</TableCell>
               <TableCell className="text-right tabular-nums">{number(used.tokensOut)}</TableCell>
               <TableCell className="text-right tabular-nums">{number(used.requests)}</TableCell>
               {people && <TableCell className="text-right tabular-nums">{number(used.people)}</TableCell>}
@@ -105,7 +107,7 @@ export function TokensView({ tokens: { all, days, features, items, people }, per
       ) : (
         <>
           <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Tile label="Tokens" value={number(total(all))} more={`${number(all.tokensIn)} in, ${number(all.tokensOut)} out`} />
+            <Tile label="Tokens" value={number(total(all))} more={`${number(all.tokensIn)} in (${number(all.tokensCached)} cached), ${number(all.tokensOut)} out`} />
             <Tile label="Requests" value={number(all.requests)} />
             <Tile label="Tokens a request" value={number(total(all) / all.requests)} />
             <Tile label="People" value={number(all.people)} more={`${number(total(all) / all.people)} tokens each`} />
@@ -123,6 +125,7 @@ export function TokensView({ tokens: { all, days, features, items, people }, per
           <Section title="Who used the most" body="Up to ten people. Using a lot isn't wrong, and the daily limits still hold.">
             <UsedTable label="Tokens for each person" first="Name" people={false} rows={people.map(({ userId, name, used }) => ({ key: userId, name: name ?? NO_NAME, used }))} />
           </Section>
+          <p className="text-sm text-muted-foreground">Cached tokens are instructions that Claude still had from a request just before. Each one costs a tenth of the price of another token in.</p>
           <p className="text-sm text-muted-foreground">A message that got no answer isn&apos;t saved, so its tokens are missing here. The bill from the provider can be a little higher.</p>
         </>
       )}

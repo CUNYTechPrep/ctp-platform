@@ -17,17 +17,17 @@ type Row = { by: number; day: string | null; feature: TokenFeature | null; itemI
 // A hint from the interviewer is saved as a hint and as a line in the chat, with
 // the same tokens. It's counted once, with the hints.
 const USED = `
-  SELECT 'HINTS' AS feature, s."itemId", s."userId", h."createdAt", h."tokensIn", h."tokensOut" FROM hints h JOIN submissions s ON s.id = h."submissionId"
+  SELECT 'HINTS' AS feature, s."itemId", s."userId", h."createdAt", h."tokensIn", h."tokensOut", h."tokensCached" FROM hints h JOIN submissions s ON s.id = h."submissionId"
   UNION ALL
-  SELECT CASE WHEN looking THEN 'TRYING' WHEN kind = 'FEEDBACK' THEN 'FEEDBACK' ELSE 'INTERVIEWER' END, "itemId", "userId", "createdAt", "tokensIn", "tokensOut" FROM chat_messages WHERE kind <> 'HINT'
+  SELECT CASE WHEN looking THEN 'TRYING' WHEN kind = 'FEEDBACK' THEN 'FEEDBACK' ELSE 'INTERVIEWER' END, "itemId", "userId", "createdAt", "tokensIn", "tokensOut", "tokensCached" FROM chat_messages WHERE kind <> 'HINT'
   UNION ALL
-  SELECT 'DRAWING', "itemId", "userId", "createdAt", "tokensIn", "tokensOut" FROM drawing_asks
+  SELECT 'DRAWING', "itemId", "userId", "createdAt", "tokensIn", "tokensOut", "tokensCached" FROM drawing_asks
   UNION ALL
-  SELECT 'LOG', "itemId", "userId", "createdAt", "tokensIn", "tokensOut" FROM log_reads`;
+  SELECT 'LOG', "itemId", "userId", "createdAt", "tokensIn", "tokensOut", "tokensCached" FROM log_reads`;
 
-const SUMS = `count(*)::int AS requests, sum("tokensIn")::float8 AS "tokensIn", sum("tokensOut")::float8 AS "tokensOut", count(DISTINCT "userId")::int AS people`;
+const SUMS = `count(*)::int AS requests, sum("tokensIn")::float8 AS "tokensIn", sum("tokensOut")::float8 AS "tokensOut", sum("tokensCached")::float8 AS "tokensCached", count(DISTINCT "userId")::int AS people`;
 
-const toUsed = ({ requests, tokensIn, tokensOut, people }: Used): Used => ({ requests, tokensIn, tokensOut, people });
+const toUsed = ({ requests, tokensIn, tokensOut, tokensCached, people }: Used): Used => ({ requests, tokensIn, tokensOut, tokensCached, people });
 const mostFirst = <T extends { used: Used }>(rows: T[]) => rows.sort((a, b) => total(b.used) - total(a.used));
 
 /** `published` leaves out the title of a draft, for fellows. */
@@ -36,7 +36,7 @@ async function titlesOf(db: Db, ids: string[], published = false) {
   return new Map(items.map(({ id, week, position, versions }) => [id, { week, position, title: versions[0]?.title ?? "Untitled" }]));
 }
 
-const NOTHING: Used = { requests: 0, tokensIn: 0, tokensOut: 0, people: 0 };
+const NOTHING: Used = { requests: 0, tokensIn: 0, tokensOut: 0, tokensCached: 0, people: 0 };
 const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 
 /** For staff: everything the platform asked Claude for in the last so many days. */

@@ -7,7 +7,7 @@ import { TokenTable } from "@/components/homework/token-table";
 import type { PlatformTokens, Used } from "@/lib/ai/tokens";
 import { quotaOf } from "@/lib/homework/quota";
 
-const used = (tokensIn: number, tokensOut: number, requests: number, people: number): Used => ({ tokensIn, tokensOut, requests, people });
+const used = (tokensIn: number, tokensOut: number, requests: number, people: number): Used => ({ tokensIn, tokensOut, tokensCached: Math.round(tokensIn / 4), requests, people });
 const none = used(0, 0, 0, 0);
 const days = Array.from({ length: 30 }, (_, index) => ({ day: `2027-03-${String(index + 1).padStart(2, "0")}`, features: index % 7 === 5 ? {} : { INTERVIEWER: 6_000 + ((index * 977) % 9_000), HINTS: 3_000, TRYING: 1_200, DRAWING: (index % 4) * 1_500 }, used: index % 7 === 5 ? none : used(9_000 + ((index * 7_919) % 31_000), 1_200 + ((index * 577) % 2_600), 20, 9) }));
 const tokens: PlatformTokens = {

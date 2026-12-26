@@ -44,7 +44,7 @@ beforeAll(async () => {
       { ...line, itemId: ids.otherItem, userId: ids.ben, position: 1, kind: "ANSWER", tokensIn: 5000 },
     ],
   });
-  await prisma.drawingAsk.create({ data: { itemId: ids.item, userId: ids.ben, tokensIn: 300, tokensOut: 30, createdAt: NOW } });
+  await prisma.drawingAsk.create({ data: { itemId: ids.item, userId: ids.ben, tokensIn: 300, tokensOut: 30, tokensCached: 75, createdAt: NOW } });
   await prisma.logRead.create({ data: { itemId: ids.item, userId: ids.ben, tokensIn: 400, tokensOut: 40, createdAt: NOW } });
 });
 
@@ -62,7 +62,7 @@ describe("tokens on the whole platform", () => {
     expect(Object.fromEntries(features.map(({ feature, used }) => [feature, [used.requests, used.tokensIn, used.tokensOut, used.people]]))).toEqual({
       INTERVIEWER: [2, 5200, 40, 2], LOG: [1, 400, 40, 1], DRAWING: [1, 300, 30, 1], FEEDBACK: [1, 200, 20, 1], TRYING: [1, 200, 20, 1], HINTS: [1, 100, 10, 1],
     });
-    expect(all).toEqual({ requests: 7, tokensIn: 6400, tokensOut: 160, people: 3 });
+    expect(all).toEqual({ requests: 7, tokensIn: 6400, tokensOut: 160, tokensCached: 75, people: 3 });
     expect(features[0]!.feature).toBe("INTERVIEWER");
   });
 
@@ -85,14 +85,14 @@ describe("tokens on the whole platform", () => {
 
   it("is empty when nothing was used", async () => {
     const { all, features, items, people } = await loadPlatformTokens(db, 7, new Date("2095-01-01T12:00:00Z"));
-    expect({ all, features, items, people }).toEqual({ all: { requests: 0, tokensIn: 0, tokensOut: 0, people: 0 }, features: [], items: [], people: [] });
+    expect({ all, features, items, people }).toEqual({ all: { requests: 0, tokensIn: 0, tokensOut: 0, tokensCached: 0, people: 0 }, features: [], items: [], people: [] });
   });
 });
 
 describe("tokens on the homework page", () => {
   it("counts the fellows' own, in this cohort only", async () => {
     expect(await loadHomeworkTokens(db, [ids.cohort])).toEqual([
-      { itemId: ids.item, week: 3, title: "Title of item", used: { requests: 6, tokensIn: 1400, tokensOut: 140, people: 2 }, features: { INTERVIEWER: 440, FEEDBACK: 220, HINTS: 110, DRAWING: 330, LOG: 440 } },
+      { itemId: ids.item, week: 3, title: "Title of item", used: { requests: 6, tokensIn: 1400, tokensOut: 140, tokensCached: 75, people: 2 }, features: { INTERVIEWER: 440, FEEDBACK: 220, HINTS: 110, DRAWING: 330, LOG: 440 } },
     ]);
     expect(await loadHomeworkTokens(db, [])).toEqual([]);
   });
