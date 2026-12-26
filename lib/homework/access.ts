@@ -4,7 +4,8 @@
 // - A TA sees the work of the section they are a TA of.
 // - An instructor sees every section of the cohort, and publishes.
 //
-// Being a fellow developer, or platform STAFF, gives no access by itself.
+// Being a fellow developer, or platform STAFF, gives no access by itself. The one exception:
+// once staff removed an account (status CLOSED), its work is for platform STAFF and nobody else.
 // Alumni, mentors and partners have no homework, their own from before included, unless
 // they look after a section of a cohort that's still going. A TA can be an alum or a
 // mentor: there's no account role for TAs.
@@ -17,7 +18,7 @@ import { rolesOf, type Role } from "../roles";
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
 /** `places` starts with the newest cohort. */
-export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** Has the platform's Staff role. That opens the work of closed accounts and nothing else. */ isStaff?: boolean };
 
 const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER", "RECRUITER"];
 
@@ -47,6 +48,7 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
   return {
     userId: user.id,
     onlyReviews,
+    isStaff: account !== null && rolesOf(account).includes("STAFF"),
     places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
   };
 }
@@ -85,9 +87,11 @@ export async function reviewSections(db: Db, viewer: HomeworkViewer): Promise<Re
  * or a TA of the section its author is a fellow in. An instructor doesn't need
  * the author to still be in a section. Homework for one section is that section's
  * TA's to read, wherever its author is now. `sectionId` is that section, or null.
+ * The work of a closed account is only for staff, also when they are in none of its sections.
  */
-export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: string; cohortId: string; sectionId: string | null; authorSections: { id: string; cohortId: string }[] }): boolean {
-  const { userId, cohortId, sectionId, authorSections } = submission;
+export function canReadSubmission(viewer: HomeworkViewer, submission: { userId: string; authorClosed: boolean; cohortId: string; sectionId: string | null; authorSections: { id: string; cohortId: string }[] }): boolean {
+  const { userId, authorClosed, cohortId, sectionId, authorSections } = submission;
+  if (authorClosed) return viewer.isStaff === true;
   if (userId === viewer.userId && !viewer.onlyReviews) return true;
   if (viewer.places.some((place) => place.role === "INSTRUCTOR" && place.cohortId === cohortId)) return true;
   if (sectionId !== null) return canReviewSection(viewer, { id: sectionId, cohortId });

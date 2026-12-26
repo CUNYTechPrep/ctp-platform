@@ -37,7 +37,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
 
   // Homework for this section only stays here when its fellow moves. Their new section doesn't have it.
   const ownItems = new Set(shown.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id));
-  const hasLeft = { itemId: { in: [...ownItems] }, user: { sectionMemberships: { none: { sectionId: section.id } } } };
+  const hasLeft = { itemId: { in: [...ownItems] }, user: { status: { not: "CLOSED" as const }, sectionMemberships: { none: { sectionId: section.id } } } };
   const who = { userId: true, user: { select: { name: true, githubLogin: true } } } as const;
   const [leftWork, leftAsking] = await Promise.all([
     db.submission.findMany({ where: { ...hasLeft, status: "SUBMITTED" }, select: who }),
@@ -90,6 +90,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
 export type ReviewedWork = {
   /** Whether the reader wrote it. */
   own: boolean;
+  /** The account that wrote it, when staff closed it. The page then goes back to what's kept of it. */
+  closedId: string | null;
   fellow: string;
   week: number;
   title: string;
@@ -133,13 +135,14 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       shareFlag: { select: { note: true } },
       version: { select: { title: true, prompt: true, appMap: true } },
       item: { select: { week: true, kind: true, diagrams: true, cohortId: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
-      user: { select: { name: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
+      user: { select: { name: true, status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
     },
   });
   if (!submission) return null;
   const { item, user, version } = submission;
   const sections = user.sectionMemberships.map(({ section }) => section).filter(({ cohortId }) => cohortId === item.cohortId);
-  const mayRead = (sectionId: string | null) => canReadSubmission(viewer, { userId: submission.userId, cohortId: item.cohortId, sectionId, authorSections: sections });
+  const closed = user.status === "CLOSED";
+  const mayRead = (sectionId: string | null) => canReadSubmission(viewer, { userId: submission.userId, authorClosed: closed, cohortId: item.cohortId, sectionId, authorSections: sections });
   if (!mayRead(item.sectionId)) return null;
 
   const work = toWork(submission);
@@ -148,6 +151,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const own = viewer.userId === submission.userId;
   return {
     own,
+    closedId: closed ? submission.userId : null,
     fellow: user.name.trim() || "No name",
     week: item.week,
     title: version.title,
@@ -167,7 +171,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
-    share: own || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, week: reviewOf(item.kind, item.week)?.week ?? null, left: !hasItem(item.sectionId, sections) },
+    share: own || closed || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, week: reviewOf(item.kind, item.week)?.week ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own ? submission.hints : [],
   };
 }

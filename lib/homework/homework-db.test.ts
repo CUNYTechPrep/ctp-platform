@@ -75,7 +75,7 @@ describe("sections and access", () => {
     const [tue, fri, ta, teacher, stranger] = await Promise.all(["tue", "fri", "ta", "teacher", "stranger"].map(viewer));
     const tuesday = { id: tue!.places[0]!.sectionId, cohortId };
     const friday = { id: fri!.places[0]!.sectionId, cohortId };
-    const work = { userId: tue!.userId, cohortId, sectionId: null, authorSections: [tuesday] };
+    const work = { authorClosed: false, userId: tue!.userId, cohortId, sectionId: null, authorSections: [tuesday] };
 
     expect([tue, fri, ta, teacher, stranger].map((who) => canReadSubmission(who!, work))).toEqual([true, false, true, true, false]);
     // The author is in this section too, and the homework is from another cohort.
