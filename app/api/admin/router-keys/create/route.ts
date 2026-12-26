@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const parsed = createKeySchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Pick a person and what the key is for.");
     const result = await createRouterKey(db, keyMaker(await readRuntimeEnv()), { actorId, ...parsed.data });
-    if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : result.status === 409 ? "conflict" : "unavailable", result.message);
-    return jsonResponse({ key: result.key, linked: result.linked }, 201);
+    if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : result.status === 409 ? "conflict" : result.status === 422 ? "validation" : "unavailable", result.message);
+    return jsonResponse({ key: result.key, linked: result.linked, expires: result.expires }, 201);
   });
 }

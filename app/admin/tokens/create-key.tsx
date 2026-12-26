@@ -8,13 +8,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
+import { dayInNewYork, latestDay, nextMiddleOfMay, untilInWords } from "@/lib/ai/key-dates";
 import { copyText } from "@/lib/copy-text";
 
 import { closeListFirst, PersonBox, personIn } from "./person-box";
 
-type Made = { key: string; linked: boolean; name: string };
+type Made = { key: string; linked: boolean; name: string; until: string | null; /** They picked a last day and the router didn't take it. */ noEnd: boolean };
 
 const KINDS: Record<KeyKind, { name: string; about: string }> = {
   CODE: { name: "Claude Code", about: "It only works for Claude Code, and has a budget for each month." },
@@ -22,16 +24,18 @@ const KINDS: Record<KeyKind, { name: string; about: string }> = {
 };
 
 /** Makes a key for someone and shows it once. It's only in this dialog, and gone when the dialog closes. */
-export function CreateKey({ people }: { people: KeyHolder[] }) {
+export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<KeyKind>("CODE");
+  const [lastDay, setLastDay] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [said, setSaid] = useState<"copied" | "failed" | null>(null);
   const about = useId();
+  const day = useId();
   const keyBox = useRef<HTMLInputElement>(null);
 
   const picked = personIn(people, text);
@@ -41,9 +45,9 @@ export function CreateKey({ people }: { people: KeyHolder[] }) {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind }) });
-      const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; message?: string } | null;
-      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: picked.name });
+      const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind, lastDay: lastDay || null }) });
+      const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; expires?: string | null; message?: string } | null;
+      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: picked.name, until: untilInWords(body.expires ?? undefined, now), noEnd: lastDay !== "" && !body.expires });
       else setError(body?.message ?? "Try again in a moment.");
     } catch {
       setError("We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again.");
@@ -71,6 +75,7 @@ export function CreateKey({ people }: { people: KeyHolder[] }) {
         if (busy || made) return;
         setText("");
         setKind("CODE");
+        setLastDay(nextMiddleOfMay(now));
         setError(null);
         setOpen(next);
       }}
@@ -89,12 +94,18 @@ export function CreateKey({ people }: { people: KeyHolder[] }) {
         >
           <DialogHeader>
             <DialogTitle>Key for {made.name}</DialogTitle>
-            <DialogDescription>Copy it now and send it only to them. Nobody can see it again after you press Done.</DialogDescription>
+            <DialogDescription>Copy it now and send it only to them. Nobody can see it again after you press Done.{made.until && ` It ${made.until}.`}</DialogDescription>
           </DialogHeader>
           {!made.linked && (
             <Alert variant="destructive">
               <p className="mb-1 font-medium">It isn&apos;t linked to {made.name}</p>
               <AlertDescription>The key works. In a minute or so it&apos;s in the table, and there you can choose who uses it.</AlertDescription>
+            </Alert>
+          )}
+          {made.noEnd && (
+            <Alert variant="destructive">
+              <p className="mb-1 font-medium">It has no last day</p>
+              <AlertDescription>The classroom router doesn&apos;t take one yet. The key works until someone deletes it in the router.</AlertDescription>
             </Alert>
           )}
           <div className="flex gap-2">
@@ -133,6 +144,13 @@ export function CreateKey({ people }: { people: KeyHolder[] }) {
             </Select>
             <p id={about} className="text-sm text-muted-foreground">
               {KINDS[kind].about}
+            </p>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={day}>Last day</Label>
+            <Input id={day} type="date" value={lastDay} min={dayInNewYork(now)} max={latestDay(now)} aria-describedby={`${day}-about`} disabled={busy} onChange={(event) => setLastDay(event.target.value)} />
+            <p id={`${day}-about`} className="text-sm text-muted-foreground">
+              {lastDay ? "The key stops at the end of this day, New York time." : "Without a last day, the key works until someone deletes it in the router."}
             </p>
           </div>
           {error && (

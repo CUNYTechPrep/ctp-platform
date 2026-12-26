@@ -20,11 +20,11 @@ describe("readCodeUse", () => {
   it("takes the sums of the code keys, and nothing else the router says", async () => {
     const fetcher = answers({
       keys: [
-        { id: "a1", name: "code-ana", scopes: ["code"], code_usd_used_this_month: 1.25, code_usd_per_month: 5, created: "2027-01-01", audio_credits_per_month: 6000 },
+        { id: "a1", name: "code-ana", scopes: ["code"], code_usd_used_this_month: 1.25, code_usd_per_month: 5, created: "2027-01-01", expires: "2027-05-16T04:00:00.000Z", audio_credits_per_month: 6000 },
         { id: "b2", name: "team-alpha", scopes: ["generate"], code_usd_used_this_month: 0, code_usd_per_month: 5 },
       ],
     });
-    expect(await readCodeUse(env, fetcher)).toEqual({ state: "ok", keys: [{ id: "a1", name: "code-ana", used: 1.25, limit: 5 }], models: [{ id: "b2", name: "team-alpha" }] });
+    expect(await readCodeUse(env, fetcher)).toEqual({ state: "ok", keys: [{ id: "a1", name: "code-ana", used: 1.25, limit: 5, expires: "2027-05-16T04:00:00.000Z" }], models: [{ id: "b2", name: "team-alpha" }] });
     expect(fetcher).toHaveBeenCalledWith(env.CLASSROOM_ROUTER_USAGE_URL, expect.objectContaining({ headers: expect.objectContaining({ authorization: "Bearer made-up" }), redirect: "manual" }));
   });
 

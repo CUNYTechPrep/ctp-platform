@@ -5,6 +5,7 @@ import { QuotaGraph } from "@/components/homework/quota-graph";
 import { HomeworkTokenRows } from "@/components/homework/token-table";
 import { dayInUtc, dollars, monthQuota } from "@/lib/ai/code-use";
 import type { HelpUse } from "@/lib/ai/help-use";
+import { untilInWords } from "@/lib/ai/key-dates";
 import { total } from "@/lib/ai/tokens";
 
 const HOUR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric" });
@@ -58,6 +59,11 @@ export function HelpUseSection({ use: { own, limits, tokens, code }, now }: { us
               ))}
             </div>
           )}
+          {months.map(({ key }) => key.expires && (
+            <p key={key.id} className="text-sm text-muted-foreground">
+              {months.length > 1 ? `Key ${key.name}` : "The key"} {untilInWords(key.expires, now)}.
+            </p>
+          ))}
         </div>
       )}
 

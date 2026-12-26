@@ -110,10 +110,11 @@ export const NothingOnTheHomeworkPage: Story = { render: () => <TokenTable items
 
 /** Each key has a budget of its own, so each has a graph with its name. */
 export const FellowWithTwoKeys: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], code: [{ id: "1", name: "code-1", used: 4.2, limit: 5 }, { id: "2", name: "code-2", used: 0.5, limit: 5 }] }} />,
+  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], code: [{ id: "1", name: "code-1", used: 4.2, limit: 5, expires: "2098-05-16T04:00:00.000Z" }, { id: "2", name: "code-2", used: 0.5, limit: 5 }] }} />,
   play: async ({ canvasElement }) => {
     const [first, second] = within(canvasElement).getAllByRole("figure");
     await expect(first).toHaveTextContent(/Key code-1.*\$4\.20 of \$5\.00/);
     await expect(second).toHaveTextContent(/Key code-2.*\$0\.50 of \$5\.00/);
+    await expect(within(canvasElement).getByText("Key code-1 works until May 15, 2098.")).toBeVisible();
   },
 };

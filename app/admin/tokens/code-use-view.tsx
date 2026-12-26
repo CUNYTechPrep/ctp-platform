@@ -3,6 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { QuotaGraph } from "@/components/homework/quota-graph";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse } from "@/lib/ai/code-use";
+import { untilInWords } from "@/lib/ai/key-dates";
 import type { KeyHolder } from "@/lib/ai/router-keys";
 import type { Quota } from "@/lib/homework/quota";
 
@@ -28,18 +29,24 @@ export function CodeUseView({ use, people, now, canCreate = false }: { use: Code
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>
-        {canCreate && <CreateKey people={people.filter((person) => person.as !== null)} />}
+        {canCreate && <CreateKey people={people.filter((person) => person.as !== null)} now={now} />}
       </div>
       {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} people={people} now={now} />}
-      {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} people={people} />}
+      {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} people={people} now={now} />}
     </section>
   );
 }
 
 const holderOf = (people: KeyHolder[], routerId: string) => people.find(({ keys }) => keys.includes(routerId)) ?? null;
 
+/** "Works until May 15, 2027", or nothing for a key without an end. */
+function Until({ expires, now }: { expires?: string; now: Date }) {
+  const says = untilInWords(expires, now);
+  return says && <span className="block text-sm font-normal text-muted-foreground first-letter:uppercase">{says}</span>;
+}
+
 /** The keys for the other models. The router has no total for the month for them. */
-function ModelKeys({ keys, people }: { keys: { id: string; name: string }[]; people: KeyHolder[] }) {
+function ModelKeys({ keys, people, now }: { keys: Omit<CodeSpend, "used" | "limit">[]; people: KeyHolder[]; now: Date }) {
   const rows = keys.map((key) => ({ key, who: holderOf(people, key.id) })).sort((a, b) => (a.who?.name ?? "").localeCompare(b.who?.name ?? "") || a.key.name.localeCompare(b.key.name));
   return (
     <div className="mt-4 grid min-w-0 gap-3">
@@ -60,7 +67,10 @@ function ModelKeys({ keys, people }: { keys: { id: string; name: string }[]; peo
             {rows.map(({ key, who }) => (
               <TableRow key={key.id}>
                 <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">{who ? who.name : "Not linked to anyone"}</TableHead>
-                <TableCell>{key.name}</TableCell>
+                <TableCell>
+                  {key.name}
+                  <Until expires={key.expires} now={now} />
+                </TableCell>
                 <TableCell className="text-right">
                   <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people} />
                 </TableCell>
@@ -104,6 +114,7 @@ function Keys({ keys, people, now }: { keys: CodeSpend[]; people: KeyHolder[]; n
                       <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${Math.min(key.used / key.limit, 1) * 100}%` }} />
                     </span>
                     <span className="block text-sm font-normal text-muted-foreground">Key {key.name}</span>
+                    <Until expires={key.expires} now={now} />
                     {warning && (
                       <span className="flex items-center gap-1.5 text-sm font-medium">
                         <TriangleAlert aria-hidden="true" className="size-4 shrink-0" /> {warning}

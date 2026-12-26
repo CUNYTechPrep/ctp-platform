@@ -11,7 +11,7 @@ type Story = StoryObj<typeof meta>;
 
 const now = new Date("2027-03-16T12:00:00Z");
 const key = (id: string, used: number) => ({ id, name: `code-${id}`, used, limit: 5 });
-const use: CodeUse = { state: "ok", keys: [key("1", 1.35), key("2", 3), key("3", 5), key("4", 4.2), key("5", 0)], models: [{ id: "6", name: "models-6" }, { id: "7", name: "models-7" }] };
+const use: CodeUse = { state: "ok", keys: [{ ...key("1", 1.35), expires: "2027-05-16T04:00:00.000Z" }, { ...key("2", 3), expires: "2027-03-01T05:00:00.000Z" }, key("3", 5), key("4", 4.2), key("5", 0)], models: [{ id: "6", name: "models-6" }, { id: "7", name: "models-7" }] };
 const person = (id: string, name: string, as: KeyHolder["as"], keys: string[]): KeyHolder => ({ id, name, handle: `example-${id}`, as, keys });
 const people = [person("ana", "Ana Ruiz", "Fellow", ["1", "6"]), person("ben", "Ben Cole", "TA", ["2"]), person("cy", "Cy Park", null, ["3"]), person("di", "Di Moss", "Staff", [])];
 const optionsIn = (screen: { getAllByRole: (role: "option") => HTMLElement[] }) => screen.getAllByRole("option").map(({ textContent }) => textContent);
@@ -24,7 +24,8 @@ export const Staff: Story = {
     const rows = canvas.getAllByRole("rowheader").map(({ textContent }) => textContent);
     await expect(rows[0]).toMatch(/Cy Park.*Used up/);
     await expect(rows[1]).toMatch(/Not linked to anyone.*Close to running out/);
-    await expect(rows[2]).toMatch(/Ben Cole.*Runs out around Mar 26/);
+    await expect(rows[2]).toMatch(/Ben Cole.*stopped working after Feb 28, 2027.*Runs out around Mar 26/);
+    await expect(canvas.getByRole("rowheader", { name: /Ana Ruiz.*code-1/ })).toHaveTextContent("works until May 15, 2027");
     const models = within(canvas.getByRole("region", { name: "Keys for the models" }));
     await expect(models.getAllByRole("rowheader").map(({ textContent }) => textContent)).toEqual(["Not linked to anyone", "Ana Ruiz"]);
     await userEvent.click(canvas.getByRole("button", { name: "Choose who uses key code-4" }));
@@ -66,6 +67,9 @@ async function createFor(canvasElement: HTMLElement, kind?: string) {
   await userEvent.type(within(dialog).getByRole("combobox", { name: "Person" }), "di m");
   await userEvent.click(screen.getByRole("option", { name: /Di Moss/ }));
   await expect(screen.queryByRole("listbox")).toBeNull();
+  const lastDay = within(dialog).getByLabelText("Last day");
+  await expect(lastDay).toHaveValue("2027-05-15");
+  await expect(lastDay).toHaveAccessibleDescription(/stops at the end of this day/);
   if (kind) {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "What it's for" }));
     await userEvent.click(await screen.findByRole("option", { name: kind }));
@@ -79,14 +83,15 @@ async function createFor(canvasElement: HTMLElement, kind?: string) {
 export const StaffCreatesKey: Story = {
   render: () => <CodeUseView use={use} people={people} now={now} canCreate />,
   play: async ({ canvasElement }) => {
-    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-1", linked: true }, 201)));
+    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-1", linked: true, expires: "2027-05-16T04:00:00.000Z" }, 201)));
     try {
       const screen = await createFor(canvasElement);
       const box = await screen.findByRole("textbox", { name: "The key" });
       await expect(box).toHaveValue("sk-made-up-1");
       await expect(box).toHaveFocus();
-      await expect(send).toHaveBeenCalledWith("/api/admin/router-keys/create", expect.objectContaining({ body: JSON.stringify({ userId: "di", kind: "CODE" }) }));
+      await expect(send).toHaveBeenCalledWith("/api/admin/router-keys/create", expect.objectContaining({ body: JSON.stringify({ userId: "di", kind: "CODE", lastDay: "2027-05-15" }) }));
       await expect(screen.queryByRole("alert")).toBeNull();
+      await expect(screen.getByRole("dialog")).toHaveTextContent("It works until May 15, 2027.");
       await userEvent.keyboard("{Escape}");
       // It may still be fading in.
       await waitFor(() => expect(box).toBeVisible());
@@ -109,8 +114,9 @@ export const StaffKeyNotLinked: Story = {
     const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-2", linked: false }, 201)));
     try {
       const screen = await createFor(canvasElement, "Models");
-      await expect(await screen.findByRole("alert")).toHaveTextContent("It isn't linked to Di Moss");
-      await expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body: JSON.stringify({ userId: "di", kind: "MODELS" }) }));
+      await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+      await expect(screen.getAllByRole("alert").map(({ textContent }) => textContent)).toEqual([expect.stringContaining("It isn't linked to Di Moss"), expect.stringContaining("It has no last day")]);
+      await expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body: JSON.stringify({ userId: "di", kind: "MODELS", lastDay: "2027-05-15" }) }));
       await expect(screen.getByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-2");
     } finally {
       send.mockRestore();

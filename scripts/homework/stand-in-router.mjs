@@ -73,10 +73,10 @@ createServer(async (request, response) => {
   if (["GET", "POST"].includes(request.method) && request.url === "/admin/keys") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     if (request.method === "GET") return response.end(JSON.stringify({ keys: CODE_KEYS }));
-    const { name, scopes = ["generate", "vision"] } = JSON.parse(body);
+    const { name, scopes = ["generate", "vision"], expires } = JSON.parse(body);
     const id = randomBytes(4).toString("hex");
-    CODE_KEYS.push({ id, name, scopes, code_usd_used_this_month: 0, code_usd_per_month: 5 });
-    return response.writeHead(201).end(JSON.stringify({ id, name, scopes, key: `sk-made-up-${id}` }));
+    CODE_KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 5 });
+    return response.writeHead(201).end(JSON.stringify({ id, name, scopes, expires, key: `sk-made-up-${id}` }));
   }
   if (request.method !== "POST" || !request.url?.endsWith("/chat/completions")) return response.writeHead(404).end("{}");
   if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");

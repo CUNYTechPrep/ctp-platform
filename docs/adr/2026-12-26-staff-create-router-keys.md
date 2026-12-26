@@ -23,6 +23,8 @@ shouldn't be on a public website. `code_keys` had room for one key for each fell
 - `router_keys` replaces `code_keys`. Each key has a UUID of ours, the router's id, a kind and one
   person, and a person can have more than one. The UUID is only for us: the router's API stays as it
   was, and a request has the key and nothing more.
+- A key can have a last day, and the form starts with the next May 15, when a cohort is over. The router
+  refuses the key after it, so an old key stops without anybody deleting it.
 - If linking a new key fails, staff still get it, because nobody can ask for it again.
 
 ## Consequences

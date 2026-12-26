@@ -136,8 +136,8 @@ for the fellow's own profile.
 | `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
-  `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`. Of the other
-  keys it takes only `id` and `name`
+  `expires`, `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`. Of the other
+  keys it takes only `id`, `name` and `expires`
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
   this list, and the create-only one makes keys. Neither can do anything else. They go in a
   header, from the server, never in the address
@@ -148,7 +148,7 @@ for the fellow's own profile.
 
 ### Creating a key
 
-Staff press **Create key** on `/admin/tokens`, and pick a person and a kind: `CODE` for Claude Code, or `MODELS`
+Staff press **Create key** on `/admin/tokens`, and pick a person, a last day and a kind: `CODE` for Claude Code, or `MODELS`
 for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
 create-only token, and links the new key to them. Somebody can have more than one.
 
@@ -160,6 +160,9 @@ create-only token, and links the new key to them. Somebody can have more than on
   `/admin` address, so a key can't make another key
 - The key's name in the router is its kind and eight random characters, never a person's name
 - If the router doesn't answer clearly, there may be a key that nobody has. Delete it with the router's admin token
+- The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
+  refuses the key from then on. It can't be changed later. A router without support for `expires` makes a key
+  without an end, and staff see that (`lib/ai/key-dates.ts`)
 - The platform can't delete a key. That needs the admin token too
 - Without `CLASSROOM_ROUTER_CREATE_TOKEN` there's no button
 
