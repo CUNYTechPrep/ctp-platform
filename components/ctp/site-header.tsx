@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 const HOME_NAV = { href: "/", label: "Home" } as const;
 
-/** For everyone who's signed in, except guests. */
+/** For everyone who's signed in. */
 const DIRECTORY_NAV = { href: "/directory", label: "Directory" } as const;
 
 /** For fellows, staff, TAs and instructors (lib/auth/program.ts). Whoever isn't in a section yet reads there what to do about it. */
@@ -21,7 +21,7 @@ const HOMEWORK_NAV = { href: "/homework", label: "Homework" } as const;
 /** For the program, and only when the platform runs on your own computer. The live site has it in the help pages. */
 const DESIGN_NAV = { href: "/docs/design-system", label: "Design System" } as const;
 
-/** For everyone who's signed in, except guests. */
+/** For everyone who's signed in. */
 const HELP_NAV = { href: "/docs", label: "Help" } as const;
 
 function isActive(pathname: string | null, href: string, showDesign: boolean) {
@@ -36,7 +36,7 @@ function isActive(pathname: string | null, href: string, showDesign: boolean) {
 // Client component: the mobile navigation is a Sheet. `userMenu` is the right
 // side slot for the signed-in user menu (a server component passed in); until
 // sign-in exists it defaults to a "Sign in" button.
-export function SiteHeader({ userMenu, inProgram = false, showDesign = false, isMember = false }: { userMenu?: ReactNode; inProgram?: boolean; showDesign?: boolean; /** Signed in, and not a guest. */ isMember?: boolean }) {
+export function SiteHeader({ userMenu, inProgram = false, showDesign = false, isMember = false }: { userMenu?: ReactNode; inProgram?: boolean; showDesign?: boolean; /** Signed in. */ isMember?: boolean }) {
   const pathname = usePathname();
   const nav = [HOME_NAV, ...(inProgram ? [HOMEWORK_NAV] : []), ...(isMember ? [DIRECTORY_NAV] : []), ...(showDesign ? [DESIGN_NAV] : []), ...(isMember ? [HELP_NAV] : [])];
 

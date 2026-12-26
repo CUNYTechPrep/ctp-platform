@@ -14,7 +14,7 @@ import { lockAsStaff, NOT_STAFF_NOW, placePeople, writeRoles } from "../admin/ro
 import type { Prisma } from "../../generated/prisma/client";
 import { canCombine } from "../auth/policy";
 import { hasAccount, type Db } from "../auth/store";
-import { ACCOUNT_ROLES, rolesOf } from "../roles";
+import { rolesOf } from "../roles";
 import { accountsIn, type ImportRow } from "./import-rows";
 import { placementProblem } from "./placement";
 import { invitationExpiry, type ImportInput } from "./schema";
@@ -48,7 +48,7 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
     }
     const accounts = new Map((await findAccounts(tx, emails)).map((account) => [account.email, account]));
     const open = await tx.invitation.findMany({
-      where: { email: { in: emails }, role: { in: [...ACCOUNT_ROLES] }, ...statusWhere("pending", now) },
+      where: { email: { in: emails }, ...statusWhere("pending", now) },
       orderBy: { createdAt: "desc" },
       select: { email: true, role: true },
     });

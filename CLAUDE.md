@@ -20,7 +20,7 @@ Why each choice was made: see `docs/adr/`. How teams use issues, labels, PRs and
 
 ## Roles and sign-in
 
-Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST`. Fellows and staff sign in with GitHub; EPL partners use magic links; mentors and alumni can use either. Someone can have several roles, and then the strictest sign-in rule counts. Only people staff have invited can sign in, and the invitation gives the role. Recruiters and guests (such as demo-night visitors) have no accounts and use the public pages. Details: `docs/auth.md`.
+Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `EPL_PARTNER`. Fellows and staff sign in with GitHub; EPL partners use magic links; mentors and alumni can use either. Someone can have several roles, and then the strictest sign-in rule counts. Only people staff have invited can sign in, and the invitation gives the role. Recruiters and guests (such as demo-night visitors) have no accounts and use the public pages. Details: `docs/auth.md`.
 
 ## Repo layout
 

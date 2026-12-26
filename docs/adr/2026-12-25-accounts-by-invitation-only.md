@@ -1,6 +1,6 @@
 # Accounts by invitation only
 
-- **Status:** Accepted. Supersedes accounts for guests and recruiters in [GitHub and magic-link sign-in with Better Auth, roles from invitations](2026-12-19-github-and-magic-link-sign-in.md).
+- **Status:** Accepted, except for keeping the `RECRUITER` and `GUEST` roles, which is superseded by [No recruiter or guest role](2026-12-26-no-recruiter-or-guest-role.md). Supersedes accounts for guests and recruiters in [GitHub and magic-link sign-in with Better Auth, roles from invitations](2026-12-19-github-and-magic-link-sign-in.md).
 - **Date:** 2026-12-25
 
 ## Context

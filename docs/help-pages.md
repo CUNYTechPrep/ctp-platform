@@ -15,7 +15,7 @@ one MDX file each. Why it's built this way:
 
 | `for` | Who gets it in their menu and search |
 | --- | --- |
-| `members` | Everyone signed in, except guests |
+| `members` | Everyone signed in |
 | `homework` | Fellows, TAs and instructors in a section |
 | `reviewers` | TAs and instructors |
 | `instructors` | Instructors |

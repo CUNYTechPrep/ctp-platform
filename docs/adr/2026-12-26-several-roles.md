@@ -19,7 +19,7 @@ one role, set by its invitation, and nothing in the platform could change it.
   Fellow or Staff (GitHub only). The database refuses those pairs too.
 - Staff change roles on the People page, one at a time, or with a CSV file, which only adds. An
   invitation is never made for someone who has an account.
-- A change that takes away a way to sign in ends the person's sessions. So does giving a role to a stored guest.
+- A change that takes away a way to sign in ends the person's sessions. So does giving a role to an account that had none.
 - The CSV upload shows a preview, and saves only if everything would still go the way it said.
 - Nobody can take the Staff role from themselves. Every change looks again, with the rows locked,
   whether the person making it is staff. So there's always someone left on staff.

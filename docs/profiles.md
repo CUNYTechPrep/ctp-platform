@@ -14,8 +14,8 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
 | Viewer | `PUBLIC` | `PLATFORM` | `PRIVATE` |
 | --- | --- | --- | --- |
 | Signed out | yes | no | no |
-| `GUEST` | yes | no | no |
-| Any other role | yes | yes | no |
+| No role yet | yes | no | no |
+| Any role | yes | yes | no |
 | Owner | yes | yes | yes |
 | `STAFF` | yes | yes | yes |
 
@@ -35,15 +35,12 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
 `/people/[id]` and `/api/avatars/[...key]` answer **404** when the viewer may
 not see the profile. A 403 would confirm that a private profile exists at that
 address. With 404, a hidden profile looks the same as one that does not exist.
-`/directory` and the admin pages are different: the page as a whole is for
-platform members or staff, so a guest gets the 403 page there (as before).
+The admin pages are different: the page as a whole is for staff, so a fellow
+gets the 403 page there.
 
 ### Defaults
 
 - New profiles are `PLATFORM`, the schema default.
-- Guests start `PRIVATE`. A guest's details are not shown to members until the guest
-  opens the editor and chooses otherwise. Nobody can sign in as a new guest any more
-  (see [auth.md](auth.md#policy)).
 
 ## Creation
 
@@ -111,7 +108,7 @@ why is in [the decision](adr/2026-12-26-badges.md).
 
 ## Directory (`/directory`)
 
-Platform members (not guests) see every profile the rule allows, ordered by name,
+Everyone who's signed in sees every profile the rule allows, ordered by name,
 24 per page. Filters: name (case-insensitive substring), role and cohort. They
 are a plain GET form, so the page works without JavaScript. Parameters that do
 not parse are dropped rather than producing an error (`lib/profiles/directory-params.ts`).
@@ -176,7 +173,6 @@ visitors go to `/sign-in`, other roles get a 403), and so does each staff route 
   The form and the route use the same zod schema. Emails are stored lowercase,
   and a leading `@` is removed from GitHub logins. The route looks a login up on GitHub, stores the account's
   number, and answers with the name there, which the page shows. A login that GitHub doesn't know is refused.
-  Recruiters and guests have no accounts, so those roles aren't offered.
 - **Create many from a CSV file** (`POST /api/admin/invitations/import`): up to 500
   addresses, all with the same role, cohort, organization and expiry. The browser
   reads the file (`lib/invitations/csv.ts`) and shows who it found, which lines it

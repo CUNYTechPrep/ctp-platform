@@ -123,7 +123,7 @@ export const EmailRequestPending: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     authClient.signIn.magicLink.mockImplementationOnce(() => new Promise(() => undefined));
-    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "guest@example.org");
+    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "sam@example.org");
     await userEvent.click(canvas.getByRole("button", SEND));
     const pending = await canvas.findByRole("button", { name: "Sending your link…" });
     await expect(pending).toBeDisabled();
@@ -134,7 +134,7 @@ export const EmailRequestRefused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     authClient.signIn.magicLink.mockImplementationOnce(async () => ({ error: { message: RATE_LIMIT_MESSAGE } }));
-    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "guest@example.org");
+    await userEvent.type(canvas.getByLabelText(EMAIL_FIELD), "sam@example.org");
     await userEvent.click(canvas.getByRole("button", SEND));
     await expect(await canvas.findByText(RATE_LIMIT_MESSAGE)).toBeVisible();
     await expect(routerMock.push).not.toHaveBeenCalled();

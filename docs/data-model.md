@@ -102,11 +102,11 @@ Foreign keys and lookup fields are indexed.
 
 | Value | Who can see the profile |
 | --- | --- |
-| `PUBLIC` | Anyone, including demo-night guests |
-| `PLATFORM` (default) | Signed-in users who are not `GUEST` |
+| `PUBLIC` | Anyone, also signed out |
+| `PLATFORM` (default) | Everyone who's signed in |
 | `PRIVATE` | The owner and staff only |
 
-Guests start `PRIVATE`. A profile the viewer may not see answers 404, not 403.
+A profile the viewer may not see answers 404, not 403.
 The rule lives in `lib/profiles/visibility.ts`; see [profiles.md](profiles.md).
 A profile is created the first time its user loads a signed-in page.
 
@@ -120,8 +120,9 @@ A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
 | `FELLOW`, `STAFF` | Program fellows, staff | Invitation (GitHub sign-in) |
 | `MENTOR`, `ALUMNI` | Mentors, alumni | Invitation (GitHub or magic link) |
 | `EPL_PARTNER` | Employer partner contacts | Invitation (magic link) |
-| `RECRUITER` | Recruiters | Not given out: recruiters have no accounts |
-| `GUEST` | The column's default, before a role is given | Not given out: guests have no accounts |
+
+`users.role` is null until someone has a role, and an account without one opens nothing. Recruiters and
+guests have no accounts ([ADR](adr/2026-12-26-no-recruiter-or-guest-role.md)).
 
 An invitation names an email, a GitHub login, or both. A DB CHECK constraint
 rejects an invitation with neither (blank strings count as empty). Emails and
@@ -139,7 +140,7 @@ changes go through `lib/admin/roles.ts`, which writes a `user.roles_changed` row
 
 Someone can have several roles. `role` is the main one and `extraRoles` has the others, so read
 them with `rolesOf()`, and find people with `hasRole()`, both in `lib/roles.ts`. Two CHECKs keep out the main role
-twice, `GUEST` and `RECRUITER` next to another role, and `EPL_PARTNER` with `FELLOW` or `STAFF`. Why:
+twice, other roles without a main one, and `EPL_PARTNER` with `FELLOW` or `STAFF`. Why:
 [ADR](adr/2026-12-26-several-roles.md).
 
 ## Audit log

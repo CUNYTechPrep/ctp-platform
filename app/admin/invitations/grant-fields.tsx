@@ -4,7 +4,7 @@ import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessa
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EXPIRY_DEFAULT_DAYS, EXPIRY_MAX_DAYS } from "@/lib/invitations/schema";
-import { ACCOUNT_ROLES, ROLE_LABELS } from "@/lib/roles";
+import { ROLES, ROLE_LABELS } from "@/lib/roles";
 
 const NONE = "none";
 
@@ -27,7 +27,7 @@ export function GrantFields({ cohorts, organizations }: { cohorts: Option[]; org
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                {ACCOUNT_ROLES.map((role) => (
+                {ROLES.map((role) => (
                   <SelectItem key={role} value={role}>
                     {ROLE_LABELS[role]}
                   </SelectItem>

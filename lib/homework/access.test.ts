@@ -11,11 +11,11 @@ it("counts fellows and staff as in the program, and nobody else by their account
   expect(ROLES.filter((role) => inProgram([role], { places: [] }))).toEqual(["FELLOW", "STAFF"]);
 });
 
-it("counts a TA and an instructor, whatever their account says, but never a guest", () => {
+it("counts a TA and an instructor, whatever their account says, but never one without a role", () => {
   for (const role of ["TA", "INSTRUCTOR"] as const) {
     expect(inProgram(["ALUMNI"], place(role))).toBe(true);
     expect(inProgram(["MENTOR"], place(role))).toBe(true);
-    expect(inProgram(["GUEST"], place(role))).toBe(false);
+    expect(inProgram([], place(role))).toBe(false);
   }
   expect(inProgram(["MENTOR"], place("FELLOW"))).toBe(false);
 });
