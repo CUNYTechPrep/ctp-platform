@@ -3,8 +3,11 @@ import { CircleAlert, CloudCheck, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SaveState } from "@/lib/homework/draft-saver";
 
-const QUIET: Partial<Record<SaveState, string>> = { idle: "Saves as you go", saving: "Saving…", saved: "Saved" };
-const LOUD: Partial<Record<SaveState, string>> = {
+/** "loading" is before the page can save, so before anyone can type. */
+type Shown = SaveState | "loading";
+
+const QUIET: Partial<Record<Shown, string>> = { loading: "One moment. You can start once this has loaded.", idle: "Saves as you go", saving: "Saving…", saved: "Saved" };
+const LOUD: Partial<Record<Shown, string>> = {
   retrying: "Can't save right now. Keep this page open and it'll keep trying.",
   stale: "You changed this somewhere else, maybe in another tab. Copy anything you need from here, then reload.",
   closed: "This is turned in and past due, so it can't change anymore.",
@@ -14,14 +17,14 @@ const LOUD: Partial<Record<SaveState, string>> = {
 };
 
 /** The same, when this browser has what isn't saved. */
-const KEPT: Partial<Record<SaveState, string>> = {
+const KEPT: Partial<Record<Shown, string>> = {
   retrying: "Can't save to CTP right now, so your work is kept in this browser. It'll keep trying.",
   stale: "You changed this somewhere else, maybe in another tab. Your work is kept in this browser. Reload, and pick the one to keep.",
   "signed-out": "You're signed out, or signed in as someone else, so this isn't saving. Your work is kept in this browser. Sign in as yourself and open this page again to save it.",
 };
 
 /** Whether the work on the page is saved. `why` is the server's reason for refusing it, which knows more than we do here. */
-export function SaveNote({ state, why, kept = false }: { state: SaveState; why?: string; kept?: boolean }) {
+export function SaveNote({ state, why, kept = false }: { state: Shown; why?: string; kept?: boolean }) {
   const problem = (state === "refused" && why) || (kept && KEPT[state]) || LOUD[state];
   return (
     <div role="status" data-testid="save-note" className="text-sm">
@@ -37,7 +40,7 @@ export function SaveNote({ state, why, kept = false }: { state: SaveState; why?:
         </span>
       ) : (
         <span className="flex items-center gap-2 text-muted-foreground">
-          {state === "saving" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CloudCheck className="size-4" aria-hidden="true" />}
+          {state === "saving" || state === "loading" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CloudCheck className="size-4" aria-hidden="true" />}
           {QUIET[state]}
         </span>
       )}

@@ -14,6 +14,7 @@ import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
 import { useInterview, type Post } from "@/components/homework/use-interview";
+import { useReady } from "@/components/homework/use-ready";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -107,6 +108,7 @@ function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
 export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send, restored });
+  const ready = useReady();
   const [given, setHints] = useState(firstHints);
   // Turning it in late closes the hints too, with the page still open.
   const hints: HintState | null = given && mode === "closed" && given.block !== "done" ? { ...given, block: "closed" } : given;
@@ -215,13 +217,15 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   }
 
   const interviewer = interview && mode !== "look" && (
-    <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <div inert={!ready}>
+      <InterviewBox title={title} itemId={itemId} userId={userId} first={interview} changed={changed} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    </div>
   );
 
   const work = (
     <div className="grid min-w-0 content-start gap-6">
       {!turnIn.tick && (
-        <div className="grid min-w-0 gap-4" inert={turningIn}>
+        <div className="grid min-w-0 gap-4" inert={turningIn || !ready}>
           {code ? (
             <CodeRunner
               initialDrafts={code.drafts}
@@ -251,11 +255,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               <Textarea id="answer" rows={16} defaultValue={body} maxLength={maxLength} readOnly={mode === "closed"} onChange={(event) => change({ body: event.target.value })} />
             </div>
           )}
-          {mode === "work" && <SaveNote state={draft.state} why={draft.why} kept={draft.kept} />}
+          {mode === "work" && <SaveNote state={ready ? draft.state : "loading"} why={draft.why} kept={draft.kept} />}
         </div>
       )}
       {entry && mode === "work" && (
-        <div inert={turningIn}>
+        <div inert={turningIn || !ready}>
           <LogHelper itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addQuote} />
         </div>
       )}
