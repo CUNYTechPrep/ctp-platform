@@ -1,6 +1,6 @@
 # A fresh CTP design system on top of shadcn/ui
 
-- **Status:** Accepted
+- **Status:** Accepted. The showcase page is replaced by [The design system pages show the stories, with an explanation for each component](2026-12-26-design-system-from-stories.md). Recruiters and guests have no role colour since [Accounts by invitation only](2026-12-25-accounts-by-invitation-only.md).
 - **Date:** 2026-12-19
 
 ## Context

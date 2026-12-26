@@ -1,6 +1,6 @@
 # shadcn/ui on Tailwind CSS v4 with components copied into the repo
 
-- **Status:** Accepted
+- **Status:** Accepted. The planned stories came with [Storybook 11 with its Vitest integration for component and page tests](2026-12-19-storybook-with-vitest-browser-mode.md).
 - **Date:** 2026-12-19
 
 ## Context

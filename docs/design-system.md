@@ -11,8 +11,8 @@ live examples. Those pages are only for fellows, staff, TAs and instructors
 | Path | What |
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
-| `components/ui/` | shadcn/ui components. Generated code; change only what is needed to compile or lint |
-| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `RouteList`, `ProfileCard`, `Combobox`, `TagInput`, `NameNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
+| `components/ui/` | shadcn/ui components. Generated code; change only what the build or the look needs |
+| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `ProfileCard`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `AppLink`, `NameNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
 | `components/homework/` | The homework pieces: code editor, hints, interviewer chat, drawings, the TA's grid ([homework.md](homework.md)) |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
@@ -120,9 +120,9 @@ The CLI writes to `components/ui/` using `components.json`.
 **Caveat for this repo.** In the build environment, `ui.shadcn.com` was blocked
 by an egress proxy, so `shadcn add` could not reach the registry. The current
 components in `components/ui/` were written from the upstream registry JSON in
-`shadcn-ui/ui` (`apps/v4/public/r/styles/new-york`, commit `b37b8de`). The only
-change from upstream is that `form.tsx`'s registry import is rewritten to
-`@/components/ui/label`. `components.json` keeps `baseColor` because the CLI
+`shadcn-ui/ui` (`apps/v4/public/r/styles/new-york`, commit `b37b8de`). Since
+then, the look changed `badge.tsx`, `button.tsx` and `checkbox.tsx`, and `form.tsx` imports
+its label from `@/components/ui/label`. `components.json` keeps `baseColor` because the CLI
 requires it. When registry access is available, re-run `shadcn add` for a
 component to diff against upstream.
 

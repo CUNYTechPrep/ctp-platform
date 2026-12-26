@@ -1,8 +1,8 @@
 # Workers AI, Vectorize and Haiku
 
-The platform uses Workers AI for text embeddings (and later for AI-written
+The platform has Workers AI for text embeddings (and later for AI-written
 summaries and drafts) and Vectorize to store and search those embeddings, for
-example for mentor matching ("Matching with embeddings" in the platform plan).
+example for mentor matching ("Matching with embeddings" in the platform plan). No page uses them yet.
 
 Text from Haiku comes another way, through CTP's classroom router. See
 [the classroom router](#the-classroom-router).
@@ -86,7 +86,7 @@ Read** to the token.
 
 Homework hints, the interviewer, its feedback, the AI log helper and describing a drawing ask Haiku through CTP's classroom router, which keeps the
 provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
-code that talks to it, in OpenAI's chat format, for Claude too.
+code in the app that asks it for text, in OpenAI's chat format, for Claude too. The TPM brief has a script of its own ([tpm-brief.md](tpm-brief.md)).
 
 | Setting | What it is |
 | --- | --- |
@@ -117,7 +117,7 @@ What each request asks of the router:
   the page says "Not reported"
 
 Everyone's requests share one key. After a 429 or a 5xx the Worker waits a second
-and tries once more. After that the fellow gets the written version.
+and tries once more. After that the fellow gets the written version. A message, a log or a drawing has none, so they send it again.
 
 ### What it used
 
@@ -134,7 +134,7 @@ are missing. The router's own count is the one to pay by.
 Those still count as a try. `lib/homework/ai-tries.ts` counts every time the interviewer, the log helper or a
 described drawing asks Haiku, before it's asked, and never gives one back. At 150 a day it stops until tomorrow, as at the
 other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
-Hints have no tries to give back, so their own limit is enough.
+Hints from **Get a hint** have no tries to give back, so their own limit is enough. **I'm stuck** in the chat takes a try.
 
 ### What Claude Code spent
 
@@ -184,7 +184,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
   `/admin` address, so a key can't make another key
 - The key's name in the router is its kind and eight random characters, never a person's name
-- If the router doesn't answer clearly, there may be a key that nobody has. Delete it with the router's admin token
+- If the router doesn't answer clearly, there may be a key that nobody has. The audit log has its name. Find it on `/admin/tokens` and turn it off there
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
   refuses the key from then on. It can't be changed later. A router without support for `expires` makes a key
   without an end, and staff see that (`lib/ai/key-dates.ts`)

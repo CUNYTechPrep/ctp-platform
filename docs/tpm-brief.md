@@ -60,7 +60,7 @@ Then add these secrets **in that environment**, and nowhere else:
 | Secret | What it is |
 | --- | --- |
 | `TPM_BRIEF_SLACK_WEBHOOK` | A Slack incoming webhook for the TPM channel |
-| `CLASSROOM_ROUTER_KEY` | Optional. A router key just for the brief, with a cap of $1 a month |
+| `CLASSROOM_ROUTER_KEY` | Optional. A router key just for the brief, with a small monthly cap |
 
 And these in **Settings → Secrets and variables → Actions → Variables**:
 

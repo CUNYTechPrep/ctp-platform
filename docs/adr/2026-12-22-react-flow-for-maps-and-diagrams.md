@@ -15,7 +15,7 @@ would get nothing, and a small change would mean drawing it again.
 We use [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT) for both, and
 save them as JSON: boxes and arrows with their names, and nothing about style.
 `lib/homework/diagram.ts` checks the JSON on the way in, and `diagram-text.ts`
-turns it into a short list of parts and arrows. Screen readers get that list, and so will hints.
+turns it into a short list of parts and arrows. Screen readers get that list, and so do hints.
 
 Problem text is markdown, drawn with `react-markdown` on the server. HTML in it
 is never run.

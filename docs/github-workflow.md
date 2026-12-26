@@ -56,7 +56,7 @@ Views: a board and a roadmap. For the weekly TPM sync, search the repo's issues 
 
 ### Planned features
 
-In Week 2 each team writes the list of features it plans to build.
+From Week 2, each team writes the features it plans to build, sprint by sprint.
 
 - One Feature issue per planned feature, with its module label. A draft card in
   the Project can't have a milestone.

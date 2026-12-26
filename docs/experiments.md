@@ -1,6 +1,6 @@
 # Experiments and feature flags
 
-The software factory teams can run any experiment they design on the platform: A/B tests,
+The platform data teams can run any experiment they design on the platform: A/B tests,
 A/B/n tests with uneven weights, parameter tests where each variant carries
 settings, holdouts, and staged ramps. Feature flags are the simpler tool: a
 switch staff can turn on or off, for everyone or a share of people, without a
@@ -47,7 +47,7 @@ deploy.
 4. **Analyse.** Read `analytics.experiment_results` (see below). It has the number of people, how many of them did
    each thing in the 7, 14 or 28 days after they first met the experiment, and the mean and standard deviation, which
    is what a test of two shares or two means needs. It goes by exposure, not assignment. A variant shows up once five
-   people's days are over. `analytics.experiment_assignments` shows whether the split came out as planned.
+   people's days are over. `analytics.experiment_assignments` shows whether the split came out as planned. Results are only there for `PERSON` experiments. One with `VISITOR` needs a view with counts of its own, in the same PR.
 5. **End it.** Set `status: "stopped"` (or an `endsAt`) and ship the winner
    as plain code.
 
@@ -60,7 +60,7 @@ deploy.
   stored variant wins, so changing weights mid-experiment never moves someone
   who was already assigned. Raising `trafficPercent` only adds people.
 - `logExposure` writes `experiments.exposure.logged` once per unit and sets
-  `first_exposed_at`. Later calls do nothing.
+  `firstExposedAt`. Later calls do nothing.
 - Units outside the window, not eligible, or outside the traffic share get the
   control and are not stored or logged.
 
@@ -105,7 +105,7 @@ if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: 
 - Logged-out visitors get a flag only at 100% with no role filter.
 - Until the Admin team builds a screen for it, staff change flags in Prisma
   Studio (`pnpm db:studio`) or with SQL on the right database.
-- `analytics.feature_flags` shows the software factory teams each flag's state.
+- `analytics.feature_flags` shows the platform data teams each flag's state.
 
 ## Code
 

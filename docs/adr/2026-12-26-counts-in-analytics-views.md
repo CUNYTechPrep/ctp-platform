@@ -5,7 +5,7 @@
 
 ## Context
 
-The software factory teams read production through the `analytics` views
+The platform data teams read production through the `analytics` views
 ([A seeded database of fake people, and masked read-only views for the Data teams](2026-12-21-fake-people-and-masked-analytics-views.md)).
 A `person_id` has no name next to it, but it isn't a secret. Ryan's rule is that no fellow can read another fellow's private data. What someone did on the platform, and what
 they filled in on a profile that isn't public, is private.

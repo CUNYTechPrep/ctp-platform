@@ -1,6 +1,6 @@
 # Staging and production Wrangler environments, with a preview version per PR
 
-- **Status:** Proposed
+- **Status:** Proposed. Staging also has whoever signed in to try it: see [Limits of previews](../deploys.md#limits-of-previews).
 - **Date:** 2026-12-21
 
 ## Context

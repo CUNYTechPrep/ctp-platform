@@ -1,6 +1,6 @@
 # Staff create the router's keys on the platform, with a token that can only do that
 
-- **Status:** Proposed
+- **Status:** Proposed. A lost or leaked key can be turned off without the admin token since [Staff pause router keys and turn them off on the platform, and no key is deleted](2026-12-26-staff-pause-router-keys.md).
 - **Date:** 2026-12-26
 
 ## Context

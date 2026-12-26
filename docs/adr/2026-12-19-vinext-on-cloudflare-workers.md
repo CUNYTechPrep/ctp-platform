@@ -1,6 +1,6 @@
 # Next.js App Router API via vinext on Cloudflare Workers
 
-- **Status:** Accepted
+- **Status:** Accepted. The R2 binding is on since [Avatars in R2, served through the Worker under the profile visibility rule](2026-12-19-avatars-served-through-the-worker.md).
 - **Date:** 2026-12-19
 
 ## Context
