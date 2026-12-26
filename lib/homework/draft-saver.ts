@@ -7,9 +7,9 @@ import type { Claims } from "./entry";
 import type { RunnerLanguage } from "../runner/protocol";
 
 export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<RunnerLanguage, string>>; body?: string; claims?: Claims; answers?: DesignAnswer[] };
-export type SaveState = "idle" | "saving" | "saved" | "retrying" | "stale" | "closed" | "signed-out" | "refused";
-/** What the server said: a new date, or the status it refused with. Null when it couldn't be reached. */
-export type SaveAnswer = { updatedAt: string } | { status: number } | null;
+export type SaveState = "idle" | "saving" | "saved" | "retrying" | "stale" | "closed" | "gone" | "signed-out" | "refused";
+/** What the server said: a new date, or the status it refused with and why. Null when it couldn't be reached. */
+export type SaveAnswer = { updatedAt: string } | { status: number; message?: string } | null;
 /** What a change to the row builds on, and the name it goes by. */
 export type Row = { expectedUpdatedAt: string | null; saveId: string };
 export type Send = (body: DraftPatch & Row) => Promise<SaveAnswer>;
@@ -19,7 +19,7 @@ export const RETRY_AFTER_MS = 5_000;
 
 const merge = (a: DraftPatch, b: DraftPatch): DraftPatch => ({ ...a, ...b, ...(a.code || b.code ? { code: { ...a.code, ...b.code } } : {}) });
 const isEmpty = (patch: DraftPatch) => Object.keys(patch).length === 0;
-const OVER: Record<number, SaveState> = { 401: "signed-out", 403: "closed", 404: "closed", 409: "stale" };
+const OVER: Record<number, SaveState> = { 401: "signed-out", 403: "closed", 404: "gone", 409: "stale" };
 
 export function createDraftSaver({ updatedAt, send, onState, newId = () => crypto.randomUUID() }: { updatedAt: string | null; send: Send; onState: (state: SaveState) => void; newId?: () => string }) {
   let pending: DraftPatch = {};
@@ -34,13 +34,15 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
   let timer: ReturnType<typeof setTimeout> | undefined;
   let going: Promise<void> | null = null;
   let state: SaveState = "idle";
+  let why: string | undefined;
   /** Set once saving can't work again without a reload. */
   let over = false;
   /** Set once the page is done with this. What is waiting gets its last try, and no more after it. */
   let disposed = false;
 
-  const show = (next: SaveState) => {
+  const show = (next: SaveState, said?: string) => {
     state = next;
+    why = said;
     onState(next);
   };
 
@@ -72,8 +74,8 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
     pending = merge(sending, pending);
     const end = answer && (OVER[answer.status] ?? (answer.status < 500 && answer.status !== 429 ? "refused" : undefined));
     if (end === "refused") {
-      // Too long, for example. The next change tries again.
-      show("refused");
+      // Too long, for example. The server says which, and the next change tries again.
+      show("refused", answer?.message);
     } else if (end) {
       over = true;
       show(end);
@@ -117,6 +119,10 @@ export function createDraftSaver({ updatedAt, send, onState, newId = () => crypt
     },
     get updatedAt() {
       return latest;
+    },
+    /** The server's reason, when it refused what they wrote. */
+    get why() {
+      return why;
     },
     /**
      * For another request that changes the same row, such as turning it in. Saves

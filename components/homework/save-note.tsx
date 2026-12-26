@@ -8,13 +8,14 @@ const LOUD: Partial<Record<SaveState, string>> = {
   retrying: "Can't save right now. Keep this page open and it'll keep trying.",
   stale: "You changed this somewhere else, maybe in another tab. Copy anything you need from here, then reload.",
   closed: "This is turned in and past due, so it can't change anymore.",
+  gone: "This homework isn't open to you anymore, so this isn't saving. Copy your work before you leave this page.",
   "signed-out": "You're signed out, or signed in as someone else, so this isn't saving. Copy your work, then reload.",
-  refused: "That's too long to save. Shorten it and it'll save again.",
+  refused: "This can't be saved the way it is. Copy your work, then reload the page.",
 };
 
-/** Whether the work on the page is saved. */
-export function SaveNote({ state }: { state: SaveState }) {
-  const problem = LOUD[state];
+/** Whether the work on the page is saved. `why` is the server's reason for refusing it, which knows more than we do here. */
+export function SaveNote({ state, why }: { state: SaveState; why?: string }) {
+  const problem = (state === "refused" && why) || LOUD[state];
   return (
     <div role="status" data-testid="save-note" className="text-sm">
       {problem ? (
