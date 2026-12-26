@@ -331,7 +331,7 @@ other roles.
 
 - **Open redirect.** `?next=` and callback URLs must be same-origin paths
   (`lib/auth/redirect.ts`): one leading `/`, no `//` or `/\`, no control
-  characters. With anything else, signing in ends on your own profile. Better Auth also rejects any
+  characters. With anything else, signing in ends on your dashboard. Better Auth also rejects any
   `callbackURL` outside the trusted origins (`INVALID_CALLBACK_URL`).
 - **CSRF.** Better Auth checks the `Origin` of state-changing requests
   (`INVALID_ORIGIN` for a cross-origin POST). The GitHub flow also uses Better
