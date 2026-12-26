@@ -33,11 +33,22 @@ async function checkOne(browserName, port) {
   const browser = await openBrowser(browserName, port);
   try {
     const { results, timings } = await runPage(browser, "?run");
-    const shot = (name) => browser.screenshot().then((image) => writeFile(`${REPORT_DIR}/${browserName}-${name}.png`, image));
-    await shot("checks");
-    results.push(await checkCodeBox(browser));
-    await shot("code-box");
+    await shot(browser, browserName, "checks");
     return { name: browser.name, results, timings };
+  } finally {
+    await browser.close();
+  }
+}
+
+const shot = (browser, browserName, name) => browser.screenshot().then((image) => writeFile(`${REPORT_DIR}/${browserName}-${name}.png`, image));
+
+/** In a browser of its own. The checks before it stop loops and end frames, and Safari can stay busy with those for a minute. */
+async function checkCodeBoxAlone(browserName, port) {
+  const browser = await openBrowser(browserName, port);
+  try {
+    const result = await checkCodeBox(browser);
+    await shot(browser, browserName, "code-box");
+    return result;
   } finally {
     await browser.close();
   }
@@ -146,6 +157,7 @@ try {
     try {
       const port = 9515 + index * 10;
       const report = await checkOne(browserName, port);
+      report.results.push(await checkCodeBoxAlone(browserName, port + 3));
       for (const [next, language] of ["typescript", "python"].entries()) report.results.push(...(await checkMemory(browserName, port + 1 + next, language)));
       await writeFile(`${REPORT_DIR}/${browserName}.json`, JSON.stringify(report, null, 2));
       if (report.results.some((result) => !result.ok)) failed = true;

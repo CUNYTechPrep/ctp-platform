@@ -69,7 +69,8 @@ const DEEP_RECURSION = {
 /** Each of these is over at once, and then loops forever. */
 const LEFT_RUNNING = {
   "an async task": `import asyncio\n\nasync def later():\n    while True:\n        pass\n\nasyncio.ensure_future(later())\n`,
-  "a task that prints": `import asyncio, time\n\nasync def later():\n    while True:\n        time.sleep(0.4)\n        print("from the last run")\n\nasyncio.ensure_future(later())\n`,
+  // It waits in a loop, because time.sleep() would let the next run in.
+  "a task that prints": `import asyncio, time\n\nasync def later():\n    while True:\n        end = time.monotonic() + 0.4\n        while time.monotonic() < end:\n            pass\n        print("from the last run")\n\nasyncio.ensure_future(later())\n`,
   "a browser timer": `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later():\n    while True:\n        pass\n\njs.setTimeout(create_once_callable(later), 50)\n`,
 };
 const HELLO = { typescript: `console.log("hello");\n`, python: `print("hello")\n` };
