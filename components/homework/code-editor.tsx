@@ -22,7 +22,7 @@ const highlight = HighlightStyle.define([
 
 const theme = EditorView.theme({
   "&": { backgroundColor: "var(--background)", color: "var(--foreground)", fontSize: "14px" },
-  ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "20px" },
+  ".cm-scroller": { fontFamily: "var(--font-mono-stack)", lineHeight: "20px" },
   ".cm-content": { caretColor: "var(--foreground)", padding: "8px 0" },
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none", borderRight: "1px solid var(--border)" },
   ".cm-activeLine": { backgroundColor: "transparent" },

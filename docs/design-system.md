@@ -1,7 +1,7 @@
 # Design system
 
 The CTP design system is shadcn/ui on Tailwind v4, with CTP colour tokens and
-two bundled fonts. The showcase at `/design-system` shows every piece in both
+three bundled fonts. The look is called Five Boroughs Line. The showcase at `/design-system` shows every piece in both
 light and dark mode.
 
 ## Where things live
@@ -10,7 +10,7 @@ light and dark mode.
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
 | `components/ui/` | shadcn/ui components. Generated code; change only what is needed to compile or lint |
-| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `SiteHeader`, `SiteFooter`, `ThemeProvider`, `ThemeToggle` |
+| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `RouteList`, `SiteHeader`, `SiteFooter`, `ThemeProvider`, `ThemeToggle` |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
 | `components.json` | shadcn configuration (new-york style, RSC, Tailwind v4 CSS variables, lucide icons) |
@@ -19,19 +19,21 @@ light and dark mode.
 
 ## Tokens
 
-Every colour is an oklch CSS variable in `app/globals.css`. Tailwind classes are
+Every colour is a CSS variable in `app/globals.css`, in hex (role colours are in oklch). Tailwind classes are
 generated from them in `@theme inline`, so `bg-primary`, `text-muted-foreground`
 and `border-border` work everywhere.
 
 - **Surfaces:** `background`, `card`, `popover`, `muted`, `secondary`, `accent`
-- **Brand:** `primary` (deep blue) with `primary-foreground`; `ring`
-- **Warm accent:** `accent` (a soft amber tint, for hover and tint surfaces) and `highlight` (solid amber, for one callout per view)
+- **Brand:** `primary` (subway line blue) with `primary-foreground` and `primary-hover`; `link`; `ring`
+- **Warm accent:** `accent` (a soft orange tint, for hover and tint surfaces) and `highlight` (solid yellow, for one callout per view)
 - **Semantic:** `destructive`, `success`, `warning`, `info`, each with a `-foreground`
-- **Radius:** one `--radius` value (0.625rem) with `radius-sm/md/lg/xl` derived from it
+- **Charts and sidebars:** `chart-1` to `chart-5`, `sidebar`
+- **Radius:** one `--radius` value (0.75rem) with `radius-sm/md/lg/xl` derived from it. Cards are `rounded-xl`; buttons and badges are `rounded-full`. A checkbox is 4px, because `rounded-sm` would make it a circle, like a radio button
 
-Fonts are bundled from npm with `@fontsource-variable/inter` (body, `--font-sans`)
-and `@fontsource-variable/space-grotesk` (headings, `--font-heading`). Nothing is
-loaded from a CDN or Google Fonts.
+Fonts are bundled from npm with `@fontsource-variable/inter` (body, `--font-sans`),
+`@fontsource-variable/outfit` (headings, `--font-heading`) and
+`@fontsource-variable/jetbrains-mono` (code, `--font-mono`). Nothing is loaded from
+a CDN or Google Fonts. Ligatures are off in code, so `!=` looks like what was typed.
 
 ## Role colours
 
@@ -50,9 +52,10 @@ light and dark mode, so a role looks the same everywhere.
 | Guest | `--role-guest` | 8.94:1 |
 
 Ratios come from `pnpm check:contrast` (WCAG 2.x). Every text-on-surface pair
-in the file meets AA (4.5:1) in both modes. Lowest pairs: `destructive` on
-`background` 5.49:1 (dark) and 6.48:1 (light), `info` on `background` 5.65:1
-(light), `primary-foreground` on `primary` 9.99:1 (light) and 7.75:1 (dark).
+on its list meets AA (4.5:1) in both modes. Lowest pairs: `primary` on `muted`
+5.18:1 (light) and 5.90:1 (dark), `success` on `background` 5.37:1 (light),
+`destructive` on `background` 5.46:1 (light). Input borders and chart colours
+meet 3:1; the lowest is `input` on `background`, 3.18:1 (light).
 
 Use `RoleBadge` for role labels. Its classes are written out in full in the
 component, because Tailwind only generates classes it can see as literal
@@ -61,6 +64,12 @@ strings. Do not build `bg-role-${role}` from a variable.
 Each component has stories (`*.stories.tsx`, beside the component). The stories
 are browser tests in both themes, with accessibility checks; see
 [docs/storybook.md](storybook.md).
+
+## Route line
+
+`RouteList` and `RouteStop` draw steps in order as a subway line, like the homework
+in a week. A stop fills in when `done` is set. The line and stops are decoration, so
+each row also says in words where it stands, usually with a badge.
 
 ## Dark mode
 

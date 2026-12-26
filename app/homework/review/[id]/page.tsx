@@ -35,7 +35,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
   return (
     <div>
       {back && (
-        <Link href={back.href} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+        <Link href={back.href} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
           <ArrowLeft className="size-4" aria-hidden="true" /> {back.text}
         </Link>
       )}

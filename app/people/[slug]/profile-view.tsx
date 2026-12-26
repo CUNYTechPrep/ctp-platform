@@ -90,7 +90,7 @@ export function PublicProfileView({
                 <ul className="flex flex-col gap-1 text-sm">
                   {links.map((link) => (
                     <li key={link.label}>
-                      <a href={link.href} className="text-primary underline-offset-4 hover:underline" rel="noopener noreferrer nofollow">
+                      <a href={link.href} className="text-link underline-offset-4 hover:underline" rel="noopener noreferrer nofollow">
                         {link.label}
                       </a>
                     </li>

@@ -27,7 +27,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
 
   return (
     <div>
-      <Link href="/admin/homework" className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline hover:underline-offset-4">
+      <Link href="/admin/homework" className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> All homework
       </Link>
       <PageHeader

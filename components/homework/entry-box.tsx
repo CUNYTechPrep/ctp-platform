@@ -13,7 +13,7 @@ import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, safeLink,
 export function ClaimLink({ link }: { link: string }) {
   const href = safeLink(link);
   return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-primary underline underline-offset-4">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-link underline underline-offset-4">
       {href}
     </a>
   ) : (

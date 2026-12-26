@@ -14,7 +14,7 @@ export function ProblemText({ children, className }: { children: string; classNa
           ul: ({ children: items }) => <ul className="grid list-disc gap-1.5 pl-6">{items}</ul>,
           ol: ({ children: items, start }) => <ol start={start} className="grid list-decimal gap-1.5 pl-6">{items}</ol>,
           a: ({ children: text, href }) => (
-            <a href={href} className="font-medium text-primary underline underline-offset-4" target="_blank" rel="noreferrer">
+            <a href={href} className="font-medium text-link underline underline-offset-4" target="_blank" rel="noreferrer">
               {text}
             </a>
           ),
