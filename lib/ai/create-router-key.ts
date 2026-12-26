@@ -15,14 +15,16 @@ export const createKeySchema = z.object({ userId: z.string().min(1).max(64), kin
 
 const answerSchema = z.object({ id: routerIdSchema, key: z.string().regex(/^sk-[\w-]{8,200}$/), scopes: z.array(z.string()), expires: z.iso.datetime().optional() });
 
-type Router = { url: string; token: string };
+export type Router = { url: string; token: string };
 
-/** Null when it isn't set up. The address is the one that has the numbers too. */
-export function keyMaker(env: RuntimeEnv): Router | null {
-  const [url, token] = ["CLASSROOM_ROUTER_USAGE_URL", "CLASSROOM_ROUTER_CREATE_TOKEN"].map((name) => stringVar(env, name));
+/** The router with one of its tokens, each of which can do one thing. Null when it isn't set up. The address is the one that has the numbers too. */
+export function routerWith(env: RuntimeEnv, tokenName: "CLASSROOM_ROUTER_CREATE_TOKEN" | "CLASSROOM_ROUTER_PAUSE_TOKEN"): Router | null {
+  const [url, token] = ["CLASSROOM_ROUTER_USAGE_URL", tokenName].map((name) => stringVar(env, name));
   if (!url || !token || !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(url)) return null;
   return { url, token };
 }
+
+export const keyMaker = (env: RuntimeEnv) => routerWith(env, "CLASSROOM_ROUTER_CREATE_TOKEN");
 
 type Made = { made: "yes"; id: string; key: string; expires: string | null } | { made: "no" } | { made: "unknown" };
 

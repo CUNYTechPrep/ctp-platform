@@ -1,4 +1,5 @@
 import { withStaff } from "@/lib/admin/staff-request";
+import { forgetCodeUse } from "@/lib/ai/classroom-router-usage";
 import { createKeySchema, createRouterKey, keyMaker } from "@/lib/ai/create-router-key";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 import { readRuntimeEnv } from "@/lib/env";
@@ -13,6 +14,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return errorResponse(422, "validation", "Pick a person and what the key is for.");
     const result = await createRouterKey(db, keyMaker(await readRuntimeEnv()), { actorId, ...parsed.data });
     if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : result.status === 409 ? "conflict" : result.status === 422 ? "validation" : "unavailable", result.message);
+    forgetCodeUse();
     return jsonResponse({ key: result.key, linked: result.linked, expires: result.expires }, 201);
   });
 }
