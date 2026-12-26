@@ -43,7 +43,7 @@ export function canStillChange(status: SubmissionStatus | null, due: Date | null
 }
 
 /** What is out in this section. Staff see all of it. */
-const outIn = (place: HomeworkPlace) =>
+export const outIn = (place: HomeworkPlace) =>
   ({
     cohortId: place.cohortId,
     OR: [{ sectionId: null }, { sectionId: place.sectionId }],

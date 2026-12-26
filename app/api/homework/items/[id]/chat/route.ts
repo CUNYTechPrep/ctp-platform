@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { getRouter } from "@/lib/ai/classroom-router";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
-import { nothingHere, withFellow } from "@/lib/homework/fellow-request";
+import { nothingHere, withTalker } from "@/lib/homework/fellow-request";
 import { HELP_NOTE } from "@/lib/homework/help-note";
 import { MAX_KEPT_CHARS, MAX_KEPT_LINES, MAX_MESSAGE_CHARS } from "@/lib/homework/interview-state";
 import { talk } from "@/lib/homework/interviewer";
@@ -23,16 +23,16 @@ const saySchema = z.discriminatedUnion("action", [
 
 // POST /api/homework/items/[id]/chat: a message to the interviewer, or a press
 // of "I'm stuck" or "I'm done". Answers with where the chat stands, and what was
-// just said for the browser to keep.
+// just said for the browser to keep. A TA or an instructor has a chat of their own.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return withFellow(request, async ({ db, userId, place }) => {
+  return withTalker(request, id, async ({ db, userId, place, looking }) => {
     const say = saySchema.safeParse(await readJson(request));
     if (!say.success) return errorResponse(400, "bad_request", `Write a message of up to ${MAX_MESSAGE_CHARS.toLocaleString("en-US")} characters.`);
     if (say.data.openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
     // A page that showed the interviewer as out never said that anything goes to Claude.
     const router = say.data.toClaude ? await getRouter() : null;
-    const said = await talk(db, { place, userId, itemId: id, now: new Date() }, say.data, router, say.data.kept);
+    const said = await talk(db, { place, userId, itemId: id, now: new Date(), looking }, say.data, router, say.data.kept);
     if (said.result === "missing") return nothingHere();
     if (said.result === "busy") return errorResponse(409, "conflict", "Your last message is still being answered, maybe in another tab.");
     const { interview } = said;

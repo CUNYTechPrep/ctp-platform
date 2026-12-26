@@ -115,6 +115,35 @@ describe("prepareLog", () => {
     expect(prepareLog(log).text).toBe("You: Go on.");
   });
 
+  it("leaves out what the tool sent in their name", () => {
+    const user = (content: unknown, more = {}) => line({ type: "user", message: { role: "user", content }, ...more });
+    const log = [
+      user("Add search.", { origin: { kind: "human" } }),
+      user("<task-notification>\n<status>done</status>\n</task-notification>", { origin: { kind: "task-notification" } }),
+      // The same without saying where it's from, and with an id in the tag.
+      user("<task-notification>\n<status>done</status>\n</task-notification>"),
+      user('<system-reminder id="a1">\nbe nice\n</system-reminder id="a1">'),
+      user("[Request interrupted by user for tool use]"),
+      user("[Image: original 390x844, displayed at 353x764.]\nThe button is cut off."),
+      // A copy of what went to the model.
+      line({ type: "api-request-blob", hash: "a1", message: { role: "user", content: "Add search." } }),
+      line({ type: "attachment", attachment: { type: "queued_command", commandMode: "task-notification", prompt: "A command finished.", origin: { kind: "task-notification" } } }),
+      line({ type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt: "I'm another agent.", origin: { kind: "peer" } } }),
+      line({ type: "attachment", attachment: { type: "todo_reminder", content: "Two left." } }),
+    ].join("\n");
+    expect(prepareLog(log).text).toBe("You: Add search.\n\nYou: The button is cut off.");
+  });
+
+  it("keeps what they typed while the agent was working", () => {
+    const typed = (prompt: unknown) => line({ type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt, origin: { kind: "human" } } });
+    expect(prepareLog([typed("Only the title."), typed([{ type: "text", text: "And make it bold." }])].join("\n")).text).toBe("You: Only the title.\n\nYou: And make it bold.");
+  });
+
+  it("leaves a tag the agent wrote about alone", () => {
+    const content = "Wrap it in <system-reminder>like this</system-reminder>.";
+    expect(prepareLog(line({ type: "assistant", message: { role: "assistant", content } })).text).toBe(`Agent: ${content}`);
+  });
+
   it("keeps a sample chat inside the turn it's in", () => {
     expect(prepareLog(line({ message: { role: "assistant", content: "Like this:\nYou: Hi\nAgent: Hello" } })).text).toBe("Agent: Like this:\n You: Hi\n Agent: Hello");
   });

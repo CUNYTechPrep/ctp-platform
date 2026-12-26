@@ -27,7 +27,7 @@ export type ManagedItem = {
   chat: ChatTotals | null;
 };
 
-/** Totals only. Nobody but the fellow reads a chat. */
+/** Totals only, and only of the fellows' chats. Nobody but the fellow reads one. */
 export type ChatTotals = {
   messages: number;
   /** Questions the facts had no answer to. Many of them means a fact is missing. */
@@ -37,11 +37,11 @@ export type ChatTotals = {
 };
 
 async function loadChatTotals(db: Db, cohortIds: string[]): Promise<Map<string, ChatTotals>> {
-  const item = { cohortId: { in: cohortIds } };
+  const fellows = { item: { cohortId: { in: cohortIds } }, looking: false };
   const [messages, notCovered, tokens] = await Promise.all([
-    db.chatMessage.groupBy({ by: ["itemId"], where: { item, kind: "MESSAGE" }, _count: { _all: true } }),
-    db.chatMessage.groupBy({ by: ["itemId"], where: { item, notCovered: true }, _count: { _all: true } }),
-    db.chatMessage.groupBy({ by: ["itemId"], where: { item, tokensOut: { gt: 0 } }, _avg: { tokensIn: true, tokensOut: true }, _max: { tokensIn: true, tokensOut: true } }),
+    db.chatMessage.groupBy({ by: ["itemId"], where: { ...fellows, kind: "MESSAGE" }, _count: { _all: true } }),
+    db.chatMessage.groupBy({ by: ["itemId"], where: { ...fellows, notCovered: true }, _count: { _all: true } }),
+    db.chatMessage.groupBy({ by: ["itemId"], where: { ...fellows, tokensOut: { gt: 0 } }, _avg: { tokensIn: true, tokensOut: true }, _max: { tokensIn: true, tokensOut: true } }),
   ]);
   const countOf = (rows: { itemId: string; _count: { _all: number } }[], itemId: string) => rows.find((row) => row.itemId === itemId)?._count._all ?? 0;
   return new Map(
