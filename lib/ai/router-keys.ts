@@ -1,0 +1,93 @@
+// Which of the classroom router's keys is whose. The route checks that it's staff who asks.
+
+import { z } from "zod";
+
+import type { SectionRole } from "../../generated/prisma/enums";
+import type { Db } from "../auth/store";
+import { hasRole, rolesOf } from "../roles";
+
+/** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
+export const KEY_KINDS = ["CODE", "MODELS"] as const;
+export type KeyKind = (typeof KEY_KINDS)[number];
+
+/** The router's id for a key. Never the key, which starts with sk-. */
+export const routerIdSchema = z.string().regex(/^(?!sk-)[\w-]{1,32}$/, "That has to be the id of a key, not the key.");
+export const linkKeySchema = z.object({ routerId: routerIdSchema, kind: z.enum(KEY_KINDS), userId: z.string().min(1).max(64).nullable() });
+
+export type KeyHolder = {
+  id: string;
+  name: string;
+  /** Their GitHub login, or their email without one. It tells two people with one name apart. */
+  handle: string;
+  /** Why they can have a key. Null for someone who can't get another one, like a fellow who's an alum now. */
+  as: "Fellow" | "Staff" | "TA" | "Instructor" | null;
+  /** The router's ids. */
+  keys: string[];
+};
+type Refusal = { ok: false; status: 404 | 409; message: string };
+export type LinkResult = { ok: true } | Refusal;
+
+/** The router's ids of someone's Claude Code keys. The page checks who's asking. */
+export async function codeKeysOf(db: Db, userId: string): Promise<string[]> {
+  return (await db.routerKey.findMany({ where: { userId, kind: "CODE" }, orderBy: { createdAt: "asc" }, select: { routerId: true } })).map(({ routerId }) => routerId);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const active = { status: "ACTIVE" } as const;
+/** The sections someone looks after now. A cohort's last day counts, like in lib/homework/access.ts. */
+const looksAfter = (now: Date) => ({ role: { in: ["TA", "INSTRUCTOR"] as SectionRole[] }, section: { cohort: { OR: [{ endsOn: null }, { endsOn: { gt: new Date(now.getTime() - 2 * DAY_MS) } }] } } });
+
+/**
+ * Who can get a key: fellows, staff, and whoever is a TA or an instructor now. Alumni, mentors and
+ * partners can't by that role alone. It's the same rule as `inProgram` in lib/homework/access.ts.
+ */
+const canHaveKey = (now: Date) => ({ ...active, OR: [hasRole("FELLOW"), hasRole("STAFF"), { NOT: hasRole("GUEST"), sectionMemberships: { some: looksAfter(now) } }] });
+
+/** Everyone who can get a key, and whoever still has one from before. */
+export async function listKeyHolders(db: Db, now = new Date()): Promise<KeyHolder[]> {
+  const rows = await db.user.findMany({
+    where: { OR: [canHaveKey(now), { routerKeys: { some: {} } }] },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true } }, sectionMemberships: { where: looksAfter(now), select: { role: true } } },
+  });
+  return rows.map(({ id, name, email, githubLogin, status, routerKeys, sectionMemberships: sections, ...user }) => {
+    const roles = rolesOf(user);
+    const section = roles.includes("GUEST") ? null : sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
+    const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") ? "Fellow" : null));
+    return { id, name, handle: githubLogin ?? email, as, keys: routerKeys.map(({ routerId }) => routerId) };
+  });
+}
+
+/** Why this account can't get a key, or null when it can. */
+export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new Date()): Promise<Refusal | null> {
+  if (await db.user.findFirst({ where: { id: userId, AND: [canHaveKey(now)] }, select: { id: true } })) return null;
+  if (!(await db.user.findUnique({ where: { id: userId }, select: { id: true } }))) return { ok: false, status: 404, message: "There's no such account." };
+  return { ok: false, status: 409, message: "Only fellows, TAs, instructors and staff can have a key." };
+}
+
+/** Gives a key to someone, moves it to another one, or with no `userId` takes it off whoever has it. */
+export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null }): Promise<LinkResult> {
+  return db.$transaction(async (tx): Promise<LinkResult> => {
+    // Two people can press the button at once. The second waits here, and then sees what the first did.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
+    const before = await tx.routerKey.findUnique({ where: { routerId }, select: { id: true, userId: true } });
+    if ((before?.userId ?? null) === userId) return { ok: true };
+    if (userId) {
+      const refusal = await refusalFor(tx, userId);
+      if (refusal) return refusal;
+    }
+    // The same key keeps its id when it moves to someone else.
+    let id = before?.id ?? "";
+    if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId } });
+    else if (before) await tx.routerKey.delete({ where: { id } });
+    else if (userId) id = (await tx.routerKey.create({ data: { routerId, kind, userId }, select: { id: true } })).id;
+    const metadata = { keyId: id, routerId };
+    await tx.auditLog.createMany({
+      data: [
+        ...(before ? [{ actorId, action: "router_key.taken_off", targetType: "user", targetId: before.userId, metadata }] : []),
+        ...(userId ? [{ actorId, action: "router_key.given", targetType: "user", targetId: userId, metadata }] : []),
+      ],
+    });
+    return { ok: true };
+  });
+}

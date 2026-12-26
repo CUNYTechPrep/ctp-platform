@@ -52,6 +52,7 @@ import {
   OrganizationKind,
   ProfileVisibility,
   Role,
+  RouterKeyKind,
   Season,
   Track,
 } from "../generated/prisma-node/enums";
@@ -364,10 +365,10 @@ async function seedBadges(): Promise<number> {
 }
 
 /** Claude Code keys that only `pnpm homework:router` knows, Maya's first. */
-async function seedCodeKeys(): Promise<number> {
+async function seedRouterKeys(): Promise<number> {
   const fellows = await db.user.findMany({ where: { email: { endsWith: "@example.com" }, role: Role.FELLOW }, select: { id: true, githubLogin: true }, orderBy: { email: "asc" } });
   const mayaFirst = fellows.sort((a, b) => Number(b.githubLogin === "example-maya-okafor") - Number(a.githubLogin === "example-maya-okafor")).slice(0, 6);
-  await db.codeKey.createMany({ data: mayaFirst.map(({ id: userId }, index) => ({ id: `0000000${index + 1}`, userId })), skipDuplicates: true });
+  await db.routerKey.createMany({ data: mayaFirst.map(({ id: userId }, index) => ({ routerId: `0000000${index + 1}`, kind: RouterKeyKind.CODE, userId })), skipDuplicates: true });
   return mayaFirst.length;
 }
 
@@ -630,7 +631,7 @@ async function main(): Promise<void> {
   const fakePeople = await seedFakePeople({ [COHORT_SLUG]: cohort.id, [PAST_COHORT_SLUG]: pastCohort.id });
 
   const badges = await seedBadges();
-  const codeKeys = await seedCodeKeys();
+  const routerKeys = await seedRouterKeys();
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
 
@@ -640,7 +641,7 @@ async function main(): Promise<void> {
     organizations: await db.organization.count(),
     generatedPeople: fakePeople,
     badges,
-    codeKeys,
+    routerKeys,
     sampleEvents,
     homework,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),

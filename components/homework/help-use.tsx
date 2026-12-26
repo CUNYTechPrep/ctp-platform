@@ -5,6 +5,7 @@ import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { HomeworkTokenRows } from "@/components/homework/token-table";
 import { dayInUtc, dollars, monthQuota } from "@/lib/ai/code-use";
 import type { HelpUse } from "@/lib/ai/help-use";
+import { untilInWords } from "@/lib/ai/key-dates";
 import { total } from "@/lib/ai/tokens";
 
 const HOUR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric" });
@@ -13,7 +14,7 @@ const hourInNewYork = (date: Date) => HOUR.format(date).replace(/\u202f/g, " ");
 /** What a fellow used of Claude's help and what's left, on their profile. The page only has it for that fellow and staff. */
 export function HelpUseSection({ use: { own, limits, tokens, code }, now }: { use: HelpUse; now: Date }) {
   const all = tokens.reduce((sum, { used }) => sum + total(used), 0);
-  const month = code !== null && code !== "unavailable" ? monthQuota(code, now) : null;
+  const months = code !== null && code !== "unavailable" ? code.map((key) => ({ key, quota: monthQuota(key, now) })) : [];
   return (
     <section aria-labelledby="ai-help" className="grid min-w-0 gap-6">
       <div>
@@ -49,13 +50,20 @@ export function HelpUseSection({ use: { own, limits, tokens, code }, now }: { us
         <div className="grid min-w-0 gap-3">
           <div>
             <h3 className="font-heading text-base font-semibold">Claude Code this month</h3>
-            {!month && <p className="text-sm text-muted-foreground">These numbers aren&apos;t available right now. The key still works.</p>}
+            {months.length === 0 && <p className="text-sm text-muted-foreground">These numbers aren&apos;t available right now. The key still works.</p>}
           </div>
-          {month && (
-            <div className="max-w-md">
-              <QuotaGraph name="Budget" quota={month} amount={dollars} moment={dayInUtc} again={`on ${dayInUtc(month.end)}`} />
+          {months.length > 0 && (
+            <div className={months.length > 1 ? "grid gap-4 sm:grid-cols-2" : "max-w-md"}>
+              {months.map(({ key, quota }) => (
+                <QuotaGraph key={key.id} name={months.length > 1 ? `Key ${key.name}` : "Budget"} quota={quota} amount={dollars} moment={dayInUtc} again={`on ${dayInUtc(quota.end)}`} />
+              ))}
             </div>
           )}
+          {months.map(({ key }) => key.expires && (
+            <p key={key.id} className="text-sm text-muted-foreground">
+              {months.length > 1 ? `Key ${key.name}` : "The key"} {untilInWords(key.expires, now)}.
+            </p>
+          ))}
         </div>
       )}
 

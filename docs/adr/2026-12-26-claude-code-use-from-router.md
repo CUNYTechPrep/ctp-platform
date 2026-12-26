@@ -12,8 +12,9 @@ spending and its monthly budget. Fellows and staff want to see how close a key i
 
 - The router stays the only place that counts. The platform reads its list of keys when a page
   needs it, keeps the answer for a minute, and saves none of the sums.
-- `code_keys` says which key is whose: the router's **id** for the key and the fellow. The key
-  itself never gets here. Staff link them, because key names are typed by hand.
+- A table says which key is whose (now `router_keys`,
+  see [another record](2026-12-26-staff-create-router-keys.md)): the router's **id** for the key and the fellow. The key
+  itself is never saved here. Staff link them, because key names are typed by hand.
 - The address and its token are settings of their own, apart from the ones for Haiku. The token is
   the router's read-only one, which can list the keys and do nothing else.
 - A fellow's page gets only the sums of their own key. All `STAFF` see everyone's.
@@ -24,7 +25,8 @@ spending and its monthly budget. Fellows and staff want to see how close a key i
 ### Positive
 
 - The numbers can't disagree with what the router enforces.
-- The platform can't make, change or delete a key, also if its token leaks.
+- The platform can't change or delete a key, also if its tokens leak. Creating one is in
+  [another record](2026-12-26-staff-create-router-keys.md).
 
 ### Negative
 

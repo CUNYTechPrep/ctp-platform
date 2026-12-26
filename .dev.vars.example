@@ -33,3 +33,5 @@ CLASSROOM_ROUTER_MODEL=
 # What each Claude Code key spent this month (docs/ai.md). The token is the router's read-only one, never its admin token. The pages say it isn't available when one is empty.
 CLASSROOM_ROUTER_USAGE_URL=
 CLASSROOM_ROUTER_USAGE_TOKEN=
+# Lets staff create keys at /admin/tokens. The router's create-only token, never its admin token. No button when it's empty.
+CLASSROOM_ROUTER_CREATE_TOKEN=
