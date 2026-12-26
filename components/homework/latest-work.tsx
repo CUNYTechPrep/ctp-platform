@@ -40,8 +40,9 @@ export function LatestWork({ userId, itemId, updatedAt, reload = () => window.lo
   if (state === "ready") return children;
   return (
     <div role="status" className="grid justify-items-start gap-3 rounded-lg border border-border p-4">
-      <p>{state === "slow" ? "Your latest work isn't here yet. It's saved, and reloading the page gets it." : "Getting your latest work…"}</p>
-      {state === "slow" && (
+      <p>{state !== "slow" ? "Getting your latest work…" : saveIsOver ? "Your latest work isn't here yet. It's saved, and reloading the page gets it." : "Your last change is still being saved. Keep this page open until it is."}</p>
+      {/* Not before the save is over, because a reload would end it. */}
+      {state === "slow" && saveIsOver && (
         <Button type="button" size="sm" onClick={reload}>
           Reload the page
         </Button>

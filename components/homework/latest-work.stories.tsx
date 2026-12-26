@@ -56,3 +56,14 @@ export const TooSlow: Story = {
     await expect(reload).toHaveBeenCalled();
   },
 };
+
+/** The last save is still on its way. A reload would end it, so there's no button for that. */
+export const StillSaving: Story = {
+  args: { itemId: "still-saving" },
+  beforeEach: () => leftWork("me", "still-saving", () => FIRST, new Promise(() => {})),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/still being saved. Keep this page open/, {}, { timeout: 9_000 });
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};

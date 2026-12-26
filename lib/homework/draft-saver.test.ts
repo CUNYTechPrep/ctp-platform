@@ -161,4 +161,17 @@ describe("stuck", () => {
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS + RETRY_AFTER_MS);
     expect(saver.stuck).toBe(false);
   });
+
+  it("stays stuck during a next try that takes long", async () => {
+    let finish: (answer: SaveAnswer) => void = () => {};
+    const send = vi.fn<Send>().mockResolvedValueOnce(null).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const saver = createDraftSaver({ updatedAt: null, send, onState: () => {}, newId: () => "save" });
+    saver.change({ body: "a" });
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS + RETRY_AFTER_MS);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(saver.stuck).toBe(true);
+    finish({ updatedAt: "1" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saver.stuck).toBe(false);
+  });
 });
