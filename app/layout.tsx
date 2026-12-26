@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             >
               Skip to content
             </a>
-            <SiteHeader userMenu={userMenu} showHomework={session !== null && HOMEWORK_ROLES.has(session.user.role)} />
+            <SiteHeader userMenu={userMenu} showHomework={session !== null && HOMEWORK_ROLES.has(session.user.role)} showHelp={session !== null && session.user.role !== "GUEST"} />
             {session && !session.user.name.trim() && <NameNotice />}
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}

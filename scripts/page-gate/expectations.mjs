@@ -160,6 +160,16 @@ export const PAGES = {
     // Version ids are made up by the database, so the gate only checks who gets in. The preview has database tests.
     variants: [{ name: "a version that isn't there", path: "/admin/homework/gate-nothing", expect: NOBODY_FINDS_IT }],
   },
+  "/docs/[[...slug]]": {
+    variants: [
+      { name: "help, start", path: "/docs", matrix: ALL_COMBOS, expect: PLATFORM_ONLY },
+      { name: "help, with demos", path: "/docs/interview-problems", matrix: ALL_COMBOS, expect: PLATFORM_ONLY },
+      { name: "help, drawing", path: "/docs/drawings", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_ONLY },
+      // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
+      { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: PLATFORM_ONLY },
+      { name: "help page that isn't there", path: "/docs/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), guest: status(403), fellow: status(404), staff: status(404) } },
+    ],
+  },
   "/design-system": {
     variants: [{ name: "design system", path: "/design-system", matrix: ALL_COMBOS, expect: everyone(page()) }],
   },
@@ -177,6 +187,7 @@ export const PAGES = {
 
 /** Route handlers, one entry per method. */
 export const APIS = [
+  { route: "/api/docs-search", method: "GET", path: "/api/docs-search?query=hint", expect: { "signed-out": status(401), guest: status(200), fellow: status(200), staff: status(200) } },
   { route: "/api/health", method: "GET", path: "/api/health", expect: everyone(status(200)) },
   { route: "/runner/frame", method: "GET", path: "/runner/frame", expect: everyone(status(200)) },
   { route: "/api/auth/[...all]", method: "GET", path: "/api/auth/get-session", expect: everyone(status(200)) },

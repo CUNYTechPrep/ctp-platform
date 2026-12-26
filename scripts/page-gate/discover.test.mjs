@@ -42,6 +42,9 @@ describe("matchesPattern", () => {
     expect(matchesPattern("/people/[slug]", "/people")).toBe(false);
     expect(matchesPattern("/people/[slug]", "/people/a/b")).toBe(false);
     expect(matchesPattern("/api/avatars/[...key]", "/api/avatars/x/y.png")).toBe(true);
+    expect(matchesPattern("/api/avatars/[...key]", "/api/avatars")).toBe(false);
+    for (const path of ["/docs", "/docs/homework", "/docs/a/b"]) expect(matchesPattern("/docs/[[...slug]]", path)).toBe(true);
+    expect(matchesPattern("/docs/[[...slug]]", "/docsearch")).toBe(false);
     expect(matchesPattern("/api/dev/outbox", "/api/dev/outbox?email=a%40b")).toBe(true);
   });
 });

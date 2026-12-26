@@ -56,12 +56,14 @@ export function discoverRoutes(appDir) {
 export function matchesPattern(pattern, path) {
   const bare = path.split("?")[0];
   if (pattern === "/") return bare === "/";
+  // "[[...slug]]" is the folder's own page too, so it can add nothing, and the slash before it goes with it.
   const parts = pattern.split("/").slice(1).map((segment) => {
-    if (/^\[\.\.\.\w+\]$/.test(segment)) return ".+";
-    if (/^\[\w+\]$/.test(segment)) return "[^/]+";
-    return segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (/^\[\[\.\.\.\w+\]\]$/.test(segment)) return "(?:/.+)?";
+    if (/^\[\.\.\.\w+\]$/.test(segment)) return "/.+";
+    if (/^\[\w+\]$/.test(segment)) return "/[^/]+";
+    return `/${segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
   });
-  return new RegExp(`^/${parts.join("/")}$`).test(bare);
+  return new RegExp(`^${parts.join("")}$`).test(bare);
 }
 
 /**

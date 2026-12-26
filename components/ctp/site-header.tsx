@@ -19,6 +19,9 @@ export const SITE_NAV = [
 /** For people in the program. Whoever isn't in a section yet reads there what to do about it. */
 const HOMEWORK_NAV = { href: "/homework", label: "Homework" } as const;
 
+/** For everyone who's signed in, except guests. */
+const HELP_NAV = { href: "/docs", label: "Help" } as const;
+
 function isActive(pathname: string | null, href: string) {
   if (!pathname) return false;
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -27,9 +30,9 @@ function isActive(pathname: string | null, href: string) {
 // Client component: the mobile navigation is a Sheet. `userMenu` is the right
 // side slot for the signed-in user menu (a server component passed in); until
 // sign-in exists it defaults to a "Sign in" button.
-export function SiteHeader({ userMenu, showHomework = false }: { userMenu?: ReactNode; showHomework?: boolean }) {
+export function SiteHeader({ userMenu, showHomework = false, showHelp = false }: { userMenu?: ReactNode; showHomework?: boolean; showHelp?: boolean }) {
   const pathname = usePathname();
-  const nav = showHomework ? [SITE_NAV[0], HOMEWORK_NAV, ...SITE_NAV.slice(1)] : SITE_NAV;
+  const nav = [SITE_NAV[0], ...(showHomework ? [HOMEWORK_NAV] : []), ...SITE_NAV.slice(1), ...(showHelp ? [HELP_NAV] : [])];
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">

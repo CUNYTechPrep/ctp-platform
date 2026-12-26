@@ -14,14 +14,15 @@ describe("newestSourceTime", () => {
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "ctp-freshness-"));
-    for (const dir of ["app/people", "lib", "components"]) mkdirSync(join(root, dir), { recursive: true });
+    for (const dir of ["content/docs", "app/people", "lib", "components"]) mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, "app/people/page.tsx"), "a");
     writeFileSync(join(root, "app/people/old.tsx"), "b");
     writeFileSync(join(root, "lib/util.ts"), "c");
     writeFileSync(join(root, "components/card.tsx"), "d");
     writeFileSync(join(root, "proxy.ts"), "e");
+    writeFileSync(join(root, "content/docs/index.mdx"), "f");
     // Set every source time, directories last, so the setup itself does not count.
-    for (const path of ["app/people/page.tsx", "app/people/old.tsx", "lib/util.ts", "components/card.tsx", "proxy.ts", "app/people", "app", "lib", "components"]) {
+    for (const path of ["app/people/page.tsx", "app/people/old.tsx", "lib/util.ts", "components/card.tsx", "proxy.ts", "content/docs/index.mdx", "content/docs", "content", "app/people", "app", "lib", "components"]) {
       utimesSync(join(root, path), OLD, OLD);
     }
   });
@@ -37,6 +38,12 @@ describe("newestSourceTime", () => {
   it("sees an edit to a file", () => {
     const now = new Date();
     utimesSync(join(root, "lib/util.ts"), now, now);
+    expect(newestSourceTime(root)).toBeGreaterThan(BUILT_AT);
+  });
+
+  it("sees an edit to a help page", () => {
+    const now = new Date();
+    utimesSync(join(root, "content/docs/index.mdx"), now, now);
     expect(newestSourceTime(root)).toBeGreaterThan(BUILT_AT);
   });
 
