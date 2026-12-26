@@ -325,7 +325,7 @@ export async function describeDrawing(db: Db, { place, userId, itemId, now }: As
     await db.drawingAsk.deleteMany({ where: { id } });
     return { result: "unavailable" };
   }
-  const { tokensIn, tokensOut, tokensCached, ...drawn } = answer;
-  await db.drawingAsk.update({ where: { id }, data: { tokensIn, tokensOut, tokensCached } });
+  const { tokensIn, tokensOut, tokensCached, tokensStored, ...drawn } = answer;
+  await db.drawingAsk.update({ where: { id }, data: { tokensIn, tokensOut, tokensCached, tokensStored } });
   return { result: "ok", drawn };
 }

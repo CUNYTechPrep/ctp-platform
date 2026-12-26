@@ -7,7 +7,9 @@ import { TokenTable } from "@/components/homework/token-table";
 import type { PlatformTokens, Used } from "@/lib/ai/tokens";
 import { quotaOf } from "@/lib/homework/quota";
 
-const used = (tokensIn: number, tokensOut: number, requests: number, people: number): Used => ({ tokensIn, tokensOut, tokensCached: Math.round(tokensIn / 4), requests, people });
+const used = (tokensIn: number, tokensOut: number, requests: number, people: number): Used => ({ tokensIn, tokensOut, tokensCached: Math.round(tokensIn / 4), tokensStored: Math.round(tokensIn / 50), cachedOf: tokensIn, requests, people });
+/** As in the older replies. */
+const untold = { tokensCached: null, tokensStored: null, cachedOf: 0 };
 const none = used(0, 0, 0, 0);
 const days = Array.from({ length: 30 }, (_, index) => ({ day: `2027-03-${String(index + 1).padStart(2, "0")}`, features: index % 7 === 5 ? {} : { INTERVIEWER: 6_000 + ((index * 977) % 9_000), HINTS: 3_000, TRYING: 1_200, DRAWING: (index % 4) * 1_500 }, used: index % 7 === 5 ? none : used(9_000 + ((index * 7_919) % 31_000), 1_200 + ((index * 577) % 2_600), 20, 9) }));
 const tokens: PlatformTokens = {
@@ -25,7 +27,7 @@ const tokens: PlatformTokens = {
   ],
   people: [
     { userId: "1", name: "Maya Okafor", used: used(61_000, 5_100, 44, 1) },
-    { userId: "2", name: null, used: used(22_000, 2_400, 19, 1) },
+    { userId: "2", name: null, used: { ...used(22_000, 2_400, 19, 1), ...untold } },
   ],
 };
 
@@ -37,6 +39,10 @@ export const Platform: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("673,700")).toBeVisible();
+    // The share is in words, and a missing count isn't a 0.
+    const people = within(canvas.getByRole("region", { name: "Tokens for each person" })).getAllByRole("row");
+    await expect(people[1]).toHaveTextContent("15,250 (25%)");
+    await expect(people[2]).toHaveTextContent("Not reported");
     await expect(canvas.getByRole("link", { name: "30 days" })).toHaveAttribute("aria-current", "page");
     await userEvent.click(canvas.getByText("Show each day as a table"));
     const table = canvas.getByRole("region", { name: "Tokens for each day" });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getRouter, makeAsk, MAX_REPLY_TOKENS } from "./classroom-router";
+import { addTokens, getRouter, makeAsk, MAX_REPLY_TOKENS, noTokens, type Tokens } from "./classroom-router";
 
 const request = { messages: [{ role: "system" as const, content: "Be short." }, { role: "user" as const, content: "Hello" }], reply: { name: "hint", schema: { type: "object" } } };
 const completion = (content: unknown, finish_reason = "stop") => Response.json({ choices: [{ message: { content }, finish_reason }], usage: { prompt_tokens: 40, completion_tokens: 9 } });
@@ -20,7 +20,7 @@ describe("the classroom router", () => {
 
   it("sends the model, a cap, low thinking and the shape it wants back", async () => {
     const { fetcher, asked } = ask(completion('{"text":"Hi"}'));
-    expect(await asked).toEqual({ ok: true, json: { text: "Hi" }, tokensIn: 40, tokensOut: 9, tokensCached: 0 });
+    expect(await asked).toEqual({ ok: true, json: { text: "Hi" }, tokensIn: 40, tokensOut: 9, tokensCached: null, tokensStored: null });
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe("https://router.example/v1/chat/completions");
     expect(init!.headers).toMatchObject({ authorization: "Bearer k" });
@@ -50,7 +50,19 @@ describe("the classroom router", () => {
 
   it("takes the cached tokens from the answer, and never guesses them", async () => {
     const used = async (details?: unknown) => (await ask(Response.json({ choices: [{ message: { content: "{}" }, finish_reason: "stop" }], usage: { prompt_tokens: 40, completion_tokens: 9, prompt_tokens_details: details } })).asked).tokensCached;
-    expect([await used({ cached_tokens: 30 }), await used({ cached_tokens: 99 }), await used({ cached_tokens: "x" }), await used(null), await used()]).toEqual([30, 40, 0, 0, 0]);
+    expect([await used({ cached_tokens: 30 }), await used({ cached_tokens: 99 }), await used({ cached_tokens: "x" }), await used(null), await used()]).toEqual([30, 40, null, null, null]);
+  });
+
+  it("adds up what was cached, and says nothing when one of the answers didn't", () => {
+    const sum = (...answers: Partial<Tokens>[]) => {
+      const tokens = noTokens();
+      for (const answer of answers) addTokens(tokens, { tokensIn: 10, tokensOut: 1, ...answer });
+      return [tokens.tokensCached, tokens.tokensStored];
+    };
+    expect(sum({ tokensCached: 0, tokensStored: 8 }, { tokensCached: 8, tokensStored: 0 })).toEqual([8, 8]);
+    expect(sum({ tokensCached: 8 }, {})).toEqual([null, null]);
+    // The router was down the second time, so there was no request.
+    expect(sum({ tokensCached: 8, tokensStored: 0 }, { tokensIn: 0, tokensOut: 0 })).toEqual([8, 0]);
   });
 
   it("reads JSON that came in a code block", async () => {

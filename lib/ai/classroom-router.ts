@@ -17,16 +17,21 @@ export type RouterRequest = {
   /** The shape of the JSON that comes back. */
   reply: { name: string; schema: Record<string, unknown> };
 };
-/** What the answers said they used. `tokensCached` is the part of `tokensIn` that Claude had ready, never a guess. */
-export type Tokens = { tokensIn: number; tokensOut: number; tokensCached: number };
-export const noTokens = (): Tokens => ({ tokensIn: 0, tokensOut: 0, tokensCached: 0 });
-export function addTokens(to: Tokens, { tokensIn, tokensOut, tokensCached = 0 }: Pick<Tokens, "tokensIn" | "tokensOut"> & Partial<Tokens>) {
+/** What the answers said they used. `tokensCached` and `tokensStored` are the parts of `tokensIn` that Claude read from its cache and put there. Null when it didn't say: we never guess. */
+export type Tokens = { tokensIn: number; tokensOut: number; tokensCached: number | null; tokensStored: number | null };
+export const noTokens = (): Tokens => ({ tokensIn: 0, tokensOut: 0, tokensCached: 0, tokensStored: 0 });
+/** What an answer has at least. */
+type Told = Pick<Tokens, "tokensIn" | "tokensOut"> & Partial<Tokens>;
+export function addTokens(to: Tokens, { tokensIn, tokensOut, tokensCached = null, tokensStored = null }: Told) {
   to.tokensIn += tokensIn;
   to.tokensOut += tokensOut;
-  to.tokensCached += tokensCached;
+  if (tokensIn === 0) return; // no request, so nothing to say about it
+  const sum = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
+  to.tokensCached = sum(to.tokensCached, tokensCached);
+  to.tokensStored = sum(to.tokensStored, tokensStored);
 }
 /** "unavailable" when the router can't be used right now, "unusable" when an answer came but there's nothing in it to show. */
-export type RouterAnswer = ({ ok: true; json: unknown } | { ok: false; reason: "unavailable" | "unusable" }) & Omit<Tokens, "tokensCached"> & Partial<Tokens>;
+export type RouterAnswer = ({ ok: true; json: unknown } | { ok: false; reason: "unavailable" | "unusable" }) & Told;
 export type AskRouter = (request: RouterRequest) => Promise<RouterAnswer>;
 
 /** Thinking counts too. Enough for a short answer, and it can't run away. */
@@ -66,7 +71,7 @@ const inParts = (message: RouterMessage) => {
 /** A router that leaves `response_format` out can get its JSON in a code block. */
 const unwrap = (text: string) => /^\s*```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/.exec(text)?.[1] ?? text;
 
-type Completion = { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: { cached_tokens?: unknown } | null } } | null;
+type Completion = { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: { cached_tokens?: unknown; cache_write_tokens?: unknown } | null } } | null;
 
 export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) }: { fetcher?: typeof fetch; wait?: (ms: number) => Promise<void> } = {}): AskRouter {
   const post = async (body: string): Promise<Response | null> => {
@@ -102,7 +107,9 @@ export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: numbe
     const completion = (await response.json().catch(() => null)) as Completion;
     const usage = completion?.usage;
     const tokensIn = count(usage?.prompt_tokens);
-    const tokens = { tokensIn, tokensOut: count(usage?.completion_tokens), tokensCached: Math.min(tokensIn, count(usage?.prompt_tokens_details?.cached_tokens)) };
+    const part = (value: unknown) => (typeof value === "number" ? Math.min(tokensIn, count(value)) : null);
+    const details = usage?.prompt_tokens_details;
+    const tokens = { tokensIn, tokensOut: count(usage?.completion_tokens), tokensCached: part(details?.cached_tokens), tokensStored: part(details?.cache_write_tokens) };
     const choice = completion?.choices?.[0];
     const text = choice?.message?.content;
     // Anything but "stop" was cut off or declined.

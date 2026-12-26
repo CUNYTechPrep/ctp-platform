@@ -100,7 +100,7 @@ export async function readLog(db: Db, { place, userId, itemId, now }: { place: H
     await db.logRead.deleteMany({ where: { id } });
     return { result: "unavailable" };
   }
-  const { tokensIn, tokensOut, tokensCached, ...advice } = read;
-  await db.logRead.update({ where: { id }, data: { tokensIn, tokensOut, tokensCached } });
+  const { tokensIn, tokensOut, tokensCached, tokensStored, ...advice } = read;
+  await db.logRead.update({ where: { id }, data: { tokensIn, tokensOut, tokensCached, tokensStored } });
   return { result: "ok", advice };
 }

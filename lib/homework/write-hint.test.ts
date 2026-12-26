@@ -18,19 +18,19 @@ const down: RouterAnswer = { ok: false, reason: "unavailable", tokensIn: 0, toke
 
 describe("writeHint", () => {
   it("gives the written one with no router, or when it's down, without asking twice", async () => {
-    expect(await writeHint(null, question)).toEqual({ text: "Written 2?", source: "WRITTEN", tokensIn: 0, tokensOut: 0, tokensCached: 0 });
+    expect(await writeHint(null, question)).toEqual({ text: "Written 2?", source: "WRITTEN", tokensIn: 0, tokensOut: 0, tokensCached: 0, tokensStored: 0 });
     const ask = router(down);
     expect(await writeHint(ask, question)).toMatchObject({ source: "WRITTEN" });
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it("gives Haiku's when it passes", async () => {
-    expect(await writeHint(router(says(" What is it called? ")), question)).toEqual({ text: "What is it called?", source: "HAIKU", tokensIn: 100, tokensOut: 10, tokensCached: 0 });
+    expect(await writeHint(router(says(" What is it called? ")), question)).toEqual({ text: "What is it called?", source: "HAIKU", tokensIn: 100, tokensOut: 10, tokensCached: null, tokensStored: null });
   });
 
   it.each([["a never-say phrase", "Could you Compare Lengths?"], ["code", "Try?\n```\nx\n```"], ["a line of code", "What if longest = names[0] came first?"], ["a return", "What happens for an empty list?\nreturn 0"], ["no question", "Look again."], ["nothing", null]])("asks once more after %s, and says why", async (_name, bad) => {
     const ask = router(says(bad), says("Which name is first?"));
-    expect(await writeHint(ask, question)).toEqual({ text: "Which name is first?", source: "HAIKU", tokensIn: 200, tokensOut: 20, tokensCached: 0 });
+    expect(await writeHint(ask, question)).toEqual({ text: "Which name is first?", source: "HAIKU", tokensIn: 200, tokensOut: 20, tokensCached: null, tokensStored: null });
     expect(ask.mock.calls[1]![0].messages.at(-1)!.content).toContain("can't be shown");
     expect(await writeHint(router(says(bad), says(bad)), question)).toMatchObject({ text: "Written 2?", source: "WRITTEN", tokensIn: 200 });
   });

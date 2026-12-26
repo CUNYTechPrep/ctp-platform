@@ -843,8 +843,9 @@ model Hint {
   workHash     String
   tokensIn     Int        @default(0)
   tokensOut    Int        @default(0)
-  /// The part of tokensIn that Claude had ready from a request just before.
-  tokensCached Int        @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
   createdAt    DateTime   @default(now())
 
   submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
@@ -862,8 +863,9 @@ model LogRead {
   userId       String
   tokensIn     Int      @default(0)
   tokensOut    Int      @default(0)
-  /// The part of tokensIn that Claude had ready from a request just before.
-  tokensCached Int      @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
   createdAt    DateTime @default(now())
 
   item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
@@ -882,8 +884,9 @@ model DrawingAsk {
   userId       String
   tokensIn     Int      @default(0)
   tokensOut    Int      @default(0)
-  /// The part of tokensIn that Claude had ready from a request just before.
-  tokensCached Int      @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
   createdAt    DateTime @default(now())
 
   item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
@@ -960,8 +963,9 @@ model ChatMessage {
   notCovered   Boolean     @default(false)
   tokensIn     Int         @default(0)
   tokensOut    Int         @default(0)
-  /// The part of tokensIn that Claude had ready from a request just before.
-  tokensCached Int         @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
   /// From a TA or an instructor trying the interviewer out. Never counted with the fellows'.
   looking      Boolean     @default(false)
   createdAt    DateTime    @default(now())

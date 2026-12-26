@@ -171,7 +171,7 @@ export type TalkResult =
   | { result: "busy" }
   | { result: "missing" };
 
-type Reply = { kind: "ANSWER" | "QUESTION" | "HINT" | "CLOSING" | "FEEDBACK"; text: string; source: "HAIKU" | "WRITTEN"; tier?: number; notCovered?: boolean; tokensIn?: number; tokensOut?: number; tokensCached?: number };
+type Reply = { kind: "ANSWER" | "QUESTION" | "HINT" | "CLOSING" | "FEEDBACK"; text: string; source: "HAIKU" | "WRITTEN"; tier?: number; notCovered?: boolean; tokensIn?: number; tokensOut?: number; tokensCached?: number | null; tokensStored?: number | null };
 
 export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null, kept: KeptWords[]): Promise<TalkResult> {
   const chat = await readChat(db, who);
@@ -239,8 +239,8 @@ async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId,
   const { prompt, map, notes, work, hash, given } = chat;
   const question = { tier: given.length + 1, notes, prompt, map, work, earlier: given.map(({ text }) => text) };
   // A hint button in another tab may have given the same one. No daily limit here, so it can't be null.
-  const { tier, text, source, tokensIn, tokensOut, tokensCached } = (await giveHint(db, router, question, { userId, submissionId: chat.submissionId!, workHash: hash, now, dailyLimit: false }))!;
-  return { kind: "HINT", tier, text, source, tokensIn, tokensOut, tokensCached };
+  const { tier, text, source, tokensIn, tokensOut, tokensCached, tokensStored } = (await giveHint(db, router, question, { userId, submissionId: chat.submissionId!, workHash: hash, now, dailyLimit: false }))!;
+  return { kind: "HINT", tier, text, source, tokensIn, tokensOut, tokensCached, tokensStored };
 }
 
 async function feedbackReply(chat: Chat, router: AskRouter | null, tests: TestsRun | null, lines: ChatLine[]): Promise<Reply> {
@@ -261,7 +261,7 @@ async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MES
     looking,
     allowed: now.kind === "DONE" ? ["CLOSING"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],
   });
-  const tokens = { tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, tokensCached: answer.tokensCached };
+  const tokens = { tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, tokensCached: answer.tokensCached, tokensStored: answer.tokensStored };
   if (answer.result === "said") return { kind: answer.kind, text: answer.text, source: "HAIKU", notCovered: !answer.covered, ...tokens };
   if (answer.result === "trouble") return "trouble";
   // "I'm done" always has a written question to fall back on. A message has nothing, so they send it again.

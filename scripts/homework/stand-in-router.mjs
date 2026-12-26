@@ -136,7 +136,7 @@ createServer(async (request, response) => {
   const content = JSON.stringify(reply);
   console.log(`${name}: ${content}`);
   return response.end(
-    JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content), prompt_tokens_details: { cached_tokens: cached } } }),
+    JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content), prompt_tokens_details: { cached_tokens: cached, cache_write_tokens: marked && !cached ? words(marked) : 0 } } }),
   );
 }).listen(PORT, () => {
   console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\nCLASSROOM_ROUTER_PAUSE_TOKEN=any\nCLASSROOM_ROUTER_LIMITS_TOKEN=any\n`);

@@ -26,7 +26,7 @@ const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answ
 
 describe("askInterviewer", () => {
   it("gives a reply that passes, with its label", async () => {
-    expect(await askInterviewer(router(says({ reply: " Yes, it can. ", covered: false })), question)).toEqual({ result: "said", kind: "ANSWER", text: "Yes, it can.", covered: false, tokensIn: 50, tokensOut: 5, tokensCached: 0 });
+    expect(await askInterviewer(router(says({ reply: " Yes, it can. ", covered: false })), question)).toEqual({ result: "said", kind: "ANSWER", text: "Yes, it can.", covered: false, tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
   });
 
   it.each([

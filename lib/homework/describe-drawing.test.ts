@@ -301,7 +301,7 @@ describe("what Haiku sends back", () => {
   const invented = says({ changes: [change({ do: "add_table", table: "visits" })] });
 
   it("is asked once more when all of it was invented, and not when there's nothing to draw", async () => {
-    expect(await askForChanges(router(invented, says({ changes: [pets] })), EMPTY, "pets with name")).toEqual({ changes: [pets], leftOut: false, tokensIn: 20, tokensOut: 10, tokensCached: 0 });
+    expect(await askForChanges(router(invented, says({ changes: [pets] })), EMPTY, "pets with name")).toEqual({ changes: [pets], leftOut: false, tokensIn: 20, tokensOut: 10, tokensCached: null, tokensStored: null });
     expect(await askForChanges(router(invented, invented), EMPTY, "pets with name")).toMatchObject({ changes: [], leftOut: true });
     const ask = router(says({ changes: [] }));
     expect(await askForChanges(ask, EMPTY, "what tables do I need?")).toMatchObject({ changes: [], leftOut: false });

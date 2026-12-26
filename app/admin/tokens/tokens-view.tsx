@@ -13,6 +13,9 @@ import { NO_NAME } from "@/lib/profiles/name";
 const number = (value: number) => Math.round(value).toLocaleString("en-US");
 /** In the order they're stacked (components/ctp/stacked-days.tsx). */
 const KINDS: Part[] = (["FEEDBACK", "INTERVIEWER", "HINTS", "DRAWING", "LOG", "TRYING"] as const satisfies readonly TokenFeature[]).map((id) => ({ id, name: TOKEN_FEATURES[id] }));
+/** Null is not reported, which isn't the same as nothing. */
+const reported = (value: number | null) => (value === null ? "Not reported" : number(value));
+const cachedShare = ({ tokensCached, cachedOf }: Used) => (tokensCached === null || cachedOf === 0 ? null : `${Math.round((tokensCached / cachedOf) * 100)}%`);
 const inWords = (features: PerFeature) => usedParts(KINDS, features).map(({ name, value }) => `${name} ${number(value)}`).join(", ");
 
 function Tile({ label, value, more }: { label: string; value: string; more?: string }) {
@@ -49,7 +52,8 @@ function UsedTable({ label, first, rows, bars = true, people = true }: { label: 
             <TableHead scope="col">{first}</TableHead>
             <TableHead scope="col" className="text-right">Tokens</TableHead>
             <TableHead scope="col" className="text-right">In</TableHead>
-            <TableHead scope="col" className="text-right">Of that, cached</TableHead>
+            <TableHead scope="col" className="text-right">Read from cache</TableHead>
+            <TableHead scope="col" className="text-right">Put in cache</TableHead>
             <TableHead scope="col" className="text-right">Out</TableHead>
             <TableHead scope="col" className="text-right">Requests</TableHead>
             {people && <TableHead scope="col" className="text-right">People</TableHead>}
@@ -72,7 +76,11 @@ function UsedTable({ label, first, rows, bars = true, people = true }: { label: 
               </TableHead>
               <TableCell className="text-right font-medium tabular-nums">{number(total(used))}</TableCell>
               <TableCell className="text-right tabular-nums">{number(used.tokensIn)}</TableCell>
-              <TableCell className="text-right tabular-nums">{number(used.tokensCached)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap tabular-nums">
+                {reported(used.tokensCached)}
+                {cachedShare(used) && <span className="text-muted-foreground"> ({cachedShare(used)})</span>}
+              </TableCell>
+              <TableCell className="text-right whitespace-nowrap tabular-nums">{reported(used.tokensStored)}</TableCell>
               <TableCell className="text-right tabular-nums">{number(used.tokensOut)}</TableCell>
               <TableCell className="text-right tabular-nums">{number(used.requests)}</TableCell>
               {people && <TableCell className="text-right tabular-nums">{number(used.people)}</TableCell>}
@@ -106,8 +114,9 @@ export function TokensView({ tokens: { all, days, features, items, people }, per
         <EmptyState title="Nothing used yet" body={`Nobody got a reply from Claude in the last ${period} days.`} />
       ) : (
         <>
-          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Tile label="Tokens" value={number(total(all))} more={`${number(all.tokensIn)} in (${number(all.tokensCached)} cached), ${number(all.tokensOut)} out`} />
+          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <Tile label="Tokens" value={number(total(all))} more={`${number(all.tokensIn)} in, ${number(all.tokensOut)} out`} />
+            <Tile label="Read from cache" value={cachedShare(all) ?? "Not reported"} more={all.tokensCached === null ? undefined : `${number(all.tokensCached)} of the ${number(all.cachedOf)} tokens in that came with a count`} />
             <Tile label="Requests" value={number(all.requests)} />
             <Tile label="Tokens a request" value={number(total(all) / all.requests)} />
             <Tile label="People" value={number(all.people)} more={`${number(total(all) / all.people)} tokens each`} />
@@ -125,7 +134,7 @@ export function TokensView({ tokens: { all, days, features, items, people }, per
           <Section title="Who used the most" body="Up to ten people. Using a lot isn't wrong, and the daily limits still hold.">
             <UsedTable label="Tokens for each person" first="Name" people={false} rows={people.map(({ userId, name, used }) => ({ key: userId, name: name ?? NO_NAME, used }))} />
           </Section>
-          <p className="text-sm text-muted-foreground">Cached tokens are instructions that Claude still had from a request just before. Each one costs a tenth of the price of another token in.</p>
+          <p className="text-sm text-muted-foreground">Claude can keep instructions for 5 minutes. A token read from that cache costs a tenth of another token in, and one put there costs a quarter more. Claude reports both numbers with each reply. &ldquo;Not reported&rdquo; is a reply without them, like every older one, and the share leaves those out.</p>
           <p className="text-sm text-muted-foreground">A message that got no answer isn&apos;t saved, so its tokens are missing here. The bill from the provider can be a little higher.</p>
         </>
       )}

@@ -112,8 +112,9 @@ What each request asks of the router:
   written version
 - `max_tokens: 3000`, thinking included
 - `usage` in the answer, with thinking counted. It's saved with each hint and reply.
-  `prompt_tokens_details.cached_tokens` is what Claude read from its cache. We never guess it:
-  an answer without it counts as nothing cached
+  `prompt_tokens_details.cached_tokens` is what Claude read from its cache, and
+  `cache_write_tokens` what it put there. We never guess them: without them it's saved as null, and
+  the page says "Not reported"
 
 Everyone's requests share one key. After a 429 or a 5xx the Worker waits a second
 and tries once more. After that the fellow gets the written version.
