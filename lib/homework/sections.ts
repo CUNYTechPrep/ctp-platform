@@ -4,6 +4,8 @@
 
 import { z } from "zod";
 
+import type { Prisma } from "../../generated/prisma/client";
+import type { SectionRole } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
 import { LONG_WRITE } from "./long-write";
@@ -50,12 +52,41 @@ export const sectionsSchema = z
 
 export type SectionsInput = z.infer<typeof sectionsSchema>;
 
+type SavedSection = { name: string; classSessions: { week: number; startsAt: Date }[]; members: { githubLogin: string; userId: string | null; role: SectionRole; interviewPrep: boolean }[] };
+
+/** The audit rows for one section. Someone without an account yet is known by their GitHub login only. */
+function sectionChanges(sectionId: string, before: SavedSection | null, after: SavedSection): Prisma.AuditLogCreateManyInput[] {
+  const about = { actorId: null, targetType: "section", targetId: sectionId };
+  const whose = ({ userId, githubLogin }: SavedSection["members"][number]) => (userId ? { actorId: null, targetType: "user", targetId: userId } : { actorId: null, targetType: "github_login", targetId: githubLogin });
+  const was = new Map(before?.members.map((member) => [member.githubLogin, member]));
+  const still = new Set(after.members.map(({ githubLogin }) => githubLogin));
+  const at = (section: SavedSection | null) => new Map(section?.classSessions.map(({ week, startsAt }) => [week, startsAt.getTime()]));
+  const [oldDates, newDates] = [at(before), at(after)];
+  const weeks = [...new Set([...oldDates.keys(), ...newDates.keys()])].filter((week) => oldDates.get(week) !== newDates.get(week)).sort((a, b) => a - b);
+  const renamed = before !== null && before.name !== after.name;
+  return [
+    ...(before ? [] : [{ ...about, action: "section.added" }]),
+    ...(renamed || (before && weeks.length > 0) ? [{ ...about, action: "section.changed", metadata: { ...(renamed ? { from: before.name, to: after.name } : {}), ...(weeks.length > 0 ? { weeks } : {}) } }] : []),
+    ...after.members.flatMap((member): Prisma.AuditLogCreateManyInput[] => {
+      const old = was.get(member.githubLogin);
+      const { role, interviewPrep } = member;
+      if (!old) return [{ ...whose(member), action: "section.member_added", metadata: { sectionId, role, interviewPrep } }];
+      if (old.role === role && old.interviewPrep === interviewPrep) return [];
+      return [{ ...whose(member), action: "section.member_changed", metadata: { sectionId, from: old.role, to: role, ...(old.interviewPrep === interviewPrep ? {} : { interviewPrep }) } }];
+    }),
+    ...(before?.members ?? []).filter(({ githubLogin }) => !still.has(githubLogin)).map((member) => ({ ...whose(member), action: "section.member_removed", metadata: { sectionId, role: member.role } })),
+  ];
+}
+
 /**
  * Makes the sections in the file match the file. A person who is no longer in
  * it loses their place in the section, and their submissions stay.
  *
  * With `mayRemove`, only those GitHub logins can lose their place, and anybody
  * else who is in a section stays as they are. The seed uses it for its made-up people.
+ *
+ * What changed goes to the audit log, with nobody as the one who did it: the
+ * script doesn't know who runs it. A file that changes nothing writes nothing.
  *
  * Whoever had their account removed stays out, also when they are in the file. `leftOut` has their logins.
  *
@@ -109,8 +140,10 @@ export async function saveSections(
   };
   const leftOut = logins.filter((login) => userOf(login)?.status === "CLOSED");
   await db.$transaction(async (tx) => {
+    const changes: Prisma.AuditLogCreateManyInput[] = [];
     for (const { name, slug: sectionSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter(({ github }) => !leftOut.includes(github));
+      const before = await tx.section.findUnique({ where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
       const section = await tx.section.upsert({
         where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } },
         update: { name },
@@ -125,7 +158,10 @@ export async function saveSections(
         const values = { role, interviewPrep: interviewPrep ?? false, userId: userOf(githubLogin)?.id, githubId: githubIds.get(githubLogin) };
         await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: values, create: { sectionId: section.id, githubLogin, ...values } });
       }
+      const after = await tx.sectionMember.findMany({ where: { sectionId: section.id }, select: { githubLogin: true, userId: true, role: true, interviewPrep: true } });
+      changes.push(...sectionChanges(section.id, before, { name, classSessions: classes.map(({ week, startsAt }) => ({ week, startsAt: new Date(startsAt) })), members: after }));
     }
+    if (changes.length > 0) await tx.auditLog.createMany({ data: changes });
   }, LONG_WRITE);
   return { ok: true, leftOut, lookedUp };
 }
