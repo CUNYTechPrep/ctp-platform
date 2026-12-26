@@ -185,7 +185,7 @@ const WORDS: Record<string, Words> = {
     nobody: "The platform",
   },
   "user.roles_changed": { say: did("changed the roles of"), details: ({ fields }) => [...beforeAfter(roles(fields, "from"), roles(fields, "to")), ...detail("From", wordFrom(SOURCES, textIn(fields, "source")))] },
-  "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")) },
+  "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")), nobody: "The script that restores an Admin" },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
   "user.closed": {
     say: did("removed the account of"),

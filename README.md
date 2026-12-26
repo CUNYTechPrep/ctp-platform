@@ -71,6 +71,7 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm db:check-production` | Fails if the database holds made-up people; runs before a production deploy |
 | `pnpm db:generate` / `db:studio` | Regenerate the Prisma clients / open Prisma Studio          |
 | `pnpm homework:import <folder>` | Checks a folder of homework problems, and sends it with `--send` ([docs/homework.md](docs/homework.md#checking-and-importing)) |
+| `pnpm staff:restore-admin <login>` | Makes someone on staff an Admin, when there's no Admin who can |
 | `pnpm homework:sections <file>` | Sets sections, class dates and members from a JSON file |
 | `pnpm homework:router` | A stand-in for the classroom router, to try hints with no key ([docs/ai.md](docs/ai.md)) |
 | `pnpm check:contrast` | Contrast check for the design tokens |
