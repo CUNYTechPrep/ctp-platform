@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import type { ChatLine } from "@/lib/homework/interview-state";
 import { chatKey, mergeChat, readChat } from "@/lib/homework/kept-chat";
+import { setBeforeSessions } from "@/lib/homework/kept-sessions";
 
 /** Chats the browser refused to keep, for example because its storage is full or turned off. They're here until the page closes. */
 const refused = new Map<string, string>();
@@ -21,7 +22,7 @@ function read(key: string): string {
 
 function write(key: string, chat: string) {
   try {
-    if (chat) localStorage.setItem(key, chat);
+    if (chat) setBeforeSessions(localStorage, key, chat);
     else localStorage.removeItem(key);
     refused.delete(key);
   } catch {

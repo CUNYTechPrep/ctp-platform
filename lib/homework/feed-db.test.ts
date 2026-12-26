@@ -11,6 +11,7 @@ import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { loadHomeworkViewer } from "./access";
 import { loadHomeworkFeed } from "./feed";
+import { loadAgentLogs } from "./load-agent-logs";
 import { loadProblem } from "./fellow";
 import { loadReviewedWork } from "./review";
 import { saveSections, sectionsSchema } from "./sections";
@@ -255,5 +256,15 @@ describe("after a fellow moves to the other section", () => {
     } finally {
       await move("friday");
     }
+  });
+
+  it("names the fellow's own homework for the chats in their browser, and nothing for anyone else", async () => {
+    const logs = async (reader: string) => loadAgentLogs(db, await feed(reader), ids[reader]!, NOW);
+    const own = (await logs("ana"))!;
+    expect(own.userId).toBe(ids.ana);
+    expect(own.homework.map(({ title }) => title).sort()).toEqual(["code", "design", "friday-only", "other"]);
+    expect(own.homework.find(({ title }) => title === "code")).toMatchObject({ itemId: items.code!.id, week: 1, href: "/homework/week/1/code", system: false });
+    expect(own.entry).toEqual({ title: "entry", href: "/homework/week/1/entry" });
+    for (const reader of ["bo", "cy", "frita", "tuta", "teacher", "staff", "partner"]) expect(await logs(reader), reader).toBeNull();
   });
 });
