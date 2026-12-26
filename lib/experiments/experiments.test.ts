@@ -27,7 +27,7 @@ const ids = Array.from({ length: 4000 }, (_, i) => `person-${i}`);
 async function shares(definition: ExperimentDefinition, role: "FELLOW" | "MENTOR" = "FELLOW") {
   const counts: Record<string, number> = {};
   for (const personId of ids) {
-    const decision = await decideVariant(definition, { personId, role });
+    const decision = await decideVariant(definition, { personId, roles: [role] });
     const key = decision.enrolled ? decision.variant : `out:${decision.reason}`;
     counts[key] = (counts[key] ?? 0) + 1;
   }
@@ -94,15 +94,15 @@ describe("decideVariant", () => {
   });
 
   it("gives the same unit the same variant every time", async () => {
-    const first = await decideVariant(base, { personId: "person-7", role: "FELLOW" });
-    for (let i = 0; i < 5; i += 1) expect(await decideVariant(base, { personId: "person-7", role: "FELLOW" })).toEqual(first);
+    const first = await decideVariant(base, { personId: "person-7", roles: ["FELLOW"] });
+    for (let i = 0; i < 5; i += 1) expect(await decideVariant(base, { personId: "person-7", roles: ["FELLOW"] })).toEqual(first);
   });
 
   it("reshuffles when the salt changes", async () => {
     const a = await shares(base);
-    const before = await Promise.all(ids.slice(0, 200).map((personId) => decideVariant(base, { personId, role: "FELLOW" })));
+    const before = await Promise.all(ids.slice(0, 200).map((personId) => decideVariant(base, { personId, roles: ["FELLOW"] })));
     const after = await Promise.all(
-      ids.slice(0, 200).map((personId) => decideVariant({ ...base, salt: "salt-2" }, { personId, role: "FELLOW" })),
+      ids.slice(0, 200).map((personId) => decideVariant({ ...base, salt: "salt-2" }, { personId, roles: ["FELLOW"] })),
     );
     const moved = before.filter((d, i) => d.variant !== after[i].variant).length;
     expect(a.control).toBeGreaterThan(0);
@@ -110,18 +110,18 @@ describe("decideVariant", () => {
   });
 
   it("gives the control and enrols nobody when not running, outside its dates, or for other roles", async () => {
-    expect(await decideVariant({ ...base, status: "draft" }, { personId: "p", role: "FELLOW" })).toEqual({
+    expect(await decideVariant({ ...base, status: "draft" }, { personId: "p", roles: ["FELLOW"] })).toEqual({
       enrolled: false,
       variant: "control",
       reason: "not_running",
     });
     expect(
-      (await decideVariant({ ...base, endsAt: "2026-01-01" }, { personId: "p", role: "FELLOW" }, new Date("2026-02-01"))).enrolled,
+      (await decideVariant({ ...base, endsAt: "2026-01-01" }, { personId: "p", roles: ["FELLOW"] }, new Date("2026-02-01"))).enrolled,
     ).toBe(false);
     expect(
-      (await decideVariant({ ...base, startsAt: "2027-01-01" }, { personId: "p", role: "FELLOW" }, new Date("2026-12-31"))).enrolled,
+      (await decideVariant({ ...base, startsAt: "2027-01-01" }, { personId: "p", roles: ["FELLOW"] }, new Date("2026-12-31"))).enrolled,
     ).toBe(false);
-    expect(await decideVariant({ ...base, roles: ["FELLOW"] }, { personId: "p", role: "MENTOR" })).toMatchObject({
+    expect(await decideVariant({ ...base, roles: ["FELLOW"] }, { personId: "p", roles: ["MENTOR"] })).toMatchObject({
       enrolled: false,
       reason: "not_eligible",
     });
@@ -179,8 +179,8 @@ describe("flagAppliesTo", () => {
 
   it("filters by role", async () => {
     const staffOnly = { ...flag, roles: ["STAFF" as const] };
-    expect(await flagAppliesTo(staffOnly, { personId: "p", role: "STAFF" })).toBe(true);
-    expect(await flagAppliesTo(staffOnly, { personId: "p", role: "FELLOW" })).toBe(false);
+    expect(await flagAppliesTo(staffOnly, { personId: "p", roles: ["STAFF"] })).toBe(true);
+    expect(await flagAppliesTo(staffOnly, { personId: "p", roles: ["FELLOW"] })).toBe(false);
   });
 
   it("rolls out to a stable share that only grows", async () => {

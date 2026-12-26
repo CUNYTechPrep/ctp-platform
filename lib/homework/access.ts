@@ -11,12 +11,13 @@
 // Anyone else gets a 404, so the page never says that the work exists.
 
 import type { Db } from "../auth/store";
-import type { Role, SectionRole } from "../../generated/prisma/enums";
+import type { SectionRole } from "../../generated/prisma/enums";
+import { rolesOf, type Role } from "../roles";
 
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
 /** `places` starts with the newest cohort. */
-export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner. Their own old work isn't theirs to open either. */ onlyReviews?: boolean };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean };
 
 const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER", "RECRUITER"];
 
@@ -32,14 +33,14 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
   }
   const [account, rows] = await Promise.all([
     // Looked up here, so no page can forget it.
-    db.user.findUnique({ where: { id: user.id }, select: { role: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { role: true, extraRoles: true } }),
     db.sectionMember.findMany({
       where: { userId: user.id },
       select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true, cohort: { select: { endsOn: true } } } } },
       orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { cohort: { season: "desc" } } }, { section: { slug: "asc" } }],
     }),
   ]);
-  const onlyReviews = account !== null && ONLY_REVIEW.includes(account.role);
+  const onlyReviews = account !== null && rolesOf(account).every((role) => ONLY_REVIEW.includes(role));
   /** A cohort's last day counts. One without an end is still going. */
   const isOver = (endsOn: Date | null) => endsOn !== null && endsOn.getTime() + 2 * DAY_MS <= now.getTime();
   const theirs = onlyReviews ? rows.filter(({ role, section }) => role !== "FELLOW" && !isOver(section.cohort.endsOn)) : rows;
@@ -55,11 +56,11 @@ export const newestPlaces = ({ places }: HomeworkViewer) => places.filter(({ coh
 
 export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => newestPlaces(viewer).find(({ role }) => role === "FELLOW") ?? null;
 
-/** By their account role alone. The other roles have to look after a section. */
+/** By one of their account roles alone. The other roles have to look after a section. */
 const IN_PROGRAM: readonly Role[] = ["FELLOW", "STAFF"];
 
 /** Whether someone is in the program now (lib/auth/program.ts). `viewer` is null when their sections aren't loaded. */
-export const inProgram = (role: Role, viewer: Pick<HomeworkViewer, "places"> | null) => IN_PROGRAM.includes(role) || (role !== "GUEST" && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
+export const inProgram = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places"> | null) => roles.some((role) => IN_PROGRAM.includes(role)) || (!roles.includes("GUEST") && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
 
 /** May read what fellows of this section turned in. */
 export function canReviewSection(viewer: HomeworkViewer, section: { id: string; cohortId: string }): boolean {

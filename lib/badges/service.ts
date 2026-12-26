@@ -1,6 +1,7 @@
 // Giving badges and taking them away. The route checks that it's staff who asks.
 
 import type { Db } from "../auth/store";
+import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 
 export const BADGES_PAGE_SIZE = 50;
@@ -16,12 +17,12 @@ export async function changeBadge(db: Db, { actorId, userId, change }: { actorId
   return db.$transaction(async (tx): Promise<ChangeResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, badges: { select: BADGE_SELECT } } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, badges: { select: BADGE_SELECT } } });
     if (!user) return { ok: false, status: 404, message: "There's no such account." };
 
     const now = badgesFrom(user.badges);
     const gives = change.kind === "LEVEL" ? change.to > change.from : change.give;
-    if (gives && user.role !== "FELLOW") return { ok: false, status: 409, message: "Only fellows can be given a badge." };
+    if (gives && !rolesOf(user).includes("FELLOW")) return { ok: false, status: 409, message: "Only fellows can be given a badge." };
     if (change.kind === "LEVEL" ? now.level !== change.from : now.roles.includes(change.kind) === change.give) return { ok: false, status: 409, message: CHANGED_MEANWHILE };
 
     const { kind } = change;
@@ -56,7 +57,7 @@ export async function setBadgeShown(db: Db, { userId, badge, shown }: { userId: 
 export async function listBadgeHolders(db: Db, { q, page: asked = 1 }: { q?: string; page?: number }) {
   const page = Math.max(1, asked);
   const where = {
-    OR: [{ role: "FELLOW" as const, status: "ACTIVE" as const }, { badges: { some: {} } }],
+    OR: [{ ...hasRole("FELLOW"), status: "ACTIVE" as const }, { badges: { some: {} } }],
     ...(q ? { AND: { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] } } : {}),
   };
   const [total, rows] = await Promise.all([
@@ -66,12 +67,12 @@ export async function listBadgeHolders(db: Db, { q, page: asked = 1 }: { q?: str
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * BADGES_PAGE_SIZE,
       take: BADGES_PAGE_SIZE,
-      select: { id: true, name: true, githubLogin: true, role: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: { createdAt: "asc" }, select: { cohort: { select: { name: true } } } } },
+      select: { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: { createdAt: "asc" }, select: { cohort: { select: { name: true } } } } },
     }),
   ]);
   return {
     total,
     page,
-    rows: rows.map(({ badges, cohortMemberships, ...person }) => ({ ...person, badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name) })),
+    rows: rows.map(({ badges, cohortMemberships, role, extraRoles, ...person }) => ({ ...person, roles: rolesOf({ role, extraRoles }), badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name) })),
   };
 }

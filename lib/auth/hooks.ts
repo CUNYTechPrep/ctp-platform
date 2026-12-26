@@ -110,7 +110,7 @@ async function evaluateSignIn(
   });
   const decision = decideSignIn({
     method: input.method,
-    existing: input.existing ? { role: input.existing.role, status: input.existing.status } : null,
+    existing: input.existing ? { role: input.existing.role, extraRoles: input.existing.extraRoles, status: input.existing.status } : null,
     invitation: invitation ? { id: invitation.id, role: invitation.role } : null,
     bootstrapStaff: githubLogin !== null && deps.bootstrapStaffLogins.includes(githubLogin),
   });

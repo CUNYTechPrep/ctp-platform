@@ -208,7 +208,7 @@ export async function loadHelpers(db: Db, cohortId: string, userId: string): Pro
   const accounts = await db.user.findMany({ where: { githubLogin: { in: rows.flatMap(({ user, githubLogin }) => (user ? [] : [githubLogin])) } }, select: helperSelect });
   const fellows = rows
     .map((row) => ({ ...row, user: row.user ?? accounts.find((account) => account.githubLogin === row.githubLogin) }))
-    .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, role: "FELLOW" }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM" })))
+    .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, roles: ["FELLOW"] }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM" })))
     .map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name }));
   const sameName = (one: (typeof fellows)[number]) => fellows.filter(({ name, section }) => name === one.name && section === one.section).length > 1;
   return fellows

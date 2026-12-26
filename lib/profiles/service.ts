@@ -4,7 +4,7 @@
 
 import { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import type { Role } from "../roles";
+import { hasRole, rolesOf, type Role } from "../roles";
 import { isSlugWithoutName, pickAvailableSlug, slugFromName, slugWithoutName } from "./slug";
 import type { ProfileInput } from "./validation";
 import { profileData } from "./validation";
@@ -62,7 +62,7 @@ const ENSURE_PROFILE_ATTEMPTS = 3;
  */
 export async function ensureProfile(
   db: Db,
-  user: { id: string; name: string; role: Role },
+  user: { id: string; name: string; roles: readonly Role[] },
 ): Promise<ProfileRow> {
   const existing = await db.profile.findUnique({ where: { userId: user.id }, select: PROFILE_SELECT });
   if (existing) return existing;
@@ -71,7 +71,7 @@ export async function ensureProfile(
     const slug = user.name.trim() ? await pickAvailableSlug(slugFromName(user.name), (candidate) => isSlugTaken(db, candidate)) : slugWithoutName();
     try {
       return await db.profile.create({
-        data: { userId: user.id, slug, visibility: defaultVisibilityFor(user.role) },
+        data: { userId: user.id, slug, visibility: defaultVisibilityFor(user.roles) },
         select: PROFILE_SELECT,
       });
     } catch (error) {
@@ -148,6 +148,7 @@ export async function findProfileBySlug(db: Db, slug: string) {
           id: true,
           name: true,
           role: true,
+          extraRoles: true,
           status: true,
           badges: { select: { kind: true, level: true, shown: true } },
           cohortMemberships: {
@@ -191,7 +192,7 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
           status: "ACTIVE",
           // Someone who hasn't said their name yet can't be found by it. The header asks them for it.
           NOT: { name: "" },
-          ...(filters.role ? { role: filters.role } : {}),
+          ...(filters.role ? hasRole(filters.role) : {}),
           ...(filters.q ? { name: { contains: filters.q, mode: "insensitive" } } : {}),
           ...(filters.cohort
             ? { cohortMemberships: { some: { cohort: { slug: filters.cohort } } } }
@@ -215,9 +216,9 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
         avatarKey: true,
         skills: true,
         visibility: true,
-        user: { select: { name: true, role: true } },
+        user: { select: { name: true, role: true, extraRoles: true } },
       },
     }),
   ]);
-  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows };
+  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows: rows.map(({ user, ...row }) => ({ ...row, user: { name: user.name, roles: rolesOf(user) } })) };
 }

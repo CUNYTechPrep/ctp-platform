@@ -92,7 +92,7 @@ export async function readAvatar(db: Db, store: AvatarStore, key: string, viewer
   });
   if (!profile || !canViewProfile(viewer, profile)) return null;
   // Suspended owners' pictures are hidden like their profiles (staff may still see them).
-  if (profile.user.status !== "ACTIVE" && viewer?.role !== "STAFF") return null;
+  if (profile.user.status !== "ACTIVE" && !viewer?.roles.includes("STAFF")) return null;
   return store.get(key);
 }
 

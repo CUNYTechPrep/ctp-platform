@@ -11,6 +11,7 @@ export type UserRow = {
   email: string;
   emailVerified: boolean;
   role: Role;
+  extraRoles: Role[];
   status: "ACTIVE" | "SUSPENDED";
   githubLogin: string | null;
 };
@@ -27,6 +28,7 @@ const USER_SELECT = {
   email: true,
   emailVerified: true,
   role: true,
+  extraRoles: true,
   status: true,
   githubLogin: true,
 } as const;

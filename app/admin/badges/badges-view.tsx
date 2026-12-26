@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { badgesForStaff } from "@/lib/badges/badges";
 import type { listBadgeHolders } from "@/lib/badges/service";
 import { NO_NAME } from "@/lib/profiles/name";
-import { ROLE_LABELS } from "@/lib/roles";
+import { rolesInWords } from "@/lib/roles";
 
 import { ChangeBadges } from "./change-badges";
 
@@ -59,7 +59,7 @@ export function BadgesView({ list, q, pageCount }: { list: BadgeList; q: string;
             <TableBody>
               {list.rows.map((person) => {
                 const name = person.name.trim() || person.githubLogin || NO_NAME;
-                const about = [person.role === "FELLOW" ? null : ROLE_LABELS[person.role], person.githubLogin, ...person.cohorts].filter(Boolean);
+                const about = [person.roles.includes("FELLOW") ? null : rolesInWords(person.roles), person.githubLogin, ...person.cohorts].filter(Boolean);
                 return (
                   <TableRow key={person.id}>
                     <TableCell>
@@ -68,7 +68,7 @@ export function BadgesView({ list, q, pageCount }: { list: BadgeList; q: string;
                     </TableCell>
                     <TableCell><FellowBadges badges={badgesForStaff(person.badges)} size="small" /></TableCell>
                     <TableCell className="text-right">
-                      <ChangeBadges userId={person.id} name={name} badges={person.badges} isFellow={person.role === "FELLOW"} />
+                      <ChangeBadges userId={person.id} name={name} badges={person.badges} isFellow={person.roles.includes("FELLOW")} />
                     </TableCell>
                   </TableRow>
                 );

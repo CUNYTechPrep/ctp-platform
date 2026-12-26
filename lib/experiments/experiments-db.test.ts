@@ -85,7 +85,7 @@ describe("feature flags in the database", () => {
   it("reads a flag and treats a missing one as off", async () => {
     expect(await isFlagEnabled(db, FLAG, { personId: "p" })).toBe(false);
     await db.featureFlag.create({ data: { key: FLAG, description: "test", enabled: true, roles: ["STAFF"] } });
-    expect(await isFlagEnabled(db, FLAG, { personId: "p", role: "STAFF" })).toBe(true);
-    expect(await isFlagEnabled(db, FLAG, { personId: "p", role: "FELLOW" })).toBe(false);
+    expect(await isFlagEnabled(db, FLAG, { personId: "p", roles: ["STAFF"] })).toBe(true);
+    expect(await isFlagEnabled(db, FLAG, { personId: "p", roles: ["FELLOW"] })).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ import { PublicProfileView } from "../../app/people/[slug]/profile-view";
 
 const full = {
   name: "Maya Okafor",
-  role: "FELLOW" as const,
+  roles: ["FELLOW" as const],
   headline: "Web development fellow",
   pronouns: "she/her",
   location: "Queens, NY",
