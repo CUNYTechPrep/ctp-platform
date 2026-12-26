@@ -4,6 +4,7 @@ import { AlertCircle, Info, Inbox, Mail, Plus, Users } from "lucide-react";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadge } from "@/components/ctp/role-badge";
+import { RouteList, RouteStop } from "@/components/ctp/route-list";
 import { ThemeToggle } from "@/components/ctp/theme-toggle";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -36,6 +37,7 @@ const COLOR_SWATCHES = [
   { name: "accent", className: "bg-accent" },
   { name: "foreground", className: "bg-foreground" },
   { name: "primary", className: "bg-primary" },
+  { name: "primary-hover", className: "bg-primary-hover" },
   { name: "primary-foreground", className: "bg-primary-foreground" },
   { name: "highlight", className: "bg-highlight" },
   { name: "ring", className: "bg-ring" },
@@ -44,6 +46,13 @@ const COLOR_SWATCHES = [
   { name: "success", className: "bg-success" },
   { name: "warning", className: "bg-warning" },
   { name: "info", className: "bg-info" },
+  { name: "link", className: "bg-link" },
+  { name: "sidebar", className: "bg-sidebar" },
+  { name: "chart-1", className: "bg-chart-1" },
+  { name: "chart-2", className: "bg-chart-2" },
+  { name: "chart-3", className: "bg-chart-3" },
+  { name: "chart-4", className: "bg-chart-4" },
+  { name: "chart-5", className: "bg-chart-5" },
 ] as const;
 
 const ROLE_SWATCHES: Record<Role, { token: string; className: string }> = {
@@ -124,7 +133,7 @@ export default function DesignSystemPage() {
         </div>
       </Section>
 
-      <Section id="typography" title="Typography" description="Space Grotesk for headings, Inter for body text. Both are bundled, not loaded from a CDN.">
+      <Section id="typography" title="Typography" description="Outfit for headings, Inter for body text, JetBrains Mono for code. All are bundled, not loaded from a CDN.">
         <div className="flex flex-col gap-4">
           <p className="font-heading text-5xl font-semibold tracking-tight">Display 48</p>
           <p className="font-heading text-4xl font-semibold tracking-tight">Heading 1 · 36</p>
@@ -134,6 +143,7 @@ export default function DesignSystemPage() {
           <p className="text-lg">Lead paragraph · 18. Fellows learn software engineering with mentors and alumni.</p>
           <p className="text-base">Body · 16. The quick brown fox jumps over the lazy dog.</p>
           <p className="text-sm text-muted-foreground">Small muted text · 14. Used for descriptions and hints.</p>
+          <p className="font-mono text-sm">Code · 14. if (left !== right) return 0;</p>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Caption · 12, uppercase</p>
         </div>
       </Section>
@@ -217,7 +227,7 @@ export default function DesignSystemPage() {
           <Card className="border-highlight">
             <CardHeader>
               <CardTitle>Demo night</CardTitle>
-              <CardDescription>Highlighted with the amber accent</CardDescription>
+              <CardDescription>Highlighted with the yellow accent</CardDescription>
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground">Use the highlight token for one callout per view.</CardContent>
           </Card>
@@ -242,6 +252,19 @@ export default function DesignSystemPage() {
             ))}
           </div>
         </div>
+      </Section>
+
+      <Section id="route-list" title="Route line" description="Steps in order, like a week's homework. A stop fills in once it's done, and the row says so in words too.">
+        <RouteList>
+          <RouteStop done>
+            <span className="flex-1">The longest name on the list</span>
+            <Badge variant="secondary">Done</Badge>
+          </RouteStop>
+          <RouteStop>
+            <span className="flex-1">Holding a library book</span>
+            <Badge variant="outline">Not started</Badge>
+          </RouteStop>
+        </RouteList>
       </Section>
 
       <Section id="avatars" title="Avatars" description="Initials are the fallback when there is no image or the image cannot load.">

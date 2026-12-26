@@ -33,6 +33,8 @@ export const Default: Story = {
     const picked = canvas.getAllByRole("listitem").filter((item) => within(item).queryByText("Picked to share in class"));
     await expect(picked).toHaveLength(1);
     await expect(picked[0]).toHaveTextContent("The longest name on the list");
+    const filled = [...canvasElement.querySelectorAll('[data-slot="route-stop"]')].map((stop) => stop.getAttribute("data-done"));
+    await expect(filled).toEqual(["true", "true", "false", "false"]);
   },
 };
 
