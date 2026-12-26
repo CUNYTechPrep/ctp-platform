@@ -24,6 +24,11 @@ export function HelpUseSection({ use: { own, limits, tokens, code }, now }: { us
           <Lock className="size-3.5 shrink-0" aria-hidden="true" />
           {own ? "Nobody but you and staff can see this part of your profile." : "Nobody but this fellow and staff can see this part of the profile."}
         </p>
+        <p className="mt-2 text-sm">
+          <Link href="/docs/token-use" className="text-link underline underline-offset-4">
+            How to read this, and how to use fewer tokens
+          </Link>
+        </p>
       </div>
 
       <div className="grid min-w-0 gap-3">
