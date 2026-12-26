@@ -24,7 +24,7 @@ const PromptLine = ({ prompt, name }: { prompt?: PromptLimit; /** Of the key, wh
     </p>
   );
 
-/** What a fellow used of Claude's help and what's left, on their profile. The page only has it for that fellow and staff. */
+/** What a fellow used of Claude's help and what's left. A page only has it for that fellow and staff. */
 export function HelpUseSection({ use: { own, limits, tokens, code, models }, now }: { use: HelpUse; now: Date }) {
   const all = tokens.reduce((sum, { used }) => sum + total(used), 0);
   const months = code !== null && code !== "unavailable" ? code.map((key) => ({ key, quota: monthQuota(key, now) })) : [];
@@ -36,7 +36,7 @@ export function HelpUseSection({ use: { own, limits, tokens, code, models }, now
         </h2>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-          {own ? "Nobody but you and staff can see this part of your profile." : "Nobody but this fellow and staff can see this part of the profile."}
+          {own ? "Nobody but you and staff can see this." : "Nobody but this fellow and staff can see this."}
         </p>
         <p className="mt-2 text-sm">
           <Link href="/docs/token-use" className="text-link underline underline-offset-4">

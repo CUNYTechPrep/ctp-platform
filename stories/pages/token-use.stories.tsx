@@ -83,8 +83,8 @@ const every = (count: number, from: number) => Array.from({ length: count }, (_,
 const now = at(15);
 const limits = [limit("Interviewer messages", 60, every(12, 9)), limit("Drawings you describe", 30, every(17, 12)), limit("Hints", 12, every(10, 10)), limit("Agent logs", 5, every(5, 13))];
 
-/** On a fellow's own profile. Each limit for today: fine, too fast, nearly out, and out. */
-export const OnTheirProfile: Story = {
+/** On a fellow's own dashboard. Each limit for today: fine, too fast, nearly out, and out. */
+export const OnTheirDashboard: Story = {
   render: () => <HelpUseSection now={now} use={{ own: true, limits, tokens: OWN, models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10 }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -102,7 +102,7 @@ export const OnTheirProfile: Story = {
   },
 };
 
-/** For staff, on a fellow's profile. Nothing used yet, and no answer from the router: never a zero for that. */
+/** For staff, on a fellow's private page. Nothing used yet, and no answer from the router: never a zero for that. */
 export const ForStaff: Story = {
   render: () => <HelpUseSection now={now} use={{ own: false, limits: [limit("Interviewer messages", 60, []), limit("Hints", 12, [])], tokens: [], code: "unavailable", models: "unavailable" }} />,
   play: async ({ canvasElement }) => {

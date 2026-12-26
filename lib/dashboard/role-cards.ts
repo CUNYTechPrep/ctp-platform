@@ -1,0 +1,43 @@
+// The cards on someone's dashboard: one for each role they have, with the pages that role
+// is for. Being a TA or an instructor isn't an account role, so those come from their
+// sections. A team can add a link to a role here.
+
+import { newestPlaces, type HomeworkViewer } from "../homework/access";
+import { ROLE_LABELS, type Role } from "../roles";
+
+export type CardLink = { href: string; text: string };
+export type RoleCard = { key: string; title: string; about: string; links: CardLink[] };
+
+const DIRECTORY = { href: "/directory", text: "Directory" };
+const HELP = { href: "/docs", text: "Help pages" };
+
+const CARDS: Record<Role, Omit<RoleCard, "key" | "title">> = {
+  FELLOW: { about: "Every week's homework, and how things work.", links: [{ href: "/homework", text: "Homework" }, HELP] },
+  STAFF: {
+    about: "Look after accounts, invitations and AI use.",
+    links: [
+      { href: "/admin/people", text: "People" },
+      { href: "/admin/invitations", text: "Invitations" },
+      { href: "/admin/tokens", text: "Tokens" },
+      { href: "/admin", text: "All of admin" },
+    ],
+  },
+  MENTOR: { about: "Find fellows, and the others in CTP.", links: [DIRECTORY, HELP] },
+  ALUMNI: { about: "Find people from your cohort, and the others in CTP.", links: [DIRECTORY, HELP] },
+  RECRUITER: { about: "Find people in CTP.", links: [DIRECTORY, HELP] },
+  EPL_PARTNER: { about: "Find people in CTP.", links: [DIRECTORY, HELP] },
+  // The directory and the help pages are for members.
+  GUEST: { about: "You can look at public profiles and the public pages.", links: [] },
+};
+
+export function roleCards(roles: readonly Role[], viewer: HomeworkViewer): RoleCard[] {
+  const places = viewer.places.length > 0 ? newestPlaces(viewer) : [];
+  const teaches = places.some(({ role }) => role === "INSTRUCTOR");
+  const assists = places.filter(({ role }) => role === "TA");
+  const review = { href: "/homework/review", text: "Who turned in what" };
+  return [
+    ...roles.map((role) => ({ key: role, title: ROLE_LABELS[role], ...CARDS[role] })),
+    ...(teaches ? [{ key: "INSTRUCTOR", title: "Instructor", about: "Every section of your cohort.", links: [review, { href: "/admin/homework", text: "Publish homework" }] }] : []),
+    ...(assists.length > 0 && !teaches ? [{ key: "TA", title: "TA", about: `The fellows in ${assists.map(({ sectionName }) => sectionName).join(" and ")}.`, links: [review] }] : []),
+  ];
+}

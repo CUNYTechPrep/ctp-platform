@@ -121,12 +121,12 @@ and tries once more. After that the fellow gets the written version.
 
 ### What it used
 
-Fellows see their daily limits on their profile (`lib/homework/limits-today.ts`), counted with the
+Fellows see their daily limits on their dashboard (`lib/homework/limits-today.ts`), counted with the
 same filters that enforce them. `lib/homework/quota.ts` has the projection and when it warns.
 
 `lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens`,
 and instructors see each piece of homework at the bottom of `/homework`. A fellow sees
-only their own, on their profile, and staff see it there too (`lib/ai/help-use.ts`). A hint from the
+only their own, on their dashboard, and staff see it on that fellow's private page (`lib/ai/help-use.ts`). A hint from the
 interviewer is saved twice, as a hint and as a line of the chat, and counts once. A message that
 got no answer, or that sounded like someone is in trouble, isn't saved, so its tokens
 are missing. The router's own count is the one to pay by.
@@ -140,7 +140,7 @@ Hints have no tries to give back, so their own limit is enough.
 
 Fellows code with an agent on a router key of their own, with a budget for each calendar month
 in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens` and
-for the fellow's own profile.
+for the fellow's own dashboard.
 
 The pages call this kind of key Claude Code, but the router only answers in OpenAI's format for now. So a key
 works in tools that can use that, such as OpenCode, and not in Claude Code itself.
@@ -159,7 +159,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 - `budgets` has what the key used of each part and its limit now. The pages show only the parts in the key's `scopes`,
   and the hourly limit for Claude when one of them is text or images. A `limit` of null is no limit. When a part is
   missing, the page says that it doesn't know, and never shows a zero
-- `loadHelpUse` gives a profile only that person's own keys, and only to them and staff
+- `loadHelpUse` gives a page only that fellow's own keys, and only to them and staff
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
   this list, the create-only one makes keys, the pause-only one stops them, and the limits one sets the limits. None can do anything else. They go in a
   header, from the server, never in the address
@@ -238,7 +238,7 @@ token and route as the money limits, with `tokens` in place of `limits`.
 - **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
   the one for every key, and null takes it away. It's written down the same way, as `router_key.prompt_limit_change_asked`, and
   then `router_key.prompt_limit_changed` or `router_key.prompt_limit_change_refused`
-- The list of keys has `prompt_tokens` for each key: the limit now, and its own one or null. A profile shows a fellow the limit
+- The list of keys has `prompt_tokens` for each key: the limit now, and its own one or null. The dashboard shows a fellow the limit
   of their own keys
 - A router without token limits leaves `tokens` out, and then the list doesn't have them
 
