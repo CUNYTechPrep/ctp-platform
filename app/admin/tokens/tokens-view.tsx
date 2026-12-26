@@ -28,7 +28,7 @@ function Tile({ label, value, more }: { label: string; value: string; more?: str
   );
 }
 
-function Section({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
+export function Section({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="grid min-w-0 gap-3">
@@ -42,7 +42,7 @@ function Section({ title, body, children }: { title: string; body?: string; chil
 }
 
 /** Rows with what each used. The bar is the share of the biggest one, and the numbers say the same. */
-function UsedTable({ label, first, rows, bars = true, people = true }: { label: string; first: string; rows: { key: string; name: string; more?: string; used: Used; /** Splits the bar. */ features?: PerFeature }[]; bars?: boolean; people?: boolean }) {
+export function UsedTable({ label, first, rows, bars = true, people = true }: { label: string; first: string; rows: { key: string; name: string; more?: string; used: Used; /** Splits the bar. */ features?: PerFeature }[]; bars?: boolean; people?: boolean }) {
   const most = Math.max(...rows.map(({ used }) => total(used)), 1);
   return (
     <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label={label} tabIndex={0}>
