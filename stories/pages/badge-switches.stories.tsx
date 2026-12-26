@@ -50,6 +50,17 @@ export const ShowsOneHidesOne: Story = {
   },
 };
 
+/** What a new fellow sees. Nobody gave them FE1, and it starts off like the rest. */
+export const FirstLevel: Story = {
+  args: { badges: [{ kind: "LEVEL", label: "FE1", picture: "/badges/fe1.webp", shown: false }] },
+  play: async ({ canvasElement }) => {
+    const first = within(canvasElement).getByRole("switch", { name: "Show FE1 on my profile" });
+    await expect(first).not.toBeChecked();
+    await userEvent.click(first);
+    await waitFor(() => expect(first).toBeChecked());
+  },
+};
+
 /** It goes back to what's saved when the server says no. */
 export const NotSaved: Story = {
   beforeEach: refused.install,

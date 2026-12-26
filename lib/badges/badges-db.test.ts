@@ -125,8 +125,35 @@ describe("showing a badge", () => {
   it("changes only their own, and only a badge they have", async () => {
     const [owner, other] = [await person("owner"), await person("other")];
     await change(owner, { kind: "TPM", give: true });
-    for (const badge of ["TPM", "FE1", "LEVEL", "nothing"]) expect(await setBadgeShown(db, { userId: other, badge, shown: true })).toBe(false);
+    for (const badge of ["TPM", "FE2", "LEVEL", "nothing"]) expect(await setBadgeShown(db, { userId: other, badge, shown: true })).toBe(false);
     expect(await shown(owner)).toEqual([false]);
+  });
+});
+
+describe("showing FE1", () => {
+  it("makes a row while it's shown, and a new level takes its place, off again", async () => {
+    const fellow = await person("first");
+    expect(await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: true })).toBe(true);
+    expect(await held(fellow)).toEqual([["LEVEL", 1]]);
+    expect(await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: false })).toBe(true);
+    expect(await held(fellow)).toEqual([]);
+    await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: true });
+    expect(await change(fellow, { kind: "LEVEL", from: 1, to: 2 })).toEqual({ ok: true });
+    expect(await db.badge.findMany({ where: { userId: fellow } })).toMatchObject([{ level: 2, shown: false }]);
+    // From a page that was open before.
+    expect(await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: true })).toBe(false);
+    expect(await held(fellow)).toEqual([["LEVEL", 2]]);
+  });
+
+  it("is only for people who are or were fellows", async () => {
+    for (const role of ["MENTOR", "STAFF", "ALUMNI"] as const) expect(await setBadgeShown(db, { userId: await person(`never-${role}`, role), badge: "FE1", shown: true })).toBe(false);
+  });
+
+  it("doesn't put a former fellow on the staff's list by itself", async () => {
+    const former = await person("only-first");
+    await setBadgeShown(db, { userId: former, badge: "FE1", shown: true });
+    await db.user.update({ where: { id: former }, data: { role: "ALUMNI" } });
+    expect((await listBadgeHolders(db, { q: `only-first ${RUN}` })).total).toBe(0);
   });
 });
 

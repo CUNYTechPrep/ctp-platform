@@ -1,7 +1,7 @@
 // Giving badges and taking them away. The route checks that it's staff who asks.
 
 import type { Db } from "../auth/store";
-import { badgesFrom, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
+import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 
 export const BADGES_PAGE_SIZE = 50;
 
@@ -48,15 +48,29 @@ export async function setBadgeShown(db: Db, { userId, badge, shown }: { userId: 
   const level = LEVELS.find((each) => levelLabel(each) === badge);
   const role = ROLE_BADGES.find((each) => each === badge);
   if (!level && !role) return false;
+  if (level === 1) return showFirstLevel(db, userId, shown);
   const { count } = await db.badge.updateMany({ where: { userId, ...(role ? { kind: role } : { kind: "LEVEL", level }) }, data: { shown } });
   return count === 1;
+}
+
+/** Nobody gives FE1, so showing it makes the row and hiding it takes the row away. False when they aren't on the ladder, or are past FE1. */
+async function showFirstLevel(db: Db, userId: string, shown: boolean): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    // As in changeBadge, so a level that staff give right now isn't lost.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, cohortMemberships: { select: { role: true } }, badges: { select: BADGE_SELECT } } });
+    if (!user || !isOnLadder(user.role, user.cohortMemberships.map(({ role }) => role)) || badgesFrom(user.badges).level !== 1) return false;
+    await tx.badge.deleteMany({ where: { userId, kind: "LEVEL" } });
+    if (shown) await tx.badge.create({ data: { userId, kind: "LEVEL", level: 1, shown } });
+    return true;
+  });
 }
 
 /** Every fellow, and whoever still has a badge from when they were one, by name. */
 export async function listBadgeHolders(db: Db, { q, page: asked = 1 }: { q?: string; page?: number }) {
   const page = Math.max(1, asked);
   const where = {
-    OR: [{ role: "FELLOW" as const, status: "ACTIVE" as const }, { badges: { some: {} } }],
+    OR: [{ role: "FELLOW" as const, status: "ACTIVE" as const }, { badges: { some: { OR: [{ level: null }, { level: { gt: 1 } }] } } }],
     ...(q ? { AND: { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] } } : {}),
   };
   const [total, rows] = await Promise.all([
