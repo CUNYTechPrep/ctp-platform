@@ -77,7 +77,7 @@ function Account({ account, accounts }: Extract<PartnerPage, { state: "ok" }>) {
         {months === null ? (
           <p className="text-muted-foreground">These numbers aren&apos;t available right now.</p>
         ) : months.length === 0 ? (
-          <p className="text-muted-foreground">No month is over yet.</p>
+          <p className="text-muted-foreground">No full month yet.</p>
         ) : (
           <dl className="max-w-xl divide-y divide-border rounded-lg border border-border">
             {months.map((month) => (

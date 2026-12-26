@@ -98,12 +98,13 @@ export async function loadShare(db: Db, router: Router | null, { backend, limit,
   return shown((await kept()) ?? { percent });
 }
 
-/** The months that are over, the newest first. Null without an answer. */
-export async function loadMonths(db: Db, router: Router | null, { backend, now }: { backend: string; now: Date }, fetcher: typeof fetch = fetch): Promise<FinishedMonth[] | null> {
+/** The months that are over, the newest first, without the ones that started before the day of `since`. Null without an answer. */
+export async function loadMonths(db: Db, router: Router | null, { backend, since, now }: { backend: string; since: Date; now: Date }, fetcher: typeof fetch = fetch): Promise<FinishedMonth[] | null> {
   const months = await Promise.all(
     Array.from({ length: MONTHS_BEFORE }, async (_, index) => {
       const first = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
       const from = dayOf(first(index + 1));
+      if (from < dayOf(since)) return [];
       const to = dayOf(new Date(first(index).getTime() - DAY_MS));
       const report = await readReport(router, backend, from, to, fetcher);
       if (!report) return null;
