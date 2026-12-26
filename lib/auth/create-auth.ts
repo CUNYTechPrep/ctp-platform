@@ -40,6 +40,11 @@ export type CreateAuthOptions = {
   kv: KeyValueStore | null;
   /** Overrides the mailer chosen from config. Tests use this to capture links. */
   mailer?: Mailer;
+  /**
+   * Also takes requests from the address that the app was opened at, whatever it is, such as
+   * http://my-computer:8787. Only while the platform runs on your own computer (localSignInOn).
+   */
+  openedAtAnyAddress?: boolean;
   now?: () => Date;
 };
 
@@ -106,6 +111,8 @@ export function createAuth(options: CreateAuthOptions) {
     baseURL: config.baseURL,
     secret: config.secret,
     basePath: "/api/auth",
+    // The page and this request still have to share one address, so no other site gets in.
+    ...(options.openedAtAnyAddress ? { trustedOrigins: (request?: Request) => (request ? [new URL(request.url).origin] : []) } : {}),
     database: prismaAdapter(db, { provider: "postgresql" }),
     socialProviders: github,
     plugins: [
