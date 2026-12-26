@@ -55,7 +55,7 @@ export const StaffNotSetUp: Story = { render: () => <CodeUseView use={{ state: "
 export const StaffNoAnswer: Story = { render: () => <CodeUseView use={{ state: "unavailable" }} people={people} now={now} /> };
 
 const answer = (body: unknown, status: number) => async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-async function createFor(canvasElement: HTMLElement, kind?: string) {
+async function createFor(canvasElement: HTMLElement, kind?: string, noLastDay = false) {
   await userEvent.click(within(canvasElement).getByRole("button", { name: "Create key" }));
   const screen = within(document.body);
   const dialog = await screen.findByRole("dialog");
@@ -70,6 +70,11 @@ async function createFor(canvasElement: HTMLElement, kind?: string) {
   const lastDay = within(dialog).getByLabelText("Last day");
   await expect(lastDay).toHaveValue("2027-05-15");
   await expect(lastDay).toHaveAccessibleDescription(/stops at the end of this day/);
+  if (noLastDay) {
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "No last day" }));
+    await expect(lastDay).toBeDisabled();
+    await expect(lastDay).toHaveAccessibleDescription(/works until someone deletes it/);
+  }
   if (kind) {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "What it's for" }));
     await userEvent.click(await screen.findByRole("option", { name: kind }));
@@ -102,6 +107,21 @@ export const StaffCreatesKey: Story = {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Create key" }));
       await expect(await screen.findByRole("combobox", { name: "Person" })).toHaveValue("");
       await expect(document.body.innerHTML).not.toContain("sk-made-up-1");
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
+
+export const StaffKeyWithoutLastDay: Story = {
+  render: () => <CodeUseView use={use} people={people} now={now} canCreate />,
+  play: async ({ canvasElement }) => {
+    const send = spyOn(window, "fetch").mockImplementation(fn(answer({ key: "sk-made-up-3", linked: true, expires: null }, 201)));
+    try {
+      const screen = await createFor(canvasElement, undefined, true);
+      await expect(await screen.findByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-3");
+      await expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body: JSON.stringify({ userId: "di", kind: "CODE", lastDay: null }) }));
+      await expect(screen.queryByRole("alert")).toBeNull();
     } finally {
       send.mockRestore();
     }

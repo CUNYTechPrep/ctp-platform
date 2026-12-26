@@ -6,6 +6,7 @@ import { useId, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +31,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<KeyKind>("CODE");
   const [lastDay, setLastDay] = useState("");
+  const [noLastDay, setNoLastDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
@@ -45,9 +47,9 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind, lastDay: lastDay || null }) });
+      const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked.id, kind, lastDay: noLastDay ? null : lastDay }) });
       const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; expires?: string | null; message?: string } | null;
-      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: picked.name, until: untilInWords(body.expires ?? undefined, now), noEnd: lastDay !== "" && !body.expires });
+      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: picked.name, until: untilInWords(body.expires ?? undefined, now), noEnd: !noLastDay && !body.expires });
       else setError(body?.message ?? "Try again in a moment.");
     } catch {
       setError("We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again.");
@@ -76,6 +78,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
         setText("");
         setKind("CODE");
         setLastDay(nextMiddleOfMay(now));
+        setNoLastDay(false);
         setError(null);
         setOpen(next);
       }}
@@ -148,10 +151,13 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={day}>Last day</Label>
-            <Input id={day} type="date" value={lastDay} min={dayInNewYork(now)} max={latestDay(now)} aria-describedby={`${day}-about`} disabled={busy} onChange={(event) => setLastDay(event.target.value)} />
+            <Input id={day} type="date" value={lastDay} min={dayInNewYork(now)} max={latestDay(now)} aria-describedby={`${day}-about`} disabled={busy || noLastDay} onChange={(event) => setLastDay(event.target.value)} />
             <p id={`${day}-about`} className="text-sm text-muted-foreground">
-              {lastDay ? "The key stops at the end of this day, New York time." : "Without a last day, the key works until someone deletes it in the router."}
+              {noLastDay ? "The key works until someone deletes it in the router." : "The key stops at the end of this day, New York time."}
             </p>
+            <Label className="flex min-h-9 items-center gap-2 font-normal">
+              <Checkbox checked={noLastDay} onCheckedChange={(checked) => setNoLastDay(checked === true)} disabled={busy} /> No last day
+            </Label>
           </div>
           {error && (
             <Alert variant="destructive">
@@ -160,7 +166,7 @@ export function CreateKey({ people, now }: { people: KeyHolder[]; now: Date }) {
             </Alert>
           )}
           <DialogFooter>
-            <Button onClick={() => void create()} disabled={busy || !picked}>
+            <Button onClick={() => void create()} disabled={busy || !picked || (!noLastDay && !lastDay)}>
               {busy ? "Creating..." : "Create key"}
             </Button>
           </DialogFooter>
