@@ -140,9 +140,10 @@ preview shows before upload, and the header and public profile update after it.
 
 ## Staff admin
 
-`/admin` is for `STAFF` only. Each page checks the role on the server (401 when
-signed out, 403 for other roles), and so does each route handler under
-`app/api/admin/`. The header link is a convenience, not a guard.
+`/admin` is for `STAFF` only, except `/admin/homework`, which is for homework instructors
+([homework.md](homework.md#who-sees-what)). Each page checks the role on the server (signed-out
+visitors go to `/sign-in`, other roles get a 403), and so does each invitation route under
+`app/api/admin/` (401 when signed out, 403 for other roles). The header link is a convenience, not a guard.
 
 ### Invitations (`/admin/invitations`)
 
@@ -216,8 +217,6 @@ is a second layer.
 | CSV upload, invitation emails and their links | `lib/invitations/invite-many.test.ts` | integration (local Postgres) |
 | Invitation create, revoke, audit rows | `lib/invitations/invitations.test.ts` | integration (local Postgres) |
 
-The integration tests need `DATABASE_URL` (see `.env`) and a seeded or empty
-local database. They create their fixtures with a per-run suffix and delete them
-in `afterAll`. The end-to-end checks in step 5 ran by hand against the built
-Worker (`pnpm start`) in a browser; the page-error gate (step 6) will run pages
-like these automatically.
+The integration tests run in [a database of their own](data-model.md#the-tests-own-database).
+They create their fixtures with a per-run suffix and delete them in `afterAll`. The
+[page-error gate](page-error-gate.md) opens these pages in a browser on every build.

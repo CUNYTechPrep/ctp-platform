@@ -12,15 +12,15 @@ This repo holds the **core** (sign-in, roles, profiles, the shared data model) a
 | UI | **shadcn/ui** on Tailwind CSS v4, CTP tokens in `app/globals.css` |
 | Database | **Postgres on Neon**, **Prisma 7** with driver adapters (Neon in production, `pg` for local Postgres) |
 | Auth | **Better Auth**: GitHub sign-in for fellows and staff, magic links for partners. Invited people only |
-| Cloudflare services | KV, R2, D1, Durable Objects, Queues as needed. Bindings live in `wrangler.jsonc`, once per environment (top level, `env.staging`, `env.production`; see `docs/deploys.md`) |
+| Cloudflare services | KV, R2, Email Service, Workers AI and Vectorize. D1, Durable Objects and Queues when a feature needs them. Bindings live in `wrangler.jsonc`, once per environment (top level, `env.staging`, `env.production`; see `docs/deploys.md`) |
 
 There is no `next` package: `next/*` imports (`next/link`, `next/navigation`, `next/headers`…) come from vinext. Don't install `next`.
 
-Why each choice was made: see `docs/adr/`. How teams use issues, labels, PRs and the Projects board: `docs/github-workflow.md`. The twice-weekly brief for TPMs: `docs/tpm-brief.md`.
+Why each choice was made: see `docs/adr/`. How teams use issues, labels, PRs and GitHub Projects: `docs/github-workflow.md`. The twice-weekly brief for TPMs: `docs/tpm-brief.md`.
 
 ## Roles and sign-in
 
-Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST`. Fellows and staff sign in with GitHub; EPL partners use magic links; mentors and alumni can use either. Only people staff have invited can sign in, and the invitation gives the role. Recruiters and guests (such as demo-night visitors) have no accounts and use the public pages. Details: `PLAN.md` and `docs/auth.md`.
+Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, `GUEST`. Fellows and staff sign in with GitHub; EPL partners use magic links; mentors and alumni can use either. Only people staff have invited can sign in, and the invitation gives the role. Recruiters and guests (such as demo-night visitors) have no accounts and use the public pages. Details: `docs/auth.md`.
 
 ## Repo layout
 
@@ -33,16 +33,18 @@ lib/              shared server and client code: db, auth, roles, utils
 prisma/           schema.prisma, migrations, seed
 generated/        Prisma clients (git-ignored, rebuilt on install)
 examples/homework/  made-up homework problems, loaded by the seed
-docs/             design system, data model, auth, and docs/adr (decision records)
-scripts/          build and check scripts
+stories/pages/    Storybook stories for the pages (a component's stories are beside it)
+docs/             how each part works, and docs/adr (decision records)
+scripts/          build and check scripts, the page-error gate, homework import, the TPM brief
 ```
 
 ## Commands
 
 ```
 pnpm install        install (also generates the Prisma clients)
+pnpm local          everything at once: Postgres, made-up people, build and start (docs/local.md)
 pnpm dev            dev server
-pnpm build          production build (includes the page-error gate once it exists)
+pnpm build          production build (includes the page-error gate)
 pnpm start          run the built Worker locally (wrangler dev)
 pnpm typecheck      tsc --noEmit
 pnpm lint           oxlint
@@ -56,7 +58,7 @@ pnpm build:staging  build for the staging Worker (CI deploys it; see docs/deploy
 pnpm run deploy     deploy the top-level config by hand (not `pnpm deploy`, pnpm's own command). Staging and production deploy through CI
 ```
 
-Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.vars` (the Worker). Copy the `.example` files. Never commit real secrets.
+Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.vars` (the Worker). Copy the `.example` files. Never commit real secrets.
 
 ## Conventions
 
@@ -73,7 +75,7 @@ Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.
 - **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
 - **Haiku answers through `lib/ai/classroom-router.ts`, and only checked replies are shown.** It can be missing, so always have something written to show instead. Never add a name, an email or a login from an account. See `docs/ai.md`.
 - **Homework access goes through `lib/homework/access.ts`.** A fellow sees their own work, a TA sees their section, an instructor sees all of them. Hint notes, written hints and the interviewer's notes are staff only, and `lib/homework/staff-notes.ts` is their one reader. See `docs/homework.md`.
-- **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The Data teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
+- **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The software factory teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done
 
@@ -82,7 +84,7 @@ A change is done when all of these hold:
 1. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 2. `pnpm build` passes, including the **page-error gate**: every page loads in a real browser with no console errors, no uncaught page errors, no failed requests and no error-boundary output.
 3. New or changed behaviour has tests.
-4. New or changed UI has **Storybook stories** that pass as Vitest browser tests, including **accessibility checks in both light and dark themes**, and interaction tests for anything a user clicks or types into. (Applies once Storybook is set up.)
+4. New or changed UI has **Storybook stories** that pass as Vitest browser tests, including **accessibility checks in both light and dark themes**, and interaction tests for anything a user clicks or types into.
 5. UI was looked at in light and dark, at desktop and mobile widths.
 6. A change that makes an **architecture or stack decision** (a new service, library, data-model pattern, auth rule…) adds a record in `docs/adr/` using the template there. Name it `YYYY-MM-DD-kebab-title.md` as `docs/adr/README.md` says; there is no list of records to update.
 7. Docs in `docs/` and this file are updated when commands, setup or conventions change.
