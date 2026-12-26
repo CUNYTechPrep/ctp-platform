@@ -17,11 +17,10 @@ export const SignedOut: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
-    // Help is for people who are signed in.
+    // The directory and the help pages are for people who are signed in.
+    await expect(canvas.queryByRole("link", { name: "Directory" })).toBeNull();
     await expect(canvas.queryByRole("link", { name: "Help" })).toBeNull();
     await expect(canvas.queryByRole("link", { name: "Design System" })).toBeNull();
-    // The current section is marked for assistive tech.
-    await expect(canvas.getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
   },
 };
 
@@ -29,7 +28,7 @@ export const SignedIn: Story = {
   render: () => (
     <SiteHeader
       inProgram
-      showHelp
+      isMember
       userMenu={
         <UserMenu
           name="Maya Okafor"
@@ -43,18 +42,30 @@ export const SignedIn: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toHaveAttribute("href", "/homework");
-    await expect(within(canvasElement).getByRole("link", { name: "Design System" })).toHaveAttribute("href", "/docs/design-system");
+    // The current section is marked for assistive tech.
+    await expect(within(canvasElement).getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
+    // On the live site, the design system is in the help pages.
+    await expect(within(canvasElement).queryByRole("link", { name: "Design System" })).toBeNull();
     await expect(within(canvasElement).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/docs");
   },
 };
 
-/** The design system is in the help pages, and only its own link is the current one there. */
+/** On your own computer the design system has a link of its own, and only that one is current there. */
 export const InTheDesignSystem: Story = {
-  args: { inProgram: true, showHelp: true },
+  args: { inProgram: true, showDesign: true, isMember: true },
   parameters: { pathname: "/docs/design-ctp" },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Design System" })).toHaveAttribute("aria-current", "page");
     await expect(within(canvasElement).getByRole("link", { name: "Help" })).not.toHaveAttribute("aria-current");
+  },
+};
+
+/** On the live site it's one of the help pages. */
+export const InTheDesignSystemLive: Story = {
+  args: { inProgram: true, isMember: true },
+  parameters: { pathname: "/docs/design-ctp" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
   },
 };
 
