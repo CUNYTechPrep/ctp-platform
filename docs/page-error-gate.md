@@ -62,13 +62,12 @@ of a failure is in [data-model.md](data-model.md#per-request-client-rule-workers
 - dynamic segments (`[slug]`, `[...key]`) are matched against the concrete
   paths in the expectations, so a dynamic route is tested with real seeded data.
 
-**Viewers** are the four in `scripts/page-gate/config.mjs`:
+**Viewers** are the three in `scripts/page-gate/config.mjs`:
 
 | Viewer | Who | How the gate signs in |
 | --- | --- | --- |
 | `signed-out` | no cookie | nothing |
-| `guest` | `guest.visitor@example.com` (seed) | test session, see below |
-| `fellow` (platform user) | `maya.okafor@example.com` (seed) | test session |
+| `fellow` (platform user) | `maya.okafor@example.com` (seed) | test session, see below |
 | `staff` | `carlos.benitez@example.com` (seed) | test session |
 
 Viewport and theme combinations (`desktop-light`, `desktop-dark`, `mobile-light`,
@@ -141,8 +140,7 @@ Example, a staff-only page:
     path: "/admin",
     expect: {
       "signed-out": redirect("/sign-in"),  // proxy.ts sends signed-out visitors to sign-in
-      guest: status(403),                  // requireRole() answers 403
-      fellow: status(403),
+      fellow: status(403),                 // requireRole() answers 403
       staff: page(),
     },
   }],
@@ -190,9 +188,9 @@ on `/sign-in/check-email`):
 
 ```
 FAILURES
-  FAIL /sign-in/check-email [check email] viewer=guest desktop-light /sign-in/check-email
+  FAIL /sign-in/check-email [check email] viewer=fellow desktop-light /sign-in/check-email
        - unexpected HTTP 404 for GET http://127.0.0.1:42691/gate-break-missing.png
-       screenshot: .../page-gate-report/screenshots/sign-in-check-email-check-email-guest-desktop-light.png
+       screenshot: .../page-gate-report/screenshots/sign-in-check-email-check-email-fellow-desktop-light.png
 ```
 
 The report prints `FAIL`, `PASS` or `SKIP` for every route, variant, viewer and
