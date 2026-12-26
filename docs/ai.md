@@ -158,8 +158,11 @@ Staff press **Create key** on `/admin/tokens`, and pick a person, a last day and
 for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
 create-only token, and links the new key to them. Somebody can have more than one.
 
-- The key is in the answer to that one request, and staff see it once. It's never saved or logged, and `audit_logs`
-  has only ids (`router_key.created`)
+- The key is in the answer to that one request, and staff see it once. It's never saved or logged
+- `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router
+  and the last day (null for none). If that can't be written, no key is made. Then `router_key.created`, with the
+  key's id and the end the router gave it, or `router_key.create_refused`. Without one of those, the answer was
+  unclear, or the database stopped. Staff still get a key that was made, and see what's missing
 - Fellows, staff, and TAs and instructors of a cohort that's still going can have a key. Nobody else can, and
   the server checks it (`lib/ai/router-keys.ts`)
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
@@ -180,7 +183,9 @@ create-only token, and links the new key to them. Somebody can have more than on
 - `paused` can be resumed. `off` is for good: only the router's admin token can turn the key on again
 - Nothing is deleted. The key stays in the router's list and usage reports, in our tables and in `router_keys`, and
   what it used still counts. An expired key is the same
-- Each change is in `audit_logs`: `router_key.paused`, `router_key.resumed`, `router_key.turned_off`
+- `audit_logs` gets `router_key.change_asked` before the router is asked, and if that can't be written, nothing is sent and
+  staff see that the key still works. Then `router_key.paused`, `router_key.resumed`, `router_key.turned_off` or
+  `router_key.change_refused` says what came of it. Without one of those, the answer was unclear, or the database stopped
 - It can take a minute until every place the router runs in has the change
 - Without `CLASSROOM_ROUTER_PAUSE_TOKEN` there's no button
 
