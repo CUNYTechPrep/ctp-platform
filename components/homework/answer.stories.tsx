@@ -5,7 +5,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
 import type { Send } from "@/lib/homework/draft-saver";
-import { NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
+import { MAX_TURNS_CHARS, NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 
 const send = fn<Send>();
@@ -307,6 +307,7 @@ const before: Claims = {
   collaboration: claim("I paired twice this week. Next I want to lead a review."),
   kudos: { noOne: false, people: [{ who: "Sam", how: "Showed me how to read the logs." }] },
 };
+const OLD_LINK = `https://gist.github.com/maya/${"a1b2c3d4".repeat(4)}`;
 const entry = { claims: NO_CLAIMS, before: [{ submissionId: "e1", week: 2, claims: before }] };
 
 /** The weekly entry: a claim for each dimension, and the entries from other weeks. */
@@ -355,6 +356,33 @@ export const WeeklyEntryAgentTurns: Story = {
     await expect(turns).toHaveValue(hidden);
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: hidden } } })), { timeout: 3_000 });
     await expect(canvas.getByText(/Agent: Here it is, and it fails/)).toBeVisible();
+  },
+};
+
+/** A link from before there was a box for turns. Hiding would break it, because its id looks like a key. */
+export const WeeklyEntryWithAnOldLink: Story = {
+  args: { hints: null, entry: { claims: { ...before, agents: claim("I asked for a check.", OLD_LINK) }, before: [] } },
+  play: async ({ canvasElement }) => {
+    const agents = within(within(canvasElement).getByRole("group", { name: "Agents" }));
+    const turns = agents.getByLabelText("A few turns from your agent log");
+    await userEvent.click(turns);
+    await userEvent.tab();
+    await expect(turns).toHaveValue("");
+    await expect(agents.getByRole("link", { name: OLD_LINK })).toBeVisible();
+    await userEvent.type(turns, "You: Why?");
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...before, agents: { text: "I asked for a check.", link: OLD_LINK, turns: "You: Why?" } } })), { timeout: 3_000 });
+  },
+};
+
+/** A full box takes no more letters, and what was at the end stays. */
+export const WeeklyEntryFullOfTurns: Story = {
+  args: { hints: null, entry: { claims: { ...before, agents: { text: "I asked again.", link: "", turns: `${"a ".repeat(MAX_TURNS_CHARS / 2 - 2)}end.` } }, before: [] } },
+  play: async ({ canvasElement }) => {
+    const turns = within(canvasElement).getByLabelText<HTMLTextAreaElement>("A few turns from your agent log");
+    const full = turns.value;
+    await userEvent.type(turns, "b", { initialSelectionStart: 1, initialSelectionEnd: 1 });
+    await expect(turns).toHaveValue(full);
+    await expect(full).toHaveLength(MAX_TURNS_CHARS);
   },
 };
 
