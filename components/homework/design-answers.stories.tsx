@@ -88,6 +88,7 @@ export const KeepsTheChats: Story = {
 
 /** A browser that keeps nothing says so, and the chat still works. */
 export const BrowserRefuses: Story = {
+  tags: ["!design-system"],
   args: { ...KeepsTheChats.args, initial: [answer] },
   beforeEach: () => {
     spyOn(Storage.prototype, "setItem").mockImplementation(() => {

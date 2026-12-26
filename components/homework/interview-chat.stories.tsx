@@ -254,6 +254,7 @@ export const ClearedMeanwhile: Story = {
 
 /** The browser has no room, or keeps nothing. The chat goes on until the page closes. */
 export const NothingKept: Story = {
+  tags: ["!design-system"],
   // Its own chat, because the page holds on to it until it closes.
   args: { itemId: "no-room" },
   beforeEach: () => {

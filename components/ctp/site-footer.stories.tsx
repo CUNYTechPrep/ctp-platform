@@ -21,6 +21,6 @@ export const Default: Story = {
 export const InTheProgram: Story = {
   args: { inProgram: true },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "Design system" })).toHaveAttribute("href", "/design-system");
+    await expect(within(canvasElement).getByRole("link", { name: "Design system" })).toHaveAttribute("href", "/docs/design-system");
   },
 };

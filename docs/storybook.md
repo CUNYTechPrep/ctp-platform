@@ -14,6 +14,10 @@ pnpm test              unit tests for lib/ and scripts/
 pnpm test:all          pnpm test, then pnpm test:stories
 ```
 
+**To look at the components, open `/docs/design-system` on the platform.** It shows these same
+stories, with what each component is for ([design-system.md](design-system.md)). Storybook itself
+is for running the tests, and for working on one story.
+
 Code: `.storybook/` (config, preview, mocks), `vitest.storybook.config.ts`,
 stories in `components/**/*.stories.tsx` (beside the component) and
 `stories/pages/*.stories.tsx` (pages).
@@ -169,7 +173,6 @@ component with fixture data:
 | `app/people/[slug]` | `app/people/[slug]/profile-view.tsx` | `pages/public-profile` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
 | `app/admin/invitations` | `invitations-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
-| `app/design-system` | `code-editor-demo.tsx` | `pages/code-editor-demo` |
 | `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |
 

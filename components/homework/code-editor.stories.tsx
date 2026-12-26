@@ -1,12 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
-import { CodeEditorDemo } from "../../app/design-system/code-editor-demo";
+import { CodeEditor, type CodeEditorProps } from "@/components/homework/code-editor";
+import { SAMPLE_STARTER } from "@/lib/runner/sample";
+
+/** The page around it keeps the language. */
+function WithLanguage({ language: first, ...rest }: CodeEditorProps) {
+  const [language, setLanguage] = useState(first);
+  return <CodeEditor {...rest} language={language} onLanguageChange={setLanguage} />;
+}
 
 const meta = {
-  title: "Pages/Code editor demo",
-  component: CodeEditorDemo,
-} satisfies Meta<typeof CodeEditorDemo>;
+  title: "Homework/CodeEditor",
+  component: CodeEditor,
+  args: { initialDrafts: SAMPLE_STARTER, language: "typescript" },
+  render: (args) => <WithLanguage {...args} />,
+} satisfies Meta<typeof CodeEditor>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -28,5 +38,14 @@ export const SwitchesLanguage: Story = {
 
     await userEvent.click(canvas.getByRole("button", { name: "TypeScript" }));
     await waitFor(() => expect(box).toHaveTextContent("// mine"));
+  },
+};
+
+export const ReadOnly: Story = {
+  args: { readOnly: true, language: "python" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("textbox", { name: "Your code" })).toHaveAttribute("aria-readonly", "true");
+    await expect(canvas.getByText(/can be read and run, but not changed/)).toBeVisible();
   },
 };
