@@ -1,5 +1,7 @@
 # CTP Engineering Platform — Core + Design System build plan
 
+This is the plan the core was built from in December 2026. All seven steps are done. For how things work now, see [README.md](README.md) and [docs/](docs/).
+
 Planner/reviewer: Opus (writes no app code). Builders: Haiku subagents, one per step, reviewed by Opus after each.
 
 ## Stack (decided)
@@ -16,16 +18,9 @@ Planner/reviewer: Opus (writes no app code). Builders: Haiku subagents, one per 
 
 ## Roles and sign-in policy
 
-Roles: `FELLOW`, `MENTOR`, `ALUMNI`, `STAFF`, `RECRUITER`, `EPL_PARTNER`, plus `GUEST` (no role given). Recruiters and guests have no accounts: they look at the public pages.
+Who can sign in, how, and where a role comes from: [docs/auth.md](docs/auth.md#policy).
 
-| Role | GitHub | Magic link |
-|---|---|---|
-| FELLOW, STAFF | yes | no |
-| MENTOR, ALUMNI | yes | yes |
-| EPL_PARTNER | no | yes |
-| RECRUITER, GUEST | no | no |
-
-Assumption: mentors and alumni can use either method (the brief did not say). Roles come from staff-issued **invitations** (by email or GitHub login). Uninvited sign-ins are refused, by email and by GitHub ([Accounts by invitation only](docs/adr/2026-12-25-accounts-by-invitation-only.md)), unless the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS`.
+Assumption: mentors and alumni can use either method (the brief did not say).
 
 ## Steps (each = one Haiku subagent, built on its own; Opus reviews but does not fix, and review notes stay outside the repo until the end)
 
