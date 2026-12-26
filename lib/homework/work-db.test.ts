@@ -19,6 +19,7 @@ import { loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
+import { lockCohort } from "./long-write";
 import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
@@ -810,12 +811,14 @@ it("doesn't publish a draft that is drawn another way than what is out", async (
   expect(await publishVersion(db, second.problems[0]!.versionId, null)).toBe("drawn-differently");
 });
 
-it("publishing waits for an import that is still going", async () => {
+it("publishing waits for an import that is still going, and joining the cohort doesn't", async () => {
   const result = await importProblems(db, [{ ...problems.find(({ slug }) => slug === "coat-check")!, prompt: "During an import." }]);
   if (!result.ok) throw new Error(result.errors.join());
   let publishing: Promise<string> | undefined;
   await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM "cohorts" WHERE "id" = ${cohortId} FOR UPDATE`;
+    await lockCohort(tx, cohortId);
+    const joins = db.section.create({ data: { cohortId, name: "Joins", slug: "joins-meanwhile" } }).then(({ id }) => db.section.delete({ where: { id } })).then(() => "joined");
+    expect(await Promise.race([joins, new Promise((resolve) => setTimeout(resolve, 2_000, "waiting"))])).toBe("joined");
     publishing = publishVersion(db, result.problems[0]!.versionId, null);
     expect(await Promise.race([publishing, new Promise((resolve) => setTimeout(resolve, 150, "waiting"))])).toBe("waiting");
   });
