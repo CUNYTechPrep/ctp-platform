@@ -1,6 +1,6 @@
 # Help pages live in the app, with Fumadocs for content and search
 
-- **Status:** Proposed. The design system pages are closed to people outside the program: [The design system pages show the stories, with an explanation for each component](2026-12-26-design-system-from-stories.md).
+- **Status:** Accepted. The design system pages are closed to people outside the program: [The design system pages show the stories, with an explanation for each component](2026-12-26-design-system-from-stories.md).
 - **Date:** 2026-12-26
 
 ## Context

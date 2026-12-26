@@ -1,6 +1,6 @@
 # A main role on the user, and the others in an array next to it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 
 ## Context

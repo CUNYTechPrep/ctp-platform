@@ -1,6 +1,6 @@
 # Homework code runs in the fellow's own browser, in a locked frame
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-22
 
 ## Context

@@ -1,6 +1,6 @@
 # Match GitHub accounts by their number
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 
 ## Context

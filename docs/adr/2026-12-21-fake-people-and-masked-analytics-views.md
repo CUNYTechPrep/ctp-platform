@@ -1,6 +1,6 @@
 # A seeded database of fake people, and masked read-only views for the Data teams
 
-- **Status:** Proposed. What people did and filled in is there as counts since [Counts in the analytics views](2026-12-26-counts-in-analytics-views.md), and each person gets their own login.
+- **Status:** Accepted. What people did and filled in is there as counts since [Counts in the analytics views](2026-12-26-counts-in-analytics-views.md), and each person gets their own login.
 - **Date:** 2026-12-21
 - **Former number:** 0011. The applied migration `20261221180000_analytics_views` still cites it as ADR 0011, and applied migrations are not edited.
 
