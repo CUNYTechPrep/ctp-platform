@@ -190,7 +190,7 @@ export const OppositeWays: Story = {
   args: {
     kinds: ["box", "server"],
     initial: {
-      nodes: [["worker", 0, 190], ["file storage", 280, 0], ["wall page", 560, 0], ["list", 280, 190]].map(([label, x, y]) => ({ id: String(label), position: { x: Number(x), y: Number(y) }, data: { label: String(label), kind: "server" as const } })),
+      nodes: [["worker", 0, 200], ["file storage", 280, 0], ["wall page", 560, 0], ["list", 280, 200]].map(([label, x, y]) => ({ id: String(label), position: { x: Number(x), y: Number(y) }, data: { label: String(label), kind: "server" as const } })),
       edges: [["worker", "file storage", "small photo"], ["file storage", "worker", "photo"], ["wall page", "file storage", "ask"], ["file storage", "wall page", "answer"], ["list", "file storage", "up"], ["file storage", "list", "down"]].map(([source, target, label]) => ({ id: `${source}-${target}`, source: source!, target: target!, label })),
     },
   },
