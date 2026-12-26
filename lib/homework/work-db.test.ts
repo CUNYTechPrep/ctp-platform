@@ -899,6 +899,17 @@ describe("an alum", () => {
     expect(fellowPlace(await viewerOf("cy"))).toMatchObject({ sectionSlug: "tuesday" });
   });
 
+  it("sees none of their old work when they look at the homework as a TA", async () => {
+    await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python", code: { python: "mine = 1" } });
+    const { place, id } = people.cy!;
+    expect(await loadProblem(db, place, id, 1, "longest-name")).toMatchObject({ work: { drafts: { python: "mine = 1" } } });
+    const looking = await loadProblem(db, place, id, 1, "longest-name", true);
+    expect(looking).toMatchObject({ work: null, excuse: null, shared: null });
+    expect(JSON.stringify(looking)).not.toContain("mine = 1");
+    const items = (await loadWeeks(db, place, id, BEFORE_DUE, true)).flatMap(({ items }) => items);
+    expect(new Set(items.map(({ progress }) => progress))).toEqual(new Set(["not-started"]));
+  });
+
   it("still reviews as a TA or an instructor, until the cohort is over", async () => {
     await submit("cy", "longest-name", await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python", code: { "python": "x = 1" } }));
     const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } });
