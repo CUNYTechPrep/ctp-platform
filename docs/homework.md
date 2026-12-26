@@ -227,7 +227,7 @@ Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 **Design exercises** (`diagrams: tables` or `true`) are answered with drawings and never with photos: one to
 five, each with a title and what it shows. `diagrams` in `problem.md` says which
 pieces a fellow can add (`lib/homework/design-answers.ts`). With `false`, a writing exercise is only a text box. Fellows draw by
-describing it, as below (`components/homework/diagram-editor.tsx`). Moving a box saves, and doesn't count as a
+describing it or by hand, as below (`components/homework/diagram-editor.tsx`). Moving a box saves, and doesn't count as a
 change for the next hint. A drawing is turned in with something in it and
 something written under it. After that it's like any other work: it can change
 until the due date, and a TA reads what was saved last.
@@ -247,8 +247,15 @@ the pieces and next to each other (`diagram-routes.ts`), and ones on a column st
 Boxes snap to a grid of dots, 20 apart (`diagram-grid.ts`). A drawing from before that goes on the
 grid when it's opened to work on, and is saved that way with the next change.
 
-**Describing a drawing** is how fellows draw on every design exercise, with tables or with the
-pieces of a system, because saying what you want to build is the practice. By hand they only move things. A fellow types what they want, Haiku turns it into changes, and
+**Next to the drawing** are two tabs. Chat comes first, because saying what you want to build
+is the practice. Palette has the same things by hand. One click on a piece picks it, and shows the dots
+its arrows start from. A double click on a piece or an arrow opens its form there, with the name
+ready to type over. While Palette is open, one click goes to the next thing. What they changed is kept, and when it can't be, the form stays and says why.
+Saving leaves the form open. A click on an empty spot closes it, and nothing is picked then.
+Both tabs stay on the page, so nothing half typed is lost.
+
+**Describing a drawing** works on every design exercise, with tables or with the
+pieces of a system. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
 the right of the drawing, and under it on a phone. The last few messages go along, so
 “call it visits instead” works. The log is only on the page and goes when they leave.
@@ -269,8 +276,9 @@ the right of the drawing, and under it on a phone. The last few messages go alon
 - In a system (`diagrams: true`), saying what one piece does to another draws both and the
   arrow. It never adds a cache, a queue or anything else they didn't mention.
 - An arrow is on a column only when they said that column is its end.
-- With no Haiku, the chat isn't there and the mouse and the forms do everything. When Haiku
-  stops answering or the day's limit is reached, the forms open under the drawing.
+- A TA or an instructor who looks at the exercise sees both tabs. The chat tells them nothing was sent.
+- With no Haiku there are no tabs, and the forms are under the drawing. When Haiku stops
+  answering or the day's limit is reached, the chat says so and points at Palette.
 
 **The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
 claim for each dimension (Agents, Execution, Ownership and Collaboration), with a

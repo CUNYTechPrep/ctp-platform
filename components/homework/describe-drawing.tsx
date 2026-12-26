@@ -16,7 +16,7 @@ import { fromFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
 import { applyChanges, changeToText } from "@/lib/homework/table-changes";
 
 /** Asks for the changes a message makes to a drawing. `problem` says why there are none. */
-export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => Promise<Drawn | { problem: string; /** Nothing can be described right now, so they need the forms. */ out?: boolean }>;
+export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => Promise<Drawn | { problem: string }>;
 
 const LEFT_OUT = "Something came back that you didn't say, so it's left out. If a name is missing, type it the way you want it written.";
 /** What the chat says about tables, and about a system. */
@@ -58,7 +58,7 @@ function replyLines({ answer, state }: Message, words: typeof TABLE_WORDS): stri
 const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
 
 /** A chat beside the drawing: say what to draw, see it, and then put it in. The log goes when they leave the page. */
-export function DescribeDrawing({ title, system = false, diagram, onAsk, onReplace, onOut }: { /** For the file they can download. */ title: string; /** Pieces of a system, and not only tables. */ system?: boolean; diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void; /** Opens the forms. */ onOut: () => void }) {
+export function DescribeDrawing({ title, system = false, diagram, onAsk, onReplace }: { /** For the file they can download. */ title: string; /** Pieces of a system, and not only tables. */ system?: boolean; diagram: Diagram; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void }) {
   const id = useId();
   const words = system ? SYSTEM_WORDS : TABLE_WORDS;
   const [text, setText] = useState("");
@@ -87,9 +87,7 @@ export function DescribeDrawing({ title, system = false, diagram, onAsk, onRepla
     // Only the newest one can go in, so an older one can't undo it by surprise.
     setMessages((all) => [...all.map((message) => (message.state === "open" ? { ...message, state: "not-used" as const } : message)), { text: said, answer: null, state: "open" }]);
     setText("");
-    const answer = await onAsk(said, diagram, earlier);
-    mark(at, { answer });
-    if ("problem" in answer && answer.out) onOut();
+    mark(at, { answer: await onAsk(said, diagram, earlier) });
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -165,7 +163,7 @@ export function DescribeDrawing({ title, system = false, diagram, onAsk, onRepla
   }
 
   return (
-    <section aria-label="Describe your drawing" className="flex min-h-0 min-w-0 flex-col gap-3 rounded-lg border border-border p-4">
+    <section aria-label="Describe your drawing" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-lg border border-border p-4">
       <p className="flex items-center gap-2 font-semibold">
         <WandSparkles className="size-4 text-primary" aria-hidden="true" /> Describe it, and we&apos;ll draw it
       </p>

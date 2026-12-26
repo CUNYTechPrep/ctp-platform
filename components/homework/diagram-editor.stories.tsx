@@ -165,14 +165,113 @@ export const ChangingAndRemoving: Story = {
     const canvas = within(canvasElement);
     await expect(onChange).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Change pets" }));
-    const name = canvas.getByLabelText("Name");
+    const name = canvas.getByRole("textbox", { name: "Name" });
     await expect(name).toHaveFocus();
     await userEvent.clear(name);
     await userEvent.type(name, "animals");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(latest().nodes[1]).toEqual({ ...cards.nodes[1], data: { ...cards.nodes[1]!.data, label: "animals" } }));
+    // Saving leaves the form open, for the next change. A click next to the boxes closes it, and nothing is picked then.
+    const form = () => canvas.queryByRole("form", { name: /^Change animals/ });
+    await expect(within(form()!).getByText("Saved")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Close" })).toBeVisible();
+    await userEvent.type(name, " here");
+    await expect(within(form()!).queryByText("Saved")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(latest().nodes[1]!.data.label).toBe("animals here"));
+    await expect(form()).toBeVisible();
+    await userEvent.click(canvasElement.querySelector(".react-flow__pane")!);
+    await waitFor(() => expect(form()).toBeNull());
+    await expect(canvasElement.querySelector(".react-flow__node.selected")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Remove people" }));
     await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "pets" }], edges: [] }));
+  },
+};
+
+/** A double click opens the form. After that one click goes to the next thing, and what they changed is kept. */
+export const DoubleClickToChange: Story = {
+  args: { initial: cards },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = (id: string) => canvasElement.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!;
+    const dots = (id: string) => getComputedStyle(table(id).querySelector(".react-flow__handle")!).opacity;
+    const box = (name: string) => canvas.getByRole<HTMLInputElement>("textbox", { name });
+    await waitFor(() => expect(table("pets")).toBeVisible());
+    await expect([dots("pets"), dots("people")]).toEqual(["0", "0"]);
+    await userEvent.type(box("Name"), "vets");
+
+    // One click only picks it.
+    await userEvent.click(table("pets"));
+    await expect(canvas.queryByRole("form", { name: /^Change/ })).toBeNull();
+    await expect(box("Name")).toHaveValue("vets");
+    await expect([dots("pets"), dots("people")]).toEqual(["1", "0"]);
+    await userEvent.dblClick(table("pets"));
+    await expect(box("Name")).toHaveFocus();
+    await expect([dots("pets"), dots("people")]).toEqual(["1", "0"]);
+    // Its name is selected, so typing is renaming.
+    await userEvent.keyboard("animals");
+    await userEvent.click(table("people"));
+    await waitFor(() => expect(latest().nodes.map(({ data }) => data.label)).toEqual(["people", "animals"]));
+    await expect(box("Name")).toHaveValue("people");
+
+    // What can't be kept stays in front of them.
+    await userEvent.clear(box("Name"));
+    await userEvent.click(table("pets"));
+    await expect(await canvas.findByText("It needs a name.")).toBeVisible();
+    await expect(canvas.getByRole("form", { name: /^Change people/ })).toBeVisible();
+    await waitFor(() => expect(table("people")).toHaveClass("selected"));
+
+    // And what they were adding before is still there.
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    await expect(box("Name")).toHaveValue("vets");
+    await expect(latest().nodes[0]!.data.label).toBe("people");
+  },
+};
+
+/** An arrow opens too, with what it says and where it goes. */
+export const ChangingAnArrow: Story = {
+  args: { initial: cards },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelector(".react-flow__edge")).not.toBeNull());
+    await fireEvent.dblClick(canvasElement.querySelector(".react-flow__edge")!);
+    await expect(canvas.getByRole("form", { name: /^Change the arrow from pets to people/ })).toBeVisible();
+    const says = canvas.getByRole("textbox", { name: "What it says (optional)" });
+    await expect(says).toHaveFocus();
+    await userEvent.keyboard("lives with");
+    await userEvent.click(canvas.getByRole("checkbox", { name: "It goes both ways" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", label: "lives with", bothWays: true }]));
+
+    await expect(canvas.getByRole("form", { name: /^Change the arrow/ })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(latest().edges).toEqual([]));
+    await expect(canvas.getByRole("form", { name: /^Add an arrow/ })).toBeVisible();
+  },
+};
+
+/** From a dot on the table they clicked to one on another. The other one shows its dots while they drag. */
+export const DrawingAnArrow: Story = {
+  args: { initial: { ...cards, edges: [] } },
+  play: async ({ canvasElement }) => {
+    const table = (id: string) => canvasElement.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!;
+    const dot = (id: string, handle: string) => table(id).querySelector<HTMLElement>(`[data-handleid="${handle}"]`)!;
+    const middle = (element: HTMLElement) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return { clientX: left + width / 2, clientY: top + height / 2, view: window, bubbles: true, button: 0 };
+    };
+    await waitFor(() => expect(table("pets")).toBeVisible());
+    await userEvent.click(table("pets"));
+    const [from, to] = [middle(dot("pets", "left:name")), middle(dot("people", "right:id"))];
+    await fireEvent.mouseDown(dot("pets", "left:name"), from);
+    await fireEvent.mouseMove(document, { ...from, clientX: from.clientX - 20 });
+    await waitFor(() => expect(getComputedStyle(dot("people", "right:id")).opacity).toBe("1"));
+    // It has the same right angles as the arrow it becomes, and no long curve.
+    await waitFor(() => expect(canvasElement.querySelector(".react-flow__connection-path")).toHaveAttribute("d", expect.stringMatching(/^[^C]+$/)));
+    await fireEvent.mouseMove(document, to);
+    await fireEvent.mouseUp(document, to);
+    await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", sourceColumn: "name", targetColumn: "id" }]));
+    await waitFor(() => expect(getComputedStyle(dot("people", "right:id")).opacity).toBe("0"));
   },
 };
 
@@ -193,6 +292,13 @@ export const TwoDrawings: Story = {
     await userEvent.click(pets(one!));
     await userEvent.click(pets(two!));
     await waitFor(() => expect(pets(one!)).toHaveClass("selected"));
+    // In the name's box these are about the name. Out of it, they're about the table.
+    await userEvent.dblClick(pets(two!));
+    await expect(two!.parentElement!.parentElement!.querySelector("input")).toHaveFocus();
+    await userEvent.keyboard("{Delete}");
+    await expect(pets(two!)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect(two).toHaveFocus();
     await userEvent.keyboard("{Delete}");
     await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "people" }], edges: [] }));
     await expect(pets(one!)).toBeVisible();
@@ -253,8 +359,9 @@ export const ColumnToColumn: Story = {
     await expect(canvas.getByText("pets.person_id to people.id")).toBeVisible();
 
     await userEvent.click(canvas.getByRole("button", { name: "Change pets" }));
-    await userEvent.clear(canvas.getByLabelText("Columns, one on each line"));
-    await userEvent.type(canvas.getByLabelText("Columns, one on each line"), "id");
+    const columns = canvas.getByRole("textbox", { name: "Columns, one on each line" });
+    await userEvent.clear(columns);
+    await userEvent.type(columns, "id");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(latest().edges).toEqual([{ id: "pets-to-people", source: "pets", target: "people", targetColumn: "id" }]));
     await waitFor(() => expect(canvas.queryByText("FK")).toBeNull());
