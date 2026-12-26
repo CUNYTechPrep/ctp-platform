@@ -28,6 +28,13 @@ export function badgesFrom(rows: readonly Pick<BadgeRow, "kind" | "level">[]): B
 /** One badge to look at. Pictures are in public/badges. */
 export type BadgeToSee = { kind: BadgeKind; label: string; picture: string; shown: boolean };
 
+/** What the picture of a badge is, in words: its name for the alt text, and what the badge means. FE is Fellow Engineer. */
+export function badgeInWords({ kind, label }: Pick<BadgeToSee, "kind" | "label">): { alt: string; about: string } {
+  if (kind !== "LEVEL") return { alt: `${label} badge`, about: `For the ${label} role on a team. CTP staff give it.` };
+  const level = label.replace("FE", "");
+  return { alt: `Fellow Engineer ${level} badge`, about: `Level ${level} of ${LEVELS.length} on the Fellow Engineer ladder. ${level === "1" ? "Every fellow starts here." : "CTP staff give it."}` };
+}
+
 const picture = (name: string) => `/badges/${name.toLowerCase()}.webp`;
 const levelToSee = (level: Level, shown: boolean): BadgeToSee => ({ kind: "LEVEL", label: levelLabel(level), picture: picture(levelLabel(level)), shown });
 const roleToSee = (role: RoleBadgeKind, shown: boolean): BadgeToSee => ({ kind: role, label: roleBadgeLabel(role), picture: picture(role), shown });

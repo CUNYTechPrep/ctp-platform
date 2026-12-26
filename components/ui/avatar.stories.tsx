@@ -25,7 +25,7 @@ export const WithImage: Story = {
 export const FallbackInitials: Story = {
   render: () => (
     <Avatar className="size-12">
-      <AvatarImage src="/does-not-exist.png" alt="Carlos Benitez" />
+      <AvatarImage src="data:image/png;base64,AA==" alt="Carlos Benitez" />
       <AvatarFallback>CB</AvatarFallback>
     </Avatar>
   ),

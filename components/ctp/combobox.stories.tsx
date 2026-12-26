@@ -24,6 +24,7 @@ type Story = StoryObj<typeof meta>;
 
 /** Opens on a click with everything in it, and picks with the mouse. */
 export const Picks: Story = {
+  parameters: { about: "Click the box and pick someone, or type a part of a name, like sa ri. A name that isn't in the list stays too." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const box = canvas.getByRole("combobox", { name: "Who helped you" });
@@ -39,6 +40,7 @@ export const Picks: Story = {
 
 /** Finds by the start of any word, with the keyboard alone. */
 export const Types: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const box = canvas.getByRole("combobox", { name: "Who helped you" });
@@ -54,6 +56,7 @@ export const Types: Story = {
 
 /** The answer that isn't a name is found from its first letter on, after the names. */
 export const NotAName: Story = {
+  tags: ["!design-system"],
   args: { options: [...options, { value: "Noor Aziz", hint: "Friday" }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -71,6 +74,7 @@ export const NotAName: Story = {
 
 /** Keeps a name that isn't in the list. */
 export const KeepsAnotherName: Story = {
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByRole("combobox"), "Nora");

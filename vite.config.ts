@@ -5,12 +5,14 @@ import tailwindcss from "@tailwindcss/vite";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 
 import { runnerAssets } from "./scripts/runner-assets/plugin";
+import { stories } from "./scripts/stories/plugin";
 
 // vinext provides the Next.js App Router API on Vite. The cloudflare() plugin
 // runs the RSC and SSR environments inside workerd, so the build output is a
 // Cloudflare Worker (see wrangler.jsonc and dist/server/wrangler.json).
 export default defineConfig({
   plugins: [
+    stories(),
     tailwindcss(),
     fumadocsMdx(),
     vinext(),

@@ -39,8 +39,8 @@ export const Checked: Story = {
 export const Disabled: Story = {
   render: () => (
     <div className="flex items-center gap-2">
-      <Checkbox id="locked" disabled defaultChecked />
-      <Label htmlFor="locked">Required for staff accounts</Label>
+      <Checkbox id="locked-checkbox" disabled defaultChecked />
+      <Label htmlFor="locked-checkbox">Required for staff accounts</Label>
     </div>
   ),
 };

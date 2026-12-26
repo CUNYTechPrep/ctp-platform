@@ -17,7 +17,16 @@ type Story = StoryObj<typeof meta>;
 export const LevelAndRoles: Story = {
   play: async ({ canvasElement }) => {
     const items = within(within(canvasElement).getByRole("list", { name: "Badges" })).getAllByRole("listitem");
-    await expect(items.map((item) => item.textContent)).toEqual(["FE3", "TPM", "Security"]);
+    await expect(items).toHaveLength(3);
+    for (const [index, label, alt, about] of [
+      [0, "FE3", "Fellow Engineer 3 badge", "Level 3 of 4 on the Fellow Engineer ladder. CTP staff give it."],
+      [1, "TPM", "TPM badge", "For the TPM role on a team. CTP staff give it."],
+      [2, "Security", "Security badge", "For the Security role on a team. CTP staff give it."],
+    ] as const) {
+      const item = within(items[index]!);
+      await expect(item.getByText(label)).toBeVisible();
+      await expect(item.getByRole("img", { name: alt })).toHaveAccessibleDescription(about);
+    }
   },
 };
 

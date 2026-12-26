@@ -1,9 +1,21 @@
-import type { BadgeToSee } from "@/lib/badges/badges";
+import { useId } from "react";
+
+import { badgeInWords, type BadgeToSee } from "@/lib/badges/badges";
 import { cn } from "@/lib/utils";
 
-/** The picture of a badge. It says nothing to a screen reader, because the name is always next to it. The corners of the file are white, so it's cut to a circle. */
+/** The picture of a badge, with what it means for a screen reader and for a mouse that rests on it. The corners of the file are white, so it's cut to a circle. */
 export function BadgePicture({ badge, className }: { badge: BadgeToSee; className?: string }) {
-  return <img src={badge.picture} alt="" width={512} height={512} loading="lazy" className={cn("shrink-0 rounded-full", className)} />;
+  const id = useId();
+  const { alt, about } = badgeInWords(badge);
+  return (
+    <>
+      <img src={badge.picture} alt={alt} aria-describedby={id} title={about} width={512} height={512} loading="lazy" className={cn("shrink-0 rounded-full", className)} />
+      {/* Hidden, so it's only read as the picture's description. */}
+      <span id={id} hidden>
+        {about}
+      </span>
+    </>
+  );
 }
 
 /** The badges someone has, in the order given. A hidden one says so, for its owner. */

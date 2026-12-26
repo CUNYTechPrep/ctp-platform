@@ -7,7 +7,7 @@ export function SiteFooter({ inProgram = false }: { /** Only they can open the d
         <p>CUNY Tech Prep, Engineering Platform</p>
         {inProgram && (
           <nav aria-label="Footer" className="flex items-center gap-4">
-            <Link href="/design-system" className="hover:text-foreground hover:underline underline-offset-4">
+            <Link href="/docs/design-system" className="hover:text-foreground hover:underline underline-offset-4">
               Design system
             </Link>
           </nav>
