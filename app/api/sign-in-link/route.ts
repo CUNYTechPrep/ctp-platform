@@ -1,3 +1,4 @@
+import { readBodyLimited } from "@/lib/api/body";
 import { sameOriginOrResponse } from "@/lib/api/respond";
 import { withAuth } from "@/lib/auth/runtime";
 import { readSignInLink, verifyRequest } from "@/lib/auth/sign-in-link";
@@ -9,8 +10,10 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const refused = sameOriginOrResponse(request);
   if (refused) return refused;
-  const form = await request.formData().catch(() => null);
-  const link = readSignInLink((name) => form?.get(name));
+  // Room for the token and two of our own paths, each up to 2,048 characters before it's encoded.
+  const body = await readBodyLimited(request, 16_000);
+  const form = new URLSearchParams(new TextDecoder().decode(body ?? undefined));
+  const link = readSignInLink((name) => form.get(name));
   if (!link) return new Response(null, { status: 303, headers: { Location: "/sign-in?error=INVALID_TOKEN", "Cache-Control": "no-store" } });
   return withAuth((auth) => auth.handler(verifyRequest(request, link)));
 }

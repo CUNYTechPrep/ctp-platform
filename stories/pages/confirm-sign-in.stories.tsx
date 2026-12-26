@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import { ConfirmView } from "../../app/sign-in/confirm/confirm-view";
 
@@ -17,8 +17,28 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: {},
   play: async ({ canvasElement }) => {
-    const button = within(canvasElement).getByRole<HTMLButtonElement>("button", { name: "Sign in" });
+    const button = within(canvasElement).getByRole<HTMLButtonElement>("button", { name: "Finish signing in" });
     await expect(button.form).toHaveAttribute("method", "post");
     await expect(Object.fromEntries(new FormData(button.form!))).toEqual({ token: "madeUpToken", callbackURL: "/directory", errorCallbackURL: "/sign-in?next=%2Fdirectory" });
+  },
+};
+
+/** The first press uses the link up, so a double click sends one form and not two. */
+export const DoubleClick: Story = {
+  args: {},
+  play: async ({ canvasElement }) => {
+    const sent: boolean[] = [];
+    // Counts what the page would send, and keeps the story from leaving.
+    const count = (event: Event) => {
+      sent.push(!event.defaultPrevented);
+      event.preventDefault();
+    };
+    window.addEventListener("submit", count);
+    try {
+      await userEvent.dblClick(within(canvasElement).getByRole("button", { name: "Finish signing in" }));
+      await expect(sent).toEqual([true, false]);
+    } finally {
+      window.removeEventListener("submit", count);
+    }
   },
 };
