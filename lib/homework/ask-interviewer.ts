@@ -1,7 +1,7 @@
 // One reply from Haiku as the interviewer: what it's told, what it may say now,
 // and the checks. interviewer.ts decides when to call this.
 
-import type { AskRouter, RouterMessage, Tokens } from "../ai/classroom-router";
+import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import type { Diagram } from "./diagram";
 import { isTheirs, type ChatLine } from "./interview-state";
 import { MAX_ANSWER_WORDS, MAX_QUESTION_WORDS, replyProblems, stillUnsaid, type ReplyKind } from "./reply-rules";
@@ -64,13 +64,17 @@ export type InterviewReply = Tokens &
 export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
   const { facts, theirsToDecide, closingNote } = notes.interview!;
   const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
-  const system = [
+  // The same in every message, for every fellow with this problem, so it comes first.
+  const fixed = [
     RULES.replace("STUCK_RULE", looking ? NO_BUTTON : TO_THE_BUTTON),
     `The problem:\n${prompt}`,
-    ...(work.language ? [`They're writing ${work.language === "python" ? "Python" : "TypeScript"}.`] : []),
     ...(map ? [`Map of the app:\n${describeMap(map)}`] : []),
     `Facts:\n${list(facts.map(({ question, answer }) => `${question} ${answer}`))}`,
     `Theirs to decide:\n${list(theirsToDecide)}`,
+  ].join("\n\n");
+  const system = [
+    fixed,
+    ...(work.language ? [`They're writing ${work.language === "python" ? "Python" : "TypeScript"}.`] : []),
     ...(neverSay.length > 0 ? [`Never say: ${neverSay.join("; ")}`] : []),
     ...(closing ? [`They pressed "I'm done". Closing note, for you only: ${closingNote}\nIn all, ask one closing question about what it costs and one about what breaks it. After both, tell them to press "Get my feedback".`] : []),
     `Label your reply with one of these:\n${list(allowed.map((kind) => LABELS[kind]))}`,
@@ -78,7 +82,7 @@ export function interviewMessages({ prompt, map, notes, work, lines, now, allowe
 
   const before = lines.map(({ kind, text }): RouterMessage => (isTheirs(kind) ? { role: "user", content: theirWords("message", text) } : { role: "assistant", content: text }));
   const last = now.kind === "DONE" ? 'They pressed "I\'m done".' : theirWords("message", now.text);
-  return [{ role: "system", content: system }, ...before, { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${last}` }];
+  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${last}` }];
 }
 
 const replyShape = (allowed: ReplyKind[]) => ({
@@ -95,13 +99,12 @@ export async function askInterviewer(ask: AskRouter, question: InterviewQuestion
   const said = [...question.lines.filter(({ kind }) => kind === "MESSAGE").map(({ text }) => text), question.now.text, describeWork(question.work) ?? ""].join("\n");
   const neverSay = stillUnsaid(question.notes.neverSay, said);
   const messages = interviewMessages(question, neverSay);
-  const tokens = { tokensIn: 0, tokensOut: 0 };
+  const tokens = noTokens();
 
   // Asked once more when a check fails, with what was wrong.
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const answer = await ask({ messages, reply: replyShape(question.allowed) });
-    tokens.tokensIn += answer.tokensIn;
-    tokens.tokensOut += answer.tokensOut;
+    addTokens(tokens, answer);
     if (!answer.ok) {
       if (answer.reason === "unavailable") return { result: "unavailable", ...tokens };
       continue;
