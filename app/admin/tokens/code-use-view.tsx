@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { QuotaGraph } from "@/components/homework/quota-graph";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse } from "@/lib/ai/code-use";
-import { standing, works } from "@/lib/ai/key-dates";
+import { lastDay, stopped, works } from "@/lib/ai/key-dates";
 import type { KeyHolder } from "@/lib/ai/router-keys";
 import type { Quota } from "@/lib/homework/quota";
 
@@ -58,6 +58,7 @@ function ModelKeys({ keys, people, now, canStop }: { keys: Omit<CodeSpend, "used
             <TableRow>
               <TableHead scope="col">Who</TableHead>
               <TableHead scope="col">Key</TableHead>
+              <TableHead scope="col">Last day</TableHead>
               <TableHead scope="col"><span className="sr-only">Change</span></TableHead>
             </TableRow>
           </TableHeader>
@@ -66,8 +67,9 @@ function ModelKeys({ keys, people, now, canStop }: { keys: Omit<CodeSpend, "used
               <TableRow key={key.id}>
                 <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">{who ? who.name : "Not linked to anyone"}</TableHead>
                 <TableCell>
-                  {key.name} <span className="text-muted-foreground">{standing(key, now)}</span>
+                  {key.name} <span className="text-muted-foreground">{stopped(key, now)}</span>
                 </TableCell>
+                <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
                 <TableCell className="space-x-2 text-right whitespace-nowrap">
                   <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people} />
                   {canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
@@ -95,6 +97,7 @@ function Keys({ keys, people, now, canStop }: { keys: CodeSpend[]; people: KeyHo
           <TableHeader>
             <TableRow>
               <TableHead scope="col">Who</TableHead>
+              <TableHead scope="col">Last day</TableHead>
               <TableHead scope="col" className="text-right">Used</TableHead>
               <TableHead scope="col" className="text-right">Left</TableHead>
               <TableHead scope="col" className="text-right">At this pace</TableHead>
@@ -112,13 +115,14 @@ function Keys({ keys, people, now, canStop }: { keys: CodeSpend[]; people: KeyHo
                     <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
                       <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${Math.min(key.used / key.limit, 1) * 100}%` }} />
                     </span>
-                    <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {standing(key, now)}</span>
+                    <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}</span>
                     {warning && (
                       <span className="flex items-center gap-1.5 text-sm font-medium">
                         <TriangleAlert aria-hidden="true" className="size-4 shrink-0" /> {warning}
                       </span>
                     )}
                   </TableHead>
+                  <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
                   <TableCell className="text-right tabular-nums"><strong className="font-medium">{dollars(key.used)}</strong> of {dollars(key.limit)}</TableCell>
                   <TableCell className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</TableCell>
                   <TableCell className="text-right tabular-nums">{dollars(!on || quota.warning === "out" ? quota.used : quota.projected)}</TableCell>

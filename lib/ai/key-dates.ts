@@ -27,16 +27,19 @@ export function stopsAfter(day: string, now: Date): Date | null {
   return startOfDayInNewYork(new Date(noon.getTime() + 24 * 60 * 60 * 1000));
 }
 
+/** "May 15, 2027". The moment itself is the start of the next day. */
+export const lastDay = (expires?: string) => (expires ? IN_WORDS.format(new Date(new Date(expires).getTime() - 1)) : "No last day");
+
 /** "works until May 15, 2027", or that it's over. Null without an end. */
 function untilInWords(expires: string | undefined, now: Date): string | null {
   if (!expires) return null;
-  const end = new Date(expires);
-  // The moment itself is the start of the next day.
-  const last = IN_WORDS.format(new Date(end.getTime() - 1));
-  return end <= now ? `stopped working after ${last}` : `works until ${last}`;
+  const last = lastDay(expires);
+  return new Date(expires) <= now ? `stopped working after ${last}` : `works until ${last}`;
 }
 
 type Standing = { expires?: string; state?: "paused" | "off" };
 /** What comes after the key's name: that it's stopped, or its last day. Null for a key that just works. */
 export const standing = ({ expires, state }: Standing, now: Date) => (state === "off" ? "is turned off" : state === "paused" ? "is paused" : untilInWords(expires, now));
+/** For a table that has the last day in its own column. Null for a key that works. */
+export const stopped = ({ expires, state }: Standing, now: Date) => (state === "off" ? "is turned off" : state === "paused" ? "is paused" : works({ expires }, now) ? null : "stopped working");
 export const works = ({ expires, state }: Standing, now: Date) => !state && (!expires || new Date(expires) > now);

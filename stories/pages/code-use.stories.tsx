@@ -24,9 +24,11 @@ export const Staff: Story = {
     const rows = canvas.getAllByRole("rowheader").map(({ textContent }) => textContent);
     await expect(rows[0]).toMatch(/Cy Park.*Used up/);
     await expect(rows[1]).toMatch(/Not linked to anyone.*Close to running out/);
-    await expect(rows[2]).toMatch(/Ana Ruiz.*Key code-1 works until May 15, 2027/);
+    await expect(rows[2]).toMatch(/Ana Ruiz.*Key code-1/);
+    // The last day has its own column, also for a key without one.
+    await expect(canvas.getAllByRole("row").slice(1, 6).map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual(["No last day", "No last day", "May 15, 2027", "No last day", "Feb 28, 2027"]);
     // Stopped keys come last, and nothing warns about their budget.
-    await expect(rows[4]).toMatch(/^Ben ColeKey code-2 stopped working after Feb 28, 2027$/);
+    await expect(rows[4]).toMatch(/^Ben ColeKey code-2 stopped working$/);
     const models = within(canvas.getByRole("region", { name: "Keys for the models" }));
     await expect(models.getAllByRole("rowheader").map(({ textContent }) => textContent)).toEqual(["Not linked to anyone", "Ana Ruiz"]);
     await expect(models.getByRole("cell", { name: "models-6 is paused" })).toBeVisible();
