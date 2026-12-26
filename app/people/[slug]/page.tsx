@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { withViewer, viewerOf } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
-import { badgesOnProfile } from "@/lib/badges/badges";
+import { badgesOnProfile, isOnLadder } from "@/lib/badges/badges";
 import { recordEventSafely } from "@/lib/events/record";
 import { loadHomeworkViewer } from "@/lib/homework/access";
 import { loadHomeworkFeed } from "@/lib/homework/feed";
@@ -77,7 +77,7 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
       }))}
       isOwner={isOwner}
       // Nobody else learns about a badge its owner hasn't chosen to show.
-      badges={badgesOnProfile(user.badges, isOwner)}
+      badges={badgesOnProfile(user.badges, { isOwner, onLadder: isOnLadder(user.role, user.cohortMemberships.map(({ role }) => role)) })}
       homework={homework}
       visibilityNote={isOwner ? VISIBILITY_SHORT[row.visibility as ProfileVisibility] : null}
     />

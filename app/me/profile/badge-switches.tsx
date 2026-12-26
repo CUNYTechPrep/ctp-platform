@@ -14,7 +14,7 @@ export function BadgeSwitches({ badges }: { badges: BadgeToSee[] }) {
   return (
     <ul className="flex flex-col divide-y divide-border">
       {badges.map((badge) => (
-        // A new level starts off again, so it's a new switch.
+        // Another level is another switch, set to what's saved.
         <BadgeSwitch key={badge.label} badge={badge} />
       ))}
     </ul>
