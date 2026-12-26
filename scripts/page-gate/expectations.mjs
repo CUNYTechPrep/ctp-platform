@@ -138,6 +138,15 @@ export const PAGES = {
       { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
     ],
   },
+  "/admin/tokens/usage": {
+    variants: [
+      { name: "usage", path: "/admin/tokens/usage", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "choices that aren't there", path: "/admin/tokens/usage?days=gate&by=gate&model=gate&person=gate&key=gate&sort=gate&order=gate", expect: STAFF_ONLY },
+    ],
+  },
+  "/admin/tokens/keys": { variants: [{ name: "keys", path: "/admin/tokens/keys", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/tokens/limits": { variants: [{ name: "limits", path: "/admin/tokens/limits", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/tokens/homework": { variants: [{ name: "homework AI", path: "/admin/tokens/homework", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/audit": {
     variants: [
       { name: "audit log", path: "/admin/audit", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },

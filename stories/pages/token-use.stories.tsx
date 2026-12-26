@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
-import { TokensView } from "@/app/admin/tokens/tokens-view";
+import { HomeworkUseView } from "@/app/admin/tokens/homework-use-view";
 import { HelpUseSection } from "@/components/homework/help-use";
 import { TokenTable } from "@/components/homework/token-table";
 import type { PlatformTokens, Used } from "@/lib/ai/tokens";
@@ -31,7 +31,7 @@ const tokens: PlatformTokens = {
   ],
 };
 
-const meta = { title: "Pages/TokenUse", component: TokensView, args: { tokens, period: 30 }, parameters: { layout: "padded" } } satisfies Meta<typeof TokensView>;
+const meta = { title: "Pages/TokenUse", component: HomeworkUseView, args: { tokens, period: 30 }, parameters: { layout: "padded" } } satisfies Meta<typeof HomeworkUseView>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
