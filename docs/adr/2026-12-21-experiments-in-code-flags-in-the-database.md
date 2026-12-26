@@ -1,6 +1,6 @@
 # Experiments defined in code with stored assignments, feature flags in the database
 
-- **Status:** Proposed
+- **Status:** Proposed. Results are read as counts since [Counts in the analytics views](2026-12-26-counts-in-analytics-views.md).
 - **Date:** 2026-12-21
 
 ## Context

@@ -1,6 +1,6 @@
 # GitHub and magic-link sign-in with Better Auth, roles from invitations
 
-- **Status:** Accepted. The email provider (Resend) is superseded by [Cloudflare Email Service for magic-link email](2026-12-20-cloudflare-email-service-for-magic-links.md). Accounts for guests and recruiters are superseded by [Accounts by invitation only](2026-12-25-accounts-by-invitation-only.md). The rest of the sign-in decision stands.
+- **Status:** Accepted. The email provider (Resend) is superseded by [Cloudflare Email Service for magic-link email](2026-12-20-cloudflare-email-service-for-magic-links.md). Accounts for guests and recruiters are superseded by [Accounts by invitation only](2026-12-25-accounts-by-invitation-only.md). Accounts are matched by number since [Match GitHub accounts by their number](2026-12-26-github-accounts-by-number.md), and staff can change roles since [A main role on the user, and the others in an array next to it](2026-12-26-several-roles.md). The limits now are in [auth.md](../auth.md). The rest of the sign-in decision stands.
 - **Date:** 2026-12-19
 
 ## Context

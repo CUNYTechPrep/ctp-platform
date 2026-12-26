@@ -4,7 +4,7 @@ description: See how much of Claude's help the platform used, and on what. You s
 for: staff
 ---
 
-Tokens are pieces of words, and they're what the platform pays for. **Out** costs more than **in**.
+Tokens are pieces of words, and they're what the platform pays for. **Out** costs more than **in**. **Read from cache** is the part of **in** that Claude still had from a request just before, and it costs a tenth. **Put in cache** is the part it kept for the next one, and it costs a quarter more. Older replies didn't report them, so they say **Not reported**.
 
 1. Open [Tokens](/admin/tokens), and pick 7, 30 or 90 days.
 2. **Each day** shows if something changed, with a color for each kind of help. Point at a day for its number, or open the table under it.
@@ -47,26 +47,27 @@ Stopped keys and keys past their last day stay in the tables, and what they used
 
 ## Limits
 
-**Limits for each key** sets how much one key can spend. Every key gets the same limits, also the ones that apps use.
+**Limits for each key** has every limit in one list: what holds now, whether staff set it, and a box to change it. Every key gets the same limits, also the ones that apps use. To change some:
 
-**Now** shows the limits that hold at the moment, and which ones staff set. To change one:
+1. Type a number in dollars, credits or tokens. Leave a box empty for the default.
+2. Press **Save limits**, and look at the old and the new amounts.
+3. Press **Change**. All of them are saved together, or none. It can take a minute until every key follows.
 
-1. Type a number in dollars, or in credits for speech. Leave a box empty for the default.
-2. Press **Save limits**. It can take a minute until every key follows.
+**What a key can spend** is for a month, or for an hour for the Claude models together.
 
-At a limit, that part stops working for the key until the month is over, or the hour for the Claude models. With 0, nobody can use it.
+At a limit, that part stops working for the key until the month or the hour is over. With 0, nobody can use it.
 
 Fellows see the limits of their own keys on their profile, and can't change them.
 
+When the classroom router doesn't answer, the list has no boxes. It shows what the keys say about their limits, if that's there.
+
 ## Tokens in one request
 
-**Tokens in one request** sets how long a prompt and a reply can be. It holds for every key.
+**Tokens in one request**, in the same list, sets how long a prompt and a reply can be. It holds for every key.
 
 - **One prompt** has a limit, and this page shows the amount now. A prompt is all that's sent at once: the instructions, the files and the conversation so far. Longer ones cost a lot more.
 - A prompt over the limit is refused, and costs nothing. The error says how long it was. The person can start a new chat, or send less at once.
 - A reply over its limit stops there, in the middle of a sentence if need be.
-
-To change one, type a number of tokens, or leave the box empty for the default. Then press **Save token limits**. It can take a minute until every key follows.
 
 To let one key send longer prompts, press **Prompt limit** next to it and type a number. Leave the box empty to take that away again. The table shows which keys have their own limit.
 

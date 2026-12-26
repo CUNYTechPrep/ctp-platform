@@ -1,6 +1,6 @@
 # Avatars in R2, served through the Worker under the profile visibility rule
 
-- **Status:** Accepted
+- **Status:** Accepted. The notes in a picture, like where it was taken, are removed before it's stored now ([profiles.md](../profiles.md)).
 - **Date:** 2026-12-19
 
 ## Context
@@ -61,7 +61,7 @@ Avatars are stored in R2 under a random key and served by the Worker,
 - A cleanup job for orphaned objects (for example after a failed delete). Today a
   failed delete is logged by nothing and leaves an orphan; the profile no longer
   points at it.
-- Production bucket creation and the `wrangler.jsonc` bucket name: see `docs/profiles.md`.
+- Production bucket creation and the `wrangler.jsonc` bucket name: see `docs/deploys.md`.
 
 ## Alternatives considered
 

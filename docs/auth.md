@@ -159,7 +159,7 @@ closed and send nothing.
 
 Local values go in `.dev.vars` (copied to `dist/server/.dev.vars` by
 `pnpm build`, so rebuild after changing it). `.env.example` and
-`.dev.vars.example` list every key.
+`.dev.vars.example` list every key on this page.
 
 ## GitHub OAuth app
 
@@ -313,13 +313,13 @@ because the address isn't known before they're signed in. With `?next=`, they go
 ## Route protection
 
 - Signed out, the home page is the sign-in choices, and the header has no Directory link.
-- `proxy.ts` redirects requests to `/me`, `/admin` and `/directory` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
+- `proxy.ts` redirects requests to `/me`, `/admin`, `/directory` and `/docs` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role. Any one of the person's roles is enough.
   - `requireProgram(next)` (`lib/auth/program.ts`): 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The design system uses it.
   - `runsLocally()` (`lib/auth/sign-in-options.ts`): whether the made-up sign-in is on. Only then do the header, the footer and the home page link to the design system. On the live site and staging it's in the help pages.
-  - `requirePlatformUser(next)`: 403 for `GUEST`. Used by `/directory`.
+  - `requirePlatformUser(next)`: 403 for `GUEST`. Used by `/directory` and `/docs`.
   - `withViewer(fn)`: one database client for a page that also needs the viewer.
 - `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.
 
@@ -332,20 +332,20 @@ other roles.
 
 - **Open redirect.** `?next=` and callback URLs must be same-origin paths
   (`lib/auth/redirect.ts`): one leading `/`, no `//` or `/\`, no control
-  characters. Anything else falls back to `/`. Better Auth also rejects any
+  characters. With anything else, signing in ends on your own profile. Better Auth also rejects any
   `callbackURL` outside the trusted origins (`INVALID_CALLBACK_URL`).
 - **CSRF.** Better Auth checks the `Origin` of state-changing requests
   (`INVALID_ORIGIN` for a cross-origin POST). The GitHub flow also uses Better
   Auth's OAuth state.
 - **Enumeration.** A magic-link request for an address that is fellow-only,
-  staff-only, or suspended is refused with the reason, and the message says
+  staff-only, suspended or closed is refused with the reason, and the message says
   which sign-in method the role uses. An address with no invitation, or any role
   that allows magic links, gets the same "check your email" page. (An invited address
   takes a little longer to answer, because an email goes out. While email is failing it
   gets an error, which an uninvited one doesn't, so that someone who was invited knows to
   try later.) So the
   refusal reveals that an account (or invitation) exists with a GitHub-only role
-  or is suspended. We accept that: the sign-in page must tell a fellow to use
+  or is suspended or closed. We accept that: the sign-in page must tell a fellow to use
   GitHub, and the per-email rate limit bounds how fast an address can be probed.
   The rate limiter counts refused requests too.
 - **Rate limits.** 5 magic-link requests per email per 15 minutes, and 300 per
@@ -395,7 +395,7 @@ other roles.
 
 - `githubLogin` is written when a GitHub account is created or linked (with
   `updateUserInfoOnLink`). Later GitHub sign-ins do not refresh it, so a changed
-  GitHub login is not picked up.
+  GitHub login is not picked up. Invitations and sections with an account's number still match.
 - Linking GitHub also overwrites the name and avatar from GitHub, once, at link time. A blank GitHub name is ignored. A profile editor that was open at the time has to be reloaded before it can save.
 - An invitation from before someone had their account is not applied to it. Staff add
   the role to the account instead.

@@ -1,8 +1,8 @@
 # Workers AI, Vectorize and Haiku
 
-The platform uses Workers AI for text embeddings (and later for AI-written
+The platform has Workers AI for text embeddings (and later for AI-written
 summaries and drafts) and Vectorize to store and search those embeddings, for
-example for mentor matching ("Matching with embeddings" in the platform plan).
+example for mentor matching ("Matching with embeddings" in the platform plan). No page uses them yet.
 
 Text from Haiku comes another way, through CTP's classroom router. See
 [the classroom router](#the-classroom-router).
@@ -86,7 +86,7 @@ Read** to the token.
 
 Homework hints, the interviewer, its feedback, the AI log helper and describing a drawing ask Haiku through CTP's classroom router, which keeps the
 provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
-code that talks to it, in OpenAI's chat format, for Claude too.
+code in the app that asks it for text, in OpenAI's chat format, for Claude too. The TPM brief has a script of its own ([tpm-brief.md](tpm-brief.md)).
 
 | Setting | What it is |
 | --- | --- |
@@ -101,15 +101,23 @@ What each request asks of the router:
 
 - `POST {CLASSROOM_ROUTER_URL}/chat/completions` with a Bearer key
 - `response_format` with a JSON schema, because every reply is checked by its parts. The
-  same shape is in the instructions, for a router that can't pass this on to Claude
+  router has to pass this on to Claude: the shape isn't in the instructions too
+- `cache_control` on the start of the instructions, when that's the same in every request
+  (`fixed` in `lib/ai/classroom-router.ts`). Claude keeps it for 5 minutes, and reading it costs
+  a tenth of the input price. Putting it there costs 1.25 times the price, so it pays when about
+  one request in five finds it. Nothing about one fellow goes in that part. Under 512 tokens
+  Haiku 5.5 doesn't keep it. A router that doesn't know the mark sends the same text without it
 - `reasoning_effort: "low"`, so thinking stays cheap. A router can leave it out.
   Then Haiku thinks more, and a reply that runs out of room is thrown away for the
   written version
 - `max_tokens: 3000`, thinking included
-- `usage` in the answer, with thinking counted. It's saved with each hint and reply
+- `usage` in the answer, with thinking counted. It's saved with each hint and reply.
+  `prompt_tokens_details.cached_tokens` is what Claude read from its cache, and
+  `cache_write_tokens` what it put there. We never guess them: without them it's saved as null, and
+  the page says "Not reported"
 
 Everyone's requests share one key. After a 429 or a 5xx the Worker waits a second
-and tries once more. After that the fellow gets the written version.
+and tries once more. After that the fellow gets the written version. A message, a log or a drawing has none, so they send it again.
 
 ### What it used
 
@@ -126,7 +134,7 @@ are missing. The router's own count is the one to pay by.
 Those still count as a try. `lib/homework/ai-tries.ts` counts every time the interviewer, the log helper or a
 described drawing asks Haiku, before it's asked, and never gives one back. At 150 a day it stops until tomorrow, as at the
 other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
-Hints have no tries to give back, so their own limit is enough.
+Hints from **Get a hint** have no tries to give back, so their own limit is enough. **I'm stuck** in the chat takes a try.
 
 ### What Claude Code spent
 
@@ -176,10 +184,14 @@ create-only token, and links the new key to them. Somebody can have more than on
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
   `/admin` address, so a key can't make another key
 - The key's name in the router is its kind and eight random characters, never a person's name
-- If the router doesn't answer clearly, there may be a key that nobody has. Delete it with the router's admin token
+- If the router doesn't answer clearly, there may be a key that nobody has. The audit log has its name. Find it on `/admin/tokens` and turn it off there
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
   refuses the key from then on. It can't be changed later. A router without support for `expires` makes a key
   without an end, and staff see that (`lib/ai/key-dates.ts`)
+- For **No last day** the router gets `expires: null`. Without `expires` it picks a last day itself, so a key can't
+  go on forever by mistake
+- The router makes only so many keys with this token in a day, and lets only so many work at once. Above that it
+  answers 429, and staff see that there's no new key for now
 - The platform can't delete a key. Turn it off instead
 - Without `CLASSROOM_ROUTER_CREATE_TOKEN` there's no button
 
@@ -204,17 +216,20 @@ create-only token, and links the new key to them. Somebody can have more than on
 same ones, and the router enforces them. `lib/ai/router-limits.ts` sends a `GET` or a `PUT` to `/admin/limits`, next to
 the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in `/keys`.
 
-- **Now** has the limits that hold at the moment, and says which ones staff set
+- One list (`app/admin/tokens/limits-form.tsx`) has each limit's amount now, whether staff set it, the default and the box to
+  change it. A new kind of limit is a row or a group there, not another section
+- Staff see the old and new amounts before they save. Money and tokens go in one request, and the router takes all of it or nothing
 - An empty box is the router's default, and 0 turns that part off for everyone. The router says how high each can go
 - Only what changed is sent. `audit_logs` gets `router_limits.change_asked` before the router is asked, and if that can't be
   written, nothing is sent. Then `router_limits.changed` or `router_limits.change_refused` says what came of it. Without
   either, the answer was unclear, or the database stopped: look at the limits on the page
 - The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
-- Without `CLASSROOM_ROUTER_LIMITS_TOKEN` the page says it isn't set up
+- Without `CLASSROOM_ROUTER_LIMITS_TOKEN`, or without an answer, the list has no boxes and says why. The amounts then come from
+  the list of keys (`budgets`), when that's there
 
 ### Setting the tokens of a request
 
-**Tokens in one request** on `/admin/tokens` sets how long a prompt and a reply can be, for every key. It uses the same address,
+**Tokens in one request**, in the same list on `/admin/tokens`, sets how long a prompt and a reply can be, for every key. It uses the same address,
 token and route as the money limits, with `tokens` in place of `limits`.
 
 - The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and
@@ -225,7 +240,7 @@ token and route as the money limits, with `tokens` in place of `limits`.
   then `router_key.prompt_limit_changed` or `router_key.prompt_limit_change_refused`
 - The list of keys has `prompt_tokens` for each key: the limit now, and its own one or null. A profile shows a fellow the limit
   of their own keys
-- A router without token limits leaves `tokens` out, and then the page has no section for them
+- A router without token limits leaves `tokens` out, and then the list doesn't have them
 
 ### Working on it without a key
 

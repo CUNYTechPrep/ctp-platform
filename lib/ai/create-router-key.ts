@@ -27,7 +27,7 @@ export function routerWith(env: RuntimeEnv, tokenName: "CLASSROOM_ROUTER_CREATE_
 
 export const keyMaker = (env: RuntimeEnv) => routerWith(env, "CLASSROOM_ROUTER_CREATE_TOKEN");
 
-type Made = { made: "yes"; id: string; key: string; expires: string | null } | { made: "no" } | { made: "unknown" };
+type Made = { made: "yes"; id: string; key: string; expires: string | null } | { made: "no"; /** It made as many as it may for now. */ enough: boolean } | { made: "unknown" };
 
 /** "no" only when the router said so. Without a clear answer there may be a key. */
 async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expires: Date | null, fetcher: typeof fetch): Promise<Made> {
@@ -35,8 +35,9 @@ async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expi
     const response = await fetcher(url, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
-      // Without scopes the router gives every model but code.
-      body: JSON.stringify({ name, ...(kind === "CODE" ? { scopes: ["code"] } : {}), ...(expires ? { expires: expires.toISOString() } : {}) }),
+      // Without scopes the router gives every model but code. Null is a key without a last day: with nothing
+      // there, the router picks a last day itself.
+      body: JSON.stringify({ name, ...(kind === "CODE" ? { scopes: ["code"] } : {}), expires: expires?.toISOString() ?? null }),
       // A redirect could take the token to another address.
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -44,7 +45,7 @@ async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expi
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
       console.error(`classroom router: no new key, status ${response.status}`);
-      return { made: response.status >= 500 ? "unknown" : "no" };
+      return response.status >= 500 ? { made: "unknown" } : { made: "no", enough: response.status === 429 };
     }
     const { id, key, scopes, expires: end = null } = answerSchema.parse(await response.json());
     if (kind === "CODE" ? scopes.join() !== "code" : scopes.length === 0 || scopes.includes("code")) throw new Error("other scopes");
@@ -90,7 +91,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   const made = await makeKey(router, name, kind, expires, fetcher);
   if (made.made === "no") {
     await record("router_key.create_refused");
-    return { ok: false, status: 502, message: "The classroom router refused to make a key. Check its settings." };
+    return { ok: false, status: 502, message: made.enough ? "The classroom router made as many keys as it may for now, so there's no new one. Turn off keys that nobody uses, or try again tomorrow." : "The classroom router refused to make a key. Check its settings." };
   }
   if (made.made === "unknown") return { ok: false, status: 502, message: "We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again." };
 
