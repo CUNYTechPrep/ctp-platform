@@ -138,7 +138,7 @@ for the fellow's own profile.
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
-  `expires`, `state` and `budgets`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
+  `expires`, `state`, `budgets` and `prompt_tokens`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
   `code_usd_per_month`
 - `budgets` has what the key used of each part and its limit now. The pages show only the parts in the key's `scopes`,
   and the hourly limit for Claude when one of them is text or images. A `limit` of null is no limit. When a part is
@@ -195,6 +195,20 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 - Only what changed is sent, and `audit_logs` has it (`router_limits.changed`)
 - The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
 - Without `CLASSROOM_ROUTER_LIMITS_TOKEN` the page says it isn't set up
+
+### Setting the tokens of a request
+
+**Tokens in one request** on `/admin/tokens` sets how long a prompt and a reply can be, for every key. It uses the same address,
+token and route as the money limits, with `tokens` in place of `limits`.
+
+- The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and
+  "prompt is too long: 123456 tokens > 100000 maximum". A reply stops at its limit
+- For `code` and `summarize` the count is an estimate, and the message ends in `(estimated)`
+- **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
+  the one for every key, and null takes it away. `audit_logs` has `router_key.prompt_limit_changed`
+- The list of keys has `prompt_tokens` for each key: the limit now, and its own one or null. A profile shows a fellow the limit
+  of their own keys
+- A router without token limits leaves `tokens` out, and then the page has no section for them
 
 ### Working on it without a key
 
