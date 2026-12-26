@@ -78,6 +78,8 @@ export const importSchema = z.object({
     .min(1, "Choose a CSV file with at least one email address.")
     .max(IMPORT_MAX, `Invite at most ${IMPORT_MAX} people at a time.`),
   ...grantFields,
+  /** The addresses whose account changes, as the page showed them. Null asks what would happen, and saves nothing. */
+  accounts: z.array(z.string().trim().toLowerCase().max(EMAIL_MAX)).max(IMPORT_MAX).nullable(),
 });
 
 export type ImportInput = z.infer<typeof importSchema>;

@@ -18,7 +18,9 @@ import {
   normalizeGithubInput,
   type InvitationInput,
 } from "@/lib/invitations/schema";
+import type { AccountFound } from "@/lib/invitations/service";
 
+import { AddRole, type RoleToAdd } from "./add-role";
 import { GrantFields, type Option } from "./grant-fields";
 
 // Create-invitation form. Live hints come from checkInvitationTarget (the same
@@ -27,6 +29,7 @@ import { GrantFields, type Option } from "./grant-fields";
 export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; organizations: Option[] }) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+  const [roleToAdd, setRoleToAdd] = useState<RoleToAdd | null>(null);
   const form = useForm<InvitationInput>({
     resolver: zodResolver(invitationSchema),
     mode: "onTouched",
@@ -62,9 +65,14 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
         body: JSON.stringify(values),
       });
       const body = (await response.json().catch(() => null)) as
-        | { warnings?: string[]; message?: string; fieldErrors?: Record<string, string> }
+        | { warnings?: string[]; message?: string; account?: AccountFound; fieldErrors?: Record<string, string> }
         | null;
       if (!response.ok) {
+        if (body?.account) {
+          const { role, cohortId, organizationId } = values;
+          setRoleToAdd({ account: body.account, role, cohortId, organizationId });
+          return;
+        }
         for (const [field, message] of Object.entries(body?.fieldErrors ?? {})) {
           if (field in values) form.setError(field as keyof InvitationInput, { type: "server", message });
         }
@@ -148,6 +156,15 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
           </Button>
         </div>
       </form>
+      {roleToAdd ? (
+        <AddRole
+          asked={roleToAdd}
+          onClose={(added) => {
+            setRoleToAdd(null);
+            if (added) form.reset({ ...form.getValues(), email: "", githubLogin: "" });
+          }}
+        />
+      ) : null}
     </Form>
   );
 }

@@ -124,13 +124,6 @@ describe("createInvitation", () => {
     expect(await db.invitation.count({ where: { email: email("nocohort") } })).toBe(0);
   });
 
-  it("warns, but still creates, when the email already has a non-guest role", async () => {
-    await db.user.create({ data: { name: `Existing ${RUN}`, email: email("existing"), role: Role.ALUMNI, emailVerified: true } });
-    const result = await createInvitation(db, { actorId: staffId, now, values: values({ email: email("existing"), role: "MENTOR" }) });
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.warnings.join(" ")).toMatch(/will not change that role/);
-  });
-
   it("warns about an email-only invitation for a GitHub-only role", async () => {
     const result = await createInvitation(db, { actorId: staffId, now, values: values({ email: email("gh-only"), role: "STAFF" }) });
     expect(result.ok).toBe(true);

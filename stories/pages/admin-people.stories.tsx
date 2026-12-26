@@ -1,0 +1,104 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
+import { PeopleView, type PeopleList } from "../../app/admin/people/people-view";
+import { Toaster } from "../../components/ui/sonner";
+
+const post = createFetchStub(() => jsonResponse({ ok: true }));
+const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their roles changed since you opened this page." }, 409));
+
+const createdAt = new Date("2027-01-25");
+const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: "ACTIVE" | "SUSPENDED" = "ACTIVE") => ({ id, name, email: `${id}@example.com`, roles, status, createdAt, profileSlug: id, cohorts: ["Spring 2027"] });
+const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
+
+const meta = {
+  title: "Pages/Admin people",
+  component: PeopleView,
+  args: { list: { total: rows.length, page: 1, pageSize: 50, rows }, q: "", pageCount: 1, myId: "carlos" },
+  parameters: { pathname: "/admin/people" },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  beforeEach: post.install,
+} satisfies Meta<typeof PeopleView>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const open = async (canvasElement: HTMLElement, name: string) => {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: `Change the roles of ${name}` }));
+  const dialog = await within(document.body).findByRole("dialog");
+  // It fades in.
+  await waitFor(() => expect(dialog).toBeVisible());
+  return within(dialog);
+};
+const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown);
+
+export const Everyone: Story = {};
+
+export const NobodyFound: Story = { args: { list: { total: 0, page: 1, pageSize: 50, rows: [] }, q: "zed" } };
+
+export const AddsARole: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Daniel Park");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Alumni" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "daniel", from: ["MENTOR"], to: ["MENTOR", "ALUMNI"] }]));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(routerMock.refresh).toHaveBeenCalled();
+  },
+};
+
+/** Staff can do a lot, so it asks first. It also says that the person has to sign in again. */
+export const MakesSomeoneStaff: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Daniel Park");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Staff" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(dialog.getByRole("heading", { name: "Make Daniel Park staff?" })).toBeVisible();
+    await expect(dialog.getByText(/can only sign in with GitHub from now on/)).toBeVisible();
+    await expect(post.spy).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Make them staff" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "daniel", from: ["MENTOR"], to: ["MENTOR", "STAFF"] }]));
+  },
+};
+
+export const RolesThatDontGoTogether: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Tomas Reyes");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Fellow" }));
+    await expect(dialog.getByText(/one account can't have both/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Fellow" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "EPL Partner" }));
+    await expect(dialog.getByText("Everyone needs at least one role.")).toBeVisible();
+  },
+};
+
+/** Nobody can take the role from themselves, so there's always someone left on staff. */
+export const YourOwnRoles: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Carlos Benitez");
+    await expect(dialog.getByRole("checkbox", { name: "Staff" })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox", { name: "Mentor" })).toBeEnabled();
+  },
+};
+
+export const ChangedMeanwhile: Story = {
+  beforeEach: refused.install,
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Priya Nair");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Mentor" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(document.body).getByText("Nothing was changed")).toBeVisible());
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};

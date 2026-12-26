@@ -2,11 +2,15 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { ImportForm } from "../../app/admin/invitations/import-form";
+import type { ImportRow } from "../../lib/invitations/import-rows";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 
-const upload = createFetchStub(() =>
-  jsonResponse({ invited: ["ada@example.org", "grace@example.org"], hasAccount: ["alan@example.org"], alreadyInvited: [] }, 201),
-);
+const rows: ImportRow[] = [
+  { email: "ada@example.org", will: "invite" },
+  { email: "grace@example.org", will: "invite" },
+  { email: "alan@example.org", will: "add", name: "Alan Ortiz", roles: ["ALUMNI"], suspended: false, note: null },
+];
+const upload = createFetchStub(() => jsonResponse({ rows }));
 
 const meta = {
   title: "Pages/Admin invitations from a CSV",
@@ -34,11 +38,20 @@ async function chooseRole(canvas: Canvas, name: string) {
 
 export const Empty: Story = {
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("button", { name: "Invite people" })).toBeDisabled();
+    await expect(within(canvasElement).getByRole("button", { name: "Check people" })).toBeDisabled();
   },
 };
 
-export const InvitesEveryoneInTheFile: Story = {
+const dialogOpen = async () => {
+  const dialog = await within(document.body).findByRole("dialog");
+  // It fades in.
+  await waitFor(() => expect(dialog).toBeVisible());
+  return within(dialog);
+};
+const sent = () => (upload.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as { accounts: string[] | null });
+
+/** It says what happens to each person, and saves nothing until that is confirmed. */
+export const TakesInEveryoneInTheFile: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await choose(canvas, "Name,Email\nAda,Ada@Example.org\nGrace,grace@example.org\nAlan,alan@example.org\nAda again,ada@example.org\nNobody,none\n");
@@ -47,18 +60,58 @@ export const InvitesEveryoneInTheFile: Story = {
     await expect(canvas.getByText("Line 6: none")).toBeVisible();
 
     // Nothing goes until a role is chosen.
-    await userEvent.click(canvas.getByRole("button", { name: "Invite 3 people" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Check 3 people" }));
     await waitFor(() => expect(canvas.getAllByText("Choose a role.")).not.toHaveLength(0));
     await expect(upload.spy).not.toHaveBeenCalled();
 
     await chooseRole(canvas, "Mentor");
-    await userEvent.click(canvas.getByRole("button", { name: "Invite 3 people as Mentor" }));
-    await expect(await canvas.findByText("2 people invited as Mentor")).toBeVisible();
-    await expect(canvas.getByText("alan@example.org")).toBeVisible();
-    const [url, init] = upload.spy.mock.calls[0] as unknown as [string, RequestInit];
-    await expect(url).toBe("/api/admin/invitations/import");
-    await expect(JSON.parse(String(init.body))).toMatchObject({ emails: ["ada@example.org", "grace@example.org", "alan@example.org"], role: "MENTOR" });
-    await expect(canvas.getByRole("button", { name: "Invite people" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Check 3 people" }));
+    const dialog = await dialogOpen();
+    await expect(dialog.getByRole("heading", { name: "Invite 2 people and update 1 account?" })).toBeVisible();
+    await expect(dialog.getByText("Alan Ortiz (alan@example.org): Alumni now")).toBeVisible();
+    await expect(sent()).toMatchObject([{ emails: ["ada@example.org", "grace@example.org", "alan@example.org"], role: "MENTOR", accounts: null }]);
+
+    await userEvent.click(dialog.getByRole("button", { name: "Invite 2 people and update 1 account" }));
+    await expect(await canvas.findByText("Mentor was added to their account (1)")).toBeVisible();
+    await expect(sent()[1]).toMatchObject({ role: "MENTOR", accounts: ["alan@example.org"] });
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(canvas.getByRole("button", { name: "Check people" })).toBeDisabled();
+  },
+};
+
+const mixed: ImportRow[] = [
+  { email: "alan@example.org", will: "add", name: "Alan Ortiz", roles: ["MENTOR"], suspended: true, note: "They'll be signed out." },
+  { email: "tomas@example.org", will: "nothing", why: "cannot-combine", name: "Tomas Reyes", roles: ["EPL_PARTNER"] },
+  { email: "carla@example.org", will: "nothing", why: "has-role", name: "Carla Diaz", roles: ["STAFF"] },
+  { email: "waits@example.org", will: "nothing", why: "invited", roles: ["MENTOR"] },
+];
+
+/** Making people staff says what that means first. */
+export const Staff: Story = {
+  beforeEach: createFetchStub(() => jsonResponse({ rows: mixed })).install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await choose(canvas, "Email\nalan@example.org\ntomas@example.org\ncarla@example.org\nwaits@example.org\n");
+    await chooseRole(canvas, "Staff");
+    await userEvent.click(await canvas.findByRole("button", { name: "Check 4 people" }));
+    const dialog = await dialogOpen();
+    await expect(dialog.getByText("This makes people staff.")).toBeVisible();
+    await expect(dialog.getByText("Alan Ortiz (alan@example.org): Mentor now, stays suspended")).toBeVisible();
+    await expect(dialog.getByText("Tomas Reyes (tomas@example.org): EPL Partner")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Update 1 account" })).toBeEnabled();
+  },
+};
+
+export const NothingToDo: Story = {
+  beforeEach: createFetchStub(() => jsonResponse({ rows: mixed.slice(2) })).install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await choose(canvas, "Email\ncarla@example.org\nwaits@example.org\n");
+    await chooseRole(canvas, "Mentor");
+    await userEvent.click(await canvas.findByRole("button", { name: "Check 2 people" }));
+    const dialog = await dialogOpen();
+    await expect(dialog.getByRole("heading", { name: "Nothing to do" })).toBeVisible();
+    await expect(dialog.queryByRole("button", { name: /Update|Invite/ })).toBeNull();
   },
 };
 
@@ -69,8 +122,8 @@ export const WaitsForTheUpload: Story = {
     upload.spy.mockImplementation(() => new Promise<Response>(() => undefined));
     await choose(canvas, "Email\nada@example.org\n");
     await chooseRole(canvas, "Mentor");
-    await userEvent.click(await canvas.findByRole("button", { name: "Invite 1 person as Mentor" }));
-    await expect(await canvas.findByRole("button", { name: "Inviting..." })).toBeDisabled();
+    await userEvent.click(await canvas.findByRole("button", { name: "Check 1 person" }));
+    await expect(await canvas.findByRole("button", { name: "Checking..." })).toBeDisabled();
     await expect(canvas.getByLabelText("CSV file")).toBeDisabled();
   },
 };
@@ -80,7 +133,7 @@ export const FileWithNoAddresses: Story = {
     const canvas = within(canvasElement);
     await choose(canvas, "Name,Phone\nAda,555\n");
     await expect(await canvas.findByText(/Put the heading “Email” above their column/)).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Invite people" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Check people" })).toBeDisabled();
   },
 };
 

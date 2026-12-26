@@ -1,0 +1,18 @@
+import { roleChangeSchema } from "@/lib/admin/role-change";
+import { changeRoles } from "@/lib/admin/roles";
+import { withStaff } from "@/lib/admin/staff-request";
+import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
+
+export const dynamic = "force-dynamic";
+
+const CODES = { 400: "validation", 403: "forbidden", 404: "not_found", 409: "conflict" } as const;
+
+// POST /api/admin/people/roles: staff only. Sets the roles of one account.
+export async function POST(request: Request) {
+  return withStaff(request, async ({ db, actorId }) => {
+    const parsed = roleChangeSchema.safeParse(await readJson(request));
+    if (!parsed.success) return errorResponse(422, "validation", parsed.error.issues[0]?.message ?? "Choose the roles again.");
+    const result = await changeRoles(db, { actorId, ...parsed.data, source: "admin" });
+    return result.ok ? jsonResponse({ ok: true }) : errorResponse(result.status, CODES[result.status], result.message);
+  });
+}
