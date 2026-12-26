@@ -5,7 +5,7 @@ import { quotaOf, type Quota } from "../homework/quota";
 
 /** One of the router's keys: its id and name there, never the key. In dollars. */
 export type CodeSpend = { id: string; name: string; used: number; limit: number };
-export type CodeUse = { state: "off" } | { state: "unavailable" } | { state: "ok"; keys: CodeSpend[] };
+export type CodeUse = { state: "off" } | { state: "unavailable" } | { state: "ok"; keys: CodeSpend[]; /** The keys for the other models. They have no budget for the month. */ models: { id: string; name: string }[] };
 
 /** The router counts calendar months in UTC. */
 export function monthQuota({ used, limit }: { used: number; limit: number }, now: Date): Quota {

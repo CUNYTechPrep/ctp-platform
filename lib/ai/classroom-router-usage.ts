@@ -32,6 +32,7 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
     return {
       state: "ok",
       keys: keys.flatMap(({ id, name, scopes, code_usd_used_this_month: used, code_usd_per_month: limit }) => (scopes.includes("code") && used !== undefined && limit !== undefined ? [{ id, name: name || id, used, limit }] : [])),
+      models: keys.flatMap(({ id, name, scopes }) => (scopes.length > 0 && !scopes.includes("code") ? [{ id, name: name || id }] : [])),
     };
   } catch {
     console.error("classroom router: no Claude Code numbers, because it didn't answer in time or not in its format");

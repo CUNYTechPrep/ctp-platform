@@ -79,7 +79,7 @@ const limits = [limit("Interviewer messages", 60, every(12, 9)), limit("Drawings
 
 /** On a fellow's own profile. Each limit for today: fine, too fast, nearly out, and out. */
 export const OnTheirProfile: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: true, limits, tokens: OWN, code: { id: "1", name: "code-1", used: 4.2, limit: 5 } }} />,
+  render: () => <HelpUseSection now={now} use={{ own: true, limits, tokens: OWN, code: [{ id: "1", name: "code-1", used: 4.2, limit: 5 }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 2, name: "Your AI help" })).toBeVisible();
@@ -107,3 +107,13 @@ export const ForStaff: Story = {
 };
 
 export const NothingOnTheHomeworkPage: Story = { render: () => <TokenTable items={[]} /> };
+
+/** Each key has a budget of its own, so each has a graph with its name. */
+export const FellowWithTwoKeys: Story = {
+  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], code: [{ id: "1", name: "code-1", used: 4.2, limit: 5 }, { id: "2", name: "code-2", used: 0.5, limit: 5 }] }} />,
+  play: async ({ canvasElement }) => {
+    const [first, second] = within(canvasElement).getAllByRole("figure");
+    await expect(first).toHaveTextContent(/Key code-1.*\$4\.20 of \$5\.00/);
+    await expect(second).toHaveTextContent(/Key code-2.*\$0\.50 of \$5\.00/);
+  },
+};

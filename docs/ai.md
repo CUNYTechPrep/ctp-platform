@@ -133,14 +133,33 @@ for the fellow's own profile.
 | --- | --- |
 | `CLASSROOM_ROUTER_USAGE_URL` | The full address of the router's list of keys, for example `https://router.example/admin/keys` |
 | `CLASSROOM_ROUTER_USAGE_TOKEN` | The router's read-only token, which the router calls `ADMIN_READ_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
 
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
-  `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`
-- **Never put the router's admin token here.** It can also make and delete keys. The read-only one opens
-  this list and nothing else. It goes in a header, from the server, never in the address
-- Staff say on `/admin/tokens` which key is whose. `code_keys` has the router's id for a key, never the key
+  `code_usd_used_this_month` and `code_usd_per_month`, of keys that have `code` in `scopes`. Of the other
+  keys it takes only `id` and `name`
+- **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
+  this list, and the create-only one makes keys. Neither can do anything else. They go in a
+  header, from the server, never in the address
+- Staff say on `/admin/tokens` which key is whose. `router_keys` has a UUID of ours and
+  the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
 - With a setting missing, or no answer in 3 seconds, the pages say the numbers aren't available
 - The router has one total for the month, so the graph is a straight line at the average pace
+
+### Creating a key
+
+Staff press **Create key** on `/admin/tokens`, and pick a fellow and a kind: `CODE` for Claude Code, or `MODELS`
+for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
+create-only token, and links the new key to the fellow. A fellow can have more than one.
+
+- The key is in the answer to that one request, and staff see it once. It's never saved or logged, and `audit_logs`
+  has only ids (`router_key.created`)
+- The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
+  `/admin` address, so a key can't make another key
+- The key's name in the router is its kind and eight random characters, never a person's name
+- If the router doesn't answer clearly, there may be a key that nobody has. Delete it with the router's admin token
+- The platform can't delete a key. That needs the admin token too
+- Without `CLASSROOM_ROUTER_CREATE_TOKEN` there's no button
 
 ### Working on it without a key
 

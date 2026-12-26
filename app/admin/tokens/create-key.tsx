@@ -1,0 +1,163 @@
+"use client";
+
+import { Check, Copy } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useId, useRef, useState } from "react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
+import { copyText } from "@/lib/copy-text";
+
+import { fellowInList } from "./fellow-in-list";
+
+type Made = { key: string; linked: boolean; name: string };
+
+const KINDS: Record<KeyKind, { name: string; about: string }> = {
+  CODE: { name: "Claude Code", about: "It only works for Claude Code, and has a budget for each month." },
+  MODELS: { name: "Models", about: "It works for the router's other models, for trying things on their own computer. It doesn't work for Claude Code." },
+};
+
+/** Makes a key for a fellow and shows it once. It's only in this dialog, and gone when the dialog closes. */
+export function CreateKey({ fellows }: { fellows: KeyHolder[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState("");
+  const [kind, setKind] = useState<KeyKind>("CODE");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [made, setMade] = useState<Made | null>(null);
+  const [said, setSaid] = useState<"copied" | "failed" | null>(null);
+  const about = useId();
+  const keyBox = useRef<HTMLInputElement>(null);
+
+  async function create() {
+    const fellow = fellows.find(({ id }) => id === picked);
+    if (!fellow || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/admin/router-keys/create", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: picked, kind }) });
+      const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; message?: string } | null;
+      if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, name: fellow.name });
+      else setError(body?.message ?? "Try again in a moment.");
+    } catch {
+      setError("We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    if (made) setSaid((await copyText(made.key)) ? "copied" : "failed");
+  }
+
+  function finish() {
+    setOpen(false);
+    setMade(null);
+    setSaid(null);
+    router.refresh();
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        // The key can't be shown again, so a stray click or Escape doesn't close it. Done does.
+        if (busy || made) return;
+        setPicked("");
+        setKind("CODE");
+        setError(null);
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button disabled={fellows.length === 0}>Create key</Button>
+      </DialogTrigger>
+      {made ? (
+        <DialogContent
+          key="made"
+          className="[&>button:last-child]:hidden"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            keyBox.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Key for {made.name}</DialogTitle>
+            <DialogDescription>Copy it now and send it only to them. Nobody can see it again after you press Done.</DialogDescription>
+          </DialogHeader>
+          {!made.linked && (
+            <Alert variant="destructive">
+              <p className="mb-1 font-medium">It isn&apos;t linked to {made.name}</p>
+              <AlertDescription>The key works. In a minute or so it&apos;s in the table, and there you can choose who uses it.</AlertDescription>
+            </Alert>
+          )}
+          <div className="flex gap-2">
+            <Input ref={keyBox} readOnly value={made.key} aria-label="The key" className="font-mono" autoComplete="off" spellCheck={false} onFocus={(event) => event.target.select()} />
+            <Button type="button" variant="outline" onClick={() => void copy()}>
+              {said === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              Copy
+            </Button>
+          </div>
+          <p role="status" className="min-h-5 text-sm text-muted-foreground">
+            {said === "copied" ? "Copied" : said === "failed" ? "Your browser didn't let us copy. Select the key instead." : ""}
+          </p>
+          <DialogFooter>
+            <Button onClick={finish}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      ) : (
+        <DialogContent key="pick">
+          <DialogHeader>
+            <DialogTitle>Create a key</DialogTitle>
+            <DialogDescription>For the classroom router. You see it once, and then you send it to them.</DialogDescription>
+          </DialogHeader>
+          <Select value={picked} onValueChange={setPicked} disabled={busy}>
+            <SelectTrigger className="w-full" aria-label="Fellow">
+              <SelectValue placeholder="Pick a fellow" />
+            </SelectTrigger>
+            <SelectContent>
+              {fellows.map((fellow) => (
+                <SelectItem key={fellow.id} value={fellow.id}>
+                  {fellowInList(fellow)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="grid gap-1.5">
+            <Select value={kind} onValueChange={(next) => setKind(next as KeyKind)} disabled={busy}>
+              <SelectTrigger className="w-full" aria-label="What it's for" aria-describedby={about}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(KINDS).map(([value, { name }]) => (
+                  <SelectItem key={value} value={value}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p id={about} className="text-sm text-muted-foreground">
+              {KINDS[kind].about}
+            </p>
+          </div>
+          {error && (
+            <Alert variant="destructive">
+              <p className="mb-1 font-medium">There&apos;s no key to show</p>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          <DialogFooter>
+            <Button onClick={() => void create()} disabled={busy || !picked}>
+              {busy ? "Creating..." : "Create key"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}

@@ -24,7 +24,7 @@ describe("readCodeUse", () => {
         { id: "b2", name: "team-alpha", scopes: ["generate"], code_usd_used_this_month: 0, code_usd_per_month: 5 },
       ],
     });
-    expect(await readCodeUse(env, fetcher)).toEqual({ state: "ok", keys: [{ id: "a1", name: "code-ana", used: 1.25, limit: 5 }] });
+    expect(await readCodeUse(env, fetcher)).toEqual({ state: "ok", keys: [{ id: "a1", name: "code-ana", used: 1.25, limit: 5 }], models: [{ id: "b2", name: "team-alpha" }] });
     expect(fetcher).toHaveBeenCalledWith(env.CLASSROOM_ROUTER_USAGE_URL, expect.objectContaining({ headers: expect.objectContaining({ authorization: "Bearer made-up" }), redirect: "manual" }));
   });
 
@@ -37,7 +37,7 @@ describe("readCodeUse", () => {
   it("never turns trouble into zero", async () => {
     const broken = vi.fn<typeof fetch>(async () => Promise.reject(new Error("made-up")));
     for (const fetcher of [answers({}, 401), answers({ keys: "none" }), answers(null, 302), broken]) expect(await readCodeUse(env, fetcher)).toEqual({ state: "unavailable" });
-    expect(await readCodeUse(env, answers({ keys: [{ id: "a1", name: "x", scopes: ["code"] }] }))).toEqual({ state: "ok", keys: [] });
+    expect(await readCodeUse(env, answers({ keys: [{ id: "a1", name: "x", scopes: ["code"] }] }))).toEqual({ state: "ok", keys: [], models: [] });
   });
 });
 

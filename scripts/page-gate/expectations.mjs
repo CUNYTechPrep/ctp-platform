@@ -276,9 +276,16 @@ export const APIS = [
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {
-    route: "/api/admin/code-keys",
+    route: "/api/admin/router-keys",
     method: "POST",
-    path: "/api/admin/code-keys",
+    path: "/api/admin/router-keys",
+    expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no key is made.
+    route: "/api/admin/router-keys/create",
+    method: "POST",
+    path: "/api/admin/router-keys/create",
     expect: { "signed-out": status(401), guest: status(403), fellow: status(403), staff: status(422) },
   },
   {

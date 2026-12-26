@@ -7,12 +7,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { CodeKeyHolder } from "@/lib/ai/code-keys";
+import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
+
+import { fellowInList } from "./fellow-in-list";
 
 const NOBODY = "nobody";
 
-/** Says which fellow uses a key. Fellows who have one already aren't in the list. */
-export function ChooseWho({ keyId, keyName, who, free }: { keyId: string; keyName: string; who: CodeKeyHolder | null; free: CodeKeyHolder[] }) {
+/** Says which fellow uses a key. */
+export function ChooseWho({ routerId, keyName, kind, who, fellows }: { routerId: string; keyName: string; kind: KeyKind; who: KeyHolder | null; fellows: KeyHolder[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(who?.id ?? NOBODY);
@@ -21,7 +23,7 @@ export function ChooseWho({ keyId, keyName, who, free }: { keyId: string; keyNam
   async function save() {
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/code-keys", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ keyId, userId: picked === NOBODY ? null : picked }) });
+      const response = await fetch("/api/admin/router-keys", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ routerId, kind, userId: picked === NOBODY ? null : picked }) });
       if (response.ok) {
         toast.success("Saved");
         setOpen(false);
@@ -55,7 +57,7 @@ export function ChooseWho({ keyId, keyName, who, free }: { keyId: string; keyNam
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Who uses key {keyName}?</DialogTitle>
-          <DialogDescription>They see what it used on their profile. Fellows with another key aren&apos;t in the list.</DialogDescription>
+          <DialogDescription>{kind === "CODE" ? "They see what it used on their profile." : "It only says whose it is. The key itself doesn't change."}</DialogDescription>
         </DialogHeader>
         <Select value={picked} onValueChange={setPicked} disabled={busy}>
           <SelectTrigger className="w-full" aria-label="Fellow">
@@ -63,11 +65,13 @@ export function ChooseWho({ keyId, keyName, who, free }: { keyId: string; keyNam
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NOBODY}>Nobody</SelectItem>
-            {[...(who ? [who] : []), ...free].map(({ id, name, login }) => (
-              <SelectItem key={id} value={id}>
-                {login ? `${name} (${login})` : name}
-              </SelectItem>
-            ))}
+            {fellows
+              .filter((fellow) => fellow.active || fellow.id === who?.id)
+              .map((fellow) => (
+                <SelectItem key={fellow.id} value={fellow.id}>
+                  {fellowInList(fellow)}
+                </SelectItem>
+              ))}
           </SelectContent>
         </Select>
         <DialogFooter>

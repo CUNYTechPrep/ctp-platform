@@ -1,6 +1,7 @@
 // Stands in for CTP's classroom router, so hints can be worked on with no key
 // and no cost (docs/ai.md). Same format, made-up replies. Never deployed.
 
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 8790);
@@ -69,9 +70,13 @@ createServer(async (request, response) => {
   let body = "";
   for await (const chunk of request) body += chunk;
   response.setHeader("content-type", "application/json");
-  if (request.method === "GET" && request.url === "/admin/keys") {
+  if (["GET", "POST"].includes(request.method) && request.url === "/admin/keys") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
-    return response.end(JSON.stringify({ keys: CODE_KEYS }));
+    if (request.method === "GET") return response.end(JSON.stringify({ keys: CODE_KEYS }));
+    const { name, scopes = ["generate", "vision"] } = JSON.parse(body);
+    const id = randomBytes(4).toString("hex");
+    CODE_KEYS.push({ id, name, scopes, code_usd_used_this_month: 0, code_usd_per_month: 5 });
+    return response.writeHead(201).end(JSON.stringify({ id, name, scopes, key: `sk-made-up-${id}` }));
   }
   if (request.method !== "POST" || !request.url?.endsWith("/chat/completions")) return response.writeHead(404).end("{}");
   if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
@@ -89,5 +94,5 @@ createServer(async (request, response) => {
     JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content) } }),
   );
 }).listen(PORT, () => {
-  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\n`);
+  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\n`);
 });

@@ -98,8 +98,8 @@ shows them, with **Connection pooling** on and off.
 
    Plus the email settings from `docs/auth.md`, and `HOMEWORK_IMPORT_TOKEN` in
    production only ([homework.md](homework.md)), and the three `CLASSROOM_ROUTER_`
-   settings for Haiku ([ai.md](ai.md#the-classroom-router)), and the two for
-   [what Claude Code spent](ai.md#what-claude-code-spent). Never set
+   settings for Haiku ([ai.md](ai.md#the-classroom-router)), and the three for
+   [the router's keys](ai.md#what-claude-code-spent). Never set
    `DEV_OUTBOX` on a deployed Worker.
 
 ### GitHub OAuth apps
