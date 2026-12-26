@@ -97,6 +97,11 @@ pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 
 A fellow on interview prep also has `"interviewPrep": true`, and gets the small tasks.
 
+What changes goes to the audit log: `section.added`, `section.changed` (a new name, or the
+weeks with another class date) and `section.member_added`, `member_changed` or
+`member_removed`. The script doesn't know who runs it, so nobody is named. Saving the
+same file again writes nothing.
+
 People are added by GitHub login, so they can be added before they first sign
 in. Never commit a file with real people in it.
 
@@ -346,6 +351,8 @@ their answer.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.
+- Each answer writes `excuse.approved` or `excuse.declined` to the audit log in the same
+  transaction, with the homework and the answer before it. Never the reason.
 
 **Sharing an answer in class** (`lib/homework/share.ts`). In a homework review class,
 fellows show answers of theirs. A TA or an instructor who reads an answer can flag it
@@ -356,6 +363,8 @@ what's flagged for each review class, to go through in class.
   weekly entry can't be flagged.
 - The fellow sees the flag and the note on their homework page. Other fellows see
   neither. The note never goes to Claude, an export or an analytics view.
+- Flagging, another note and taking the flag off write `share_flag.added`, `note_changed` or
+  `removed` to the audit log in the same transaction, without the note.
 - `REVIEWS` in `lib/homework/share-state.ts` has the review classes and the weeks each
   one covers. Change it there when the syllabus moves.
 - Taking the flag off deletes its note.
