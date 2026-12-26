@@ -41,7 +41,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import { Button } from "@/components/ui/button";
 
 const meta = {
-  title: "UI/Button",              // "UI/…" components/ui, "CTP/…" components/ctp, "Homework/…" components/homework, "Pages/…" pages
+  title: "UI/Button",              // "UI/…" components/ui, "CTP/…" components/ctp, "Homework/…" components/homework, "Docs/…" components/docs, "Pages/…" pages
   component: Button,
   args: { children: "Save profile" },
 } satisfies Meta<typeof Button>;
@@ -175,6 +175,10 @@ component with fixture data:
 | `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
 | `app/admin/invitations` | `invitations-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
+| `app/admin/people` | `people-view.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
+| `app/admin/badges` | `badges-view.tsx` | `pages/admin-badges` |
+| `app/admin/tokens` | `tokens-view.tsx`, `code-use-view.tsx`, `limits-form.tsx` | `pages/token-use`, `pages/code-use`, `pages/router-limits` |
+| `app/admin/audit` | `audit-view.tsx` | `pages/admin-audit` |
 | `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |
 

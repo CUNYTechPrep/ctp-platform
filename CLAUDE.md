@@ -2,7 +2,7 @@
 
 The CUNY Tech Prep (CTP) engineering platform: one place for the program's people and their work. Fellows (college students learning software engineering in cohorts) work alongside mentors, alumni, staff, recruiters and EPL (employer) partners, and the public meets them at demo night.
 
-This repo holds the **core** (sign-in, roles, profiles, the shared data model) and the **design system**. Features are built on top of both.
+This repo holds the **core** (sign-in, roles, profiles, the shared data model), the **design system**, homework, the help pages and the staff tools. Features are built on top of the first two.
 
 ## Stack
 
@@ -12,7 +12,7 @@ This repo holds the **core** (sign-in, roles, profiles, the shared data model) a
 | UI | **shadcn/ui** on Tailwind CSS v4, CTP tokens in `app/globals.css` |
 | Database | **Postgres on Neon**, **Prisma 7** with driver adapters (Neon in production, `pg` for local Postgres) |
 | Auth | **Better Auth**: GitHub sign-in for fellows and staff, magic links for partners. Invited people only |
-| Cloudflare services | KV, R2, Email Service, Workers AI and Vectorize. D1, Durable Objects and Queues when a feature needs them. Bindings live in `wrangler.jsonc`, once per environment (top level, `env.staging`, `env.production`; see `docs/deploys.md`) |
+| Cloudflare services | KV, R2, Email Service, Turnstile, Workers AI and Vectorize. D1, Durable Objects and Queues when a feature needs them. Bindings live in `wrangler.jsonc`, once per environment (top level, `env.staging`, `env.production`; see `docs/deploys.md`) |
 
 There is no `next` package: `next/*` imports (`next/link`, `next/navigation`, `next/headers`…) come from vinext. Don't install `next`.
 
@@ -51,6 +51,7 @@ pnpm start          run the built Worker locally (wrangler dev)
 pnpm typecheck      tsc --noEmit
 pnpm lint           oxlint
 pnpm test           vitest
+pnpm test:stories   every story as a browser test, in light and dark
 pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after pnpm build:bundle)
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
@@ -80,7 +81,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Private things go on the dashboard.** `/me` is for the person who's signed in, and `/people/[id]` only loads what other people can see. A fellow's homework and AI help for staff, TAs and instructors are on `/people/[id]/private`. See `docs/profiles.md`.
 - **Homework access goes through `lib/homework/access.ts`.** A fellow sees their own work, a TA sees their section, an instructor sees all of them. Hint notes, written hints and the interviewer's notes are staff only, and `lib/homework/staff-notes.ts` is their one reader. See `docs/homework.md`.
 - **Help pages are in `content/docs`.** When you change how a feature works, change its page. Examples there use our real components with made-up data and never call an API. See `docs/help-pages.md`.
-- **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The software factory teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
+- **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The platform data teams read production only through the masked `analytics` views, which give counts and not what one person did. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done
 

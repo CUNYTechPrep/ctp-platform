@@ -64,9 +64,9 @@ again and saves them all, or none of them. The route is off until the token is s
 
 An import only makes drafts. An instructor publishes a draft by hand. A changed
 problem gets a new version, and a fellow who has started keeps the version they
-started with. Turning hints or the interviewer on or off, or changing what fellows can draw with,
+started with. Turning hints or the interviewer on or off
 waits for **Publish** too. After publishing, an import can't move a problem to another week,
-position, kind or section, or change what it opens after or who gets it.
+position, kind or section, or change what it's drawn with, what it opens after or who gets it.
 
 To see another folder locally, set `HOMEWORK_DIR` in `.env` before `pnpm db:seed`.
 
@@ -126,7 +126,7 @@ seed, so Week 2 is always open.
 | `/admin/homework` | Every item, with its drafts, for an instructor |
 | `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish** |
 
-A TA or an instructor sees the fellows' pages with a note that nothing is saved.
+A TA or an instructor sees the fellows' pages with a note that no work is saved.
 
 **Saving.** The page saves a second after someone stops typing, and once more
 when the tab is hidden (`lib/homework/draft-saver.ts`). Until its scripts have loaded nothing
@@ -190,7 +190,7 @@ hint button's place when a problem has `interviewer: true`.
   on the FE ladder.
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Feedback has a
-  limit of its own, three for a problem, so Haiku still writes it past the other two.
+  limit of its own, three for a problem, so Haiku still writes it past the other two. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages, and feedback is the questions to ask themselves.
 - When someone writes that they may be in danger, the page shows 988. That message
   isn't saved on the platform or in their browser, and nobody is told. We notice the
   plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also with no Haiku. Haiku notices more, so that message has gone to Claude.
@@ -222,7 +222,7 @@ who changes computers or clears their browser doesn't have it anymore.
   for someone else's. A message that wasn't kept isn't in the file.
 
 Instructors see totals on `/admin/homework`, with how many questions the facts
-missed and what a reply takes in tokens.
+missed and what a reply takes in tokens. The bottom of `/homework` shows them the tokens of each piece of homework ([ai.md](ai.md#what-it-used)).
 
 `useInterview` is the chat without its looks, and `InterviewChat` draws it.
 Speaking and listening go in from outside: `onReply` hands over each new reply,
@@ -275,7 +275,7 @@ pieces of a system. A fellow types what they want, Haiku turns it into changes, 
 the page shows them before they go in. Undo takes the last one back. It's a chat to
 the right of the drawing, and under it on a phone. The last few messages go along, so
 “call it visits instead” works. The chat stays in the browser, for each account and exercise (`kept-draw-chat.ts`), so it's there after a
-reload or a new sign-in, until they press **Clear this chat**. The platform doesn't save it. Undo works until they leave the page.
+reload or a new sign-in, until they press **Clear this chat**. The platform doesn't save it. Undo works until they change something by hand or leave the page. Moving a box doesn't count.
 **Download this chat** saves it as a text file (`chat-file.ts`), made on the page like the interviewer's.
 
 - It draws only what they say, because choosing the tables is the exercise. The
@@ -308,7 +308,7 @@ nothing and promotes nobody. It has no hints and no interviewer, so it's one
 `problem.md` a week with `hints: false`. It's turned in like everything else, as one
 item with all four there, and who helped them. Nobody grades it. A fellow and whoever
 reviews them see the entries from other weeks under each one, so they're all in one
-place at the end of each sprint, when promotions are decided.
+place after each sprint's demo, when promotions are decided.
 
 The entry also asks who helped them this week, and how. They finish a sentence for each
 person: “[Name] helped me with ___, and now ___.” The name box lists every other fellow in
@@ -419,11 +419,11 @@ Someone in more than one cohort sees the newest one, so last year's fellow can b
 this year's TA. Links to older work still open for them.
 
 **Alumni, mentors and partners** have no homework: no link in the menu, and a 404 on every
-page and route, for their own old work too. When someone's account role changes, this follows
+page and route, for their own old work too. It doesn't hold for someone who is also a fellow or staff. When someone's account role changes, this follows
 at once. If they're a TA or an instructor they keep that, until their cohort's last day
 (`endsOn`, plus a day). There's no account role for TAs, so an alum who helps out has both.
 
-Everyone else gets a 404, platform staff included. `lib/homework/access.ts` has
+Anyone else who isn't in a section, platform staff included, reads that on `/homework`, and gets a 404 everywhere else. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
 **When staff remove an account**, it turns around: its work is for platform staff and nobody
@@ -459,7 +459,7 @@ a message or all of it, and download it, for example to use in their self-advoca
 - A chat about homework they can't open anymore stays in the list, without its title or a link.
 - The storage has no times for chats, so the list doesn't either. Chats a TA or an instructor had
   while looking aren't in it.
-- A session is kept when they press “Look it over”: only the cleaned text, at most 40,000
+- A session is kept when they press “Look it over” or pick its file: only the cleaned text, at most 40,000
   characters, and never what they pasted or picked. What they cut in that box goes from the kept
   copy too. Cleaning can miss a secret, and the page says so.
 - Each account keeps its newest 10 sessions, for 30 days after the last change. They can delete one.
@@ -467,7 +467,7 @@ a message or all of it, and download it, for example to use in their self-advoca
   chat or unsaved work fits (`setBeforeSessions`). A new session never pushes anything else out, and
   the helper says when the browser didn't keep it.
 
-Only the fellow sees which hints they asked for, so nobody pays for asking.
+Only the fellow sees the hints they got, so nobody pays for asking. Platform staff see on the fellow's private page how many they asked for that day, and the hints themselves once the account is removed.
 Instructors see how many each problem took, on `/admin/homework`.
 
 The hint notes, the written hints, the `neverSay` lists and the interviewer's
