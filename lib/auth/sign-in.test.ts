@@ -218,6 +218,29 @@ describe("magic link: request", () => {
   });
 });
 
+describe("opened at another address than BETTER_AUTH_URL", () => {
+  const HOME = "http://my-computer:8787";
+
+  async function signOut(openedAtAnyAddress: boolean, opened: string, origin: string) {
+    const at = createAuth({ db, config, kv, mailer, now, openedAtAnyAddress });
+    // Better Auth leaves this check out when it sees a test running.
+    (await at.$context).skipOriginCheck = false;
+    const response = await at.handler(new Request(`${opened}/api/auth/sign-out`, { method: "POST", headers: { origin, cookie: "a=b", "content-type": "application/json" }, body: "{}" }));
+    return response.status;
+  }
+
+  it("signs out on your own computer, but not for a page of another site", async () => {
+    expect(await signOut(true, HOME, HOME)).toBe(200);
+    expect(await signOut(true, BASE, BASE)).toBe(200);
+    expect(await signOut(true, HOME, "http://evil.example")).toBe(403);
+  });
+
+  it("is refused everywhere else", async () => {
+    expect(await signOut(false, BASE, BASE)).toBe(200);
+    expect(await signOut(false, HOME, HOME)).toBe(403);
+  });
+});
+
 describe("suspended after they signed in", () => {
   const ask = (path: string, cookie: string, body?: object) =>
     auth.handler(new Request(`${BASE}/api/auth${path}`, { method: body ? "POST" : "GET", headers: { origin: BASE, cookie, ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body) }));
