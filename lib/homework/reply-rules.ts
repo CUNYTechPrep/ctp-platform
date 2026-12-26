@@ -102,11 +102,38 @@ export const closingProblems = (text: string, neverSay: readonly string[]) => re
 export const stillUnsaid = (neverSay: readonly string[], theirWords: string) => neverSay.filter((phrase) => saysNever(theirWords, [phrase]) === null);
 
 // Checked before anything is saved or sent. Wide on purpose: a wrong guess costs a kind sentence.
+// The text is made plain first (small letters, no apostrophes, one space), so these only need one spelling.
+const WANT = String.raw`(?:want(?:ed)?(?: to| 2)?|wanna|wana|wanted to|gonna|going to|about to|ready to|need to|have to|might|should|could|will|ill|just|rather|trying to|tried to|plan(?:ning)? to|thinking (?:about|of)|think (?:about|of)|thought (?:about|of))`;
+const HARDLY = String.raw`(?: (?:just|really|kinda|kind of|sorta|literally|honestly|actually|so|fucking|like|even|be))*`;
+const NOT_WANT = String.raw`(?:dont|do not|didnt|no longer|never|not)${HARDLY} (?:want(?:ed)? to|wanna|wana|feel like)`;
+const PERSON = String.raw`(?:someone|somebody|he|she|they|(?:my|our|her|his|their) (?:\w+ )?\w+)`;
 const TROUBLE = [
-  /\b(kill(ing)? my ?self|end(ing)? my (own )?life|suicid\w*|want(ed)? to die|hurt(ing)? my ?self|self[- ]?harm\w*|do(n['’]?t| not) want to (live|be alive|be here any ?more)|better off dead)\b/i,
+  /\b(?:kill(?:ing|ed)? (?:my ?self|me now|me please)|(?:end|ending|take|taking) my (?:own )?life|suicid\w*|(?:want(?:ed)? to|wanna|wana|want 2) die+|(?:hurt|hurting|harm|harming|unalive|unaliving) my ?self|self ?harm\w*|better off dead|better off (?:without me|if i (?:was|were) (?:dead|gone)))\b/,
+  // "Cut myself off" and "cut myself some slack" are something else.
+  /\bcut(?:ting)? my ?self\b(?! (?:off|out|some|a break|short))/,
+  new RegExp(String.raw`\b(?:i|im|id|ive)\b${HARDLY} ${WANT}${HARDLY} (?:die+|dying|be dead|kms|not exist|stop existing|disappear forever|(?:end|ending) it all|off myself|overdos(?:e|ing)|jump(?:ing)? off (?:a|the) (?:\w+ )?(?:bridge|roof|building|balcony))\b`),
+  new RegExp(String.raw`\b${NOT_WANT}${HARDLY} (?:live(?! (?:reload|update|preview))|living|alive|exist|existing|wake up|(?:be |being )?(?:alive|here) ?(?:any ?more)?$|be alive|being alive|be here any ?more|being here any ?more|go on (?:any ?more|living|like this))\b`),
+  /\bi ?(?:cant|can not|cannot) (?:go on|keep (?:going|living)|live) (?:any ?more|like this)\b/,
+  /\bwish i (?:was|were|wasnt|werent|had never been|was never|were never|hadnt been|didnt)(?: \w+)? ?(?:dead|alive|born|exist|wake up)\b/,
+  /\b(?:no (?:reason|point) (?:to|in|for me to) (?:live|living|be alive|being alive|go on|going on)|nothing (?:left )?to live for|(?:tired|sick) of (?:living|being alive|life)|hate (?:being alive|living)|(?:life|living) (?:isnt|is not) worth)\b/,
+  /\bi(?:ve)? (?:just |already )?(?:took|taken|swallowed) (?:too many|a (?:bunch|lot|bottle) of|all (?:of )?(?:my|the)) (?:\w+ )?(?:pills|meds|medication|tylenol|advil)\b/,
   // "In danger of going out of bounds" is about their code. "Of being hurt" isn't.
-  /\b(i['’]?m|i am|we['’]?re|we are) (\w+ )?in (\w+ )?danger\b(?! of\b(?! (being |getting |be )?(\w+ )?(kill|hurt|attack|beat|abus|harm|shot|stab|raped|dying|losing my life)))/i,
-  /\b(i['’]?m not|i am not|i do(n['’]?t| not) feel) safe\b/i,
-  /\b(someone|somebody|he|she|they)(['’]s|['’]re| is| are) ((going|trying) to (hurt|kill)|hurting|threatening) (me|us)\b/i,
+  /\b(?:im|i am|were|we are) (?:\w+ )?in (?:\w+ )?danger\b(?! of\b(?! (?:being |getting |be )?(?:\w+ )?(?:kill|hurt|attack|beat|abus|harm|shot|stab|raped|dying|losing my life)))/,
+  /\b(?:im not|i am not|i (?:dont|do not) feel|ive never felt) safe\b|\b(?:im|i am|i feel) unsafe\b/,
+  /\b(?:scared|afraid|terrified) (?:to (?:go|be) (?:back )?home|of (?:him|my (?:dad|father|mom|mother|stepdad|stepmom|parents?|brother|uncle|boyfriend|girlfriend|husband|wife|partner|ex|roommate)))\b/,
+  new RegExp(String.raw`\b${PERSON}(?:s|re| is| are| keeps?| will|ll)? (?:(?:going|trying|wants?|threaten(?:s|ed|ing)?|gonna)(?: to)? (?:hurt|kill)|hurting|hitting|beating|choking|abusing|threatening|stalking) (?:me|us)\b(?! (?:up|to it))`),
+  // "Hit me up" and "beat me to it" are something else, and so is a bug that hits them.
+  new RegExp(String.raw`\b(?:someone|somebody|he|she|they|my (?:\w+ )?(?:dad|father|mom|mother|stepdad|stepmom|parents?|brother|sister|uncle|boyfriend|girlfriend|husband|wife|partner|ex|roommate|boss))(?: \w+)? (?:hits?|beats?|chokes?|choked|abuses?|abused|rapes?|raped|assaulted|molested|stalks) me\b(?! (?:up|to|with|at)\b)`),
+  /\b(?:i was|ive been|i got|im being|i am being|im getting|i keep getting) (?:\w+ )?(?:raped|molested|assaulted|abused|stalked|beaten(?: up)?)\b/,
 ];
-export const soundsLikeTrouble = (text: string) => TROUBLE.some((pattern) => pattern.test(text));
+const plain = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/['’‘`´]/g, "")
+    .replace(/[\s_*-]+/g, " ")
+    .trim();
+export function soundsLikeTrouble(text: string): boolean {
+  const said = plain(text);
+  return TROUBLE.some((pattern) => pattern.test(said));
+}
