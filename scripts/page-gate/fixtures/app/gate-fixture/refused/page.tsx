@@ -1,4 +1,4 @@
-// Gate self-test fixture: a staff-only page with no role check. The expectations say it must refuse guests and signed-out viewers.
+// Gate self-test fixture: a staff-only page with no role check. The expectations say it must refuse fellows and signed-out viewers.
 export default function Page() {
   return (
     <main>

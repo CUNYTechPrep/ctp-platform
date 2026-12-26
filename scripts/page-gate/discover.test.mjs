@@ -61,7 +61,7 @@ describe("validateExpectations", () => {
     expect(problems.join("\n")).toMatch(/expectation "\/gone" matches no page/);
   });
   it("reports a viewer with no expectation and a path that does not match its route", () => {
-    const pages = { "/x/[id]": { variants: [{ name: "v", path: "/y/1", expect: { "signed-out": page(), guest: page(), fellow: page() } }] } };
+    const pages = { "/x/[id]": { variants: [{ name: "v", path: "/y/1", expect: { "signed-out": page(), fellow: page() } }] } };
     const problems = validateExpectations({ pageRoutes: [route("/x/[id]")], apiRoutes: [], pages, apis: [] });
     expect(problems.join("\n")).toMatch(/does not match/);
     expect(problems.join("\n")).toMatch(/no expectation for viewer "staff"/);
@@ -79,6 +79,6 @@ describe("validateExpectations", () => {
 describe("buildPageJobs", () => {
   it("makes one job per variant, viewport/theme and viewer", () => {
     const jobs = buildPageJobs({ "/": { variants: [{ name: "home", path: "/", matrix: ["desktop-light", "mobile-dark"], expect: everyone(page()) }] } });
-    expect(jobs).toHaveLength(8);
+    expect(jobs).toHaveLength(6);
   });
 });

@@ -1,0 +1,63 @@
+# The platform is for the people in the program, so nothing here should be in a
+# search engine or an AI model. This file only asks. docs/deploys.md has the
+# Cloudflare rule that blocks AI crawlers.
+#
+# It counts for this address only, not for CTP's main site.
+
+# Search engines may open pages, because each one answers "noindex". A search
+# engine that's blocked here never reads that, and can still list the address.
+User-agent: Googlebot
+User-agent: Bingbot
+Allow: /
+
+# The preview of a public profile that someone shares.
+User-agent: LinkedInBot
+User-agent: Slackbot
+User-agent: Slackbot-LinkExpanding
+User-agent: Slack-ImgProxy
+User-agent: Twitterbot
+User-agent: facebookexternalhit
+User-agent: Discordbot
+User-agent: WhatsApp
+User-agent: TelegramBot
+Allow: /people/
+Allow: /api/avatars/
+Disallow: /
+
+# AI crawlers. The last rule covers them too, but some only follow a rule with
+# their name in it. The full list: https://github.com/ai-robots-txt/ai.robots.txt
+User-agent: AI2Bot
+User-agent: Amazonbot
+User-agent: anthropic-ai
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Bytespider
+User-agent: CCBot
+User-agent: ChatGPT-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: ClaudeBot
+User-agent: cohere-ai
+User-agent: DeepSeekBot
+User-agent: Diffbot
+User-agent: DuckAssistBot
+User-agent: FacebookBot
+User-agent: Google-CloudVertexBot
+User-agent: Google-Extended
+User-agent: GoogleOther
+User-agent: GPTBot
+User-agent: meta-externalagent
+User-agent: meta-externalfetcher
+User-agent: MistralAI-User
+User-agent: OAI-SearchBot
+User-agent: omgili
+User-agent: Perplexity-User
+User-agent: PerplexityBot
+User-agent: PetalBot
+User-agent: Timpibot
+User-agent: YouBot
+Disallow: /
+
+# Everyone else.
+User-agent: *
+Disallow: /

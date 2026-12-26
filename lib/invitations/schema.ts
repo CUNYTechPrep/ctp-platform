@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 
-import { ACCOUNT_ROLES } from "../roles";
+import { ROLES } from "../roles";
 
 export const EXPIRY_DEFAULT_DAYS = 14;
 export const EXPIRY_MAX_DAYS = 90;
@@ -37,7 +37,7 @@ export function isSignInEmail(value: string): boolean {
 
 /** What an invitation gives, whoever it is for. */
 const grantFields = {
-  role: z.enum(ACCOUNT_ROLES, { message: "Choose a role." }),
+  role: z.enum(ROLES, { message: "Choose a role." }),
   cohortId: z.string().trim().max(64),
   organizationId: z.string().trim().max(64),
   expiresInDays: z

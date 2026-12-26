@@ -23,11 +23,10 @@ describe("the cards on a dashboard", () => {
     expect(titles(["FELLOW"], viewer(["FELLOW", "Friday"], ["TA", "Tuesday", "before"]))).toEqual(["Fellow"]);
   });
 
-  it("only links staff to the staff pages, and a guest to nothing", () => {
+  it("only links staff to the staff pages", () => {
     for (const role of ROLES) {
       const hrefs = roleCards([role], viewer()).flatMap(({ links }) => links.map(({ href }) => href));
       expect(hrefs.some((href) => href.startsWith("/admin"))).toBe(role === "STAFF");
-      if (role === "GUEST") expect(hrefs).toEqual([]);
     }
   });
 });

@@ -1,19 +1,16 @@
 import type { Metadata } from "next";
 
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
-import { keyMaker, routerWith } from "@/lib/ai/create-router-key";
-import { readRouterLimits } from "@/lib/ai/router-limits";
 import { listKeyHolders } from "@/lib/ai/router-keys";
-import { loadPlatformTokens } from "@/lib/ai/token-use";
+import { readRouterDays } from "@/lib/ai/router-usage";
 import { toPeriod } from "@/lib/ai/tokens";
 import { requireRole, withViewer } from "@/lib/auth/session";
 import { readRuntimeEnv } from "@/lib/env";
 
-import { CodeUseView } from "./code-use-view";
-import { LimitsView } from "./limits-form";
-import { TokensView } from "./tokens-view";
+import { OverviewView } from "./overview-view";
+import { TokensFrame } from "./tokens-frame";
 
-export const metadata: Metadata = { title: "Tokens | Admin | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Overview | Tokens | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +20,10 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
   const period = toPeriod(Array.isArray(days) ? days[0] : days);
   const now = new Date();
   const env = await readRuntimeEnv();
-  const [{ tokens, people }, use, limits] = await Promise.all([withViewer(async (_session, db) => ({ tokens: await loadPlatformTokens(db, period, now), people: await listKeyHolders(db, now) })), getCodeUse(), readRouterLimits(routerWith(env, "CLASSROOM_ROUTER_LIMITS_TOKEN"))]);
+  const [people, use, usage] = await Promise.all([withViewer((_session, db) => listKeyHolders(db, now)), getCodeUse(), readRouterDays(env, period)]);
   return (
-    <>
-      <TokensView tokens={tokens} period={period} />
-      <CodeUseView use={use} people={people} now={now} canCreate={keyMaker(env) !== null} canStop={routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null} prompt={(limits.state === "ok" && limits.tokens?.find(({ name }) => name === "prompt")) || null} />
-      <LimitsView use={limits} keyParts={use.state === "ok" ? [...use.keys, ...use.models].flatMap(({ parts = [] }) => parts) : []} />
-    </>
+    <TokensFrame current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit. It counts tokens, never what anyone wrote.">
+      <OverviewView usage={usage} use={use} people={people} period={period} now={now} />
+    </TokensFrame>
   );
 }

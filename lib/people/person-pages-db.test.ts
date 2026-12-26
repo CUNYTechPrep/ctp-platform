@@ -20,7 +20,7 @@ const RUN = randomUUID().slice(0, 8);
 const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
 /** Ana is the fellow. Ben is another one, in the other section. */
-const PEOPLE = { ana: ["FELLOW"], ben: ["FELLOW"], ta: ["ALUMNI"], otherTa: ["MENTOR"], instructor: ["MENTOR"], staff: ["STAFF"], staffInstructor: ["STAFF"], partner: ["EPL_PARTNER"], guest: ["GUEST"] } as const satisfies Record<string, readonly Role[]>;
+const PEOPLE = { ana: ["FELLOW"], ben: ["FELLOW"], ta: ["ALUMNI"], otherTa: ["MENTOR"], instructor: ["MENTOR"], staff: ["STAFF"], staffInstructor: ["STAFF"], partner: ["EPL_PARTNER"], noRole: [] } as const satisfies Record<string, readonly Role[]>;
 type Person = keyof typeof PEOPLE;
 const ids = {} as Record<Person, string>;
 const addresses = {} as Record<Person, string>;
@@ -120,7 +120,7 @@ describe("a profile", () => {
     for (const [who, words] of [["ta", "Homework"], ["instructor", "Homework"], ["staff", "AI help"], ["staffInstructor", "Homework and AI help"]] as const) {
       expect(JSON.parse(await link(who))).toEqual({ href: `${LINK}${addresses.ana}/private`, text: words });
     }
-    for (const who of [null, "ana", "ben", "otherTa", "partner", "guest"] as const) expect(await link(who)).toBe("null");
+    for (const who of [null, "ana", "ben", "otherTa", "partner", "noRole"] as const) expect(await link(who)).toBe("null");
   });
 
   it("is the same for its owner, apart from who sees it", async () => {
@@ -147,7 +147,7 @@ describe("a fellow's private page", () => {
   });
 
   it("isn't there for anyone else, however public the profile is", async () => {
-    for (const who of ["ben", "otherTa", "partner", "guest"] as const) expect(await parts(who)).toBe("not found");
+    for (const who of ["ben", "otherTa", "partner", "noRole"] as const) expect(await parts(who)).toBe("not found");
     expect(await parts(null)).toBe("to sign-in");
     expect(routerAsked).toBe(0);
   });
@@ -193,7 +193,7 @@ describe("the dashboard", () => {
     expect(own).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
   });
 
-  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "guest"] as const)("has no fellow's homework or key for %s", async (who) => {
+  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has no fellow's homework or key for %s", async (who) => {
     const seen = await dashboard(who);
     expect(seen).toContain('"homework":null');
     expect(seen).toContain('"helpUse":null');
@@ -208,5 +208,5 @@ describe("the dashboard", () => {
 });
 
 it("has someone with every role that can sign in", () => {
-  expect(new Set(Object.values(PEOPLE).flat())).toEqual(new Set(ROLES.filter((role) => role !== "RECRUITER")));
+  expect(new Set(Object.values(PEOPLE).flat())).toEqual(new Set(ROLES));
 });

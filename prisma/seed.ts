@@ -4,7 +4,7 @@
 //    these), with profiles, memberships and one pending invitation.
 // 2. A generated cohort of fake people (lib/dev-data/fake-people.ts): about 60
 //    fellows across web dev and data science, mentors, alumni from a past
-//    cohort, staff, recruiters and EPL partners.
+//    cohort, staff and EPL partners.
 // 3. Eight weeks of sample product events for them (lib/dev-data/fake-events.ts),
 //    so the Data teams have something to count in analytics.event_counts, and a practice
 //    experiment with a known effect (lib/dev-data/fake-experiment.ts).
@@ -157,22 +157,6 @@ const USERS: SeedUser[] = [
     },
   },
   {
-    key: "recruiter",
-    name: "Rachel Moss",
-    email: "rachel.moss@example.com",
-    githubLogin: null,
-    role: Role.RECRUITER,
-    profile: {
-      publicId: "d7e3b1a8-4c69-4b2f-9e15-3a8f5c0d2055",
-      headline: "Technical recruiter",
-      bio: "Recruits fellows for entry-level engineering roles.",
-      pronouns: "she/her",
-      location: "New York, NY",
-      skills: ["Recruiting"],
-      visibility: ProfileVisibility.PLATFORM,
-    },
-  },
-  {
     key: "epl",
     name: "Tomas Reyes",
     email: "tomas.reyes@example.com",
@@ -185,22 +169,6 @@ const USERS: SeedUser[] = [
       pronouns: "he/him",
       location: "Bronx, NY",
       skills: ["Partnerships"],
-      visibility: ProfileVisibility.PLATFORM,
-    },
-  },
-  {
-    key: "guest",
-    name: "Guest Visitor",
-    email: "guest.visitor@example.com",
-    githubLogin: null,
-    role: Role.GUEST,
-    profile: {
-      publicId: "3a7f8c1d-b926-4e5a-a48c-5f0d6e2b7077",
-      headline: "Demo-night visitor",
-      bio: "",
-      pronouns: "",
-      location: "",
-      skills: [],
       visibility: ProfileVisibility.PRIVATE,
     },
   },
@@ -244,6 +212,9 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
     });
     orgIds[org.slug] = row.id;
   }
+
+  // Earlier seeds had recruiters and guests. The roles are gone, and these accounts have none.
+  await db.user.deleteMany({ where: { role: null, email: { endsWith: "@example.com" } } });
 
   const people = generateFakePeople();
   for (const person of people) {
@@ -301,7 +272,7 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
  */
 async function seedSampleEvents(): Promise<number> {
   const profiles = await db.profile.findMany({
-    where: { user: { email: { endsWith: "@example.com" } } },
+    where: { user: { email: { endsWith: "@example.com" }, role: { not: null } } },
     select: {
       id: true,
       userId: true,
@@ -317,7 +288,7 @@ async function seedSampleEvents(): Promise<number> {
     profiles.map((p) => ({
       userId: p.userId,
       profileId: p.id,
-      role: p.user.role,
+      role: p.user.role!,
       visibility: p.visibility,
       skillCount: p.skills.length,
       hasBio: Boolean(p.bio),
@@ -597,10 +568,9 @@ async function main(): Promise<void> {
     });
   }
 
-  // Organization memberships: recruiter at the employer, EPL partner lead at the partner org,
+  // Organization memberships: EPL partner lead at the partner org,
   // alumni working at the employer.
   const orgMemberships = [
-    { userId: users.recruiter.id, organizationId: employer.id, title: "Technical recruiter" },
     { userId: users.alumni.id, organizationId: employer.id, title: "Junior developer" },
     { userId: users.epl.id, organizationId: eplPartner.id, title: "Partnerships lead" },
   ];

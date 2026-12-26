@@ -26,7 +26,7 @@ const email = (name: string) => `roles-${name}-${RUN}@ctp-test.example`;
 const ours = { email: { endsWith: `-${RUN}@ctp-test.example` } };
 let staff = "";
 
-const make = async (name: string, role: Role, extraRoles: Role[] = []) =>
+const make = async (name: string, role: Role | null, extraRoles: Role[] = []) =>
   (await db.user.create({ data: { name: `${name} ${RUN}`, email: email(name), githubLogin: `roles-${name}-${RUN}`, role, extraRoles, emailVerified: true, profile: { create: {} } } })).id;
 const signIn = (userId: string) => db.session.create({ data: { userId, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
 const sessions = (userId: string) => db.session.count({ where: { userId } });
@@ -70,11 +70,11 @@ describe("changeRoles", () => {
     expect(await sessions(id)).toBe(0);
   });
 
-  it("ends the old session of a stored guest who gets a role", async () => {
+  it("ends the old session of an account without a role that gets one", async () => {
     for (const to of ["STAFF", "MENTOR"] as const) {
-      const id = await make(`guest-${to.toLowerCase()}`, "GUEST");
+      const id = await make(`no-role-${to.toLowerCase()}`, null);
       await signIn(id);
-      expect(await change(id, ["GUEST"], [to])).toEqual({ ok: true });
+      expect(await change(id, [], [to])).toEqual({ ok: true });
       expect(await sessions(id)).toBe(0);
     }
   });
@@ -89,7 +89,7 @@ describe("changeRoles", () => {
   });
 
   it("doesn't let the database have such a pair either, or the same role twice", async () => {
-    for (const [role, extraRoles] of [["EPL_PARTNER", ["STAFF"]], ["ALUMNI", ["FELLOW", "EPL_PARTNER"]], ["MENTOR", ["MENTOR"]], ["GUEST", ["STAFF"]], ["MENTOR", ["GUEST"]]] as [Role, Role[]][]) {
+    for (const [role, extraRoles] of [["EPL_PARTNER", ["STAFF"]], ["ALUMNI", ["FELLOW", "EPL_PARTNER"]], ["MENTOR", ["MENTOR"]], [null, ["STAFF"]]] as [Role | null, Role[]][]) {
       await expect(make("refused", role, extraRoles)).rejects.toThrow();
     }
   });

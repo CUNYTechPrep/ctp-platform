@@ -75,6 +75,6 @@ describe("the session", () => {
   });
 
   it("is never for someone who isn't on the list", async () => {
-    expect(await signInAsSample(db, LOCAL, "guest.visitor@example.com")).toBeNull();
+    expect(await signInAsSample(db, LOCAL, "somebody.else@example.com")).toBeNull();
   });
 });

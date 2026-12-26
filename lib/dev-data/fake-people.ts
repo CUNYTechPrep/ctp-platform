@@ -38,7 +38,6 @@ export type FakeCounts = {
   mentors: number;
   alumni: number;
   staff: number;
-  recruiters: number;
   eplPartners: number;
 };
 
@@ -48,13 +47,12 @@ export const DEFAULT_COUNTS: FakeCounts = {
   mentors: 12,
   alumni: 10,
   staff: 3,
-  recruiters: 4,
   eplPartners: 4,
 };
 
 export const CURRENT_COHORT_SLUG = "spring-2027";
 export const PAST_COHORT_SLUG = "spring-2026";
-/** Organizations the generated recruiters and partners work at. prisma/seed.ts creates them. */
+/** Organizations the generated partners work at. prisma/seed.ts creates them. */
 export const FAKE_ORGANIZATIONS = [
   { slug: "northside-software", name: "Northside Software", kind: "EMPLOYER" },
   { slug: "harbor-health-tech", name: "Harbor Health Tech", kind: "EMPLOYER" },
@@ -266,15 +264,15 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
     });
   }
 
-  const addOrgPerson = (role: "RECRUITER" | "EPL_PARTNER", orgs: readonly (typeof FAKE_ORGANIZATIONS)[number][]) => {
+  const addPartner = () => {
     const id = nextIdentity();
-    const org = pick(random, orgs);
-    const title = role === "RECRUITER" ? "Technical recruiter" : "Partnerships lead";
+    const org = pick(random, partners);
+    const title = "Partnerships lead";
     people.push({
       name: id.name,
       email: id.email,
       githubLogin: null,
-      role,
+      role: "EPL_PARTNER",
       cohort: null,
       organization: { slug: org.slug, title },
       profile: {
@@ -288,8 +286,11 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
     });
   };
 
-  for (let i = 0; i < counts.recruiters; i += 1) addOrgPerson("RECRUITER", employers);
-  for (let i = 0; i < counts.eplPartners; i += 1) addOrgPerson("EPL_PARTNER", partners);
+  // The next four names were recruiters once. Passing over them keeps the partners the people they were.
+  const before = people.length;
+  for (let i = 0; i < 4; i += 1) addPartner();
+  people.length = before;
+  for (let i = 0; i < counts.eplPartners; i += 1) addPartner();
 
   return people;
 }

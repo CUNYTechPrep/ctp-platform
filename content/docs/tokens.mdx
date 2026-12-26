@@ -6,14 +6,37 @@ for: staff
 
 Tokens are pieces of words, and they're what the platform pays for. **Out** costs more than **in**. **Read from cache** is the part of **in** that Claude still had from a request just before, and it costs a tenth. **Put in cache** is the part it kept for the next one, and it costs a quarter more. Older replies didn't report them, so they say **Not reported**.
 
-1. Open [Tokens](/admin/tokens), and pick 7, 30 or 90 days.
-2. **Each day** shows if something changed, with a color for each kind of help. Point at a day for its number, or open the table under it.
-3. **What it was for** shows the kinds of help, and **Homework** shows the pieces that used the most.
-4. **Who used the most** is for spotting something odd, like a script. Using a lot isn't wrong, and the daily limits still hold.
+[Tokens](/admin/tokens) has five pages, in the menu on the left. On a phone, press **All tokens pages**.
+
+- **Overview** has everything together: each day, this month, and the **keys close to a limit**.
+- **Usage** has what every key used, for each model, person or key.
+- **Keys** has who has which key. Create one there, or stop one.
+- **Limits** has how much one key can use.
+- **Homework AI** has the help from Claude in the homework.
+
+## Usage
+
+[Usage](/admin/tokens/usage) has fellows' own keys and the platform's.
+
+1. Pick 7, 30 or 90 days, and what you want a line for: each **model**, **person** or **key**.
+2. To see less, pick a model, a person or a key, and press **Apply**. **Clear** takes that away.
+3. Press a heading to sort by it, and once more to turn the order around.
+
+- The percentage next to **Read from cache** is the share of **in** that came from the cache. Higher is cheaper.
+- The company that runs a model reports these numbers. Some don't, and then it says **Not reported**. That isn't the same as 0.
+- Your choices are in the address, so you can keep it or send it to other staff.
+
+## Homework AI
+
+[Homework AI](/admin/tokens/homework) is only about the help in the homework, such as the interviewer.
+
+- **Each day** shows if something changed, with a color for each kind of help. Point at a day for its number, or open the table under it.
+- **What it was for** shows the kinds of help, and **Homework** shows the pieces that used the most.
+- **Who used the most** is for spotting something odd, like a script. Using a lot isn't wrong, and the daily limits still hold.
 
 ## Claude Code
 
-**Claude Code this month** shows what each key spent, and where it ends up at this pace. The budget starts over on the 1st, at midnight UTC.
+**Claude Code this month**, on [Keys](/admin/tokens/keys), shows what each key spent, and where it ends up at this pace. The budget starts over on the 1st, at midnight UTC.
 
 - The keys nearest to their budget come first. **At this pace** is where each one ends up this month.
 - You can see the same graphs for one fellow. Press **AI help** on their profile or next to their name on the [People](/admin/people) page. If you're their instructor too, it says **Homework and AI help**.
@@ -47,7 +70,7 @@ Stopped keys and keys past their last day stay in the tables, and what they used
 
 ## Limits
 
-**Limits for each key** has every limit in one list: what holds now, whether staff set it, and a box to change it. Every key gets the same limits, also the ones that apps use. To change some:
+**Limits for each key**, on [Limits](/admin/tokens/limits), has every limit in one list: what holds now, whether staff set it, and a box to change it. Every key gets the same limits, also the ones that apps use. To change some:
 
 1. Type a number in dollars, credits or tokens. Leave a box empty for the default.
 2. Press **Save limits**, and look at the old and the new amounts.
@@ -69,7 +92,7 @@ When the classroom router doesn't answer, the list has no boxes. It shows what t
 - A prompt over the limit is refused, and costs nothing. The error says how long it was. The person can start a new chat, or send less at once.
 - A reply over its limit stops there, in the middle of a sentence if need be.
 
-To let one key send longer prompts, press **Prompt limit** next to it and type a number. Leave the box empty to take that away again. The table shows which keys have their own limit.
+To let one key send longer prompts, press **Prompt limit** next to it on [Keys](/admin/tokens/keys) and type a number. Leave the box empty to take that away again. The table shows which keys have their own limit.
 
 For Claude Code keys and for summaries, the count is an estimate. A prompt close to the limit can be refused a bit early, or get through.
 

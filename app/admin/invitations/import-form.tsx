@@ -16,7 +16,7 @@ import { allowedMethods } from "@/lib/auth/policy";
 import { CSV_MAX_BYTES, readCsvEmails, type CsvEmails } from "@/lib/invitations/csv";
 import { accountsIn, type ImportRow } from "@/lib/invitations/import-rows";
 import { EXPIRY_DEFAULT_DAYS, IMPORT_MAX, importSchema, type ImportInput } from "@/lib/invitations/schema";
-import { ROLE_LABELS, rolesInWords, type AccountRole } from "@/lib/roles";
+import { ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
 
 import { GrantFields, type Option } from "./grant-fields";
 
@@ -62,7 +62,7 @@ type Answer = { rows: ImportRow[]; seen: string };
 type Asked = Answer & { values: ImportInput };
 
 /** The rows of an upload by what happens to them. `done` is for after it was saved. */
-function Outcome({ rows, role, done }: { rows: ImportRow[]; role: AccountRole; done: boolean }) {
+function Outcome({ rows, role, done }: { rows: ImportRow[]; role: Role; done: boolean }) {
   const label = ROLE_LABELS[role];
   const say = (row: ImportRow) => ("name" in row && row.name.trim() ? `${row.name} (${row.email})` : row.email);
   const nothing = (why: string) => rows.filter((row) => row.will === "nothing" && row.why === why);
@@ -119,7 +119,7 @@ export function ImportForm({ cohorts, organizations }: { cohorts: Option[]; orga
     defaultValues: { emails: [], cohortId: "", organizationId: "", expiresInDays: EXPIRY_DEFAULT_DAYS, seen: null },
   });
   const { isSubmitting } = form.formState;
-  const role = form.watch("role") as AccountRole | undefined;
+  const role = form.watch("role") as Role | undefined;
   const count = found?.emails.length ?? 0;
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {

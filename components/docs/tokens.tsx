@@ -1,4 +1,4 @@
-import { ACCOUNT_ROLES, ROLE_LABELS, type AccountRole } from "@/lib/roles";
+import { ROLES, ROLE_LABELS, type Role } from "@/lib/roles";
 
 // Literal class names on purpose: Tailwind only generates classes it can read
 // in full, so swatches must not build them from a variable.
@@ -29,7 +29,7 @@ const COLOR_SWATCHES = [
   { name: "chart-5", className: "bg-chart-5" },
 ] as const;
 
-const ROLE_SWATCHES: Record<AccountRole, { token: string; className: string }> = {
+const ROLE_SWATCHES: Record<Role, { token: string; className: string }> = {
   FELLOW: { token: "role-fellow", className: "bg-role-fellow text-role-fellow-foreground" },
   MENTOR: { token: "role-mentor", className: "bg-role-mentor text-role-mentor-foreground" },
   ALUMNI: { token: "role-alumni", className: "bg-role-alumni text-role-alumni-foreground" },
@@ -49,7 +49,7 @@ function Swatch({ name, className }: { name: string; className: string }) {
   );
 }
 
-function RoleSwatch({ role }: { role: AccountRole }) {
+function RoleSwatch({ role }: { role: Role }) {
   const swatch = ROLE_SWATCHES[role];
   return (
     <div className="flex flex-col gap-2">
@@ -79,7 +79,7 @@ export function ColorTokens() {
 export function RoleColors() {
   return (
     <div className="grid grid-cols-2 my-5 gap-4 sm:grid-cols-4 lg:grid-cols-7">
-      {ACCOUNT_ROLES.map((role) => (
+      {ROLES.map((role) => (
         <RoleSwatch key={role} role={role} />
       ))}
     </div>

@@ -125,6 +125,29 @@ Cloudflare token, which can deploy any Worker on the account. With required
 reviewers, a reviewer approves each preview after glancing at the PR's changes
 to `.github/`. Keep secrets in environments, never at repo level.
 
+### Search engines and AI crawlers
+
+The platform stays out of both. CTP's main site doesn't, so nothing here is set for the whole domain.
+
+- **Search engines:** every answer has `X-Robots-Tag: noindex, nofollow, noarchive` (`lib/robots.ts`). The page-error gate fails a page or route without it.
+- **`public/robots.txt`** turns crawlers away, AI ones by name. Googlebot and Bingbot may open pages, or they would never see the `noindex`. Link previews may open `/people/` and profile pictures. There's no sitemap.
+- Both count for the platform's own address only, and both only ask.
+
+To block AI crawlers when the platform has its address, add a rule in Cloudflare. Pick the domain, then
+**Security → Security rules → Create rule → Custom rules**, with the action **Block** and this expression:
+
+```
+(http.host eq "platform.example.org" and (
+  http.user_agent contains "GPTBot" or http.user_agent contains "ChatGPT-User" or http.user_agent contains "OAI-SearchBot" or
+  http.user_agent contains "ClaudeBot" or http.user_agent contains "Claude-User" or http.user_agent contains "Claude-SearchBot" or
+  http.user_agent contains "CCBot" or http.user_agent contains "PerplexityBot" or http.user_agent contains "Perplexity-User" or
+  http.user_agent contains "Bytespider" or http.user_agent contains "Amazonbot" or http.user_agent contains "meta-externalagent" or
+  http.user_agent contains "DeepSeekBot" or http.user_agent contains "Diffbot" or http.user_agent contains "MistralAI-User"))
+```
+
+- Put the platform's real host name in the first line.
+- Don't turn on Cloudflare's own AI crawler switch or its managed `robots.txt`. Those are for the whole domain, the main site too.
+
 ### Check it
 
 1. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in. This

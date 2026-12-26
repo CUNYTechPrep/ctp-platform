@@ -100,8 +100,8 @@ export function ClosedAccountView({ account: { name, email, githubLogin, roles, 
           <>
             <p className="text-muted-foreground">
               Turned off before the account was closed. What they used is on the{" "}
-              <Link href="/admin/tokens" className="text-link underline underline-offset-4">
-                Tokens page
+              <Link href="/admin/tokens/keys" className="text-link underline underline-offset-4">
+                Keys page
               </Link>
               .
             </p>

@@ -20,13 +20,13 @@ other app table in production, even as a developer.
 
 | What | Count | Source |
 | --- | --- | --- |
-| Hand-written users, one per role (the page-error gate and Storybook sign in as these) | 7 | `prisma/seed.ts` |
+| Hand-written users, one per role (the page-error gate and Storybook sign in as these) | 5 | `prisma/seed.ts` |
 | Web dev fellows in Spring 2027 | 44 | `lib/dev-data/fake-people.ts` |
 | Data science fellows in Spring 2027 | 16 | same |
 | Mentors in Spring 2027 | 12 | same |
 | Alumni from Spring 2026, some at a seeded employer | 10 | same |
 | Staff | 3 | same |
-| Recruiters and EPL partners at four seeded organizations | 8 | same |
+| EPL partners at the seeded partner organizations | 4 | same |
 | A removed account (`status = CLOSED`) with one piece of homework | 1 | `prisma/seed.ts` |
 
 Everyone is invented: names drawn from fixed lists, `@example.com` addresses,

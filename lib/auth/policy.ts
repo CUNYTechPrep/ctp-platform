@@ -10,13 +10,13 @@
 // - EPL_PARTNER: magic link only.
 // - With several roles, a method has to be allowed by every one of them. So the
 //   stricter role wins, and roles with no method in common can't go together.
-// - RECRUITER, GUEST: no account, so no method. They look at the public pages.
+// - An account without a role yet has no method. It gets a role from an invitation, or not at all.
 // - Roles come from invitations. Anyone else is refused, unless they use GitHub
 //   and the login is in BOOTSTRAP_STAFF_GITHUB_LOGINS, which makes them STAFF while
 //   nobody on staff can sign in yet.
 // - SUSPENDED and CLOSED users cannot sign in, whatever invitation or list they are on.
 
-import { ROLE_LABELS, canHaveAccount, rolesOf, type Role } from "../roles";
+import { ROLE_LABELS, rolesOf, type Role } from "../roles";
 
 export const AUTH_METHODS = ["github", "magic-link"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
@@ -27,8 +27,6 @@ const METHODS_BY_ROLE: Record<Role, readonly AuthMethod[]> = {
   MENTOR: ["github", "magic-link"],
   ALUMNI: ["github", "magic-link"],
   EPL_PARTNER: ["magic-link"],
-  RECRUITER: [],
-  GUEST: [],
 };
 
 export function allowedMethods(role: Role): readonly AuthMethod[] {
@@ -58,7 +56,7 @@ export function signInWords(roles: readonly Role[], githubLogin: string | null):
 
 export type UserStatus = "ACTIVE" | "SUSPENDED" | "CLOSED";
 
-export type ExistingUser = { role: Role; extraRoles: readonly Role[]; status: UserStatus };
+export type ExistingUser = { role: Role | null; extraRoles: readonly Role[]; status: UserStatus };
 
 export type InvitationGrant = { id: string; role: Role };
 
@@ -93,8 +91,8 @@ export type DecideInput = {
 /**
  * Decides one sign-in. Order matters:
  * 1. A suspended or closed user is refused before anything else.
- * 2. A stored role that comes with an account is kept. Anyone else (a new person,
- *    or a stored GUEST or RECRUITER) takes the role from an invitation or from the
+ * 2. A stored role is kept. Anyone else (a new person, or an account that has no
+ *    role yet) takes the role from an invitation or from the
  *    bootstrap list (GitHub only). With neither, they are refused as not invited.
  * 3. The resolved role must allow the method, and so must every other role they have.
  */
@@ -107,10 +105,10 @@ export function decideSignIn(input: DecideInput): SignInDecision {
 
   let role: Role;
   let roleSource: RoleSource;
-  if (existing && canHaveAccount(existing.role)) {
+  if (existing?.role) {
     role = existing.role;
     roleSource = "existing";
-  } else if (invitation && canHaveAccount(invitation.role)) {
+  } else if (invitation) {
     role = invitation.role;
     roleSource = "invitation";
   } else if (method === "github" && bootstrapStaff) {
