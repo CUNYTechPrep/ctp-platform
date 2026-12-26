@@ -2,6 +2,7 @@
 // writes a row the Data teams can read through analytics.events, and the
 // database refuses a name that breaks the convention even if the app check is
 // bypassed. Rows are removed in afterAll.
+import { createHash } from "node:crypto";
 import "dotenv/config";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -34,7 +35,7 @@ describe("events table", () => {
     try {
       await sql.query("SET LOCAL ROLE ctp_data_reader");
       const { rows } = await sql.query(
-        "select event_name, module, subject_type, properties from analytics.events where subject_id = $1",
+        "select event_name, module, subject_type, properties from analytics.events where subject_id = md5($1)",
         [SUBJECT],
       );
       expect(rows).toEqual([
@@ -55,9 +56,10 @@ describe("events table", () => {
       await sql.query("BEGIN");
       await sql.query("SET LOCAL ROLE ctp_data_reader");
       const { rows } = await sql.query("select event_name, person_id, subject_id from analytics.events where person_id = any($1) order by event_name", [[owner.id, viewer.id]]);
+      // The id itself holds the moment the profile was made, which analytics.profiles shows next to its owner.
       expect(rows).toEqual([
         { event_name: "core.profile.updated", person_id: owner.id, subject_id: null },
-        { event_name: "core.profile.viewed", person_id: viewer.id, subject_id: owner.profile!.id },
+        { event_name: "core.profile.viewed", person_id: viewer.id, subject_id: createHash("md5").update(owner.profile!.id).digest("hex") },
       ]);
     } finally {
       await sql.query("ROLLBACK");

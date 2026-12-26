@@ -79,8 +79,9 @@ fellow's message would get past a name check.
 
 - Data teams: `analytics.events` (`event_id`, `event_name`, `module`,
   `person_id`, `subject_type`, `subject_id`, `properties`, `occurred_at`). See
-  [data-teams.md](data-teams.md). `subject_id` is empty when someone changed
-  their own profile, so it can't be matched to a page that somebody opened.
+  [data-teams.md](data-teams.md). For a profile, `subject_id` is a code
+  that's the same for every visit to that page, and it's empty when someone changed their own.
+  So it can't be matched to a person.
 - App code: `db.event.findMany(...)` with the indexes on `(name, occurredAt)`,
   `(module, occurredAt)`, `actorId`, `(subjectType, subjectId)` and `occurredAt`.
 
