@@ -303,7 +303,7 @@ to try next time. They choose what goes in their entry.
   reply. Each quote has to be in the log, and nothing can grade them.
 - The log and the suggestions aren't saved. `log_reads` has a row for each one read,
   for the limit of five a day and what it cost in tokens.
-- With no Haiku, the page says what to look for.
+- With no Haiku, the button is “What to look for”, and opens a list of moments to find.
 
 **Asking to be excused** (`lib/homework/excuses.ts`) is the other choice for every
 item, before or after it's due. The fellow writes a reason, and the section's TA or

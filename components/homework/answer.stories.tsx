@@ -415,13 +415,17 @@ export const WeeklyEntryPickTurns: Story = {
     const canvas = within(canvasElement);
     const agents = within(canvas.getByRole("group", { name: "Agents" }));
     await userEvent.click(agents.getByRole("button", { name: "Help me pick a part" }));
+    const top = (element: HTMLElement) => element.getBoundingClientRect().top;
+    const turns = agents.getByLabelText("A few turns from your agent log");
+    await expect(top(agents.getByLabelText("The whole session"))).toBeLessThan(top(agents.getByText("A few turns from your agent log")));
+    await expect(top(agents.getByText("A few turns from your agent log"))).toBeLessThan(top(turns));
     await userEvent.click(agents.getByLabelText("The whole session"));
     await userEvent.paste(`You: ${"Add a search box to the list of parts. ".repeat(6)}\n\nYou: ${quote}`);
     await userEvent.click(agents.getByRole("button", { name: "Look it over" }));
     await userEvent.click(await agents.findByRole("button", { name: "Send it and get suggestions" }));
     const addTo = within(await agents.findByRole("group", { name: "Add to your entry" }));
     await userEvent.click(addTo.getByRole("button", { name: "Agents" }));
-    await expect(agents.getByLabelText("A few turns from your agent log")).toHaveValue(quote);
+    await expect(turns).toHaveValue(quote);
     await expect(agents.getByText("Added to Agents.")).toBeVisible();
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: quote } } })), { timeout: 3_000 });
   },
@@ -476,7 +480,14 @@ export const WeeklyEntryNoOneHelped: Story = {
   },
 };
 
-export const WeeklyEntryClosed: Story = { args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } } };
+export const WeeklyEntryClosed: Story = {
+  args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } },
+  play: async ({ canvasElement }) => {
+    const agents = within(within(canvasElement).getByRole("group", { name: "Agents" }));
+    await expect(agents.getByLabelText("A few turns from your agent log")).toHaveAttribute("readonly");
+    await expect(agents.queryByRole("button", { name: /Help me pick a part|What to look for/ })).toBeNull();
+  },
+};
 
 /** A small task: the work is in a repo, and only its link is turned in. */
 export const RepoLink: Story = {

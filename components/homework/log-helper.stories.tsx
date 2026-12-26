@@ -42,16 +42,18 @@ export const FromLogToEntry: Story = {
     await userEvent.paste(LOG);
     await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
     const ready = await canvas.findByLabelText<HTMLTextAreaElement>("This is what goes to Claude");
+    await expect(ready).toHaveFocus();
     await expect(ready.value).toContain("PASSWORD=[hidden]");
     await expect(canvas.getByText(/^1 thing that looks like a key/)).toBeVisible();
     await expect(post).not.toHaveBeenCalled();
     await userEvent.type(ready, "\ntoken: made-up-too");
     await userEvent.click(canvas.getByRole("button", { name: "Send it and get suggestions" }));
     await waitFor(() => expect(canvas.getByText(/You kept the change small/)).toBeVisible());
+    await expect(canvas.getByRole("group", { name: "Suggestions" })).toHaveFocus();
     await expect(JSON.stringify(post.mock.calls)).not.toContain("made-up");
     await userEvent.click(canvas.getByRole("button", { name: "Ownership" }));
     await expect(onUse).toHaveBeenCalledWith("No, only touch the search file.", "ownership");
-    await expect(canvas.getByText("Added to Ownership.")).toBeVisible();
+    await expect(canvas.getByText("Added to Ownership.")).toHaveFocus();
   },
 };
 
@@ -105,6 +107,37 @@ export const CantAnswer: Story = {
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("can't answer right now"));
     await expect(canvas.getByLabelText("This is what goes to Claude")).toBeVisible();
     await expect(canvas.getByText("You noticed something wrong before it went out.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+    await expect(canvas.getByLabelText("The whole session")).toHaveFocus();
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+/** They can close it and write on. The button says when the answer is there, and the keyboard stays where they are. */
+export const ClosedWhileReading: Story = {
+  render: (args) => (
+    <>
+      <LogHelper {...args} />
+      <input aria-label="Another box" />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    let answer: (value: Awaited<ReturnType<Post>>) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const canvas = within(canvasElement);
+    await open(canvas);
+    await userEvent.click(canvas.getByLabelText("The whole session"));
+    await userEvent.paste(LOG);
+    await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Send it and get suggestions" }));
+    await open(canvas);
+    await expect(canvas.getByRole("status")).toHaveTextContent("Reading your log…");
+    await userEvent.type(canvas.getByLabelText("Another box"), "On I go");
+    answer({ status: 200, data: { advice } });
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Your suggestions are ready."));
+    await expect(canvas.getByLabelText("Another box")).toHaveFocus();
+    await open(canvas);
+    await expect(canvas.getByText(/You kept the change small/)).toBeVisible();
   },
 };
 
