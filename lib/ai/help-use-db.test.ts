@@ -20,7 +20,7 @@ const NOW = new Date("2027-02-10T17:00:00Z");
 const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
 const ids = { ana: "", ben: "", cohort: "", item: "" };
-const spend = (id: string, used: number) => ({ id: `${RUN}-${id}`, name: `code-${id}`, used, limit: 5 });
+const spend = (id: string, used: number) => ({ id: `${RUN}-${id}`, name: `code-${id}`, used, limit: 10 });
 const router = vi.fn(async (): Promise<CodeUse> => ({ state: "ok", keys: [spend("ana", 4), spend("ana2", 2), spend("ben", 1)], models: [] }));
 const load = (reader: Parameters<typeof loadHelpUse>[1], fellowId = ids.ana, read = router) => loadHelpUse(db, reader, fellowId, NOW, read);
 

@@ -17,7 +17,7 @@ const RUN = randomUUID().slice(0, 8);
 const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
-const code = { value: 5, default: 5, set: false, max: 100, unit: "usd", period: "month" };
+const code = { value: 10, default: 10, set: false, max: 90, unit: "usd", period: "month" };
 const good = { limits: { vision: { ...code, value: null, default: null }, code, "from-later": code }, changed: null };
 const answers = (body: unknown, status = 200) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
 let staff = "";
@@ -44,7 +44,7 @@ afterAll(async () => {
 describe("readRouterLimits", () => {
   it("asks next to the list of keys, and leaves out what it has no name for", async () => {
     const fetcher = answers(good);
-    expect(await readRouterLimits(router, fetcher)).toEqual({ state: "ok", limits: [{ name: "code", value: 5, standard: 5, set: false, max: 100, unit: "usd", period: "month" }, { name: "vision", value: null, standard: null, set: false, max: 100, unit: "usd", period: "month" }] });
+    expect(await readRouterLimits(router, fetcher)).toEqual({ state: "ok", limits: [{ name: "code", value: 10, standard: 10, set: false, max: 90, unit: "usd", period: "month" }, { name: "vision", value: null, standard: null, set: false, max: 90, unit: "usd", period: "month" }] });
     expect(fetcher).toHaveBeenCalledWith("https://router.example/admin/limits", expect.objectContaining({ method: "GET", redirect: "manual", headers: expect.objectContaining({ authorization: "Bearer made-up-token" }) }));
   });
 

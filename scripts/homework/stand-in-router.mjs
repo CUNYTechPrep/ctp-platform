@@ -58,27 +58,27 @@ const TROUBLE = {
 };
 
 /** Made-up Claude Code spending. The first six ids are given to made-up fellows by the seed. */
-const CODE_KEYS = [4.2, 1.35, 5, 2.6, 0.4, 0, 3.1].map((used, index) => ({
+const CODE_KEYS = [8.4, 2.7, 10, 5.2, 0.8, 0, 6.2].map((used, index) => ({
   id: `0000000${index + 1}`,
   name: `code-${index + 1}`,
   scopes: ["code"],
   code_usd_used_this_month: used,
-  code_usd_per_month: 5,
+  code_usd_per_month: 10,
 }));
 
 const limit = (value, max, more = {}) => ({ value, default: value, set: false, max, unit: "usd", period: "month", ...more });
 const LIMITS = {
-  code: limit(5, 100),
-  claude: limit(0.5, 10, { period: "hour" }),
-  generate: limit(null, 20),
-  vision: limit(null, 20),
-  summarize: limit(1, 20),
-  image: limit(2, 50),
-  speak: limit(6000, 120_000, { unit: "credits" }),
-  transcribe: limit(1, 20),
-  embed: limit(1, 20),
-  decide: limit(1, 20),
-  safety: limit(1, 20),
+  code: limit(10, 90),
+  claude: limit(3, 30, { period: "hour" }),
+  generate: limit(null, 30),
+  vision: limit(null, 30),
+  summarize: limit(3, 30),
+  image: limit(3, 40),
+  speak: limit(4000, 50_000, { unit: "credits" }),
+  transcribe: limit(3, 30),
+  embed: limit(3, 30),
+  decide: limit(3, 30),
+  safety: limit(3, 30),
 };
 
 createServer(async (request, response) => {
@@ -90,7 +90,7 @@ createServer(async (request, response) => {
     if (request.method === "GET") return response.end(JSON.stringify({ keys: CODE_KEYS }));
     const { name, scopes = ["generate", "vision"], expires } = JSON.parse(body);
     const id = randomBytes(4).toString("hex");
-    CODE_KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 5 });
+    CODE_KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 10 });
     return response.writeHead(201).end(JSON.stringify({ id, name, scopes, expires, key: `sk-made-up-${id}` }));
   }
   if (["GET", "PUT"].includes(request.method) && request.url === "/admin/limits") {

@@ -8,8 +8,8 @@ const meta = { title: "Pages/RouterLimits", parameters: { layout: "padded" } } s
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const limit = (name: RouterLimit["name"], more: Partial<RouterLimit> = {}): RouterLimit => ({ name, value: 1, standard: 1, set: false, max: 20, unit: "usd", period: "month", ...more });
-const limits = [limit("code", { value: 5, standard: 5, max: 100 }), limit("claude", { value: 0.5, standard: 0.5, max: 10, period: "hour" }), limit("vision", { value: null, standard: null }), limit("image", { value: 3, standard: 2, set: true, max: 50 }), limit("speak", { value: 6000, standard: 6000, max: 120_000, unit: "credits" })];
+const limit = (name: RouterLimit["name"], more: Partial<RouterLimit> = {}): RouterLimit => ({ name, value: 3, standard: 3, set: false, max: 30, unit: "usd", period: "month", ...more });
+const limits = [limit("code", { value: 10, standard: 10, max: 90 }), limit("claude", { value: 3, standard: 3, max: 30, period: "hour" }), limit("vision", { value: null, standard: null }), limit("image", { value: 4, standard: 3, set: true, max: 40 }), limit("speak", { value: 4000, standard: 4000, max: 50_000, unit: "credits" })];
 
 /** Only the boxes that changed are sent. An empty one goes back to the default. */
 export const Limits: Story = {
@@ -20,15 +20,15 @@ export const Limits: Story = {
     const save = canvas.getByRole("button", { name: "Save limits" });
     try {
       await expect(save).toBeDisabled();
-      await expect(canvas.getByLabelText("Making images")).toHaveValue("3");
+      await expect(canvas.getByLabelText("Making images")).toHaveValue("4");
       await expect(canvas.getByLabelText("Claude Code")).toHaveValue("");
-      await expect(canvas.getByLabelText("Claude Code")).toHaveAccessibleDescription("dollars a month Default: $5.00");
+      await expect(canvas.getByLabelText("Claude Code")).toHaveAccessibleDescription("dollars a month Default: $10.00");
       await expect(canvas.getByLabelText("Looking at images")).toHaveAccessibleDescription("dollars a month Default: no limit of its own");
       await userEvent.type(canvas.getByLabelText("Speech"), "10.5");
       await expect(canvas.getByLabelText("Speech")).toHaveAccessibleDescription("credits a month Type a whole number.");
       await expect(save).toBeDisabled();
       await userEvent.clear(canvas.getByLabelText("Speech"));
-      await userEvent.type(canvas.getByLabelText("Claude Code"), "101");
+      await userEvent.type(canvas.getByLabelText("Claude Code"), "91");
       await expect(canvas.getByLabelText("Claude Code")).toBeInvalid();
       await userEvent.clear(canvas.getByLabelText("Claude Code"));
       await userEvent.type(canvas.getByLabelText("Claude Code"), "7.5");
