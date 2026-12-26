@@ -476,8 +476,9 @@ export const WithTheInterviewer: Story = {
   )],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const [problem, chat, turnIn] = [canvas.getByText("Find the longest name in the list."), canvas.getByRole("log", { name: "Chat with the interviewer" }), canvas.getByRole("button", { name: "Turn in" })].map((part) => part.getBoundingClientRect());
-    await expect(chat!.top).toBeGreaterThan(problem!.bottom - 1);
+    const log = canvas.getByRole("log", { name: "Chat with the interviewer" });
+    await expect(within(log).getByText("Find the longest name in the list.")).toBeVisible();
+    const [chat, turnIn] = [log, canvas.getByRole("button", { name: "Turn in" })].map((part) => part.getBoundingClientRect());
     if (window.innerWidth >= 1024) await expect(chat!.right).toBeLessThan(turnIn!.left);
   },
 };
@@ -489,10 +490,10 @@ export const DrawingWithTheInterviewer: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const place = (part: HTMLElement) => part.getBoundingClientRect();
-    const [problem, chat, drawing, draw] = [canvas.getByText("Draw the tables for a library."), canvas.getByRole("log", { name: "Chat with the interviewer" }), canvas.getByRole("group", { name: /^Your diagram/ }), canvas.getByRole("log", { name: "What you asked to draw" })].map(place);
+    const [chat, drawing, draw] = [canvas.getByRole("log", { name: "Chat with the interviewer" }), canvas.getByRole("group", { name: /^Your diagram/ }), canvas.getByRole("log", { name: "What you asked to draw" })].map(place);
+    await expect(within(canvas.getByRole("log", { name: "Chat with the interviewer" })).getByText("Draw the tables for a library.")).toBeVisible();
     await expect(drawing!.top).toBeGreaterThan(chat!.bottom);
     if (window.innerWidth >= 1024) {
-      await expect(chat!.left).toBeGreaterThan(problem!.right - 1);
       await expect(draw!.left).toBeGreaterThan(drawing!.right);
     }
   },
