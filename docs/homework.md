@@ -257,6 +257,7 @@ Each piece of a system has the shape people give it on a whiteboard (`lib/homewo
 a window for a browser, a cylinder for a database, one on its side for a queue, stacked pages for
 file storage and a cloud for an outside service. The rest are boxes with an icon. Arrows go around
 the pieces and next to each other (`diagram-routes.ts`), and ones on a column stay on its row.
+A drawing looks at 100,000 ways at most. With more, the arrows that are left take a direct way.
 Boxes snap to a grid of dots, 20 apart (`diagram-grid.ts`). A drawing from before that goes on the
 grid when it's opened to work on, and is saved that way with the next change.
 
