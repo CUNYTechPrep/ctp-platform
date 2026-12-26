@@ -176,8 +176,8 @@ export const ChangingAndRemoving: Story = {
   },
 };
 
-/** Clicking a table opens its form, and what they changed is kept when they click the next thing. */
-export const ClickToChange: Story = {
+/** A double click opens the form. After that one click goes to the next thing, and what they changed is kept. */
+export const DoubleClickToChange: Story = {
   args: { initial: cards },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -188,7 +188,12 @@ export const ClickToChange: Story = {
     await expect([dots("pets"), dots("people")]).toEqual(["0", "0"]);
     await userEvent.type(box("Name"), "vets");
 
+    // One click only picks it.
     await userEvent.click(table("pets"));
+    await expect(canvas.queryByRole("form", { name: /^Change/ })).toBeNull();
+    await expect(box("Name")).toHaveValue("vets");
+    await expect([dots("pets"), dots("people")]).toEqual(["1", "0"]);
+    await userEvent.dblClick(table("pets"));
     await expect(box("Name")).toHaveFocus();
     await expect([dots("pets"), dots("people")]).toEqual(["1", "0"]);
     // Its name is selected, so typing is renaming.
@@ -217,7 +222,7 @@ export const ChangingAnArrow: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvasElement.querySelector(".react-flow__edge")).not.toBeNull());
-    await fireEvent.click(canvasElement.querySelector(".react-flow__edge")!);
+    await fireEvent.dblClick(canvasElement.querySelector(".react-flow__edge")!);
     await expect(canvas.getByRole("form", { name: /^Change the arrow from pets to people/ })).toBeVisible();
     const says = canvas.getByRole("textbox", { name: "What it says (optional)" });
     await expect(says).toHaveFocus();
@@ -274,6 +279,7 @@ export const TwoDrawings: Story = {
     await userEvent.click(pets(two!));
     await waitFor(() => expect(pets(one!)).toHaveClass("selected"));
     // In the name's box these are about the name. Out of it, they're about the table.
+    await userEvent.dblClick(pets(two!));
     await expect(two!.parentElement!.parentElement!.querySelector("input")).toHaveFocus();
     await userEvent.keyboard("{Delete}");
     await expect(pets(two!)).toBeVisible();

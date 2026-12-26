@@ -105,7 +105,7 @@ export const UndoAfterMovingATable: Story = {
   },
 };
 
-/** Clicking a table goes to its form. The chat, and what they were typing in it, is still there after. */
+/** A double click on a table goes to its form. The chat, and what they were typing in it, is still there after. */
 export const ChatAndPalette: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await describeIt(canvasElement);
@@ -114,12 +114,17 @@ export const ChatAndPalette: Story = {
     await expect(canvas.queryByRole("form")).toBeNull();
     const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
     await userEvent.click(table);
+    await expect(canvas.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.dblClick(table);
     await expect(canvas.getByRole("tab", { name: "Palette" })).toHaveAttribute("aria-selected", "true");
     await expect(canvas.getByRole("form", { name: /^Change people/ })).toBeVisible();
     await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveFocus();
     await userEvent.keyboard("owners{Enter}");
     await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.data.label).toBe("owners"));
     await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
+    // Palette is open now, so one click is enough.
+    await userEvent.click(table);
+    await expect(canvas.getByRole("form", { name: /^Change owners/ })).toBeVisible();
 
     await userEvent.click(canvas.getByRole("tab", { name: "Chat" }));
     await expect(canvas.getByLabelText(BOX)).toHaveValue("and a vets table");

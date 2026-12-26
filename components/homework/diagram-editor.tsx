@@ -368,6 +368,13 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
     setTab("palette");
   }
 
+  /** One click only picks something. With the forms already open, they go along to it. The focus stays in the drawing, for the arrow keys and Delete. */
+  function switchTo(event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }, next: Omit<Picked, "focus">) {
+    // With one of these held they're picking a few to move together.
+    if (event.shiftKey || event.metaKey || event.ctrlKey) return;
+    if (onDescribe ? tab === "palette" : picked) open({ ...next, focus: false });
+  }
+
   /** Back to adding things. */
   function leave() {
     if (!picked) return;
@@ -534,9 +541,11 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
             onConnect={({ source, target, sourceHandle, targetHandle }) => addArrow({ source, target, sourceColumn: columnOf(sourceHandle), targetColumn: columnOf(targetHandle) })}
             onConnectStart={() => setConnecting(true)}
             onConnectEnd={() => setConnecting(false)}
-            // With one of these held they're picking a few to move together. A drag isn't a click, so it opens nothing.
-            onNodeClick={(event, { id }) => !(event.shiftKey || event.metaKey || event.ctrlKey) && open({ type: "piece", id, focus: hasMouse() })}
-            onEdgeClick={(event, { id }) => !(event.shiftKey || event.metaKey || event.ctrlKey) && open({ type: "arrow", id, focus: hasMouse() })}
+            onNodeClick={(event, { id }) => switchTo(event, { type: "piece", id })}
+            onEdgeClick={(event, { id }) => switchTo(event, { type: "arrow", id })}
+            onNodeDoubleClick={(_event, { id }) => open({ type: "piece", id, focus: hasMouse() })}
+            onEdgeDoubleClick={(_event, { id }) => open({ type: "arrow", id, focus: hasMouse() })}
+            zoomOnDoubleClick={false}
             onNodeDragStart={(_event, { id }) => picked && picked.id !== id && leave()}
             onPaneClick={leave}
             onDelete={(gone) => say(`Removed ${[...gone.nodes.map(({ data }) => data.label), ...(gone.nodes.length === 0 ? gone.edges.map(({ source, target }) => `the arrow from ${nameOf(source)} to ${nameOf(target)}`) : [])].join(", ")}.`)}
@@ -576,7 +585,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe }: 
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        Click a {kinds.length > 1 ? "piece" : "table"} or an arrow to change it. Drag a {kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. To draw an arrow, click one and drag from a dot on it to a dot on another.
+        Double-click a {kinds.length > 1 ? "piece" : "table"} or an arrow to change it. Drag a {kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. To draw an arrow, click a {kinds.length > 1 ? "piece" : "table"} once and drag from a dot on it to a dot on another.
         {onDescribe ? " Palette has forms for all of it." : " The forms do the same without a mouse."}
         {kinds.includes("table") && " An arrow between two tables is dashed until it's on a column."}
       </p>
