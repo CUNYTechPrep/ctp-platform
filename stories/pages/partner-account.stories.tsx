@@ -89,7 +89,7 @@ export const TooFew: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("There isn't enough use yet to show")).toBeVisible();
     await expect(canvas.queryByText(/%$/)).toBeNull();
-    await expect(canvas.getByText("No month is over yet.")).toBeVisible();
+    await expect(canvas.getByText("No full month yet.")).toBeVisible();
   },
 };
 

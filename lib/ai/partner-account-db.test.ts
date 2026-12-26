@@ -67,7 +67,7 @@ const loadMine = async (who = "pat", picked?: string, fetcher?: typeof fetch, at
 const forgetShares = () => db.backendShare.deleteMany({ where: { backend: { in: [MINE, THEIRS] } } });
 
 beforeAll(async () => {
-  for (const [name, role] of [["pat", "EPL_PARTNER"], ["quinn", "EPL_PARTNER"], ["new", "EPL_PARTNER"], ["staff", "STAFF"], ["ta", "ALUMNI"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["cy", "FELLOW"], ["di", "FELLOW"], ["ed", "FELLOW"], ["fay", "FELLOW"], ["gus", "FELLOW"], ["gone", "FELLOW"]] as const) people[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `${name}-${RUN}@ctp-test.example`, role, status: name === "gone" ? "CLOSED" : "ACTIVE" } })).id;
+  for (const [name, role] of [["pat", "EPL_PARTNER"], ["quinn", "EPL_PARTNER"], ["new", "EPL_PARTNER"], ["late", "EPL_PARTNER"], ["staff", "STAFF"], ["ta", "ALUMNI"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["cy", "FELLOW"], ["di", "FELLOW"], ["ed", "FELLOW"], ["fay", "FELLOW"], ["gus", "FELLOW"], ["gone", "FELLOW"]] as const) people[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `${name}-${RUN}@ctp-test.example`, role, status: name === "gone" ? "CLOSED" : "ACTIVE" } })).id;
   await db.routerKey.createMany({ data: [["ana", "ana"], ["ana2", "ana"], ["ben", "ben"], ["ta", "ta"], ["ended", "ed"], ["off", "di"], ["cy", "cy"]].map(([id, who]) => ({ routerId: key(id!), kind: id === "ana2" ? ("MODELS" as const) : ("CODE" as const), userId: people[who!]! })) });
   const row = (id: string, who: string | null, addedAt: string, removedAt?: string, more: object = {}) => ({ backend: MINE, routerId: key(id), userId: who && people[who]!, fellow: true, addedAt: day(addedAt), removedAt: removedAt ? day(removedAt) : null, ...more });
   await db.backendKey.createMany({
@@ -83,7 +83,7 @@ beforeAll(async () => {
       row("cy", "cy", "2027-02-05", undefined, { backend: THEIRS }),
     ],
   });
-  await db.backendOwner.createMany({ data: [{ backend: MINE, userId: people.pat! }, { backend: CTP, userId: people.pat! }, { backend: THEIRS, userId: people.quinn! }, { backend: MINE, userId: people.staff! }, { backend: MINE, userId: people.ana! }] });
+  await db.backendOwner.createMany({ data: [{ backend: MINE, userId: people.pat! }, { backend: CTP, userId: people.pat! }, { backend: THEIRS, userId: people.quinn! }, { backend: MINE, userId: people.staff! }, { backend: MINE, userId: people.ana! }].map((row) => ({ ...row, createdAt: day("2026-12-01") })) });
 });
 beforeEach(async () => {
   asked.length = 0;
@@ -206,6 +206,32 @@ describe("what they see", () => {
       ["2027-01-05", "fay", true],
       ["2027-01-02", "Someone whose account is gone", true],
     ]);
+  });
+
+  it("starts when the owner was added", async () => {
+    const as = async (added: string, at?: Date) => {
+      await db.backendOwner.deleteMany({ where: { userId: people.late! } });
+      await db.backendOwner.create({ data: { backend: MINE, userId: people.late!, createdAt: day(added) } });
+      return (await loadMine("late", undefined, undefined, at)).account;
+    };
+    const events = ({ history }: { history: { day: string; name: string; added: boolean }[] }) => history.map(({ day, name, added }) => `${day} ${name.replace(` ${RUN}`, "")} ${added ? "added" : "removed"}`);
+
+    // Di was removed on the 20th of February. Fay and Gus were still there after that.
+    const march = await as("2027-02-25");
+    expect(events(march)).toEqual(["2027-03-09 ed removed", "2027-03-08 gus removed", "2027-03-07 fay removed"]);
+    expect(march.months).toEqual([]);
+    expect(asked.some(({ searchParams }) => searchParams.get("from")! < "2027-03-01")).toBe(false);
+
+    // By the 10th they were all gone, and Ed's key had ended.
+    const late = await as("2027-03-10");
+    expect(events(late)).toEqual([]);
+    for (const name of ["di", "ed", "fay", "gus"]) expect(JSON.stringify(late)).not.toContain(`${name} ${RUN}`);
+    expect(late.fellows).toEqual((await loadMine()).account.fellows);
+
+    // A month counts from its first day on.
+    const april = new Date("2027-04-03T12:00:00Z");
+    expect((await as("2027-03-01", april)).months!.map(({ month }) => month)).toEqual(["2027-03"]);
+    expect((await as("2027-03-02", april)).months).toEqual([]);
   });
 
   it("never has an exact amount of this month, what one fellow spends or could spend, a time, an email, a key, an id, or another account", async () => {

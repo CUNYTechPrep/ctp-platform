@@ -262,7 +262,8 @@ says that it isn't set up, and everything else works as before.
 - **`backend_keys`** has from when to when a key used an account, and who had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
 - **An owner's page** is `/partner`. `lib/ai/partner-account.ts` decides what goes there: the account's limits, the names of the
-  fellows who use it, and from `backend_keys` the days on which they were added and removed. Never an email, a key, what one fellow
+  fellows who use it, and from `backend_keys` the days on which they were added and removed. That and the months before start when
+  the owner was added (`backend_owners.created_at`). Never an email, a key, what one fellow
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
   404, the same as one that doesn't exist
 - **How much of it is used** comes from `lib/ai/account-usage.ts`, with `CLASSROOM_ROUTER_USAGE_TOKEN` and the router's usage database.
