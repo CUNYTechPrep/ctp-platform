@@ -4,7 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 
 import { Combobox } from "./combobox";
 
-const options = [{ value: "No one this week" }, { value: "Priya Shah", hint: "Friday" }, { value: "Samira Rivera", hint: "Tuesday" }, { value: "Theo Park", hint: "Tuesday" }];
+const options = [{ value: "No one this week", last: true }, { value: "Priya Shah", hint: "Friday" }, { value: "Samira Rivera", hint: "Tuesday" }, { value: "Theo Park", hint: "Tuesday" }];
 
 const meta = {
   title: "CTP/Combobox",
@@ -49,6 +49,23 @@ export const Types: Story = {
     await expect(box).toHaveValue("riv");
     await userEvent.keyboard("{ArrowDown}{ArrowUp}{Enter}");
     await expect(box).toHaveValue("Theo Park");
+  },
+};
+
+/** The answer that isn't a name is found from its first letter on, after the names. */
+export const NotAName: Story = {
+  args: { options: [...options, { value: "Noor Aziz", hint: "Friday" }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("combobox");
+    const shown = () => canvas.getAllByRole("option").map(({ textContent }) => textContent);
+    await userEvent.type(box, "th");
+    await expect(shown()).toEqual(["Theo ParkTuesday"]);
+    await userEvent.clear(box);
+    await userEvent.type(box, "no");
+    await expect(shown()).toEqual(["Noor AzizFriday", "No one this week"]);
+    await userEvent.type(box, " one");
+    await expect(shown()).toEqual(["No one this week"]);
   },
 };
 
