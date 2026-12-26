@@ -55,6 +55,12 @@ export const newestPlaces = ({ places }: HomeworkViewer) => places.filter(({ coh
 
 export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => newestPlaces(viewer).find(({ role }) => role === "FELLOW") ?? null;
 
+/** By their account role alone. The other roles have to look after a section. */
+const IN_PROGRAM: readonly Role[] = ["FELLOW", "STAFF"];
+
+/** Whether someone is in the program now (lib/auth/program.ts). `viewer` is null when their sections aren't loaded. */
+export const inProgram = (role: Role, viewer: Pick<HomeworkViewer, "places"> | null) => IN_PROGRAM.includes(role) || (role !== "GUEST" && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
+
 /** May read what fellows of this section turned in. */
 export function canReviewSection(viewer: HomeworkViewer, section: { id: string; cohortId: string }): boolean {
   return viewer.places.some(({ role, sectionId, cohortId }) => (role === "TA" && sectionId === section.id) || (role === "INSTRUCTOR" && cohortId === section.cohortId));

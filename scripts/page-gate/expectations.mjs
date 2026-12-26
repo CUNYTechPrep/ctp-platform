@@ -26,6 +26,9 @@ const STAFF_ONLY = {
   staff: page(),
 };
 
+/** The design system: fellows and staff, and TAs and instructors (lib/auth/program.ts has tests for those). */
+const PROGRAM_ONLY = { "signed-out": redirect("/sign-in"), guest: status(403), fellow: page(), staff: page() };
+
 /** Homework: for people in a section (the seeded fellow and staff are). Nobody else learns that it exists. */
 const SECTION_ONLY = {
   "signed-out": redirect("/sign-in"),
@@ -171,14 +174,14 @@ export const PAGES = {
     ],
   },
   "/design-system": {
-    variants: [{ name: "design system", path: "/design-system", matrix: ALL_COMBOS, expect: everyone(page()) }],
+    variants: [{ name: "design system", path: "/design-system", matrix: ALL_COMBOS, expect: PROGRAM_ONLY }],
   },
   "/design-system/code-runner": {
-    variants: [{ name: "code runner", path: "/design-system/code-runner", matrix: ALL_COMBOS, expect: everyone(page()) }],
+    variants: [{ name: "code runner", path: "/design-system/code-runner", matrix: ALL_COMBOS, expect: PROGRAM_ONLY }],
   },
   "/design-system/code-runner/checks": {
     // The checks only start when someone asks for them, so the gate sees the page at rest.
-    variants: [{ name: "code runner checks", path: "/design-system/code-runner/checks", expect: everyone(page()) }],
+    variants: [{ name: "code runner checks", path: "/design-system/code-runner/checks", expect: PROGRAM_ONLY }],
   },
   [UNKNOWN_URL]: {
     variants: [{ name: "not-found page", path: "/this-page-does-not-exist", expect: everyone(status(404)) }],

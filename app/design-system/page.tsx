@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { requireProgram } from "@/lib/auth/program";
 import { ACCOUNT_ROLES, ROLE_LABELS, type AccountRole } from "@/lib/roles";
 import { DialogDemo, DropdownDemo, SheetDemo, ToastDemo, TooltipDemo } from "./overlays";
 import { ProfileForm } from "./profile-form";
@@ -108,7 +109,8 @@ function RoleSwatch({ role }: { role: AccountRole }) {
   );
 }
 
-export default function DesignSystemPage() {
+export default async function DesignSystemPage() {
+  await requireProgram("/design-system");
   return (
     <div className="flex flex-col gap-10">
       <PageHeader

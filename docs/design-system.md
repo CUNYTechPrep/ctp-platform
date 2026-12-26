@@ -1,8 +1,9 @@
 # Design system
 
 The CTP design system is shadcn/ui on Tailwind v4, with CTP colour tokens and
-three bundled fonts. The look is called Five Boroughs Line. The showcase at `/design-system` shows every piece in both
-light and dark mode.
+three bundled fonts. The look is called Five Boroughs Line. The showcase
+at `/design-system` shows every piece in both light and dark mode. It's for fellows,
+staff, TAs and instructors (`requireProgram` in `lib/auth/program.ts`).
 
 ## Where things live
 
