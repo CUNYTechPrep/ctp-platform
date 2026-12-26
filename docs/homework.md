@@ -131,6 +131,13 @@ name and a higher number, so the page isn't taken for another tab. A save also
 says who opened the page and which version it shows. Work starts on that version,
 even if a newer one came out since.
 
+Until a save goes through, the page keeps what it holds in the browser (`lib/homework/kept-work.ts`),
+and says so when saving isn't working. It only asks before they leave when the browser won't keep it.
+The next time that fellow opens the problem in that browser, `components/homework/kept-answer.tsx`
+puts the work back and saves it. If the work was changed somewhere else since, they see both and pick
+one. The copy goes by the fellow's account, so nobody else who signs in is shown it. It's deleted
+once it's saved, or after 30 days.
+
 Turned-in work can change until it's due. Work that isn't turned in can still
 change after that.
 

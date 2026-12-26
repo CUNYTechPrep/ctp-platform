@@ -8,12 +8,11 @@ import { designAnswersSchema, usesAllowedKinds } from "./design-answers";
 import { claimsSchema, safeClaims } from "./entry";
 import { canStillChange, openTo } from "./fellow";
 import { toDatabase } from "./languages";
+import { isEarlierTry, SAVE_ID } from "./save-id";
 import { dueAt } from "./weeks";
 
 export const MAX_ANSWER_CHARS = 50_000;
 const text = z.string().max(MAX_ANSWER_CHARS, "That's longer than the 50,000 characters that fit.");
-/** A name for the tries since the last answer, and the number of this one. */
-const SAVE_ID = /^([\w-]{1,40})\.(\d{1,9})$/;
 export const saveIdSchema = z.string().regex(SAVE_ID).optional();
 
 export const draftSchema = z
@@ -37,12 +36,6 @@ export const draftSchema = z
 
 export type DraftInput = z.infer<typeof draftSchema>;
 export type SaveResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "wrong-kind" };
-
-/** Whether the last save was an earlier try of this one, whose answer got lost. A later try means that this one was overtaken. */
-export function isEarlierTry(last: string | null | undefined, now: string | undefined): boolean {
-  const [before, after] = [SAVE_ID.exec(last ?? ""), SAVE_ID.exec(now ?? "")];
-  return before !== null && after !== null && before[1] === after[1] && Number(before[2]) < Number(after[2]);
-}
 
 /** Always later than the last save, so a tab that is behind never holds the same date. */
 export const nextUpdate = (last: Date | undefined, now: Date): Date => (last && now <= last ? new Date(last.getTime() + 1) : now);
