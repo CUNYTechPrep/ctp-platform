@@ -50,6 +50,18 @@ export const OnYourOwnComputer: Story = {
   },
 };
 
+/** The home page, for whoever isn't signed in. */
+export const OnTheHomePage: Story = {
+  args: { title: "CTP Engineering Platform" },
+  parameters: { pathname: "/" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1, name: "CTP Engineering Platform" })).toBeVisible();
+    await expect(canvas.getByRole("button", GITHUB)).toBeEnabled();
+    await expect(canvas.queryByText("Roles")).toBeNull();
+  },
+};
+
 // Email path: validation first, then a request, then the check-email page.
 export const EmailInvalidThenFixed: Story = {
   play: async ({ canvasElement }) => {

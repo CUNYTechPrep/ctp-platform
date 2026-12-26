@@ -143,6 +143,7 @@ export async function runGate(options) {
             continue;
           }
           let status = null;
+          let robots = null;
           let error = null;
           try {
             const response = await context.request.fetch(`${worker.origin}${job.path}`, {
@@ -153,10 +154,11 @@ export async function runGate(options) {
               timeout: 15000,
             });
             status = response.status();
+            robots = response.headers()["x-robots-tag"] ?? null;
           } catch (e) {
             error = e.message.split("\n")[0];
           }
-          results.push({ ...base, status, ...judgeApi({ expect: job.expect, status, error }) });
+          results.push({ ...base, status, ...judgeApi({ expect: job.expect, status, error, robots }) });
         }
       } finally {
         await context.close();

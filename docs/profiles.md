@@ -78,7 +78,8 @@ same user's profile are resolved by the unique constraint: the loser reads the w
 
 Avatar, name ("New member" when there is none), role badge, headline, pronouns and location, bio, skills, links,
 and cohort and organization memberships. The owner also sees a "Visible to"
-line and an edit link. Signed-out visitors can open PUBLIC profiles.
+line and an edit link. Anyone with the link can open a PUBLIC profile.
+No signed-out page links to one, and search engines are asked not to list them ([deploys.md](deploys.md#search-engines-and-ai-crawlers)).
 
 A fellow's profile also has what they used of Claude's help, and what's left of their limits. Only
 that fellow and staff get it (`lib/ai/help-use.ts`), whatever the profile's visibility is.

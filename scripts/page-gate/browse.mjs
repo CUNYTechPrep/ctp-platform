@@ -59,7 +59,7 @@ export async function visit(context, { origin, path, judge, screenshotPath }) {
   page.on("response", (response) => {
     const request = response.request();
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
-      obs.navigations.push({ status: response.status(), url: response.url(), location: response.headers().location ?? null });
+      obs.navigations.push({ status: response.status(), url: response.url(), location: response.headers().location ?? null, robots: response.headers()["x-robots-tag"] ?? null });
     } else if (response.status() >= 400) {
       obs.badResponses.push(`${response.status()} for ${request.method()} ${response.url()}`);
     }

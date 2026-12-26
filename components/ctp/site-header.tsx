@@ -10,34 +10,35 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTi
 import { ThemeToggle } from "@/components/ctp/theme-toggle";
 import { cn } from "@/lib/utils";
 
-export const SITE_NAV = [
-  { href: "/", label: "Home" },
-  { href: "/directory", label: "Directory" },
-] as const;
+const HOME_NAV = { href: "/", label: "Home" } as const;
+
+/** For everyone who's signed in, except guests. */
+const DIRECTORY_NAV = { href: "/directory", label: "Directory" } as const;
 
 /** For fellows, staff, TAs and instructors (lib/auth/program.ts). Whoever isn't in a section yet reads there what to do about it. */
 const HOMEWORK_NAV = { href: "/homework", label: "Homework" } as const;
 
+/** For the program, and only when the platform runs on your own computer. The live site has it in the help pages. */
 const DESIGN_NAV = { href: "/docs/design-system", label: "Design System" } as const;
 
 /** For everyone who's signed in, except guests. */
 const HELP_NAV = { href: "/docs", label: "Help" } as const;
 
-function isActive(pathname: string | null, href: string) {
+function isActive(pathname: string | null, href: string, showDesign: boolean) {
   if (!pathname) return false;
-  // The design system is part of the help pages, with a link of its own.
+  // The design system is part of the help pages, unless it has a link of its own.
   const inDesign = /^\/(docs\/design-|design-system)/.test(pathname);
   if (href === DESIGN_NAV.href) return inDesign;
-  if (href === HELP_NAV.href && inDesign) return false;
+  if (href === HELP_NAV.href && inDesign && showDesign) return false;
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
 // Client component: the mobile navigation is a Sheet. `userMenu` is the right
 // side slot for the signed-in user menu (a server component passed in); until
 // sign-in exists it defaults to a "Sign in" button.
-export function SiteHeader({ userMenu, inProgram = false, showHelp = false }: { userMenu?: ReactNode; inProgram?: boolean; showHelp?: boolean }) {
+export function SiteHeader({ userMenu, inProgram = false, showDesign = false, isMember = false }: { userMenu?: ReactNode; inProgram?: boolean; showDesign?: boolean; /** Signed in, and not a guest. */ isMember?: boolean }) {
   const pathname = usePathname();
-  const nav = [SITE_NAV[0], ...(inProgram ? [HOMEWORK_NAV] : []), ...SITE_NAV.slice(1), ...(inProgram ? [DESIGN_NAV] : []), ...(showHelp ? [HELP_NAV] : [])];
+  const nav = [HOME_NAV, ...(inProgram ? [HOMEWORK_NAV] : []), ...(isMember ? [DIRECTORY_NAV] : []), ...(showDesign ? [DESIGN_NAV] : []), ...(isMember ? [HELP_NAV] : [])];
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -58,10 +59,10 @@ export function SiteHeader({ userMenu, inProgram = false, showHelp = false }: { 
                 <SheetClose key={item.href} asChild>
                   <Link
                     href={item.href}
-                    aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                    aria-current={isActive(pathname, item.href, showDesign) ? "page" : undefined}
                     className={cn(
                       "rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
-                      isActive(pathname, item.href) && "bg-accent text-accent-foreground",
+                      isActive(pathname, item.href, showDesign) && "bg-accent text-accent-foreground",
                     )}
                   >
                     {item.label}
@@ -84,10 +85,10 @@ export function SiteHeader({ userMenu, inProgram = false, showHelp = false }: { 
             <Link
               key={item.href}
               href={item.href}
-              aria-current={isActive(pathname, item.href) ? "page" : undefined}
+              aria-current={isActive(pathname, item.href, showDesign) ? "page" : undefined}
               className={cn(
                 "rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                isActive(pathname, item.href) && "text-foreground",
+                isActive(pathname, item.href, showDesign) && "text-foreground",
               )}
             >
               {item.label}

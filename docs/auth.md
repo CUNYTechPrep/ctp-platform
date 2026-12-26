@@ -291,7 +291,7 @@ on a deployed Worker in any case.
 ## Signing in as a made-up person
 
 Fellows, TAs and instructors sign in with GitHub, which needs an OAuth app. So
-`pnpm local` ([local.md](local.md)) shows four made-up people on the sign-in page, and
+`pnpm local` ([local.md](local.md)) shows four made-up people on the sign-in page and the signed-out home page, and
 `POST /api/dev/sign-in` signs you in as one of them.
 
 It can't be on for staging or production. `localSignInOn` in
@@ -312,11 +312,13 @@ because the address isn't known before they're signed in. With `?next=`, they go
 
 ## Route protection
 
+- Signed out, the home page is the sign-in choices, and the header has no Directory link.
 - `proxy.ts` redirects requests to `/me`, `/admin`, `/directory` and `/docs` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role. Any one of the person's roles is enough.
   - `requireProgram(next)` (`lib/auth/program.ts`): 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The design system uses it.
+  - `runsLocally()` (`lib/auth/sign-in-options.ts`): whether the made-up sign-in is on. Only then do the header, the footer and the home page link to the design system. On the live site and staging it's in the help pages.
   - `requirePlatformUser(next)`: 403 for `GUEST`. Used by `/directory` and `/docs`.
   - `withViewer(fn)`: one database client for a page that also needs the viewer.
 - `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.
