@@ -17,6 +17,8 @@ export const SignedOut: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    // Help is for people who are signed in.
+    await expect(canvas.queryByRole("link", { name: "Help" })).toBeNull();
     // The current section is marked for assistive tech.
     await expect(canvas.getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
   },
@@ -26,6 +28,7 @@ export const SignedIn: Story = {
   render: () => (
     <SiteHeader
       showHomework
+      showHelp
       userMenu={
         <UserMenu
           name="Maya Okafor"
@@ -39,6 +42,7 @@ export const SignedIn: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toHaveAttribute("href", "/homework");
+    await expect(within(canvasElement).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/docs");
   },
 };
 

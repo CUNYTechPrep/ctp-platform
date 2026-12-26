@@ -29,6 +29,8 @@ app/              routes (App Router): pages, layouts, route handlers under app/
 components/ui/    shadcn/ui components (generated; change only when needed)
 components/ctp/   CTP components built from the ui layer (RoleBadge, PageHeader, SiteHeader…)
 components/homework/  the code box, results and other homework pieces
+components/docs/  the help pages' menu, search, examples and demos
+content/docs/     the help pages at /docs, one MDX file each
 lib/              shared server and client code: db, auth, roles, utils
 prisma/           schema.prisma, migrations, seed
 generated/        Prisma clients (git-ignored, rebuilt on install)
@@ -73,6 +75,7 @@ Local setup: Postgres 16 with `DATABASE_URL` in `.env` (Node scripts) and `.dev.
 - **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
 - **Haiku answers through `lib/ai/classroom-router.ts`, and only checked replies are shown.** It can be missing, so always have something written to show instead. Never add a name, an email or a login from an account. See `docs/ai.md`.
 - **Homework access goes through `lib/homework/access.ts`.** A fellow sees their own work, a TA sees their section, an instructor sees all of them. Hint notes, written hints and the interviewer's notes are staff only, and `lib/homework/staff-notes.ts` is their one reader. See `docs/homework.md`.
+- **Help pages are in `content/docs`.** When you change how a feature works, change its page. Examples there use our real components with made-up data and never call an API. See `docs/help-pages.md`.
 - **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The Data teams read production only through the masked `analytics` views. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done
