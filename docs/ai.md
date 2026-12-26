@@ -125,9 +125,12 @@ are missing. The router's own count is the one to pay by.
 
 ### What Claude Code spent
 
-Fellows use Claude Code with a router key of their own, with a budget for each calendar month
+Fellows code with an agent on a router key of their own, with a budget for each calendar month
 in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens` and
 for the fellow's own profile.
+
+The pages call this kind of key Claude Code, but the router only answers in OpenAI's format for now. So a key
+works in tools that can use that, such as OpenCode, and not in Claude Code itself.
 
 | Setting | What it is |
 | --- | --- |
