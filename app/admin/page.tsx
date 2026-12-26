@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Mail, Users } from "lucide-react";
+import { Award, Mail, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,12 @@ const SECTIONS = [
     title: "People",
     body: "Everyone with an account: role, status and cohort, with a link to each public profile.",
     icon: Users,
+  },
+  {
+    href: "/admin/badges",
+    title: "Badges",
+    body: "Give fellows their FE level and the badges for the roles they took on, or take one away.",
+    icon: Award,
   },
 ] as const;
 

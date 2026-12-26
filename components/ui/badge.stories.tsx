@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
 
 import { Badge } from "@/components/ui/badge";
 
@@ -22,4 +23,17 @@ export const Variants: Story = {
       <Badge variant="outline">Outline</Badge>
     </div>
   ),
+};
+
+/** It's as wide as its words, also in a column, which stretches what's in it. */
+export const InAColumn: Story = {
+  render: () => (
+    <div className="flex w-80 flex-col gap-2">
+      <Badge>Fellow</Badge>
+      <p>Queens, NY</p>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Fellow").getBoundingClientRect().width).toBeLessThan(100);
+  },
 };

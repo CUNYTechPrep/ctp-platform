@@ -19,6 +19,7 @@ const full = {
   cohorts: [{ key: "spring-2027", name: "Spring 2027 cohort", detail: "Fellow" }],
   organizations: [{ key: "partner-co", name: "Partner Co", detail: "Member" }],
   isOwner: false,
+  badges: [],
   visibilityNote: null,
   homework: null,
 };
@@ -82,5 +83,30 @@ export const WithTheirHomework: Story = {
     const homework = within(within(canvasElement).getByRole("region", { name: "Homework" }));
     await expect(homework.getByText(/Nobody but you, your TA/)).toBeVisible();
     await expect(homework.getByRole("link", { name: "The longest name on the list" })).toHaveAttribute("href", "/homework/week/1/longest-name");
+  },
+};
+
+const fe2 = { kind: "LEVEL" as const, label: "FE2", picture: "/badges/fe2.webp", shown: true };
+const devops = { kind: "DEVOPS" as const, label: "DevOps", picture: "/badges/devops.webp", shown: true };
+
+/** What others see: only the badges the fellow shows. */
+export const WithBadges: Story = {
+  args: { badges: [fe2, devops] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const badges = within(canvas.getByRole("list", { name: "Badges" })).getAllByRole("listitem");
+    await expect(badges.map((badge) => badge.textContent)).toEqual(["FE2", "DevOps"]);
+    await expect(canvas.queryByText(/You choose which ones/)).toBeNull();
+  },
+};
+
+/** Their own profile, with one that others don't see. */
+export const OneBadgeHidden: Story = {
+  args: { isOwner: true, badges: [fe2, { ...devops, shown: false }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const badges = within(canvas.getByRole("list", { name: "Badges" })).getAllByRole("listitem");
+    await expect(badges.map((badge) => badge.textContent)).toEqual(["FE2", "DevOpsOnly you see this"]);
+    await expect(canvas.getByText(/You choose which ones others see/)).toBeVisible();
   },
 };
