@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { readTurnstile } from "@/lib/auth/config";
 import { localSignInOn } from "@/lib/auth/local-sign-in";
 import { getSession } from "@/lib/auth/session";
 import { signInErrorMessage } from "@/lib/auth/messages";
@@ -34,7 +35,8 @@ export default async function SignInPage({
 
   const errorMessage = signInErrorMessage(first(params.error));
 
-  const samples = localSignInOn(await readRuntimeEnv()) ? SAMPLE_PEOPLE : undefined;
+  const env = await readRuntimeEnv();
+  const samples = localSignInOn(env) ? SAMPLE_PEOPLE : undefined;
 
-  return <SignInView next={next} errorMessage={errorMessage} samples={samples} />;
+  return <SignInView next={next} errorMessage={errorMessage} samples={samples} turnstileSiteKey={readTurnstile(env)?.siteKey} />;
 }

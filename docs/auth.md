@@ -74,7 +74,7 @@ profile, picture and badges are gone, and their old keys stay off, so they need 
 
 | Entry point | Hook (`lib/auth/create-auth.ts`) | What it refuses |
 | --- | --- | --- |
-| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | Rate limit (5 per email and 300 per client IP per 15 minutes, IP only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. An uninvited address gets the usual answer and no email. |
+| Magic-link request `POST /api/auth/sign-in/magic-link` | `hooks.before` | With Turnstile on, a request without a good token, before anything is counted (Better Auth's `captcha` plugin). Rate limit (5 per email and 300 per client network per 15 minutes, network only when Cloudflare sets `cf-connecting-ip`). Policy refusals send no email. An uninvited address gets the usual answer and no email. |
 | Magic-link verify `GET /api/auth/magic-link/verify` | `hooks.before` | Refusals that appeared after the link was sent (for example a role change). Redirects to the sign-in page with `error=<code>`. The token is not consumed. |
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
@@ -150,6 +150,7 @@ the list. Made-up staff from the seed don't count, because they have no GitHub.
 | `BOOTSTRAP_STAFF_GITHUB_LOGINS` | no | See above. |
 | `EMAIL_FROM` | production | Sender for magic links, `no-reply@example.org` or `CUNY Tech Prep <no-reply@example.org>`. Setting it turns on sending through the `EMAIL` binding. |
 | `EMAIL` (binding) | production | `send_email` binding in `wrangler.jsonc`. Required when `EMAIL_FROM` is set. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | production | The check on the email form ([below](#cloudflare-turnstile-the-check-on-the-email-form)). Without both, the form works with no check. |
 | `DEV_OUTBOX` | development | `1` logs sign-in links and enables the dev outbox. Must not be set with `EMAIL_FROM`. |
 
 The app fails with a message that names the variable (never its value) when a
@@ -240,6 +241,30 @@ empty. To send real mail from `wrangler dev`, set `"remote": true` on the
 binding and set `EMAIL_FROM` without `DEV_OUTBOX`; it then sends to real
 recipients, so use test addresses.
 
+## Cloudflare Turnstile (the check on the email form)
+
+Someone who asks for a sign-in link has to be a person ([ADR](adr/2026-12-26-turnstile-on-email-sign-in.md)).
+Cloudflare decides that in the browser, mostly without showing anything. The page sends its token along, and the
+server asks Cloudflare whether it's good. It's off until both keys are set, and GitHub sign-in never needs it.
+
+For each environment, once:
+
+1. In the Cloudflare dashboard, open **Turnstile** and press **Add widget**.
+2. Add the hostname of that environment, without `https://`. Pick **Managed**, and leave pre-clearance off.
+3. Set both keys. The check starts when the second one is there:
+
+   ```bash
+   pnpm exec wrangler secret put TURNSTILE_SITE_KEY --env staging
+   pnpm exec wrangler secret put TURNSTILE_SECRET_KEY --env staging
+   ```
+
+4. Ask for a sign-in link in a private window.
+
+- A hostname counts for its subdomains too. Previews use staging's keys, but [sign-in there goes to staging](deploys.md#limits-of-previews) anyway.
+- To turn the check off, delete `TURNSTILE_SITE_KEY` with `wrangler secret delete`.
+- When Cloudflare doesn't answer, no link goes out and the page says to try again.
+- Locally, Cloudflare's [test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) always pass. They're in `.env.example`.
+
 ## KV (rate limits and dev outbox)
 
 `AUTH_KV` is bound in `wrangler.jsonc` with a placeholder id, which works for
@@ -322,7 +347,8 @@ other roles.
   GitHub, and the per-email rate limit bounds how fast an address can be probed.
   The rate limiter counts refused requests too.
 - **Rate limits.** 5 magic-link requests per email per 15 minutes, and 300 per
-  client IP per 15 minutes. The IP limit only applies when Cloudflare sets
+  client network per 15 minutes. A network is an IPv4 address or an IPv6 `/64`
+  (`networkOf` in `lib/auth/rate-limit.ts`). That limit only applies when Cloudflare sets
   `cf-connecting-ip` (production), and it is generous because people at one
   venue or campus share its network. The 15 minutes start with the first request and
   don't move, so people who keep coming can't hold a limit shut. The 6th request for

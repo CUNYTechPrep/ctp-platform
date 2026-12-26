@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAGIC_LINK_EMAIL_RULE, MAGIC_LINK_IP_RULE, consumeRateLimit, createMemoryStore, hashKeyPart, type KeyValueStore } from "./rate-limit";
+import { MAGIC_LINK_EMAIL_RULE, MAGIC_LINK_IP_RULE, consumeRateLimit, createMemoryStore, hashKeyPart, networkOf, type KeyValueStore } from "./rate-limit";
 
 describe("consumeRateLimit", () => {
   it("allows the first five requests in the window and refuses the sixth", async () => {
@@ -46,6 +46,20 @@ describe("consumeRateLimit", () => {
     await consumeRateLimit(store, "k", rule); // refused, not stored
     clock += 31_000; // 61s after the only counted request
     expect((await consumeRateLimit(store, "k", rule)).allowed).toBe(true);
+  });
+});
+
+describe("networkOf", () => {
+  it.each([
+    ["203.0.113.7", "203.0.113.7"],
+    ["::ffff:203.0.113.7", "203.0.113.7"],
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:DB8:1:2::9", "2001:db8:1:2::/64"],
+    ["2001:db8::9", "2001:db8:0:0::/64"],
+    ["2001:0db8:0001:0002::", "2001:db8:1:2::/64"],
+    ["::1", "0:0:0:0::/64"],
+  ])("counts %s as %s", (ip, network) => {
+    expect(networkOf(ip)).toBe(network);
   });
 });
 

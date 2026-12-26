@@ -7,6 +7,7 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { captcha } from "better-auth/plugins/captcha";
 import { magicLink } from "better-auth/plugins/magic-link";
 
 import { createCloudflareMailer, createDevMailer, createUnconfiguredMailer, magicLinkMessage, MailerError, type Mailer } from "../email";
@@ -119,6 +120,8 @@ export function createAuth(options: CreateAuthOptions) {
     database: prismaAdapter(db, { provider: "postgresql" }),
     socialProviders: github,
     plugins: [
+      // Runs before our hooks, so a request without the check counts toward no limit.
+      ...(config.turnstile ? [captcha({ provider: "cloudflare-turnstile", secretKey: config.turnstile.secretKey, endpoints: ["/sign-in/magic-link"] })] : []),
       magicLink({
         expiresIn: MAGIC_LINK_TTL_SECONDS,
         sendMagicLink: async ({ email, url }) => {

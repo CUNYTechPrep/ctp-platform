@@ -32,6 +32,7 @@ import {
   MAGIC_LINK_IP_RULE,
   consumeRateLimit,
   hashKeyPart,
+  networkOf,
   type KeyValueStore,
 } from "./rate-limit";
 import { invitationIdFromToken } from "./verification";
@@ -158,7 +159,7 @@ const overLimit = ({ busy }: { busy?: true }): Refusal =>
 
 /**
  * Magic-link request. Rate limits per email and (when Cloudflare supplies it) per
- * IP, then applies the policy. A refused request sends no email.
+ * network, then applies the policy. A refused request sends no email.
  */
 export async function screenMagicLinkRequest(
   deps: HookDeps,
@@ -171,7 +172,7 @@ export async function screenMagicLinkRequest(
   // The source IP is checked first. A client that is over its IP limit is refused
   // before it can debit the per-address allowance of someone else's email.
   if (input.clientIp) {
-    const ipLimit = await consumeRateLimit(store, `rl:magic-link:ip:${await hashKeyPart(input.clientIp)}`, MAGIC_LINK_IP_RULE);
+    const ipLimit = await consumeRateLimit(store, `rl:magic-link:ip:${await hashKeyPart(networkOf(input.clientIp))}`, MAGIC_LINK_IP_RULE);
     if (!ipLimit.allowed) return overLimit(ipLimit);
   }
   const emailLimit = await consumeRateLimit(store, `rl:magic-link:email:${await hashKeyPart(email)}`, MAGIC_LINK_EMAIL_RULE);
