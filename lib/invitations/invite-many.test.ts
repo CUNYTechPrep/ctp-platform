@@ -207,7 +207,7 @@ describe("the link in the email", () => {
     const token = tokenOf((await invitationFor(address)).id);
     const response = await open(await press(token));
     expect(response.status).toBe(302);
-    expect(new URL(response.headers.get("location") ?? "", BASE).pathname).toBe("/");
+    expect(new URL(response.headers.get("location") ?? "", BASE).pathname).toBe("/people/me");
     expect(response.headers.get("set-cookie")).toContain("better-auth.session_token");
     expect(await db.user.findUniqueOrThrow({ where: { email: address } })).toMatchObject({ role: "MENTOR", emailVerified: true });
     expect(await invitationForToken(db, config.secret, token, new Date())).toBeNull();

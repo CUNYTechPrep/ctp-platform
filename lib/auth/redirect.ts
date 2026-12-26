@@ -8,6 +8,9 @@
 const PROBE_ORIGIN = "http://ctp-probe.invalid";
 const MAX_LENGTH = 2048;
 
+/** The page that sends each person on to their own profile. Signing in ends there when they weren't on their way to another page. */
+export const OWN_PROFILE = "/people/me";
+
 /** Tab, newline, carriage return, other C0 controls, and DEL. */
 function hasControlCharacter(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {

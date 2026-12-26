@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { localSignInOn } from "@/lib/auth/local-sign-in";
 import { getSession } from "@/lib/auth/session";
 import { signInErrorMessage } from "@/lib/auth/messages";
-import { safeNextPath } from "@/lib/auth/redirect";
+import { OWN_PROFILE, safeNextPath } from "@/lib/auth/redirect";
 import { SAMPLE_PEOPLE } from "@/lib/auth/sample-people";
 import { readRuntimeEnv } from "@/lib/env";
 
@@ -27,7 +27,7 @@ export default async function SignInPage({
   searchParams: Promise<{ next?: string | string[]; error?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const next = safeNextPath(first(params.next), "/");
+  const next = safeNextPath(first(params.next), OWN_PROFILE);
 
   const session = await getSession();
   if (session) redirect(next);
