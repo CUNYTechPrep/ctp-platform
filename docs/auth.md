@@ -243,6 +243,7 @@ The page-error gate checks the 404 in every build.
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role.
+  - `requireProgram(next)` (`lib/auth/program.ts`): 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The design system uses it.
   - `requirePlatformUser(next)`: 403 for `GUEST`. Used by `/directory`.
   - `withViewer(fn)`: one database client for a page that also needs the viewer.
 - `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.

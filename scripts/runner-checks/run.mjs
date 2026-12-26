@@ -19,6 +19,9 @@ const asked = process.argv.slice(2);
 const browsers = asked.length > 0 ? asked : BROWSERS;
 for (const browser of browsers) if (!BROWSERS.includes(browser)) throw new Error(`Unknown browser ${browser}: use ${BROWSERS.join(", ")}`);
 
+// Without a database nobody can sign in, so this opens the two pages for this run (lib/auth/runner-checks.ts).
+const VARS = ["RUNNER_CHECKS:1", `BETTER_AUTH_URL:${SITE}`, "RESEND_API_KEY:"].flatMap((pair) => ["--var", pair]);
+
 async function until(what, limitMs, check) {
   const end = Date.now() + limitMs;
   for (;;) {
@@ -147,7 +150,7 @@ function toMarkdown({ name, results, timings }) {
 }
 
 await mkdir(REPORT_DIR, { recursive: true });
-const server = spawn("pnpm", ["exec", "wrangler", "dev", "--config", "dist/server/wrangler.json", "--port", String(PORT)], { stdio: "ignore", detached: true });
+const server = spawn("pnpm", ["exec", "wrangler", "dev", "--config", "dist/server/wrangler.json", "--port", String(PORT), ...VARS], { stdio: "ignore", detached: true });
 let failed = false;
 try {
   await until("the built app", 60_000, async () => (await fetch(`${SITE}/runner/frame`)).ok);

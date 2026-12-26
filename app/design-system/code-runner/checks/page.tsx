@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/ctp/page-header";
+import { requireProgramOrChecks } from "@/lib/auth/program";
 
 import { RunnerChecks } from "./runner-checks";
 
@@ -8,7 +9,8 @@ export const metadata: Metadata = {
   title: "Code runner checks | CTP Engineering Platform",
 };
 
-export default function RunnerChecksPage() {
+export default async function RunnerChecksPage() {
+  await requireProgramOrChecks("/design-system/code-runner/checks");
   return (
     <div className="flex flex-col gap-8">
       <PageHeader

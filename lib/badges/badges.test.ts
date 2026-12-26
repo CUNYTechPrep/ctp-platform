@@ -2,17 +2,30 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { BadgeKind } from "../../generated/prisma-node/enums";
-import { badgeChangeSchema, badgesForStaff, badgesFrom, badgesOnProfile, LEVELS, ROLE_BADGES } from "./badges";
+import { badgeChangeSchema, badgesForStaff, badgesFrom, badgesOnProfile, isOnLadder, LEVELS, ROLE_BADGES } from "./badges";
+
+const owner = { isOwner: true, onLadder: true };
+const others = { isOwner: false, onLadder: true };
 
 describe("badges", () => {
   it("has the same kinds as the database", () => {
     expect(Object.values(BadgeKind)).toEqual(["LEVEL", ...ROLE_BADGES]);
   });
 
-  it("starts everyone at FE1, which only staff see", () => {
+  it("starts every fellow at FE1, which only they see until they show it", () => {
     expect(badgesFrom([])).toEqual({ level: 1, roles: [] });
-    expect(badgesOnProfile([], true)).toEqual([]);
+    expect(badgesOnProfile([], owner)).toMatchObject([{ label: "FE1", shown: false }]);
+    expect(badgesOnProfile([], others)).toEqual([]);
+    const shown = [{ kind: "LEVEL" as const, level: 1, shown: true }];
+    for (const viewer of [owner, others]) expect(badgesOnProfile(shown, viewer)).toMatchObject([{ label: "FE1", shown: true }]);
     expect(badgesForStaff(badgesFrom([])).map(({ label }) => label)).toEqual(["FE1"]);
+  });
+
+  it("has nobody at FE1 who never was a fellow", () => {
+    expect(isOnLadder("FELLOW", [])).toBe(true);
+    expect(isOnLadder("ALUMNI", ["FELLOW"])).toBe(true);
+    for (const role of ["ALUMNI", "MENTOR", "STAFF"] as const) expect(isOnLadder(role, ["MENTOR"])).toBe(false);
+    expect(badgesOnProfile([], { isOwner: true, onLadder: false })).toEqual([]);
   });
 
   it("gives others only the badges the owner shows, the level first", () => {
@@ -21,9 +34,9 @@ describe("badges", () => {
       { kind: "TPM" as const, level: null, shown: false },
       { kind: "LEVEL" as const, level: 3, shown: true },
     ];
-    expect(badgesOnProfile(rows, false).map(({ label }) => label)).toEqual(["FE3", "Platform"]);
-    expect(badgesOnProfile(rows, true).map(({ label, shown }) => [label, shown])).toEqual([["FE3", true], ["TPM", false], ["Platform", true]]);
-    expect(badgesOnProfile([{ kind: "LEVEL", level: 2, shown: false }], false)).toEqual([]);
+    expect(badgesOnProfile(rows, others).map(({ label }) => label)).toEqual(["FE3", "Platform"]);
+    expect(badgesOnProfile(rows, owner).map(({ label, shown }) => [label, shown])).toEqual([["FE3", true], ["TPM", false], ["Platform", true]]);
+    expect(badgesOnProfile([{ kind: "LEVEL", level: 2, shown: false }], others)).toEqual([]);
   });
 
   it("has a picture for every badge", () => {
