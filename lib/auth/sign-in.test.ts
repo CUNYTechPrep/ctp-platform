@@ -48,7 +48,7 @@ const mailer: Mailer = {
 // A frozen clock taken at module load would make "expired" fixtures (Date.now() - 1000) look open
 // on a slow run, once the suite has taken more than a second.
 const now = () => new Date();
-const deps: HookDeps = { db, bootstrapStaffLogins: config.bootstrapStaffLogins, now };
+const deps: HookDeps = { db, bootstrapStaffLogins: config.bootstrapStaffLogins, hasStaff: async () => false, now };
 
 const kv = createMemoryStore();
 const auth = createAuth({ db, config, kv, mailer, now });
@@ -574,6 +574,13 @@ describe("GitHub path (simulated profile, real database)", () => {
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("STAFF");
     const audit = await db.auditLog.findFirst({ where: { targetId: user.id, action: "user.role_changed" } });
     expect(audit?.metadata).toMatchObject({ from: "GUEST", to: "STAFF", source: "bootstrap", method: "github" });
+  });
+
+  it("lets nobody in from the bootstrap list once somebody on staff can sign in", async () => {
+    const staff = await newUser("staff-in", Role.STAFF);
+    await db.account.create({ data: { userId: staff.id, providerId: "github", accountId: `staff-in-${RUN}` } });
+    const result = await validateUserInfoHook({ ...deps, hasStaff: undefined }, { user: { email: email("late"), emailVerified: true }, source: oauth(`bootstrap-${RUN}`, "create-user") });
+    expect(result).toMatchObject({ error: "sign_in_not_invited" });
   });
 
   it("accepts an invitation addressed to the GitHub login and grants the role", async () => {

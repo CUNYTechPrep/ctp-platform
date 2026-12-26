@@ -103,7 +103,9 @@ weeks with another class date) and `section.member_added`, `member_changed` or
 same file again writes nothing.
 
 People are added by GitHub login, so they can be added before they first sign
-in. Never commit a file with real people in it.
+in. `--save` looks each new login up on GitHub, stores the account's number and says whose it is, so check the
+names. The place stays with that account when the login changes. Without `GITHUB_CLIENT_ID` and
+`GITHUB_CLIENT_SECRET` in `.env`, GitHub allows 60 lookups an hour. Never commit a file with real people in it.
 
 Someone whose account was removed stays out, also when they're still in the file. The script says who it left out.
 

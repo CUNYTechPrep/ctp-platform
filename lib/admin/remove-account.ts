@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import type { Router } from "../ai/create-router-key";
 import { setKeyState } from "../ai/stop-router-key";
-import type { Db } from "../auth/store";
+import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { AvatarStore } from "../avatars/store";
 import { statusWhere } from "../invitations/status";
 import { lockAsStaff, NOT_STAFF_NOW } from "./roles";
@@ -80,6 +80,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   if ((await keysOf(tx, userId)).some((routerId) => !off.includes(routerId))) return stillOpen(409, "They got another router key just now. Try again.", off);
 
   const { email, githubLogin } = user;
+  const theirGitHub = forGitHubAccount({ githubLogin, githubIds: await gitHubIdsOf(tx, userId) });
   await tx.user.update({ where: { id: userId }, data: { status: "CLOSED", image: null } });
   await tx.session.deleteMany({ where: { userId } });
   // The row stays, so the same GitHub account still leads to this closed one, whatever its email or login is by then.
@@ -90,11 +91,11 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   await tx.badge.deleteMany({ where: { userId } });
   await tx.cohortMembership.deleteMany({ where: { userId } });
   await tx.organizationMembership.deleteMany({ where: { userId } });
-  // Also a place that was given to their GitHub login and isn't connected yet.
-  await tx.sectionMember.deleteMany({ where: { OR: [{ userId }, ...(githubLogin ? [{ githubLogin, userId: null }] : [])] } });
+  // Also a place that was given to their GitHub account and isn't connected yet.
+  await tx.sectionMember.deleteMany({ where: { OR: [{ userId }, ...theirGitHub.map((match) => ({ ...match, userId: null }))] } });
 
   const invitations = await tx.invitation.updateManyAndReturn({
-    where: { AND: [statusWhere("pending", now), { OR: [{ email }, ...(githubLogin ? [{ githubLogin }] : [])] }] },
+    where: { AND: [statusWhere("pending", now), { OR: [{ email }, ...theirGitHub] }] },
     data: { revokedAt: now },
     select: { id: true, role: true, email: true, githubLogin: true },
   });

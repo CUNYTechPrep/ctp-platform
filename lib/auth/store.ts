@@ -56,18 +56,37 @@ export async function emailsWithAccount(db: Pick<Db, "user">, emails: string[]):
   return new Set(users.map((user) => user.email));
 }
 
+/** The GitHub accounts that this person has signed in with, by their numbers. */
+export async function gitHubIdsOf(db: Pick<Db, "account">, userId: string): Promise<string[]> {
+  const accounts = await db.account.findMany({ where: { userId, providerId: "github" }, select: { accountId: true } });
+  return accounts.map(({ accountId }) => accountId);
+}
+
+/** Matches a row that is for this GitHub account. One with a number goes by the number alone, and an older one by the login. */
+export const forGitHubAccount = ({ githubLogin, githubIds }: { githubLogin: string | null; githubIds: readonly string[] }) => [
+  ...(githubIds.length > 0 ? [{ githubId: { in: [...githubIds] } }] : []),
+  ...(githubLogin ? [{ githubLogin, githubId: null }] : []),
+];
+
+/** Whether somebody on staff can get in. Staff sign in with GitHub, so one who never did, like a made-up person, doesn't count. */
+export async function staffCanSignIn(db: Db): Promise<boolean> {
+  const staff = await db.user.findFirst({
+    where: { status: "ACTIVE", OR: [{ role: "STAFF" }, { extraRoles: { has: "STAFF" } }], accounts: { some: { providerId: "github" } } },
+    select: { id: true },
+  });
+  return staff !== null;
+}
+
 /**
  * The open invitation for this person: not accepted, not revoked, not expired,
  * for a role that comes with an account, and matching the email or the GitHub
- * login. Earliest first when several match. With invitationId, only that one will do.
+ * account. Earliest first when several match. With invitationId, only that one will do.
  */
 export async function findOpenInvitation(
   db: Db,
-  input: { email: string | null; githubLogin: string | null; now: Date; invitationId?: string | null },
+  input: { email: string | null; githubLogin: string | null; githubIds: readonly string[]; now: Date; invitationId?: string | null },
 ): Promise<InvitationRow | null> {
-  const matches: Array<{ email: string } | { githubLogin: string }> = [];
-  if (input.email) matches.push({ email: input.email });
-  if (input.githubLogin) matches.push({ githubLogin: input.githubLogin });
+  const matches = [...(input.email ? [{ email: input.email }] : []), ...forGitHubAccount(input)];
   if (matches.length === 0) return null;
   return db.invitation.findFirst({
     where: {

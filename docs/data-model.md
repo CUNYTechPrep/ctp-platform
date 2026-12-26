@@ -59,7 +59,7 @@ erDiagram
   cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track }
   organizations { text id PK text slug UK enum kind text websiteUrl }
   organization_memberships { text id PK text userId FK text organizationId FK text title }
-  invitations { text id PK text email text githubLogin enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
+  invitations { text id PK text email text githubLogin text githubId enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
   audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata }
 ```
 
@@ -123,7 +123,9 @@ A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
 
 An invitation names an email, a GitHub login, or both. A DB CHECK constraint
 rejects an invitation with neither (blank strings count as empty). Emails and
-GitHub logins are stored in lowercase, and matching is exact. Invitations carry
+GitHub logins are stored in lowercase, and matching is exact. `githubId` has the
+number of the GitHub account, and with one only that account matches, whatever
+its login is by then ([auth.md](auth.md#policy)). `section_members` has the same. Invitations carry
 an optional `cohortId` and `organizationId`, which create the matching
 membership rows when accepted. Invitations can expire (`expiresAt`) and be
 revoked (`revokedAt`).
