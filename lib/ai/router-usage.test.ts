@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readRouterUsage } from "./router-usage";
+import { readRouterDays, readRouterUsage, type RouterDayRow } from "./router-usage";
 import { sumUsed } from "./tokens";
+import { graphOfDays } from "./usage-days";
 
 const env = { CLASSROOM_ROUTER_USAGE_URL: "https://router.example/admin/keys", CLASSROOM_ROUTER_USAGE_TOKEN: "made-up-token" };
 const row = (more: object) => ({ key: "a-key", key_id: "aaaaaaaa", model: "generate", requests: 2, tokens_in: 100, tokens_out: 10, est_usd: 1, ...more });
@@ -58,4 +59,25 @@ describe("readRouterUsage", () => {
 it("adds up what was reported, with the prompts it's about", () => {
   const used = (tokensCached: number | null, cachedOf: number) => ({ requests: 1, tokensIn: 100, tokensOut: 10, tokensCached, tokensStored: null, cachedOf, people: 0 });
   expect(sumUsed([used(50, 100), used(null, 0)])).toMatchObject({ requests: 2, tokensIn: 200, tokensCached: 50, cachedOf: 100, tokensStored: null });
+});
+
+describe("each day", () => {
+  it("asks for the days, and refuses an answer without them", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ rows: [row({ day: "2027-03-01" })] }));
+    expect(await readRouterDays(env, 7, fetcher)).toMatchObject({ state: "ok", rows: [{ day: "2027-03-01", model: "generate", used: { tokensIn: 100 } }] });
+    expect(fetcher.mock.calls[0]![0]).toBe("https://router.example/admin/usage?days=7&by=day,model&limit=5000");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await readRouterDays(env, 7, async () => Response.json({ rows: [row({})] }))).toEqual({ state: "unavailable" });
+  });
+
+  it("has every day, and puts the smallest models together when there are many", () => {
+    const now = new Date("2027-03-08T12:00:00Z");
+    const used = (tokensIn: number) => ({ requests: 1, tokensIn, tokensOut: 1, tokensCached: null, tokensStored: null, cachedOf: 0, people: 0 });
+    const rows: RouterDayRow[] = ["a", "b", "c", "d", "e", "f", "g"].map((model, index) => ({ day: "2027-03-02", model, used: used(70 - index * 10) }));
+    const { parts, days } = graphOfDays(rows, 7, now);
+    expect(days.map(({ day }) => day)).toEqual(["2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05", "2027-03-06", "2027-03-07", "2027-03-08"]);
+    expect(parts.map(({ name }) => name)).toEqual(["a", "b", "c", "d", "e", "Other models"]);
+    expect(days[1]!.values).toEqual({ a: 71, b: 61, c: 51, d: 41, e: 31, "": 32 });
+    expect(graphOfDays(rows.slice(0, 6), 7, now).parts.map(({ name }) => name)).toEqual(["a", "b", "c", "d", "e", "f"]);
+  });
 });

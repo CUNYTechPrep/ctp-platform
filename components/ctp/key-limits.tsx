@@ -1,9 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 
-import { LIMIT_NAMES, PERIODS, limitAmount, type KeyPart } from "@/lib/ai/limit-names";
-
-const shareOf = ({ used, limit }: KeyPart) => (limit ? Math.min(used / limit, 1) : 0);
-const warningOf = (part: KeyPart) => (shareOf(part) >= 1 ? "Used up" : shareOf(part) >= 0.8 ? "Close to the limit" : null);
+import { LIMIT_NAMES, PERIODS, limitAmount, shareOf, warningOf, type KeyPart } from "@/lib/ai/limit-names";
 
 /** What one key used of each part it works for, beside the limit. The words say all that the bars show. */
 export function KeyLimits({ parts, label }: { parts: KeyPart[]; /** Whose or which key's, for a screen reader. */ label: string }) {
