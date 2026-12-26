@@ -40,7 +40,7 @@ export default async function MePage() {
             <Link href="/me/profile">Edit your profile</Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href={`/people/${profile.publicId}`}>View your public profile</Link>
+            <Link href={`/people/${profile.publicId}`}>View your profile</Link>
           </Button>
         </CardFooter>
       </Card>

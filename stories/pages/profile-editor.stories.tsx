@@ -40,7 +40,7 @@ export const Default: Story = {
     await expect(canvas.getByRole("button", { name: "Save profile" })).toBeEnabled();
     // The address is random, and nobody picks it.
     await expect(canvas.queryByLabelText("Public address")).toBeNull();
-    await expect(canvas.getByRole("link", { name: "View public profile" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
+    await expect(canvas.getByRole("link", { name: "View your profile" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
   },
 };
 
