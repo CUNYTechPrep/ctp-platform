@@ -62,13 +62,12 @@ of a failure is in [data-model.md](data-model.md#per-request-client-rule-workers
 - dynamic segments (`[slug]`, `[...key]`) are matched against the concrete
   paths in the expectations, so a dynamic route is tested with real seeded data.
 
-**Viewers** are the four in `scripts/page-gate/config.mjs`:
+**Viewers** are the three in `scripts/page-gate/config.mjs`:
 
 | Viewer | Who | How the gate signs in |
 | --- | --- | --- |
 | `signed-out` | no cookie | nothing |
-| `guest` | `guest.visitor@example.com` (seed) | test session, see below |
-| `fellow` (platform user) | `maya.okafor@example.com` (seed) | test session |
+| `fellow` (platform user) | `maya.okafor@example.com` (seed) | test session, see below |
 | `staff` | `carlos.benitez@example.com` (seed) | test session |
 
 Viewport and theme combinations (`desktop-light`, `desktop-dark`, `mobile-light`,
@@ -130,7 +129,7 @@ The kinds of expectation (`scripts/page-gate/expect.mjs`):
 | `status(code)` | the first response has this status (a refusal such as 403, or a hidden profile's 404) |
 | `redirect(to)` | the first response is a 3xx to `to` (path only), and the target loads |
 | `skip(reason)` | not checked for this viewer; the reason is printed in the report |
-| `everyone(e)` | the same expectation for all five viewers |
+| `everyone(e)` | the same expectation for all four viewers |
 
 Example, a staff-only page:
 
@@ -141,8 +140,7 @@ Example, a staff-only page:
     path: "/admin",
     expect: {
       "signed-out": redirect("/sign-in"),  // proxy.ts sends signed-out visitors to sign-in
-      guest: status(403),                  // requireRole() answers 403
-      fellow: status(403),
+      fellow: status(403),                 // requireRole() answers 403
       staff: page(),
     },
   }],
@@ -157,7 +155,7 @@ say who may see it.
 1. Add the page under `app/` as usual. Run `pnpm build`. The build fails and
    names the route: `page /new/thing (app/new/thing/page.tsx) has no expectation`.
 2. Add an entry to `PAGES` (or an API check to `APIS`) with the path, and an
-   expectation for each of the four viewers. Use `everyone(page())` for a public
+   expectation for each of the three viewers. Use `everyone(page())` for a public
    page. Add `matrix` if the page needs a theme or width beyond the default.
 3. For a dynamic route, add one variant per case that matters (a public profile,
    a hidden one, ...). Use seeded profiles (`PROFILES` in `config.mjs`); if the seed lacks one, add it to
@@ -190,9 +188,9 @@ on `/sign-in/check-email`):
 
 ```
 FAILURES
-  FAIL /sign-in/check-email [check email] viewer=guest desktop-light /sign-in/check-email
+  FAIL /sign-in/check-email [check email] viewer=fellow desktop-light /sign-in/check-email
        - unexpected HTTP 404 for GET http://127.0.0.1:42691/gate-break-missing.png
-       screenshot: .../page-gate-report/screenshots/sign-in-check-email-check-email-guest-desktop-light.png
+       screenshot: .../page-gate-report/screenshots/sign-in-check-email-check-email-fellow-desktop-light.png
 ```
 
 The report prints `FAIL`, `PASS` or `SKIP` for every route, variant, viewer and
@@ -228,10 +226,10 @@ Environment:
 | `PAGE_GATE_CHROMIUM` | Path to a Chromium binary, if Playwright's own is not installed. |
 | `PAGE_GATE_CONCURRENCY` | Default for `--concurrency`. |
 
-Typical run in CI: about 2 and a half minutes for 613 checks (28 page routes, 35 route handlers,
-4 viewers, December 2026), plus the build itself. The gate needs
-`dist/` to be newer than the sources under `app/`, `lib/`, `components/`, `content/` and
-`proxy.ts`. It refuses to run otherwise, so a stale bundle cannot pass.
+Typical run in CI: about 2 and a half minutes for 460 checks (28 page routes, 35 route handlers,
+3 viewers, December 2026), plus the build itself. The gate needs
+`dist/` to be newer than the sources under `app/`, `lib/`, `components/`, `content/`, `worker/`,
+`public/` and `proxy.ts`. It refuses to run otherwise, so a stale bundle cannot pass.
 
 Failures that stop the gate before any check (bad expectations, no seed, no
 database, no Chromium, a Worker that does not start) print

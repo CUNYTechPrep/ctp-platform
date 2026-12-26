@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 
 import { build, type Plugin } from "vite";
 
+import { ROBOTS_HEADER, ROBOTS_RULE } from "../../lib/robots";
+
 const VIRTUAL_ID = "virtual:runner-assets";
 const FRAME_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../lib/runner/frame");
 const ENTRIES = ["frame", "worker-typescript", "worker-python"] as const;
@@ -122,7 +124,7 @@ export function runnerAssets(): Plugin {
 /**
  * The client folder's _headers file with the runner's rule in it. vinext only
  * writes its own rule (cache hashed files for a year) when there is no file
- * yet, so this keeps that rule too.
+ * yet, so this keeps that rule too. Search engines are asked to stay out of every file.
  */
 export function withRunnerHeaders(current: string): string {
   let text = current;
@@ -130,6 +132,7 @@ export function withRunnerHeaders(current: string): string {
     if (text.split(/\r?\n/).includes(path)) return;
     text += `${text === "" ? "" : "\n"}# ${comment}\n${path}\n  ${header}\n`;
   };
+  add("/*", "Nothing here is for search engines (lib/robots.ts)", `${ROBOTS_HEADER}: ${ROBOTS_RULE}`);
   add("/_next/static/*", "File names hold a hash or a version, so browsers can keep them", "Cache-Control: public, max-age=31536000, immutable");
   add(`/${ROOT}/*`, "The code runner's locked frame counts as another site (docs/code-runner.md)", "Access-Control-Allow-Origin: *");
   return text;

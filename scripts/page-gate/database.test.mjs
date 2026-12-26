@@ -87,7 +87,7 @@ describe("closeSessions", () => {
   const sessions = new Map([
     ["fellow", { token: "tok-fellow-0123456789" }],
     ["staff", { token: "tok-staff-9876543210" }],
-    ["guest", { token: "tok-guest-abcdefghij" }],
+    ["other", { token: "tok-other-abcdefghij" }],
   ]);
 
   /** A client that records each delete's token and fails the delete for the given token. */
@@ -110,7 +110,7 @@ describe("closeSessions", () => {
   it("deletes every session row", async () => {
     const client = fakeClient();
     await closeSessions(client, sessions);
-    expect(client.deleted).toEqual(["tok-fellow-0123456789", "tok-staff-9876543210", "tok-guest-abcdefghij"]);
+    expect(client.deleted).toEqual(["tok-fellow-0123456789", "tok-staff-9876543210", "tok-other-abcdefghij"]);
   });
 
   it("still tries every row after one delete fails, then throws once, without any token", async () => {
@@ -119,7 +119,7 @@ describe("closeSessions", () => {
       () => null,
       (e) => e,
     );
-    expect(client.deleted).toEqual(["tok-fellow-0123456789", "tok-staff-9876543210", "tok-guest-abcdefghij"]);
+    expect(client.deleted).toEqual(["tok-fellow-0123456789", "tok-staff-9876543210", "tok-other-abcdefghij"]);
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toMatch(/1 of 3 gate test session row\(s\) could not be deleted \(database error: 57P01\)/);
     for (const { token } of sessions.values()) expect(error.message).not.toContain(token);

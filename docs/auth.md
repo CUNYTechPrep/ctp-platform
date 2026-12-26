@@ -12,12 +12,11 @@ enforced, setup for each service, and the threat notes.
 | `FELLOW`, `STAFF` | yes | no | Invitation (GitHub) or bootstrap list (STAFF) |
 | `MENTOR`, `ALUMNI` | yes | yes | Invitation |
 | `EPL_PARTNER` | no | yes | Invitation |
-| `RECRUITER`, `GUEST` | no | no | These roles have no account. They look at the public pages. |
 
 - **Several roles** ([ADR](adr/2026-12-26-several-roles.md)): a method has to be allowed by every role the person has, so the stricter one wins. EPL Partner doesn't go together with Fellow or Staff, because no method would be left. For what they can open, any one role is enough.
 - **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub account (GitHub only). An invitation is open until it is accepted, revoked, or expired.
 - **Which invitation applies:** `findOpenInvitation` (`lib/auth/store.ts`) takes the
-  open invitation (not accepted, not revoked, not expired, and not for a recruiter or a guest) that matches the person's
+  open invitation (not accepted, not revoked, not expired) that matches the person's
   email or GitHub account, earliest created first. A new invitation for the same person
   on the other field does not replace an older open one, so it applies only once the
   older one is accepted, revoked or expired. The admin form says this when it creates one.
@@ -30,8 +29,8 @@ enforced, setup for each service, and the threat notes.
 - **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still the one the decision was made on, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
 - **Uninvited GitHub sign-in** is refused, unless nobody is on staff yet and the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS` ([below](#bootstrap-staff)).
 - **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
-- **An account stored as `GUEST` or `RECRUITER`** (the seed has some, and earlier versions made guests) can't sign in. Nothing is deleted. A session that was already open ends on the date it had, a week away at most, because visits no longer move that date (delete its row in `sessions` to end it sooner). If staff invite the person, their next sign-in gives them the invited role.
-- A user who already holds one of the other roles keeps it, and signing in never changes it. Staff add and take away roles on the People page, or add one with a CSV file ([profiles.md](profiles.md#people-adminpeople)).
+- **An account without a role** (`users.role` is null) counts as signed out everywhere, and can't sign in without an invitation. That's how every new account starts, for the moment between being made and getting its role. Recruiters and guests have no accounts ([ADR](adr/2026-12-26-no-recruiter-or-guest-role.md)).
+- A user who already has a role keeps it, and signing in never changes it. Staff add and take away roles on the People page, or add one with a CSV file ([profiles.md](profiles.md#people-adminpeople)).
 - **A role change that takes away a way to sign in** ends the person's sessions, because they may have come in that way.
 - **Suspended users** (`status = SUSPENDED`) cannot sign in. Their existing sessions stop working on the next request, on our pages and on Better Auth's own paths. Only signing out still works.
 - **Closed accounts** (`status = CLOSED`) are the ones staff removed. They are refused before anything else is looked at: by GitHub, by magic link, with an old or a new invitation, and on the bootstrap list. See [Removing an account](#removing-an-account).
@@ -291,7 +290,7 @@ on a deployed Worker in any case.
 ## Signing in as a made-up person
 
 Fellows, TAs and instructors sign in with GitHub, which needs an OAuth app. So
-`pnpm local` ([local.md](local.md)) shows four made-up people on the sign-in page, and
+`pnpm local` ([local.md](local.md)) shows four made-up people on the sign-in page and the signed-out home page, and
 `POST /api/dev/sign-in` signs you in as one of them.
 
 It can't be on for staging or production. `localSignInOn` in
@@ -313,12 +312,13 @@ they're signed in. The page-error gate's entry for `/sign-in` and a test in `red
 
 ## Route protection
 
+- Signed out, the home page is the sign-in choices, and the header has no Directory link.
 - `proxy.ts` redirects requests to `/me`, `/admin`, `/directory` and `/docs` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role. Any one of the person's roles is enough.
   - `requireProgram(next)` (`lib/auth/program.ts`): 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The design system uses it.
-  - `requirePlatformUser(next)`: 403 for `GUEST`. Used by `/directory` and `/docs`.
+  - `runsLocally()` (`lib/auth/sign-in-options.ts`): whether the made-up sign-in is on. Only then do the header, the footer and the home page link to the design system. On the live site and staging it's in the help pages.
   - `withViewer(fn)`: one database client for a page that also needs the viewer.
 - `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.
 
@@ -374,7 +374,7 @@ other roles.
   email. An existing user with an unverified email cannot be linked by GitHub
   sign-in.
 - **Account linking.** A GitHub sign-in can link to an existing account with the
-  same verified email. The policy then applies to that account's role: a stored `GUEST`
+  same verified email. The policy then applies to that account's role: one without a role
   cannot link GitHub without an invitation.
 - **`githubLogin` writes.** Better Auth only persists provider profile fields
   marked `input: true`, so `githubLogin` is `input: true`. The update hook

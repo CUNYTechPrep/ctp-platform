@@ -43,7 +43,7 @@ const looksAfter = (now: Date) => ({ role: { in: ["TA", "INSTRUCTOR"] as Section
  * Who can get a key: fellows, staff, and whoever is a TA or an instructor now. Alumni, mentors and
  * partners can't by that role alone. It's the same rule as `inProgram` in lib/homework/access.ts.
  */
-const canHaveKey = (now: Date) => ({ ...active, OR: [hasRole("FELLOW"), hasRole("STAFF"), { NOT: hasRole("GUEST"), sectionMemberships: { some: looksAfter(now) } }] });
+const canHaveKey = (now: Date) => ({ ...active, OR: [hasRole("FELLOW"), hasRole("STAFF"), { role: { not: null }, sectionMemberships: { some: looksAfter(now) } }] });
 
 /** Everyone who can get a key, and whoever still has one from before. */
 export async function listKeyHolders(db: Db, now = new Date()): Promise<KeyHolder[]> {
@@ -54,7 +54,7 @@ export async function listKeyHolders(db: Db, now = new Date()): Promise<KeyHolde
   });
   return rows.map(({ id, name, email, githubLogin, status, routerKeys, sectionMemberships: sections, ...user }) => {
     const roles = rolesOf(user);
-    const section = roles.includes("GUEST") ? null : sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
+    const section = roles.length === 0 ? null : sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
     const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") ? "Fellow" : null));
     return { id, name, handle: githubLogin ?? email, as, keys: routerKeys.map(({ routerId }) => routerId) };
   });

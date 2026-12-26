@@ -5,7 +5,7 @@
 import { canSignIn } from "../auth/policy";
 import { emailsWithAccount, type Db } from "../auth/store";
 import { MailerError, invitationMessage, type MailFailure, type Mailer } from "../email";
-import { ROLE_LABELS, canHaveAccount } from "../roles";
+import { ROLE_LABELS } from "../roles";
 import { invitationLink } from "./link";
 import { statusWhere } from "./status";
 
@@ -43,7 +43,7 @@ export async function emailInvitations(
 
   for (const id of ids) {
     const invitation = open.get(id);
-    if (!invitation?.email || !canHaveAccount(invitation.role)) {
+    if (!invitation?.email) {
       result.failed.push({ id, message: "This invitation is no longer open." });
       continue;
     }
