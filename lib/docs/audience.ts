@@ -19,7 +19,7 @@ export const AUDIENCES = [
   "instructors",
   /** CTP staff, who invite people. */
   "staff",
-  /** Fellows, staff, TAs and instructors: the design system, and token use. The one audience whose pages are also closed to everyone else (app/docs). */
+  /** Fellows, staff, TAs and instructors: the design system. The one audience whose pages are also closed to everyone else (app/docs). */
   "program",
 ] as const;
 export type Audience = (typeof AUDIENCES)[number];
