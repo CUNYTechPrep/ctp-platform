@@ -15,7 +15,7 @@ type Parts = {
   tags?: string[];
   parameters?: { about?: string };
 };
-export type StoryFile = { default: Parts & { component?: ComponentType<Args> }; __namedExportsOrder?: string[] } & Record<string, unknown>;
+export type StoryFile = { default: Parts & { component?: ComponentType<Args> }; __namedExportsOrder?: string[]; /** By the name of the story (scripts/stories/code.ts). */ __code?: Record<string, string> } & Record<string, unknown>;
 
 export type Example = {
   /** The name of the export. */
@@ -23,6 +23,8 @@ export type Example = {
   name: string;
   /** What to try, and what is played back. */
   about?: string;
+  /** How to write it on a page. */
+  code?: string;
   Show: ComponentType;
   /** Sets up what the story needs, and gives back how to clean up. */
   prepare: () => () => void;
@@ -37,7 +39,7 @@ export function inWords(name: string): string {
 }
 
 /** Every story in the file, in the order it's written in. One with the tag "!design-system" is only a test. */
-export function examplesFrom({ default: meta, __namedExportsOrder, ...rest }: StoryFile): Example[] {
+export function examplesFrom({ default: meta, __namedExportsOrder, __code, ...rest }: StoryFile): Example[] {
   return (__namedExportsOrder ?? Object.keys(rest)).flatMap((id) => {
     const value = rest[id];
     if (typeof value !== "object" || value === null) return [];
@@ -55,7 +57,7 @@ export function examplesFrom({ default: meta, __namedExportsOrder, ...rest }: St
       const after = [...list(meta.beforeEach), ...list(story.beforeEach)].map((before) => before());
       return () => after.forEach((clean) => typeof clean === "function" && clean());
     };
-    return [{ id, name: story.name ?? inWords(id), ...(story.parameters?.about ? { about: story.parameters.about } : {}), Show, prepare }];
+    return [{ id, name: story.name ?? inWords(id), ...(story.parameters?.about ? { about: story.parameters.about } : {}), ...(__code?.[id] ? { code: __code[id] } : {}), Show, prepare }];
   });
 }
 
