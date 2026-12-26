@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import { classifyConsole, judgeApi, judgePage } from "./checks.mjs";
 import { page, redirect, status } from "./expect.mjs";
 
-const clean = { error: null, navigations: [{ status: 200, url: "http://x/", location: null }], finalStatus: 200, console: [], pageErrors: [], failedRequests: [], badResponses: [], externalRequests: [], dom: { errorBoundary: false, notFound: false, dark: false } };
-const obs = (patch) => ({ ...clean, ...patch });
+const robots = "noindex, nofollow, noarchive";
+
+const clean = { error: null, navigations: [{ status: 200, url: "http://x/", location: null, robots }], finalStatus: 200, console: [], pageErrors: [], failedRequests: [], badResponses: [], externalRequests: [], dom: { errorBoundary: false, notFound: false, dark: false } };
+// Each answer has the header unless a test says otherwise.
+const obs = (patch) => ({ ...clean, ...patch, navigations: (patch.navigations ?? clean.navigations).map((nav) => ({ robots, ...nav })) });
 
 describe("classifyConsole", () => {
   it("fails on console errors and hydration messages", () => {
@@ -94,6 +97,10 @@ describe("judgePage", () => {
     expect(judgePage({ expect: page(), scheme: "dark", obs: obs({}) }).reasons).toEqual(["theme not applied: expected the dark class on <html>"]);
     expect(judgePage({ expect: page(), scheme: "dark", obs: obs({ dom: { errorBoundary: false, notFound: false, dark: true } }) }).ok).toBe(true);
   });
+  it("fails a page that search engines may list", () => {
+    const open = obs({ navigations: [{ status: 200, url: "http://x/people/1", location: null, robots: null }] });
+    expect(judgePage({ expect: page(), scheme: "light", obs: open }).reasons).toEqual(["no X-Robots-Tag: noindex on http://x/people/1"]);
+  });
   it("reports a page that did not load", () => {
     expect(judgePage({ expect: page(), scheme: "light", obs: obs({ error: "timeout", navigations: [], finalStatus: null, dom: null }) }).reasons[0]).toMatch(/did not load: timeout/);
   });
@@ -101,8 +108,11 @@ describe("judgePage", () => {
 
 describe("judgeApi", () => {
   it("compares the status", () => {
-    expect(judgeApi({ expect: status(401), status: 401 }).ok).toBe(true);
+    expect(judgeApi({ expect: status(401), status: 401, robots }).ok).toBe(true);
     expect(judgeApi({ expect: status(401), status: 200 }).reasons).toEqual(["expected HTTP 401, got 200"]);
+  });
+  it("fails an answer that search engines may list", () => {
+    expect(judgeApi({ expect: status(401), status: 401, robots: null }).reasons).toEqual(["no X-Robots-Tag: noindex"]);
   });
   it("reports a request that failed and skips skipped checks", () => {
     expect(judgeApi({ expect: status(200), error: "socket hang up" }).reasons[0]).toMatch(/request failed/);

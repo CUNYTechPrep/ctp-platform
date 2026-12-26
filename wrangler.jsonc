@@ -3,7 +3,7 @@
   // and `pnpm start` / `pnpm run deploy` use it (see package.json scripts).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ctp-spring-platform",
-  "main": "vinext/server/fetch-handler",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-12-19",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {

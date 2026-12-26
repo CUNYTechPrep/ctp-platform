@@ -4,7 +4,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-export const SOURCE_DIRS = ["content", "app", "lib", "components"];
+export const SOURCE_DIRS = ["content", "app", "lib", "components", "worker", "public"];
 export const SOURCE_FILES = ["proxy.ts"];
 
 /**

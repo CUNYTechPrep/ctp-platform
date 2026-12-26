@@ -25,6 +25,9 @@ export function classifyPageError(message) {
   return HYDRATION_PATTERN.test(message) ? `hydration error: ${message}` : `uncaught page error: ${message}`;
 }
 
+/** Every answer asks search engines not to list it (lib/robots.ts). */
+const listed = (robots) => !/\bnoindex\b/.test(robots ?? "");
+
 function pathOf(location) {
   return new URL(location, "http://gate.invalid").pathname;
 }
@@ -78,6 +81,7 @@ export function judgePage({ expect, scheme, obs }) {
   if (!obs.error) {
     reasons.push(...navigationReasons(expect, obs));
     reasons.push(...lateNavigationReasons(obs));
+    for (const nav of obs.navigations) if (listed(nav.robots)) reasons.push(`no X-Robots-Tag: noindex on ${nav.url}`);
   }
 
   for (const entry of obs.console) {
@@ -104,10 +108,11 @@ export function judgePage({ expect, scheme, obs }) {
 }
 
 /** Reasons an API response does not match the expectation. */
-export function judgeApi({ expect, status, error }) {
+export function judgeApi({ expect, status, error, robots }) {
   if (expect.kind === "skip") return { ok: true, reasons: [] };
   if (error) return { ok: false, reasons: [`request failed: ${error}`] };
   if (expect.kind !== "status") return { ok: false, reasons: [`API checks use status expectations, got "${expect.kind}"`] };
   if (status !== expect.code) return { ok: false, reasons: [`expected HTTP ${expect.code}, got ${status}`] };
+  if (listed(robots)) return { ok: false, reasons: ["no X-Robots-Tag: noindex"] };
   return { ok: true, reasons: [] };
 }
