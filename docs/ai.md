@@ -191,7 +191,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
   `/admin` address, so a key can't make another key
 - The key's name in the router is its kind and eight random characters, never a person's name
-- If the router doesn't answer clearly, there may be a key that nobody has. The audit log has its name. Find it on `/admin/tokens` and turn it off there
+- If the router doesn't answer clearly, there may be a key that nobody has. The audit log has its name. Find it on `/admin/tokens/keys` and turn it off there
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
   refuses the key from then on. It can't be changed later. A router without support for `expires` makes a key
   without an end, and staff see that (`lib/ai/key-dates.ts`)
