@@ -101,7 +101,7 @@ export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBa
             <p className="font-medium">What stays</p>
             <ul className="list-disc space-y-1 pl-5 break-words">
               {stays.sections.length > 0 && <li>They&apos;re still in {stays.sections.join("; ")}, because they stay an instructor or a TA.</li>}
-              {stays.keys > 0 && <li>{count(stays.keys, "router key")} of their own.</li>}
+              {stays.keys > 0 && <li>{count(stays.keys, "router key")} of their own, with the limits they have now. That goes for separate limits and for ones that staff raised too.</li>}
             </ul>
           </>
         )}

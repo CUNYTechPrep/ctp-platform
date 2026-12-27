@@ -131,7 +131,7 @@ const lastDay = (fields: Fields) => {
   return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? DAY.format(new Date(day)) : null;
 };
 const environment = (fields: Fields, name = "environment") => wordFrom(ENVIRONMENT_LABELS, textIn(fields, name));
-const newKey = ({ fields }: About) => [...detail("Called", calledIt(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
+const newKey = ({ fields }: About) => [...detail("Called", calledIt(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields)), ...detail("Limits", wordFrom({ shared: "Shared with the other keys", own: "Its own" }, textIn(fields, "limits")))];
 /** Made by the person who owns it. */
 const isOwn = ({ row }: About) => row.targetType === "user" && row.actorId !== null && row.actorId === row.targetId;
 const linked = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Key's id", keyId(fields))];

@@ -89,11 +89,17 @@ function Keys({ title, about, of: { team, keys, limits, whyNot }, id }: { title:
   );
 }
 
+/** Someone who left staff can still have keys with limits of their own, and can't make more of those. */
+function limitsInWords({ ownLimits, limits }: OwnKeys): string {
+  if (ownLimits) return "A new one can share the limits of your first key, or have its own.";
+  return limits.length > 1 ? "Some of yours have limits of their own. A new one shares the limits of your first key." : "All of them share one set of limits.";
+}
+
 /** Someone's own keys, and the ones of each team they're on. A key itself is never here: it's shown once, when it's made. */
 export function OwnKeysView({ own, teams }: { own: OwnKeys; teams: OwnKeys[] }) {
   return (
     <div className="grid min-w-0 gap-10">
-      <Keys id="own-keys" title="Your keys" of={own} about="For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. All of them share one set of limits." />
+      <Keys id="own-keys" title="Your keys" of={own} about={`For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
       {teams.map((keys) => keys.team && (
         <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />
       ))}

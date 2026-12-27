@@ -5,13 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
+import { AmountBox, amountProblem } from "@/app/admin/tokens/amount-box";
+import { WhyBox } from "@/components/ctp/why-box";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { NOTE_NEEDED, saysWhy } from "@/lib/admin/audit-note";
 import { lastDay as dayOf } from "@/lib/ai/key-dates";
 import { ENVIRONMENT_LABELS, KEY_NAME_MAX, type KeyEnvironment } from "@/lib/ai/key-owner";
+import { LIMIT_NAMES, limitAmount, limitsFit, PERIODS, type RouterLimit } from "@/lib/ai/limit-names";
+import type { NewKeyPage } from "@/lib/ai/own-keys";
 import type { KeyKind } from "@/lib/ai/router-keys";
 import { copyText } from "@/lib/copy-text";
 import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
@@ -23,6 +28,12 @@ const KINDS: Record<KeyKind, { name: string; about: string }> = {
   MODELS: { name: "The other models", about: "For code you write that calls a model. It doesn't work for Claude Code." },
 };
 const SITES: Record<KeyEnvironment, string> = { STAGING: "Where your team tries things first.", PRODUCTION: "The live site of your project." };
+
+const LIMITS = {
+  SHARED: { name: "Shared with your other keys", about: "It spends the limits of your first key, so all of them together can't use more." },
+  OWN: { name: "Its own", about: "What it uses doesn't count for your other keys." },
+};
+const usual = ({ value, unit, period }: RouterLimit) => (value === null ? "no limit" : value === 0 ? "turned off" : `${limitAmount(value, unit)} ${PERIODS[period]}`);
 
 /** Asks before they leave this page, for as long as `losing` says so. The question for closing the tab is the browser's own. */
 function useAskBeforeLeaving(losing: () => boolean, question: string) {
@@ -46,25 +57,37 @@ function useAskBeforeLeaving(losing: () => boolean, question: string) {
 type Made = { value: string; name: string; expires: string | null };
 
 /** A form for one new key, and then the key itself, once. It's only in this page's memory, and gone when they leave. */
-export function NewKey({ team, lastDay }: { /** Null for a key of their own. */ team: { id: string; name: string } | null; /** When a new one stops. Null for one without a last day. */ lastDay: string | null }) {
+export function NewKey({ team, canShare, own, lastDay }: NewKeyPage & { /** When a new one stops. Null for one without a last day. */ lastDay: string | null }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<KeyKind>("CODE");
   const [environment, setEnvironment] = useState<KeyEnvironment | null>(null);
+  const [share, setShare] = useState<keyof typeof LIMITS>(canShare ? "SHARED" : "OWN");
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const id = useId();
   useAskBeforeLeaving(() => busy, MAKING);
+  // The first key shares with nothing, so there's nothing to pick.
+  const picks = own?.others ?? false;
+  const boxes = own && (!picks || share === "OWN") ? (own.limits ?? []).filter(({ name: part }) => limitsFit(kind, part)) : [];
+  const rules = ({ max, unit }: RouterLimit) => ({ max, whole: unit === "credits" });
+  const amounts = Object.fromEntries(boxes.flatMap(({ name: part }) => (typed[part]?.trim() ? [[part, Number(typed[part])]] : [])));
+  const some = Object.keys(amounts).length > 0;
+  const limits = some || (picks && share === "OWN") ? { limits: amounts, ...(some ? { note } : {}) } : {};
 
   async function make(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     if (!name.trim()) return setError("Give the key a name.");
     if (team && !environment) return setError("Pick what the team uses it for.");
+    if (boxes.some((limit) => amountProblem(typed[limit.name] ?? "", rules(limit)))) return setError("One of the limits isn't a number that fits.");
+    if (some && !saysWhy(note)) return setError(NOTE_NEEDED);
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/me/keys", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ name: name.trim(), ...(team ? { kind: "MODELS", team: { id: team.id, environment } } : { kind }) }) });
+      const response = await fetch("/api/me/keys", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ name: name.trim(), ...(team ? { kind: "MODELS", team: { id: team.id, environment } } : { kind, ...limits }) }) });
       const body = (await response.json().catch(() => null)) as { key?: string; name?: string; expires?: string | null; message?: string } | null;
       if (response.ok && body?.key) setMade({ value: body.key, name: body.name ?? name.trim(), expires: body.expires ?? null });
       else setError(body?.message ?? "Try again in a moment.");
@@ -93,7 +116,19 @@ export function NewKey({ team, lastDay }: { /** Null for a key of their own. */ 
         ) : (
           <Choice label="What it's for" options={(Object.keys(KINDS) as KeyKind[]).map((value) => ({ value, ...KINDS[value] }))} value={kind} onPick={setKind} busy={busy} />
         )}
-        <p className="text-sm text-muted-foreground">{lastDay ? `It works until ${lastDay}. ` : "It works until someone turns it off. "}It shares the limits of {team ? "the team's" : "your"} other keys.</p>
+        <p className="text-sm text-muted-foreground">{lastDay ? `It works until ${lastDay}. ` : "It works until someone turns it off. "}{team ? "It shares the limits of the team's other keys." : !own && "It shares the limits of your other keys."}</p>
+        {picks && canShare && <Choice label="Its limits" options={(Object.keys(LIMITS) as (keyof typeof LIMITS)[]).map((value) => ({ value, ...LIMITS[value] }))} value={share} onPick={setShare} busy={busy} />}
+        {picks && !canShare && <p className="text-sm text-muted-foreground">It has limits of its own. What it uses doesn&apos;t count for your other keys.</p>}
+        {boxes.length > 0 && (
+          <fieldset className="grid gap-4">
+            <legend className="mb-1 text-sm font-medium">Limits of this key</legend>
+            <p className="text-sm text-muted-foreground">Leave a box empty for the limit of every key.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {boxes.map((limit) => <AmountBox key={limit.name} id={`${id}-${limit.name}`} label={LIMIT_NAMES[limit.name]} unit={`${limit.unit === "usd" ? "dollars" : "credits"} ${PERIODS[limit.period]}`} about={`Every key: ${usual(limit)}`} placeholder="Every key's" value={typed[limit.name] ?? ""} onChange={(text) => setTyped((before) => ({ ...before, [limit.name]: text }))} rules={rules(limit)} busy={busy} />)}
+            </div>
+            {some && <WhyBox value={note} onChange={setNote} needed disabled={busy} />}
+          </fieldset>
+        )}
         {error && <p role="alert" className="text-sm font-medium">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>{busy ? "Making the key..." : "Make the key"}</Button>
