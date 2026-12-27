@@ -54,7 +54,7 @@ export function AddToCohort({ cohort, what, people }: { cohort: Cohort; what: Pl
 }
 
 /** Asks first. It says what happens, and closes when it did. */
-function Ask({ name, title, body, doIt, doing, keep = "Keep", quiet = false, onYes }: { name: string; title: string; body: ReactNode; /** Like "Remove". */ doIt: string; doing: string; keep?: string; /** Takes nothing away. */ quiet?: boolean; onYes: () => Promise<boolean> }) {
+export function Ask({ name, title, body, doIt, doing, keep = "Keep", quiet = false, onYes }: { name: string; title: string; body: ReactNode; /** Like "Remove". */ doIt: string; doing: string; keep?: string; /** Takes nothing away. */ quiet?: boolean; onYes: () => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   return (

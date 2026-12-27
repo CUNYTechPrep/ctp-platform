@@ -37,6 +37,9 @@ export const WebDevStaff: Story = {
     await userEvent.click(team.getByRole("button", { name: "Add to Night Owls" }));
     await waitFor(() => expect(sent()).toHaveLength(1));
     await userEvent.click(team.getByRole("button", { name: "Take off Omar Haddad" }));
+    const ask = within(await within(document.body).findByRole("dialog", { name: "Take Omar Haddad off Night Owls?" }));
+    await expect(sent()).toHaveLength(1);
+    await userEvent.click(ask.getByRole("button", { name: "Take off" }));
     await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/members", { teamId: "owls", userId: "ben", member: true }], ["/api/admin/teams/members", { teamId: "owls", userId: "omar", member: false }]]));
   },
 };

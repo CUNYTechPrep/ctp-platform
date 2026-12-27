@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import type { CohortPerson } from "@/lib/cohorts/service";
 
 import { sendTeamChange } from "../../send";
+import { Ask } from "../change-cohort";
 
 type Team = { id: string; name: string };
 /** Two people can have one name, so the email is part of what's picked. */
@@ -41,23 +42,21 @@ export function AddToTeam({ team, people }: { team: Team; people: CohortPerson[]
   );
 }
 
-/** It can be taken back by adding them again, so it doesn't ask first. */
+/** Asks first, with both names. */
 export function TakeOffTeam({ team, person }: { team: Team; person: CohortPerson }) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
+    <Ask
+      doIt="Take off"
+      doing="Taking off..."
+      name={person.name}
+      title={`Take ${person.name} off ${team.name}?`}
+      body={<p>They don&apos;t see the team on their dashboard anymore. The team&apos;s page keeps the dates they were on it, and you can add them again.</p>}
+      onYes={async () => {
         const sent = await sendTeamChange("/members", { teamId: team.id, userId: person.id, member: false }, `${person.name} isn't on ${team.name} anymore`);
-        setBusy(false);
         if (sent.ok || sent.stale) router.refresh();
+        return sent.ok;
       }}
-    >
-      Take off<span className="sr-only"> {person.name}</span>
-    </Button>
+    />
   );
 }
