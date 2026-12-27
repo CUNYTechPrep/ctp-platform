@@ -14,6 +14,8 @@ export const TERM_SLUGS: Record<TermName, string> = { FALL: "fall", SPRING: "spr
 /** A semester with its cohort, like "C12, Fall". */
 export const SEMESTER_NAME = { term: true, cohort: { select: { name: true } } } satisfies Prisma.SemesterSelect;
 export const semesterName = ({ term, cohort }: { term: TermName; cohort: { name: string } }) => `${cohort.name}, ${TERM_LABELS[term]}`;
+/** For a spring track that nobody set yet. We never fill in the one from fall. */
+export const NOT_DECIDED = "Not decided yet";
 export const termFrom = (value: unknown): TermName | null => TERMS.find((term) => TERM_SLUGS[term] === value) ?? null;
 
 type Days = { term: TermName; startsOn: Date | null };
@@ -53,18 +55,19 @@ export const trackIn = ({ tracks }: Pick<PlaceTracks, "tracks">, term: TermName)
 /**
  * Whose fellow someone is now, for each place. The staff of any track in a group may look after them, and an empty
  * group is a fellow without a track.
- * - It's the track of the semester that's running, and before the next one starts also the one they have for that.
- * - A semester that's past doesn't count.
+ * - Only the track of the semester that's running counts. One that's set early for spring gives its staff nothing
+ *   before spring's first day, and a fall track nothing after it.
  * - When nobody can tell which one is running, both count, so it takes the staff of each.
  */
 export type TrackGroup = readonly TrackName[];
 export function trackGroups(places: readonly PlaceTracks[], now: Date): TrackGroup[] {
   return places.flatMap((place): TrackGroup[] => {
     const running = runningTerm(place.cohort.semesters, now);
-    const [fall, spring] = [trackIn(place, "FALL"), trackIn(place, "SPRING")];
-    if (running === "SPRING") return [spring ? [spring] : []];
-    if (running === "FALL") return [fall ? [...new Set([fall, ...(spring ? [spring] : [])])] : []];
-    const both = [fall, spring].filter((track) => track !== null);
+    if (running) {
+      const track = trackIn(place, running);
+      return [track ? [track] : []];
+    }
+    const both = TERMS.map((term) => trackIn(place, term)).filter((track) => track !== null);
     return both.length > 0 ? both.map((track) => [track]) : [[]];
   });
 }

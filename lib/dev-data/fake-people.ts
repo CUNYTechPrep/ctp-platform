@@ -19,7 +19,7 @@ export type FakePerson = {
   githubLogin: string | null;
   role: Role;
   /** Cohort slug and the role and track held in it, when the person belongs to a cohort. */
-  cohort: { slug: string; role: Role; track: FakeTrack | null; /** Only for someone who switched after fall. */ fallTrack?: FakeTrack } | null;
+  cohort: { slug: string; role: Role; track: FakeTrack | null; /** Only for someone who switched after fall. */ fallTrack?: FakeTrack; /** Nobody decided their spring track yet, so `track` is the one of fall. */ undecided?: true } | null;
   /** Organization slug and job title, when the person works at a seeded organization. */
   organization: { slug: string; title: string } | null;
   profile: {
@@ -184,7 +184,7 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       email: id.email,
       githubLogin: id.githubLogin,
       role: "FELLOW",
-      cohort: { slug: CURRENT_COHORT_SLUG, role: "FELLOW", track, ...(index % 12 === 7 ? { fallTrack: track === "WEB_DEV" ? "DATA_SCIENCE" : "WEB_DEV" } : {}) },
+      cohort: { slug: CURRENT_COHORT_SLUG, role: "FELLOW", track, ...(index % 12 === 7 ? { fallTrack: track === "WEB_DEV" ? "DATA_SCIENCE" : "WEB_DEV" } : index % 12 === 10 ? { undecided: true } : {}) },
       organization: null,
       profile: {
         headline: `${track === "WEB_DEV" ? "Web development" : "Data science"} fellow, ${campus}`,

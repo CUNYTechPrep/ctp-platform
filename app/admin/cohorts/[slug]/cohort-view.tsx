@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/ctp/page-header";
+import { FilterLinks } from "@/components/homework/filter-links";
 import { Button } from "@/components/ui/button";
 import { mayMoveTrack } from "@/lib/admin/scope";
 import { daysInWords, WHEN_LABELS } from "@/lib/cohorts/cohorts";
@@ -9,7 +10,7 @@ import type { Closing } from "@/lib/cohorts/close";
 import type { CohortPage } from "@/lib/cohorts/service";
 import { can, TRACK_LABELS, TRACKS, type Who } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/roles";
-import { TERM_LABELS, TERM_SLUGS, type TermName } from "@/lib/semesters";
+import { NOT_DECIDED, TERM_LABELS, TERM_SLUGS, type TermName } from "@/lib/semesters";
 
 import { CohortDialog } from "../cohort-dialog";
 import { AddToCohort, RemoveOther, RemovePartner } from "./change-cohort";
@@ -30,9 +31,14 @@ const Section = ({ id, title, body, children }: { id: string; title: string; bod
 const GROUPS = [null, ...TRACKS] as const;
 
 /** Who is in one cohort, by track, with the ones without a track first. */
-export function CohortView({ cohort, term, closing, actor }: { cohort: CohortPage; /** The semester whose tracks are shown. */ term: TermName; /** Its router keys. Null for whoever can't finish it. */ closing: Closing | null; /** What the one who looks may do. */ actor: Who }) {
+export function CohortView({ cohort, term, onlyUndecided = false, closing, actor }: { /** Only the fellows without a track in that semester. */ onlyUndecided?: boolean; cohort: CohortPage; /** The semester whose tracks are shown. */ term: TermName; /** Its router keys. Null for whoever can't finish it. */ closing: Closing | null; /** What the one who looks may do. */ actor: Who }) {
   const manages = can(actor, "cohorts.manage");
   const dropped = cohort.members.filter((member) => member.dropped);
+  const here = cohort.members.filter((member) => !member.dropped);
+  const undecided = here.filter((member) => member.tracks[term] === null);
+  const spring = cohort.semesters.find((one) => one.term === "SPRING");
+  const path = `/admin/cohorts/${cohort.slug}?semester=${TERM_SLUGS[term]}`;
+  const noTrack = term === "SPRING" ? NOT_DECIDED : "No track for fall yet";
   return (
     <div className="flex flex-col gap-10">
       <PageHeader
@@ -53,9 +59,15 @@ export function CohortView({ cohort, term, closing, actor }: { cohort: CohortPag
       <Section
         id="people"
         title="Fellows"
-        body={`${manages ? "The staff of a track say who's in it." : "Tick people to put them in your track, or to take them out of it."} A fellow has a track in each semester, and changing one leaves the other as it is.`}
+        body={`${manages ? "The staff of a track say who's in it." : "Tick people to put them in your track, or to take them out of it."} A fellow has a track in each semester, and changing one leaves the other as it is. Until spring starts, the staff of their fall track look after them.`}
       >
         <SemesterSwitch path={`/admin/cohorts/${cohort.slug}`} term={term} running={cohort.when === "over" ? null : cohort.running} />
+        {!spring?.startsOn && cohort.when !== "over" && (
+          <p role="note" className="max-w-prose rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm">
+            Spring has no first day yet. Until it has one, this cohort stays in fall, and spring tracks don&apos;t count. {manages ? "Press Edit to set it." : "A Cohort manager can set it."}
+          </p>
+        )}
+        {(onlyUndecided || undecided.length > 0) && <FilterLinks label="Show" options={[{ href: path, text: `Everyone (${cohort.members.length})`, current: !onlyUndecided }, { href: `${path}&only=undecided`, text: `${noTrack} (${undecided.length})`, current: onlyUndecided }]} />}
         {manages && (
           <div className="flex flex-wrap items-end gap-3">
             <AddToCohort cohort={cohort} what="MEMBER" people={cohort.addable.people} />
@@ -65,12 +77,13 @@ export function CohortView({ cohort, term, closing, actor }: { cohort: CohortPag
           </div>
         )}
         {cohort.members.length === 0 && <p className="text-muted-foreground">Nobody is in this cohort yet.</p>}
+        {onlyUndecided && undecided.length === 0 && <p className="text-muted-foreground">Everyone has a track for {TERM_LABELS[term].toLowerCase()}.</p>}
         {GROUPS.map((track) => {
-          const members = cohort.members.filter((member) => member.tracks[term] === track && !member.dropped);
-          if (members.length === 0) return null;
-          return <MemberGroup key={`${term}-${track}-${members.map(({ id }) => id).join()}`} cohort={cohort} term={term} track={track} title={track ? TRACK_LABELS[track] : `No track for ${TERM_LABELS[term].toLowerCase()} yet`} members={members} moves={GROUPS.filter((to) => mayMoveTrack(actor, track, to))} manages={manages} />;
+          const members = here.filter((member) => member.tracks[term] === track);
+          if (members.length === 0 || (onlyUndecided && track !== null)) return null;
+          return <MemberGroup key={`${term}-${track}-${members.map(({ id }) => id).join()}`} cohort={cohort} term={term} track={track} title={track ? TRACK_LABELS[track] : noTrack} members={members} moves={GROUPS.filter((to) => mayMoveTrack(actor, track, to))} manages={manages} />;
         })}
-        {dropped.length > 0 && <MemberGroup key={`dropped-${dropped.map(({ id }) => id).join()}`} cohort={cohort} term={term} track={null} title="Dropped" members={dropped} moves={[]} manages={manages} />}
+        {dropped.length > 0 && !onlyUndecided && <MemberGroup key={`dropped-${dropped.map(({ id }) => id).join()}`} cohort={cohort} term={term} track={null} title="Dropped" members={dropped} moves={[]} manages={manages} />}
       </Section>
       <Section id="partners" title="EPL partners" body="A partner sees by name only the fellows of their cohorts who use the account they pay for. No other fellow can get that account.">
         {manages && <AddToCohort cohort={cohort} what="PARTNER" people={cohort.addable.partners} />}

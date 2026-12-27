@@ -10,16 +10,24 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { CohortMember, CohortPage } from "@/lib/cohorts/service";
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
-import { TERM_LABELS, TERMS, type TermName } from "@/lib/semesters";
+import { NOT_DECIDED, TERM_LABELS, TERMS, type TermName } from "@/lib/semesters";
 
 import { sendCohortChange } from "../send";
 import { DropMember, RemoveMember, UndoDrop } from "./change-cohort";
+import { TrackFromFile } from "./track-from-file";
 
 type Track = TrackName | null;
 type Props = { cohort: Pick<CohortPage, "id" | "name">; term: TermName; track: Track; title: string; members: CohortMember[]; /** Where the one who looks may move them. */ moves: Track[]; /** May take people out of the cohort. */ manages: boolean };
 
 const DAY = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
 const moveInWords = (from: Track, to: Track) => (to === null ? `Take out of ${TRACK_LABELS[from!]}` : from === null ? `Put in ${TRACK_LABELS[to]}` : `Move to ${TRACK_LABELS[to]}`);
+
+/** Their track in the other semester, or in both when they were dropped. Spring's is decided in January, so without one it says that. */
+const otherTracks = ({ tracks, dropped, alum }: CohortMember, term: TermName) =>
+  TERMS.filter((other) => dropped || other !== term).flatMap((other) => {
+    const track = tracks[other];
+    return track ? [`${TERM_LABELS[other]}: ${TRACK_LABELS[track]}`] : other === "SPRING" && !dropped && !alum ? [`${TERM_LABELS[other]}: ${NOT_DECIDED}`] : [];
+  });
 
 /** The people of one track, of none yet, or the ones who were dropped. */
 export function MemberGroup({ cohort, term, track, title, members, moves, manages }: Props) {
@@ -61,6 +69,7 @@ export function MemberGroup({ cohort, term, track, title, members, moves, manage
                 {moveInWords(track, to)}
               </Button>
             ))}
+            {track === null && <TrackFromFile cohort={cohort} term={term} members={members} mine={moves.filter((to) => to !== null)} />}
           </div>
         )}
       </div>
@@ -74,9 +83,7 @@ export function MemberGroup({ cohort, term, track, title, members, moves, manage
                 {member.alum && <Badge variant="outline">Alumni</Badge>}
               </div>
               <p className="truncate text-sm text-muted-foreground">{member.email}</p>
-              {(member.dropped ? TERMS : TERMS.filter((other) => other !== term)).some((other) => member.tracks[other] !== null) && (
-                <p className="text-sm text-muted-foreground">{TERMS.filter((other) => (member.dropped || other !== term) && member.tracks[other] !== null).map((other) => `${TERM_LABELS[other]}: ${TRACK_LABELS[member.tracks[other]!]}`).join(". ")}</p>
-              )}
+              {otherTracks(member, term).length > 0 && <p className="text-sm text-muted-foreground">{otherTracks(member, term).join(". ")}</p>}
               {member.dropped && (
                 <p className="text-sm text-muted-foreground">
                   Dropped {DAY.format(member.dropped.at)}
