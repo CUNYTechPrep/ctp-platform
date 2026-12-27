@@ -326,6 +326,9 @@ says that it isn't set up, and everything else works as before.
   then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
   the same rule as the partner's list. It says that the partner sees their name only when they do
+- **Whoever owns an account may be able to read its prompts at the provider.** We don't show them here, but we can't promise that nobody reads them. So the
+  dashboard, the team's card and Keys say so, next to each key on a backend of a partner or of someone on staff (`MAY_READ` in `lib/ai/backends.ts`),
+  for everyone who has such a key. The router says where a key is. It goes on after the owner loses the role or leaves, until the key is on CTP's again
 - The audit log has every change as `router_backend.…`, asked first and then what came of it. A new owner is there with the one before
 
 ### Setting the tokens of a request

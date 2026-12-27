@@ -11,7 +11,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const answer = (body: unknown, status = 200) => fn(async () => Response.json(body, { status }));
-const key = (id: string, name: string, more: Partial<OwnKey> = {}): OwnKey => ({ id, name, kind: "CODE", environment: null, stopped: null, canTurnOff: true, lastDay: "May 15, 2027", use: { requests: 214, tokens: 1_204_500, lastDay: "2027-03-14" }, partner: false, ...more });
+const key = (id: string, name: string, more: Partial<OwnKey> = {}): OwnKey => ({ id, name, kind: "CODE", environment: null, stopped: null, canTurnOff: true, lastDay: "May 15, 2027", use: { requests: 214, tokens: 1_204_500, lastDay: "2027-03-14" }, owner: null, ...more });
 const part = (name: KeyPart["name"], used: number, limit: number): KeyPart => ({ name, used, limit, unit: "usd", period: "month" });
 const own: OwnKeys = {
   team: null,
@@ -21,7 +21,7 @@ const own: OwnKeys = {
 };
 const team: OwnKeys = {
   team: { id: "owls", name: "Night Owls", cohort: "C12, Spring" },
-  keys: [key("d", "Vercel", { kind: "MODELS", environment: "PRODUCTION", lastDay: "No last day", partner: true }), key("e", "Models", { kind: "MODELS", environment: "STAGING", stopped: "is paused", canTurnOff: false })],
+  keys: [key("d", "Vercel", { kind: "MODELS", environment: "PRODUCTION", lastDay: "No last day", owner: "PARTNER" }), key("e", "Models", { kind: "MODELS", environment: "STAGING", stopped: "is paused", canTurnOff: false })],
   limits: [{ names: ["Vercel"], parts: [part("generate", 1.4, 3)] }],
   whyNot: "A key here is paused, so there can't be a new one. Ask staff about it.",
 };
@@ -62,6 +62,22 @@ export const NoKeysYet: Story = {
   render: () => <OwnKeysView own={{ team: null, keys: [], limits: [], whyNot: null }} teams={[]} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("No keys yet.")).toBeVisible();
+  },
+};
+
+/** Whoever owns a backend may be able to read what's sent, so it says so next to the key. One that doesn't work anymore says nothing. */
+export const OnSomeoneElsesBackend: Story = {
+  render: () => <OwnKeysView own={{ ...own, keys: [key("a", "Laptop", { owner: "PARTNER" }), key("b", "Desktop"), key("c", "Old laptop", { stopped: "is off", canTurnOff: false, owner: "PARTNER" })] }} teams={[{ ...team, keys: [key("d", "Vercel", { kind: "MODELS", environment: "PRODUCTION", owner: "STAFF" }), key("e", "Practice site", { kind: "MODELS", environment: "STAGING", owner: "OTHER" })] }]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [laptop, desktop] = within(canvas.getByRole("list", { name: "Your keys" })).getAllByRole("listitem");
+    const MAY = "owns the model backend it uses. This platform doesn't show them what you write, but they may be able to read your prompts and the answers through their AI provider.";
+    await expect(laptop).toHaveTextContent(`An EPL partner ${MAY}`);
+    await expect(desktop).not.toHaveTextContent("owns the model backend");
+    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone on staff ${MAY}`);
+    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone other than CTP ${MAY}`);
+    await expect(canvas.getAllByText(/may be able to read your prompts/)).toHaveLength(3);
+    await expect(canvas.getByRole("link", { name: "What they can see of Laptop" })).toHaveAttribute("href", "/docs/token-use#when-someone-else-owns-the-backend");
   },
 };
 
