@@ -5,15 +5,15 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { rolesOf } from "../roles";
 
-/** Ends what's over and starts what's new. A new row for another account, and for another person with the same key. */
+/** Ends what's over and starts what's new. A new row for another account, and for another owner of the same key. */
 export async function recordBackendIn(tx: Prisma.TransactionClient, routerId: string, backend: string | null): Promise<void> {
-  const key = await tx.routerKey.findUnique({ where: { routerId }, select: { user: { select: { id: true, role: true, extraRoles: true } } } });
-  const open = await tx.backendKey.findMany({ where: { routerId, removedAt: null }, select: { id: true, backend: true, userId: true } });
-  const userId = key?.user.id ?? null;
-  const same = open.find((row) => backend !== null && row.backend === backend && row.userId === userId);
+  const key = await tx.routerKey.findUnique({ where: { routerId }, select: { teamId: true, user: { select: { id: true, role: true, extraRoles: true } } } });
+  const open = await tx.backendKey.findMany({ where: { routerId, removedAt: null }, select: { id: true, backend: true, userId: true, teamId: true } });
+  const [userId, teamId] = [key?.user?.id ?? null, key?.teamId ?? null];
+  const same = open.find((row) => backend !== null && row.backend === backend && row.userId === userId && row.teamId === teamId);
   const now = new Date();
   await tx.backendKey.updateMany({ where: { id: { in: open.filter((row) => row !== same).map(({ id }) => id) } }, data: { removedAt: now } });
-  if (backend && !same) await tx.backendKey.create({ data: { routerId, backend, userId, fellow: key ? rolesOf(key.user).includes("FELLOW") : false, addedAt: now } });
+  if (backend && !same) await tx.backendKey.create({ data: { routerId, backend, userId, teamId, fellow: key?.user ? rolesOf(key.user).includes("FELLOW") : false, addedAt: now } });
 }
 
 /** After the router said that a key has this account now, or none of its own. */

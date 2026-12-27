@@ -214,7 +214,7 @@ describe("the platform's own key", () => {
     for (const state of ["paused", "off"] as const) expect(await setKeyState(db, router, { actorId: people.staff!, routerId: FREE, state }, fetcher)).toMatchObject({ ok: false, status: 409, platform: true });
     expect(fetcher).not.toHaveBeenCalled();
     expect(await linkKey(db, { actorId: people.staff!, routerId: FREE, kind: "MODELS", userId: people.ana! })).toMatchObject({ ok: false, status: 409 });
-    expect(await change({ platform: { routerId: OTHER, backend: null } }, answers(state()))).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("belongs to someone") });
+    expect(await change({ platform: { routerId: OTHER, backend: null } }, answers(state()))).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("belongs to a person or a team") });
     await change({ platform: { routerId: FREE_2, backend: null } }, answers(state()));
     expect(await setKeyState(db, router, { actorId: people.staff!, routerId: FREE, state: "off" }, fetcher)).toEqual({ ok: true });
   });

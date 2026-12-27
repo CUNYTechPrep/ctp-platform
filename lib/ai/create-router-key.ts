@@ -1,4 +1,4 @@
-// Makes a key for someone in CTP's classroom router (docs/ai.md).
+// Makes a key for a person or a team in CTP's classroom router (docs/ai.md).
 // Server only. The key goes to the staff member who asked and nowhere else: it's
 // never saved, logged or put in an error. The route checks that it's staff.
 
@@ -9,12 +9,14 @@ import { stringVar, type RuntimeEnv } from "../env";
 import { stopsAfter } from "./key-dates";
 import { setKeyState } from "./stop-router-key";
 import { checkChange, tooMuch, type Refused, type SaveResult } from "./router-change";
-import { KEY_KINDS, linkKey, refusalFor, routerIdSchema, type KeyKind } from "./router-keys";
+import { KEY_KINDS, linkKey, NO_TEAM, ONLY_MODELS, refusalFor, routerIdSchema, teamKeySchema, type KeyKind } from "./router-keys";
 import { writeAudit } from "../admin/write-audit";
 
 const TIMEOUT_MS = 10_000;
 
-export const createKeySchema = z.object({ userId: z.string().min(1).max(64), kind: z.enum(KEY_KINDS), /** Null for a key without an end. */ lastDay: z.string().max(20).nullable() });
+export const newKeyKindSchema = z.object({ kind: z.enum(KEY_KINDS) });
+/** For a person or a team, and never both. */
+export const createKeySchema = newKeyKindSchema.extend({ userId: z.string().min(1).max(64).nullable(), team: teamKeySchema.optional(), /** Null for a key without an end. */ lastDay: z.string().max(20).nullable() }).refine(({ userId, team }) => (userId === null) !== (team === undefined));
 
 const answerSchema = z.object({ id: routerIdSchema, key: z.string().regex(/^sk-[\w-]{8,200}$/), scopes: z.array(z.string()), expires: z.iso.datetime().optional() });
 
@@ -69,31 +71,34 @@ async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expi
 
 export type CreateResult = { ok: true; key: string; linked: boolean; /** False when the key exists, but only the request for it is in the audit log. */ recorded: boolean; /** From the router, so it's only here when the key really stops. */ expires: string | null } | Refused;
 
-export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, kind, lastDay }: { actorId: string; userId: string; kind: KeyKind; lastDay: string | null }, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
+export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, kind, lastDay }: { actorId: string; kind: KeyKind; lastDay: string | null } & ({ userId: string; team?: undefined } | { userId: null; team: z.infer<typeof teamKeySchema> }), fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
   const expires = lastDay === null ? null : stopsAfter(lastDay, new Date());
   if (lastDay !== null && !expires) return { ok: false, status: 422, message: "Pick a last day from today on, and not more than five years away." };
-  const refusal = await refusalFor(db, userId);
+  const team = asked && (await db.team.findUnique({ where: { id: asked.id }, select: { id: true, name: true } }));
+  if (asked && !team) return NO_TEAM;
+  if (team && kind !== "MODELS") return ONLY_MODELS;
+  const refusal = userId === null ? null : await refusalFor(db, userId);
   if (refusal) return refusal;
 
-  // The router puts key names in its logs, so there's no name of a person in it. It's in our record too, so a
+  // The router puts key names in its logs, so there's no name of a person or a team in it. It's in our record too, so a
   // key without a clear answer can be found in the router.
   const name = `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
-  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}) => writeAudit(db, { actorId, action, targetType: "user", targetId: userId, metadata: { kind, name, lastDay, ...more } });
+  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}) => writeAudit(db, { actorId, action, ...(team && asked ? { targetType: "team", targetId: team.id } : { targetType: "user", targetId: userId! }), metadata: { kind, name, lastDay, ...(team && asked ? { team: team.name, environment: asked.environment } : {}), ...more } });
   // Written down before the router is asked, so there's no key without a record of who asked for it.
-  let asked: string;
+  let entry: string;
   try {
-    asked = (await write("router_key.create_asked")).id;
+    entry = (await write("router_key.create_asked")).id;
   } catch {
     console.error("router keys: no key was made, because it couldn't be written down");
     return { ok: false, status: 503, message: "We couldn't write this down, so no key was made. Try again in a moment." };
   }
   const record = async (action: string, more: { routerId?: string; expires?: string | null } = {}) => {
     try {
-      await write(action, { asked, ...more });
+      await write(action, { asked: entry, ...more });
       return true;
     } catch {
-      console.error(`router keys: ${action} couldn't be written down, for audit entry ${asked}`);
+      console.error(`router keys: ${action} couldn't be written down, for audit entry ${entry}`);
       return false;
     }
   };
@@ -110,13 +115,13 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   const recorded = await record("router_key.created", { routerId: made.id, expires: made.expires });
   let linked = false;
   try {
-    linked = (await linkKey(db, { actorId, routerId: made.id, kind, userId })).ok;
+    linked = (await linkKey(db, { actorId, routerId: made.id, kind, userId, team: asked })).ok;
     // Staff closed the account while the router made the key. Nobody should have this one.
-    if (!linked && stopper && (await db.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === "CLOSED" && (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher)).ok) {
+    if (!linked && userId !== null && stopper && (await db.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === "CLOSED" && (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher)).ok) {
       return { ok: false, status: 409, message: "Their account was removed just now, so the new key was turned off again." };
     }
   } catch {
-    console.error("router keys: a new key isn't linked to its person");
+    console.error("router keys: a new key isn't linked to its owner");
   }
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };
 }

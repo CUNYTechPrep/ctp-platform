@@ -32,7 +32,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
         createdAt: true,
         profile: { select: { publicId: true } },
         sectionMemberships: MEMBER_ROWS,
-        _count: { select: { routerKeys: { where: { teamId: null } } } },
+        _count: { select: { routerKeys: true } },
         cohortMemberships: { orderBy: { createdAt: "asc" }, select: { droppedAt: true, cohort: { select: { name: true } } } },
       },
     }),

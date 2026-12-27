@@ -1,15 +1,16 @@
 // What an EPL partner sees of the account they pay for, and what a fellow is told about it.
 //
 // A partner gets the account's limits, a rounded share of its use (lib/ai/account-usage.ts) and the names of
-// the fellows of their own cohorts who use it (lib/cohorts/partners.ts). Never an email, a key's id or name, an exact amount of this month, how much one person
+// the fellows and teams of their own cohorts who use it (lib/cohorts/partners.ts). Never an email, a key's id or name, an exact amount of this month, how much one person
 // spent or could spend, or who on staff did something. From the audit log they get only what lib/ai/account-changes.ts
 // picks. All the rest is left out here, before anything goes to a page.
 // Server only.
 
 import type { Db } from "../auth/store";
-import { accountsThatSee, cohortsOfPartner, fellowsOfPartner } from "../cohorts/partners";
+import { accountsThatSee, cohortsOfPartner, fellowsOfPartner, teamsInCohortsOf } from "../cohorts/partners";
 import { NO_NAME } from "../profiles/name";
 import { rolesOf } from "../roles";
+import { SEMESTER_NAME, semesterName } from "../semesters";
 import { loadMonths, loadShare, type FinishedMonth, type Share } from "./account-usage";
 import { loadAccountChanges, type AccountChange, type ChangeAt, type ChangeKind } from "./account-changes";
 import { ownedBy } from "./backend-owners";
@@ -24,6 +25,8 @@ const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", yea
 const dayOf = (date: Date) => DAY.format(date);
 
 export type PartnerFellow = { name: string; /** Like 2027-03-01. Null when it was set in the router itself, which has no dates. */ since: string | null };
+/** A team whose key uses it. Who is on it isn't part of this. */
+export type PartnerTeamKey = PartnerFellow & { /** Its cohort and semester. */ cohort: string };
 export type PartnerAccount = {
   /** The router's id, for the address. */
   id: string;
@@ -40,7 +43,9 @@ export type PartnerAccount = {
   cohorts: string[];
   /** Only the fellows of those cohorts. */
   fellows: PartnerFellow[];
-  /** Everyone else: a TA, a fellow of another cohort, and keys that aren't linked to anyone. */
+  /** The teams of those cohorts with a key of their own on it. */
+  teams: PartnerTeamKey[];
+  /** Everyone else: a TA, a fellow or a team of another cohort, and keys that aren't linked to anyone. */
   others: number;
   /** The newest first. */
   changes: AccountChange[];
@@ -56,6 +61,7 @@ export type PartnerPage =
   | { state: "ok"; account: PartnerAccount; /** All of theirs, to pick from. */ accounts: { id: string; name: string }[] };
 
 const person = { select: { id: true, name: true, status: true, role: true, extraRoles: true } } as const;
+const team = { select: { id: true, name: true, semester: { select: SEMESTER_NAME } } } as const;
 const nameOf = (user: { name: string; status: string } | null) => (!user || user.status === "CLOSED" ? GONE : user.name.trim() || NO_NAME);
 
 /** When each key stopped or stops for good, as far as the router says. */
@@ -80,39 +86,50 @@ export async function loadPartnerPage(db: Db, { userId, account: picked, changes
 }
 
 /** `since` is when the reader became an owner. What was over by then isn't for them. */
-async function loadPeople(db: Db, backend: Backend, use: CodeUse, { partnerId, since, now }: { partnerId: string; since: Date; now: Date }): Promise<Pick<PartnerAccount, "fellows" | "others"> & { history: ChangeAt[] }> {
+async function loadPeople(db: Db, backend: Backend, use: CodeUse, { partnerId, since, now }: { partnerId: string; since: Date; now: Date }): Promise<Pick<PartnerAccount, "fellows" | "teams" | "others"> & { history: ChangeAt[] }> {
   const { off, expired } = ends(use, now);
   const keys = (backend.account?.keys ?? []).filter((key) => !off.has(key) && !expired.has(key));
   const [holders, open, rows] = await Promise.all([
-    db.routerKey.findMany({ where: { routerId: { in: keys } }, select: { routerId: true, user: person } }),
-    db.backendKey.findMany({ where: { backend: backend.id, routerId: { in: keys }, removedAt: null }, select: { routerId: true, userId: true, fellow: true, addedAt: true } }),
-    db.backendKey.findMany({ where: { backend: backend.id, fellow: true, OR: [{ removedAt: null }, { removedAt: { gte: since } }] }, orderBy: [{ addedAt: "desc" }, { id: "desc" }], take: MOST_HISTORY, select: { routerId: true, addedAt: true, removedAt: true, user: person } }),
+    db.routerKey.findMany({ where: { routerId: { in: keys } }, select: { routerId: true, user: person, team } }),
+    db.backendKey.findMany({ where: { backend: backend.id, routerId: { in: keys }, removedAt: null }, select: { routerId: true, userId: true, teamId: true, fellow: true, addedAt: true } }),
+    db.backendKey.findMany({ where: { backend: backend.id, AND: [{ OR: [{ fellow: true }, { teamId: { not: null } }] }, { OR: [{ removedAt: null }, { removedAt: { gte: since } }] }] }, orderBy: [{ addedAt: "desc" }, { id: "desc" }], take: MOST_HISTORY, select: { routerId: true, addedAt: true, removedAt: true, user: person, team } }),
   ]);
-  const theirs = await fellowsOfPartner(db, partnerId, [...holders, ...rows].flatMap(({ user }) => user?.id ?? []), now);
+  const [theirs, theirTeams] = await Promise.all([
+    fellowsOfPartner(db, partnerId, [...holders, ...rows].flatMap(({ user }) => user?.id ?? []), now),
+    teamsInCohortsOf(db, partnerId, [...holders, ...rows].flatMap(({ team }) => team?.id ?? []), now),
+  ]);
   const fellows = new Map<string, PartnerFellow>();
+  const teams = new Map<string, PartnerTeamKey>();
   const others = new Set<string>();
+  // Someone with two keys is there once, from the first one on.
+  const first = (...days: (string | null | undefined)[]) => days.filter((day) => typeof day === "string").sort()[0] ?? null;
   for (const key of keys) {
-    const user = holders.find(({ routerId }) => routerId === key)?.user;
+    const { user = null, team = null } = holders.find(({ routerId }) => routerId === key) ?? {};
+    if (team) {
+      const since = open.find(({ routerId, teamId }) => routerId === key && teamId === team.id)?.addedAt;
+      if (theirTeams.has(team.id)) teams.set(team.id, { name: team.name, cohort: semesterName(team.semester), since: first(teams.get(team.id)?.since, since && dayOf(since)) });
+      else others.add(team.id);
+      continue;
+    }
     const row = open.find(({ routerId, userId }) => routerId === key && userId === user?.id);
     if (!user || !theirs.has(user.id) || !(row?.fellow || rolesOf(user).includes("FELLOW"))) {
       others.add(user?.id ?? key);
       continue;
     }
-    // Someone with two keys is there once, from the first one on.
-    const days = [fellows.get(user.id)?.since, row && dayOf(row.addedAt)].filter((day) => typeof day === "string").sort();
-    fellows.set(user.id, { name: nameOf(user), since: days[0] ?? null });
+    fellows.set(user.id, { name: nameOf(user), since: first(fellows.get(user.id)?.since, row && dayOf(row.addedAt)) });
   }
   const history = rows
     // Someone whose account is gone has no name here anymore, and no cohort to ask about.
-    .filter(({ user }) => !user || user.status === "CLOSED" || theirs.has(user.id))
-    .flatMap(({ routerId, addedAt, removedAt, user }) => {
-      const name = nameOf(user);
+    .filter(({ user, team }) => (team ? theirTeams.has(team.id) : !user || user.status === "CLOSED" || theirs.has(user.id)))
+    .flatMap(({ routerId, addedAt, removedAt, user, team }) => {
+      const name = team ? `the team ${team.name}` : nameOf(user);
       const until = removedAt ?? expired.get(routerId);
       return [{ at: addedAt, name, added: true }, ...(until ? [{ at: until, name, added: false }] : [])];
     })
     .filter(({ at }) => at >= since)
     .map(({ at, name, added }): ChangeAt => ({ at, kind: "fellows", text: `CTP ${added ? "added" : "removed"} ${name}` }));
-  return { fellows: [...fellows.values()].sort((a, b) => a.name.localeCompare(b.name)), others: others.size, history };
+  const byName = (a: PartnerFellow, b: PartnerFellow) => a.name.localeCompare(b.name);
+  return { fellows: [...fellows.values()].sort(byName), teams: [...teams.values()].sort(byName), others: others.size, history };
 }
 
 /**

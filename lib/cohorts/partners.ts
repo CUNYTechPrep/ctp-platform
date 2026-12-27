@@ -1,6 +1,6 @@
 // Which cohorts an EPL partner works with (`partner_cohorts`). Being in one shows a partner nothing by itself. It
-// limits: of the fellows who use an account they pay for, a partner sees only the ones of their cohorts, and only a
-// fellow of their cohorts can get that account. A cohort that's over doesn't count anymore.
+// limits: of the fellows and teams who use an account they pay for, a partner sees only the ones of their cohorts, and only a
+// fellow or a team of their cohorts can get that account. A cohort that's over doesn't count anymore.
 // Server only.
 
 import type { Prisma } from "../../generated/prisma/client";
@@ -36,6 +36,18 @@ export async function accountsThatSee(db: Reads, backends: readonly string[], us
 export async function isOffCohort(db: Reads, backend: string, userId: string, now = new Date()): Promise<boolean> {
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true } });
   return user !== null && rolesOf(user).includes("FELLOW") && !(await accountsThatSee(db, [backend], userId, now)).has(backend);
+}
+
+/** The teams among these whose name the partner may see: the ones of their cohorts. */
+export async function teamsInCohortsOf(db: Reads, partnerId: string, teamIds: readonly string[], now: Date): Promise<Set<string>> {
+  const rows = await db.team.findMany({ where: { id: { in: [...teamIds] }, cohort: { ...goingOn(now), partners: { some: { userId: partnerId, user: isPartner() } } } }, select: { id: true } });
+  return new Set(rows.map(({ id }) => id));
+}
+
+/** Whether this team is in no cohort of whoever pays for the account. */
+export async function isTeamOffCohort(db: Reads, backend: string, teamId: string, now = new Date()): Promise<boolean> {
+  const owners = { backend, user: { ...isPartner(), partnerCohorts: { some: { cohort: { ...goingOn(now), teams: { some: { id: teamId } } } } } } };
+  return (await db.backendOwner.count({ where: owners })) === 0;
 }
 
 /** Ends what links a partner to teams: in one cohort, or all of them. With one entry in the audit log for each team. */

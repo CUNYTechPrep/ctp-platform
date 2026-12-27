@@ -36,6 +36,3 @@ export const teamMemberSchema = z.strictObject({ teamId: id, userId: id, member:
 
 /** What a partner who's linked to a team sees of it. The page, the form and the help say the same. */
 export const PARTNER_SEES = "the team's name, its project with its links, and the names of who's on it now";
-
-/** A team to give a key to. */
-export type TeamChoice = { id: string; name: string; cohort: string };

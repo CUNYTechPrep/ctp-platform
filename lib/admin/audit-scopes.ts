@@ -31,6 +31,8 @@ export type Behind = {
   fellows: ReadonlyMap<string, readonly (TrackName | null)[]>;
   /** Whose key it is, and the accounts it has of its own. */
   keys: ReadonlyMap<string, { userId: string | null; accounts: readonly string[]; /** The track of the team that owns it. */ team?: TrackName | null }>;
+  /** The tracks of the teams that entries are about. */
+  teams?: ReadonlyMap<string, TrackName>;
   invitations: ReadonlyMap<string, { cohortId: string | null; fellow: boolean }>;
 };
 
@@ -44,7 +46,7 @@ export const forTracks = (tracks: readonly (TrackName | null)[]) => {
 /** The router's id of the key an entry is about. */
 export const keyIn = ({ targetType, targetId, metadata }: Written) => (targetType === "router_key" ? targetId : (textIn(fieldsOf(fieldsOf(metadata).platform), "routerId") ?? textIn(fieldsOf(metadata), "routerId")));
 
-export function scopesOf(entry: Written, { fellows, keys, invitations }: Behind): string[] {
+export function scopesOf(entry: Written, { fellows, keys, teams, invitations }: Behind): string[] {
   const { action, targetType, targetId } = entry;
   const fields = fieldsOf(entry.metadata);
   const kind = action.slice(0, action.indexOf("."));
@@ -62,8 +64,11 @@ export function scopesOf(entry: Written, { fellows, keys, invitations }: Behind)
         const named = [targetType === "router_backend" ? targetId : null, textIn(fields, "backend"), textIn(set, "failover"), textIn(platform, "backend"), ...Object.keys(uses).map((use) => textIn(uses, use)), ...(key?.accounts ?? [])];
         return named.filter((id) => id !== null).map(accountScope);
       }
-      case "router_key":
-        return [...(targetType === "user" ? target : fellow(key?.userId)), ...(key?.team ? [trackScope(key.team)] : []), ...(key?.accounts ?? []).map(accountScope)];
+      case "router_key": {
+        // A team that had it until now isn't behind the key anymore, and the entry is about it.
+        const team = targetType === "team" ? teams?.get(targetId) : null;
+        return [...(targetType === "user" ? target : fellow(key?.userId)), ...(team ? [trackScope(team)] : []), ...(key?.team ? [trackScope(key.team)] : []), ...(key?.accounts ?? []).map(accountScope)];
+      }
       case "homework":
       case "section":
       case "excuse":

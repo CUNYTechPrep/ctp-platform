@@ -13,8 +13,10 @@ import type { CodeUse } from "./code-use";
 import { writeAudit, type AuditWrite } from "../admin/write-audit";
 import type { ChangeKind } from "./account-changes";
 import { loadPartnerNotice, loadPartnerPage } from "./partner-account";
+import { isTeamOffCohort } from "../cohorts/partners";
+import { linkKey } from "./router-keys";
 import { readBackends } from "./router-backends";
-import { twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the partner tests (see .env)");
@@ -252,7 +254,7 @@ describe("what they see", () => {
     // The account's own sums, a key's amounts, and what all keys add up to.
     for (const secret of ["31.25", "26.45", "43.6", "13.57", "24.68", "777.77", "737.77", ...amounts, "03-27", "T12", "ctp-test.example", "label-", ...[...MINE_KEYS, key("old"), key("cy"), key("fay")].map((id) => `"${id}"`), ...Object.values(people), THEIRS, "Another partner", `ta ${RUN}`, `gone ${RUN}`, `cy ${RUN}`]) expect(text).not.toContain(String(secret));
     // Only these fields, so a new one has to be thought about here.
-    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "share", "tooLow"]);
+    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "share", "teams", "tooLow"]);
     expect(Object.keys(page.account.share).sort()).toEqual(["percent", "state"]);
     for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["dollars", "month"]);
     for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
@@ -330,6 +332,40 @@ describe("which fellows they see", () => {
     expect(await names()).toMatchObject({ fellows: [], history: [GONE], cohorts: [] });
     await db.partnerCohort.create({ data: { userId: people.pat!, cohortId: cohorts.here! } });
     expect(await names()).toEqual(before);
+  });
+});
+
+describe("a team's key", () => {
+  const give = (name: string, slug: string) => db.team.create({ data: { ...inSemester(cohorts[slug]!), track: "WEB_DEV", name: `${name} ${RUN}` }, select: { id: true } });
+  it("shows the team's name when it's of their cohort, and counts for no fellow", async () => {
+    const [owls, foxes] = [await give("Owls", "here"), await give("Foxes", "there")];
+    const { id } = (await db.routerKey.findUnique({ where: { routerId: key("ben") }, select: { id: true } }))!;
+    const to = (teamId: string) => db.routerKey.update({ where: { id }, data: { userId: null, teamId, environment: "PRODUCTION", kind: "MODELS" } });
+    const row = await db.backendKey.create({ data: { backend: MINE, routerId: key("ben"), teamId: owls.id, addedAt: day("2027-03-04") } });
+    try {
+      await to(owls.id);
+      const { account } = await loadMine();
+      expect(account.teams).toEqual([{ name: `Owls ${RUN}`, cohort: `here ${RUN}, Spring`, since: "2027-03-04" }]);
+      expect(account.fellows.map(({ name }) => name)).toEqual([`ana ${RUN}`]);
+      expect(account.changes).toContainEqual({ day: "2027-03-04", kind: "fellows", text: `CTP added the team Owls ${RUN}` });
+      // Four fellows are left, and a team isn't the fifth.
+      expect(account.share).toEqual({ state: "few" });
+      await to(foxes.id);
+      await db.backendKey.update({ where: { id: row.id }, data: { teamId: foxes.id } });
+      const other = (await loadMine()).account;
+      expect(other).toMatchObject({ teams: [], others: account.others + 1 });
+      expect(JSON.stringify(other)).not.toMatch(/Owls|Foxes/);
+    } finally {
+      await db.backendKey.delete({ where: { id: row.id } });
+      await db.routerKey.update({ where: { id }, data: { userId: people.ben!, teamId: null, environment: null, kind: "CODE" } });
+    }
+  });
+
+  it("only gets a partner's account when the team is of one of their cohorts", async () => {
+    const [owls, foxes] = [await give("Herons", "here"), await give("Wolves", "there")];
+    expect(await isTeamOffCohort(db, MINE, owls.id, now)).toBe(false);
+    expect(await isTeamOffCohort(db, MINE, foxes.id, now)).toBe(true);
+    expect(await linkKey(db, { actorId: people.staff!, routerId: key("ana2"), kind: "MODELS", userId: null, team: { id: foxes.id, environment: "STAGING" } })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("this team isn't in one of their cohorts") });
   });
 });
 

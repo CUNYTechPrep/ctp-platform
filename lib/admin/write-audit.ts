@@ -39,11 +39,14 @@ async function lookUp(tx: Tx, entries: readonly AuditWrite[]): Promise<Behind> {
   const holders = keyIds.length > 0 ? await tx.routerKey.findMany({ where: { routerId: { in: keyIds } }, select: { routerId: true, userId: true, team: { select: { track: true } } } }) : [];
   const accounts = keyIds.length > 0 ? await tx.backendKey.findMany({ where: { routerId: { in: keyIds }, removedAt: null }, select: { routerId: true, backend: true } }) : [];
   const invitations = invited.length > 0 ? await tx.invitation.findMany({ where: { id: { in: invited } }, select: { id: true, cohortId: true, role: true } }) : [];
-  const people = [...new Set([...targets("user"), ...holders.map(({ userId }) => userId)])];
+  const owners = targets("team");
+  const teams = owners.length > 0 ? await tx.team.findMany({ where: { id: { in: owners } }, select: { id: true, track: true } }) : [];
+  const people = [...new Set([...targets("user"), ...holders.flatMap(({ userId }) => userId ?? [])])];
   const fellows = people.length > 0 ? await tx.user.findMany({ where: { id: { in: people } }, select: { id: true, cohortMemberships: fellowPlaces(now) } }) : [];
   return {
     fellows: new Map(fellows.map(({ id, cohortMemberships }) => [id, tracksAt(cohortMemberships, now)])),
     keys: new Map(keyIds.map((id) => [id, { userId: holders.find(({ routerId }) => routerId === id)?.userId ?? null, team: holders.find(({ routerId }) => routerId === id)?.team?.track ?? null, accounts: accounts.filter(({ routerId }) => routerId === id).map(({ backend }) => backend) }])),
+    teams: new Map(teams.map(({ id, track }) => [id, track])),
     invitations: new Map(invitations.map(({ id, cohortId, role }) => [id, { cohortId, fellow: role === "FELLOW" }])),
   };
 }
