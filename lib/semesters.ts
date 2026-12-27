@@ -62,6 +62,8 @@ export const trackIn = ({ tracks }: Pick<PlaceTracks, "tracks">, term: TermName)
 export type TrackGroup = readonly TrackName[];
 export function trackGroups(places: readonly PlaceTracks[], now: Date): TrackGroup[] {
   return places.flatMap((place): TrackGroup[] => {
+    // Prisma reads the cohort a moment after the place, so one that was just deleted is missing.
+    if (!place.cohort) return [];
     const running = runningTerm(place.cohort.semesters, now);
     if (running) {
       const track = trackIn(place, running);

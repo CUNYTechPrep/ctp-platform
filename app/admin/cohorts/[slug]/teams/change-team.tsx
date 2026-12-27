@@ -3,12 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AskFirst } from "@/components/ctp/ask-first";
 import { Combobox } from "@/components/ctp/combobox";
 import { Button } from "@/components/ui/button";
 import type { CohortPerson } from "@/lib/cohorts/service";
 
 import { sendTeamChange } from "../../send";
-import { Ask } from "../change-cohort";
 
 type Team = { id: string; name: string };
 /** Two people can have one name, so the email is part of what's picked. */
@@ -46,7 +46,7 @@ export function AddToTeam({ team, people }: { team: Team; people: CohortPerson[]
 export function TakeOffTeam({ team, person }: { team: Team; person: CohortPerson }) {
   const router = useRouter();
   return (
-    <Ask
+    <AskFirst
       doIt="Take off"
       doing="Taking off..."
       name={person.name}

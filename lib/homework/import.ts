@@ -1,20 +1,23 @@
 // Saves checked problems as draft versions. All of them or none: one transaction.
-// Nothing here publishes, so an import never changes what a fellow sees.
+// Nothing here publishes, so an import never changes what a fellow sees now. A draft goes out at its time (out.ts).
 
 import { createHash } from "node:crypto";
 
 import type { Db } from "../auth/store";
 import { lockCohort, LONG_WRITE } from "./long-write";
+import type { TrackName } from "../permissions";
+import { loadOutPerSection } from "./out";
 import type { ParsedProblem } from "./problem-files";
+import { saveSolution } from "./solutions";
 import { writeAudit } from "../admin/write-audit";
 
-export type ImportedProblem = { versionId: string; slug: string; week: number; title: string; version: number; change: "new" | "changed" | "unchanged" };
+export type ImportedProblem = { versionId: string; slug: string; week: number; title: string; version: number; /** "solution" is a problem that stayed the same, with another solution. */ change: "new" | "changed" | "solution" | "unchanged" };
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
-/** The same problem always gives the same hash, whatever order its files arrived in. */
-export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, ...problem }: ParsedProblem): string {
-  // These two came later and most problems have neither, so those keep the hash they were saved with.
-  const parts = opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : [];
+/** The same problem always gives the same hash, whatever order its files arrived in. Its solution isn't in it: fellows never see that. */
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, track, solution: _solution, ...problem }: ParsedProblem): string {
+  // These came later and most problems have none of them, so those keep the hash they were saved with.
+  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }])];
   return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
@@ -26,18 +29,19 @@ function toInterviewRows(interview: ParsedProblem["interview"]) {
 
 class ImportRefused extends Error {}
 
-const pairSelect = { slug: true, week: true, position: true, sectionId: true, interviewPrep: true } as const;
-type InPair = { slug: string; week: number; position: number; sectionId: string | null; interviewPrep: boolean };
+const pairSelect = { slug: true, week: true, position: true, sectionId: true, interviewPrep: true, track: true } as const;
+type InPair = { slug: string; week: number; position: number; sectionId: string | null; interviewPrep: boolean; track: TrackName };
 
 /** Why nobody, or not everybody, could ever open the second one. */
 function pairProblem(first: InPair, second: InPair): string | null {
+  if (first.track !== second.track) return "which is for the other track.";
   if (second.week < first.week || (second.week === first.week && second.position <= first.position)) return "so it has to come later than that one.";
   if (first.sectionId !== null && first.sectionId !== second.sectionId) return "which only one section gets, so the others could never open it.";
   if (first.interviewPrep && !second.interviewPrep) return "which only interview prep gets, so nobody else could ever open it.";
   return null;
 }
 
-export async function importProblems(db: Db, problems: ParsedProblem[]): Promise<ImportResult> {
+export async function importProblems(db: Db, problems: ParsedProblem[], now = new Date()): Promise<ImportResult> {
   const errors: string[] = [];
   const semesters = new Map((await db.semester.findMany({ where: { slug: { in: problems.map((p) => p.semesterSlug) } }, include: { sections: true } })).map((semester) => [semester.slug, semester]));
   for (const problem of problems) {
@@ -52,32 +56,39 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
       // One import at a time for a semester, so two can't take the same spot. Always in the same order, so they can't block each other.
       for (const id of [...new Set([...semesters.values()].map(({ cohortId }) => cohortId))].sort()) await lockCohort(tx, id);
       const out: ImportedProblem[] = [];
-      const placed: { id: string; semesterId: string; sectionId: string | null; problem: ParsedProblem }[] = [];
+      const placed: { id: string; semesterId: string; sectionId: string | null; track: TrackName; problem: ParsedProblem }[] = [];
       for (const problem of problems) {
         const semester = semesters.get(problem.semesterSlug)!;
-        const sectionId = semester.sections.find(({ slug }) => slug === problem.sectionSlug)?.id ?? null;
+        const section = semester.sections.find(({ slug }) => slug === problem.sectionSlug);
+        const sectionId = section?.id ?? null;
+        // Homework for one section is for that section's track, whatever the file says.
+        const track = section?.track ?? problem.track;
         const hash = contentHash(problem);
         const existing = await tx.homeworkItem.findUnique({
           where: { semesterId_slug: { semesterId: semester.id, slug: problem.slug } },
           include: { opensAfter: { select: { slug: true } }, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
         });
-        const published = existing?.versions.some(({ publishedAt }) => publishedAt !== null) ?? false;
-        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter)) {
-          throw new ImportRefused(`${problem.slug} is already published in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, what it's drawn with, what it opens after or who gets it.`);
+        // Out in one section is enough: from then on it has to stay the same homework for everyone.
+        const published = existing !== null && (existing.versions.some(({ publishedAt }) => publishedAt !== null) || (await loadOutPerSection(tx, existing.id, now)).some(({ out }) => out !== null));
+        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter)) {
+          throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after or who gets it.`);
         }
         const latest = existing?.versions[0];
         if (latest?.contentHash === hash) {
-          out.push({ versionId: latest.id, slug: problem.slug, week: problem.week, title: problem.title, version: latest.number, change: "unchanged" });
+          // The newest version gets the solution as it is now, also when it was imported before there were any.
+          const changed = await saveSolution(tx, latest.id, problem.solution);
+          if (changed) await writeAudit(tx, { action: "homework.solution_imported", targetType: "homework_item", targetId: existing!.id, metadata: { version: latest.number } });
+          out.push({ versionId: latest.id, slug: problem.slug, week: problem.week, title: problem.title, version: latest.number, change: changed ? "solution" : "unchanged" });
           continue;
         }
 
         const settings = { diagrams: problem.diagrams, hintsOn: problem.hintsOn, interviewerOn: problem.interview !== null };
         // What fellows see now changes when an instructor publishes, and not before.
-        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, ...(published ? {} : settings) };
+        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, ...(published ? {} : settings) };
         const item = existing
           ? await tx.homeworkItem.update({ where: { id: existing.id }, data: place })
           : await tx.homeworkItem.create({ data: { cohortId: semester.cohortId, semesterId: semester.id, slug: problem.slug, ...place } });
-        placed.push({ id: item.id, semesterId: semester.id, sectionId, problem });
+        placed.push({ id: item.id, semesterId: semester.id, sectionId, track, problem });
 
         const number = (latest?.number ?? 0) + 1;
         const version = await tx.homeworkVersion.create({
@@ -103,13 +114,14 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
             staffNotes: problem.hintsOn ? { create: { neverSay: problem.neverSay, hints: { create: problem.hints }, ...toInterviewRows(problem.interview) } } : undefined,
           },
         });
+        await saveSolution(tx, version.id, problem.solution);
         await writeAudit(tx, { action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number } });
         out.push({ versionId: version.id, slug: problem.slug, week: problem.week, title: problem.title, version: number, change: existing ? "changed" : "new" });
       }
       // Checked at the end, so two problems in one import can trade places.
-      for (const { id, semesterId, sectionId, problem } of placed) {
+      for (const { id, semesterId, sectionId, track, problem } of placed) {
         const { week, position, slug } = problem;
-        const clash = await tx.homeworkItem.findFirst({ where: { semesterId, week, position, id: { not: id }, OR: sectionId ? [{ sectionId }, { sectionId: null }] : undefined }, select: { slug: true } });
+        const clash = await tx.homeworkItem.findFirst({ where: { semesterId, track, week, position, id: { not: id }, OR: sectionId ? [{ sectionId }, { sectionId: null }] : undefined }, select: { slug: true } });
         if (clash) throw new ImportRefused(`${slug} and ${clash.slug} are both week ${week}, position ${position}.`);
       }
       // Part 1 may come later in the same import, so this waits for all of them.

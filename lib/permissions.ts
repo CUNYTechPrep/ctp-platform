@@ -22,10 +22,12 @@ export const PERMISSIONS = {
   "use.everyone": "See what everyone used, whatever their track",
   "audit.view": "Read the audit log of the tracks and cohorts they manage",
   "audit.all": "Read the whole audit log",
-  "web_dev.fellows": "Manage web dev fellows: badges, router keys, tracks and teams",
-  "web_dev.staff": "Manage web dev staff",
-  "data_science.fellows": "Manage data science fellows: badges, router keys, tracks and teams",
-  "data_science.staff": "Manage data science staff",
+  "web_dev.fellows": "Manage web dev fellows: badges, tracks and teams",
+  "web_dev.keys": "Create, link and stop the router keys of web dev fellows and teams",
+  "web_dev.staff": "Manage web dev staff, instructors and TAs",
+  "data_science.fellows": "Manage data science fellows: badges, tracks and teams",
+  "data_science.keys": "Create, link and stop the router keys of data science fellows and teams",
+  "data_science.staff": "Manage data science staff, instructors and TAs",
   "staff.manage": "Make someone staff, and give or take staff roles and permissions",
   "keys.staff": "Create, link and stop the router keys of staff, and of nobody in particular",
   "billing.view": "See the billing report: what Workers AI and the calls to Anthropic cost",
@@ -56,8 +58,8 @@ const TRACK_STAFF: readonly Permission[] = ["help.view", "tokens.view", "audit.v
 /** An Admin doesn't look after the fellows of a track. That takes the track's own role. */
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "billing.view", "router.limits", "router.accounts"],
-  WEB_DEV: ["web_dev.fellows", ...TRACK_STAFF],
-  DATA_SCIENCE: ["data_science.fellows", ...TRACK_STAFF],
+  WEB_DEV: ["web_dev.fellows", "web_dev.keys", ...TRACK_STAFF],
+  DATA_SCIENCE: ["data_science.fellows", "data_science.keys", ...TRACK_STAFF],
   PROGRAM: ["people.others"],
   COHORT_MANAGER: ["people.fellows", "cohorts.manage", "audit.view"],
 };
@@ -88,7 +90,7 @@ export function permissionsOf(who: Who): ReadonlySet<Permission> {
   return new Set([...ALL_STAFF, ...who.staffRoles.flatMap((role) => STAFF_ROLE_PERMISSIONS[role]), ...who.extraPermissions.filter((permission) => EXTRA_PERMISSIONS.includes(permission))]);
 }
 
-/** For what everyone on staff can do: open the admin pages and see everyone's profile. */
+/** For what everyone on staff can do: open the admin pages and see everyone's profile. Instructors and TAs aren't on staff by that role. */
 export const isOnStaff = (who: { roles: readonly Role[] } | null | undefined): boolean => who?.roles.includes("STAFF") ?? false;
 
 /** Null is a visitor who isn't signed in. */
@@ -100,11 +102,17 @@ export const TRACK_LABELS: Record<TrackName, string> = { WEB_DEV: "Web dev", DAT
 export const fellowsOf = (track: TrackName): Permission => (track === "WEB_DEV" ? "web_dev.fellows" : "data_science.fellows");
 export const staffOf = (track: TrackName): Permission => (track === "WEB_DEV" ? "web_dev.staff" : "data_science.staff");
 
-/** May look after a fellow, from trackGroups() in lib/semesters.ts. In every group one of the tracks has to be one's own. A fellow without a track is for the staff of either. */
-export const canLookAfter = (who: Who, groups: readonly (readonly TrackName[])[]) => {
+export const keysFor = (track: TrackName): Permission => (track === "WEB_DEV" ? "web_dev.keys" : "data_science.keys");
+
+/** With `permission`, fellowsOf or keysFor. In every group one of the tracks has to be one's own. A fellow without a track is for the staff of either. */
+const mayForFellow = (permission: (track: TrackName) => Permission) => (who: Who, groups: readonly (readonly TrackName[])[]) => {
   const known = groups.filter((group) => group.length > 0);
-  return known.length > 0 ? known.every((group) => group.some((track) => can(who, fellowsOf(track)))) : TRACKS.some((track) => can(who, fellowsOf(track)));
+  return known.length > 0 ? known.every((group) => group.some((track) => can(who, permission(track)))) : TRACKS.some((track) => can(who, permission(track)));
 };
+/** May look after a fellow, from trackGroups() in lib/semesters.ts. */
+export const canLookAfter = mayForFellow(fellowsOf);
+/** The same for their router keys. */
+export const canHandleKeysOf = mayForFellow(keysFor);
 
 /** In addresses. */
 export const TRACK_SLUGS: Record<TrackName, string> = { WEB_DEV: "web-dev", DATA_SCIENCE: "data-science" };

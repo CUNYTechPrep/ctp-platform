@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import type { StaffAccess } from "@/lib/permissions";
 
 /** Sends a change of staff roles, and says how it went. False when the page should stay as it is. */
-export async function saveStaffAccess(change: { userId: string; from: StaffAccess; to: StaffAccess }, done: string): Promise<boolean> {
+export async function saveStaffAccess(change: { userId: string; from: StaffAccess; to: StaffAccess; note: string }, done: string): Promise<boolean> {
   try {
     const response = await fetch("/api/admin/people/staff-access", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) });
     if (response.ok) {

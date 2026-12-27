@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { WhyBox } from "@/components/ctp/why-box";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { saysWhy } from "@/lib/admin/audit-note";
 import type { Role } from "@/lib/roles";
 
 export type PersonToRemove = { id: string; name: string; email: string; roles: Role[]; /** How many router keys are linked to them. */ keys: number };
@@ -17,12 +19,13 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [why, setWhy] = useState("");
 
   async function remove() {
     setBusy(true);
     setProblem(null);
     try {
-      const response = await fetch("/api/admin/people/remove", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: id }) });
+      const response = await fetch("/api/admin/people/remove", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: id, note: why }) });
       const body = (await response.json().catch(() => null)) as { message?: string; pictureLeft?: boolean } | null;
       if (response.ok) {
         toast.success(`The account of ${name} was removed`, { description: body?.pictureLeft ? "Nobody can open their picture anymore, but its file couldn't be deleted. Tell the platform team." : "What's kept is under Closed." });
@@ -42,6 +45,7 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
       onOpenChange={(next) => {
         if (busy) return;
         setProblem(null);
+        if (next) setWhy("");
         setOpen(next);
       }}
     >
@@ -74,6 +78,7 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
               <li>The numbers on the Tokens page stay the same.</li>
             </ul>
           </div>
+          <WhyBox value={why} onChange={setWhy} needed disabled={busy} />
           {problem && (
             <Alert variant="destructive">
               <AlertDescription className="break-words">{problem}</AlertDescription>
@@ -84,7 +89,7 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={() => void remove()} disabled={busy}>
+          <Button variant="destructive" onClick={() => void remove()} disabled={busy || !saysWhy(why)}>
             {busy ? "Removing..." : problem ? "Try again" : "Remove account"}
           </Button>
         </DialogFooter>

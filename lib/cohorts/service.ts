@@ -243,7 +243,7 @@ export async function setMember(db: Db, { actorId, now = new Date(), cohortId, u
 }
 
 /** Moves people of a cohort into a track of one semester, out of it, or from one to the other. Their other semester stays as it is. */
-export async function setTrack(db: Db, { actorId, cohortId, term, userIds: asked, from, to }: By<z.infer<typeof trackSchema>>): Promise<CohortResult> {
+export async function setTrack(db: Db, { actorId, cohortId, term, userIds: asked, from, to, note }: By<z.infer<typeof trackSchema>>): Promise<CohortResult> {
   const userIds = [...new Set(asked)];
   return db.$transaction(async (tx): Promise<CohortResult> => {
     const who = await lockFor(tx, TRACK_FELLOWS, actorId, userIds);
@@ -258,7 +258,7 @@ export async function setTrack(db: Db, { actorId, cohortId, term, userIds: asked
     if (places.length !== userIds.length) return CHANGED;
     await tx.semesterTrack.deleteMany({ where: { semesterId, membershipId: { in: places.map(({ id }) => id) } } });
     if (to !== null) await tx.semesterTrack.createMany({ data: places.map(({ id: membershipId }) => ({ membershipId, semesterId, track: to })) });
-    await writeAudits(tx, userIds.map((userId) => ({ actorId, action: "cohort.track_changed", targetType: "user", targetId: userId, metadata: { cohortId, term, from, to } })));
+    await writeAudits(tx, userIds.map((userId) => ({ actorId, action: "cohort.track_changed", targetType: "user", targetId: userId, metadata: { cohortId, term, from, to }, note })));
     return { ok: true };
   });
 }

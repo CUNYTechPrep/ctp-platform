@@ -15,6 +15,7 @@ import type { Excuse } from "./excuse-state";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
 import type { SharedAnswer } from "./share-state";
+import { itemsOf, loadOut, type Out } from "./out";
 import { currentWeek, dueAt, type ClassDate } from "./weeks";
 import { toWork, workSelect } from "./work";
 
@@ -43,13 +44,11 @@ export function canStillChange(status: SubmissionStatus | null, due: Date | null
   return status !== "SUBMITTED" || due === null || now < due;
 }
 
-/** What is out in this section. Staff see all of it. */
-export const outIn = (place: HomeworkPlace) =>
-  ({
-    semesterId: place.semesterId,
-    OR: [{ sectionId: null }, { sectionId: place.sectionId }],
-    versions: { some: { publishedAt: { not: null } } },
-  }) satisfies Prisma.HomeworkItemWhereInput;
+/** What is out in this section (lib/homework/out.ts). Staff see all of it. */
+export const outIn = (place: HomeworkPlace, out: Out) => ({ ...itemsOf(place), id: { in: [...out.keys()] } }) satisfies Prisma.HomeworkItemWhereInput;
+
+/** The same, and what this fellow already works on. Someone who moves to a section where it isn't out yet keeps it. */
+const outFor = (place: HomeworkPlace, userId: string, out: Out) => ({ AND: [itemsOf(place), { OR: [{ id: { in: [...out.keys()] } }, { submissions: { some: { userId } } }] }] }) satisfies Prisma.HomeworkItemWhereInput;
 
 /** Whose work goes on the page. Staff look at the homework, so no work is theirs there, also not from when they were a fellow. */
 const workOf = (userId: string, everything: boolean) => (everything ? { id: { in: [] } } : { userId });
@@ -62,13 +61,10 @@ const meantFor = (place: HomeworkPlace, userId: string) =>
  * What this fellow can open. Every page and route about a fellow's own work asks
  * with this, so Part 2 never leaves the server before their own Part 1 is turned in.
  */
-export const openTo = (place: HomeworkPlace, userId: string) =>
+export const openTo = (place: HomeworkPlace, userId: string, out: Out) =>
   ({
-    ...outIn(place),
-    AND: [meantFor(place, userId), { OR: [{ opensAfterId: null }, { opensAfter: { submissions: { some: { userId, status: "SUBMITTED" } } } }] }],
+    AND: [outFor(place, userId, out), meantFor(place, userId), { OR: [{ opensAfterId: null }, { opensAfter: { submissions: { some: { userId, status: "SUBMITTED" } } } }] }],
   }) satisfies Prisma.HomeworkItemWhereInput;
-
-const newestPublished = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } as const;
 
 const pickWork = (...saved: Parameters<typeof toWork>) => {
   const { body, claims, drafts, answers } = toWork(...saved);
@@ -81,9 +77,10 @@ async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
 
 /** Every week that has something published, in order. `everything` is for staff, who read ahead. */
 export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, now: Date, everything = false): Promise<HomeworkWeek[]> {
+  const out = await loadOut(db, place, now);
   const [items, classes] = await Promise.all([
     db.homeworkItem.findMany({
-      where: everything ? outIn(place) : { ...outIn(place), AND: [meantFor(place, userId)] },
+      where: everything ? outIn(place, out) : { AND: [outFor(place, userId, out), meantFor(place, userId)] },
       orderBy: [{ week: "asc" }, { position: "asc" }],
       select: {
         id: true,
@@ -92,7 +89,6 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
         kind: true,
         interviewPrep: true,
         opensAfterId: true,
-        versions: { ...newestPublished, select: { title: true } },
         submissions: { where: workOf(userId, everything), select: { status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { id: true } } } },
         excuses: { where: workOf(userId, everything), select: { status: true } },
       },
@@ -102,7 +98,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
   const current = currentWeek(classes, now);
   const weeks = new Map<number, HomeworkWeek>();
   const byId = new Map(items.map((item) => [item.id, item]));
-  const titleOf = (item: (typeof items)[number]) => item.submissions[0]?.version.title ?? item.versions[0]!.title;
+  const titleOf = (item: (typeof items)[number]) => item.submissions[0]?.version.title ?? out.get(item.id)!.newest.title;
   /** The same rule as openTo. */
   const isOpen = ({ opensAfterId }: (typeof items)[number]) => everything || opensAfterId === null || byId.get(opensAfterId)?.submissions[0]?.status === "SUBMITTED";
   for (const item of items) {
@@ -220,17 +216,16 @@ export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<Homewor
 }
 
 /** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. `everything` is for staff. */
-export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, week: number, slug: string, everything = false): Promise<Problem | null> {
+export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, week: number, slug: string, everything = false, now = new Date()): Promise<Problem | null> {
+  const out = await loadOut(db, place, now, { week });
   const item = await db.homeworkItem.findFirst({
-    where: { ...(everything ? outIn(place) : openTo(place, userId)), week, slug },
+    where: { ...(everything ? outIn(place, out) : openTo(place, userId, out)), week, slug },
     select: {
       id: true,
       week: true,
       slug: true,
       kind: true,
-      hintsOn: true,
       diagrams: true,
-      versions: { ...newestPublished, select: { id: true } },
       submissions: { where: workOf(userId, everything), select: { versionId: true, status: true, submittedAt: true, updatedAt: true, saveId: true, ...workSelect, shareFlag: { select: { note: true } } } },
       excuses: { where: workOf(userId, everything), select: { status: true, reason: true } },
     },
@@ -239,8 +234,8 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
   const submission = item.submissions[0] ?? null;
   const [version, classes, lastUsed] = await Promise.all([
     db.homeworkVersion.findUniqueOrThrow({
-      where: { id: submission?.versionId ?? item.versions[0]!.id },
-      select: versionSelect,
+      where: { id: submission?.versionId ?? out.get(item.id)!.newest.id },
+      select: { ...versionSelect, hintsOn: true },
     }),
     classDates(db, place),
     submission?.language ? null : db.submission.findFirst({ where: { userId, language: { not: null } }, orderBy: { updatedAt: "desc" }, select: { language: true } }),
@@ -256,7 +251,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     title: version.title,
     prompt: version.prompt,
     appMap: version.appMap as Diagram | null,
-    hintsOn: item.hintsOn,
+    hintsOn: (out.get(item.id)?.newest ?? version).hintsOn,
     diagrams: item.diagrams,
     due: dueAt(classes, item.week),
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),

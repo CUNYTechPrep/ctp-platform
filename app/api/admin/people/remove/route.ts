@@ -1,3 +1,4 @@
+import { NOTE_NEEDED, saysWhy } from "@/lib/admin/audit-note";
 import { removeAccount, removeAccountSchema } from "@/lib/admin/remove-account";
 import { withPermission } from "@/lib/admin/staff-request";
 import { routerWith } from "@/lib/ai/create-router-key";
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
   return withPermission(request, PEOPLE_PERMISSIONS, async ({ db, actorId }) => {
     const parsed = removeAccountSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Pick whose account to remove.");
+    if (!saysWhy(parsed.data.note)) return errorResponse(422, "validation", NOTE_NEEDED);
     const [env, pictures] = await Promise.all([readRuntimeEnv(), avatarStoreFromEnv()]);
     const result = await removeAccount(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), pictures, now: new Date() }, { actorId, ...parsed.data });
     // Some keys can be off, also when it stopped halfway.

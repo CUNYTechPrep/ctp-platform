@@ -20,8 +20,8 @@ export async function loadAgentLogs(db: Db, feed: HomeworkFeed | null, userId: s
   const items = [...feed.todo, ...feed.items].filter(({ kind }) => kind !== "ENTRY" && kind !== "TICK");
   const rows = await db.homeworkItem.findMany({
     where: { id: { in: items.map(({ itemId }) => itemId) } },
-    select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { diagrams: true } } },
+    select: { id: true, diagrams: true },
   });
-  const types = new Map(rows.map(({ id, versions: [version] }) => [id, version && ownType(version.diagrams)]));
+  const types = new Map(rows.map(({ id, diagrams }) => [id, ownType(diagrams)]));
   return { userId, homework: items.map(({ itemId, week, title, href }) => ({ itemId, week, title, href, type: types.get(itemId) ?? "tables" })), entry: currentEntry(feed, now) };
 }

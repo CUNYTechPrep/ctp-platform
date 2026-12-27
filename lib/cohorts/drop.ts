@@ -43,7 +43,7 @@ async function refusal(db: Reads, { actorId, cohortId, userId, now }: Asked, dro
 const STILL = "They're still in the cohort.";
 
 export async function dropFellow(db: Db, { router, readUse }: KeyTools, asked: Asked, fetcher: typeof fetch = fetch): Promise<DropResult> {
-  const { actorId, cohortId, userId, now } = asked;
+  const { actorId, cohortId, userId, now, note } = asked;
   const first = await refusal(db, asked, true);
   if (first) return first;
 
@@ -64,19 +64,19 @@ export async function dropFellow(db: Db, { router, readUse }: KeyTools, asked: A
     const more = (await keepKeysWithout(tx, [userId], cohortId, now)).has(userId) ? [] : (await keysOf(tx, userId)).filter((id) => kept || !keys.includes(id));
     if (more.length > 0) return no(409, `They got another key just now. ${STILL} Try again. ${pausedInWords(done)}`);
     await tx.cohortMembership.update({ where: { userId_cohortId: { userId, cohortId } }, data: { droppedAt: now, droppedById: actorId } });
-    await writeAudit(tx, { actorId, action: "cohort.dropped", targetType: "user", targetId: userId, metadata: { cohortId, keys: done.length } });
+    await writeAudit(tx, { actorId, action: "cohort.dropped", targetType: "user", targetId: userId, metadata: { cohortId, keys: done.length }, note });
     return { ok: true, keys: done.length, stillPaused: 0, ...(kept && keys.length > 0 ? { kept: keys.length } : {}) };
   });
 }
 
 export async function undoDrop(db: Db, router: Router | null, asked: Asked, fetcher: typeof fetch = fetch): Promise<DropResult> {
-  const { actorId, cohortId, userId } = asked;
+  const { actorId, cohortId, userId, note } = asked;
   const result = await db.$transaction(async (tx): Promise<No | null> => {
     await lockFor(tx, ["cohorts.manage"], actorId, [userId]);
     const last = await refusal(tx, asked, false);
     if (last) return last;
     await tx.cohortMembership.update({ where: { userId_cohortId: { userId, cohortId } }, data: { droppedAt: null, droppedById: null } });
-    await writeAudit(tx, { actorId, action: "cohort.drop_undone", targetType: "user", targetId: userId, metadata: { cohortId } });
+    await writeAudit(tx, { actorId, action: "cohort.drop_undone", targetType: "user", targetId: userId, metadata: { cohortId }, note });
     return null;
   });
   if (result) return result;

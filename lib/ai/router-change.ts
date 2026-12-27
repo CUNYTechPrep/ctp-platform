@@ -41,7 +41,7 @@ export type Change = {
   address: string;
   body: Prisma.InputJsonObject;
   /** For the audit log. */
-  audit: { actorId: string; targetType: string; targetId: string; metadata: Prisma.InputJsonObject };
+  audit: { actorId: string; targetType: string; targetId: string; metadata: Prisma.InputJsonObject; /** Why. It's on the first entry only, and the router doesn't get it. */ note?: string };
   actions: { asked: string; changed: string; refused: string };
   problems: { 400: string; 404?: string };
   /** Throws when the answer isn't the one for this change. */
@@ -80,8 +80,8 @@ export async function checkChange(router: Router, { address, body, problems }: P
  * What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
  */
 export async function makeChange(db: Db, router: Router, { address, body, audit, actions, problems, check }: Change, fetcher: typeof fetch): Promise<SaveResult> {
-  const { metadata, ...who } = audit;
-  const write = (action: string, more: { asked?: string } = {}) => writeAudit(db, { ...who, action, metadata: { ...metadata, ...more } });
+  const { metadata, note, ...who } = audit;
+  const write = (action: string, more: { asked?: string } = {}) => writeAudit(db, { ...who, action, metadata: { ...metadata, ...more }, ...(more.asked ? {} : { note }) });
   let asked: string;
   try {
     asked = (await write(actions.asked)).id;

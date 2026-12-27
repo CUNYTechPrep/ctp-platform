@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, within } from "storybook/test";
 
-import { ShowCode } from "@/components/docs/show-code";
+import { ShowCode } from "@/components/dev-help/show-code";
 
 const code = `import { Button } from "@/components/ui/button";\n\n<Button variant="outline">Save profile</Button>`;
 const meta = { title: "Docs/ShowCode", component: ShowCode, args: { name: "Outline", code } } satisfies Meta<typeof ShowCode>;

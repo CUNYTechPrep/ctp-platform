@@ -2,9 +2,10 @@
 // reply. What anyone wrote isn't in the database, and nothing here says what
 // a request was about.
 
+import { titlesFor } from "../homework/out";
 import type { Db } from "../auth/store";
 import { useSeenOf } from "../admin/scope";
-import type { Who } from "../permissions";
+import type { TrackName, Who } from "../permissions";
 import { startOfDayInNewYork } from "../homework/weeks";
 import { total, type HomeworkTokens, type PerFeature, type Period, type PlatformTokens, type TokenFeature, type Used } from "./tokens";
 
@@ -32,10 +33,11 @@ const SUMS = `count(*)::int AS requests, sum("tokensIn")::float8 AS "tokensIn", 
 const toUsed = ({ requests, tokensIn, tokensOut, tokensCached, tokensStored, cachedOf, people }: Used): Used => ({ requests, tokensIn, tokensOut, tokensCached, tokensStored, cachedOf, people });
 const mostFirst = <T extends { used: Used }>(rows: T[]) => rows.sort((a, b) => total(b.used) - total(a.used));
 
-/** `published` leaves out the title of a draft, for fellows. */
-export async function titlesOf(db: Db, ids: string[], published = false) {
-  const items = await db.homeworkItem.findMany({ where: { id: { in: ids } }, select: { id: true, week: true, position: true, versions: { where: published ? { publishedAt: { not: null } } : {}, orderBy: { number: "desc" }, take: 1, select: { title: true } } } });
-  return new Map(items.map(({ id, week, position, versions }) => [id, { week, position, title: versions[0]?.title ?? "Untitled" }]));
+/** With `userId`, only what's out for that person, so a fellow never sees the title of a draft. */
+export async function titlesOf(db: Db, ids: string[], userId: string | null = null) {
+  const items = await db.homeworkItem.findMany({ where: { id: { in: ids } }, select: { id: true, week: true, position: true, versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } });
+  const shown = userId === null ? null : await titlesFor(db, userId, ids, new Date());
+  return new Map(items.map(({ id, week, position, versions }) => [id, { week, position, title: (shown ? shown(id) : versions[0]?.title) ?? "Untitled" }]));
 }
 
 const NOTHING: Used = { requests: 0, tokensIn: 0, tokensOut: 0, tokensCached: null, tokensStored: null, cachedOf: 0, people: 0 };
@@ -75,26 +77,26 @@ export async function loadPlatformTokens(db: Db, who: Who, days: Period, now: Da
   };
 }
 
-/** For instructors: what fellows used on each piece of homework in these cohorts, in the order of the homework. */
-export const loadHomeworkTokens = (db: Db, semesterIds: string[]) => countHomework(db, semesterIds, null);
+/** For instructors: what fellows used on each piece of homework they publish, in the order of the homework. */
+export const loadHomeworkTokens = (db: Db, publishes: readonly { semesterId: string; track: TrackName }[]) => countHomework(db, publishes, null);
 
 /** For a fellow: only what they used themselves. `userId` has to be the one who's signed in. */
-export const loadOwnTokens = (db: Db, semesterId: string, userId: string) => countHomework(db, [semesterId], userId);
+export const loadOwnTokens = (db: Db, semesterId: string, userId: string) => countHomework(db, [{ semesterId }], userId);
 
 /** For staff, on a closed account: what that person used on homework, in every cohort. */
 export const loadAllTokensOf = (db: Db, userId: string) => countHomework(db, null, userId);
 
-/** `semesterIds` is null for every semester. */
-async function countHomework(db: Db, semesterIds: string[] | null, userId: string | null): Promise<HomeworkTokens[]> {
+/** `where` is null for all homework. Without a track it's the semester's of both. */
+async function countHomework(db: Db, where: readonly { semesterId: string; track?: TrackName }[] | null, userId: string | null): Promise<HomeworkTokens[]> {
   const rows = await db.$queryRawUnsafe<Row[]>(`
     WITH used AS (${USED}), counted AS (
       SELECT used.* FROM used JOIN homework_items i ON i.id = used."itemId"
-      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND ($1::text[] IS NULL OR i."semesterId" = ANY($1::text[])) AND ($2::text IS NULL OR used."userId" = $2::text)
+      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND ($1::text[] IS NULL OR i."semesterId" = ANY($1::text[]) OR i."semesterId" || ' ' || i.track::text = ANY($1::text[])) AND ($2::text IS NULL OR used."userId" = $2::text)
     )
     SELECT GROUPING(feature)::int AS by, feature, "itemId", ${SUMS}
-    FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, semesterIds, userId);
+    FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, where?.map(({ semesterId, track }) => (track ? `${semesterId} ${track}` : semesterId)) ?? null, userId);
   const items = rows.filter(({ by }) => by === 1);
-  const titles = await titlesOf(db, items.map(({ itemId }) => itemId!), userId !== null);
+  const titles = await titlesOf(db, items.map(({ itemId }) => itemId!), userId);
   const place = ({ itemId }: Row) => titles.get(itemId!)!;
   return items
     .sort((a, b) => place(a).week - place(b).week || place(a).position - place(b).position)

@@ -10,8 +10,10 @@ import { ENVIRONMENT_LABELS } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
-import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS } from "../permissions";
+import { formatClassTime } from "../homework/weeks";
+import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
+import { TEACHING_ROLES } from "../teaching";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
@@ -19,7 +21,7 @@ export type AuditPart = string | AuditPerson;
 export type AuditDetail = { label: string; value: string };
 /** What came of something that was asked of the router. "unknown" is when there's no second entry. */
 export type AuditOutcome = "happened" | "refused" | "unknown";
-export type AuditEntry = { id: string; at: Date; parts: AuditPart[]; details: AuditDetail[]; outcome: AuditOutcome | null };
+export type AuditEntry = { id: string; at: Date; parts: AuditPart[]; details: AuditDetail[]; outcome: AuditOutcome | null; /** Why, as they typed it. */ note: string | null };
 
 /** The kinds in the filter, and how their actions start. */
 export const AUDIT_KINDS = {
@@ -39,7 +41,7 @@ export const AUDIT_KINDS = {
 export type AuditKind = keyof typeof AUDIT_KINDS;
 export const isAuditKind = (value: string): value is AuditKind => Object.hasOwn(AUDIT_KINDS, value);
 
-export type AuditRow = { id: string; actorId: string | null; action: string; targetType: string; targetId: string; metadata: unknown; createdAt: Date };
+export type AuditRow = { id: string; actorId: string | null; action: string; targetType: string; targetId: string; metadata: unknown; note?: string | null; createdAt: Date };
 /** The names behind the ids. An id that isn't in it is of something that's gone. */
 export type AuditNames = {
   people: ReadonlyMap<string, string>;
@@ -108,6 +110,11 @@ const several = (label: string, names: ReadonlyMap<string, string>, ids: string[
 const invitation = (about: About) => [...detail("Role", roles(about.fields, "role")), ...places(about)];
 const version = ({ fields }: About) => detail("Version", numberIn(fields, "version")?.toString());
 const homework = ({ fields, names }: About) => detail("Homework", nameOf(names.items, textIn(fields, "itemId"), "One that's gone"));
+const goesOut = (about: About) => {
+  const when = textIn(about.fields, "when");
+  const time = when !== null && when !== "hold" && when !== "usual" && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null;
+  return [...detail("Week", numberIn(about.fields, "week")?.toString()), ...homework(about), ...detail("Goes out", when === "hold" ? "Held back" : when === "usual" ? "At the usual time" : time)];
+};
 const section = ({ fields, names }: About) => detail("Section", nameOf(names.sections, textIn(fields, "sectionId"), "One that's gone"));
 const prep = ({ fields }: About) => detail("Interview prep", fields.interviewPrep === true ? "Yes" : fields.interviewPrep === false ? "No" : null);
 const sectionRole = (fields: Fields, name: string) => wordFrom(SECTION_ROLES, textIn(fields, name));
@@ -122,7 +129,9 @@ const lastDay = (fields: Fields) => {
   return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? DAY.format(new Date(day)) : null;
 };
 const environment = (fields: Fields, name = "environment") => wordFrom(ENVIRONMENT_LABELS, textIn(fields, name));
-const newKey = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
+const newKey = ({ fields }: About) => [...detail("Called", notAKey(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
+/** Made by the person who owns it. */
+const isOwn = ({ row }: About) => row.targetType === "user" && row.actorId !== null && row.actorId === row.targetId;
 const linked = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Key's id", keyId(fields))];
 const holder = ({ row, names }: About) => detail("Whose key it is now", names.keys.get(row.targetId) ?? "Not linked to anyone");
 const STATES: Record<string, string> = { active: "resume", paused: "pause", off: "turn off" };
@@ -144,6 +153,14 @@ const level = (fields: Fields, name: string) => (/^FE\d$/.test(textIn(fields, na
 const access = (fields: Fields, name: string) => {
   const words = textsIn(fields, name).flatMap((item) => STAFF_ROLES.filter((role) => role === item).map((role) => STAFF_ROLE_LABELS[role]).concat(isPermission(item) ? PERMISSIONS[item] : []));
   return words.length > 0 ? words.join(", ") : "None";
+};
+/** The tracks someone is an instructor or a TA of, kept like "TA.WEB_DEV". */
+const teachingWords = (items: readonly string[]) => items.flatMap((item) => TEACHING_ROLES.flatMap((role) => TRACKS.filter((name) => item === `${role}.${name}`).map((name) => `${ROLE_LABELS[role]}, ${TRACK_LABELS[name].toLowerCase()}`)));
+const teaches = (fields: Fields, name: string) => teachingWords(textsIn(fields, name)).join(". ") || "Nothing";
+/** What an invitation gives besides its role. */
+const gives = (fields: Fields, name: string) => {
+  const both = [access(fields, name), teachingWords(textsIn(fields, name)).join(". ")].filter((words) => words !== "" && words !== "None");
+  return both.join(". ") || null;
 };
 const beforeAfter = (before: string | null, after: string | null) => [...detail("Before", before), ...detail("After", after)];
 
@@ -214,6 +231,7 @@ const WORDS: Record<string, Words> = {
   },
   "user.roles_changed": { say: did("changed the roles of"), details: ({ fields }) => [...beforeAfter(roles(fields, "from"), roles(fields, "to")), ...detail("From", wordFrom(SOURCES, textIn(fields, "source")))] },
   "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")), nobody: "The script that restores an Admin" },
+  "user.teaching_changed": { say: ({ row, target }) => (row.actorId === row.targetId && row.actorId ? [" got what they teach by signing in"] : [" changed what ", target, " teaches"]), details: ({ fields }) => beforeAfter(teaches(fields, "from"), teaches(fields, "to")) },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
   "user.closed": {
     say: did("removed the account of"),
@@ -224,7 +242,8 @@ const WORDS: Record<string, Words> = {
       ...several("Organizations they were in", names.organizations, textsIn(fields, "organizations")),
     ],
   },
-  "invitation.created": { say: did("invited"), details: (about) => [...invitation(about), ...detail("Open until", timeIn(about.fields, "expiresAt")), ...detail("From", wordFrom(SOURCES, textIn(about.fields, "source")))] },
+  "invitation.changed": { say: did("changed what the invitation gives of"), details: (about) => [...detail("Role", roles(about.fields, "role")), ...beforeAfter(gives(about.fields, "from") ?? "Only the role", gives(about.fields, "to") ?? "Only the role")] },
+  "invitation.created": { say: did("invited"), details: (about) => [...invitation(about), ...detail("Also gives", gives(about.fields, "gives")), ...detail("Open until", timeIn(about.fields, "expiresAt")), ...detail("From", wordFrom(SOURCES, textIn(about.fields, "source")))] },
   "invitation.emailed": { say: did("emailed the invitation to"), details: invitation },
   "invitation.revoked": { say: did("revoked the invitation of"), details: invitation },
   "invitation.accepted": { say: did("accepted the invitation for"), details: (about) => [...invitation(about), ...detail("Signed in with", wordFrom(METHODS, textIn(about.fields, "method")))] },
@@ -241,8 +260,10 @@ const WORDS: Record<string, Words> = {
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
+  "homework.solution_imported": { say: did("saved another solution for"), details: version, nobody: "The homework import" },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
-  "homework.published": { say: did("published"), details: version, nobody: "The platform or someone whose account is gone" },
+  "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
+  "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
   "excuse.approved": { say: ({ target }) => [" excused ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "excuse.declined": { say: ({ target }) => [" didn't excuse ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },
@@ -257,8 +278,8 @@ const WORDS: Record<string, Words> = {
     nobody: SCRIPT,
   },
   "section.member_removed": { say: ({ target }) => [" took ", target, " out of a section"], details: (about) => [...section(about), ...detail("Was", sectionRole(about.fields, "role"))], nobody: SCRIPT },
-  "router_key.create_asked": { say: did("asked the router to make a key for"), details: newKey },
-  "router_key.created": { say: did("created a key for"), details: newKey },
+  "router_key.create_asked": { say: (about) => (isOwn(about) ? [" asked the router to make a key of their own"] : did("asked the router to make a key for")(about)), details: newKey },
+  "router_key.created": { say: (about) => (isOwn(about) ? [" made a key of their own"] : did("created a key for")(about)), details: newKey },
   "router_key.create_refused": { say: ({ target }) => [" couldn't create a key for ", target, ", because the router refused"], details: newKey },
   "team.created": { say: ({ fields }) => [" added the team ", teamIn(fields)], details: teamDetails },
   "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },
@@ -365,6 +386,7 @@ export function toAuditEntry(row: AuditRow, names: AuditNames): AuditEntry {
     parts: [who, ...parts],
     details: [...details, ...detail("Asked", asked && auditTime(asked))],
     outcome: isAsking(row.action) ? (names.outcomes.get(row.id) ?? "unknown") : null,
+    note: row.note ?? null,
   };
 }
 

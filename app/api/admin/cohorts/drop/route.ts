@@ -1,3 +1,4 @@
+import { NOTE_NEEDED, saysWhy } from "@/lib/admin/audit-note";
 import { withPermission } from "@/lib/admin/staff-request";
 import { readCodeUse } from "@/lib/ai/classroom-router-usage";
 import { routerWith } from "@/lib/ai/create-router-key";
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
   return withPermission(request, "cohorts.manage", async ({ db, actorId }) => {
     const parsed = dropSchema.safeParse(await readJson(request));
     if (!parsed.success) return wrong(parsed.error);
+    if (!saysWhy(parsed.data.note, parsed.data.drop)) return errorResponse(422, "validation", NOTE_NEEDED);
     const { drop, ...who } = parsed.data;
     const [env, asked] = [await readRuntimeEnv(), { actorId, now: new Date(), ...who }];
     const router = routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN");

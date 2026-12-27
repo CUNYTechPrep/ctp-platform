@@ -7,23 +7,23 @@ import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
 import type { OwnTeam, OwnTeamKey } from "@/lib/teams/service";
 import { PARTNER_SEES } from "@/lib/teams/teams";
 
-/** What the project's keys used, for everyone on the team. The key itself isn't here: staff put it in the project's settings, or give it to who does. */
+/** What the project's keys used, for everyone on the team. The key itself isn't here: whoever made it saw it once. */
 function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
   return (
     <div className="grid gap-3 border-t border-border pt-3">
       <h4 className="font-medium">Your project&apos;s router keys</h4>
-      {keys.map(({ environment, stopped, lastDay, parts, partner }, index) => {
+      {keys.map(({ environment, name: called, shares, stopped, lastDay, parts, partner }, index) => {
         const label = ENVIRONMENT_LABELS[environment];
         // While staff swap an old key for a new one, there can be two for one environment.
         const same = keys.filter((key) => key.environment === environment);
-        const name = same.length > 1 ? `${label} ${same.indexOf(keys[index]!) + 1}` : label;
+        const name = called ? `${label}, ${called}` : same.length > 1 ? `${label} ${same.indexOf(keys[index]!) + 1}` : label;
         return (
           <div key={index} className="grid min-w-0 gap-2">
             <p>
               <span className="font-medium">{name}</span>
               {stopped ? ` ${stopped}` : lastDay && (lastDay === "No last day" ? "" : <span className="text-muted-foreground">, works until {lastDay}</span>)}
             </p>
-            {parts ? <KeyUse parts={parts} whose={`the ${name.toLowerCase()} key of ${team}`} left /> : <p className="text-muted-foreground">What it used isn&apos;t available right now.</p>}
+            {shares ? <p className="text-muted-foreground">It shares the limits above.</p> : parts ? <KeyUse parts={parts} whose={`the ${called ? name : name.toLowerCase()} key of ${team}`} left /> : <p className="text-muted-foreground">What it used isn&apos;t available right now.</p>}
             {partner && (
               <p className="text-muted-foreground">
                 An EPL partner owns the model backend this key uses. Until the cohort is over, they can see your team&apos;s name and since when you use it, but not what your team used.{" "}
@@ -33,7 +33,7 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
           </div>
         );
       })}
-      <p className="text-muted-foreground">Everyone on the team sees this. If a key gets close to a limit, tell your TA or instructor.</p>
+      <p className="text-muted-foreground">Everyone on the team sees this. If a key gets close to a limit, tell your TA or instructor. <Link href="/me/keys" className="text-link underline underline-offset-4">Make a key or turn one off</Link></p>
     </div>
   );
 }

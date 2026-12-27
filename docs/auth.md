@@ -13,7 +13,7 @@ enforced, setup for each service, and the threat notes.
 | `MENTOR`, `ALUMNI` | yes | yes | Invitation |
 | `EPL_PARTNER` | no | yes | Invitation |
 
-- **Several roles** ([ADR](adr/2026-12-26-several-roles.md)): a method has to be allowed by every role the person has, so the stricter one wins. EPL Partner doesn't go together with Fellow or Staff, because no method would be left. For what they can open, any one role is enough.
+- **Several roles** ([ADR](adr/2026-12-26-several-roles.md)): a method has to be allowed by every role the person has, so the stricter one wins. EPL Partner doesn't go together with the roles that need GitHub, because no method would be left. For what they can open, any one role is enough.
 - **Invitations** match by email (magic link, or GitHub with a verified email) or by GitHub account (GitHub only). An invitation is open until it is accepted, revoked, or expired.
 - **Which invitation applies:** `findOpenInvitation` (`lib/auth/store.ts`) takes the
   open invitation (not accepted, not revoked, not expired) that matches the person's
@@ -26,7 +26,7 @@ enforced, setup for each service, and the threat notes.
   ([ADR](adr/2026-12-26-github-accounts-by-number.md)). When staff type a login, `lib/auth/github-account.ts` looks it up
   and `githubId` keeps the number. An invitation or a place in a section with a number goes by that alone. One without
   a number, from before or from the seed, goes by the login.
-- **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, and audit rows are written. The role change only applies while the stored role is still the one the decision was made on, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
+- **First grant:** on the sign-in that uses an open invitation, the role is set, the invitation is marked accepted (`acceptedAt`, `acceptedById`), cohort and organization memberships are created, staff roles and tracks that came with it are saved, and audit rows are written. The role change only applies while the stored role is still the one the decision was made on, and the invitation is claimed only while it is still open and unexpired, both in one transaction. If the grant is refused at that point, the sign-in is refused and its new session is removed. A role change also ends the person's other sessions.
 - **Uninvited GitHub sign-in** is refused, unless nobody is on staff yet and the login is in `BOOTSTRAP_STAFF_GITHUB_LOGINS` ([below](#bootstrap-staff)).
 - **Uninvited magic-link request:** no link is made and no email goes out. The page says the same as for an invited address, so nobody can use it to find out who is invited.
 - **An account without a role** (`users.role` is null) counts as signed out everywhere, and can't sign in without an invitation. That's how every new account starts, for the moment between being made and getting its role. Recruiters and guests have no accounts ([ADR](adr/2026-12-26-no-recruiter-or-guest-role.md)).
@@ -53,7 +53,7 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 | Goes | Stays |
 | --- | --- |
 | Sessions, unused sign-in links, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
-| Profile, picture, badges | Submissions, drafts, hints, excuses, flags |
+| Profile, picture, badges, the names of their router keys | Submissions, drafts, hints, excuses, flags |
 | Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `voice_uses`, `hints`, and the tries of their last day (`ai_tries`) |
 | Staff roles and permissions, and open invitations to them or from them (revoked) | `router_keys`, `audit_logs`, `events` |
 
@@ -319,8 +319,8 @@ they're signed in. The page-error gate's entry for `/sign-in` and a test in `red
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role. Any one of the person's roles is enough.
-  - `requireProgram(next)` (`lib/auth/program.ts`): 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The design system uses it.
-  - `runsLocally()` (`lib/auth/sign-in-options.ts`): whether the made-up sign-in is on. Only then do the header and the footer link to the design system. On the live site and staging it's in the help pages.
+  - `requireDevelopmentHelp(next)` (`lib/auth/program.ts`): not found unless the platform runs on your own computer, and there a 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The [development help](help-pages.md#development-help) and the code runner's own pages use it.
+  - `runsLocally()` (`lib/auth/sign-in-options.ts`): whether the app and its database are both on this computer, or in your Codespace. It reads only the app's settings, never a header of a request. It doesn't need `LOCAL_SIGN_IN`, and it opens no sign-in: `localSignInOn()` still asks for both.
   - `withViewer(fn)`: one database client for a page that also needs the viewer.
 - `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.
 

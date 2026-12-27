@@ -46,8 +46,13 @@ erDiagram
   semesters ||--o{ homework_items : "gets"
   homework_items ||--o{ homework_versions : "says"
   homework_items |o--o{ homework_items : "opens after"
+  sections ||--o{ homework_dates : "gets it at"
+  homework_items |o--o{ homework_dates : "goes out at"
+  homework_versions ||--o{ homework_publications : "is out in"
+  sections ||--o{ homework_publications : "has"
   homework_versions ||--o{ test_cases : "is checked by"
   homework_versions ||--o| homework_staff_notes : "staff only"
+  homework_versions ||--o| homework_solutions : "solved by"
   homework_items ||--o{ submissions : "answered by"
   users ||--o{ submissions : "writes"
   submissions ||--o{ code_drafts : "keeps"
@@ -64,6 +69,7 @@ erDiagram
     enum[] extraRoles
     enum status
   }
+  teaching_tracks { text userId PK enum[] instructor enum[] ta }
   sessions { text id PK text token UK text userId FK timestamp expiresAt }
   accounts { text id PK text providerId text accountId text userId FK }
   verifications { text id PK text identifier timestamp expiresAt }
@@ -76,7 +82,7 @@ erDiagram
   organization_memberships { text id PK text userId FK text organizationId FK text title }
   partner_cohorts { text userId PK text cohortId PK }
   invitations { text id PK text email text githubLogin text githubId enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
-  audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata text scopes }
+  audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata text note text scopes }
 ```
 
 ## Tables
@@ -85,10 +91,11 @@ erDiagram
 | --- | --- |
 | `users` | One row per person who can sign in. `role` is the main platform role, and `extraRoles` has any others. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in for a while. `CLOSED` is an account staff removed: the row stays with their work, and only staff see it ([auth.md](auth.md#removing-an-account)). |
 | `staff_access` | What someone on staff may do: their staff roles, and single permissions ([permissions.md](permissions.md)). It counts only with the Staff role. Never in the directory, a profile or an analytics view. |
+| `teaching_tracks` | The tracks someone is an instructor or a TA of ([permissions.md](permissions.md#instructors-and-tas)). It counts only with the role, and opens nothing without a place in a section. Not in an analytics view. |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
-| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). A paused, expired or turned off key keeps its row. Not in an analytics view. |
+| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). `name` is what its owner calls it, like "Laptop", and null for a key that staff made. A paused, expired or turned off key keeps its row. Not in an analytics view. |
 | `backend_owners` | Who owns which of the router's accounts, when that isn't CTP: someone on staff or an EPL partner (`kind`). Only counts while they have the role and an active account, and while the router says that it isn't CTP's: read it with `lib/ai/owner-rows.ts` and `ownerOf()`. Not in an analytics view. |
 | `backend_keys` | From when to when a router key used an account of its own, and which person (`userId`) or team (`teamId`) had it. Not in an analytics view. |
 | `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
@@ -100,7 +107,7 @@ erDiagram
 | `cohort_memberships` | A user's role in one cohort. Nothing reads `track` here, and a later migration removes it. Unique per (user, cohort). `droppedAt` and `droppedById` say that a fellow was dropped ([cohorts.md](cohorts.md#dropping-a-fellow)). |
 | `organizations` | Employers, EPL partners, universities, nonprofits. |
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
-| `invitations` | How staff grant roles. See below. |
+| `invitations` | How staff grant roles, with the staff roles, single permissions and tracks that come along. See below. |
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
@@ -108,8 +115,10 @@ erDiagram
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
-| `sections`, `section_members`, `class_sessions` | A class group of a semester, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
+| `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
+| `homework_solutions` | How a version can be solved. Only TAs and instructors see it, through `lib/homework/solutions.ts`. |
+| `homework_dates`, `homework_publications` | When a week or an item goes out in a section, in place of the start of its class, and the versions that are out in one section only or went out before a date changed. [homework.md](homework.md#when-it-goes-out) has the rule. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |
 | `submissions`, `code_drafts`, `design_answers`, `hints` | One fellow's work on one item, a draft per language, their drawings, and the hints they were given. |
 | `chat_messages` | Each line of a chat with the interviewer, without its words. A TA's or an instructor's own try is marked (`looking`) and never counted with the fellows'. |
@@ -143,7 +152,8 @@ A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
 
 | Role | Who | How they get it |
 | --- | --- | --- |
-| `FELLOW`, `STAFF` | Program fellows, staff | Invitation (GitHub sign-in) |
+| `FELLOW`, `STAFF` | Program fellows, full-time staff | Invitation (GitHub sign-in) |
+| `INSTRUCTOR`, `TA` | Who teaches a track, and who helps its sections | Invitation (GitHub or magic link), or the staff of the track |
 | `MENTOR`, `ALUMNI` | Mentors, alumni | Invitation (GitHub or magic link) |
 | `EPL_PARTNER` | Employer partner contacts | Invitation (magic link) |
 
@@ -166,7 +176,7 @@ changes go through `lib/admin/roles.ts`, which writes a `user.roles_changed` row
 
 Someone can have several roles. `role` is the main one and `extraRoles` has the others, so read
 them with `rolesOf()`, and find people with `hasRole()`, both in `lib/roles.ts`. Two CHECKs keep out the main role
-twice, other roles without a main one, and `EPL_PARTNER` with `FELLOW` or `STAFF`. Why:
+twice, other roles without a main one, and `EPL_PARTNER` with a role that needs GitHub. Why:
 [ADR](adr/2026-12-26-several-roles.md).
 
 ## Audit log
@@ -187,8 +197,21 @@ When you add something that staff, a TA, an instructor or the platform changes f
 4. Give it words in `lib/admin/audit-words.ts`, with the fields to show. A test fails for an action
    without them. The page shows such an action too, with the names of its fields and not their values,
    because nobody has checked what's in them.
+5. Does it need a reason? Ask for a note (`WhyBox`), take it with `auditNoteSchema`, refuse the change in the route without it
+   (`saysWhy()` in `lib/admin/audit-note.ts`), and pass it as `note`. It goes on one entry, the asked one for another service.
+   Add it to `lib/admin/audit-note-routes.test.ts`.
+6. Say in `lib/admin/audit-scopes.ts` what it's about, or it's for Admins only.
 
-5. Say in `lib/admin/audit-scopes.ts` what it's about, or it's for Admins only.
+### Notes
+
+`note` is why, in the words of who did it. It's plain text, up to 300 characters, and only the audit log page shows it, to whoever may read
+the entry. It's never in `metadata`, in a log line, in an event or in what the router gets. What scripts, CSV files and the platform
+write has none.
+
+| | Changes |
+| --- | --- |
+| Needed | Dropping a fellow, removing an account, a level up or down, turning off a key for good, any change of a limit, the Staff role, staff roles and single permissions |
+| Can be left out | Undoing a drop, role badges, pausing a key, a track |
 
 ### Who reads what
 

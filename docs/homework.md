@@ -28,7 +28,8 @@ One folder for each problem: `<semester>/week-01/01-longest-name/`. The first pa
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
 | `staff/hints.md` | Four hints, each with a note and the hint itself, and the words a hint may never use | yes, to the staff-only tables |
 | `staff/facts.md` | What the interviewer can share, what it hands back, and how it closes | yes, when `interviewer` is `true` |
-| `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
+| `staff/solution.ts`, `staff/solution.py` | A finished version, only for code problems. The command runs the tests against it | yes, to a staff-only table |
+| `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
 `TICK`, `ENTRY` or `REPO`). The rest are optional: `hints` (`true` unless you write `false`),
@@ -62,13 +63,45 @@ pnpm homework:import examples/homework      # checks the files and runs the solu
 `HOMEWORK_IMPORT_URL` and `HOMEWORK_IMPORT_TOKEN` set. The platform checks them
 again and saves them all, or none of them. The route is off until the token is set.
 
-An import only makes drafts. An instructor publishes a draft by hand. A changed
+An import only makes drafts, and a draft goes out at its time ([below](#when-it-goes-out)). A changed
 problem gets a new version, and a fellow who has started keeps the version they
-started with. Turning hints or the interviewer on or off
-waits for **Publish** too. After publishing, an import can't move a problem to another week,
-position, kind or section, or change what it's drawn with, what it opens after or who gets it.
+started with. Hints and the interviewer are on or off as in the version that's out in a section.
+Once a problem is out in one section, an import can't move it to another week,
+position, kind, section or track, or change what it's drawn with, what it opens after or who gets it.
+
+A problem is for web dev unless its settings say `track: data-science`. A problem for one section has that section's track. An instructor sees and publishes only the homework of their own track.
+
+### Solutions
+
+A TA or an instructor of the track sees how a problem can be solved, in a box that's closed at first: on the problem's page, next to a fellow's answer, and in the preview. Without one it says **No solution yet**.
+
+- `lib/homework/solutions.ts` is the one reader. Nobody who's a fellow in that semester gets one, also when they're a TA of the other track. Platform staff who don't teach don't either
+- No request to the router has a solution in it, and neither does anything a fellow loads. `lib/homework/solutions-db.test.ts` checks both
+- A changed solution makes no new version. It takes the place of the one with the newest version, and nothing waits for **Publish now**
+- A solution that's not in the files anymore is taken off the newest version too
+- The platform never runs code, so only the command checks that a solution passes the tests
 
 To see another folder locally, set `HOMEWORK_DIR` in `.env` before `pnpm db:seed`.
+
+## When it goes out
+
+`lib/homework/out.ts` is the one place that decides what's out, in which version. Every page and route asks it, so
+don't ask `publishedAt` yourself. Nothing runs at that moment: it's out from the first request after its time.
+
+- **The time** is the start of that week's class, in each section. It isn't copied, so it moves when the class moves
+- An instructor can pick another time on `/admin/homework`, or hold it back: for a week or for one item, in one section or more
+  (`homework_dates`). What's set for an item counts more than what's set for its week
+- **Before its time** a newer import takes the place of the one before. **After it** a new version, or a problem that came late, waits for **Publish now**
+- **Publish now** is for one section (`homework_publications`) or for all of them (`homework_versions.publishedAt`), also ones that are added later
+- **What's out stays out.** Before a class or a time changes, `keepOut()` writes down what went out by itself
+- **No class that week** means no date, and the schedule says so
+- Part 2 also needs their own Part 1 turned in. The schedule warns when Part 1 isn't out by then
+- A fellow who moves to a section where it isn't out yet keeps what they already work on
+- Times are New York time, also in the week the clocks change
+- `homework.date_set` in the audit log says who changed a time. Nothing is written when homework goes out by itself
+
+Why: [the record](adr/2026-12-27-homework-goes-out-with-its-class.md). `lib/homework/dates-db.test.ts` tries every way in a second before and at the moment.
+A new way in goes in there too.
 
 ## Sections and dates
 
@@ -96,6 +129,7 @@ pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 ```
 
 A fellow on interview prep also has `"interviewPrep": true`, and gets the small tasks.
+A section is web dev unless it has `"track": "data-science"`, and keeps the track it was saved with.
 An older file that says `cohort` in place of `semester` still works.
 
 What changes goes to the audit log: `section.added`, `section.changed` (a new name, or the
@@ -108,10 +142,13 @@ in. `--save` looks each new login up on GitHub, stores the account's number and 
 names. The place stays with that account when the login changes. Without `GITHUB_CLIENT_ID` and
 `GITHUB_CLIENT_SECRET` in `.env`, GitHub allows 60 lookups an hour. Never commit a file with real people in it.
 
+The file gives nobody an account role. An instructor or a TA who doesn't have theirs in the section's track yet gets the place, and it opens nothing until
+staff give the role ([permissions.md](permissions.md#instructors-and-tas)). The script lists them.
+
 Someone whose account was removed stays out, also when they're still in the file. The script says who it left out.
 
-In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair is its
-TA, and Carlos Benitez is the instructor. The class dates move with the day you
+In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair and Jonah Weiss are its
+TAs, and Carlos Benitez and Ines Duarte are the instructors. The class dates move with the day you
 seed, so Week 2 is always open.
 
 ## The pages
@@ -124,8 +161,8 @@ seed, so Week 2 is always open.
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class |
 | `/homework/share` | The answers flagged to share in class |
-| `/admin/homework` | Every item, with its drafts, for an instructor |
-| `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish** |
+| `/admin/homework` | When every item goes out in each section, and its drafts, for an instructor. Also the coming semester, when they teach in it |
+| `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish now** |
 
 A TA or an instructor sees the fellows' pages with a note that no work is saved.
 
@@ -338,8 +375,8 @@ place after each sprint's demo, when promotions are decided.
 The entry also asks who helped them this week, and how. They finish a sentence for each
 person: “[Name] helped me with ___, and now ___.” The name box lists every other fellow in
 the cohort who isn't hidden in the directory (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
-and `/homework/review` says “No one helped” under that entry for the section's TA and the
-instructors. No other fellow sees it.
+and `/homework/review` says “No one helped” under that entry for the TAs and the
+instructors of the track. No other fellow sees it.
 
 **The AI log helper** is in the Agents part of the weekly entry, right above the box for
 the turns. It's closed until a fellow presses “Find good turns with AI”. They paste a session with
@@ -422,7 +459,7 @@ Two things only a person can do:
 
 - Everything new in Part 2 goes in its `problem.md`, also code. Part 1's repo is open to
   everyone, and what's pushed there stays in its history.
-- Publish Part 2 when its week starts. Someone who finished Part 1 early gets it right then.
+- Look at the schedule on `/admin/homework`, so Part 2 doesn't go out before Part 1. Someone who finished Part 1 early gets Part 2 at its time.
 
 Only this version of the app and later ones keep Part 2 closed. Going back to a deploy from
 before it would show a published Part 2 to the whole section, so roll forward instead.
@@ -431,11 +468,14 @@ Answers and hidden tests stay in the private repo. The import refuses files it d
 
 ## Who sees what
 
-| | Their own work | Work of their section | Every section | Publish |
-| --- | --- | --- | --- | --- |
-| Fellow | yes | | | |
-| TA | | yes | | |
-| Instructor | | yes | yes | yes |
+| | Their own work | Read their section | Read every section of the track | Answer | Publish |
+| --- | --- | --- | --- | --- | --- |
+| Fellow | yes | | | | |
+| TA | | yes | yes | in their section | |
+| Instructor | | yes | yes | in every section | yes |
+
+**Answer** is excuses with their reasons, and flags to share in class. A TA who stands in for another reads everything else.
+TAs and instructors need the account role too, in the section's track ([permissions.md](permissions.md#instructors-and-tas)).
 
 A TA or an instructor who looks after more than one section picks one at the top
 of `/homework`. The address keeps it, as `?section=tuesday`.
@@ -445,18 +485,18 @@ this year's TA. In a cohort, it's the semester that's running. Links to older wo
 **Alumni, mentors and partners** have no homework: no link in the menu, and a 404 on every
 page and route, for their own old work too. It doesn't hold for someone who is also a fellow or staff. When someone's account role changes, this follows
 at once. If they're a TA or an instructor they keep that, until their cohort's last day
-(`endsOn`, plus a day), or for fall until spring starts. There's no account role for TAs, so an alum who helps out has both.
+(`endsOn`, plus a day), or for fall until spring starts. An alum who helps out has both roles.
 
 Anyone else who isn't in a section, platform staff included, reads that on `/homework`, and gets a 404 everywhere else. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
 **When staff remove an account**, it turns around: its work is for platform staff and nobody
 else. It leaves the section grid, the excuses to answer and the list of flagged answers, also for homework of one
-section, and its TA and the instructors get a 404. Staff open it from **Closed** on the People page
+section, and the TAs and instructors get a 404. Staff open it from **Closed** on the People page
 ([auth.md](auth.md#removing-an-account)). It says when something was turned in, but not if that was late, because the
 person is in no section anymore. Totals still count it: how many turned something in, and the tokens.
 
-Homework for one section stays with that section's TA, also after a fellow moves
+Homework for one section stays with that section, also after a fellow moves
 to the other one or leaves. What they turned in or asked to be excused from for that
 section only keeps a row in its grid, marked “Not in this section anymore”. A request
 that got a no has no cell there, only its line under “Answered”. The rest
@@ -466,7 +506,7 @@ an instructor can still open that by its link.
 **The feed on a fellow's dashboard and private page** (`lib/homework/feed.ts`) has two lists for the
 running semester of their newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
 turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there. The same rules decide who
-gets it, item by item: the fellow, their TA and the instructors. For anyone else
+gets it, item by item: the fellow, and the TAs and instructors of their track. For anyone else
 `loadHomeworkFeed` gives null and there's no page. The public profile never has it. It has titles, dates, where each one stands and the note on an answer that was
 picked for class. It never has the work, a draft, a hint or the reason for a request.
 Someone who isn't in any section anymore has no feed.

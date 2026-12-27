@@ -10,20 +10,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { badgesForStaff } from "@/lib/badges/badges";
 import type { listBadgeHolders } from "@/lib/badges/service";
 import { NO_NAME } from "@/lib/profiles/name";
-import { canLookAfter, TRACK_LABELS, type Who } from "@/lib/permissions";
+import { TRACK_LABELS } from "@/lib/permissions";
 import { rolesInWords } from "@/lib/roles";
-import { tracksOf } from "@/lib/semesters";
 
 import { ChangeBadges } from "./change-badges";
 
 export type BadgeList = Awaited<ReturnType<typeof listBadgeHolders>>;
 
-export function badgesHref(q: string, page: number): string {
+/** Staff have it under Admin, and instructors under what they teach. */
+export type BadgesPath = "/admin/badges" | "/teaching/badges";
+
+export function badgesHref(q: string, page: number, path: BadgesPath = "/admin/badges"): string {
   const params = new URLSearchParams({ ...(q ? { q } : {}), ...(page > 1 ? { page: String(page) } : {}) });
-  return params.size > 0 ? `/admin/badges?${params}` : "/admin/badges";
+  return params.size > 0 ? `${path}?${params}` : path;
 }
 
-export function BadgesView({ list, q, pageCount, actor }: { /** What the one who looks may do. */ actor: Who; list: BadgeList; q: string; pageCount: number }) {
+export function BadgesView({ list, q, pageCount, path = "/admin/badges" }: { path?: BadgesPath; list: BadgeList; q: string; pageCount: number }) {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
@@ -31,11 +33,11 @@ export function BadgesView({ list, q, pageCount, actor }: { /** What the one who
         description="Give a fellow a badge, or take one away. Every fellow starts at FE1. The fellow decides which ones their profile shows."
         actions={
           <Button asChild variant="outline">
-            <Link href="/admin">Back to admin</Link>
+            {path === "/admin/badges" ? <Link href="/admin">Back to admin</Link> : <Link href="/me">Back to your dashboard</Link>}
           </Button>
         }
       />
-      <form method="get" action="/admin/badges" role="search" className="flex flex-wrap items-end gap-3">
+      <form method="get" action={path} role="search" className="flex flex-wrap items-end gap-3">
         <div className="flex w-full flex-col gap-2 sm:w-80">
           <Label htmlFor="badges-q">Name or GitHub login</Label>
           <Input id="badges-q" name="q" type="search" defaultValue={q} maxLength={80} />
@@ -61,7 +63,7 @@ export function BadgesView({ list, q, pageCount, actor }: { /** What the one who
             <TableBody>
               {list.rows.map((person) => {
                 const name = person.name.trim() || person.githubLogin || NO_NAME;
-                const about = [person.roles.includes("FELLOW") ? null : rolesInWords(person.roles), person.githubLogin, ...tracksOf(person.tracks).map((track) => TRACK_LABELS[track]), ...person.cohorts].filter(Boolean);
+                const about = [person.roles.includes("FELLOW") ? null : rolesInWords(person.roles), person.githubLogin, ...person.tracks.map((track) => TRACK_LABELS[track]), ...person.cohorts].filter(Boolean);
                 return (
                   <TableRow key={person.id}>
                     <TableCell>
@@ -70,7 +72,7 @@ export function BadgesView({ list, q, pageCount, actor }: { /** What the one who
                     </TableCell>
                     <TableCell><FellowBadges badges={badgesForStaff(person.badges)} size="small" /></TableCell>
                     <TableCell className="text-right">
-                      {canLookAfter(actor, person.tracks) && <ChangeBadges userId={person.id} name={name} badges={person.badges} isFellow={person.roles.includes("FELLOW")} />}
+                      {person.mine && <ChangeBadges userId={person.id} name={name} badges={person.badges} isFellow={person.roles.includes("FELLOW")} />}
                     </TableCell>
                   </TableRow>
                 );
@@ -83,7 +85,7 @@ export function BadgesView({ list, q, pageCount, actor }: { /** What the one who
         <nav aria-label="Pagination" className="flex items-center justify-between">
           {list.page > 1 ? (
             <Button asChild variant="outline">
-              <Link href={badgesHref(q, list.page - 1)} rel="prev">
+              <Link href={badgesHref(q, list.page - 1, path)} rel="prev">
                 Previous
               </Link>
             </Button>
@@ -95,7 +97,7 @@ export function BadgesView({ list, q, pageCount, actor }: { /** What the one who
           </span>
           {list.page < pageCount ? (
             <Button asChild variant="outline">
-              <Link href={badgesHref(q, list.page + 1)} rel="next">
+              <Link href={badgesHref(q, list.page + 1, path)} rel="next">
                 Next
               </Link>
             </Button>

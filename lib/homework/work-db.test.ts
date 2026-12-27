@@ -30,7 +30,7 @@ import { countFlagged, flaggedSections, flagToShare, loadFlagged } from "./share
 import { saveSections, sectionsSchema } from "./sections";
 import { turnIn } from "./turn-in";
 import { startOfDayInNewYork } from "./weeks";
-import { inSemester, twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters, nowTeaches, teaches } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -92,7 +92,7 @@ beforeAll(async () => {
     const user = await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
     people[name] = { id: user.id, place: fellowPlace(await loadHomeworkViewer(db, user))! };
   }
-  for (const name of ["ta", "teacher"]) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
+  for (const name of ["ta", "teacher"] as const) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}`, ...teaches(name === "ta" ? "TA" : "INSTRUCTOR") } });
   const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   problems = parsed.problems.map((item) => (item.slug === "library-hold" ? { ...item, sectionSlug: "tuesday" } : item));
@@ -460,7 +460,7 @@ describe("after a fellow moves to the other section", () => {
     return { row, excuses: grid.excuses.map(({ id }) => id), progress: row?.cells.map(({ progress }) => progress) };
   };
 
-  it("keeps what they did for the old section only with its TA", async () => {
+  it("keeps what they did for the old section with its TA, who only reads the rest", async () => {
     await submit("cy", "library-hold", await saved("cy", "library-hold", { expectedUpdatedAt: null, body: "one" }));
     await submit("cy", "longest-name", await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python", code: { python: "x = 1" } }));
     const idOf = async (slug: string) => (await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, itemId: await itemId(slug) } })).id;
@@ -470,7 +470,7 @@ describe("after a fellow moves to the other section", () => {
     try {
       // Read against Tuesday's dates, with a link back to Tuesday's grid.
       expect(await loadReviewedWork(db, ta, only, BEFORE_DUE)).toMatchObject({ fellow: "cy", sectionSlug: "tuesday", due: WEEK_2 });
-      expect(await loadReviewedWork(db, ta, shared, BEFORE_DUE)).toBeNull();
+      expect(await loadReviewedWork(db, ta, shared, BEFORE_DUE)).toMatchObject({ fellow: "cy", share: null });
       expect(await theirs("cy", 1, AFTER_DUE)).toMatchObject({ row: { left: true, signedIn: true, settled: 1, open: 1, pastDue: 0 }, progress: [null, null, "turned-in", null, null] });
       // Nothing of theirs in that week.
       expect((await theirs("cy", 2)).row).toBeUndefined();
@@ -574,7 +574,7 @@ describe("the weekly entry", () => {
     expect((await problem("ana", "self-advocacy-2", 2))!.entries).toEqual([]);
   });
 
-  it("shows a TA only the entries they could open themselves", async () => {
+  it("shows a TA the entries from another section too", async () => {
     for (const week of [1, 2]) await submit("cy", `self-advocacy-${week}`, await saved("cy", `self-advocacy-${week}`, { expectedUpdatedAt: null, claims: claimsOf(`Week ${week} went well.`) }));
     const { id } = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, item: { slug: "self-advocacy-2" } } });
     const other = await db.section.findFirstOrThrow({ where: { cohortId, slug: "friday" } });
@@ -583,7 +583,7 @@ describe("the weekly entry", () => {
     await db.homeworkItem.update({ where: first, data: { sectionId: other.id } });
     try {
       const entriesFor = async (who: string) => (await loadReviewedWork(db, await viewerOf(who), id, BEFORE_DUE))!.entries.map(({ week }) => week);
-      expect([await entriesFor("ta"), await entriesFor("teacher"), await entriesFor("cy")]).toEqual([[], [1], [1]]);
+      expect([await entriesFor("ta"), await entriesFor("teacher"), await entriesFor("cy")]).toEqual([[1], [1], [1]]);
     } finally {
       await db.homeworkItem.update({ where: first, data: { sectionId: null } });
     }
@@ -831,7 +831,7 @@ describe("sharing an answer in class", () => {
 });
 
 describe("reading one fellow's work", () => {
-  it("is for the author, their section's TA and the instructor", async () => {
+  it("is for the author, the TAs of the track and the instructor", async () => {
     await save("cy", "longest-name", { expectedUpdatedAt: null, language: "python", code: { typescript: "ts", python: "py" } });
     await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python", code: { python: "ana's" } });
     const idOf = async (who: string) => (await db.submission.findFirstOrThrow({ where: { userId: people[who]!.id } })).id;
@@ -843,7 +843,9 @@ describe("reading one fellow's work", () => {
     expect(await read("cy", cys)).not.toBeNull();
     await hint("cy", "longest-name");
     expect([(await read("cy", cys))!.hints.length, (await read("ta", cys))!.hints.length]).toEqual([1, 0]);
-    expect([await read("ta", anas), await read("bo", anas), await read("ta", "nothing")]).toEqual([null, null, null]);
+    // Another section's is only for reading.
+    expect(await read("ta", anas)).toMatchObject({ fellow: "ana", share: null, hints: [] });
+    expect([await read("bo", anas), await read("ta", "nothing")]).toEqual([null, null]);
   });
 });
 
@@ -851,9 +853,9 @@ describe("publishing", () => {
   it("lists drafts and what fellows see now, for the instructor only", async () => {
     await importProblems(db, [{ ...problems.find(({ slug }) => slug === "coat-check")!, prompt: "A new prompt." }]);
     const teacher = await viewerOf("teacher");
-    expect(semestersToPublish(teacher)).toEqual([inSemester(cohortId).semesterId]);
+    expect(semestersToPublish(teacher)).toEqual([{ semesterId: inSemester(cohortId).semesterId, track: "WEB_DEV" }]);
     expect(semestersToPublish(await viewerOf("ta"))).toEqual([]);
-    const item = (await loadManagedItems(db, [inSemester(cohortId).semesterId])).find(({ title }) => title === "Coat check")!;
+    const item = (await loadManagedItems(db, [{ semesterId: inSemester(cohortId).semesterId, track: "WEB_DEV" }])).find(({ title }) => title === "Coat check")!;
     expect(item).toMatchObject({ newest: { number: 2, published: false }, live: 1, turnedIn: 0, hintsGiven: 0 });
 
     const preview = await loadVersionPreview(db, teacher, item.newest.versionId);
@@ -910,6 +912,7 @@ describe("a second cohort", () => {
   it("shows last semester's fellow the section they're a TA of now, and keeps their old work readable", async () => {
     const next = await db.cohort.create({ data: { name: `next-${RUN}`, ...twoSemesters(`next-${RUN}`) } });
     const { id } = await db.section.create({ data: { ...inSemester(next.id), name: "Friday", slug: "friday", members: { create: { githubLogin: `cy-${RUN}`, userId: people.cy!.id, role: "TA" } } } });
+    await db.user.update({ where: { id: people.cy!.id }, data: nowTeaches("TA") });
     try {
       const cy = await viewerOf("cy");
       expect(fellowPlace(cy)).toBeNull();
@@ -917,6 +920,7 @@ describe("a second cohort", () => {
       const old = await saved("cy", "longest-name", { expectedUpdatedAt: null, language: "python" }).then(() => db.submission.findFirstOrThrow({ where: { userId: people.cy!.id } }));
       expect(await loadReviewedWork(db, cy, old.id, BEFORE_DUE)).toMatchObject({ own: true, fellow: "cy", current: false });
     } finally {
+      await db.user.update({ where: { id: people.cy!.id }, data: { extraRoles: [], teachingTracks: { delete: true } } });
       await db.cohort.delete({ where: { id: next.id } });
     }
   });

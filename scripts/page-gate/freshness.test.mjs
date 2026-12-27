@@ -14,7 +14,7 @@ describe("newestSourceTime", () => {
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "ctp-freshness-"));
-    for (const dir of ["content/docs", "app/people", "lib", "components", "worker", "public"]) mkdirSync(join(root, dir), { recursive: true });
+    for (const dir of ["content/docs", "docs", "app/people", "lib", "components", "worker", "public"]) mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, "app/people/page.tsx"), "a");
     writeFileSync(join(root, "app/people/old.tsx"), "b");
     writeFileSync(join(root, "lib/util.ts"), "c");
@@ -22,7 +22,7 @@ describe("newestSourceTime", () => {
     writeFileSync(join(root, "proxy.ts"), "e");
     writeFileSync(join(root, "content/docs/index.mdx"), "f");
     // Set every source time, directories last, so the setup itself does not count.
-    for (const path of ["app/people/page.tsx", "app/people/old.tsx", "lib/util.ts", "components/card.tsx", "proxy.ts", "content/docs/index.mdx", "content/docs", "content", "app/people", "app", "lib", "components", "worker", "public"]) {
+    for (const path of ["app/people/page.tsx", "app/people/old.tsx", "lib/util.ts", "components/card.tsx", "proxy.ts", "content/docs/index.mdx", "content/docs", "content", "docs", "app/people", "app", "lib", "components", "worker", "public"]) {
       utimesSync(join(root, path), OLD, OLD);
     }
   });

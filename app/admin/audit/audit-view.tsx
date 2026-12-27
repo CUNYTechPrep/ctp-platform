@@ -23,7 +23,7 @@ const OUTCOMES: Record<AuditOutcome, { label: string; variant: "outline" | "seco
   unknown: { label: "We don't know if it happened", variant: "secondary", more: "The router's answer was unclear, or the platform couldn't write it down. Look at the Keys page, under Tokens, to see how it is now." },
 };
 
-function Entry({ entry: { at, parts, details, outcome } }: { entry: AuditEntry }) {
+function Entry({ entry: { at, parts, details, outcome, note } }: { entry: AuditEntry }) {
   const came = outcome && OUTCOMES[outcome];
   return (
     <li className="grid gap-2 p-4 wrap-anywhere">
@@ -43,6 +43,11 @@ function Entry({ entry: { at, parts, details, outcome } }: { entry: AuditEntry }
           {auditTime(at)}
         </time>
       </div>
+      {note && (
+        <p className="max-w-prose border-l-2 border-border pl-3 text-sm whitespace-pre-line">
+          <span className="text-muted-foreground">Note:</span> {note}
+        </p>
+      )}
       {came && (
         <div className="grid justify-items-start gap-1 text-sm">
           <Badge variant={came.variant}>{came.label}</Badge>

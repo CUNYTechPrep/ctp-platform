@@ -1,14 +1,15 @@
 // Reads and changes teams: fellows of one track of a cohort who build a project together (docs/teams.md).
-// The staff of the track change them. Every change has its audit entry in the same transaction.
+// The staff of the track change them, and its instructors. Every change has its audit entry in the same transaction.
 // Server only. The routes check that it's staff, and each change here looks again.
 
 import type { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
-import { lockFor, NOT_STAFF_NOW } from "../admin/roles";
-import { OTHER_TEAM, OTHER_TRACK, TRACK_FELLOWS } from "../admin/scope";
+import { lockManager, managesTeams, type Manager } from "../admin/managers";
+import { NOT_STAFF_NOW } from "../admin/roles";
+import { OTHER_TEAM, OTHER_TRACK } from "../admin/scope";
 import { writeAudit, writeAudits } from "../admin/write-audit";
-import type { CodeUse } from "../ai/code-use";
+import { limitsOf, type CodeUse } from "../ai/code-use";
 import { keysOnPartners } from "../ai/backend-keys";
 import { lastDay, stopped } from "../ai/key-dates";
 import type { KeyEnvironment } from "../ai/key-owner";
@@ -17,7 +18,7 @@ import type { Db } from "../auth/store";
 import { lockCohort, type CohortPerson, type CohortResult } from "../cohorts/service";
 import { isPartner } from "../cohorts/partners";
 import { goingOn } from "../going-on";
-import { can, fellowsOf, TRACKS, type TrackName, type Who } from "../permissions";
+import { can, keysFor, TRACKS, type TrackName, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { runningTerm, SEMESTER_NAME, semesterName, termToShow, type TermName } from "../semesters";
 import type { TeamInput, teamMemberSchema } from "./teams";
@@ -30,8 +31,6 @@ const NO_TEAM = no(404, "There's no such team.");
 const NOT_YOURS = no(403, NOT_STAFF_NOW);
 const CHANGED = no(409, "Something changed since you opened this page. It shows the latest now, so look again.");
 
-/** The tracks whose teams this person may change. */
-const tracksOf = (who: Who) => TRACKS.filter((track) => can(who, fellowsOf(track)));
 const byName = [{ name: "asc" as const }, { id: "asc" as const }];
 const called = ({ name, email }: { name: string; email: string }) => name.trim() || email;
 
@@ -39,9 +38,9 @@ const called = ({ name, email }: { name: string; email: string }) => name.trim()
 const inCohort = (cohortId: string) => ({ role: { in: ["FELLOW" as const, "ALUMNI" as const] }, droppedAt: null, cohortId });
 
 export type TeamPerson = CohortPerson & { since: Date; /** They're still on the team's list, and can't work on it as a fellow. */ is: "dropped" | "alum" | null };
-export type TeamKey = { routerId: string; environment: KeyEnvironment; /** An EPL partner owns the model backend it uses. */ partner: boolean };
+export type TeamKey = { /** Null for someone who doesn't handle the track's keys: they see that there is one, and whether it works. */ routerId: string | null; environment: KeyEnvironment; /** Like "is paused", for them. Null while it works, or when nobody can tell. */ stopped?: string | null; /** An EPL partner owns the model backend it uses. */ partner: boolean };
 /** The database says that a team's key always has one. */
-const withEnvironment = (keys: { routerId: string; environment: KeyEnvironment | null }[], onPartners: ReadonlySet<string>) => keys.flatMap(({ routerId, environment }): TeamKey[] => (environment ? [{ routerId, environment, partner: onPartners.has(routerId) }] : []));
+const withEnvironment = (keys: { routerId: string; environment: KeyEnvironment | null }[], onPartners: ReadonlySet<string>) => keys.flatMap(({ routerId, environment }): (TeamKey & { routerId: string })[] => (environment ? [{ routerId, environment, partner: onPartners.has(routerId) }] : []));
 export type TeamRow = {
   id: string;
   name: string;
@@ -60,7 +59,7 @@ export type TeamRow = {
 };
 export type TeamsPage = { cohort: { id: string; slug: string; name: string }; /** The semester whose teams these are. */ term: TermName; running: TermName | null; teams: TeamRow[]; sections: { id: string; name: string }[]; /** The ones whose teams the reader may change. */ mine: TrackName[]; /** Who can be put on a team, by track. */ people: Partial<Record<TrackName, CohortPerson[]>>; /** The EPL partners of the cohort, for whoever may change a team. */ partners: CohortPerson[] };
 
-export async function loadTeams(db: Db, who: Who, slug: string, asked: TermName | null, at = new Date()): Promise<TeamsPage | null> {
+export async function loadTeams(db: Db, manager: Manager, slug: string, asked: TermName | null, { at = new Date(), readCodeUse }: { at?: Date; /** Asks the router, for someone who sees only whether a key works. */ readCodeUse?: () => Promise<CodeUse> } = {}): Promise<TeamsPage | null> {
   const cohort = await db.cohort.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, semesters: { select: { id: true, term: true, startsOn: true, sections: { orderBy: byName, select: { id: true, name: true } } } } } });
   if (!cohort) return null;
   const { semesters, ...about } = cohort;
@@ -68,7 +67,8 @@ export async function loadTeams(db: Db, who: Who, slug: string, asked: TermName 
   const semester = semesters.find((one) => one.term === term);
   if (!semester) return null;
   const { id: semesterId, sections } = semester;
-  const mine = tracksOf(who);
+  const mine = TRACKS.filter((track) => managesTeams(manager, { semesterId, track }));
+  const handles = (track: TrackName) => mine.includes(track) && can(manager, keysFor(track));
   const [teams, places, partners] = await Promise.all([
     db.team.findMany({
       where: { semesterId },
@@ -85,6 +85,10 @@ export async function loadTeams(db: Db, who: Who, slug: string, asked: TermName 
     mine.length === 0 ? [] : db.partnerCohort.findMany({ where: { cohortId: cohort.id, user: isPartner() }, orderBy: { user: { name: "asc" } }, select: { user: { select: { id: true, name: true, email: true } } } }),
   ]);
   const onPartners = await keysOnPartners(db, teams.flatMap(({ track, keys }) => (mine.includes(track) ? keys.map(({ routerId }) => routerId) : [])));
+  const use = readCodeUse && teams.some(({ track, keys }) => keys.length > 0 && mine.includes(track) && !handles(track)) ? await readCodeUse() : null;
+  const known = new Map(use?.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
+  const seen = (track: TrackName, all: ReturnType<typeof withEnvironment>): TeamKey[] =>
+    handles(track) ? all : all.map(({ routerId, environment }) => ({ routerId: null, environment, partner: false, stopped: known.has(routerId) ? stopped(known.get(routerId)!, at) : null }));
   return {
     cohort: about,
     term,
@@ -100,22 +104,29 @@ export async function loadTeams(db: Db, who: Who, slug: string, asked: TermName 
         members: now,
         partners: linked.map(({ place: { user } }) => ({ id: user.id, name: called(user) })),
         before: members.flatMap(({ id, joinedAt, leftAt, user }) => (leftAt ? [{ id, name: called(user), from: joinedAt, to: leftAt }] : [])).sort((a, b) => b.to.getTime() - a.to.getTime()),
-        keys: mine.includes(team.track) ? withEnvironment(keys, onPartners) : null,
+        keys: mine.includes(team.track) ? seen(team.track, withEnvironment(keys, onPartners)) : null,
       };
     }),
   };
+}
+
+/** The teams of what an instructor teaches now, a page for each cohort. The teams of another track aren't in it. */
+export async function loadTaughtTeams(db: Db, manager: Manager, readCodeUse: () => Promise<CodeUse>, at = new Date()): Promise<TeamsPage[]> {
+  const semesters = await db.semester.findMany({ where: { id: { in: manager.teaches.map(({ semesterId }) => semesterId) } }, orderBy: [{ startsOn: "desc" }, { id: "asc" }], select: { term: true, cohort: { select: { slug: true } } } });
+  const pages = await Promise.all(semesters.map(({ term, cohort }) => loadTeams(db, manager, cohort.slug, term, { at, readCodeUse })));
+  return pages.flatMap((page) => (page ? [{ ...page, teams: page.teams.filter(({ track }) => page.mine.includes(track)) }] : []));
 }
 
 /** Why this person may not give a key to that team, or null. */
 export async function teamRefusal(db: Reads, who: Who, teamId: string): Promise<string | null> {
   const team = await db.team.findUnique({ where: { id: teamId }, select: { track: true } });
   // One that isn't there is for linkKey() to answer.
-  return team && !can(who, fellowsOf(team.track)) ? OTHER_TEAM : null;
+  return team && !can(who, keysFor(team.track)) ? OTHER_TEAM : null;
 }
 
 export type OwnTeam = { id: string; name: string; cohort: string; section: string | null; project: string; projectUrl: string | null; repoUrl: string | null; /** Everyone else on it, by name. */ others: string[]; /** The EPL partners who see it. */ partners: string[]; /** Its router keys, by what the project uses them for. */ keys: OwnTeamKey[] };
 /** What everyone on a team sees of one of its keys. Never the key, its id or its name. */
-export type OwnTeamKey = { environment: KeyEnvironment; /** Like "is paused". Null while it works. */ stopped: string | null; /** Null when the router didn't say. */ lastDay: string | null; /** What it used of each part, by the router. Null when that isn't available. */ parts: KeyPart[] | null; /** An EPL partner owns the model backend it uses. */ partner: boolean };
+export type OwnTeamKey = { environment: KeyEnvironment; /** What the team calls it. */ name: string | null; /** It spends the limits of an earlier key in this list, so they're there. */ shares: boolean; /** Like "is paused". Null while it works. */ stopped: string | null; /** Null when the router didn't say. */ lastDay: string | null; /** What it used of each part, by the router. Null when that isn't available. */ parts: KeyPart[] | null; /** An EPL partner owns the model backend it uses. */ partner: boolean };
 
 /** Never the email, because another fellow or a partner reads it. */
 const nameOnly = (name: string) => name.trim() || "Someone without a name";
@@ -125,7 +136,7 @@ export async function teamsOf(db: Db, userId: string, readCodeUse: () => Promise
   const rows = await db.teamMember.findMany({
     where: { userId, leftAt: null, team: { cohort: { memberships: { some: { userId, droppedAt: null } } } } },
     orderBy: [{ team: { cohort: { startsOn: { sort: "desc", nulls: "last" } } } }, { team: { semester: { term: "desc" } } }, { team: { name: "asc" } }],
-    select: { team: { select: { id: true, name: true, cohortId: true, keys: { orderBy: [{ environment: "desc" }, { createdAt: "asc" }], select: { routerId: true, environment: true } }, project: true, projectUrl: true, repoUrl: true, semester: { select: SEMESTER_NAME }, section: { select: { name: true } }, partners: { where: { place: seesTeams(now) }, orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { name: true } } } } } }, members: { where: { leftAt: null, userId: { not: userId }, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } } } },
+    select: { team: { select: { id: true, name: true, cohortId: true, keys: { orderBy: [{ environment: "desc" }, { createdAt: "asc" }], select: { routerId: true, environment: true, name: true } }, project: true, projectUrl: true, repoUrl: true, semester: { select: SEMESTER_NAME }, section: { select: { name: true } }, partners: { where: { place: seesTeams(now) }, orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { name: true } } } } } }, members: { where: { leftAt: null, userId: { not: userId }, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } } } },
   });
   // Only for someone whose team has a key, because it can take a moment.
   const use = rows.some(({ team }) => team.keys.length > 0) ? await readCodeUse() : null;
@@ -133,9 +144,11 @@ export async function teamsOf(db: Db, userId: string, readCodeUse: () => Promise
   const onPartners = await keysOnPartners(db, rows.flatMap(({ team }) => team.keys.map(({ routerId }) => routerId)));
   return rows.map(({ team: { semester, section, members, partners, cohortId, keys, ...team } }) => ({
     ...team,
-    keys: withEnvironment(keys, onPartners).map(({ routerId, environment, partner }): OwnTeamKey => {
+    // The ones that are off are on their page about keys.
+    keys: withEnvironment(keys, onPartners).filter(({ routerId }) => known.get(routerId)?.state !== "off").map(({ routerId, environment, partner }, index, all): OwnTeamKey => {
       const key = known.get(routerId);
-      return { environment, stopped: key ? stopped(key, now) : null, lastDay: key ? lastDay(key.expires) : null, parts: key?.parts ?? null, partner };
+      const shares = key !== undefined && all.slice(0, index).some((other) => { const before = known.get(other.routerId); return before && limitsOf(before) === limitsOf(key); });
+      return { environment, name: keys.find((one) => one.routerId === routerId)?.name ?? null, shares, stopped: key ? stopped(key, now) : null, lastDay: key ? lastDay(key.expires) : null, parts: key?.parts ?? null, partner };
     }),
     cohort: semesterName(semester),
     section: section?.name ?? null,
@@ -173,14 +186,14 @@ class NotAPartner extends Error {}
 export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, name, sectionId, project, partners, ...input }: By<TeamInput>): Promise<CohortResult> {
   const data = { name, sectionId, project, projectUrl: input.projectUrl || null, ...(input.repoUrl === undefined ? {} : { repoUrl: input.repoUrl || null }) };
   return db.$transaction(async (tx): Promise<CohortResult> => {
-    const who = await lockFor(tx, TRACK_FELLOWS, actorId, partners ?? []);
-    if (!who) return NOT_YOURS;
-    if (!can(who, fellowsOf(track))) return no(403, OTHER_TRACK);
+    const manager = await lockManager(tx, actorId, partners ?? []);
+    if (!manager) return NOT_YOURS;
     // So two teams don't get one name.
     await lockCohort(tx, cohortId);
     const semester = await tx.semester.findUnique({ where: { cohortId_term: { cohortId, term } }, select: { id: true } });
     if (!semester) return no(404, "There's no such cohort.");
     const semesterId = semester.id;
+    if (!managesTeams(manager, { semesterId, track })) return no(403, OTHER_TRACK);
     const before = id === null ? null : await tx.team.findUnique({ where: { id }, include: { section: { select: { name: true } } } });
     if (id !== null && (before?.semesterId !== semesterId || before.track !== track)) return NO_TEAM;
     const section = sectionId === null ? null : await tx.section.findFirst({ where: { id: sectionId, semesterId }, select: { name: true } });
@@ -208,11 +221,11 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
 /** Puts a fellow on a team, or takes them off it. When they were on it stays. */
 export async function setTeamMember(db: Db, { actorId, now = new Date(), teamId, userId, member }: By<z.infer<typeof teamMemberSchema>>): Promise<CohortResult> {
   return db.$transaction(async (tx): Promise<CohortResult> => {
-    const who = await lockFor(tx, TRACK_FELLOWS, actorId, [userId]);
-    if (!who) return NOT_YOURS;
+    const manager = await lockManager(tx, actorId, [userId], now);
+    if (!manager) return NOT_YOURS;
     const team = await tx.team.findUnique({ where: { id: teamId }, select: { name: true, track: true, cohortId: true, semesterId: true, semester: { select: { term: true } } } });
     if (!team) return NO_TEAM;
-    if (!can(who, fellowsOf(team.track))) return no(403, OTHER_TRACK);
+    if (!managesTeams(manager, team)) return no(403, OTHER_TRACK);
     const { count: on } = member ? { count: await tx.teamMember.count({ where: { teamId, userId, leftAt: null } }) } : await tx.teamMember.updateMany({ where: { teamId, userId, leftAt: null }, data: { leftAt: now } });
     if (member === on > 0) return CHANGED;
     if (member) {

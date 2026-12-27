@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 
+import type { TrackName } from "../permissions";
 import type { RunnerTest } from "../runner/protocol";
 import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
@@ -14,8 +15,10 @@ import { closingProblems, factProblems } from "./reply-rules";
 export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO"] as const;
 export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 
-/** The files an import may send. Solutions are left out on purpose: they stay in the private repo. */
-export const IMPORT_FILES = ["problem.md", "starter.ts", "starter.py", "map.json", "tests.json", "staff/hints.md", "staff/facts.md"] as const;
+/** The files an import may send. */
+export const IMPORT_FILES = ["problem.md", "starter.ts", "starter.py", "map.json", "tests.json", "staff/hints.md", "staff/facts.md", "staff/solution.ts", "staff/solution.py", "staff/solution.md"] as const;
+
+const MAX_SOLUTION_CHARS = 40_000;
 
 export type ProblemFolder = { folder: string; files: Record<string, string> };
 
@@ -30,6 +33,8 @@ export type ParsedProblem = {
   sheetHeading: string;
   /** Set when only one section has it. */
   sectionSlug: string | null;
+  /** The track whose sections have it. */
+  track: TrackName;
   /** The slug of the item that has to be turned in first. */
   opensAfter: string | null;
   /** Only fellows on interview prep get it. */
@@ -45,7 +50,12 @@ export type ParsedProblem = {
   hints: { tier: number; note: string; writtenHint: string }[];
   /** What the interviewer works from. Null when this problem has a hint button instead. */
   interview: InterviewNotes | null;
+  /** Only for TAs and instructors (solutions.ts). It isn't part of a version: a new one doesn't change what fellows get. */
+  solution: Solution | null;
 };
+
+/** `notes` is markdown. */
+export type Solution = { typescript: string | null; python: string | null; notes: string | null };
 
 export type InterviewNotes = {
   /** What it can share. */
@@ -84,6 +94,8 @@ const settingsSchema = z
     sheet: z.string().min(1).max(120).optional(),
     /** Only this section has it. */
     section: z.string().regex(/^[a-z0-9-]+$/).optional(),
+    /** Whose homework it is. */
+    track: z.enum(["web-dev", "data-science"], { error: "Write web-dev or data-science." }).transform((slug) => (slug === "web-dev" ? "WEB_DEV" : "DATA_SCIENCE")).default("WEB_DEV"),
     /** Part 2 of something: the name of Part 1's folder, without its number. */
     opensAfter: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of Part 1's folder without its number, like tidy-notes.").optional(),
     /** Only fellows on interview prep get it. */
@@ -256,7 +268,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   const [, semesterSlug, weekText, positionText, slug] = place as unknown as [string, string, string, string, string];
 
   for (const name of Object.keys(files)) {
-    if (!(IMPORT_FILES as readonly string[]).includes(name)) errors.push(`${name} can't be imported.${name.startsWith("staff/solution") ? " Solutions stay in the private repo." : ""}`);
+    if (!(IMPORT_FILES as readonly string[]).includes(name)) errors.push(`${name} can't be imported.`);
   }
 
   const problemFile = splitSettings(files["problem.md"] ?? "");
@@ -323,6 +335,14 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
     if (interview && problemFile.body.includes(interview.closingNote)) errors.push("The closing note is repeated in something fellows read.");
   }
 
+  const text = (name: (typeof IMPORT_FILES)[number]) => (files[name]?.trim() ? files[name].trimEnd() : null);
+  const solution: Solution = { typescript: text("staff/solution.ts"), python: text("staff/solution.py"), notes: text("staff/solution.md") };
+  if (kind !== "CODE" && (solution.typescript || solution.python)) errors.push("Only a CODE item has a solution in code. Write staff/solution.md for this one.");
+  if (Object.values(solution).some((part) => (part?.length ?? 0) > MAX_SOLUTION_CHARS)) errors.push(`A solution file can have ${MAX_SOLUTION_CHARS} characters at most.`);
+  // Without the line itself, because this can end up in a log.
+  const read = `${problemFile.body}\n${files["starter.ts"] ?? ""}\n${files["starter.py"] ?? ""}`;
+  if (solution.notes?.split("\n").some((line) => line.trim().length >= 40 && read.includes(line.trim()))) errors.push("A line of staff/solution.md is repeated in something fellows read.");
+
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -336,6 +356,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       prompt: problemFile.body,
       sheetHeading: settings.data.sheet ?? defaultSheetHeading(kind, week, position, title),
       sectionSlug: settings.data.section ?? null,
+      track: settings.data.track,
       opensAfter: settings.data.opensAfter ?? null,
       interviewPrep: settings.data.interviewPrep,
       diagrams,
@@ -346,6 +367,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       tests,
       ...staff,
       interview,
+      solution: Object.values(solution).some((part) => part !== null) ? solution : null,
     },
   };
 }
@@ -362,10 +384,10 @@ export function parseProblems(folders: ProblemFolder[]): { ok: true; problems: P
       continue;
     }
     const { problem } = result;
-    const { semesterSlug, week, position, slug, sectionSlug } = problem;
+    const { semesterSlug, week, position, slug, sectionSlug, track } = problem;
     const inSemester = seen.filter((other) => other.problem.semesterSlug === semesterSlug);
     // Two sections can each have their own problem in the same spot.
-    const sameSpot = inSemester.find(({ problem: other }) => other.week === week && other.position === position && (other.sectionSlug === null || sectionSlug === null || other.sectionSlug === sectionSlug));
+    const sameSpot = inSemester.find(({ problem: other }) => other.week === week && other.position === position && other.track === track && (other.sectionSlug === null || sectionSlug === null || other.sectionSlug === sectionSlug));
     const sameName = inSemester.find(({ problem: other }) => other.slug === slug);
     const shares = [
       ...(sameSpot ? [`It shares ${semesterSlug} week ${week} position ${position} with ${sameSpot.folder}.`] : []),

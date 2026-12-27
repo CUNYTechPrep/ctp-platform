@@ -4,12 +4,12 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ExampleLinks } from "@/components/ctp/app-link";
-import { ShowCode } from "@/components/docs/show-code";
+import { ShowCode } from "@/components/dev-help/show-code";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { examplesFrom, oneAtATime, type Example, type StoryFile } from "@/lib/stories/story";
 
-// The stories that the design system pages can show (content/docs/design-*.mdx).
+// The stories that the design system pages can show (content/dev-help/design).
 // The ones with "!" are left out: they save to the platform, ask it for something, or
 // sign people out, and the people in them are made up. lib/stories/shown.test.ts
 // checks that no story here can do that, and that each one has its explanation.
@@ -24,6 +24,7 @@ const FILES = import.meta.glob<StoryFile>([
   "!/components/homework/kept-answer.stories.tsx",
   "!/components/homework/latest-work.stories.tsx",
   "!/components/homework/publish-button.stories.tsx",
+  "!/components/homework/schedule-table.stories.tsx",
   "!/components/homework/share-flag.stories.tsx",
 ]);
 

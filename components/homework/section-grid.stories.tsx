@@ -8,7 +8,7 @@ const due = new Date("2027-02-05T20:00:00Z");
 const cell = (progress: GridCell["progress"], id: string | null = null): GridCell => ({ progress, submissionId: id, submittedAt: null, noOneHelped: false, flagged: false });
 
 const grid: Grid = {
-  section: { id: "s", name: "Friday 3:00 PM", slug: "friday", cohortId: "c", semesterId: "c" },
+  section: { id: "s", name: "Friday 3:00 PM", slug: "friday", cohortId: "c", semesterId: "c", track: "WEB_DEV", mayAnswer: true },
   weeks: [1],
   columns: [
     { itemId: "a", slug: "item-a", week: 1, title: "The longest name on the list", interviewPrep: false, sheetHeading: "W1 Problem 1: longest name", due },

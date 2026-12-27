@@ -23,11 +23,16 @@ export type RoleSource = "admin" | "csv" | "cohort";
  * Admins is right until the transaction ends. Take the router_keys lock before this one, never after.
  */
 export async function lockFor(tx: Tx, permissions: readonly Permission[], actorId: string, userIds: string[]): Promise<Who | null> {
+  await lockAccounts(tx, actorId, userIds);
+  const who = await loadWho(tx, actorId);
+  return who && permissions.some((permission) => can(who, permission)) ? who : null;
+}
+
+/** The locks alone, for lib/admin/managers.ts, which asks for something else after them. */
+export async function lockAccounts(tx: Tx, actorId: string, userIds: string[]): Promise<void> {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('staff-access'))::text`;
   // In one order, so two of these never wait for each other.
   await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${[...new Set([actorId, ...userIds])]}) ORDER BY id FOR UPDATE`;
-  const who = await loadWho(tx, actorId);
-  return who && permissions.some((permission) => can(who, permission)) ? who : null;
 }
 
 /** What someone may do, as it's stored now. Null without an open account. */
@@ -42,7 +47,7 @@ export const otherAdmins = (tx: Tx | Db, userId: string): Promise<number> => tx.
 export type RolesWritten = { userId: string; from: readonly Role[]; to: readonly Role[] };
 
 /** Saves new roles. Never touches the status, so a suspended account stays suspended. */
-export async function writeRoles(tx: Tx, { actorId, source, changes }: { actorId: string; source: RoleSource; changes: RolesWritten[] }): Promise<void> {
+export async function writeRoles(tx: Tx, { actorId, source, note, changes }: { actorId: string; source: RoleSource; note?: string; changes: RolesWritten[] }): Promise<void> {
   // People who end up with the same roles are saved together. An upload can have 500 of them.
   const groups = new Map<string, string[]>();
   for (const { userId, to } of changes) {
@@ -55,7 +60,7 @@ export async function writeRoles(tx: Tx, { actorId, source, changes }: { actorId
   await endOwners(tx, actorId, { userId: { in: noPartners }, kind: "PARTNER" });
   await endOwners(tx, actorId, { userId: { in: changes.filter(({ to }) => !to.includes("STAFF")).map(({ userId }) => userId) }, kind: "STAFF" });
   await endPartnerCohorts(tx, actorId, noPartners);
-  await writeAudits(tx, changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source } })));
+  await writeAudits(tx, changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source }, note })));
 }
 
 /** Adds people to a cohort and an organization. Whoever is in one already keeps the place they have there. Returns how many were added to either. */
@@ -79,9 +84,9 @@ export const NOT_STAFF_NOW = "Only CTP staff can do this.";
 
 export async function changeRoles(
   db: Db,
-  input: { actorId: string; userId: string; from: Role[]; to: Role[]; cohortId?: string; organizationId?: string; source: RoleSource },
+  input: { actorId: string; userId: string; from: Role[]; to: Role[]; cohortId?: string; organizationId?: string; source: RoleSource; note?: string },
 ): Promise<RoleChangeResult> {
-  const { actorId, userId, from, to, source } = input;
+  const { actorId, userId, from, to, source, note } = input;
   const cohortId = input.cohortId || null;
   const organizationId = input.organizationId || null;
   // The place is for the role that was just added.
@@ -106,7 +111,7 @@ export async function changeRoles(
 
     const changed = !sameRoles(now, to);
     if ((cohortId || organizationId) && !mayGiveRole(who, role)) return { ok: false, status: 403, message: NOT_THEIRS };
-    if (changed) await writeRoles(tx, { actorId, source, changes: [{ userId, from: now, to }] });
+    if (changed) await writeRoles(tx, { actorId, source, note, changes: [{ userId, from: now, to }] });
     const placed = await placePeople(tx, { actorId, userIds: [userId], role, cohortId, organizationId });
     if (!changed && placed === 0) return { ok: false, status: 409, message: "They have this already, so nothing changed." };
     return { ok: true };

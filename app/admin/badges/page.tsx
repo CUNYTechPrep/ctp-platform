@@ -20,8 +20,8 @@ export default async function BadgesPage({ searchParams }: { searchParams: Promi
   const q = first(params.q).trim().slice(0, 80);
   const asked = Number.parseInt(first(params.page), 10);
   const page = asked >= 1 && asked <= 10_000 ? asked : 1;
-  const list = await withViewer((_session, db) => listBadgeHolders(db, { q, page }));
+  const list = await withViewer((_session, db) => listBadgeHolders(db, { q, page, manager: { ...user, teaches: [] } }));
   const pageCount = Math.max(1, Math.ceil(list.total / BADGES_PAGE_SIZE));
   if (page > pageCount) redirect(badgesHref(q, pageCount));
-  return <BadgesView actor={user} list={list} q={q} pageCount={pageCount} />;
+  return <BadgesView list={list} q={q} pageCount={pageCount} />;
 }
