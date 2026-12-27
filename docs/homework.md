@@ -177,20 +177,18 @@ hint button's place when a problem has `interviewer: true`.
   (`lib/homework/reply-rules.ts`). One more try, and then a written line.
 - **I'm stuck** gives the four hints, in order. The next one opens after a change,
   or after they say what they tried.
-- **I'm done** brings the closing note in, and two closing questions. It doesn't
-  turn anything in.
-- After both, the button gives **feedback** (`lib/homework/write-feedback.ts`), up
-  to three times: one thing to keep and one to look at again, for their work and for
-  how they talked it through. Each quotes the fellow, and the quote has to be there
-  word for word. It can't grade, say if the whole solution is right, or say anything
-  about their language or how sure they sound. How many tests pass comes from their
-  last run in the browser. With fewer than two real messages it says there's too
-  little to go by. When Haiku is out, they get questions to ask themselves.
-- The page says that nobody is graded by AI, and that none of this has any bearing
-  on the FE ladder.
+- **I'm done** brings the closing note in, and two closing questions. One press is enough: their
+  answer to the first brings the second, which starts from what they said and is about the other of
+  cost and what breaks it. When they ask something instead, it answers and asks the first one again.
+  Haiku says which of the two it was (`answered`), and a reply that doesn't go with it is asked for once more.
+  When they can't type, one press gives both written questions. It doesn't turn anything in.
+- Their answer to the second one ends the interview, with a line that's the same for everyone (`WRAP_UP`), so it can't
+  say anything about how they did. They can still ask things after it. The button is gone once the questions are asked, also when they change their work.
+- It gives no feedback. That comes from the staff, and it says so when someone asks. It gave feedback once, so
+  `chat_messages` and the token pages still count those rows, and a chat or a file a browser kept still shows it, with `feedbackNote` under it.
+- The chat starts with a line that says it's AI and can be wrong, that it's no part of any grade, and that nobody else sees it unless they share it (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
-  shows the facts, and the buttons give the written hints and questions. Feedback has a
-  limit of its own, three for a problem, so Haiku still writes it past the other two. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages, and feedback is the questions to ask themselves.
+  shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.
 - When someone writes that they may be in danger, the page shows 988. That message
   isn't saved on the platform or in their browser, and nobody is told. We notice the
   plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also with no Haiku. Haiku notices more, so that message has gone to Claude.
@@ -217,7 +215,7 @@ who changes computers or clears their browser doesn't have it anymore.
   the same computer doesn't see it on the page. It stays in that browser until
   someone presses **Clear this chat** or clears the browser.
 - Hints are saved in `hints` like any others, so they're there in every browser.
-- **Download this chat** saves what's on the page as a text file, feedback too. The page makes it
+- **Download this chat** saves what's on the page as a text file. The page makes it
   (`lib/homework/chat-file.ts`), so there's no route for it, and nobody can ask
   for someone else's. A message that wasn't kept isn't in the file.
 
