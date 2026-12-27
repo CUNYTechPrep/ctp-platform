@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RouterUsageRow } from "./router-usage";
-import { sortHref, toUsageFilters, usageHref, usageTable } from "./usage-table";
+import { groupHref, lineHref, openedFrom, sortHref, toUsageFilters, USAGE_GROUPS, usageHref, usageTable, type UsageGroup } from "./usage-table";
 
 const row = (keyId: string, model: string, tokensIn: number, tokensCached: number | null = null): RouterUsageRow => ({ keyId, keyName: `key-${keyId}`, model, used: { requests: 1, tokensIn, tokensOut: 0, tokensCached, tokensStored: null, cachedOf: tokensCached === null ? 0 : tokensIn, people: 0 } });
 const rows = [row("a", "code", 10, 5), row("b", "generate", 30), row("a", "generate", 5, 0), row("c", "generate", 1)];
@@ -23,6 +23,51 @@ describe("the choices in the address", () => {
     expect(sortHref(toUsageFilters({ sort: "name" }), "name")).toBe("/admin/tokens/usage?days=30&sort=name&order=desc");
     expect(sortHref(first, "tokens")).toBe("/admin/tokens/usage?days=30&sort=tokens&order=asc");
     expect(sortHref(toUsageFilters({ sort: "tokens", order: "asc" }), "tokens")).toBe("/admin/tokens/usage?days=30");
+  });
+});
+
+describe("what's in a line", () => {
+  const read = (href: string) => toUsageFilters(Object.fromEntries(new URL(href, "https://ctp.example").searchParams));
+  const into = (params: Record<string, string>, id: string) => lineHref(toUsageFilters(params), id);
+
+  it("is the keys for a model or a person, and the models for a key", () => {
+    expect(into({ days: "7", sort: "out" }, "summarize")).toBe("/admin/tokens/usage?days=7&by=key&model=summarize&sort=out");
+    expect(into({ by: "person" }, "ana")).toBe("/admin/tokens/usage?days=30&by=key&person=ana");
+    expect(into({ by: "key" }, "a")).toBe("/admin/tokens/usage?days=30&key=a");
+    const inside = (params: Record<string, string>, id: string) => usageTable(rows, people, read(into(params, id))).lines.map(({ name }) => name);
+    expect(inside({}, "generate")).toEqual(["key-b", "key-a", "key-c"]);
+    expect(inside({ by: "person" }, "ana")).toEqual(["key-b", "key-a"]);
+    expect(inside({ by: "key" }, "a")).toEqual(["code", "generate"]);
+  });
+
+  it("keeps a filter that still says something: a person's keys for one model, but every model of one key", () => {
+    expect(into({ person: "ana", by: "model" }, "generate")).toBe("/admin/tokens/usage?days=30&by=key&model=generate&person=ana");
+    expect(into({ model: "generate", person: "ana" }, "a")).toBe("/admin/tokens/usage?days=30&person=ana&key=a");
+  });
+
+  it("is what a filter for that line gives, at the same address", () => {
+    for (const by of Object.keys(USAGE_GROUPS)) expect(usageHref(toUsageFilters({ by, [by]: "a", days: "7" }))).toBe(into({ by, days: "7" }, "a"));
+    // Another table than the filter's own stays as it was picked.
+    expect(toUsageFilters({ by: "person", model: "code" }).by).toBe("person");
+    expect(toUsageFilters({ by: "model", person: "ana" }).by).toBe("model");
+  });
+
+  it("goes back to every line, one step at a time", () => {
+    const back = (href: string) => groupHref(read(href), openedFrom(read(href))!);
+    expect(openedFrom(toUsageFilters({}))).toBeNull();
+    expect(back(into({}, "code"))).toBe("/admin/tokens/usage?days=30");
+    expect(back(into({ by: "person", days: "7" }, "ana"))).toBe("/admin/tokens/usage?days=7&by=person");
+    expect(back(into({ model: "generate", person: "ana" }, "a"))).toBe("/admin/tokens/usage?days=30&by=key&person=ana");
+  });
+
+  it("has one address for each view, whatever is picked together", () => {
+    for (const by of Object.keys(USAGE_GROUPS) as UsageGroup[]) {
+      for (let picks = 0; picks < 8; picks += 1) {
+        const filters = toUsageFilters({ by, model: picks & 1 ? "code" : "", person: picks & 2 ? "ana" : "", key: picks & 4 ? "a" : "" });
+        expect(read(usageHref(filters))).toEqual(filters);
+        for (const group of Object.keys(USAGE_GROUPS) as UsageGroup[]) expect(read(groupHref(filters, group)).by).toBe(group);
+      }
+    }
   });
 });
 
