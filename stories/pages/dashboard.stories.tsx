@@ -77,7 +77,7 @@ export const OnATeam: Story = {
 export const Fellow: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} partnerNotice={{ since: "2027-03-02", named: true }} />
+      <Overview {...maya} backendNotices={{ partner: { since: "2027-03-02", named: true }, staff: false, other: false }} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -111,11 +111,24 @@ export const Homework: Story = {
   },
 };
 
+/** Whoever owned the backend left, and it still isn't CTP's. A TA is told too. */
+export const BackendWithoutOwner: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <On page="/me" pages={only("/me")}>
+      <Overview {...maya} roles={["TA"]} cards={roleCards(["TA"], viewer())} backendNotices={{ partner: null, staff: false, other: true }} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Someone other than CTP owns the model backend your key uses\. This platform doesn't show them what you write, but they may be able to read your prompts/)).toBeVisible();
+  },
+};
+
 /** Someone on staff owns the backend their key uses. It doesn't say who. */
 export const StaffBackend: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} staffBackend />
+      <Overview {...maya} backendNotices={{ partner: null, staff: true, other: false }} />
     </On>
   ),
   play: async ({ canvasElement }) => {

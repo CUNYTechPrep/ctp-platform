@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
+import type { BackendNotices } from "@/lib/ai/partner-account";
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
@@ -20,7 +21,7 @@ function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-/** Tells a fellow that an EPL partner owns the backend their key uses, and what the partner can see. Only on their own page. */
+/** Tells someone that an EPL partner owns the backend their key uses, and what the partner can see. Only on their own page. */
 export function PartnerNotice({ since, named }: Props) {
   return (
     <Notice>
@@ -31,7 +32,18 @@ export function PartnerNotice({ since, named }: Props) {
   );
 }
 
-/** The same for a backend that someone on staff owns. It doesn't say who. */
-export function StaffNotice() {
-  return <Notice>{OWNER_IN_WORDS.STAFF} owns the model backend your key uses. This platform doesn&apos;t show them what you write, {MAY_READ}</Notice>;
+/** The same for a backend that someone else owns. It doesn't say who. */
+function OtherNotice({ owner }: { owner: "STAFF" | "OTHER" }) {
+  return <Notice>{OWNER_IN_WORDS[owner]} owns the model backend your key uses. This platform doesn&apos;t show them what you write, {MAY_READ}</Notice>;
+}
+
+/** Every one that's true for them. */
+export function BackendNotice({ notices: { partner, staff, other } }: { notices: BackendNotices }) {
+  return (
+    <>
+      {partner && <PartnerNotice {...partner} />}
+      {staff && <OtherNotice owner="STAFF" />}
+      {other && <OtherNotice owner="OTHER" />}
+    </>
+  );
 }

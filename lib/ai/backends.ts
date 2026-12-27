@@ -51,9 +51,9 @@ export const backendName = ({ id, name }: { id: string; name?: string | null }) 
 /** Someone who owns a backend, or could. */
 export type OwnerPerson = { id: string; name: string; /** Their email. It tells two people with one name apart. */ handle: string; kind: "STAFF" | "PARTNER" };
 export type OwnerKind = OwnerPerson["kind"];
-/** Whose backend a key uses, for whoever uses the key. Null when it's CTP's or their own. */
-export const ownerFor = (owner: { kind: OwnerKind; userId: string } | undefined, userId: string): OwnerKind | null => (owner && owner.userId !== userId ? owner.kind : null);
-export const OWNER_IN_WORDS: Record<OwnerKind, string> = { PARTNER: "An EPL partner", STAFF: "Someone on staff" };
+/** Whose backend a key uses, for whoever uses the key. OTHER is one that isn't CTP's and that has no owner here, like after they left. */
+export type ToldOwner = OwnerKind | "OTHER";
+export const OWNER_IN_WORDS: Record<ToldOwner, string> = { PARTNER: "An EPL partner", STAFF: "Someone on staff", OTHER: "Someone other than CTP" };
 /** What we don't show an owner, they may still find in their own account at the provider. It depends on the provider and on the settings there. */
 export const MAY_READ = "but they may be able to read your prompts and the answers through their AI provider.";
 export type OwnerRow = OwnerPerson & { backend: string; /** False without the role or with a suspended account. Then they don't count as its owner. */ active: boolean };

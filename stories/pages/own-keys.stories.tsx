@@ -56,7 +56,7 @@ export const NoKeysYet: Story = {
 
 /** Whoever owns a backend may be able to read what's sent, so it says so next to the key. One that doesn't work anymore says nothing. */
 export const OnSomeoneElsesBackend: Story = {
-  render: () => <OwnKeysView own={{ ...own, keys: [key("a", "Laptop", { owner: "PARTNER" }), key("b", "Desktop"), key("c", "Old laptop", { stopped: "is off", canTurnOff: false, owner: "PARTNER" })] }} teams={[{ ...team, keys: [key("d", "Vercel", { kind: "MODELS", environment: "PRODUCTION", owner: "STAFF" })] }]} />,
+  render: () => <OwnKeysView own={{ ...own, keys: [key("a", "Laptop", { owner: "PARTNER" }), key("b", "Desktop"), key("c", "Old laptop", { stopped: "is off", canTurnOff: false, owner: "PARTNER" })] }} teams={[{ ...team, keys: [key("d", "Vercel", { kind: "MODELS", environment: "PRODUCTION", owner: "STAFF" }), key("e", "Practice site", { kind: "MODELS", environment: "STAGING", owner: "OTHER" })] }]} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [laptop, desktop] = within(canvas.getByRole("list", { name: "Your keys" })).getAllByRole("listitem");
@@ -64,7 +64,8 @@ export const OnSomeoneElsesBackend: Story = {
     await expect(laptop).toHaveTextContent(`An EPL partner ${MAY}`);
     await expect(desktop).not.toHaveTextContent("owns the model backend");
     await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone on staff ${MAY}`);
-    await expect(canvas.getAllByText(/may be able to read your prompts/)).toHaveLength(2);
+    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone other than CTP ${MAY}`);
+    await expect(canvas.getAllByText(/may be able to read your prompts/)).toHaveLength(3);
     await expect(canvas.getByRole("link", { name: "What they can see of Laptop" })).toHaveAttribute("href", "/docs/token-use#when-someone-else-owns-the-backend");
   },
 };

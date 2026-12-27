@@ -7,11 +7,11 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { ownersOfKeys } from "./backend-keys";
+import { ownersToTell } from "./backend-keys";
 import { limitsOf, type CodeUse, type ModelKey } from "./code-use";
 import { answersTo, createRouterKey, notNow, ofOwner, SHARING_UNKNOWN, sharesWithFor, type KeyOwner, type Router } from "./create-router-key";
 import { lastDay, nextMiddleOfMay, stopped, works } from "./key-dates";
-import { ownerFor, type OwnerKind } from "./backends";
+import type { Backends, ToldOwner } from "./backends";
 import { KEY_NAME_MAX, MOST_KEYS, type KeyEnvironment } from "./key-owner";
 import type { KeyPart } from "./limit-names";
 import type { Refused } from "./router-change";
@@ -129,7 +129,7 @@ export type OwnKey = {
   /** Null when the router didn't say. */
   use: KeyUse30 | null;
   /** Whoever owns the model backend it uses, when that isn't CTP or they themselves. */
-  owner: OwnerKind | null;
+  owner: ToldOwner | null;
 };
 /** The keys of one person or one team, with each set of limits once. */
 export type OwnKeys = { /** Null for their own. */ team: { id: string; name: string; cohort: string } | null; keys: OwnKey[]; /** What the working keys spend, by key when they don't share. */ limits: { names: string[]; parts: KeyPart[] }[]; /** Why they can't make one more, or null. */ whyNot: string | null };
@@ -140,17 +140,17 @@ const KEYS = { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
 const theirs = (userId: string) => ({ where: onTeam(userId), orderBy: [{ cohort: { startsOn: { sort: "desc" as const, nulls: "last" as const } } }, { name: "asc" as const }], select: { id: true, name: true, semester: { select: SEMESTER_NAME }, keys: KEYS } });
 
 /** Everything on their page about keys. `readKeyUse` is asked for each key that isn't off. */
-export async function loadOwnKeys(db: Db, userId: string, { readUse, readKeyUse, canMake, canTurnOff }: { readUse: () => Promise<CodeUse>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys. */ canMake: boolean; /** It can turn them off, which it can also do without making any. */ canTurnOff: boolean }, now = new Date()): Promise<{ own: OwnKeys; teams: OwnKeys[] }> {
+export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackends, readKeyUse, canMake, canTurnOff }: { readUse: () => Promise<CodeUse>; readBackends: () => Promise<Backends>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys. */ canMake: boolean; /** It can turn them off, which it can also do without making any. */ canTurnOff: boolean }, now = new Date()): Promise<{ own: OwnKeys; teams: OwnKeys[] }> {
   const [mine, teams, refusal, use] = await Promise.all([db.routerKey.findMany({ where: { userId }, ...KEYS }), db.team.findMany(theirs(userId)), mayMake(db, userId, null), readUse()]);
   const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
   const all = [...mine, ...teams.flatMap(({ keys }) => keys)];
-  const owners = await ownersOfKeys(db, all.map(({ routerId }) => routerId));
+  const owners = await ownersToTell(db, userId, all.map(({ routerId }) => routerId), readBackends);
   const used = new Map(await Promise.all(all.filter(({ routerId }) => known.get(routerId)?.state !== "off").map(async ({ routerId }) => [routerId, await readKeyUse(routerId)] as const)));
   const toKeys = (rows: typeof mine, team: OwnKeys["team"]): OwnKeys => ({
     team,
     keys: rows.map(({ id, routerId, name, kind, environment }): OwnKey => {
       const key = known.get(routerId);
-      return { id, name: nameOf(name, kind), kind, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, owner: ownerFor(owners.get(routerId), userId) };
+      return { id, name: nameOf(name, kind), kind, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, owner: owners.get(routerId)?.owner ?? null };
     }),
     limits: limitsFor(rows.flatMap(({ routerId, name, kind }) => { const key = known.get(routerId); return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : []; })),
     whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : whyNoMore(rows, use, now),

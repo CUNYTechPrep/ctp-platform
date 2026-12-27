@@ -9,7 +9,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { routerKeyRefusal } from "../admin/scope";
 import { removeAccount } from "../admin/remove-account";
+import type { Backends } from "../ai/backends";
 import type { CodeUse } from "../ai/code-use";
+import { endOwners } from "../ai/owner-rows";
 import { keysSeenBy } from "../ai/keys-seen";
 import type { KeyEnvironment } from "../ai/key-owner";
 import { createRouterKey } from "../ai/create-router-key";
@@ -43,6 +45,7 @@ const fetcher = vi.fn<typeof fetch>(async (address, init) => {
   state.set(id, asked);
   return new Response(JSON.stringify({ id, state: asked }));
 });
+const noBackends = async (): Promise<Backends> => ({ state: "off" });
 const readUse = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [...state].map(([id, is]) => ({ id, name: id, ...(is === "active" ? {} : { state: is }) })) });
 const staff = (...staffRoles: StaffRole[]): Manager => ({ roles: ["STAFF"], staffRoles, extraPermissions: [], teaches: [] });
 const keyId = (name: string) => `${name}-${ids.ana!.slice(-6)}`;
@@ -128,12 +131,12 @@ describe("a team", () => {
   it("is on the dashboard of its fellows, without whoever was dropped", async () => {
     await member("ana");
     await member("ben");
-    expect(await teamsOf(db, ids.ana!, readUse)).toMatchObject([{ name: "Owls", others: [`ben ${RUN}`] }]);
-    expect(await teamsOf(db, ids.dee!, readUse)).toEqual([]);
+    expect(await teamsOf(db, ids.ana!, readUse, noBackends)).toMatchObject([{ name: "Owls", others: [`ben ${RUN}`] }]);
+    expect(await teamsOf(db, ids.dee!, readUse, noBackends)).toEqual([]);
     expect(await setMember(db, { actorId: ids.manager!, cohortId, userId: ids.ben!, as: "MEMBER", member: false })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Take them off the team first") });
     await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ben!, now }, fetcher);
-    expect(await teamsOf(db, ids.ana!, readUse)).toMatchObject([{ others: [] }]);
-    expect(await teamsOf(db, ids.ben!, readUse)).toEqual([]);
+    expect(await teamsOf(db, ids.ana!, readUse, noBackends)).toMatchObject([{ others: [] }]);
+    expect(await teamsOf(db, ids.ben!, readUse, noBackends)).toEqual([]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]!.members.map(({ is }) => is)).toEqual([null, "dropped"]);
   });
 });
@@ -211,31 +214,36 @@ describe("a team's key", () => {
     await own("own", "ben");
     const parts = [{ name: "generate" as const, used: 0.31, limit: 3, unit: "usd" as const, period: "month" as const }];
     const use = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [{ id: keyId("hosted"), name: "models-secret-name", state: "paused", expires: "2093-06-01T04:00:00.000Z", parts }, { id: keyId("own"), name: "models-ben" }] });
-    const seen = await teamsOf(db, ids.ana!, use, now);
+    const seen = await teamsOf(db, ids.ana!, use, noBackends, now);
     expect(seen).toMatchObject([{ keys: [{ environment: "PRODUCTION", stopped: "is paused", lastDay: "May 31, 2093", parts }] }]);
     expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "name", "owner", "parts", "shares", "stopped"]);
     for (const hidden of [keyId("hosted"), keyId("own"), "models-"]) expect(JSON.stringify(seen)).not.toContain(hidden);
-    expect(await teamsOf(db, ids.ana!, async () => ({ state: "unavailable" }), now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
+    expect(await teamsOf(db, ids.ana!, async () => ({ state: "unavailable" }), noBackends, now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
     // Who owns the backend a key uses, and never their name. Staff see only whether it's a partner.
     const backend = `teams-${RUN}:own`;
     await db.backendKey.create({ data: { routerId: keyId("hosted"), backend, teamId, fellow: false, addedAt: now } });
     const owner = await db.backendOwner.create({ data: { backend, userId: ids.manager!, kind: "STAFF" } });
-    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ owner: "STAFF" }] }]);
+    expect(await teamsOf(db, ids.ana!, use, noBackends, now)).toMatchObject([{ keys: [{ owner: "STAFF" }] }]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: false }] });
-    // Only while they have the role.
+    // For staff only while they have the role. The team is told whatever became of the owner.
     const tess = await db.user.create({ data: { name: `tess ${RUN}`, email: `teams-tess-${randomUUID()}@ctp-test.example`, role: "MENTOR", emailVerified: true } });
     made.push(tess.id);
     await db.backendOwner.update({ where: { id: owner.id }, data: { userId: tess.id, kind: "PARTNER" } });
-    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ owner: null }] }]);
+    expect(await teamsOf(db, ids.ana!, use, noBackends, now)).toMatchObject([{ keys: [{ owner: "PARTNER" }] }]);
+    expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: false }] });
     await db.user.update({ where: { id: tess.id }, data: { role: "EPL_PARTNER" } });
-    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ owner: "PARTNER" }] }]);
+    expect(await teamsOf(db, ids.ana!, use, noBackends, now)).toMatchObject([{ keys: [{ owner: "PARTNER" }] }]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: true }] });
+    await db.$transaction((tx) => endOwners(tx, ids.manager!, { userId: { in: [tess.id] } }));
+    // The router knows where the key is, also when our own record of it is missing.
     await db.backendKey.deleteMany({ where: { backend } });
-    await db.backendOwner.deleteMany({ where: { backend } });
+    const on = (partner: boolean) => async () => ({ state: "ok", uses: {}, backends: [{ id: backend, account: { partner, keys: [keyId("hosted")] } }] }) as unknown as Backends;
+    expect(await teamsOf(db, ids.ana!, use, on(true), now)).toMatchObject([{ keys: [{ owner: "OTHER" }] }]);
+    expect(await teamsOf(db, ids.ana!, use, on(false), now)).toMatchObject([{ keys: [{ owner: null }] }]);
     await member("ben", false);
-    expect(await teamsOf(db, ids.ben!, use, now)).toEqual([]);
+    expect(await teamsOf(db, ids.ben!, use, noBackends, now)).toEqual([]);
     await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ana!, now }, fetcher);
-    expect(await teamsOf(db, ids.ana!, use, now)).toEqual([]);
+    expect(await teamsOf(db, ids.ana!, use, noBackends, now)).toEqual([]);
   });
 
   it("stays on when a fellow of the team is dropped or removed, and staff can still pause and resume it", async () => {
@@ -276,7 +284,7 @@ describe("an EPL partner", () => {
     expect(await follow("tomas")).toEqual({ ok: true });
     expect(await teamsOfPartner(db, ids.tomas!, now)).toEqual([{ name: "Owls", cohort: `teams ${RUN}, Spring`, project: "A map", projectUrl: null, repoUrl: null, members: [`ana ${RUN}`] }]);
     expect(await sees("ivy")).toEqual([]);
-    expect(await teamsOf(db, ids.ana!, readUse, now)).toMatchObject([{ partners: [`tomas ${RUN}`] }]);
+    expect(await teamsOf(db, ids.ana!, readUse, noBackends, now)).toMatchObject([{ partners: [`tomas ${RUN}`] }]);
     expect(await db.backendOwner.count({ where: { userId: ids.tomas! } })).toBe(0);
   });
 
@@ -304,7 +312,7 @@ describe("an EPL partner", () => {
     await member("ana");
     await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2093-05-20") } });
     expect(await sees("tomas", later)).toEqual([]);
-    expect(await teamsOf(db, ids.ana!, readUse, later)).toMatchObject([{ name: "Owls", partners: [] }]);
+    expect(await teamsOf(db, ids.ana!, readUse, noBackends, later)).toMatchObject([{ name: "Owls", partners: [] }]);
     for (const [off, on] of [[{ status: "SUSPENDED" }, { status: "ACTIVE" }], [{ role: "MENTOR" }, { role: "EPL_PARTNER" }]] as const) {
       await db.user.update({ where: { id: ids.tomas! }, data: off });
       expect(await sees("tomas")).toEqual([]);

@@ -8,14 +8,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PrismaClient } from "../../generated/prisma-node/client";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
-import { ownerFor, type Backends } from "./backends";
+import type { Backends } from "./backends";
 import type { CodeUse } from "./code-use";
 import { writeAudit, type AuditWrite } from "../admin/write-audit";
 import type { ChangeKind } from "./account-changes";
-import { loadPartnerNotice, loadPartnerPage, usesStaffBackend, type PartnerPart } from "./partner-account";
+import { endOwners } from "./owner-rows";
+import { loadOwnKeys } from "./own-keys";
+import { loadBackendNotices, loadPartnerPage, type PartnerPart } from "./partner-account";
 import { isTeamOffCohort } from "../cohorts/partners";
 import { linkKey } from "./router-keys";
-import { readBackends } from "./router-backends";
+import { readBackends, toBackends } from "./router-backends";
 import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -337,7 +339,7 @@ describe("which fellows they see", () => {
   };
   const GONE = "someone whose account is gone";
   const move = (who: string, cohortId: string) => db.cohortMembership.updateMany({ where: { userId: people[who]! }, data: { cohortId } });
-  const told = (who: string) => loadPartnerNotice(db, people[who]!, () => readBackends(router, served()), now);
+  const told = async (who: string) => (await loadBackendNotices(db, people[who]!, { readBackends: () => readBackends(router, served()), readUse: async () => use }, now)).partner;
 
   it("are the ones of their cohorts. Others still count, without a name", async () => {
     const before = await names();
@@ -394,36 +396,61 @@ describe("a team's key", () => {
   });
 });
 
-describe("what a fellow is told", () => {
-  const notice = (who: string, state?: Backends) => loadPartnerNotice(db, people[who]!, async () => state ?? readBackends(router, served()));
+describe("what someone is told about the backend of their key", () => {
+  const notices = (who: string, state?: Backends) => loadBackendNotices(db, people[who]!, { readBackends: async () => state ?? readBackends(router, served()), readUse: async () => use }, now);
+  const NOTHING = { partner: null, staff: false, other: false };
   it("matches the partner's list", async () => {
-    expect(await notice("ana")).toEqual({ since: "2027-01-15", named: true });
-    expect(await notice("ben")).toEqual({ since: null, named: true });
-    expect(await notice("cy")).toEqual({ since: "2027-02-05", named: true });
-    // Without a key of their own there's nothing to ask, and a TA's name isn't shown to a partner.
-    for (const who of ["staff", "gone", "ta", "fay"]) expect(await notice(who)).toBeNull();
+    expect(await notices("ana")).toEqual({ ...NOTHING, partner: { since: "2027-01-15", named: true } });
+    expect(await notices("ben")).toEqual({ ...NOTHING, partner: { since: null, named: true } });
+    expect(await notices("cy")).toEqual({ ...NOTHING, partner: { since: "2027-02-05", named: true } });
+    // Without a key of their own there's nothing to say, and neither for one that's off.
+    for (const who of ["staff", "gone", "fay", "di"]) expect(await notices(who)).toEqual(NOTHING);
+  });
+
+  it("is for whoever has such a key, also when a partner never sees their name", async () => {
+    expect(await notices("ta")).toEqual({ ...NOTHING, partner: { since: "2027-02-02", named: false } });
   });
 
   it("says when someone on staff owns the backend, and not to that person", async () => {
-    const backend = `staff:${RUN}`;
-    expect(await usesStaffBackend(db, people.ana!)).toBe(false);
-    await db.backendOwner.create({ data: { backend, userId: people.staff!, kind: "STAFF" } });
-    const { id } = await db.backendKey.findFirstOrThrow({ where: { userId: people.ana!, removedAt: null }, select: { id: true } });
-    const { backend: before } = await db.backendKey.findUniqueOrThrow({ where: { id }, select: { backend: true } });
-    await db.backendKey.update({ where: { id }, data: { backend } });
+    const backends = { state: "ok", uses: {}, backends: [{ id: `staff:${RUN}`, account: { partner: true, keys: [key("ben"), key("mine")] } }] } as unknown as Backends;
+    await db.backendOwner.create({ data: { backend: `staff:${RUN}`, userId: people.staff!, kind: "STAFF" } });
+    await db.routerKey.create({ data: { routerId: key("mine"), kind: "CODE", userId: people.staff! } });
     try {
-      expect(await usesStaffBackend(db, people.ana!)).toBe(true);
-      expect(await usesStaffBackend(db, people.ben!)).toBe(false);
-      expect(ownerFor({ kind: "STAFF", userId: people.staff! }, people.staff!)).toBeNull();
+      expect(await notices("ben", backends)).toEqual({ ...NOTHING, staff: true });
+      expect(await notices("staff", backends)).toEqual(NOTHING);
+      expect(await notices("ana", backends)).toEqual(NOTHING);
     } finally {
-      await db.backendKey.update({ where: { id }, data: { backend: before } });
-      await db.backendOwner.deleteMany({ where: { backend } });
+      await db.routerKey.delete({ where: { routerId: key("mine") } });
+      await db.backendOwner.deleteMany({ where: { backend: `staff:${RUN}` } });
+    }
+  });
+
+  it("stays when the owner is suspended, loses the role or closes the account, until the key is on CTP's", async () => {
+    const quinn = (data: object) => db.user.update({ where: { id: people.quinn! }, data });
+    const row = await db.backendOwner.findFirstOrThrow({ where: { backend: THEIRS } });
+    const { cy } = people;
+    const keys = async () => (await loadOwnKeys(db, cy!, { readUse: async () => use, readBackends: () => readBackends(router, served()), readKeyUse: async () => null, canMake: true, canTurnOff: true }, now)).own.keys.map(({ owner }) => owner);
+    try {
+      for (const change of [{ status: "SUSPENDED" }, { role: "ALUMNI" }]) {
+        await quinn(change);
+        expect((await notices("cy")).partner).not.toBeNull();
+        expect(await keys()).toEqual(["PARTNER"]);
+        await quinn({ status: "ACTIVE", role: "EPL_PARTNER" });
+      }
+      await db.$transaction((tx) => endOwners(tx, people.staff!, { userId: { in: [people.quinn!] } }));
+      expect(await notices("cy")).toEqual({ ...NOTHING, other: true });
+      expect(await keys()).toEqual(["OTHER"]);
+      // CTP's own backends have no owner here either.
+      const ctps = toBackends({ ...backendsAnswer(), backends: [account(THEIRS, false, [key("cy")])] });
+      expect(await notices("cy", ctps)).toEqual(NOTHING);
+    } finally {
+      await db.backendOwner.createMany({ data: [row], skipDuplicates: true });
+      await db.auditLog.deleteMany({ where: { actorId: people.staff!, action: "router_backend.owner_removed" } });
     }
   });
 
   it("goes by our own record when the router doesn't answer, and never leaves out someone it knows of", async () => {
-    expect(await notice("ana", { state: "unavailable" })).toEqual({ since: "2027-01-15", named: true });
-    expect(await notice("ben", { state: "unavailable" })).toBeNull();
-    expect(await notice("di", { state: "unavailable" })).toBeNull();
+    expect(await notices("ana", { state: "unavailable" })).toEqual({ ...NOTHING, partner: { since: "2027-01-15", named: true } });
+    for (const who of ["ben", "di"]) expect(await notices(who, { state: "unavailable" })).toEqual(NOTHING);
   });
 });
