@@ -77,7 +77,7 @@ export const OnATeam: Story = {
 export const Fellow: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} />
+      <Overview {...maya} partnerNotice={{ since: "2027-03-02", named: true }} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -89,6 +89,8 @@ export const Fellow: Story = {
     const menu = within(canvas.getAllByRole("navigation", { name: "Your dashboard" })[0]!);
     await expect(menu.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/me", "/me/homework", "/me/ai-help", "/me/agent-logs", "/me/badges"]);
     await expect(menu.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    // What a partner sees of them is on the first page, and not only with their AI help.
+    await expect(canvas.getByText(/An EPL partner owns the model backend your key uses\. They can see your name/)).toBeVisible();
   },
 };
 
@@ -145,13 +147,14 @@ export const Badges: Story = {
 export const SeveralRoles: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "MENTOR"]} signIn="You sign in with GitHub as carlos." cards={roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR"))} />
+      <Overview name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "MENTOR"]} signIn="You sign in with GitHub as carlos." cards={roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }])} />
     </On>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Staff", "Mentor", "Instructor"]);
     await expect(canvas.getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
+    await expect(canvas.getByRole("link", { name: "Flagged to share, Friday 3:00 PM (2)" })).toBeVisible();
     await expect(canvas.queryByRole("navigation", { name: "Your dashboard" })).toBeNull();
   },
 };

@@ -17,12 +17,11 @@ import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
 import { canStillChange, openTo, outIn } from "./fellow";
 import { giveHint, hintBlock, lockFellow } from "./hints";
-import { CLOSING_QUESTIONS, FEEDBACK_A_PROBLEM, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, type KeptWords, type Say, type TestsRun } from "./interview-state";
+import { CLOSING_QUESTIONS, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, WHICH_DIAGRAM, WILL_DRAW, type KeptWords, type Say } from "./interview-state";
 import { saysSomething, soundsLikeTrouble } from "./reply-rules";
 import { readStaffNotes, type StaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
 import { byLanguage, isUntouched, toWork, workHash, workSelect, type Work } from "./work";
-import { writeFeedback } from "./write-feedback";
 
 type Who = { place: HomeworkPlace; userId: string; itemId: string; now: Date; /** A TA or an instructor, who has no work here. */ looking?: boolean };
 
@@ -31,7 +30,8 @@ const REPLY_WITHIN_MS = 60_000;
 
 const NO_GOOD_REPLY = "I can't put that one well. Pick what makes sense to you, and tell me why.";
 const PRESSED = { STUCK: "I'm stuck.", DONE: "I'm done." };
-const HOW_DID_I_DO = "How did I do?";
+/** Comes after their answer to the last closing question. It's always this, so it can't say anything about how they did. */
+const WRAP_UP = "That's both of my questions. Thanks for talking it through. Look over your work once more, and turn it in when you're ready.";
 
 const rowSelect = { position: true, kind: true, tier: true, opensHint: true, replyHash: true, createdAt: true } as const satisfies Prisma.ChatMessageSelect;
 type Row = Prisma.ChatMessageGetPayload<{ select: typeof rowSelect }>;
@@ -48,6 +48,8 @@ type Chat = {
   lines: Row[];
   untouched: boolean;
   closed: boolean;
+  /** What they draw, on a design problem. */
+  draws: "tables" | "system" | null;
   today: number;
 };
 
@@ -93,6 +95,7 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
     lines: item.chat,
     untouched: submission === null || isUntouched(item, work, byLanguage(version.starters)),
     closed: !canStillChange(submission?.status ?? null, dueAt(classes, item.week), now),
+    draws: item.diagrams === "NONE" ? null : item.diagrams === "ALL" ? "system" : "tables",
     // Out of tries is the end of the day too.
     today: out ? Math.max(today, MESSAGES_A_DAY) : today,
   };
@@ -101,7 +104,8 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
 /** A hint they were given that isn't in the chat, because the reply was lost on its way. It comes before any new one. */
 const lostHint = ({ given, lines }: Chat) => given.find(({ tier }) => !lines.some((line) => line.kind === "HINT" && line.tier === tier)) ?? null;
 
-const howMany = (kind: "CLOSING" | "FEEDBACK", { lines }: Chat) => lines.filter((line) => line.kind === kind).length;
+/** The closing questions, and then the line that ends the interview. A chat from when it gave feedback is over too. */
+const closings = ({ lines }: Chat) => (lines.some(({ kind }) => kind === "FEEDBACK") ? CLOSING_QUESTIONS + 1 : lines.filter(({ kind }) => kind === "CLOSING").length);
 
 const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -125,7 +129,8 @@ function soFar({ lines, given }: Chat, kept: KeptWords[]): ChatLine[] {
     if (isTheirs(reply.kind)) return [];
     if (!theirs || !isTheirs(theirs.kind)) {
       // Their press got lost, and the hint still counts, so it shows.
-      const text = reply.kind === "HINT" ? wordsOf(reply) : undefined;
+      // The second of two written closing questions comes right after the first.
+      const text = reply.kind === "HINT" || reply.kind === "CLOSING" ? wordsOf(reply) : undefined;
       return text ? [{ position: reply.position, kind: reply.kind, text, tier: reply.tier }] : [];
     }
     const pair = [theirs, reply].flatMap((row) => {
@@ -140,6 +145,7 @@ function toInterview(chat: Chat, canAsk: boolean): Interview {
   const { lines, given, notes, untouched, closed } = chat;
   const messages = lines.filter(({ kind }) => isTheirs(kind)).length;
   const out = !canAsk ? "off" : messages >= MESSAGES_A_PROBLEM ? "problem-limit" : chat.today >= MESSAGES_A_DAY ? "day-limit" : null;
+  const asked = closings(chat);
   const lastHint = lines.map(({ kind }) => kind).lastIndexOf("HINT");
   const toldUs = lines.slice(lastHint + 1).some(({ opensHint }) => opensHint);
   return {
@@ -149,8 +155,7 @@ function toInterview(chat: Chat, canAsk: boolean): Interview {
     out,
     common: out ? notes.interview!.facts : null,
     stuck: !closed && lostHint(chat) ? null : hintBlock({ given: given.length, lastHash: toldUs ? null : (given.at(-1)?.workHash ?? null), hash: chat.hash, untouched, today: 0, closed }),
-    done: untouched ? "empty" : howMany("FEEDBACK", chat) >= FEEDBACK_A_PROBLEM ? "finished" : null,
-    next: howMany("CLOSING", chat) < CLOSING_QUESTIONS ? "question" : "feedback",
+    done: asked > CLOSING_QUESTIONS || (asked === CLOSING_QUESTIONS && out !== null) ? "finished" : asked > 0 && out === null ? "answer" : untouched ? "empty" : null,
     closed,
   };
 }
@@ -163,7 +168,7 @@ export async function loadInterview(db: Db, who: Who, canAsk: boolean): Promise<
 
 export type TalkResult =
   /** `said` has their line and the reply, for the browser to keep. It's empty when there was nothing new. */
-  | { result: "ok"; interview: Interview; said: ChatLine[] }
+  | { result: "ok"; interview: Interview; said: ChatLine[]; /** There's something in their message to draw, and the page asks for that next. */ draw?: boolean; /** In which of their diagrams, from 1. */ diagram?: number }
   /** The chat is closed or a limit is reached, maybe from another tab. Their message wasn't taken. */
   | { result: "not-taken"; interview: Interview }
   /** They may be in danger. Nothing is saved, here or in their browser, and the page shows where to get help. */
@@ -174,7 +179,8 @@ export type TalkResult =
   | { result: "busy" }
   | { result: "missing" };
 
-type Reply = { kind: "ANSWER" | "QUESTION" | "HINT" | "CLOSING" | "FEEDBACK"; text: string; source: "HAIKU" | "WRITTEN"; tier?: number; notCovered?: boolean; tokensIn?: number; tokensOut?: number; tokensCached?: number | null; tokensStored?: number | null };
+/** `more` is what comes right after it, in the same answer. */
+type Reply = { kind: "ANSWER" | "QUESTION" | "HINT" | "CLOSING"; text: string; source: "HAIKU" | "WRITTEN"; tier?: number; notCovered?: boolean; tokensIn?: number; tokensOut?: number; tokensCached?: number | null; tokensStored?: number | null; draw?: boolean; diagram?: number; more?: Reply[] };
 
 export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null, kept: KeptWords[]): Promise<TalkResult> {
   const chat = await readChat(db, who);
@@ -184,17 +190,13 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   if (say.action === "message" && soundsLikeTrouble(say.text)) return { result: "trouble", interview };
   if (nothingNew) return say.action === "message" ? { result: "not-taken", interview } : { result: "ok", interview, said: [] };
 
-  // Another tab got the last question, so this press meant something else. The page shows the new button.
-  if (say.action === "done" && say.next && say.next !== interview.next) return { result: "ok", interview, said: [] };
-
   const { itemId, userId, now, looking = false } = who;
   const last = chat.lines.at(-1);
   if (last && isTheirs(last.kind) && now.getTime() - last.createdAt.getTime() < REPLY_WITHIN_MS) return { result: "busy" };
 
   // Their line goes in first. It holds the place, so a double click can't ask twice.
   const position = (last?.position ?? 0) + 1;
-  const theirs = say.action === "message" ? { kind: "MESSAGE" as const, text: say.text.trim() } : say.action === "stuck" ? { kind: "STUCK" as const, text: PRESSED.STUCK } : { kind: "DONE" as const, text: interview.next === "feedback" ? HOW_DID_I_DO : PRESSED.DONE };
-  const isFeedback = theirs.kind === "DONE" && interview.next === "feedback";
+  const theirs = say.action === "message" ? { kind: "MESSAGE" as const, text: say.text.trim() } : say.action === "stuck" ? { kind: "STUCK" as const, text: PRESSED.STUCK } : { kind: "DONE" as const, text: PRESSED.DONE };
   const { placed, spent, mayAsk } = await db.$transaction(async (tx) => {
     // One at a time for each fellow, so two problems at once can't go over the daily limit.
     await lockFellow(tx, userId);
@@ -202,8 +204,8 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
     if (spent && say.action === "message") return { placed: false, spent, mayAsk: false };
     const line = { itemId, userId, looking, position, kind: theirs.kind, opensHint: say.action === "message" && saysSomething(say.text), createdAt: now };
     const placed = (await tx.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 1;
-    // Past the limits the buttons still work, with what an instructor wrote. Feedback has its own limit.
-    const asks = placed && router !== null && (isFeedback || (interview.out === null && !spent));
+    // Past the limits the buttons still work, with what an instructor wrote.
+    const asks = placed && router !== null && interview.out === null && !spent;
     // The try stays taken, also when the line is taken back.
     return { placed, spent, mayAsk: asks && (await takeTry(tx, userId, now)) };
   });
@@ -214,7 +216,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   const usable = mayAsk ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
-    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : say.action === "done" && isFeedback ? await feedbackReply(chat, usable, say.tests, soFar(chat, kept)) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking);
+    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking, say.action === "message" ? { notPutIn: say.notPutIn, openDiagram: say.openDiagram } : {});
     // Another tab went on after waiting a minute, so there's no place left for this reply. A hint comes back the next time they ask.
     if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, looking, position: position + 1, now }, reply))) reply = "unavailable";
   } catch (error) {
@@ -229,15 +231,18 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   }
   const said: ChatLine[] = [
     { position, ...theirs, tier: null },
-    { position: position + 1, kind: reply.kind, text: reply.text, tier: reply.tier ?? null },
+    ...[reply, ...(reply.more ?? [])].map(({ kind, text, tier }, index) => ({ position: position + 1 + index, kind, text, tier: tier ?? null })),
   ];
-  return { result: "ok", interview: (await loadInterview(db, who, router !== null))!, said };
+  return { result: "ok", interview: (await loadInterview(db, who, router !== null))!, said, ...(reply.draw ? { draw: true, diagram: reply.diagram ?? 1 } : {}) };
 }
 
 /** False when another tab has taken the reply's place. */
-async function saveReply(db: Db, { now, ...place }: { itemId: string; userId: string; looking: boolean; position: number; now: Date }, { text, ...reply }: Reply): Promise<boolean> {
-  const line = { ...place, ...reply, replyHash: fingerprint(text), createdAt: new Date(Math.max(Date.now(), now.getTime())) };
-  return (await db.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 1;
+async function saveReply(db: Db, { now, position, ...place }: { itemId: string; userId: string; looking: boolean; position: number; now: Date }, { more = [], ...first }: Reply): Promise<boolean> {
+  const line = ({ text, draw: _draw, diagram: _diagram, ...reply }: Omit<Reply, "more">, index: number) => ({ ...place, ...reply, position: position + index, replyHash: fingerprint(text), createdAt: new Date(Math.max(Date.now(), now.getTime())) });
+  if ((await db.chatMessage.createMany({ data: [line(first, 0)], skipDuplicates: true })).count === 0) return false;
+  // They come after it, so nobody else can want their place yet.
+  if (more.length > 0) await db.chatMessage.createMany({ data: more.map((reply, index) => line(reply, index + 1)) });
+  return true;
 }
 
 async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId, now }: Who): Promise<Reply> {
@@ -250,14 +255,14 @@ async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId,
   return { kind: "HINT", tier, text, source, tokensIn, tokensOut, tokensCached, tokensStored };
 }
 
-async function feedbackReply(chat: Chat, router: AskRouter | null, tests: TestsRun | null, lines: ChatLine[]): Promise<Reply> {
-  return { kind: "FEEDBACK", ...(await writeFeedback(router, { ...chat, lines, tests })) };
-}
-
-async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean): Promise<Reply | "trouble" | "unavailable"> {
-  const asked = howMany("CLOSING", chat);
-  const written = (tokens = {}): Reply => (now.kind === "MESSAGE" ? { kind: "ANSWER", text: NO_GOOD_REPLY, source: "WRITTEN", ...tokens } : { kind: "CLOSING", text: chat.notes.interview!.closingQuestions[asked]!, source: "WRITTEN", ...tokens });
-  if (!router) return written();
+async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean, seen: { notPutIn?: string[]; openDiagram?: number }): Promise<Reply | "trouble" | "unavailable"> {
+  const asked = closings(chat);
+  // One press of "I'm done" is enough: the second question comes after their answer to the first, and the end after their answer to that.
+  const answering = now.kind === "MESSAGE" && asked > 0 && asked <= CLOSING_QUESTIONS ? (asked < CLOSING_QUESTIONS ? "first" : "last") : null;
+  const questions = chat.notes.interview!.closingQuestions.slice(asked, CLOSING_QUESTIONS).map((text): Reply => ({ kind: "CLOSING", text, source: "WRITTEN" }));
+  const written = (tokens = {}): Reply => (now.kind === "DONE" || answering === "first" ? { ...questions[0]!, ...tokens } : { kind: "ANSWER", text: NO_GOOD_REPLY, source: "WRITTEN", ...tokens });
+  // They can't type an answer now, so a press gives both.
+  if (!router) return now.kind === "DONE" ? { ...questions[0]!, more: questions.slice(1) } : written();
 
   const closing = now.kind === "DONE" || chat.lines.some(({ kind }) => kind === "DONE");
   const answer = await askInterviewer(router, {
@@ -265,12 +270,17 @@ async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MES
     lines: before,
     now,
     closing,
+    answering,
     looking,
-    allowed: now.kind === "DONE" ? ["CLOSING"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],
+    ...seen,
+    allowed: now.kind === "DONE" ? ["CLOSING"] : answering === "first" ? ["CLOSING", "ANSWER"] : answering === "last" ? ["ANSWER"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],
   });
   const tokens = { tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, tokensCached: answer.tokensCached, tokensStored: answer.tokensStored };
-  if (answer.result === "said") return { kind: answer.kind, text: answer.text, source: "HAIKU", notCovered: !answer.covered, ...tokens };
+  if (answer.result === "said") return { kind: answer.kind, text: answer.text, source: "HAIKU", notCovered: !answer.covered, draw: answer.draw, diagram: answer.diagram, ...tokens };
+  if (answer.result === "draw") return { kind: "ANSWER", text: WILL_DRAW, source: "WRITTEN", draw: true, diagram: answer.diagram, ...tokens };
+  if (answer.result === "which-diagram") return { kind: "QUESTION", text: WHICH_DIAGRAM, source: "WRITTEN", ...tokens };
+  if (answer.result === "answered") return { kind: "CLOSING", text: WRAP_UP, source: "WRITTEN", draw: answer.draw, diagram: answer.diagram, ...tokens };
   if (answer.result === "trouble") return "trouble";
-  // "I'm done" always has a written question to fall back on. A message has nothing, so they send it again.
-  return answer.result === "unavailable" && now.kind === "MESSAGE" ? "unavailable" : written(tokens);
+  // "I'm done" always has a written question to fall back on, and so does an answer to the first one. Any other message has nothing, so they send it again.
+  return answer.result === "unavailable" && now.kind === "MESSAGE" && answering !== "first" ? "unavailable" : written(tokens);
 }

@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Flag } from "lucide-react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { PROGRESS, ProgressBadge } from "@/components/homework/progress-badge";
@@ -72,8 +72,9 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   ) : cell.progress === "waiting" ? (
                     <span className="text-sm text-muted-foreground">Opens after Part 1</span>
                   ) : cell.submissionId ? (
-                    <AppLink href={`/homework/review/${cell.submissionId}`} className="flex items-center gap-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}`}>
+                    <AppLink href={`/homework/review/${cell.submissionId}`} className="flex items-center gap-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}${cell.flagged ? ", flagged to share in class" : ""}`}>
                       <ProgressBadge progress={cell.progress} />
+                      {cell.flagged && <Flag className="size-4 text-primary" aria-hidden="true" />}
                       <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
                     </AppLink>
                   ) : (

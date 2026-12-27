@@ -43,7 +43,7 @@ Every cohort has both, and `lib/semesters.ts` has every rule about them.
 | --- | --- |
 | Signing in | Works as before |
 | Homework | They read what they turned in, from their dashboard. Nothing else opens, and Claude's help is off |
-| Profile | Only they and staff can open it. They're in no directory, kudos list or list for a review class |
+| Profile | Only they and staff can open it. They're in no directory, kudos list or list of answers to share in class |
 | Router keys | Paused, and nobody can resume one or give them another |
 | EPL partners | Don't see their name |
 | Badges, track, section | Kept, and back when the drop is undone |

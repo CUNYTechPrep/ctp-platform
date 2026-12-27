@@ -1,7 +1,7 @@
 import { AppLink } from "@/components/ctp/app-link";
 import type { FlaggedAnswer } from "@/lib/homework/share";
 
-/** The answers to go through in a homework review, each a link to the work. */
+/** The answers picked to share in class, each a link to the work. */
 export function FlaggedList({ answers, back }: { answers: FlaggedAnswer[]; /** Goes on the end of each link, so the work links back to this list. */ back: string }) {
   return (
     <ol className="divide-y divide-border rounded-lg border border-border bg-card">

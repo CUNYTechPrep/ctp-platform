@@ -4,7 +4,7 @@ import { roomFor } from "@/lib/ai/backends";
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { keyMaker, routerWith } from "@/lib/ai/create-router-key";
 import { canCheck } from "@/lib/ai/limit-names";
-import { codeUseSeen, keysSeenBy } from "@/lib/ai/keys-seen";
+import { codeUseSeen, keysInWords, keysSeenBy } from "@/lib/ai/keys-seen";
 import { getBackends } from "@/lib/ai/router-backends";
 import { listKeyHolders } from "@/lib/ai/router-keys";
 import { readRouterLimits } from "@/lib/ai/router-limits";
@@ -30,7 +30,7 @@ export default async function KeysPage() {
   const seen = keysSeenBy(user, holders);
   const keys = canAny(user, KEY_PERMISSIONS);
   return (
-    <TokensFrame who={user} current="/admin/tokens/keys" title="Keys" description={`${seen.all ? "Who has which key, and what it used this month." : "${seen.called[0]!.toUpperCase()}${seen.called.slice(1)}, and what each used this month."} Create a key here, or stop one.`}>
+    <TokensFrame who={user} current="/admin/tokens/keys" title="Keys" description={`${keysInWords(seen)} Create a key here, or stop one.`}>
       <CodeUseView use={codeUseSeen(everyKey, seen)} people={seen.people} all={seen.all} called={seen.called} now={now} canCreate={keys && keyMaker(env) !== null} canStop={keys && routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null} nobodys={can(user, "keys.staff")} prompt={(keys && limits.state === "ok" && limits.tokens?.find(({ name }) => name === "prompt")) || null} limits={keys && checks && limits.state === "ok" ? limits.limits : null} room={{ CODE: roomFor(backends, "claude_code") ?? undefined, MODELS: roomFor(backends, "claude") ?? undefined }} checks={checks || backends.state === "ok"} />
     </TokensFrame>
   );
