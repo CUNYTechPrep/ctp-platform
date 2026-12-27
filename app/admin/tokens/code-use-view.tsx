@@ -3,10 +3,11 @@ import { Fragment } from "react";
 
 import { claudeNote, KeyLimits } from "@/components/ctp/key-limits";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
+import { badgeVariants } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse, type ModelKey } from "@/lib/ai/code-use";
 import { lastDay, stopped, works } from "@/lib/ai/key-dates";
-import { tokenAmount, type RouterLimit, type TokenLimit } from "@/lib/ai/limit-names";
+import { ownLimits, type RouterLimit, type TokenLimit } from "@/lib/ai/limit-names";
 import { paceInWords } from "@/lib/ai/near-limit";
 import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
 
@@ -49,8 +50,18 @@ const holderOf = (people: KeyHolder[], routerId: string) => people.find(({ keys 
 /** Keys that don't work anymore stay in the tables, under the ones that do. */
 const stoppedLast = (a: ModelKey, b: ModelKey, now: Date) => Number(works(b, now)) - Number(works(a, now));
 
-/** Only for a key that can send longer prompts than the others. */
-const OwnPromptLimit = ({ of: { prompt } }: { of: ModelKey }) => prompt && prompt.own !== null && <span className="block text-sm text-muted-foreground">Prompts up to {tokenAmount(prompt.limit)}</span>;
+/** Only for a key with a limit that isn't the one for every key, and then which ones. */
+function OwnLimits({ of: { parts, prompt }, general }: { of: ModelKey; /** The limits for every key, when we have them. */ general: RouterLimit[] | null }) {
+  const own = ownLimits({ parts, prompt }, general);
+  return (
+    own.length > 0 && (
+      <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm whitespace-normal text-muted-foreground">
+        <span className={badgeVariants({ variant: "outline" })}>Own limits</span>
+        <span>{own.join(", ")}</span>
+      </span>
+    )
+  );
+}
 
 /** A row of its own under a key, with what it used of each part. A key for Claude Code alone has that in its own row. */
 function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number }) {
@@ -108,7 +119,7 @@ function ModelKeys({ keys, people, now, canStop, nobodys, prompt, limits }: { ke
                   <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">{who ? who.name : "Not linked to anyone"}</TableHead>
                   <TableCell>
                     {key.name} <span className="text-muted-foreground">{stopped(key, now)}</span>
-                    <OwnPromptLimit of={key} />
+                    <OwnLimits of={key} general={limits} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
                   <TableCell className="space-x-2 text-right whitespace-nowrap">
@@ -163,7 +174,7 @@ function Keys({ keys, people, all, now, canStop, nobodys, prompt, limits }: { ke
                       <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
                         <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${share(key) * 100}%` }} />
                       </span>
-                      <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}<OwnPromptLimit of={key} /></span>
+                      <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}<OwnLimits of={key} general={limits} /></span>
                       {warning && (
                         <span className="flex items-center gap-1.5 text-sm font-medium">
                           <TriangleAlert aria-hidden="true" className="size-4 shrink-0" /> {warning}

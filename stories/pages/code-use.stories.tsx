@@ -248,7 +248,7 @@ export const RaisePromptLimit: Story = {
     const send = spyOn(window, "fetch").mockImplementation(async () => new Response('{"ok":true}'));
     try {
       await expect(canvas.getAllByRole("button", { name: /^Prompt limit/ }).map((button) => button.textContent)).toEqual(["Prompt limit of key code-1", "Prompt limit of key models-6"]);
-      await expect(canvas.getByRole("cell", { name: "models-6 Prompts up to 90,000 tokens" })).toBeVisible();
+      await expect(canvas.getByRole("cell", { name: "models-6 Own limits Prompts up to 90,000 tokens" })).toBeVisible();
       await userEvent.click(canvas.getByRole("button", { name: "Prompt limit of key code-1" }));
       const box = screen.getByLabelText("Tokens in one prompt");
       await expect(box).toHaveValue("");
@@ -317,6 +317,26 @@ export const NoRoomToResume: Story = {
 };
 
 const every = { value: 10, standard: 10, set: false, max: 90, unit: "usd", period: "month" } as const;
+/** The list says which keys have limits of their own, and which ones. One with the same amount as every key has no label. */
+export const OwnLimitsInTheList: Story = {
+  render: () => (
+    <CodeUseView
+      use={{
+        state: "ok",
+        keys: [{ ...key("4", 4.2), limit: 25, parts: [part("code", 4.2, { limit: 25, own: true })] }, { ...key("2", 1), parts: [part("code", 1, { limit: 10, own: true })] }],
+        models: [{ id: "6", name: "models-6", prompt: { limit: 90_000, own: 90_000 }, parts: [part("image", 0, { limit: 0, own: true }), part("generate", 0.2)] }, { id: "7", name: "models-7", prompt: { limit: 60_000, own: null }, parts: [part("generate", 0.2)] }],
+      }}
+      people={people}
+      now={now}
+      limits={[{ name: "code", ...every }, { name: "image", ...every }]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText("Own limits").map((label) => label.parentElement?.textContent)).toEqual(["Own limitsClaude Code $25.00 a month", "Own limitsMaking images turned off, prompts up to 90,000 tokens"]);
+  },
+};
+
 /** One key can have its own limit, beside the one for every key. */
 export const OwnLimits: Story = {
   render: () => <CodeUseView use={{ state: "ok", keys: [{ ...key("4", 4.2), limit: 25, parts: [part("code", 4.2, { limit: 25, own: true })] }], models: [] }} people={people} now={now} limits={[{ name: "code", ...every }, { name: "image", ...every }]} />,
