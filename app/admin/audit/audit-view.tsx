@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { AuditFilters, AuditPage } from "@/lib/admin/audit-log";
+import type { AuditArea, AuditFilters, AuditPage } from "@/lib/admin/audit-log";
+import { cn } from "@/lib/utils";
 import { AUDIT_KINDS, auditTime, type AuditEntry, type AuditKind, type AuditOutcome } from "@/lib/admin/audit-words";
 
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -62,15 +63,20 @@ function Entry({ entry: { at, parts, details, outcome } }: { entry: AuditEntry }
   );
 }
 
+const AREA_GROUPS = ["Fellows", "Cohorts", "Model accounts"] as const;
+/** What someone who isn't an Admin reads here. */
+const seen = (areas: AuditArea[]) => new Intl.ListFormat("en", { type: "conjunction" }).format([...areas.filter(({ group }) => group === "Fellows").map(({ label }) => label.replace(/^Web|^Data/, (word) => word.toLowerCase())), ...(areas.some(({ group }) => group === "Cohorts") ? ["cohorts"] : [])]);
+
 /** Every change that staff, TAs, instructors or the platform made. Nothing on it changes anything. */
-export function AuditView({ page: { entries, older, tooMany, one }, filters }: { page: AuditPage; filters: AuditFilters }) {
+export function AuditView({ page: { entries, older, tooMany, one, areas, area, all }, filters: asked }: { page: AuditPage; filters: AuditFilters }) {
+  const filters = { ...asked, area };
   const { person, kind, from, to, before } = filters;
-  const filtered = Boolean(person || kind || from || to);
+  const filtered = Boolean(person || kind || area || from || to);
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Audit log"
-        description="Who changed what, newest first. Times and days are in New York time. Nobody can change or delete an entry here."
+        description={`Who changed what, newest first. Times and days are in New York time. Nobody can change or delete an entry here.${all ? "" : areas.length > 0 ? ` You see changes about ${seen(areas)}. Older ones, from before changes were sorted like that, are only for Admins.` : " Your staff roles don't cover anything in it."}`}
         actions={
           <Button asChild variant="outline">
             <Link href="/admin">Back to admin</Link>
@@ -78,15 +84,15 @@ export function AuditView({ page: { entries, older, tooMany, one }, filters }: {
         }
       />
       {/* A new form for a new address, so the boxes always say what's in the list. */}
-      <form key={auditHref({ person, kind, from, to })} method="get" action="/admin/audit" role="search" aria-label="Audit log" className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <form key={auditHref({ person, kind, area, from, to })} method="get" action="/admin/audit" role="search" aria-label="Audit log" className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
           <Label htmlFor="audit-person">Person</Label>
           <Input id="audit-person" name="person" type="search" defaultValue={person} maxLength={80} aria-describedby="audit-person-note" />
           <p id="audit-person-note" className="text-sm text-muted-foreground">
-            {one ? `This is the id of ${one}.` : "A name, an email or a GitHub login. It finds what they did and what was done to them."}
+            {one ? `This is the id of ${one}.` : `${all ? "A name, an email" : "A name"} or a GitHub login. It finds what they did and what was done to them.`}
           </p>
         </div>
-        <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+        <div className={cn("flex min-w-0 flex-col gap-2", areas.length < 2 && "sm:col-span-2")}>
           <Label htmlFor="audit-kind">Kind</Label>
           <select id="audit-kind" name="kind" defaultValue={kind ?? ""} className={selectClass}>
             <option value="">All kinds</option>
@@ -97,6 +103,23 @@ export function AuditView({ page: { entries, older, tooMany, one }, filters }: {
             ))}
           </select>
         </div>
+        {areas.length > 1 && (
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="audit-area">About</Label>
+            <select id="audit-area" name="area" defaultValue={area} className={selectClass}>
+              <option value="">{all ? "Everything" : "Everything you look after"}</option>
+              {AREA_GROUPS.filter((group) => areas.some((each) => each.group === group)).map((group) => (
+                <optgroup key={group} label={group}>
+                  {areas.filter((each) => each.group === group).map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor="audit-from">From</Label>
           <Input id="audit-from" name="from" type="date" defaultValue={from} />

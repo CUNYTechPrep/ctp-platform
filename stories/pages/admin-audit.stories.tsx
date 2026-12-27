@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
 import { AuditView } from "../../app/admin/audit/audit-view";
+import type { AuditArea } from "../../lib/admin/audit-log";
 import { toAuditEntry, type AuditNames, type AuditRow } from "../../lib/admin/audit-words";
 
 const names: AuditNames = {
@@ -30,12 +31,21 @@ const rows: Partial<AuditRow>[] = [
   { action: "agent.run_stopped", targetType: "agent_run", targetId: "run", metadata: { reason: "secret words", agentId: "x" } },
 ];
 const entries = rows.map((row, index) => toAuditEntry({ id: `entry-${index}`, actorId: "carlos", action: "", targetType: "user", targetId: "", metadata: null, createdAt: new Date(Date.parse("2026-12-26T20:00:00Z") - index * 1_200_000), ...row }, names));
-const nothing = { person: "", kind: null, from: "", to: "", before: "" } as const;
+const nothing = { person: "", kind: null, area: "", from: "", to: "", before: "" } as const;
+
+const areas: AuditArea[] = [
+  { value: "track:WEB_DEV", label: "Web dev fellows", group: "Fellows" },
+  { value: "track:DATA_SCIENCE", label: "Data science fellows", group: "Fellows" },
+  { value: "cohorts", label: "All cohorts", group: "Cohorts" },
+  { value: "cohort:spring", label: "Spring 2027", group: "Cohorts" },
+  { value: "account:anthropic:abc", label: "anthropic:abc", group: "Model accounts" },
+];
+const admin = { areas, area: "", all: true };
 
 const meta = {
   title: "Pages/Admin audit log",
   component: AuditView,
-  args: { page: { entries, older: "1_entry", tooMany: false, one: null }, filters: nothing },
+  args: { page: { entries, older: "1_entry", tooMany: false, one: null, ...admin }, filters: nothing },
   parameters: { pathname: "/admin/audit" },
 } satisfies Meta<typeof AuditView>;
 
@@ -58,7 +68,7 @@ export const Everything: Story = {
 };
 
 export const OnePersonOnAnOlderPage: Story = {
-  args: { page: { entries: entries.slice(4, 6), older: null, tooMany: false, one: "Maya Chen" }, filters: { person: "maya", kind: "badges", from: "2026-12-01", to: "2026-12-26", before: "1_entry" } },
+  args: { page: { entries: entries.slice(4, 6), older: null, tooMany: false, one: "Maya Chen", ...admin }, filters: { person: "maya", kind: "badges", area: "", from: "2026-12-01", to: "2026-12-26", before: "1_entry" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("Kind")).toHaveValue("badges");
@@ -66,6 +76,38 @@ export const OnePersonOnAnOlderPage: Story = {
     await expect(canvas.getByText("This is the id of Maya Chen.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Back to the newest" })).toHaveAttribute("href", "/admin/audit?person=maya&kind=badges&from=2026-12-01&to=2026-12-26");
     await expect(canvas.queryByRole("link", { name: "Older" })).toBeNull();
+  },
+};
+
+/** What everyone can filter by is what they look after. */
+export const ByModelAccount: Story = {
+  args: { page: { entries: entries.slice(0, 2), older: "1_entry", tooMany: false, one: null, ...admin, area: "account:anthropic:abc" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByLabelText("About")).toHaveValue("account:anthropic:abc");
+    await expect(canvas.getByRole("group", { name: "Model accounts" })).toBeInTheDocument();
+    await expect(canvas.getByRole("link", { name: "Older" })).toHaveAttribute("href", "/admin/audit?area=account%3Aanthropic%3Aabc&before=1_entry");
+    await expect(canvas.getByRole("link", { name: "Clear" })).toBeVisible();
+  },
+};
+
+export const CohortManager: Story = {
+  args: { page: { entries: entries.slice(7, 8), older: null, tooMany: false, one: null, areas: areas.slice(2, 4), area: "", all: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/You see changes about cohorts\./)).toBeVisible();
+    await expect(within(canvas.getByLabelText("About")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Everything you look after", "All cohorts", "Spring 2027"]);
+    await expect(canvas.getByLabelText("Person")).toHaveAccessibleDescription(/^A name or a GitHub login/);
+  },
+};
+
+/** With one part there's nothing to pick. */
+export const WebDevStaff: Story = {
+  args: { page: { entries: entries.slice(5, 7), older: null, tooMany: false, one: null, areas: areas.slice(0, 1), area: "", all: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/You see changes about web dev fellows\./)).toBeVisible();
+    await expect(canvas.queryByLabelText("About")).toBeNull();
   },
 };
 
@@ -78,6 +120,6 @@ export const OnAPhone: Story = {
   },
 };
 
-export const NothingMatches: Story = { args: { page: { entries: [], older: null, tooMany: false, one: null }, filters: { ...nothing, person: "zed" } } };
+export const NothingMatches: Story = { args: { page: { entries: [], older: null, tooMany: false, one: null, ...admin }, filters: { ...nothing, person: "zed" } } };
 
-export const TooManyPeople: Story = { args: { page: { entries: [], older: null, tooMany: true, one: null }, filters: { ...nothing, person: "a" } } };
+export const TooManyPeople: Story = { args: { page: { entries: [], older: null, tooMany: true, one: null, ...admin }, filters: { ...nothing, person: "a" } } };
