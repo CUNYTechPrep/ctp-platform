@@ -54,6 +54,13 @@ deny contains msg if {
 	msg := sprintf("The job %q goes to production, so only \"workflow_dispatch\" may start this workflow.", [name])
 }
 
+# The rules above only know a name that's written out. An expression could turn out to be production.
+deny contains msg if {
+	some name, job in input.jobs
+	contains(environment(job), "${{")
+	msg := sprintf("The job %q gets the name of its \"environment\" from an expression. Write the name out, with a job for each environment.", [name])
+}
+
 environment(job) := lower(job.environment) if is_string(job.environment)
 
 environment(job) := lower(job.environment.name) if is_object(job.environment)

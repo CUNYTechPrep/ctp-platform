@@ -75,6 +75,22 @@ test_production_by_its_long_name if {
 	count(found) == 1
 }
 
+test_an_environment_from_an_expression if {
+	chosen := "${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}"
+	every environment in [chosen, {"name": chosen}, {"name": "${{ inputs.where }}", "url": "https://example.org"}, "prod${{ 'uction' }}"] {
+		found := workflows.deny with input as json.patch(good, [
+			{"op": "add", "path": "/jobs/deploy/environment", "value": environment},
+			{"op": "add", "path": "/true", "value": {"push": null}},
+		])
+		count(found) == 1
+	}
+}
+
+test_an_expression_in_the_address_is_fine if {
+	environment := {"name": "production", "url": "${{ steps.deploy.outputs.url }}"}
+	count(after("/jobs/deploy/environment", environment)) == 0
+}
+
 test_staging_after_a_push_is_fine if {
 	found := workflows.deny with input as json.patch(good, [
 		{"op": "add", "path": "/jobs/deploy/environment", "value": "staging"},
