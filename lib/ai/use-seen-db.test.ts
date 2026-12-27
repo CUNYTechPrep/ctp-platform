@@ -87,6 +87,7 @@ beforeAll(async () => {
   item = (await db.homeworkItem.create({ data: { ...inSemester(cohorts[0]!), slug: `seen-${RUN}`, week: 1, position: 1, kind: "CODE", sheetHeading: "Seen", versions: { create: { number: 1, title: "A small problem", prompt: "", contentHash: RUN, publishedAt: new Date() } } } })).id;
   // A lot, so they're among the ten who used the most whatever else is in the database.
   await db.logRead.createMany({ data: FELLOWS.map((name) => ({ itemId: item, userId: ids[name]!, tokensIn: 900_000_000, tokensOut: 1 })) });
+  await db.voiceUse.createMany({ data: FELLOWS.flatMap((name) => Array.from({ length: 200 }, () => ({ itemId: item, userId: ids[name]!, kind: "REPLY" as const, characters: 1 }))) });
 });
 afterAll(async () => {
   await db.homeworkItem.deleteMany({ where: { id: item } });

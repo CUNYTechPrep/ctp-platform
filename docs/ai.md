@@ -136,6 +136,12 @@ described drawing asks Haiku, before it's asked, and never gives one back. At 15
 other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
 Hints from **Get a hint** have no tries to give back, so their own limit is enough. **I'm stuck** in the chat takes a try.
 
+**Voice** is on the same pages, and in no sum of tokens. `saveVoiceUse` in `lib/ai/voice-use.ts` saves one row in `voice_uses`
+for each reply read out loud and each question asked out loud, with the numbers the router reported: characters and credits, or
+seconds of audio and an estimated cost. Call it once the router answered, with what it said, and leave out what it didn't say.
+That's null and shows as "Not reported". It never takes the audio or the words. `loadPlatformVoice` and `loadVoiceOf` count them, with the
+same rules about who sees what as for tokens.
+
 ### What Claude Code spent
 
 Fellows code with an agent on a router key of their own, with a budget for each calendar month

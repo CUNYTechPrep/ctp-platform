@@ -4,7 +4,7 @@ import { expect, within } from "storybook/test";
 import { PrivateView } from "../../app/people/[id]/private/private-view";
 
 const homework = { own: false, todo: [], items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE" as const, state: "turned-in" as const, at: new Date("2027-02-03T17:00:00Z"), href: "/homework/review/1", shared: null }] };
-const helpUse = { own: false, limits: [], tokens: [], code: null, models: null };
+const helpUse = { own: false, limits: [], tokens: [], voice: [], code: null, models: null };
 
 const meta = {
   title: "Pages/Private page",

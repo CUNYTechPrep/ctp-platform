@@ -3,6 +3,7 @@
 // Opening the work itself goes through lib/homework/access.ts.
 
 import { loadAllTokensOf } from "../ai/token-use";
+import { loadVoiceOf } from "../ai/voice-use";
 import type { Db } from "../auth/store";
 import { progressOf, type Progress } from "../homework/fellow";
 import { rolesOf } from "../roles";
@@ -17,12 +18,13 @@ export async function loadClosedAccount(db: Db, userId: string) {
     select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, routerKeys: { orderBy: { createdAt: "asc" }, select: { routerId: true, kind: true } } },
   });
   if (!user) return null;
-  const [entry, submissions, excuses, tokens] = await Promise.all([
+  const [entry, submissions, excuses, tokens, voice] = await Promise.all([
     db.auditLog.findFirst({ where: { action: "user.closed", targetType: "user", targetId: userId }, orderBy: { createdAt: "desc" }, select: { createdAt: true, metadata: true, actor: { select: { name: true } } } }),
     db.submission.findMany({ where: { userId }, select: { id: true, itemId: true, status: true, submittedAt: true, version: { select: { title: true } }, item: { select: itemSelect } } }),
     // Not the reason. It was for the people who answered it.
     db.excuseRequest.findMany({ where: { userId }, select: { itemId: true, status: true, item: { select: { ...itemSelect, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } } } } }),
     loadAllTokensOf(db, userId),
+    loadVoiceOf(db, null, userId),
   ]);
   const were = closedMetadataSchema.safeParse(entry?.metadata).data;
   const [cohorts, sections] = were
@@ -51,6 +53,7 @@ export async function loadClosedAccount(db: Db, userId: string) {
     keys: routerKeys,
     work,
     tokens,
+    voice,
   };
 }
 

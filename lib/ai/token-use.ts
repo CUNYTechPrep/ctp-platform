@@ -33,7 +33,7 @@ const toUsed = ({ requests, tokensIn, tokensOut, tokensCached, tokensStored, cac
 const mostFirst = <T extends { used: Used }>(rows: T[]) => rows.sort((a, b) => total(b.used) - total(a.used));
 
 /** `published` leaves out the title of a draft, for fellows. */
-async function titlesOf(db: Db, ids: string[], published = false) {
+export async function titlesOf(db: Db, ids: string[], published = false) {
   const items = await db.homeworkItem.findMany({ where: { id: { in: ids } }, select: { id: true, week: true, position: true, versions: { where: published ? { publishedAt: { not: null } } : {}, orderBy: { number: "desc" }, take: 1, select: { title: true } } } });
   return new Map(items.map(({ id, week, position, versions }) => [id, { week, position, title: versions[0]?.title ?? "Untitled" }]));
 }

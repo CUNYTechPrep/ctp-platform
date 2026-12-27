@@ -11,6 +11,7 @@ import { createAdapter } from "../db";
 import { ROLES } from "../roles";
 import type { CodeUse } from "./code-use";
 import { hasHelpUse, loadHelpUse } from "./help-use";
+import { saveVoiceUse } from "./voice-use";
 import { EVERY_STAFF_ACCESS } from "../permissions";
 import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
@@ -38,6 +39,7 @@ beforeAll(async () => {
   await db.section.create({ data: { ...inSemester(ids.cohort), name: "Friday", slug: "friday", members: { create: [{ githubLogin: `ana-${RUN}`, role: "FELLOW", userId: ids.ana }] } } });
   ids.item = (await db.homeworkItem.create({ data: { ...inSemester(ids.cohort), slug: `help-${RUN}`, week: 1, position: 1, kind: "CODE", sheetHeading: "Help", versions: { create: { number: 1, title: "A small problem", prompt: "", contentHash: RUN, publishedAt: NOW } } } })).id;
   await db.logRead.create({ data: { itemId: ids.item, userId: ids.ana, tokensIn: 400, tokensOut: 40, createdAt: NOW } });
+  await saveVoiceUse(db, { itemId: ids.item, userId: ids.ana, looking: false, now: NOW }, { kind: "QUESTION", seconds: 9, estUsd: 0.0001 });
   await db.routerKey.createMany({ data: [{ routerId: `${RUN}-ana`, kind: "CODE", userId: ids.ana }, { routerId: `${RUN}-ana2`, kind: "CODE", userId: ids.ana }, { routerId: `${RUN}-models`, kind: "MODELS", userId: ids.ana }, { routerId: `${RUN}-ben`, kind: "CODE", userId: ids.ben }] });
 });
 afterAll(async () => {
@@ -50,7 +52,7 @@ afterAll(async () => {
 describe("what a fellow used", () => {
   it("is there for the fellow, with their own numbers", async () => {
     const use = await load({ id: ids.ana, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS });
-    expect(use).toMatchObject({ own: true, tokens: [{ title: "A small problem", used: { tokensIn: 400, tokensOut: 40 } }], code: [{ id: `${RUN}-ana`, used: 4 }, { id: `${RUN}-ana2`, used: 2 }] });
+    expect(use).toMatchObject({ own: true, tokens: [{ title: "A small problem", used: { tokensIn: 400, tokensOut: 40 } }], voice: [{ title: "A small problem", used: { questions: 1, seconds: 9 } }], code: [{ id: `${RUN}-ana`, used: 4 }, { id: `${RUN}-ana2`, used: 2 }] });
     expect(use!.models).toEqual([model("models")]);
     expect(use!.limits.map(({ name, quota }) => [name, quota.used])).toContainEqual(["Agent logs", 1]);
     // Nothing about anyone else's keys, also not that they're there.

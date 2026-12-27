@@ -1,9 +1,11 @@
 import { EmptyState } from "@/components/ctp/empty-state";
 import { dayInWords, PartLegend, StackedDays } from "@/components/ctp/stacked-days";
 import { TOKEN_FEATURES, total, type Period, type PlatformTokens } from "@/lib/ai/tokens";
+import type { PlatformVoice } from "@/lib/ai/voice";
 import { NO_NAME } from "@/lib/profiles/name";
 
 import { CACHE_NOTE, cachedShare, KINDS, number, PeriodLinks, Section, Tile, UsedTable } from "./used-table";
+import { VoiceUse } from "./voice-use";
 
 /** Every day with something in it, the newest first. */
 const DaysTable = ({ days }: { days: PlatformTokens["days"] }) => (
@@ -11,7 +13,7 @@ const DaysTable = ({ days }: { days: PlatformTokens["days"] }) => (
 );
 
 /** What the help from Claude in the homework used. */
-export function HomeworkUseView({ tokens: { all, days, features, items, people }, period, all: everyone = true }: { tokens: PlatformTokens; period: Period; /** Whether the people are from everyone, and not only the ones the reader manages. */ all?: boolean }) {
+export function HomeworkUseView({ tokens: { all, days, features, items, people }, voice, period, all: everyone = true }: { tokens: PlatformTokens; voice: PlatformVoice; period: Period; /** Whether the people are from everyone, and not only the ones the reader manages. */ all?: boolean }) {
   return (
     <div className="flex flex-col gap-8">
       <PeriodLinks period={period} href={(count) => `/admin/tokens/homework?days=${count}`} />
@@ -43,6 +45,7 @@ export function HomeworkUseView({ tokens: { all, days, features, items, people }
           <p className="text-sm text-muted-foreground">A message that got no answer isn&apos;t saved, so its tokens are missing here. The bill from the provider can be a little higher.</p>
         </>
       )}
+      <VoiceUse voice={voice} period={period} everyone={everyone} />
     </div>
   );
 }
