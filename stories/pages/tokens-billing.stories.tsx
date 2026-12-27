@@ -17,7 +17,7 @@ const ROUTER: Extract<RouterUse, { state: "ok" }> = {
   allBackends: true,
   nothingKept: false,
   backends: [
-    { id: "anthropic:main", name: "Main Claude account", unit: "usd", owner: CTP, used: 61.65, calls: 1_600 },
+    { id: "anthropic:main", name: "Main Anthropic account", unit: "usd", owner: CTP, used: 61.65, calls: 1_600 },
     { id: "workers-ai", name: "Workers AI", unit: "usd", owner: CTP, used: 12.4, calls: 5_020 },
     { id: "elevenlabs", name: "ElevenLabs", unit: "credits", owner: CTP, used: 18_250, calls: 212 },
     { id: "anthropic:example", name: "Example Robotics", unit: "usd", owner: PARTNER, used: 30.5, calls: 810 },
@@ -28,7 +28,7 @@ const ROUTER: Extract<RouterUse, { state: "ok" }> = {
   sampled: 0,
   since: null,
   accounts: [
-    { id: "anthropic:main", name: "Main Claude account", owner: CTP, cost: 61.65, calls: 1_600, models: [{ name: "Claude Code", cost: 50, calls: 900 }, { name: "Text", cost: 11.646, calls: 690 }, { name: "Summaries", cost: 0.004, calls: 10 }] },
+    { id: "anthropic:main", name: "Main Anthropic account", owner: CTP, cost: 61.65, calls: 1_600, models: [{ name: "Claude Code", cost: 50, calls: 900 }, { name: "Text", cost: 11.646, calls: 690 }, { name: "Summaries", cost: 0.004, calls: 10 }] },
     { id: "anthropic:example", name: "Example Robotics", owner: PARTNER, cost: 30.5, calls: 810, models: [{ name: "Claude Code", cost: 30.5, calls: 810 }] },
   ],
 };

@@ -8,7 +8,7 @@ import { openAccount, type Search } from "./open-account";
 import { oldParts, partnerHref } from "./partner-frame";
 import { PartnerView } from "./partner-view";
 
-export const metadata: Metadata = { title: "Your Claude account | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Your AI account | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
