@@ -9,6 +9,7 @@ import { DASHBOARD } from "@/lib/auth/redirect";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { hasPage, oldParts } from "@/lib/dashboard/pages";
 import { roleCards } from "@/lib/dashboard/role-cards";
+import { flaggedSections } from "@/lib/homework/share";
 import { teamsOf } from "@/lib/teams/service";
 
 import { DashboardFrame } from "./dashboard-frame";
@@ -21,13 +22,14 @@ export const dynamic = "force-dynamic";
 
 // Everything private about the person who's signed in, and only ever theirs. What others see is on /people/[id] (docs/profiles.md).
 export default async function DashboardPage() {
-  const { user, profile, viewer, data, frame } = await openPage(DASHBOARD, async (db, { userId, pages, now }) => {
-    const [teams, partnerNotice] = await Promise.all([
+  const { user, profile, viewer, data: { flagged, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, userId, pages, now }) => {
+    const [teams, flagged, partnerNotice] = await Promise.all([
       teamsOf(db, userId, getCodeUse, now),
+      flaggedSections(db, viewer),
       // With a page for their AI help, it's there.
       hasPage(pages, "/me/ai-help") ? null : loadPartnerNotice(db, userId, getBackends, now),
     ]);
-    return { teams, partnerNotice };
+    return { teams, flagged, partnerNotice };
   });
   return (
     <DashboardFrame {...frame}>
@@ -38,7 +40,7 @@ export default async function DashboardPage() {
         avatarSrc={avatarSrc({ avatarKey: profile.avatarKey }, user.image)}
         roles={user.roles}
         signIn={signInWords(user.roles, user.githubLogin)}
-        cards={roleCards(user.roles, viewer)}
+        cards={roleCards(user.roles, viewer, flagged)}
         {...data}
       />
     </DashboardFrame>

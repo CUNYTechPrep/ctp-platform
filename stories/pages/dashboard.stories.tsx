@@ -145,7 +145,7 @@ export const Badges: Story = {
 export const SeveralRoles: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "MENTOR"]} signIn="You sign in with GitHub as carlos." cards={roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR"))} />
+      <Overview name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "MENTOR"]} signIn="You sign in with GitHub as carlos." cards={roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }])} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -153,6 +153,7 @@ export const SeveralRoles: Story = {
     await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Staff", "Mentor", "Instructor"]);
     await expect(canvas.getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
     await expect(canvas.queryByRole("navigation", { name: "Your dashboard" })).toBeNull();
+    await expect(canvas.getByRole("link", { name: "Flagged to share, Friday 3:00 PM (2)" })).toBeVisible();
   },
 };
 
