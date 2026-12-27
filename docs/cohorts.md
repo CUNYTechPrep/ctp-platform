@@ -52,7 +52,9 @@ Every cohort has both, and `lib/semesters.ts` has every rule about them.
 - **A fellow of another cohort that's going on** stays a fellow there, with their keys and profile
 - **The keys come first.** The router has to confirm that each one is paused, or they stay in the cohort and staff try again. Undoing it resumes only the keys the drop paused (`router_keys.pausedByDrop`), and staff see how many are still paused
 - **A team's key** isn't theirs, so it stays on ([teams.md](teams.md#a-teams-key))
-- **They stay dropped** when the cohort is finished. No reason is saved
+- **They stay dropped** when the cohort is finished
+- **Why** goes in a note on the audit entry, and a drop needs one ([notes](data-model.md#notes))
+- **What's left to do by hand,** like GitHub: [leaving.md](leaving.md)
 - **A sections file** changes nothing for them, also when they aren't in it anymore
 
 A new list of fellows leaves them out with `notDroppedFrom()` or `stillHere()`. A new thing that fellows can do starts with
