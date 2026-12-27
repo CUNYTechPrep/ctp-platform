@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { sectionsSchema } from "../homework/sections";
 import { currentWeek, dueAt } from "../homework/weeks";
-import { fakeSections } from "./fake-sections";
+import { fakeSections, fakeSpringStart } from "./fake-sections";
 
 const people = { fellows: ["a", "b", "c"], fridayTas: ["f"], tuesdayTas: ["t"], instructors: ["i", "j"] };
 
@@ -25,6 +25,14 @@ describe("fakeSections", () => {
       const { sections } = fakeSections(people, new Date(now));
       expect(sections.map(({ name, classes }) => [name, [...new Set(classes.map(({ startsAt }) => time.format(new Date(startsAt)).replace(/\u202f/g, " ")))]])).toEqual([["Friday 3:00 PM", ["3:00 PM"]], ["Tuesday 6:30 PM", ["6:30 PM"]]]);
     }
+  });
+
+  it("starts the semester no later than its classes", () => {
+    for (const now of ["2026-12-27T05:00:00Z", "2027-01-24T12:00:00Z", "2027-03-01T12:00:00Z"].map((at) => new Date(at))) {
+      const first = fakeSections(people, now).sections.flatMap(({ classes }) => classes.map(({ startsAt }) => startsAt)).sort()[0]!;
+      expect(fakeSpringStart(now) <= first.slice(0, 10) || now >= new Date("2027-01-25")).toBe(true);
+    }
+    expect(fakeSpringStart(new Date("2027-03-01T12:00:00Z"))).toBe("2027-01-25");
   });
 
   it("splits the fellows between the two sections", () => {

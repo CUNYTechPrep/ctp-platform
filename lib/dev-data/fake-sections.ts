@@ -14,6 +14,14 @@ function inNewYork(year: number, month: number, day: number, [hour, minute]: [nu
   return Number(NEW_YORK_HOUR.format(winter)) === hour ? winter : new Date(winter.getTime() - HOUR);
 }
 
+/** The spring semester has started when its classes have, so before January its first day moves with them. */
+export function fakeSpringStart(now: Date): string {
+  const planned = "2027-01-25";
+  // Week 1 is at most 14 days ago.
+  const first = new Date(now.getTime() - 14 * 24 * HOUR).toISOString().slice(0, 10);
+  return first < planned ? first : planned;
+}
+
 export type SectionPeople = { fellows: string[]; tuesdayTas: string[]; fridayTas: string[]; instructors: string[] };
 
 /** `fellows` are GitHub logins, first one to Friday, next to Tuesday, and so on. The first of each, and every third after, is on interview prep. */

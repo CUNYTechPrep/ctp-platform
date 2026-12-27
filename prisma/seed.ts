@@ -37,7 +37,7 @@ import {
 } from "../lib/dev-data/fake-people";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
-import { fakeSections } from "../lib/dev-data/fake-sections";
+import { fakeSections, fakeSpringStart } from "../lib/dev-data/fake-sections";
 import { decideSeed } from "../lib/dev-data/seed-guard";
 import type { Diagram } from "../lib/homework/diagram";
 import { checkSolutions } from "../scripts/homework/check-solutions";
@@ -630,7 +630,7 @@ async function seedTracks(membershipId: string, cohortId: string, tracks: Record
 async function main(): Promise<void> {
   await assertNoRealPeoplesDatabase();
 
-  const cohort = await seedCohort({ name: "C12", slug: COHORT_SLUG }, { slug: "c12-fall", startsOn: "2026-08-31", endsOn: "2026-12-18" }, { slug: HOMEWORK_SEMESTER_SLUG, startsOn: "2027-01-25", endsOn: "2027-05-14" });
+  const cohort = await seedCohort({ name: "C12", slug: COHORT_SLUG }, { slug: "c12-fall", startsOn: "2026-08-31", endsOn: "2026-12-18" }, { slug: HOMEWORK_SEMESTER_SLUG, startsOn: fakeSpringStart(new Date()), endsOn: "2027-05-14" });
 
   const employer = await db.organization.upsert({
     where: { slug: EMPLOYER_SLUG },
