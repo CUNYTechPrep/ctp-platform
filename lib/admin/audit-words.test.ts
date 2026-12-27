@@ -40,6 +40,8 @@ describe("an entry in words", () => {
     expect(read(row("cohort.changed", { cohortId: "spring", from: { ...spring, startsOn: null }, to: spring }, cohort))).toMatchObject({ says: "Carlos Benitez changed the cohort Spring 2027", details: ["Before: Spring 2027, No dates yet", "After: Spring 2027, From Jan 25, 2027"] });
     expect(read(row("cohort.finished", { cohortId: "spring", people: 12 }, cohort))).toMatchObject({ says: "Carlos Benitez made the fellows of Spring 2027 alumni", details: ["How many: 12"] });
     expect(read(row("cohort.track_changed", { cohortId: "spring", from: null, to: "DATA_SCIENCE" }))).toMatchObject({ says: "Carlos Benitez changed the track of Ana Lima", details: ["Before: None", "After: Data science", "Cohort: Spring 2027"] });
+    expect(read(row("cohort.dropped", { cohortId: "spring", keys: 1 }))).toMatchObject({ says: "Carlos Benitez dropped Ana Lima from a cohort", details: ["Cohort: Spring 2027", "Router keys paused: 1"] });
+    expect(says(row("cohort.drop_undone", { cohortId: "spring" }))).toBe("Carlos Benitez took back that Ana Lima was dropped");
     expect(read(row("cohort.partner_removed", { cohortId: "gone" })).details).toEqual(["Cohort: One that's gone"]);
   });
 

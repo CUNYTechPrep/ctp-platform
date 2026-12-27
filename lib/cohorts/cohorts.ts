@@ -31,6 +31,7 @@ export type CohortInput = z.infer<typeof cohortSchema>;
 
 const track = z.enum(TRACKS).nullable();
 export const memberSchema = z.strictObject({ cohortId: id, userId: id, member: z.boolean() });
+export const dropSchema = z.strictObject({ cohortId: id, userId: id, drop: z.boolean() });
 /** `from` is what the page showed, so nobody undoes a change they haven't seen. */
 export const trackSchema = z.strictObject({ cohortId: id, userIds: z.array(id).min(1).max(MOST_AT_ONCE), from: track, to: track });
 export const partnerSchema = z.strictObject({ cohortId: id, userId: id, partner: z.boolean() });

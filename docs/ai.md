@@ -208,7 +208,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 **Stop** on `/admin/tokens/keys` works on every key the router has, also one that isn't linked to anyone.
 `lib/ai/stop-router-key.ts` sends a `POST` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/state` with the pause-only token.
 
-- `paused` can be resumed. `off` is for good: only the router's admin token can turn the key on again
+- `paused` can be resumed, but not for a fellow who was dropped from their cohort. A drop pauses keys the same way ([cohorts.md](cohorts.md#dropping-a-fellow)). `off` is for good: only the router's admin token can turn the key on again
 - Nothing is deleted. The key stays in the router's list and usage reports, in our tables and in `router_keys`, and
   what it used still counts. An expired key is the same
 - `audit_logs` gets `router_key.change_asked` before the router is asked, and if that can't be written, nothing is sent and

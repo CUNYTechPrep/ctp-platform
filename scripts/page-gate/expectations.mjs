@@ -349,6 +349,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    route: "/api/admin/cohorts/drop",
+    method: "POST",
+    path: "/api/admin/cohorts/drop",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/cohorts/members",
     method: "POST",
     path: "/api/admin/cohorts/members",

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Db } from "../auth/store";
 import { isOffCohort } from "../cohorts/partners";
+import { droppedOut, droppedOutAmong, isDroppedOut } from "../cohorts/dropped";
 import { looksAfter } from "../going-on";
 import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
@@ -44,7 +45,7 @@ const active = { status: "ACTIVE" } as const;
  * Who can get a key: fellows, staff, and whoever is a TA or an instructor now. Alumni, mentors and
  * partners can't by that role alone. It's the same rule as `inProgram` in lib/homework/access.ts.
  */
-const canHaveKey = (now: Date) => ({ ...active, OR: [hasRole("FELLOW"), hasRole("STAFF"), { role: { not: null }, sectionMemberships: { some: looksAfter(now) } }] });
+const canHaveKey = (now: Date) => ({ ...active, OR: [{ ...hasRole("FELLOW"), NOT: droppedOut(now) }, hasRole("STAFF"), { role: { not: null }, sectionMemberships: { some: looksAfter(now) } }] });
 
 /** Everyone who can get a key, and whoever still has one from before. */
 export async function listKeyHolders(db: Db, now = new Date(), who: Who | null = null): Promise<KeyHolder[]> {
@@ -53,18 +54,22 @@ export async function listKeyHolders(db: Db, now = new Date(), who: Who | null =
     orderBy: [{ name: "asc" }, { id: "asc" }],
     select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true } }, cohortMemberships: fellowPlaces(now), sectionMemberships: { where: looksAfter(now), select: { role: true } } },
   });
+  const dropped = await droppedOutAmong(db, rows.map(({ id }) => id), now);
   return rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships: sections, ...user }) => {
     const roles = rolesOf(user);
     const section = roles.length === 0 ? null : sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
-    const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") ? "Fellow" : null));
+    const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") && !dropped.has(id) ? "Fellow" : null));
     return { id, name, handle: githubLogin ?? email, as, mine: who !== null && mayHandleKeys(who, roles, cohortMemberships) === null, keys: routerKeys.map(({ routerId }) => routerId) };
   });
 }
+
+export const DROPPED = "This fellow was dropped from their cohort, so they can't have a key that works. Undo that on the cohort's page first.";
 
 /** Why this account can't get a key, or null when it can. */
 export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new Date()): Promise<Refusal | null> {
   if (await db.user.findFirst({ where: { id: userId, AND: [canHaveKey(now)] }, select: { id: true } })) return null;
   if (!(await db.user.findUnique({ where: { id: userId }, select: { id: true } }))) return { ok: false, status: 404, message: "There's no such account." };
+  if (await isDroppedOut(db, userId, now)) return { ok: false, status: 409, message: DROPPED };
   return { ok: false, status: 409, message: "Only fellows, TAs, instructors and staff can have a key." };
 }
 
@@ -84,7 +89,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { act
     }
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";
-    if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId } });
+    if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId, pausedByDrop: false } });
     else if (before) await tx.routerKey.delete({ where: { id } });
     else if (userId) id = (await tx.routerKey.create({ data: { routerId, kind, userId }, select: { id: true } })).id;
     await recordNewHolder(tx, routerId);
