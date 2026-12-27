@@ -117,6 +117,7 @@ const fingerprint = (text: string) => createHash("sha256").update(text).digest("
  */
 function soFar({ lines, given }: Chat, kept: KeptWords[]): ChatLine[] {
   const words = new Map(kept.map(({ position, text }) => [position, text]));
+  const changes = new Map(kept.map(({ position, changed }) => [position, changed]));
   const wordsOf = ({ position, kind, tier, replyHash }: Row): string | undefined => {
     if (kind === "STUCK" || kind === "DONE") return PRESSED[kind];
     if (kind === "HINT") return given.find((hint) => hint.tier === tier)?.text;
@@ -135,7 +136,8 @@ function soFar({ lines, given }: Chat, kept: KeptWords[]): ChatLine[] {
     }
     const pair = [theirs, reply].flatMap((row) => {
       const text = wordsOf(row);
-      return text ? [{ position: row.position, kind: row.kind, text, tier: row.tier }] : [];
+      const changed = isTheirs(row.kind) ? changes.get(row.position) : undefined;
+      return text ? [{ position: row.position, kind: row.kind, text, tier: row.tier, ...(changed?.length ? { changed } : {}) }] : [];
     });
     return pair.length === 2 ? pair : [];
   });
@@ -216,7 +218,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   const usable = mayAsk ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
-    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking, say.action === "message" ? { notPutIn: say.notPutIn, openDiagram: say.openDiagram } : {});
+    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking, { changed: say.changed, ...(say.action === "message" ? { notPutIn: say.notPutIn, openDiagram: say.openDiagram } : {}) });
     // Another tab went on after waiting a minute, so there's no place left for this reply. A hint comes back the next time they ask.
     if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, looking, position: position + 1, now }, reply))) reply = "unavailable";
   } catch (error) {
@@ -255,7 +257,7 @@ async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId,
   return { kind: "HINT", tier, text, source, tokensIn, tokensOut, tokensCached, tokensStored };
 }
 
-async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean, seen: { notPutIn?: string[]; openDiagram?: number }): Promise<Reply | "trouble" | "unavailable"> {
+async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean, seen: { changed?: string[]; notPutIn?: string[]; openDiagram?: number }): Promise<Reply | "trouble" | "unavailable"> {
   const asked = closings(chat);
   // One press of "I'm done" is enough: the second question comes after their answer to the first, and the end after their answer to that.
   const answering = now.kind === "MESSAGE" && asked > 0 && asked <= CLOSING_QUESTIONS ? (asked < CLOSING_QUESTIONS ? "first" : "last") : null;

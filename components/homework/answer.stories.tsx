@@ -605,6 +605,34 @@ export const DrawingWithTheInterviewer: Story = {
   },
 };
 
+/** The interviewer hears what changed in the drawing since the message before, so it doesn't take back what was right then. */
+export const ChangingTheDrawingInBetween: Story = {
+  tags: ["!design-system"],
+  args: { ...DrawingWithTheInterviewer.args, drawing: { answers: ["Books", "Loans"].map((title) => ({ title, explanation: "", diagram: { nodes: [], edges: [] } })), kinds: ["table"] } },
+  decorators: WithTheInterviewer.decorators,
+  beforeEach: inOneChat("There's no books table."),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const say = (text: string) => userEvent.type(canvas.getByLabelText("Your message"), `${text}{Enter}`);
+    const sent = () => post.mock.calls.filter(([path]) => path.endsWith("/chat")).map(([, body]) => body as { changed?: string[]; kept: { changed?: string[] }[] });
+    await say("a books table with title");
+    await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
+    await say("And now?");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await expect(sent()[0]).not.toHaveProperty("changed");
+    await expect(sent()[1]!.changed).toEqual(["Diagram 1: Added the table books: title"]);
+
+    // Undo is a change too, and so is a diagram that's gone. The older change goes along where it was.
+    await userEvent.click(await canvas.findByRole("button", { name: "Undo" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
+    await expect(await canvas.findByRole("heading", { name: "Your diagram" })).toBeVisible();
+    await say("And without it?");
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    await expect(sent()[2]!.changed).toEqual(["Removed what was Diagram 1, Books, with books", "What was Diagram 2, Loans is Diagram 1 now"]);
+    await expect(sent()[2]!.kept.map(({ changed }) => changed ?? null)).toEqual([null, null, ["Diagram 1: Added the table books: title"], null]);
+  },
+};
+
 /** What they didn't put in goes along with the next message, so the interviewer knows. */
 export const AskingAboutADrawing: Story = {
   tags: ["!design-system"],

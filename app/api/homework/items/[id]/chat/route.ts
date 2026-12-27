@@ -7,14 +7,18 @@ import { HELP_NOTE } from "@/lib/homework/help-note";
 import { MAX_DIAGRAMS } from "@/lib/homework/design-limits";
 import { MAX_KEPT_CHARS, MAX_KEPT_LINES, MAX_MESSAGE_CHARS, MAX_NOT_PUT_IN, MAX_NOT_PUT_IN_CHARS } from "@/lib/homework/interview-state";
 import { talk } from "@/lib/homework/interviewer";
+import { MAX_CHANGE_CHARS, MAX_CHANGES } from "@/lib/homework/work-changes";
 
 export const dynamic = "force-dynamic";
 
+/** What the page saw change in their work, before one of their lines. */
+const changed = z.array(z.string().max(MAX_CHANGE_CHARS)).max(MAX_CHANGES + 1).optional();
 const page = {
+  changed,
   openedBy: z.string().min(1).max(100),
   toClaude: z.boolean(),
   /** What was said so far. Only their browser has it. */
-  kept: z.array(z.object({ position: z.number().int().positive(), text: z.string().max(MAX_KEPT_CHARS) }).strict()).max(MAX_KEPT_LINES),
+  kept: z.array(z.object({ position: z.number().int().positive(), text: z.string().max(MAX_KEPT_CHARS), changed }).strict()).max(MAX_KEPT_LINES),
 };
 const saySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), notPutIn: z.array(z.string().max(MAX_NOT_PUT_IN_CHARS)).max(MAX_NOT_PUT_IN).optional(), openDiagram: z.number().int().min(1).max(MAX_DIAGRAMS).optional(), ...page }).strict(),
@@ -36,7 +40,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const router = say.data.toClaude ? await getRouter() : null;
     const said = await talk(db, { place, userId, itemId: id, now: new Date(), looking }, say.data, router, say.data.kept);
     if (said.result === "missing") return nothingHere();
-    if (said.result === "busy") return errorResponse(409, "conflict", "Your last message is still being answered, maybe in another tab.");
+    if (said.result === "busy") return errorResponse(409, "conflict", `Your last message is still waiting for its reply. If you don't have this open in another tab, the reply got lost. Try again in a minute.${say.data.action === "message" ? " What you wrote is still in the box." : ""}`);
     const { interview } = said;
     if (said.result === "not-taken") return jsonResponse({ interview, message: "Your message wasn't sent." }, 409);
     if (said.result === "unavailable") {

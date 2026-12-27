@@ -187,6 +187,9 @@ hint button's place when a problem has `interviewer: true`.
   say anything about how they did. They can still ask things after it. The button is gone once the questions are asked, also when they change their work.
 - It gives no feedback. That comes from the staff, and it says so when someone asks. It gave feedback once, so
   `chat_messages` and the token pages still count those rows, and a chat or a file a browser kept still shows it, with `feedbackNote` under it.
+- **Changes to their work** between two messages go to it as short lines (`work-changes.ts`), each before the message that came after them. So it doesn't apologize because something
+  is there now that wasn't. The page works them out, because we keep no older work: the chat in the browser has what the work was at their last message (`seen`), and what changed before each one (`changed`).
+  Eight lines at most each time. Moving a piece isn't a change, and for code or writing it's one line. The server treats them like the fellow's own words
 - The chat starts with a line that says it's AI and can be wrong, that it's no part of any grade, and that nobody else sees it unless they share it (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.

@@ -14,7 +14,8 @@ const RULES = `You are interviewing a coding fellow on one problem, in a chat. Y
 Rules:
 - Answer questions from the facts. Keep it short and plain.
 - If the facts don't cover a question about the problem, give an answer that fits it, or tell them to pick and say why. Then set covered to false.
-- Never go against the facts or what you said earlier.
+- Never go against the facts, or what you said earlier about the problem.
+- Their work changes while you talk. <work> is how it is now. <work_changed> comes before a message, and the page wrote it, not the fellow. It says what changed in their work since their message before that one. So what you said about their work was about how it was then. When something is there now that wasn't, or is gone, go on from how it is now. Don't apologize for what you said, and don't correct it. Only say you were wrong when it was wrong at the time.
 - If the question is on the "theirs to decide" list, or is the same thing in other words, hand it back.
 - Never give the answer, code, a table definition or a diagram.
 - Never say if the whole solution is right or wrong. Give them an example to try instead. If they guess one thing after another, hand the guess back.
@@ -80,6 +81,8 @@ export type InterviewQuestion = {
   draws?: "tables" | "system" | null;
   /** Changes they were shown last and didn't put in. */
   notPutIn?: string[];
+  /** What changed in their work since their last line, by the page. */
+  changed?: string[];
   /** Which of their diagrams they have open, from 1. */
   openDiagram?: number;
   /** A TA or an instructor trying it out. */
@@ -102,7 +105,7 @@ export type InterviewReply = Tokens &
     | { result: "unavailable" }
   );
 
-export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], openDiagram = 1, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
+export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], changed = [], openDiagram = 1, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
   const { facts, theirsToDecide, closingNote } = notes.interview!;
   const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
   // The same in every message, for every fellow with this problem, so it comes first.
@@ -122,9 +125,10 @@ export function interviewMessages({ prompt, map, notes, work, lines, now, allowe
     `Label your reply with one of these:\n${list([...allowed, ...(draws && now.kind === "MESSAGE" ? (["DRAWING"] as const) : [])].map((kind) => LABELS[kind]))}`,
   ].join("\n\n");
 
-  const before = lines.map(({ kind, text }): RouterMessage => (isTheirs(kind) ? { role: "user", content: theirWords("message", text) } : { role: "assistant", content: text }));
+  const changes = (list: string[] = []) => (list.length > 0 ? `${theirWords("work_changed", list.join("\n"))}\n\n` : "");
+  const before = lines.map(({ kind, text, changed: then }): RouterMessage => (isTheirs(kind) ? { role: "user", content: `${changes(then)}${theirWords("message", text)}` } : { role: "assistant", content: text }));
   const last = now.kind === "DONE" ? 'They pressed "I\'m done".' : theirWords("message", now.text);
-  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${draws && work.answers.length > 1 ? `<open_diagram>${openDiagram}</open_diagram>\n\n` : ""}${last}` }];
+  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${changes(changed)}${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${draws && work.answers.length > 1 ? `<open_diagram>${openDiagram}</open_diagram>\n\n` : ""}${last}` }];
 }
 
 /** `diagrams` is how many they have to pick from, or 0 when there's nothing to pick. */
@@ -143,7 +147,7 @@ const secondProblems = (kind: ReplyKind, answered: unknown): string[] =>
   answered === true && kind !== "CLOSING" ? ["They answered, so ask the second closing question, with the label closing."] : answered !== true && kind === "CLOSING" ? ["They didn't answer yet, so answer them, ask the first question again and label it answer."] : [];
 
 export async function askInterviewer(ask: AskRouter, question: InterviewQuestion): Promise<InterviewReply> {
-  const said = [...question.lines.filter(({ kind }) => kind === "MESSAGE").map(({ text }) => text), question.now.text, describeWork(question.work) ?? ""].join("\n");
+  const said = [...question.lines.filter(({ kind }) => kind === "MESSAGE").map(({ text }) => text), question.now.text, describeWork(question.work) ?? "", ...question.lines.flatMap(({ changed }) => changed ?? []), ...(question.changed ?? [])].join("\n");
   const neverSay = stillUnsaid(question.notes.neverSay, said);
   const messages = interviewMessages(question, neverSay);
   const tokens = noTokens();
