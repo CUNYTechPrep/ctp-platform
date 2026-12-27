@@ -59,7 +59,7 @@ export const Interviewer: Story = {
   play: async ({ canvasElement }) => {
     const kept = JSON.stringify(localStorage);
     const canvas = await stepThrough(canvasElement);
-    await waitFor(() => expect(canvas.getByText("What does your plan do when nobody votes?")).toBeInTheDocument(), { timeout: 3_000 });
+    await waitFor(() => expect(canvas.getByText(/What does that cost when the whole school votes/)).toBeInTheDocument(), { timeout: 3_000 });
     await neverAsked();
     // A real chat is kept in the browser. This one isn't.
     await expect(JSON.stringify(localStorage)).toBe(kept);

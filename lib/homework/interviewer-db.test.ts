@@ -262,23 +262,46 @@ describe("I'm stuck", () => {
 });
 
 describe("I'm done", () => {
-  it("asks what the instructor wrote when Haiku is out, twice at most", async () => {
+  const [one, two] = [() => source.interview!.closingQuestions[0], () => source.interview!.closingQuestions[1]];
+  const second = says({ kind: "closing", answered: true, reply: "One look at each. What if there's nobody?" });
+
+  it("gives both of the instructor's questions when they can't type", async () => {
     await write("longest = names[0]");
-    const first = await tell(DONE);
-    expect(linesOf(first)).toEqual([["DONE", "I'm done."], ["CLOSING", source.interview!.closingQuestions[0]]]);
-    expect(chatOf(first).out).toBe("off");
-    expect(chatOf(first).next).toBe("question");
-    const second = await tell(DONE, router(down));
-    expect(linesOf(second).at(-1)).toEqual(["CLOSING", source.interview!.closingQuestions[1]]);
-    expect(chatOf(second)).toMatchObject({ next: "feedback", done: null });
+    const both = await tell(DONE);
+    expect(linesOf(both)).toEqual([["DONE", "I'm done."], ["CLOSING", one()], ["CLOSING", two()]]);
+    expect(chatOf(both)).toMatchObject({ out: "off", next: "feedback", done: null });
+    expect((await rows()).map(({ position, kind, source }) => [position, kind, source])).toEqual([[1, "DONE", null], [2, "CLOSING", "WRITTEN"], [3, "CLOSING", "WRITTEN"]]);
   });
 
-  it("lets a closing question follow a message only after the button", async () => {
+  it("needs one press: their answer brings the second question", async () => {
     await write("longest = names[0]");
     const closing = says({ kind: "closing", reply: "What does it cost?" });
     expect(linesOf(await tell("Here's my plan", router(closing, closing))).at(-1)![0]).toBe("ANSWER");
-    expect(linesOf(await tell(DONE, router(closing))).at(-1)).toEqual(["CLOSING", "What does it cost?"]);
-    expect(linesOf(await tell("One look at each name", router(closing))).at(-1)![0]).toBe("CLOSING");
+    expect(chatOf(await tell(DONE, router(closing))).next).toBe("question");
+    const ask = router(second);
+    const answered = await tell("One look at each name", ask);
+    expect(linesOf(answered)).toEqual([["MESSAGE", "One look at each name"], ["CLOSING", "One look at each. What if there's nobody?"]]);
+    expect(chatOf(answered).next).toBe("feedback");
+    expect(ask.mock.calls[0]![0].messages.map(({ content }) => content)).toContain("What does it cost?");
+    // After both, a message is only talk.
+    expect(linesOf(await tell("And now?", router(says({ reply: "Press the button." })))).at(-1)![0]).toBe("ANSWER");
+  });
+
+  it("doesn't count a question of theirs as an answer", async () => {
+    await write("longest = names[0]");
+    await tell(DONE, router(says({ kind: "closing", reply: "What does it cost?" })));
+    const asked = await tell("Cost in what?", router(says({ answered: false, reply: "In looks at a name. So what does it cost?" })));
+    expect(linesOf(asked).at(-1)![0]).toBe("ANSWER");
+    expect(chatOf(asked).next).toBe("question");
+    expect(chatOf(await tell("One each", router(second))).next).toBe("feedback");
+  });
+
+  it("goes on with the instructor's second question when Haiku drops out", async () => {
+    await write("longest = names[0]");
+    expect(linesOf(await tell(DONE, router(down))).at(-1)).toEqual(["CLOSING", one()]);
+    const answered = await tell("One look at each name", router(down));
+    expect(linesOf(answered).at(-1)).toEqual(["CLOSING", two()]);
+    expect(chatOf(answered).next).toBe("feedback");
   });
 });
 
@@ -289,7 +312,6 @@ describe("feedback", () => {
     await write("longest = names[0]");
     await tell("I keep the longest name so far", router(says({ reply: "Fine." })));
     await tell("Then I look at each one", router(says({ reply: "Fine." })));
-    await tell(DONE);
     await tell(DONE);
   };
 
@@ -391,7 +413,7 @@ describe("limits", () => {
     expect(both.map(({ result }) => result).sort()).toEqual(["not-taken", "unavailable"]);
     expect(await tell("Still there?", ask)).toMatchObject({ result: "not-taken", interview: { out: "day-limit", common: expect.any(Array) } });
     expect(await tell("i want to die", ask)).toMatchObject({ result: "trouble" });
-    expect(saidIn(await tell(DONE, ask)).at(-1)).toMatchObject({ kind: "CLOSING", text: source.interview!.closingQuestions[0] });
+    expect(saidIn(await tell(DONE, ask)).slice(1).map(({ text }) => text)).toEqual(source.interview!.closingQuestions);
     expect(ask).toHaveBeenCalledTimes(1);
     clock += 24 * 60 * 60 * 1000;
     expect(await loadInterview(db, who(), true)).toMatchObject({ out: null });

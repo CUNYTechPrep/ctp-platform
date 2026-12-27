@@ -125,7 +125,8 @@ function soFar({ lines, given }: Chat, kept: KeptWords[]): ChatLine[] {
     if (isTheirs(reply.kind)) return [];
     if (!theirs || !isTheirs(theirs.kind)) {
       // Their press got lost, and the hint still counts, so it shows.
-      const text = reply.kind === "HINT" ? wordsOf(reply) : undefined;
+      // The second of two written closing questions comes right after the first.
+      const text = reply.kind === "HINT" || reply.kind === "CLOSING" ? wordsOf(reply) : undefined;
       return text ? [{ position: reply.position, kind: reply.kind, text, tier: reply.tier }] : [];
     }
     const pair = [theirs, reply].flatMap((row) => {
@@ -174,7 +175,8 @@ export type TalkResult =
   | { result: "busy" }
   | { result: "missing" };
 
-type Reply = { kind: "ANSWER" | "QUESTION" | "HINT" | "CLOSING" | "FEEDBACK"; text: string; source: "HAIKU" | "WRITTEN"; tier?: number; notCovered?: boolean; tokensIn?: number; tokensOut?: number; tokensCached?: number | null; tokensStored?: number | null };
+/** `more` is what comes right after it, in the same answer. */
+type Reply = { kind: "ANSWER" | "QUESTION" | "HINT" | "CLOSING" | "FEEDBACK"; text: string; source: "HAIKU" | "WRITTEN"; tier?: number; notCovered?: boolean; tokensIn?: number; tokensOut?: number; tokensCached?: number | null; tokensStored?: number | null; more?: Reply[] };
 
 export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null, kept: KeptWords[]): Promise<TalkResult> {
   const chat = await readChat(db, who);
@@ -229,15 +231,18 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   }
   const said: ChatLine[] = [
     { position, ...theirs, tier: null },
-    { position: position + 1, kind: reply.kind, text: reply.text, tier: reply.tier ?? null },
+    ...[reply, ...(reply.more ?? [])].map(({ kind, text, tier }, index) => ({ position: position + 1 + index, kind, text, tier: tier ?? null })),
   ];
   return { result: "ok", interview: (await loadInterview(db, who, router !== null))!, said };
 }
 
 /** False when another tab has taken the reply's place. */
-async function saveReply(db: Db, { now, ...place }: { itemId: string; userId: string; looking: boolean; position: number; now: Date }, { text, ...reply }: Reply): Promise<boolean> {
-  const line = { ...place, ...reply, replyHash: fingerprint(text), createdAt: new Date(Math.max(Date.now(), now.getTime())) };
-  return (await db.chatMessage.createMany({ data: [line], skipDuplicates: true })).count === 1;
+async function saveReply(db: Db, { now, position, ...place }: { itemId: string; userId: string; looking: boolean; position: number; now: Date }, { more = [], ...first }: Reply): Promise<boolean> {
+  const line = ({ text, ...reply }: Omit<Reply, "more">, index: number) => ({ ...place, ...reply, position: position + index, replyHash: fingerprint(text), createdAt: new Date(Math.max(Date.now(), now.getTime())) });
+  if ((await db.chatMessage.createMany({ data: [line(first, 0)], skipDuplicates: true })).count === 0) return false;
+  // They come after it, so nobody else can want their place yet.
+  if (more.length > 0) await db.chatMessage.createMany({ data: more.map((reply, index) => line(reply, index + 1)) });
+  return true;
 }
 
 async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId, now }: Who): Promise<Reply> {
@@ -256,8 +261,12 @@ async function feedbackReply(chat: Chat, router: AskRouter | null, tests: TestsR
 
 async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean): Promise<Reply | "trouble" | "unavailable"> {
   const asked = howMany("CLOSING", chat);
-  const written = (tokens = {}): Reply => (now.kind === "MESSAGE" ? { kind: "ANSWER", text: NO_GOOD_REPLY, source: "WRITTEN", ...tokens } : { kind: "CLOSING", text: chat.notes.interview!.closingQuestions[asked]!, source: "WRITTEN", ...tokens });
-  if (!router) return written();
+  // One press of "I'm done" is enough for both questions: the second one comes after their answer to the first.
+  const answering = now.kind === "MESSAGE" && asked > 0 && asked < CLOSING_QUESTIONS;
+  const questions = chat.notes.interview!.closingQuestions.slice(asked, CLOSING_QUESTIONS).map((text): Reply => ({ kind: "CLOSING", text, source: "WRITTEN" }));
+  const written = (tokens = {}): Reply => (now.kind === "DONE" || answering ? { ...questions[0]!, ...tokens } : { kind: "ANSWER", text: NO_GOOD_REPLY, source: "WRITTEN", ...tokens });
+  // They can't type an answer now, so a press gives both.
+  if (!router) return now.kind === "DONE" ? { ...questions[0]!, more: questions.slice(1) } : written();
 
   const closing = now.kind === "DONE" || chat.lines.some(({ kind }) => kind === "DONE");
   const answer = await askInterviewer(router, {
@@ -265,12 +274,13 @@ async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MES
     lines: before,
     now,
     closing,
+    answering,
     looking,
-    allowed: now.kind === "DONE" ? ["CLOSING"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],
+    allowed: now.kind === "DONE" ? ["CLOSING"] : answering ? ["CLOSING", "ANSWER"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],
   });
   const tokens = { tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, tokensCached: answer.tokensCached, tokensStored: answer.tokensStored };
   if (answer.result === "said") return { kind: answer.kind, text: answer.text, source: "HAIKU", notCovered: !answer.covered, ...tokens };
   if (answer.result === "trouble") return "trouble";
-  // "I'm done" always has a written question to fall back on. A message has nothing, so they send it again.
-  return answer.result === "unavailable" && now.kind === "MESSAGE" ? "unavailable" : written(tokens);
+  // "I'm done" always has a written question to fall back on, and so does an answer to the first one. Any other message has nothing, so they send it again.
+  return answer.result === "unavailable" && now.kind === "MESSAGE" && !answering ? "unavailable" : written(tokens);
 }

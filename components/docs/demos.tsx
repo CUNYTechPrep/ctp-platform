@@ -98,19 +98,23 @@ const REPLIES: Record<Press["action"], { theirs: Pick<ChatLine, "kind" | "text">
   done: { theirs: { kind: "DONE", text: "I'm done." }, reply: { kind: "CLOSING", text: "What does your plan do when nobody votes?", tier: null } },
 };
 
+/** It comes after their answer to the first one, and starts from it. */
+const SECOND = { kind: "CLOSING" as const, text: "You count each vote once. What does that cost when the whole school votes?", tier: null };
+
 function InterviewScene() {
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [sending, setSending] = useState(false);
   const sent = lines.filter(({ kind }) => kind === "MESSAGE").length;
   const talk: Talk = {
-    interview: { ...START, sent },
+    interview: { ...START, sent, next: lines.filter(({ kind }) => kind === "CLOSING").length < 2 ? "question" : "feedback" },
     lines,
     kept: { lines, ready: true, stays: true, add: () => {}, clear: () => setLines([]) },
     sending,
     problem: null,
     help: null,
     say: async (what) => {
-      const { theirs, reply } = REPLIES[what.action];
+      const asked = lines.filter(({ kind }) => kind === "CLOSING").length;
+      const { theirs, reply } = what.action === "message" && asked === 1 ? { theirs: REPLIES.message.theirs, reply: SECOND } : REPLIES[what.action];
       setSending(true);
       await pause(THINKING_MS);
       setLines((now) => [...now, { ...theirs, text: what.action === "message" ? what.text : theirs.text, position: now.length + 1, tier: null }, { ...reply, position: now.length + 2 }]);
@@ -128,6 +132,8 @@ const INTERVIEW_STEPS: Step[] = [
   { says: "Press Send, and you get an answer about the problem.", press: "Send" },
   { says: "Press I'm stuck for a hint. It's the same four hints, in the same order.", press: "I'm stuck" },
   { says: "Press I'm done for a closing question. This doesn't turn anything in.", press: "I'm done" },
+  { says: "Answer it.", type: "Then nobody wins. I count each vote once and say so", into: "Your message" },
+  { says: "Press Send. The last question comes by itself, and it starts from what you said.", press: "Send" },
 ];
 
 export const InterviewerDemo = () => <DemoPlayer title="Talking with the interviewer" steps={INTERVIEW_STEPS} scene={InterviewScene} />;

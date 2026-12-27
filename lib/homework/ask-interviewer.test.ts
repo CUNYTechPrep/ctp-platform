@@ -52,6 +52,28 @@ describe("askInterviewer", () => {
   });
 });
 
+describe("a message after the first closing question", () => {
+  const after: InterviewQuestion = { ...question, closing: true, answering: true, allowed: ["CLOSING", "ANSWER"], now: { kind: "MESSAGE", text: "It looks at each name once" } };
+  const second = says({ kind: "closing", answered: true, reply: "If it looks at each name once, what happens with no names?" });
+
+  it("gets the second one when they answered, also after a reply that only chats", async () => {
+    const ask = router(says({ kind: "answer", answered: true, reply: "Fine. Ready for more?" }), second);
+    expect(await askInterviewer(ask, after)).toMatchObject({ result: "said", kind: "CLOSING" });
+    expect(ask.mock.calls[1]![0].messages.at(-1)!.content).toContain("ask the second closing question");
+  });
+  it("gets an answer with the first one again when they asked something", async () => {
+    const again = says({ kind: "answer", answered: false, reply: "Yes, it can be empty. So what does it cost?" });
+    for (const bad of [says({ kind: "closing", answered: false, reply: "What breaks it?" }), says({ kind: "answer", answered: false, reply: "Yes, it can be empty." })]) expect(await askInterviewer(router(bad, again), after)).toMatchObject({ result: "said", kind: "ANSWER", tokensIn: 100 });
+  });
+  it("only says there and then what goes with it", async () => {
+    const ask = router(second, second);
+    await askInterviewer(ask, after);
+    await askInterviewer(ask, { ...after, answering: false });
+    const [now, later] = ask.mock.calls.map(([asked]) => [asked.messages[0]!.content.includes("starts from something they said"), "answered" in (asked.reply.schema as { properties: object }).properties]);
+    expect([now, later]).toEqual([[true, true], [false, false]]);
+  });
+});
+
 describe("what it's told", () => {
   const told = async (change: Partial<InterviewQuestion> = {}) => {
     const ask = router(says({ kind: (change.allowed ?? question.allowed)[0]!.toLowerCase(), reply: "Yes?" }));
