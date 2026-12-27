@@ -10,6 +10,8 @@ import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import type { Backends } from "./backends";
 import type { CodeUse } from "./code-use";
+import { writeAudit, type AuditWrite } from "../admin/write-audit";
+import type { ChangeKind } from "./account-changes";
 import { loadPartnerNotice, loadPartnerPage } from "./partner-account";
 import { readBackends } from "./router-backends";
 
@@ -200,19 +202,19 @@ describe("what they see", () => {
   });
 
   it("has the days fellows were added and removed, the newest first, without the TA or a name that's gone", async () => {
-    expect((await loadMine()).account.history.map(({ day, name, added }) => [day, name.replace(` ${RUN}`, ""), added])).toEqual([
-      ["2027-03-09", "ed", false],
-      ["2027-03-08", "gus", false],
-      ["2027-03-07", "fay", false],
-      ["2027-02-20", "di", false],
-      ["2027-02-04", "di", true],
-      ["2027-02-03", "ed", true],
-      ["2027-02-01", "ana", true],
-      ["2027-01-20", "Someone whose account is gone", false],
-      ["2027-01-15", "ana", true],
-      ["2027-01-06", "gus", true],
-      ["2027-01-05", "fay", true],
-      ["2027-01-02", "Someone whose account is gone", true],
+    expect((await loadMine()).account.changes.map(({ day, text }) => [day, text.replace(` ${RUN}`, "")])).toEqual([
+      ["2027-03-09", "CTP removed ed"],
+      ["2027-03-08", "CTP removed gus"],
+      ["2027-03-07", "CTP removed fay"],
+      ["2027-02-20", "CTP removed di"],
+      ["2027-02-04", "CTP added di"],
+      ["2027-02-03", "CTP added ed"],
+      ["2027-02-01", "CTP added ana"],
+      ["2027-01-20", "CTP removed someone whose account is gone"],
+      ["2027-01-15", "CTP added ana"],
+      ["2027-01-06", "CTP added gus"],
+      ["2027-01-05", "CTP added fay"],
+      ["2027-01-02", "CTP added someone whose account is gone"],
     ]);
   });
 
@@ -222,11 +224,11 @@ describe("what they see", () => {
       await db.backendOwner.create({ data: { backend: MINE, userId: people.late!, createdAt: day(added) } });
       return (await loadMine("late", undefined, undefined, at)).account;
     };
-    const events = ({ history }: { history: { day: string; name: string; added: boolean }[] }) => history.map(({ day, name, added }) => `${day} ${name.replace(` ${RUN}`, "")} ${added ? "added" : "removed"}`);
+    const events = ({ changes }: { changes: { day: string; text: string }[] }) => changes.map(({ day, text }) => `${day} ${text.replace(` ${RUN}`, "")}`);
 
     // Di was removed on the 20th of February. Fay and Gus were still there after that.
     const march = await as("2027-02-25");
-    expect(events(march)).toEqual(["2027-03-09 ed removed", "2027-03-08 gus removed", "2027-03-07 fay removed"]);
+    expect(events(march)).toEqual(["2027-03-09 CTP removed ed", "2027-03-08 CTP removed gus", "2027-03-07 CTP removed fay"]);
     expect(march.months).toEqual([]);
     expect(asked.some(({ searchParams }) => searchParams.get("from")! < "2027-03-01")).toBe(false);
 
@@ -249,20 +251,63 @@ describe("what they see", () => {
     // The account's own sums, a key's amounts, and what all keys add up to.
     for (const secret of ["31.25", "26.45", "43.6", "13.57", "24.68", "777.77", "737.77", ...amounts, "03-27", "T12", "ctp-test.example", "label-", ...[...MINE_KEYS, key("old"), key("cy"), key("fay")].map((id) => `"${id}"`), ...Object.values(people), THEIRS, "Another partner", `ta ${RUN}`, `gone ${RUN}`, `cy ${RUN}`]) expect(text).not.toContain(String(secret));
     // Only these fields, so a new one has to be thought about here.
-    expect(Object.keys(page.account).sort()).toEqual(["cohorts", "ctpLimit", "fellows", "history", "holds", "id", "months", "name", "others", "ownLimit", "share", "tooLow"]);
+    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "share", "tooLow"]);
     expect(Object.keys(page.account.share).sort()).toEqual(["percent", "state"]);
     for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["dollars", "month"]);
     for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
-    for (const event of page.account.history) expect(Object.keys(event).sort()).toEqual(["added", "day", "name"]);
+    for (const change of page.account.changes) expect(Object.keys(change).sort()).toEqual(["day", "kind", "text"]);
+  });
+});
+
+describe("the changes to the limits and the owners", () => {
+  const ids: string[] = [];
+  const write = async (at: string, entry: AuditWrite) => {
+    const { id } = await writeAudit(db, entry);
+    ids.push(id);
+    await db.auditLog.update({ where: { id }, data: { createdAt: day(at) } });
+  };
+  const changes = async (kind?: ChangeKind, who = "pat") => {
+    const page = await loadPartnerPage(db, { userId: people[who]!, changes: kind }, { router, usage: router, use, now, fetcher: served() });
+    if (page.state !== "ok") throw new Error(page.state);
+    return page.account.changes.map(({ day, text }) => `${day} ${text}`.replaceAll(` ${RUN}`, ""));
+  };
+  afterAll(async () => {
+    await db.auditLog.deleteMany({ where: { id: { in: ids } } });
+  });
+
+  it("are the ones of their account, without who did it on staff or what staff did besides", async () => {
+    const mine = { targetType: "router_backend", targetId: MINE };
+    const [staff, pat] = [people.staff!, people.pat!];
+    await write("2026-11-01", { actorId: staff, action: "router_backend.changed", ...mine, metadata: { set: { limit: 11 } } });
+    await write("2027-03-01", { actorId: staff, action: "router_backend.changed", ...mine, metadata: { set: { limit: 60, warn: 33, name: "Example partner" } } });
+    await write("2027-03-02", { actorId: pat, action: "router_backend.owner_limit_changed", ...mine, metadata: { limit: 40 } });
+    await write("2027-03-03", { actorId: people.late!, action: "router_backend.owner_limit_changed", ...mine, metadata: { limit: null } });
+    await write("2027-03-04", { actorId: staff, action: "router_backend.owner_added", targetType: "user", targetId: people.late!, metadata: { backend: MINE } });
+    await write("2027-03-05", { actorId: staff, action: "router_backend.changed", ...mine, metadata: { set: { warn: 44 } } });
+    await write("2027-03-05", { actorId: staff, action: "router_backend.change_refused", ...mine, metadata: { set: { limit: 55 } } });
+    await write("2027-03-05", { actorId: staff, action: "router_key.limits_changed", targetType: "router_key", targetId: key("ana"), metadata: { limits: { usd: 66 } } });
+    await write("2027-03-05", { actorId: staff, action: "router_backend.changed", targetType: "router_backend", targetId: THEIRS, metadata: { set: { limit: 77, failover: MINE } } });
+    await write("2027-03-05", { actorId: staff, action: "router_backend.owner_added", targetType: "user", targetId: people.new!, metadata: { backend: THEIRS } });
+
+    const limits = ["2027-03-03 Late took away the owners' limit", "2027-03-02 You set the owners' limit to $40.00 a month", "2027-03-01 CTP set its limit to $60.00 a month"];
+    expect(await changes("limits")).toEqual(limits);
+    expect(await changes("owners")).toEqual(["2027-03-04 CTP made late an owner"]);
+    expect(await changes("name")).toEqual(["2027-03-01 CTP named the account Example partner"]);
+    expect((await changes("fellows")).every((change) => / CTP (added|removed) /.test(change))).toBe(true);
+    const all = await changes();
+    expect(all).toEqual(expect.arrayContaining(limits));
+    expect(all).toEqual([...all].sort((a, b) => b.slice(0, 10).localeCompare(a.slice(0, 10))));
+    for (const hidden of ["staff", "33", "44", "55", "66", "77", "$11"]) expect(all.join()).not.toContain(hidden);
+    expect(await changes("limits", "quinn")).toEqual(["2027-03-05 CTP set its limit to $77.00 a month"]);
   });
 });
 
 describe("which fellows they see", () => {
   const names = async () => {
     const { account } = await loadMine();
-    return { fellows: account.fellows.map(({ name }) => name.replace(` ${RUN}`, "")), history: [...new Set(account.history.map(({ name }) => name.replace(` ${RUN}`, "")))].sort(), others: account.others, cohorts: account.cohorts, share: account.share };
+    return { fellows: account.fellows.map(({ name }) => name.replace(` ${RUN}`, "")), history: [...new Set(account.changes.map(({ text }) => text.replace(` ${RUN}`, "").replace(/^CTP (added|removed) /, "")))].sort(), others: account.others, cohorts: account.cohorts, share: account.share };
   };
-  const GONE = "Someone whose account is gone";
+  const GONE = "someone whose account is gone";
   const move = (who: string, cohortId: string) => db.cohortMembership.updateMany({ where: { userId: people[who]! }, data: { cohortId } });
   const told = (who: string) => loadPartnerNotice(db, people[who]!, () => readBackends(router, served()), now);
 

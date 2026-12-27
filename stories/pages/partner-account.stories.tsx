@@ -12,7 +12,8 @@ type Story = StoryObj<typeof meta>;
 const account: PartnerAccount = {
   id: "anthropic:abc", name: "Example partner", share: { state: "ok", percent: 40 }, months: [{ month: "2027-02", dollars: 1034 }, { month: "2027-01", dollars: null }], ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false, others: 1, cohorts: ["Spring 2027"],
   fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }, { name: "Ben Cole", since: null }],
-  history: [{ day: "2027-03-11", name: "Cy Park", added: false }, { day: "2027-03-03", name: "Cy Park", added: true }, { day: "2027-03-02", name: "Ana Ruiz", added: true }],
+  picked: null,
+  changes: [{ day: "2027-03-11", kind: "fellows", text: "CTP removed Cy Park" }, { day: "2027-03-09", kind: "limits", text: "You set the owners' limit to $40.00 a month" }, { day: "2027-03-03", kind: "fellows", text: "CTP added Cy Park" }, { day: "2027-03-01", kind: "owners", text: "CTP made you an owner" }],
 };
 const page = { state: "ok" as const, account, accounts: [{ id: account.id, name: account.name }] };
 const answer = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
@@ -29,7 +30,8 @@ export const Owner: Story = {
     const fellows = canvas.getByRole("list", { name: "Fellows who use it" });
     await expect(fellows).toHaveTextContent("Ana RuizAdded Mar 2, 2027Ben ColeWe don't have the date");
     await expect(fellows).not.toHaveTextContent("$");
-    await expect(within(canvas.getByRole("list", { name: "Added and removed" })).getAllByRole("listitem")[0]).toHaveTextContent("Cy Park was removedMar 11, 2027");
+    await expect(within(canvas.getByRole("list", { name: "Changes" })).getAllByRole("listitem")[0]).toHaveTextContent("CTP removed Cy ParkMar 11, 2027");
+    await expect(canvas.getByRole("link", { name: "Limits" })).toHaveAttribute("href", "/partner?account=anthropic%3Aabc&changes=limits#changes");
     // There's one account, so nothing to pick.
     await expect(canvas.queryByRole("link", { name: "Example partner" })).toBeNull();
   },
@@ -95,7 +97,7 @@ export const TooFew: Story = {
 
 /** Two accounts to pick from, and one that's used up. */
 export const TwoAccounts: Story = {
-  render: () => <PartnerView page={{ ...page, account: { ...account, share: { state: "ok", percent: 100 }, tooLow: true, fellows: [], history: [], others: 0 }, accounts: [...page.accounts, { id: "anthropic:second", name: "Example second account" }] }} />,
+  render: () => <PartnerView page={{ ...page, account: { ...account, share: { state: "ok", percent: 100 }, tooLow: true, fellows: [], changes: [], others: 0 }, accounts: [...page.accounts, { id: "anthropic:second", name: "Example second account" }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Example second account" })).toHaveAttribute("href", "/partner?account=anthropic%3Asecond");
