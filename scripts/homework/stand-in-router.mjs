@@ -71,7 +71,9 @@ const KEYS = [8.4, 2.7, 10, 5.2, 0.8, 0, 6.2].map((used, index) => ({
 }));
 /** For the other models. Nobody has it until staff link it. */
 KEYS.push({ id: "00000008", name: "models-1", scopes: ["generate", "vision", "summarize", "image", "speak"] });
-const USED = { "00000008": { claude: 0.12, generate: 0.31, vision: 0.004, summarize: 2.6, speak: 1200 } };
+/** The seed gives these to a team: one for its live site, and one for where it tries things. */
+KEYS.push({ id: "00000009", name: "models-2", scopes: ["generate", "summarize"] }, { id: "0000000a", name: "models-3", scopes: ["generate", "summarize"] });
+const USED = { "00000008": { claude: 0.12, generate: 0.31, vision: 0.004, summarize: 2.6, speak: 1200 }, "00000009": { generate: 1.4, summarize: 2.7 }, "0000000a": { generate: 0.06 } };
 
 const limit = (value, max, more = {}) => ({ value, default: value, set: false, max, unit: "usd", period: "month", ...more });
 const LIMITS = {
