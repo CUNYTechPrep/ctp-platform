@@ -356,7 +356,7 @@ key and no cost. **You never need the live router to work on the platform.**
 - **A key you make starts with `sk-PRACTICE-not-a-real-key-`,** and only works here. Send it to `http://127.0.0.1:8790/v1/chat/completions` with a model it has, like
   `generate`, or to `/v1/messages` for a Claude Code key. You get a sample answer, and the use goes up. At a limit, paused or off, it's refused like a real one
 - **Homework help** gets made-up replies in the right format. They know nothing about the problem
-- **It remembers** its keys and limits in `.local/practice-router.json`, without what anyone wrote to it. `pnpm local --fresh` starts it again too
+- **It remembers** its keys and limits in `.local/practice-router.json`, without what anyone wrote to it. When it can't save that file, it says so in the terminal and goes on. `pnpm local --fresh` starts it again too
 - **Only your computer can reach it,** on port 8790 or a free one. It's in `scripts/homework`, so it isn't in what gets deployed
 
 To see what happens when the AI has trouble, put `CLASSROOM_ROUTER_MODEL=busy` in `.dev.vars` (or `broken`, `rude` or `slow`). `CLASSROOM_ROUTER_KEY=off` is no AI at all.

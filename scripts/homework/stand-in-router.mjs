@@ -149,6 +149,14 @@ function save(file) {
   writeFileSync(`${file}.new`, JSON.stringify(all()), { mode: 0o600 });
   renameSync(`${file}.new`, file);
 }
+/** They have their answer by now, so all that's left is to say it here. The router goes on with what it has in memory. */
+function trySave(file) {
+  try {
+    save(file);
+  } catch (error) {
+    console.error(`The practice router couldn't save the last change in ${file} (${error.code ?? error.message}). It works until you stop the router, and then it's gone.`);
+  }
+}
 /** Tries a change, and takes it back when all keys together don't fit in the backends anymore, or when it's only a check. */
 function change(request, response, apply, show) {
   const check = new URL(request.url, "http://localhost").searchParams.get("check") === "1";
@@ -319,10 +327,11 @@ export async function startPracticeRouter({ port = PRACTICE_PORT, file = null } 
   const server = createServer(async (request, response) => {
     try {
       await answer(request, response);
-      if (request.method !== "GET") save(file);
+      if (request.method !== "GET") trySave(file);
     } catch (error) {
       // It never stops the platform that runs beside it.
       if (!(error instanceof SyntaxError)) console.error(`The practice router: ${error.message}`);
+      if (response.writableEnded) return;
       if (!response.headersSent) response.writeHead(error instanceof SyntaxError ? 400 : 500);
       response.end("{}");
     }

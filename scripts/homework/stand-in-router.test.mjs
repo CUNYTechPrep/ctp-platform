@@ -1,10 +1,10 @@
 // The practice router, over HTTP like the platform uses it.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { PRACTICE_KEY } from "./practice-keys.mjs";
 import { startPracticeRouter } from "./stand-in-router.mjs";
@@ -88,6 +88,29 @@ describe("the practice router", () => {
     expect((await call("GET", "/admin/backends")).json.backends.find((one) => one.id === "anthropic:ctp").limit).toBe(123);
     // Not what anyone asked it.
     expect(readFileSync(file, "utf8")).not.toContain("Hello there");
+  });
+
+  it("goes on when it can't save its file, and says so", async () => {
+    // Something else is where it writes first.
+    mkdirSync(`${file}.new`);
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { id, key } = await make({ scopes: ["embed"] });
+      expect(key.startsWith(PRACTICE_KEY)).toBe(true);
+      await vi.waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringMatching(/couldn't save the last change in .*router\.json .*then it's gone\.$/)));
+      expect(said.mock.calls.join()).not.toContain(key);
+      expect((await ask(key, "embed")).status).toBe(200);
+      expect(await inList(id)).toBeDefined();
+      expect(readFileSync(file, "utf8")).not.toContain(id);
+      rmSync(`${file}.new`, { recursive: true });
+      // The next one saves all of it.
+      const next = await make({ scopes: ["embed"] });
+      await vi.waitFor(() => expect(readFileSync(file, "utf8")).toContain(next.id));
+      expect(readFileSync(file, "utf8")).toContain(id);
+    } finally {
+      said.mockRestore();
+      rmSync(`${file}.new`, { recursive: true, force: true });
+    }
   });
 
   it("still answers the homework help, with the platform's own word as its key", async () => {
