@@ -23,6 +23,7 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `data_science.staff` | Add and remove data science staff |
 | `staff.manage` | Make someone staff, and give or take staff roles and permissions |
 | `keys.staff` | Create, link and stop the router keys of staff, and of nobody in particular |
+| `billing.view` | See the billing report: what Cloudflare bills and what the calls to Anthropic cost |
 | `router.limits` | Set the limits for every router key |
 | `router.accounts` | Look after the accounts that pay for the models |
 
@@ -31,7 +32,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 
 | Staff role | What it's for |
 | --- | --- |
-| Admin | Staff roles, router limits, accounts that pay, removed accounts, the keys of staff, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
+| Admin | Staff roles, router limits, accounts that pay, removed accounts, the keys of staff, the billing report, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
 | Web dev staff, Data science staff | The badges and router keys of that track's fellows, and what the audit log has about them |
 | Program staff | Mentors, alumni and partners |
 | Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)), and what the audit log has about cohorts |
@@ -42,6 +43,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 - **The audit log** shows each reader what they look after ([data-model.md](data-model.md#who-reads-what)). `audit.view` on its own, without a track or cohorts, shows nothing
 - **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model account. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
 - **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `audit.all`, `router.limits` and `router.accounts` come only with Admin
+- **The billing report** ([billing.md](billing.md)) can be added to one person on its own. It has sums for whole accounts, and nothing about one person
 - **Nobody gives themselves more**, and there's always an Admin. Anyone can give up something of their own
 - **Someone with `web_dev.staff` or `data_science.staff`** adds and removes that track's staff on `/admin/tracks/web-dev` or `/admin/tracks/data-science`, and can't pass that on
 - **An invitation** gives its role only while whoever sent it could still give that role. Staff see on `/admin/invitations` when one doesn't work anymore

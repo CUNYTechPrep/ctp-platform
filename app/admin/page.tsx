@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, ChartColumn, GraduationCap, Mail, ScrollText, UserCog, Users } from "lucide-react";
+import { Award, ChartColumn, GraduationCap, Mail, ReceiptText, ScrollText, UserCog, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,13 @@ const SECTIONS = [
     title: "Tokens",
     body: "What the models used, every key and its limits, the accounts that pay, and Claude's help in the homework.",
     icon: ChartColumn,
+  },
+  {
+    href: "/admin/tokens/billing",
+    needs: ["billing.view"],
+    title: "Billing",
+    body: "What Cloudflare bills this month, and what the calls to Anthropic cost.",
+    icon: ReceiptText,
   },
   {
     href: "/admin/tracks/web-dev",
