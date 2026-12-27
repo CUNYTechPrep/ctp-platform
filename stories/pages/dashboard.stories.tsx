@@ -1,0 +1,93 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { DashboardView } from "../../app/me/dashboard-view";
+import { Toaster } from "../../components/ui/sonner";
+import { roleCards } from "../../lib/dashboard/role-cards";
+import { quotaOf } from "../../lib/homework/quota";
+
+const save = createFetchStub(() => jsonResponse({ ok: true }));
+const now = new Date("2027-02-10T20:00:00Z");
+const place = (role: "FELLOW" | "INSTRUCTOR") => ({ role, sectionId: "friday", sectionName: "Friday", sectionSlug: "friday", cohortId: "spring" });
+const viewer = (role?: "FELLOW" | "INSTRUCTOR") => ({ userId: "me", places: role ? [place(role)] : [] });
+
+const meta = {
+  title: "Pages/Dashboard",
+  component: DashboardView,
+  args: {
+    name: "Maya Okafor",
+    email: "maya.okafor@example.com",
+    avatarSrc: null,
+    roles: ["FELLOW"],
+    signIn: "You sign in with GitHub as maya-okafor.",
+    publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
+    cards: roleCards(["FELLOW"], viewer("FELLOW")),
+    badges: [
+      { kind: "LEVEL", label: "FE2", picture: "/badges/fe2.webp", shown: true },
+      { kind: "DEVOPS", label: "DevOps", picture: "/badges/devops.webp", shown: false },
+    ],
+    homework: {
+      own: true,
+      todo: [{ itemId: "b", week: 2, title: "Coat check", kind: "WRITING", state: "started", at: new Date("2027-02-12T17:00:00Z"), href: "/homework/week/2/coat-check", shared: null }],
+      items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE", state: "turned-in", at: new Date("2027-02-03T17:00:00Z"), href: "/homework/week/1/longest-name", shared: null }],
+    },
+    agentLogs: { userId: "me", homework: [], entry: null },
+    helpUse: { own: true, limits: [{ name: "Hints", times: [], quota: quotaOf({ limit: 12, used: 0, start: new Date("2027-02-10T05:00:00Z"), end: new Date("2027-02-11T05:00:00Z"), now, since: undefined }) }], tokens: [], code: null, models: null },
+    now,
+  },
+  parameters: { pathname: "/me" },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  beforeEach: save.install,
+} satisfies Meta<typeof DashboardView>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Fellow: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1, name: "Your dashboard" })).toBeVisible();
+    await expect(canvas.getByText(/^Only you can open this page/)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "See your profile" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Fellow", "Homework", "Your AI help", "Your agent logs", "Badges"]);
+    // Every link to a part of the page has somewhere to go.
+    for (const link of within(canvas.getByRole("navigation", { name: "On this page" })).getAllByRole("link")) await expect(canvasElement.querySelector(link.getAttribute("href")!)).not.toBeNull();
+    await userEvent.click(canvas.getByRole("switch", { name: "Show DevOps on my profile" }));
+    await waitFor(() => expect(save.spy).toHaveBeenCalled());
+  },
+};
+
+/** An EPL partner pays for their key, so they're told what that partner sees. */
+export const PartnerPays: Story = {
+  args: { partnerNotice: { since: "2027-03-02" } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/An EPL partner pays for your key\. They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
+  },
+};
+
+/** Someone with more than one role sees each of them. Being an instructor comes from their section. */
+export const SeveralRoles: Story = {
+  args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", roles: ["STAFF", "MENTOR"], signIn: "You sign in with GitHub as carlos.", cards: roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR")), badges: [], homework: null, agentLogs: null, helpUse: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Staff", "Mentor", "Instructor"]);
+    await expect(canvas.getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
+    await expect(canvas.queryByRole("navigation", { name: "On this page" })).toBeNull();
+  },
+};
+
+export const Partner: Story = {
+  args: { name: "tomas.reyes@example.com", email: "tomas.reyes@example.com", roles: ["EPL_PARTNER"], signIn: "You sign in with a link we email you.", cards: roleCards(["EPL_PARTNER"], viewer()), badges: [], homework: null, agentLogs: null, helpUse: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("You sign in with a link we email you.")).toBeVisible();
+    await expect(canvasElement).not.toHaveTextContent(/homework/i);
+  },
+};

@@ -31,6 +31,3 @@ export const LevelAndRoles: Story = {
 };
 
 export const Small: Story = { args: { badges: badgesForStaff({ level: 4, roles: [...ROLE_BADGES] }), size: "small" } };
-
-/** What the owner sees of one they don't show. */
-export const Hidden: Story = { args: { badges: badgesForStaff({ level: 2, roles: ["DEVOPS"] }).map((badge) => ({ ...badge, shown: badge.kind === "LEVEL" })) } };

@@ -4,17 +4,11 @@ import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
-import { AgentLogs } from "@/components/homework/agent-logs";
-import { PartnerNotice } from "@/components/ctp/partner-notice";
-import { HelpUseSection } from "@/components/homework/help-use";
-import { HomeworkFeed } from "@/components/homework/homework-feed";
+import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { BadgeToSee } from "@/lib/badges/badges";
-import type { HelpUse } from "@/lib/ai/help-use";
-import type { AgentLogsFor } from "@/lib/homework/agent-logs";
-import type { HomeworkFeed as Feed } from "@/lib/homework/feed";
 import type { Role } from "@/lib/roles";
 
 export type PublicProfileViewProps = {
@@ -31,18 +25,12 @@ export type PublicProfileViewProps = {
   cohorts: { key: string; name: string; detail: string }[];
   organizations: { key: string; name: string; detail: string }[];
   isOwner: boolean;
-  /** Only the ones this viewer may see. */
+  /** Only the ones the owner shows. */
   badges: BadgeToSee[];
   /** Owner only: a short description of who can see the profile. */
   visibilityNote: string | null;
-  /** Only for a fellow's profile, and only for that fellow and the people who read their work. */
-  homework: Feed | null;
-  /** Null for everyone but this fellow and staff. */
-  helpUse: HelpUse | null;
-  /** Only for themselves: the EPL partner who pays for their key can see their name. */
-  partnerNotice?: { since: string | null } | null;
-  /** Only for a fellow on their own profile. */
-  agentLogs: AgentLogsFor | null;
+  /** The link to a fellow's private page, only for the people who look after them. */
+  privatePage: { href: string; text: string } | null;
 };
 
 // The public profile's content. The page does the access check and loads the row;
@@ -62,24 +50,33 @@ export function PublicProfileView({
   isOwner,
   badges,
   visibilityNote,
-  homework,
-  helpUse,
-  partnerNotice,
-  agentLogs,
+  privatePage,
 }: PublicProfileViewProps) {
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader
-        title={name}
-        description={headline ?? undefined}
-        actions={
-          isOwner ? (
-            <Button asChild variant="outline">
-              <Link href="/me/profile">Edit your profile</Link>
-            </Button>
-          ) : undefined
-        }
-      />
+      <div>
+        <PageHeader
+          title={name}
+          description={headline ?? undefined}
+          actions={
+            isOwner ? (
+              <>
+                <Button asChild variant="outline">
+                  <Link href="/me">Your dashboard</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/me/profile">Edit your profile</Link>
+                </Button>
+              </>
+            ) : privatePage ? (
+              <Button asChild variant="outline">
+                <Link href={privatePage.href}>{privatePage.text}</Link>
+              </Button>
+            ) : undefined
+          }
+        />
+        {isOwner && visibilityNote ? <WhoSeesIt open>This is your profile, the way others see it. Visible to {visibilityNote}.</WhoSeesIt> : null}
+      </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card>
           <CardHeader>
@@ -99,7 +96,6 @@ export function PublicProfileView({
               <section aria-labelledby="badges-heading" className="flex flex-col gap-3">
                 <h2 id="badges-heading" className="font-heading text-base font-semibold">Badges</h2>
                 <FellowBadges badges={badges} />
-                {badges.some(({ shown }) => !shown) ? <p className="text-sm text-muted-foreground">You choose which ones others see when you edit your profile.</p> : null}
               </section>
             ) : null}
             {bio ? <p className="whitespace-pre-line text-pretty">{bio}</p> : <p className="text-muted-foreground">No bio yet.</p>}
@@ -151,16 +147,9 @@ export function PublicProfileView({
                 <p className="text-muted-foreground">{item.detail}</p>
               </div>
             ))}
-            {isOwner && visibilityNote ? (
-              <p className="border-t border-border pt-4 text-muted-foreground">Visible to {visibilityNote}.</p>
-            ) : null}
           </CardContent>
         </Card>
       </div>
-      {homework && <HomeworkFeed feed={homework} />}
-      {agentLogs && <AgentLogs logs={agentLogs} />}
-      {partnerNotice && <PartnerNotice since={partnerNotice.since} />}
-      {helpUse && <HelpUseSection use={helpUse} now={new Date()} />}
     </div>
   );
 }

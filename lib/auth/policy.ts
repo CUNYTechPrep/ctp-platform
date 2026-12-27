@@ -45,6 +45,15 @@ export function methodsFor(roles: readonly Role[]): readonly AuthMethod[] {
 /** Whether one person can have all of these roles: there has to be a way left to sign in. */
 export const canCombine = (roles: readonly Role[]) => methodsFor(roles).length > 0;
 
+/** How someone signs in, for their dashboard. Null for a role without an account. */
+export function signInWords(roles: readonly Role[], githubLogin: string | null): string | null {
+  const methods = methodsFor(roles);
+  const github = methods.includes("github") ? `GitHub${githubLogin ? ` as ${githubLogin}` : ""}` : null;
+  const link = methods.includes("magic-link") ? "a link we email you" : null;
+  const ways = [github, link].filter((way) => way !== null);
+  return ways.length > 0 ? `You sign in with ${ways.join(" or ")}.` : null;
+}
+
 export type UserStatus = "ACTIVE" | "SUSPENDED" | "CLOSED";
 
 export type ExistingUser = { role: Role | null; extraRoles: readonly Role[]; status: UserStatus };

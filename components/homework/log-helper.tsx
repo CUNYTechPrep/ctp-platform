@@ -221,9 +221,9 @@ export function LogHelper({ keeps = false, itemId, userId, toClaude, post, onUse
                 if (session?.key) setSession({ ...session, key: keep(value, session.key) });
               }} />
             <p id="log-ready-note" className="text-sm text-muted-foreground">
-              Keys, passwords and email addresses that we recognize are hidden. We can&apos;t know them all, so read it and cut anything private.{ready.shortened && " It was long, so only the last part is here."} CTP doesn&apos;t save it.{session?.key && <> This browser keeps what&apos;s in this box for {SESSION_DAYS} days, for you alone. It&apos;s on your profile, under “Your agent logs”, and you can delete it there.</>}
+              Keys, passwords and email addresses that we recognize are hidden. We can&apos;t know them all, so read it and cut anything private.{ready.shortened && " It was long, so only the last part is here."} CTP doesn&apos;t save it.{session?.key && <> This browser keeps what&apos;s in this box for {SESSION_DAYS} days, for you alone. It&apos;s on your dashboard, under “Your agent logs”, and you can delete it there.</>}
             </p>
-            {session && !session.key && <p role="status" className="text-sm">Your browser didn&apos;t keep a copy of this session, so it isn&apos;t on your profile. You can still send it.</p>}
+            {session && !session.key && <p role="status" className="text-sm">Your browser didn&apos;t keep a copy of this session, so it isn&apos;t on your dashboard. You can still send it.</p>}
             {hidden > 0 && (
               <p className="flex items-center gap-2 text-sm">
                 <EyeOff className="size-4 shrink-0" aria-hidden="true" />

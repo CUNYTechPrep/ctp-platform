@@ -10,6 +10,7 @@ import { PrismaClient, type Prisma } from "../../generated/prisma-node/client";
 import { Role } from "../../generated/prisma-node/enums";
 import type { AuthConfig } from "../auth/config";
 import { createAuth } from "../auth/create-auth";
+import { AFTER_SIGN_IN } from "../auth/redirect";
 import { createMemoryStore } from "../auth/rate-limit";
 import type { Db } from "../auth/store";
 import { createSignInPath } from "../auth/verification";
@@ -303,7 +304,7 @@ describe("the link in the email", () => {
     const token = tokenOf((await invitationFor(address)).id);
     const response = await open(await press(token));
     expect(response.status).toBe(302);
-    expect(new URL(response.headers.get("location") ?? "", BASE).pathname).toBe("/people/me");
+    expect(new URL(response.headers.get("location") ?? "", BASE).pathname).toBe(AFTER_SIGN_IN);
     expect(response.headers.get("set-cookie")).toContain("better-auth.session_token");
     expect(await db.user.findUniqueOrThrow({ where: { email: address } })).toMatchObject({ role: "MENTOR", emailVerified: true });
     expect(await invitationForToken(db, config.secret, token, new Date())).toBeNull();

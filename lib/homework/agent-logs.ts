@@ -1,4 +1,4 @@
-// The chats and sessions this browser keeps, for the list on a fellow's own profile. The server gives
+// The chats and sessions this browser keeps, for the list on a fellow's own dashboard. The server gives
 // the names and the links, and never learns which chats there are: the page looks for
 // them in the browser's storage (docs/homework.md). No server code, so the page can use it.
 

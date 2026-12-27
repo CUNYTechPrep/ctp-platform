@@ -48,8 +48,8 @@ export const PAGES = {
         name: "sign in",
         path: "/sign-in",
         matrix: ["desktop-dark", "mobile-light"],
-        // A signed-in viewer is sent on to their own profile.
-        expect: { "signed-out": page(), fellow: redirect("/people/me"), partner: redirect("/people/me"), staff: redirect("/people/me") },
+        // A signed-in viewer is sent on to their dashboard (AFTER_SIGN_IN in lib/auth/redirect.ts).
+        expect: { "signed-out": page(), fellow: redirect("/me"), partner: redirect("/me"), staff: redirect("/me") },
       },
     ],
   },
@@ -57,7 +57,7 @@ export const PAGES = {
     variants: [{ name: "check email", path: "/sign-in/check-email", expect: everyone(page()) }],
   },
   "/invite/[token]": {
-    // A link we didn't make. A signed-in viewer is sent on from there to their profile.
+    // A link we didn't make. A signed-in viewer is sent on from there to their dashboard.
     variants: [{ name: "invitation link that isn't ours", path: "/invite/gate-nothing", expect: everyone(redirect("/sign-in")) }],
   },
   "/sign-in/confirm": {
@@ -67,7 +67,7 @@ export const PAGES = {
     ],
   },
   "/me": {
-    variants: [{ name: "my account", path: "/me", expect: SIGNED_IN_ONLY }],
+    variants: [{ name: "my dashboard", path: "/me", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY }],
   },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
@@ -95,6 +95,13 @@ export const PAGES = {
         path: `/people/${PROFILES.partner}`,
         expect: { "signed-out": status(404), fellow: status(404), partner: page(), staff: page() },
       },
+    ],
+  },
+  "/people/[id]/private": {
+    // Staff see a fellow's AI help here, and the seeded staff account is also an instructor.
+    variants: [
+      { name: "a fellow's homework and AI help", path: `/people/${PROFILES.maya}/private`, matrix: ALL_COMBOS, expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/me"), partner: status(404), staff: page() } },
+      { name: "someone who isn't a fellow", path: `/people/${PROFILES.daniel}/private`, expect: NOBODY_FINDS_IT },
     ],
   },
   "/directory": {

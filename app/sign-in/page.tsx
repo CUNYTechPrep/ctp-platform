@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { getSession } from "@/lib/auth/session";
 import { signInErrorMessage } from "@/lib/auth/messages";
-import { OWN_PROFILE, safeNextPath } from "@/lib/auth/redirect";
+import { AFTER_SIGN_IN, safeNextPath } from "@/lib/auth/redirect";
 import { signInOptions } from "@/lib/auth/sign-in-options";
 
 import { SignInView } from "./sign-in-view";
@@ -25,7 +25,7 @@ export default async function SignInPage({
   searchParams: Promise<{ next?: string | string[]; error?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const next = safeNextPath(first(params.next), OWN_PROFILE);
+  const next = safeNextPath(first(params.next), AFTER_SIGN_IN);
 
   const session = await getSession();
   if (session) redirect(next);
