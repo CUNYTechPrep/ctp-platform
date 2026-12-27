@@ -5,6 +5,7 @@
 // changes goes into a field.
 
 export const PROBLEMS = {
+  "app.answer.stopped": "an answer stopped halfway",
   "app.error.uncaught": "an error that nothing caught",
   "app.request.crashed": "a request stopped before it had an answer",
   "app.background.crashed": "work after an answer stopped",

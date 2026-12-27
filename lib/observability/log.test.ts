@@ -110,7 +110,8 @@ describe("a console by itself, on a deployed Worker", () => {
   const written = vi.fn();
   const names = ["log", "info", "debug", "table", "dir", "dirxml", "trace", "warn", "group", "count", "timeLog", "assert"];
   const events = new Map<string, (event: object) => void>();
-  const target = { console: { error: written, ...Object.fromEntries(names.map((name) => [name, vi.fn()])) } as Record<string, (...args: unknown[]) => void>, reportError: vi.fn() as (error: unknown) => void, addEventListener: (name: string, listener: (event: object) => void) => void events.set(name, listener) };
+  const later = vi.fn();
+  const target = { setTimeout: later as (...args: unknown[]) => void, console: { error: written, ...Object.fromEntries(names.map((name) => [name, vi.fn()])) } as Record<string, (...args: unknown[]) => void>, reportError: vi.fn() as (error: unknown) => void, addEventListener: (name: string, listener: (event: object) => void) => void events.set(name, listener) };
   const before = { ...target.console };
   const itself = (rest: object = {}) => line("log.console.by_itself", { library: "unknown", error: "Error", stack: "", ...rest });
 
@@ -137,6 +138,17 @@ describe("a console by itself, on a deployed Worker", () => {
     expect(written).not.toHaveBeenCalled();
     target.console.assert!(false, "Ana");
     expect(written).toHaveBeenCalledTimes(1);
+  });
+
+  it("does the same for an error in a timer", () => {
+    written.mockClear();
+    const work = vi.fn((name: string) => { throw new Error(`${name} wrote this`); });
+    target.setTimeout(work, 5, "Ana");
+    const [[run, ms, name]] = later.mock.calls as [[(name: string) => void, number, string]];
+    expect(ms).toBe(5);
+    expect(() => run(name)).not.toThrow();
+    expect(work).toHaveBeenCalledWith("Ana");
+    expect(written.mock.calls).toEqual([line("app.error.uncaught", { error: "Error", stack: "" })]);
   });
 
   it("does the same for reportError and for what nobody waited for, and keeps Cloudflare from writing it", () => {

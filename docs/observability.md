@@ -42,7 +42,7 @@ What people type is never logged: no form, search, homework or chat.
 - **A field has its own words,** or takes a number, a product event, or one of our own ids through `rowId()`. They're in `LogFields` in `lib/observability/log.ts`, and a new field is added there. Another text doesn't compile.
 - **It's looked at again when it runs,** so a cast doesn't help. What doesn't fit is left out, and there's a second log: `log.private.left_out`, with where, which field, and what it looked like (`email`, `link`, `key`, `long text`, `other text` or `not a text`). It never says what it was. Look for those in **Logs** and fix the place.
 - **The text of an error is left out,** because it can quote what someone typed. The line in our code says the rest.
-- **An error that nothing catches** is logged too, with the pattern of the page, like `/people/[id]`. You don't have to do anything for that.
+- **An error that nothing catches,** also in a timer or halfway through an answer, is logged too, with the pattern of the page, like `/people/[id]`. You don't have to do anything for that.
 - **A bare `console` line** of ours or of a library is logged as `log.console.by_itself`, without what it said.
 - An error in someone's browser isn't sent anywhere.
 

@@ -105,7 +105,10 @@ export function logError(problem: Problem, fields: LogFields = {}, error?: unkno
 /** What writes to the console. All of them end up in Cloudflare's logs. */
 const WRITES = ["assert", "count", "countReset", "debug", "dir", "dirxml", "error", "group", "groupCollapsed", "info", "log", "table", "timeEnd", "timeLog", "timeStamp", "trace", "warn"] as const;
 
-type Target = { console: Partial<Record<string, unknown>>; reportError?: unknown; addEventListener?: unknown };
+/** What runs a function later, when no request is there to catch its error. */
+const LATER = ["setTimeout", "setInterval", "setImmediate", "queueMicrotask"] as const;
+
+type Target = { console: Partial<Record<string, unknown>>; reportError?: unknown; addEventListener?: unknown } & { [K in (typeof LATER)[number]]?: unknown };
 
 /**
  * On a deployed Worker, nothing else gets into the log: what a library or a console line of
@@ -128,6 +131,21 @@ export function guardConsole(target: Target = globalThis as unknown as Target): 
       // It only writes when the first one is false.
       if (name === "assert" && args[0]) return;
       byItself(args);
+    };
+  }
+  for (const name of LATER) {
+    const run = target[name];
+    if (typeof run !== "function") continue;
+    target[name] = (work: unknown, ...rest: unknown[]) => {
+      if (typeof work !== "function") return Reflect.apply(run, target, [work, ...rest]);
+      const safely = (...args: unknown[]) => {
+        try {
+          return Reflect.apply(work, target, args) as unknown;
+        } catch (error) {
+          logError("app.error.uncaught", {}, error);
+        }
+      };
+      return Reflect.apply(run, target, [safely, ...rest]);
     };
   }
   if (typeof target.reportError === "function") target.reportError = (error: unknown) => logError("app.error.uncaught", {}, error);

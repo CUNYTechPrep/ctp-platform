@@ -51,3 +51,30 @@ describe("a request that throws", () => {
     expect(written.mock.calls).toEqual([[expect.objectContaining({ problem: "app.background.crashed", error: "Error" })]]);
   });
 });
+
+describe("an answer that's sent in parts", () => {
+  const parts = (last: () => void) => {
+    let at = 0;
+    return new ReadableStream({ pull(controller) { if (at++ === 0) controller.enqueue(new TextEncoder().encode("hello")); else { last(); controller.close(); } } });
+  };
+
+  it("is the same answer", async () => {
+    inside.fetch.mockResolvedValue(new Response(parts(() => {}), { status: 201, headers: { "x-ours": "1" } }));
+    const response = await ask({ VINEXT_QUIET: "1" });
+    expect([response.status, response.headers.get("x-ours"), await response.text()]).toEqual([201, "1", "hello"]);
+    expect(written).not.toHaveBeenCalled();
+  });
+
+  it("doesn't take its error along when it stops halfway", async () => {
+    inside.fetch.mockResolvedValue(new Response(parts(() => { throw new Error(TYPED); })));
+    await expect((await ask({ VINEXT_QUIET: "1" })).text()).rejects.toThrow("An answer stopped halfway.");
+    expect(written.mock.calls).toEqual([[expect.objectContaining({ problem: "app.answer.stopped", method: "GET", error: "Error" })]]);
+  });
+
+  it("stops the work when the browser leaves", async () => {
+    const cancel = vi.fn();
+    inside.fetch.mockResolvedValue(new Response(new ReadableStream({ cancel })));
+    await (await ask({ VINEXT_QUIET: "1" })).body!.cancel();
+    expect(cancel).toHaveBeenCalled();
+  });
+});

@@ -24,6 +24,27 @@ const guarded = <C extends Context>(context: C): C =>
     },
   });
 
+/** The same answer. When it stops halfway, that's logged by us, and Cloudflare only gets a fixed text. */
+function keepErrorsIn(response: Response, method: string): Response {
+  // One with a length is a file or a finished text.
+  if (!response.body || response.headers.has("content-length")) return response;
+  const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (error) {
+        logError("app.answer.stopped", { method: methodName(method) }, error);
+        controller.error(new Error("An answer stopped halfway."));
+      }
+    },
+    cancel: (reason) => reader.cancel(reason).catch(() => {}),
+  });
+  return new Response(body, response);
+}
+
 const worker: typeof handler = {
   ...handler,
   fetch: async (...args: Parameters<typeof handler.fetch>) => {
@@ -39,6 +60,7 @@ const worker: typeof handler = {
     let response: Response;
     try {
       response = await handler.fetch(...args);
+      if (isDeployed) response = keepErrorsIn(response, request.method);
     } catch (error) {
       if (!isDeployed) throw error;
       const path = new URL(request.url).pathname.replace(/\.rsc$/, "");
