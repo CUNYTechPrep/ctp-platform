@@ -21,7 +21,7 @@ Then open <http://localhost:8787/sign-in> and pick a made-up person:
 | Daniel Park | The Tuesday section as its TA, and the Friday section to read |
 | Ines Duarte | What a part-time instructor sees: both sections, publishing, badges and teams |
 | Carlos Benitez | Everything an instructor and CTP staff can see |
-| Tomas Reyes | The teams and the Claude account of an EPL partner |
+| Tomas Reyes | The teams and the AI account of an EPL partner |
 
 To see it as someone else, sign out and pick another one. Ctrl+C stops it, or
 `pnpm local --stop` in any terminal. What you did is there the next time.

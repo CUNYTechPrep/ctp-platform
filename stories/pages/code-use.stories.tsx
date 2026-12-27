@@ -349,10 +349,10 @@ export const RaisePromptLimit: Story = {
   },
 };
 
-const tooMuch = { message: "All keys together could spend more than there is, so no key was made.", over: [{ backend: "anthropic:main", name: "Main Claude account", kind: "over", keysTotal: 210, limit: 200, withFailover: 200, over: 10 }] };
+const tooMuch = { message: "All keys together could spend more than there is, so no key was made.", over: [{ backend: "anthropic:main", name: "Main Anthropic account", kind: "over", keysTotal: 210, limit: 200, withFailover: 200, over: 10 }] };
 /** The dialog says it when there's no room for one more key, before they fill in anything. */
 export const NoRoomForAKey: Story = {
-  render: () => <CodeUseView use={use} people={people} now={now} canCreate checks room={{ CODE: "Main Claude account has room for limits of $0.00 a month more." }} />,
+  render: () => <CodeUseView use={use} people={people} now={now} canCreate checks room={{ CODE: "Main Anthropic account has room for limits of $0.00 a month more." }} />,
   play: async ({ canvasElement }) => {
     const send = spyOn(window, "fetch").mockImplementation(answer(tooMuch, 409));
     const screen = within(document.body);
