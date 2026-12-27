@@ -4,7 +4,7 @@
 
 import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import type { Diagram } from "./diagram";
-import type { ChatLine, TestsRun } from "./interview-state";
+import { WRITTEN_FEEDBACK, type ChatLine, type TestsRun } from "./interview-state";
 import { feedbackProblems, findQuote, saysSomething, stillUnsaid } from "./reply-rules";
 import type { StaffNotes } from "./staff-notes";
 import { describeMap, describeWork, theirWords, wordsIn } from "./work-text";
@@ -33,7 +33,7 @@ Rules:
 
 const NOTHING_TO_GO_BY = "There isn't enough of your chat here to say anything about it. Next time, say your plan before you build, and say why when you pick something.";
 const ON_THEIR_OWN = {
-  work: "I can't read it right now, so read it the way an interviewer would. Which part would you have to explain? What does it do with nothing to work on, and with a lot?",
+  work: `${WRITTEN_FEEDBACK} Which part would you have to explain? What does it do with nothing to work on, and with a lot?`,
   communication: "I can't read it right now, so look back at the chat. Did you ask before you built? Did you say why you picked something, and not only what it does?",
 };
 /** With fewer messages that say something, there's nothing fair to say about how they talked. */
@@ -65,11 +65,12 @@ function feedbackMessages({ prompt, map, notes, work, lines, tests }: FeedbackQu
     ...(work.language ? [tests ? `Their last test run: ${tests.passed} of ${tests.total} passed.` : "They haven't run the tests since their last change."] : []),
     ...(talked ? [] : ["They wrote almost nothing in the chat, so only give the work part."]),
   ].join("\n\n");
+  const drawn = work.answers.length > 0 ? [...new Set(wordsIn(work).map((text) => text.trim()).filter((text) => text.length > 1))] : [];
   // As one text, because it's over and there's nothing to answer. The interviewer's own lines are here to make sense of theirs.
   const chat = lines.map(({ kind, text }) => (kind === "MESSAGE" ? theirWords("message", text) : kind === "STUCK" || kind === "DONE" ? `(They pressed a button: ${text})` : `Interviewer: ${text}`)).join("\n");
   return [
     { role: "system", content: system },
-    { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\nThe chat:\n${chat || "Nothing."}` },
+    { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}${drawn.length > 0 ? `\n\nThe work is a drawing, told as a list. A quote for work has to come from one of these lines, because the other words in the list are ours:\n${theirWords("quotes", drawn.join("\n"))}` : ""}\n\nThe chat:\n${chat || "Nothing."}` },
   ];
 }
 

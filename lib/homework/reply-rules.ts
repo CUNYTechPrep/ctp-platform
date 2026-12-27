@@ -95,7 +95,7 @@ export const noteProblems = (note: string, neverSay: readonly string[], maxWords
 /** Checks what Haiku says about one part. `theirs` is what the fellow wrote, and each quote has to be in it. */
 export function feedbackProblems(part: { keep: { quote: string; note: string }; next: { quote: string; note: string } }, theirs: readonly string[], neverSay: readonly string[]): string[] {
   return [part.keep, part.next].flatMap(({ quote, note }) => [
-    ...(findQuote(quote, theirs) === null ? ["A quote isn't what they wrote, word for word."] : []),
+    ...(findQuote(quote, theirs) === null ? [`"${quote.slice(0, MAX_QUOTE_CHARS)}" isn't what they wrote, word for word.`] : []),
     ...(quote.length > MAX_QUOTE_CHARS ? [`A quote is longer than ${MAX_QUOTE_CHARS} characters.`] : []),
     ...noteProblems(note, neverSay, MAX_NOTE_WORDS),
     ...(TEST_RESULT.test(note) ? ["It says how the tests went."] : []),

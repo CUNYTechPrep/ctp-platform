@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { chatFile, whoSaid } from "@/lib/homework/chat-file";
-import { FEEDBACK_NOTE, isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
+import { feedbackNote, isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
 import { cn } from "@/lib/utils";
 
 const OUT: Record<NonNullable<Interview["out"]>, string> = {
@@ -56,7 +56,7 @@ function Feedback({ text }: { text: string }) {
           </section>
         );
       })}
-      <p className="border-t border-border pt-3 text-sm text-muted-foreground">{FEEDBACK_NOTE}</p>
+      <p className="border-t border-border pt-3 text-sm text-muted-foreground">{feedbackNote(text)}</p>
     </div>
   );
 }
@@ -212,6 +212,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
                     </Button>
                   </div>
                   {stuck && <p className="text-sm text-muted-foreground">{stuck === "locked" && out === null ? "Give it another try, or tell me what you tried. Then the next hint opens." : WHY_NO_HINT[stuck]}</p>}
+                  {interview.next === "question" && !done && out === null && lines.some(({ kind }) => kind === "CLOSING") && <p className="text-sm text-muted-foreground">Answer the question above, and the last one comes by itself.</p>}
                   {interview.next === "feedback" && !done && <p className="text-sm text-muted-foreground">Feedback is on your work and on how you talked it through. If you change your work, you can ask again.</p>}
                   {done && done !== stuck && <p className="text-sm text-muted-foreground">{WHY_NOT_DONE[done]}</p>}
                 </div>

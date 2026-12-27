@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { chatFile, drawingChatFile } from "./chat-file";
-import { FEEDBACK_NOTE, type ChatLine } from "./interview-state";
+import { feedbackNote, type ChatLine } from "./interview-state";
 
 const line = (position: number, kind: ChatLine["kind"], text: string, tier: number | null = null): ChatLine => ({ position, kind, text, tier });
 const now = new Date(2027, 1, 3, 23, 30);
@@ -31,7 +31,7 @@ What do you hold first?
   });
 
   it("says under feedback that it isn't a grade", () => {
-    expect(chatFile({ title: "The longest name", lines: [line(1, "FEEDBACK", "Your work\nKeep going.")], now }).text).toContain(`Feedback\nYour work\nKeep going.\n\n${FEEDBACK_NOTE}`);
+    expect(chatFile({ title: "The longest name", lines: [line(1, "FEEDBACK", "Your work\nKeep going.")], now }).text).toContain(`Feedback\nYour work\nKeep going.\n\n${feedbackNote("")}`);
   });
 
   it("makes a file name any computer takes", () => {

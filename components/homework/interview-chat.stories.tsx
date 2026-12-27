@@ -58,6 +58,11 @@ function answering(hints: ChatLine[] = [], sent = 0) {
   let closings = 0;
   const reply = ({ action }: Say): Omit<ChatLine, "position"> => {
     if (action === "stuck") return { kind: "HINT", text: `This is an example, so hint ${hints.length + 1} is written already. What do you know after you've looked at one name?`, tier: (hints.at(-1)?.tier ?? 0) + 1 };
+    // The answer to the first closing question brings the second.
+    if (action === "message" && closings === 1) {
+      closings = 2;
+      return { kind: "CLOSING", text: finished[9]!.text, tier: null };
+    }
     if (action === "message") return { kind: "QUESTION", text: "This is an example, so this reply is written already. What does your code hold on to while it goes through the list?", tier: null };
     if (closings >= 2) return { kind: "FEEDBACK", text: feedback[1]!.text, tier: null };
     closings += 1;
@@ -227,7 +232,24 @@ export const TypingOn: Story = {
   },
 };
 
-export const Going: Story = { parameters: { about: "In the middle of an interview. Send a message, or press I'm done twice for the closing questions and then the feedback." }, args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } }, beforeEach: goingOn(lines) };
+export const Going: Story = { parameters: { about: "In the middle of an interview. Send a message, or press I'm done and answer the closing question. Then the last one comes, and after that you can get feedback." }, args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } }, beforeEach: goingOn(lines) };
+
+/** One press of I'm done is enough. The answer to the first closing question brings the second. */
+export const ClosingQuestions: Story = {
+  tags: ["!design-system"],
+  args: Going.args,
+  beforeEach: goingOn(lines),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "I'm done" }));
+    await waitFor(() => expect(canvas.getByText("What does your code hold on to while it goes through the list?")).toBeVisible());
+    await expect(canvas.getByText("Answer the question above, and the last one comes by itself.")).toBeVisible();
+    await userEvent.type(canvas.getByLabelText("Your message"), "Only one name{Enter}");
+    await waitFor(() => expect(canvas.getByText("What would make it give back the wrong name?")).toBeVisible());
+    await expect(canvas.getByRole("button", { name: "Get my feedback" })).toBeEnabled();
+    await expect(canvas.queryByText(/the last one comes by itself/)).toBeNull();
+  },
+};
 
 /** Someone else used this browser before. */
 export const NotTheirs: Story = {
@@ -398,11 +420,11 @@ export const NotSavedYet: Story = {
 
 /** With no Haiku, the buttons give what an instructor wrote. */
 export const Out: Story = {
-  parameters: { about: "There's no AI here at all. I'm stuck gives a hint that an instructor wrote, and I'm done gives a closing question." },
+  parameters: { about: "There's no AI here at all. I'm stuck gives a hint that an instructor wrote, and I'm done gives both closing questions." },
   args: { first: { ...fresh, out: "off", common, stuck: null, done: null } },
   beforeEach: () => {
     const hint = { status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "locked", done: null, hints: lines.slice(4) }, said: lines.slice(4) } };
-    const closing = { status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "done", done: "finished" }, said: finished.slice(6, 8) } };
+    const closing = { status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "done", done: null, next: "feedback" }, said: [...finished.slice(6, 8), { ...finished[9]!, position: 9 }] } };
     post.mockImplementation(async (_path, body) => ((body as Say).action === "stuck" ? hint : closing));
   },
   play: async ({ canvasElement }) => {
@@ -428,7 +450,7 @@ export const GettingFeedback: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Get my feedback" }));
     await waitFor(() => expect(canvas.getByRole("heading", { name: "How you talked it through" })).toBeVisible());
-    await expect(within(canvas.getByRole("log")).getByText(/has any bearing on the FE ladder/)).toBeVisible();
+    await expect(within(canvas.getByRole("log")).getByText(/^AI wrote this, and it can be wrong\..*nobody else sees it unless you share it/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Get feedback again" })).toBeEnabled();
     await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", expect.objectContaining({ action: "done", next: "feedback", tests: { passed: 4, total: 5 } }));
   },

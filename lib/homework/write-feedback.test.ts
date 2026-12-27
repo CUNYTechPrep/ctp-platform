@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
 import { NO_CLAIMS } from "./entry";
-import type { ChatLine } from "./interview-state";
+import { feedbackNote, type ChatLine } from "./interview-state";
 import { feedbackProblems } from "./reply-rules";
 import { writeFeedback, type FeedbackQuestion } from "./write-feedback";
 
@@ -38,6 +38,7 @@ describe("writeFeedback", () => {
   it("finds a quote that goes over two lines, or that came back in quote marks", async () => {
     const said = await writeFeedback(router(says({ ...good, work: part("“longest = None\n for name in names:”") })), question);
     expect(said.text).toContain("Keep: “longest = None for name in names:”");
+    expect(feedbackNote(said.text)).toMatch(/^AI wrote this, and it can be wrong\. It's practice/);
   });
 
   it("shows a quote the way they typed it, and a note as one piece", async () => {
@@ -52,6 +53,9 @@ describe("writeFeedback", () => {
     const ask = router(says({ ...good, work: part("Diagram 1") }), says({ ...good, work: part("Pickup queue") }));
     expect((await writeFeedback(ask, { ...question, work })).text).toContain("Keep: “Pickup queue”");
     expect(ask).toHaveBeenCalledTimes(2);
+    // It's told which words are theirs, and which quote was wrong.
+    expect(ask.mock.calls[0]![0].messages[1]!.content).toContain("<quotes>\nIt waits here.\nPickup queue\n</quotes>");
+    expect(ask.mock.calls[1]![0].messages.at(-1)!.content).toContain('"Diagram 1" isn\'t what they wrote');
   });
 
   it("only counts quotes from their messages as talk", async () => {
@@ -75,6 +79,7 @@ describe("writeFeedback", () => {
       expect(source).toBe("WRITTEN");
       expect(text).toContain("2 of 5 tests pass.");
       expect(text).toContain("Did you ask before you built?");
+      expect(feedbackNote(text)).toMatch(/^No AI wrote this\..*nobody else sees it unless you share it/);
     }
   });
 
