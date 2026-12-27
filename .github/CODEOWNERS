@@ -57,7 +57,7 @@
 
 # Email: what sends it and what it says. The binding is in wrangler.jsonc, and
 # lib/auth/config.ts reads the address it's from. Both are protected further down.
-# A function that every team may send with goes here too, as "open"
+# The function that every team sends with is here too (docs/email.md). It isn't "open" yet, so each new call of it gets a review
 /lib/email.*                      @shiftyp
 #   methods: send
 #   spreads: *
