@@ -95,6 +95,32 @@ export const MakingOne: Story = {
   },
 };
 
+/** While it's being made they stay, because the answer is the only time they see it. */
+export const LeavingWhileItsMade: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <>
+      <a href="/me/badges" className="text-link underline underline-offset-4">Badges</a>
+      <NewKey team={null} lastDay="May 15, 2027" />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    let finish = (_answer: Response) => {};
+    spyOn(window, "fetch").mockImplementation(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/me/keys");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Laptop");
+    await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
+    await expect(await canvas.findByRole("button", { name: "Cancel" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("link", { name: "Badges" }));
+    await expect(ask).toHaveBeenCalledWith("Your key is being made, and you only see it here. Leave anyway?");
+    finish(Response.json({ key: "sk-made-up-4", name: "Laptop", expires: null }, { status: 201 }));
+    await expect(await canvas.findByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-4");
+    await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
+  },
+};
+
 export const ForATeam: Story = {
   render: () => <NewKey team={{ id: "owls", name: "Night Owls" }} lastDay={null} />,
   play: async ({ canvasElement }) => {

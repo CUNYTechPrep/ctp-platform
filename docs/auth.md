@@ -53,9 +53,9 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 | Goes | Stays |
 | --- | --- |
 | Sessions, unused sign-in links, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
-| Profile, picture, badges, the names of their router keys | Submissions, drafts, hints, excuses, flags |
+| Profile, picture, badges, the names on their router keys | Submissions, drafts, hints, excuses, flags |
 | Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `voice_uses`, `hints`, and the tries of their last day (`ai_tries`) |
-| Staff roles and permissions, and open invitations to them or from them (revoked) | `router_keys`, `audit_logs`, `events` |
+| Staff roles and permissions, and open invitations to them or from them (revoked) | `router_keys`, `audit_logs` (also what they called a key when they made it), `events` |
 
 - Nobody can remove themselves, and whoever removes someone is locked and checked again in the transaction. So there's
   always an Admin left, also when two people remove each other at once.

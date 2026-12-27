@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 export default async function OwnKeysPage() {
   const { data, frame } = await openPage("/me/keys", async (db, { userId, now }) => {
     const env = await readRuntimeEnv();
-    return loadOwnKeys(db, userId, { readUse: getCodeUse, readKeyUse: (routerId) => readKeyUse(env, routerId), canMake: keyMaker(env) !== null && routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null }, now);
+    const canTurnOff = routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null;
+    return loadOwnKeys(db, userId, { readUse: getCodeUse, readKeyUse: (routerId) => readKeyUse(env, routerId), canMake: canTurnOff && keyMaker(env) !== null, canTurnOff }, now);
   });
   return (
     <DashboardFrame {...frame}>

@@ -200,7 +200,7 @@ export const PAGES = {
     variants: [
       { name: "a fellow's level and entries", path: "/admin/badges/{user:maya.okafor@example.com}", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "the same by week", path: "/admin/badges/{user:maya.okafor@example.com}?by=week", expect: STAFF_ONLY },
-      { name: "someone who isn't a fellow", path: `/admin/badges/${PROFILES.partner}`, expect: { ...STAFF_ONLY, staff: status(404) } },
+      { name: "someone who isn't a fellow", path: "/admin/badges/{user:tomas.reyes@example.com}", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
   "/teaching/badges": {

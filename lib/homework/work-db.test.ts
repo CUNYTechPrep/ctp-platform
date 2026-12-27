@@ -552,6 +552,10 @@ describe("the weekly entry", () => {
     const late = await db.user.create({ data: { name: "late", role: "FELLOW", email: `late-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `new-${RUN}` } });
     try {
       expect(await named()).toEqual(["ana", "bo", "late"]);
+      // Two of the same name have their logins, also when they're in different sections.
+      await db.user.update({ where: { id: late.id }, data: { name: "Ana" } });
+      expect((await named()).sort()).toEqual([`Ana (new-${RUN})`, `ana (ana-${RUN})`, "bo"]);
+      await db.user.update({ where: { id: late.id }, data: { name: "late" } });
       await db.profile.createMany({ data: [{ userId: late.id, visibility: "PRIVATE" }, { userId: people.ana!.id, visibility: "PLATFORM" }] });
       expect(await named()).toEqual(["ana", "bo"]);
       await db.profile.update({ where: { userId: people.ana!.id }, data: { visibility: "PRIVATE" } });

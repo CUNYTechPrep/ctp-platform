@@ -19,10 +19,10 @@ export type WorkOnPage = Pick<Work, "body" | "language" | "drafts" | "answers">;
 export const MAX_CHANGES = 8;
 export const MAX_CHANGE_CHARS = 200;
 
-/** Says if a text is another one. Spaces don't count. */
-function fingerprint(text: string): string {
+/** Says if a text is another one. Spaces don't count in writing. In code they can, so there only the ones at the end of a line don't. */
+function fingerprint(text: string, isCode = false): string {
   let hash = 5381;
-  const squeezed = text.replace(/\s+/g, "");
+  const squeezed = isCode ? text.replace(/[^\S\n]+$/gm, "").trimEnd() : text.replace(/\s+/g, "");
   for (let at = 0; at < squeezed.length; at += 1) hash = (Math.imul(hash, 33) ^ squeezed.charCodeAt(at)) >>> 0;
   return `${squeezed.length}-${hash.toString(36)}`;
 }
@@ -36,7 +36,7 @@ const seenDiagram = ({ title, diagram, explanation }: DesignAnswer, at: number):
   arrows: diagram.edges.map(({ id: _id, ...arrow }) => arrow),
 });
 
-export const seeWork = ({ body, language, drafts, answers }: WorkOnPage): SeenWork => ({ words: fingerprint(language ? (drafts[language] ?? "") : body), diagrams: answers.map(seenDiagram) });
+export const seeWork = ({ body, language, drafts, answers }: WorkOnPage): SeenWork => ({ words: language ? fingerprint(drafts[language] ?? "", true) : fingerprint(body), diagrams: answers.map(seenDiagram) });
 
 /** The diagrams moved up because one was removed. `move` gives the new place of each, or null. */
 export const moveSeen = ({ diagrams, ...seen }: SeenWork, move: (at: number) => number | null): SeenWork => ({ ...seen, diagrams: diagrams.map((one) => ({ ...one, at: one.at === null ? null : move(one.at) })) });

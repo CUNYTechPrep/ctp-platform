@@ -16,12 +16,32 @@ import type { KeyKind } from "@/lib/ai/router-keys";
 import { copyText } from "@/lib/copy-text";
 import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
 
+const MAKING = "Your key is being made, and you only see it here. Leave anyway?";
 const LEAVING = "You won't see this key again. Leave without saving it?";
 const KINDS: Record<KeyKind, { name: string; about: string }> = {
   CODE: { name: "Claude Code", about: "It works for Claude Code and nothing else." },
   MODELS: { name: "The other models", about: "For code you write that calls a model. It doesn't work for Claude Code." },
 };
 const SITES: Record<KeyEnvironment, string> = { STAGING: "Where your team tries things first.", PRODUCTION: "The live site of your project." };
+
+/** Asks before they leave this page, for as long as `losing` says so. The question for closing the tab is the browser's own. */
+function useAskBeforeLeaving(losing: () => boolean, question: string) {
+  const now = useRef(losing);
+  useEffect(() => {
+    now.current = losing;
+  });
+  useEffect(() => {
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (now.current()) event.preventDefault();
+    };
+    const stopAsking = askBeforeLeaving(() => now.current(), undefined, question);
+    window.addEventListener("beforeunload", onLeave);
+    return () => {
+      stopAsking();
+      window.removeEventListener("beforeunload", onLeave);
+    };
+  }, [question]);
+}
 
 type Made = { value: string; name: string; expires: string | null };
 
@@ -34,6 +54,7 @@ export function NewKey({ team, lastDay }: { /** Null for a key of their own. */ 
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const id = useId();
+  useAskBeforeLeaving(() => busy, MAKING);
 
   async function make(event: FormEvent) {
     event.preventDefault();
@@ -76,7 +97,7 @@ export function NewKey({ team, lastDay }: { /** Null for a key of their own. */ 
         {error && <p role="alert" className="text-sm font-medium">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>{busy ? "Making the key..." : "Make the key"}</Button>
-          <Button asChild variant="outline"><Link href="/me/keys">Cancel</Link></Button>
+          {busy ? <Button type="button" variant="outline" disabled>Cancel</Button> : <Button asChild variant="outline"><Link href="/me/keys">Cancel</Link></Button>}
         </div>
       </form>
     </section>
@@ -109,19 +130,8 @@ export function ShownKey({ made: { value, name, expires }, team }: { made: Made;
   const box = useRef<HTMLInputElement>(null);
   const id = useId();
 
-  useEffect(() => {
-    box.current?.focus();
-    // The browser's own question, for closing the tab or another site.
-    const onLeave = (event: BeforeUnloadEvent) => {
-      if (!saved.current) event.preventDefault();
-    };
-    const stopAsking = askBeforeLeaving(() => !saved.current, undefined, LEAVING);
-    window.addEventListener("beforeunload", onLeave);
-    return () => {
-      stopAsking();
-      window.removeEventListener("beforeunload", onLeave);
-    };
-  }, []);
+  useAskBeforeLeaving(() => !saved.current, LEAVING);
+  useEffect(() => box.current?.focus(), []);
 
   function finish() {
     saved.current = true;

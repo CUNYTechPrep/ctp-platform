@@ -633,6 +633,35 @@ export const ChangingTheDrawingInBetween: Story = {
   },
 };
 
+/** The same when a diagram goes while the interviewer is still answering. */
+export const RemovingADrawingWhileItAnswers: Story = {
+  tags: ["!design-system"],
+  args: ChangingTheDrawingInBetween.args,
+  decorators: WithTheInterviewer.decorators,
+  beforeEach: () => {
+    const after = inOneChat("One moment.", { draw: false })();
+    const answer = post.getMockImplementation()!;
+    // It waits until the first diagram is gone.
+    post.mockImplementation(async (path, body) => {
+      if ((body as { text?: string }).text === "Is this enough?") await waitFor(() => expect(within(document.body).queryByRole("tab", { name: "Diagram 1: Books (Tables)" })).toBeNull());
+      return answer(path, body);
+    });
+    return after;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const say = (text: string) => userEvent.type(canvas.getByLabelText("Your message"), `${text}{Enter}`);
+    const sent = () => post.mock.calls.filter(([path]) => path.endsWith("/chat")).map(([, body]) => body as { changed?: string[] });
+    await say("Is this enough?");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
+    await expect(await canvas.findByText("One moment.")).toBeVisible();
+    await say("And now?");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await expect(sent()[1]!.changed).toEqual(["Removed what was Diagram 1, Books", "What was Diagram 2, Loans is Diagram 1 now"]);
+  },
+};
+
 /** What they didn't put in goes along with the next message, so the interviewer knows. */
 export const AskingAboutADrawing: Story = {
   tags: ["!design-system"],

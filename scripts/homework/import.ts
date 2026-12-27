@@ -48,5 +48,5 @@ if (args.includes("--send")) {
   const body = (await response.json().catch(() => ({}))) as { message?: string; errors?: Record<string, string[]>; problems?: { slug: string; week: number; version: number; change: string }[] };
   if (!response.ok) stop(body.errors ?? { [url]: [body.message ?? `The platform answered ${response.status}.`] });
   for (const { slug, week, version, change } of body.problems ?? []) console.log(`week ${week} ${slug}: ${change}, version ${version}`);
-  console.log("New versions are drafts. They go out when each section's class starts, unless an instructor picks another time.");
+  console.log("New versions are drafts. They go out when each section's class starts, unless an instructor picks another time. Where that class already started, press Publish now.");
 }

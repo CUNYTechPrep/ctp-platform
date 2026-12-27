@@ -225,7 +225,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 - **A paused key** stops them from making a new one, and from turning that key off. Otherwise they could go around staff
 - **Shown once:** the key is in the answer to `POST /api/me/keys` and then only in that page's memory. The page asks before they leave
 - **Turning one off** is `POST /api/me/keys/off`, with our UUID. The router's id never goes to the page
-- They pick a name, which staff see too. The router never gets it. Removing the account takes the names away
+- They pick a name, which staff see too. The router never gets it. Removing the account takes the names off the keys. The audit log keeps the name in the entry about making it
 - Refusals don't say which backend is full or by how much. That's for staff
 - **A key that shares can't go to someone else.** `sharedRefusal()` asks the router at that moment, and not the list that pages keep for a minute.
   When the router doesn't answer, or doesn't list the key, it stays where it is. One that's not in the list can still be taken off its owner

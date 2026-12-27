@@ -14,7 +14,7 @@ import { itemsOf, loadOut } from "../homework/out";
 import { dueAt } from "../homework/weeks";
 import { TRACK_LABELS, type TrackName } from "../permissions";
 import { runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
-import { names, type EntryWeek } from "./standing";
+import { names, plain, type EntryWeek } from "./standing";
 
 const placesOf = (now: Date) => ({ ...fellowPlaces(now), select: { ...fellowPlaces(now).select, cohortId: true } });
 
@@ -91,8 +91,8 @@ export async function loadEntrySemesters(db: Db, manager: Manager, person: { id:
 async function loadThanks(db: Db, manager: Manager, person: { id: string; name: string; githubLogin: string | null }, { semesterId, track }: { semesterId: string; track: TrackName }, now: Date): Promise<Thanks[]> {
   const name = person.name.trim();
   // The way it's written inside the JSON. Without it, a name with a quote would never be found.
-  const inJson = (text: string) => JSON.stringify(text.toLowerCase()).slice(1, -1);
-  const wanted = [name, person.githubLogin ?? ""].filter(Boolean).map(inJson);
+  const inJson = (text: string) => JSON.stringify(plain(text)).slice(1, -1);
+  const wanted = [name, person.githubLogin ?? ""].map(inJson).filter(Boolean);
   if (wanted.length === 0) return [];
   // The entries of a whole track are big, so the database only sends the part about who helped, and only of the ones with the name in it.
   const [rows, sameName] = await Promise.all([
@@ -100,7 +100,7 @@ async function loadThanks(db: Db, manager: Manager, person: { id: string; name: 
       SELECT s."id", s."userId", i."week", s."claims"->'kudos' AS "kudos"
       FROM "submissions" s JOIN "homework_items" i ON i."id" = s."itemId"
       WHERE i."semesterId" = ${semesterId} AND i."track"::text = ${track} AND i."kind"::text = 'ENTRY' AND s."status"::text = 'SUBMITTED' AND s."userId" <> ${person.id}
-        AND EXISTS (SELECT 1 FROM unnest(${wanted}::text[]) AS w WHERE position(w IN lower(s."claims"->>'kudos')) > 0)
+        AND EXISTS (SELECT 1 FROM unnest(${wanted}::text[]) AS w WHERE position(w IN regexp_replace(lower(s."claims"->>'kudos'), '[[:space:]]+', ' ', 'g')) > 0)
       ORDER BY i."week" DESC, s."id"`,
     name ? db.user.count({ where: { id: { not: person.id }, name: { equals: name.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" }, sectionMemberships: { some: { role: "FELLOW", section: { semesterId } } } } }) : 0,
   ]);

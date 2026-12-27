@@ -10,6 +10,7 @@ import { typeOf, type DiagramType } from "@/lib/homework/diagram-types";
 import { isTheirs, WILL_DRAW, type ChatLine, type DrawnHere } from "@/lib/homework/interview-state";
 import { movedSeen, placesBetween } from "@/lib/homework/kept-chat";
 import { drawChatKey, pageClosed } from "@/lib/homework/kept-draw-chat";
+import { moveSeen, type SeenWork } from "@/lib/homework/work-changes";
 
 /** One of their drawings. `key` stays the same while the page is open, also when an earlier one is removed. */
 export type DeskDrawing = { key: number; title: string; diagram: Diagram };
@@ -38,6 +39,8 @@ export type ChatDrawing = Pick<Desk, "drawings" | "type"> & {
   hasOld: boolean;
   /** To call when a message goes out. Says which one is open, from 1, and remembers what the numbers mean until the answer is here. */
   sending: () => number;
+  /** What the interviewer saw when the message went out, with each drawing where it is now. */
+  sinceSent: (seen: SeenWork) => SeenWork;
   /** What to show under a reply. */
   shown: (line: ChatLine) => DrawnHere | null;
   /** Draws what they said, under the reply they got. `diagram` counts from 1, as it was when the message went out. */
@@ -127,6 +130,7 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
       sentKeys.current = keys;
       return at + 1;
     },
+    sinceSent: (seen) => moveSeen(seen, (place) => placeOf(sentKeys.current[place] ?? -1)),
     shown: ({ position, drawn }) => (drawn ? { ...drawn, answer: drawn.answer ?? (position === asking ? null : pageClosed) } : null),
     draw: (said, diagram) => drawIn(sentKeys.current[diagram - 1] ?? desk.open, said),
     only: async (text) => {

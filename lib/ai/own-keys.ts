@@ -139,7 +139,7 @@ const KEYS = { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
 const theirs = (userId: string) => ({ where: onTeam(userId), orderBy: [{ cohort: { startsOn: { sort: "desc" as const, nulls: "last" as const } } }, { name: "asc" as const }], select: { id: true, name: true, semester: { select: SEMESTER_NAME }, keys: KEYS } });
 
 /** Everything on their page about keys. `readKeyUse` is asked for each key that isn't off. */
-export async function loadOwnKeys(db: Db, userId: string, { readUse, readKeyUse, canMake }: { readUse: () => Promise<CodeUse>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys and turn them off. */ canMake: boolean }, now = new Date()): Promise<{ own: OwnKeys; teams: OwnKeys[] }> {
+export async function loadOwnKeys(db: Db, userId: string, { readUse, readKeyUse, canMake, canTurnOff }: { readUse: () => Promise<CodeUse>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys. */ canMake: boolean; /** It can turn them off, which it can also do without making any. */ canTurnOff: boolean }, now = new Date()): Promise<{ own: OwnKeys; teams: OwnKeys[] }> {
   const [mine, teams, refusal, use] = await Promise.all([db.routerKey.findMany({ where: { userId }, ...KEYS }), db.team.findMany(theirs(userId)), mayMake(db, userId, null), readUse()]);
   const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
   const all = [...mine, ...teams.flatMap(({ keys }) => keys)];
@@ -149,7 +149,7 @@ export async function loadOwnKeys(db: Db, userId: string, { readUse, readKeyUse,
     team,
     keys: rows.map(({ id, routerId, name, kind, environment }): OwnKey => {
       const key = known.get(routerId);
-      return { id, name: nameOf(name, kind), kind, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canMake && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, partner: onPartners.has(routerId) };
+      return { id, name: nameOf(name, kind), kind, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, partner: onPartners.has(routerId) };
     }),
     limits: limitsFor(rows.flatMap(({ routerId, name, kind }) => { const key = known.get(routerId); return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : []; })),
     whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : whyNoMore(rows, use, now),
