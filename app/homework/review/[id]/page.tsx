@@ -12,9 +12,11 @@ import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { ReadCode } from "@/components/homework/read-code";
 import { ShareFlag } from "@/components/homework/share-flag";
+import { SolutionBox } from "@/components/homework/solution-box";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { loadReviewedWork } from "@/lib/homework/review";
 import { FLAG_FILTERS } from "@/lib/homework/share-state";
+import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime } from "@/lib/homework/weeks";
 
 export const metadata: Metadata = { title: "A fellow's homework | CTP Engineering Platform" };
@@ -25,7 +27,10 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
   const { id } = await params;
   // Set when they came from the list of flagged answers.
   const flagged = firstOf((await searchParams).flagged);
-  const work = await withHomeworkReader(`/homework/review/${encodeURIComponent(id)}`, async ({ viewer, canWork }, db) => ({ ...((await loadReviewedWork(db, viewer, id, new Date())) ?? notFound()), canWork }));
+  const work = await withHomeworkReader(`/homework/review/${encodeURIComponent(id)}`, async ({ viewer, canWork }, db) => {
+    const work = (await loadReviewedWork(db, viewer, id, new Date())) ?? notFound();
+    return { ...work, canWork, solution: work.own ? null : await loadSolution(db, viewer, work.versionId) };
+  });
   const when = work.submittedAt ? `Turned in ${formatClassTime(work.submittedAt)}.` : "Not turned in yet. This is their draft so far.";
 
   // The other pages show the newest cohort, so older work has nothing to go back to.
@@ -44,6 +49,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
         <div className="grid min-w-0 content-start gap-6">
           <ProblemText>{work.prompt}</ProblemText>
           {work.appMap && <AppMap map={work.appMap} />}
+          {work.solution && <SolutionBox {...work.solution} language={work.code[0]?.language} />}
         </div>
         <div className="grid min-w-0 content-start gap-6">
           <section aria-labelledby="work" className="grid gap-3">
