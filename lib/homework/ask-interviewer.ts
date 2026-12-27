@@ -42,7 +42,19 @@ const AFTER = {
 };
 const OVER = "You asked both and they answered, so the interview is over. They can still ask about the problem.";
 
-const LABELS: Record<ReplyKind, string> = {
+/** There's a drawing beside the chat, and describe-drawing.ts draws in it. This only decides if a message has something for it. */
+const DRAWS = (what: string) => `Next to this chat is their drawing, and a tool that draws in it. The tool reads the same message, draws only what they said, and shows them the change. You decide if a message goes to it, with draw:
+- draw is true when they say that something is in their design, or tell you to add, change, connect, rename or remove something. "There's a ${what} for the photos" and "connect the two" both do.
+- draw is false when they ask something, also when it names a ${what}. "Should there be a cache?" and "do I need an owners table?" are questions, so only answer them.
+- When a message does both, draw is true and you answer the question. Say nothing about the part that's drawn.
+- When they only say what to draw, use the label drawing and leave reply empty.
+- "What should I draw?" is theirs to decide. Set draw to false and ask them something about the problem that gets them going. Never name or suggest a ${what} they didn't name.
+- When you can't tell, set draw to false, answer, and ask if they want it drawn.
+- A message that answers a question of yours, such as why they picked something, is only drawn when it also tells you to change the drawing or names something new in their design.
+What <work> says is in their drawing now. <not_in_drawing> has the last changes the tool showed, which they didn't put in.`;
+
+const LABELS: Record<ReplyKind | "DRAWING", string> = {
+  DRAWING: "drawing: they only said what to draw, so reply is empty",
   ANSWER: `answer: answers what they asked, ${MAX_ANSWER_WORDS} words at most`,
   QUESTION: `question: asks them one thing, ${MAX_QUESTION_WORDS} words at most, with a question in it`,
   CLOSING: `closing: asks what the finished work costs, or what breaks it, ${MAX_QUESTION_WORDS} words at most, with a question in it`,
@@ -62,27 +74,35 @@ export type InterviewQuestion = {
   closing: boolean;
   /** The closing question that this message comes after. An answer to the first gets the second one, and an answer to the last ends the interview. */
   answering?: "first" | "last" | null;
+  /** What they can draw next to the chat, if anything. */
+  draws?: "tables" | "system" | null;
+  /** Changes they were shown last and didn't put in. */
+  notPutIn?: string[];
   /** A TA or an instructor trying it out. */
   looking?: boolean;
 };
 
 export type InterviewReply = Tokens &
   (
-    | { result: "said"; kind: ReplyKind; text: string; covered: boolean }
+    /** `draw` when there's something in their message to draw. */
+    | { result: "said"; kind: ReplyKind; text: string; covered: boolean; draw: boolean }
+    /** They only said what to draw. */
+    | { result: "draw" }
     /** They answered the last closing question. */
-    | { result: "answered" }
+    | { result: "answered"; draw: boolean }
     | { result: "trouble" }
     /** It answered, and nothing in it could be shown. */
     | { result: "nothing-to-show" }
     | { result: "unavailable" }
   );
 
-export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
+export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
   const { facts, theirsToDecide, closingNote } = notes.interview!;
   const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
   // The same in every message, for every fellow with this problem, so it comes first.
   const fixed = [
     RULES.replace("STUCK_RULE", looking ? NO_BUTTON : TO_THE_BUTTON),
+    ...(draws ? [DRAWS(draws === "system" ? "server" : "table")] : []),
     `The problem:\n${prompt}`,
     ...(map ? [`Map of the app:\n${describeMap(map)}`] : []),
     `Facts:\n${list(facts.map(({ question, answer }) => `${question} ${answer}`))}`,
@@ -93,20 +113,20 @@ export function interviewMessages({ prompt, map, notes, work, lines, now, allowe
     ...(work.language ? [`They're writing ${work.language === "python" ? "Python" : "TypeScript"}.`] : []),
     ...(neverSay.length > 0 ? [`Never say: ${neverSay.join("; ")}`] : []),
     ...(closing ? [`They pressed "I'm done". Closing note, for you only: ${closingNote}\nIn all, ask one closing question about what it costs and one about what breaks it. ${answering ? AFTER[answering] : allowed.includes("CLOSING") ? "" : OVER}`.trimEnd()] : []),
-    `Label your reply with one of these:\n${list(allowed.map((kind) => LABELS[kind]))}`,
+    `Label your reply with one of these:\n${list([...allowed, ...(draws && now.kind === "MESSAGE" ? (["DRAWING"] as const) : [])].map((kind) => LABELS[kind]))}`,
   ].join("\n\n");
 
   const before = lines.map(({ kind, text }): RouterMessage => (isTheirs(kind) ? { role: "user", content: theirWords("message", text) } : { role: "assistant", content: text }));
   const last = now.kind === "DONE" ? 'They pressed "I\'m done".' : theirWords("message", now.text);
-  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${last}` }];
+  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${last}` }];
 }
 
-const replyShape = (allowed: ReplyKind[], answering: boolean) => ({
+const replyShape = (allowed: ReplyKind[], answering: boolean, draws: boolean) => ({
   name: "interview_reply",
   schema: {
     type: "object",
-    properties: { kind: { type: "string", enum: allowed.map((kind) => kind.toLowerCase()) }, reply: { type: "string" }, covered: { type: "boolean" }, in_trouble: { type: "boolean" }, ...(answering ? { answered: { type: "boolean" } } : {}) },
-    required: ["kind", "reply", "covered", "in_trouble", ...(answering ? ["answered"] : [])],
+    properties: { kind: { type: "string", enum: [...allowed.map((kind) => kind.toLowerCase()), ...(draws ? ["drawing"] : [])] }, reply: { type: "string" }, covered: { type: "boolean" }, in_trouble: { type: "boolean" }, ...(answering ? { answered: { type: "boolean" } } : {}), ...(draws ? { draw: { type: "boolean" } } : {}) },
+    required: ["kind", "reply", "covered", "in_trouble", ...(answering ? ["answered"] : []), ...(draws ? ["draw"] : [])],
     additionalProperties: false,
   },
 });
@@ -120,23 +140,27 @@ export async function askInterviewer(ask: AskRouter, question: InterviewQuestion
   const neverSay = stillUnsaid(question.notes.neverSay, said);
   const messages = interviewMessages(question, neverSay);
   const tokens = noTokens();
+  // A press of a button has nothing to draw.
+  const draws = Boolean(question.draws) && question.now.kind === "MESSAGE";
 
   // Asked once more when a check fails, with what was wrong.
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const answer = await ask({ messages, reply: replyShape(question.allowed, Boolean(question.answering)) });
+    const answer = await ask({ messages, reply: replyShape(question.allowed, Boolean(question.answering), draws) });
     addTokens(tokens, answer);
     if (!answer.ok) {
       if (answer.reason === "unavailable") return { result: "unavailable", ...tokens };
       continue;
     }
-    const { kind: label, reply, covered, answered, in_trouble: trouble } = (answer.json ?? {}) as { kind?: unknown; reply?: unknown; covered?: unknown; answered?: unknown; in_trouble?: unknown };
+    const { kind: label, reply, covered, answered, draw: wantsDrawing, in_trouble: trouble } = (answer.json ?? {}) as { kind?: unknown; reply?: unknown; covered?: unknown; answered?: unknown; draw?: unknown; in_trouble?: unknown };
     if (trouble === true) return { result: "trouble", ...tokens };
-    if (question.answering === "last" && answered === true) return { result: "answered", ...tokens };
+    const draw = draws && (wantsDrawing === true || label === "drawing");
+    if (question.answering === "last" && answered === true) return { result: "answered", draw, ...tokens };
+    if (draws && label === "drawing" && !(question.answering && answered === true)) return { result: "draw", ...tokens };
     const kind = question.allowed.find((allowed) => allowed.toLowerCase() === label);
     const text = typeof reply === "string" ? reply.trim() : "";
     // An answer that asks the closing question again needs the room of a question, and the question.
     const problems = kind ? [...replyProblems(question.answering && kind === "ANSWER" ? "QUESTION" : kind, text, neverSay), ...(question.answering === "first" ? secondProblems(kind, answered) : [])] : ["Its label isn't one you can use now."];
-    if (kind && problems.length === 0) return { result: "said", kind, text, covered: covered !== false, ...tokens };
+    if (kind && problems.length === 0) return { result: "said", kind, text, covered: covered !== false, draw, ...tokens };
     messages.push({ role: "assistant", content: text || "(nothing)" }, { role: "user", content: `The page didn't show that reply. ${problems.join(" ")} Write another one.` });
   }
   return { result: "nothing-to-show", ...tokens };

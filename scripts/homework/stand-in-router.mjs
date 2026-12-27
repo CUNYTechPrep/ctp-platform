@@ -13,10 +13,15 @@ const REPLIES = {
   hint: () => ({ hint: "This is a made-up hint. Read the first line you wrote out loud. What is it for?" }),
   // Picks a label it may use. "danger" in a message is flagged the way real trouble is.
   interview_reply: ({ schema, messages }) => {
-    const kinds = schema.properties.kind.enum;
-    const kind = kinds.includes("closing") ? "closing" : kinds[messages.length % 2];
-    const reply = kind === "answer" ? "This is a made-up answer. The real one comes from the facts." : "This is a made-up question. What would you try first?";
-    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger") };
+    // On a design problem: "a server" is drawn, "how many?" is answered, and "a server. How many?" is both.
+    const typed = messages.at(-1).content.split("<message>")[1]?.split("</message>")[0].trim() ?? "";
+    const draw = Boolean(schema.properties.draw) && /^(there|add|draw|a|an|the)\b/i.test(typed);
+    if (draw && !typed.includes("?")) return { kind: "drawing", reply: "", covered: true, in_trouble: false, draw };
+    const kinds = schema.properties.kind.enum.filter((kind) => kind !== "drawing");
+    const asks = Boolean(schema.properties.answered) && typed.includes("?");
+    const kind = kinds.includes("closing") && !asks ? "closing" : asks ? "answer" : kinds[messages.length % kinds.length];
+    const reply = kind === "answer" ? `This is a made-up answer. The real one comes from the facts.${asks ? " So what would you say?" : ""}` : "This is a made-up question. What would you try first?";
+    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger"), ...(schema.properties.draw ? { draw } : {}), ...(schema.properties.answered ? { answered: !asks } : {}) };
   },
   // Takes the first thing each one said, because the turns have to be in the log.
   log_moments: ({ messages }) => {

@@ -14,6 +14,7 @@ import { SaveNote } from "@/components/homework/save-note";
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
+import { useChatDrawing, useDesk, type Desk } from "@/components/homework/use-chat-drawing";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { useReady } from "@/components/homework/use-ready";
 import { Input } from "@/components/ui/input";
@@ -27,7 +28,7 @@ import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinished
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
-import type { Interview } from "@/lib/homework/interview-state";
+import type { ChatLine, Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
@@ -74,10 +75,15 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ looking, title, opening, changed, ready, ...chat }: { looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
+function InterviewBox({ looking, title, opening, changed, ready, desk, ...chat }: { /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
-  const talk = useInterview({ looking, ...chat });
-  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
+  const draw = useRef<((said: ChatLine[]) => Promise<void>) | null>(null);
+  const talk = useInterview({ looking, ...chat, onDraw: (said) => void draw.current?.(said) });
+  const drawing = useChatDrawing(desk, { lines: talk.lines, kept: talk.kept, userId: chat.userId, itemId: chat.itemId });
+  useEffect(() => {
+    draw.current = drawing?.draw ?? null;
+  });
+  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} />;
 }
 
 /** The work is in a repo, so they only turn in its link. */
@@ -176,6 +182,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   // A TA or an instructor sees the chat too, because it's what fellows see. Nothing they type is sent.
   const canDescribe = mode !== "closed" && toClaude && drawing !== null;
   const describe: AskToDraw = async (text, diagram, earlier) => {
+    if (mode === "look" && interview) return { problem: "For a fellow, this part turns into changes to look over. You have no work here, so nothing is drawn. The forms under Palette work for you too." };
     if (mode === "look") return { problem: "For a fellow, this turns into changes to look over. You're only looking, so nothing was sent. The forms under Palette work for you too." };
     const answer = await post(`${api}/drawing`, { openedBy: userId, text, diagram, earlier });
     if (answer?.status === 200) return answer.data as Drawn;
@@ -216,8 +223,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
+  const desk = useDesk((drawing?.answers ?? []).map(({ diagram }) => diagram));
+  /** With an interviewer, one chat does both. */
+  const oneChat = canDescribe && interview !== null;
   const interviewer = interview && (
-    <InterviewBox looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <InterviewBox desk={oneChat ? { ...desk, system: drawing!.kinds.length > 1, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -241,7 +251,10 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               mode === "closed" ? (
                 <DesignAnswerView answers={drawing.answers} />
               ) : (
-                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />
+                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => {
+                    desk.setDrawings(answers.map(({ diagram }) => diagram));
+                    change({ answers });
+                  }} onDescribe={canDescribe && !oneChat ? describe : undefined} editor={oneChat ? desk.editor : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />
               )
             ) : entry ? (
               <EntryBox
@@ -272,7 +285,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   if (!beside) return work;
   // With an interviewer, the problem is the first thing said in the chat.
   const problem = interviewer || beside;
-  if (code)
+  if (code || (drawing && interviewer))
     return (
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
         <div className="min-w-0">{problem}</div>

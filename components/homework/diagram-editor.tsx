@@ -41,6 +41,8 @@ export type DiagramEditorProps = {
   onDescribe?: AskToDraw;
   /** Where the browser keeps that chat. */
   keptChat?: KeptDrawChat;
+  /** For a chat somewhere else on the page, which draws in it too. It gets the way to put in a whole drawing. */
+  onReady?: (replace: (diagram: Diagram, said: string) => void) => void;
 };
 
 /** Keeps what they changed in an open form. False when it can't be kept the way they typed it, and the form says why. */
@@ -319,7 +321,7 @@ const hasMouse = () => window.matchMedia("(pointer: fine)").matches;
 /** The same one each time, or React Flow would start over on every render. */
 const SNAP: [number, number] = [GRID, GRID];
 
-function Editor({ initial, kinds, label, title = label, onChange, onDescribe, keptChat }: DiagramEditorProps) {
+function Editor({ initial, kinds, label, title = label, onChange, onDescribe, keptChat, onReady }: DiagramEditorProps) {
   const [start] = useState(() => toFlow(onGrid(initial)));
   const [nodes, setNodes, onNodesChange] = useNodesState<DiagramFlowNode>(start.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
@@ -464,6 +466,10 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
     setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1 }), 50);
   }
 
+  useEffect(() => {
+    onReady?.(replaceWith);
+  });
+
   function removePiece(id: string) {
     say(`Removed ${nameOf(id)}.`);
     setNodes((all) => all.filter((node) => node.id !== id));
@@ -556,7 +562,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
           onKeyDown={deleteWithKey}
           className={cn("ctp-diagram ctp-diagram--edit h-96 overflow-hidden rounded-lg border border-border bg-background outline-none", onDescribe && "lg:h-full", connecting && "ctp-diagram--connecting")}
           role="group"
-          aria-label={`${label}. ${onDescribe ? "Say what to draw in the chat next to it, or use the forms under Palette." : "Everything here can also be done with the forms below."}`}
+          aria-label={`${label}. ${onDescribe ? "Say what to draw in the chat next to it, or use the forms under Palette." : onReady ? "Say what to draw in the chat, or use the forms under Palette, below." : "Everything here can also be done with the forms below."}`}
         >
           <ReactFlow
             nodes={nodes}
@@ -613,7 +619,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
       </div>
       <p className="text-sm text-muted-foreground">
         Double-click a {kinds.length > 1 ? "piece" : "table"} or an arrow to change it. Drag a {kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. To draw an arrow, click a {kinds.length > 1 ? "piece" : "table"} once and drag from a dot on it to a dot on another.
-        {onDescribe ? " Palette has forms for all of it." : " The forms do the same without a mouse."}
+        {onDescribe || onReady ? " Palette has forms for all of it." : " The forms do the same without a mouse."}
         {kinds.includes("table") && " An arrow between two tables is dashed until it's on a column."}
       </p>
       {refused && (
@@ -621,7 +627,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
           {refused}
         </p>
       )}
-      {onDescribe ? tab === "chat" && <DrawingInWords diagram={fromFlow(nodes, edges)} /> : forms}
+      {onDescribe ? tab === "chat" && <DrawingInWords diagram={fromFlow(nodes, edges)} /> : onReady ? <div className="grid gap-4"><h3 className="font-semibold">Palette</h3>{forms}</div> : forms}
       <p role="status" className="sr-only">
         {said}
       </p>

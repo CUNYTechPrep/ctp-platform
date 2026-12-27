@@ -1,11 +1,12 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
 import { DiagramView } from "@/components/homework/diagram-view";
+import type { Desk } from "@/components/homework/use-chat-drawing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +15,7 @@ import { MAX_DIAGRAMS, MAX_EXPLANATION_CHARS } from "@/lib/homework/design-limit
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import { readDrawChats, writeDrawChats, type DrawMessage, type KeptDrawChat } from "@/lib/homework/kept-draw-chat";
 import { setBeforeSessions } from "@/lib/homework/kept-sessions";
-import type { DiagramKind } from "@/lib/homework/diagram";
+import type { Diagram, DiagramKind } from "@/lib/homework/diagram";
 
 type Row = DesignAnswer & { key: number };
 const blank = (): DesignAnswer => ({ title: "", diagram: { nodes: [], edges: [] }, explanation: "" });
@@ -39,7 +40,7 @@ function toBrowser(key: string, value: string | null): boolean {
 }
 
 /** A design answer to fill in: one to five drawings, each with a title and what it shows. */
-export function DesignAnswerEditor({ title: exercise, initial, kinds, onChange, onDescribe, chatKey }: { /** The exercise's title. */ title?: string; initial: DesignAnswer[]; kinds: DiagramKind[]; onChange: (answers: DesignAnswer[]) => void; onDescribe?: AskToDraw; /** What the browser keeps the chats about the drawings under. */ chatKey?: string }) {
+export function DesignAnswerEditor({ title: exercise, initial, kinds, onChange, onDescribe, chatKey, editor }: { /** The exercise's title. */ title?: string; initial: DesignAnswer[]; kinds: DiagramKind[]; onChange: (answers: DesignAnswer[]) => void; onDescribe?: AskToDraw; /** What the browser keeps the chats about the drawings under. */ chatKey?: string; /** For a chat somewhere else on the page: gets how to put in a whole drawing, by its place in the answer. */ editor?: RefObject<Desk["replace"] | null> }) {
   const nextKey = useRef(Math.max(initial.length, 1));
   const [rows, setRows] = useState<Row[]>(() => (initial.length > 0 ? initial : [blank()]).map((answer, key) => ({ ...answer, key })));
   // Drawings report on their own time, so each change starts from the newest rows.
@@ -51,6 +52,11 @@ export function DesignAnswerEditor({ title: exercise, initial, kinds, onChange, 
     onChange(next.map(({ title, diagram, explanation }) => ({ title, diagram, explanation })));
   }
   const change = (key: number, patch: Partial<DesignAnswer>) => update(newest.current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+
+  const replaces = useRef(new Map<number, (diagram: Diagram, said: string) => void>());
+  useEffect(() => {
+    if (editor) editor.current = (at, diagram, said) => replaces.current.get(newest.current[at]?.key ?? -1)?.(diagram, said);
+  }, [editor]);
 
   /** Each drawing's chat, by the key of its row. Read from the browser the first time one is asked for, when the rows are still the saved ones. */
   const chats = useRef<Map<number, DrawMessage[]> | null>(null);
@@ -93,7 +99,7 @@ export function DesignAnswerEditor({ title: exercise, initial, kinds, onChange, 
               <Label htmlFor={`title-${row.key}`}>Title</Label>
               <Input id={`title-${row.key}`} value={row.title} maxLength={120} onChange={(event) => change(row.key, { title: event.target.value })} />
             </div>
-            <DiagramEditor initial={row.diagram} kinds={kinds} label={name} title={exercise && (rows.length === 1 ? exercise : `${exercise}, diagram ${index + 1}`)} onChange={(diagram) => change(row.key, { diagram })} onDescribe={onDescribe} keptChat={chatKey ? keptFor(row.key, chatKey) : undefined} />
+            <DiagramEditor initial={row.diagram} kinds={kinds} label={name} title={exercise && (rows.length === 1 ? exercise : `${exercise}, diagram ${index + 1}`)} onChange={(diagram) => change(row.key, { diagram })} onDescribe={onDescribe} keptChat={chatKey ? keptFor(row.key, chatKey) : undefined} onReady={editor && ((replace) => void replaces.current.set(row.key, replace))} />
             <div className="grid gap-1.5">
               <Label htmlFor={`explanation-${row.key}`}>What it shows, and why you drew it this way</Label>
               <Textarea id={`explanation-${row.key}`} rows={5} value={row.explanation} maxLength={MAX_EXPLANATION_CHARS} onChange={(event) => change(row.key, { explanation: event.target.value })} />
