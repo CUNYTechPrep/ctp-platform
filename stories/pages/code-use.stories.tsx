@@ -191,7 +191,7 @@ export const StaffStopsKey: Story = {
     const send = spyOn(window, "fetch").mockImplementation(fn(answer({ ok: true }, 200)));
     const canvas = within(canvasElement);
     const screen = within(document.body);
-    const sent = (id: string, state: string) => expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/state", expect.objectContaining({ body: JSON.stringify({ routerId: id, state }) }));
+    const sent = (id: string, state: string, note?: string) => expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/state", expect.objectContaining({ body: JSON.stringify({ routerId: id, state, note }) }));
     const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     try {
       await expect(canvas.getByRole("rowheader", { name: /Key code-2 is turned off/ })).toBeVisible();
@@ -200,11 +200,19 @@ export const StaffStopsKey: Story = {
       await expect(await screen.findByRole("dialog")).toHaveTextContent("It isn't linked to anyone, so an app may be using it.");
       await expect(send).not.toHaveBeenCalled();
       await userEvent.click(screen.getByRole("button", { name: "Pause" }));
-      await sent("4", "paused");
+      await screen.findByRole("heading", { name: "Pause key code-4?" });
+      await expect(screen.getByRole("textbox", { name: "Why? You can leave this empty" })).toHaveFocus();
+      await expect(send).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Pause" }));
+      await sent("4", "paused", "");
       await closed();
       await userEvent.click(canvas.getByRole("button", { name: "Stop key code-4" }));
       await userEvent.click(await screen.findByRole("button", { name: "Turn off for good" }));
-      await sent("4", "off");
+      await screen.findByRole("heading", { name: "Turn off key code-4 for good?" });
+      await expect(screen.getByRole("button", { name: "Turn off for good" })).toBeDisabled();
+      await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "It leaked");
+      await userEvent.click(screen.getByRole("button", { name: "Turn off for good" }));
+      await sent("4", "off", "It leaked");
       await closed();
       await userEvent.click(canvas.getByRole("button", { name: "Resume key models-6" }));
       await expect(await screen.findByRole("dialog")).toHaveTextContent("Ana Ruiz uses it.");
@@ -322,14 +330,18 @@ export const RaisePromptLimit: Story = {
       await expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
       await userEvent.clear(box);
       await userEvent.type(box, "120000{Enter}");
-      await expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/prompt-limit", expect.objectContaining({ method: "PUT", body: JSON.stringify({ routerId: "1", tokens: 120_000 }) }));
+      await expect(send).not.toHaveBeenCalled();
+      await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "Long files");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/prompt-limit", expect.objectContaining({ method: "PUT", body: JSON.stringify({ routerId: "1", tokens: 120_000, note: "Long files" }) }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       // An empty box takes the key's own limit away.
       await userEvent.click(canvas.getByRole("button", { name: "Prompt limit of key models-6" }));
       await expect(screen.getByLabelText("Tokens in one prompt")).toHaveValue("90000");
       await userEvent.clear(screen.getByLabelText("Tokens in one prompt"));
+      await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "Project is done");
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
-      await expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/prompt-limit", expect.objectContaining({ body: JSON.stringify({ routerId: "6", tokens: null }) }));
+      await expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/prompt-limit", expect.objectContaining({ body: JSON.stringify({ routerId: "6", tokens: null, note: "Project is done" }) }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     } finally {
       send.mockRestore();
@@ -419,8 +431,10 @@ export const OwnLimits: Story = {
       await userEvent.clear(box);
       await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
       await expect(await dialog.findByRole("list", { name: "What changes" })).toHaveTextContent("Claude Code: $10.00 a month, like every key");
+      await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "Finals are over");
       await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-      await waitFor(() => expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/limits", expect.objectContaining({ method: "PUT", body: '{"routerId":"4","limits":{"code":null}}' })));
+      await waitFor(() => expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/limits", expect.objectContaining({ method: "PUT", body: '{"routerId":"4","limits":{"code":null},"note":"Finals are over"}' })));
     } finally {
       send.mockRestore();
     }

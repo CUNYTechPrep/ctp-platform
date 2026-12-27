@@ -17,6 +17,7 @@ import { backendName, mayChangeBackend, ownerOf, USE_ORDER, type Backend, type B
 import { routerWith, type Router } from "./create-router-key";
 import { ask, checkChange, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 import { routerIdSchema } from "./router-keys";
+import { auditNoteSchema } from "../admin/audit-note";
 
 const KEEP_MS = 60_000;
 export const accountIdSchema = z.string().regex(/^anthropic:[a-z0-9]{1,20}$/);
@@ -114,6 +115,7 @@ const money = amount.max(100_000_000).nullable();
 /** What staff can change about one backend. The owner's limit isn't here: that's the owner's. */
 const settingsSchema = z.strictObject({
   backend: backendIdSchema,
+  note: auditNoteSchema,
   set: z
     .strictObject({
       name: z.string().trim().min(1).max(40).regex(/^(?!sk-)/, "That looks like a key.").nullable(),
@@ -246,7 +248,7 @@ export async function changeBackends(db: Db, router: Router | null, { actorId, w
   if (problem) return problem;
   const request = { address, body, problems: { 400: "The classroom router didn't take this. A backend that isn't CTP's can't be the one for everyone, a failover, or have one. Nothing changed.", 404: "The classroom router doesn't have that key." } };
   if (check) return checkChange(router, request, fetcher);
-  const result = await makeChange(db, router, { ...request, actions, audit: { actorId, ...target, metadata }, check: toBackends }, fetcher);
+  const result = await makeChange(db, router, { ...request, actions, audit: { actorId, ...target, metadata, note: "set" in change ? change.note : undefined }, check: toBackends }, fetcher);
   if (!result.ok) return result;
   try {
     if ("platform" in change && change.platform) await pickPlatformKey(db, change.platform.routerId);

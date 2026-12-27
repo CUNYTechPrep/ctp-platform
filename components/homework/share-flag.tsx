@@ -4,6 +4,7 @@ import { Flag } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { AskFirst } from "@/components/ctp/ask-first";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,9 +53,19 @@ export function ShareFlag({ submissionId, fellow, note: saved, left = false, onS
           {flagged ? "Save the note" : "Flag to share in class"}
         </Button>
         {flagged && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void save(null)}>
-            Take the flag off
-          </Button>
+          <AskFirst
+            trigger={<Button size="sm" variant="outline" disabled={busy}>Take the flag off</Button>}
+            name={fellow}
+            title="Take the flag off?"
+            body={<p>{saved ? `This deletes your note for ${fellow} too. Nobody can bring it back.` : "You can flag it again later."}</p>}
+            doIt="Take it off"
+            doing="Taking it off..."
+            onYes={async () => {
+              await save(null);
+              // What went wrong shows under the buttons.
+              return true;
+            }}
+          />
         )}
       </div>
       {problem && (

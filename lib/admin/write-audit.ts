@@ -9,7 +9,7 @@ import type { TrackName } from "../permissions";
 import { trackGroups, type PlaceTracks } from "../semesters";
 import { fellowPlaces } from "./scope";
 
-export type AuditWrite = { /** Null or nothing when a script or the platform did it. */ actorId?: string | null; action: string; targetType: string; targetId: string; metadata?: Prisma.InputJsonValue };
+export type AuditWrite = { /** Null or nothing when a script or the platform did it. */ actorId?: string | null; action: string; targetType: string; targetId: string; metadata?: Prisma.InputJsonValue; /** Why, as they typed it. */ note?: string };
 type Tx = Db | Prisma.TransactionClient;
 /** Null for a place without a track. */
 const tracksAt = (places: readonly PlaceTracks[], now: Date) => trackGroups(places, now).flatMap((group): readonly (TrackName | null)[] => (group.length > 0 ? group : [null]));

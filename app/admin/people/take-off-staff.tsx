@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { WhyBox } from "@/components/ctp/why-box";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { saysWhy } from "@/lib/admin/audit-note";
 import { accessInWords } from "@/lib/admin/staff-access";
 import type { StaffLeaves } from "@/lib/admin/take-off-staff";
 import { ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
@@ -15,7 +17,7 @@ type Asked = { leaves: StaffLeaves; seen: string };
 
 const FAILED = "That didn't work. Try again in a moment.";
 
-async function send(change: Change & { seen: string | null }): Promise<{ ok: true; answer: Asked } | { ok: false; message: string }> {
+async function send(change: Change & { seen: string | null; note?: string }): Promise<{ ok: true; answer: Asked } | { ok: false; message: string }> {
   try {
     const response = await fetch("/api/admin/people/take-off-staff", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) });
     const body = (await response.json().catch(() => null)) as (Partial<Asked> & { message?: string }) | null;
@@ -40,13 +42,14 @@ const count = (number: number, one: string) => `${number} ${one}${number === 1 ?
 export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBack, onDone, onBusy }: { name: string; change: Change; asked: Asked; note: string | null; onBack: () => void; onDone: () => void; onBusy: (busy: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [why, setWhy] = useState("");
   const { access, sections, keys, accounts, invitations, stays } = leaves;
 
   async function takeOff() {
     setBusy(true);
     onBusy(true);
     setProblem(null);
-    const result = await send({ ...change, seen });
+    const result = await send({ ...change, seen, note: why });
     setBusy(false);
     onBusy(false);
     if (!result.ok) return setProblem(result.message);
@@ -103,6 +106,7 @@ export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBa
           </>
         )}
         {note && <p>{note}</p>}
+        <WhyBox value={why} onChange={setWhy} needed disabled={busy} />
         {problem && (
           <Alert variant="destructive">
             <AlertDescription className="break-words">{problem}</AlertDescription>
@@ -113,7 +117,7 @@ export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBa
         <Button variant="ghost" onClick={onBack} disabled={busy}>
           Go back
         </Button>
-        <Button variant="destructive" onClick={() => void takeOff()} disabled={busy}>
+        <Button variant="destructive" onClick={() => void takeOff()} disabled={busy || !saysWhy(why)}>
           {busy ? "Taking them off..." : problem ? "Try again" : "Take off staff"}
         </Button>
       </DialogFooter>

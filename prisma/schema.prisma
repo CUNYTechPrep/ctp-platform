@@ -678,6 +678,8 @@ model AuditLog {
   targetType String
   targetId   String
   metadata   Json?
+  /// Why, in the words of who did it (lib/admin/audit-note.ts). Only the audit log page shows it. It's never in the platform's own logs.
+  note       String?
   /// What it's about, to say who can read it (lib/admin/audit-scopes.ts). Without any it's for Admins.
   scopes     String[] @default([])
   createdAt  DateTime @default(now())

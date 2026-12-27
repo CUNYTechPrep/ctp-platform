@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
+import { AskFirst } from "@/components/ctp/ask-first";
 import { Combobox } from "@/components/ctp/combobox";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { PlaceName } from "@/lib/cohorts/cohorts";
 import type { CohortMember, CohortOther, CohortPage, CohortPartner, CohortPerson } from "@/lib/cohorts/service";
 
@@ -53,46 +53,10 @@ export function AddToCohort({ cohort, what, people }: { cohort: Cohort; what: Pl
   );
 }
 
-/** Asks first. It says what happens, and closes when it did. */
-export function Ask({ name, title, body, doIt, doing, keep = "Keep", quiet = false, onYes }: { name: string; title: string; body: ReactNode; /** Like "Remove". */ doIt: string; doing: string; keep?: string; /** Takes nothing away. */ quiet?: boolean; onYes: () => Promise<boolean> }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm">{doIt}<span className="sr-only"> {name}</span></Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription asChild>
-            <div className="grid gap-3">{body}</div>
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>{keep}</Button>
-          <Button
-            variant={quiet ? "default" : "destructive"}
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              const close = await onYes();
-              setBusy(false);
-              if (close) setOpen(false);
-            }}
-          >
-            {busy ? doing : doIt}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 export function RemoveMember({ cohort, member }: { cohort: Cohort; member: CohortPerson }) {
   const router = useRouter();
   return (
-    <Ask
+    <AskFirst
       doIt="Remove"
       doing="Removing..."
       name={member.name}
@@ -111,7 +75,7 @@ export function RemoveMember({ cohort, member }: { cohort: Cohort; member: Cohor
 export function RemoveOther({ cohort, person }: { cohort: Cohort; person: CohortOther }) {
   const router = useRouter();
   return (
-    <Ask
+    <AskFirst
       doIt="Remove"
       doing="Removing..."
       name={person.name}
@@ -130,7 +94,7 @@ export function RemovePartner({ cohort, partner }: { cohort: Cohort; partner: Co
   const router = useRouter();
   const { name, keys } = partner;
   return (
-    <Ask
+    <AskFirst
       doIt="Remove"
       doing="Removing..."
       name={name}
@@ -149,7 +113,7 @@ export function DropMember({ cohort, member }: { cohort: Cohort; member: CohortM
   const router = useRouter();
   const { name, keys, keepsKeys } = member;
   return (
-    <Ask
+    <AskFirst
       name={name}
       doIt="Drop"
       doing="Dropping..."
@@ -165,8 +129,9 @@ export function DropMember({ cohort, member }: { cohort: Cohort; member: CohortM
           <p>If they&apos;re also something else, like a TA or an alum, they keep what that gives them. You can undo this.</p>
         </>
       }
-      onYes={async () => {
-        const sent = await sendCohortChange("/drop", { cohortId: cohort.id, userId: member.id, drop: true }, (body) => {
+      why="needed"
+      onYes={async (note) => {
+        const sent = await sendCohortChange("/drop", { cohortId: cohort.id, userId: member.id, drop: true, note }, (body) => {
           const { keys: paused, kept } = keysIn(body);
           return `${name} was dropped${paused > 0 ? `, and ${someKeys(paused)} paused` : kept > 0 ? `. Their router ${kept === 1 ? "key wasn't" : "keys weren't"} paused` : ""}`;
         });
@@ -181,7 +146,7 @@ export function UndoDrop({ cohort, member }: { cohort: Cohort; member: CohortMem
   const router = useRouter();
   const { name } = member;
   return (
-    <Ask
+    <AskFirst
       name={name}
       doIt="Undo drop"
       doing="Undoing..."
@@ -189,8 +154,9 @@ export function UndoDrop({ cohort, member }: { cohort: Cohort; member: CohortMem
       quiet
       title={`Bring ${name} back into ${cohort.name}?`}
       body={<p>They get back their tracks, their homework and the profile they had. Router keys that the drop paused work again. Other paused keys stay paused.</p>}
-      onYes={async () => {
-        const sent = await sendCohortChange("/drop", { cohortId: cohort.id, userId: member.id, drop: false }, (body) => {
+      why="optional"
+      onYes={async (note) => {
+        const sent = await sendCohortChange("/drop", { cohortId: cohort.id, userId: member.id, drop: false, note }, (body) => {
           const { stillPaused } = keysIn(body);
           return `${name} is back${stillPaused > 0 ? `, but ${someKeys(stillPaused)} ${stillPaused === 1 ? "is" : "are"} still paused. Resume ${stillPaused === 1 ? "it" : "them"} on the Keys page` : ""}`;
         });

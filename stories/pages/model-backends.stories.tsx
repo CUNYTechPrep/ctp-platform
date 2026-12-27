@@ -85,9 +85,11 @@ export const LowerLimit: Story = {
       await userEvent.type(limit, "120{Enter}");
       await expect(await dialog.findByRole("alert")).toHaveTextContent("$20.00 more than it has");
       await expect(dialog.getByRole("list", { name: "What changes" })).toHaveTextContent("Limit: $120.00 a month");
+      await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "Less money in spring");
       await userEvent.click(dialog.getByRole("button", { name: "Save" }));
       const body = { backend: "anthropic:main", set: { limit: 120 } };
-      await waitFor(() => expect(bodies(send)).toEqual([["/api/admin/router-backends?check=1", body], ["/api/admin/router-backends", body]]));
+      await waitFor(() => expect(bodies(send)).toEqual([["/api/admin/router-backends?check=1", body], ["/api/admin/router-backends", { ...body, note: "Less money in spring" }]]));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     } finally {
       send.mockRestore();
