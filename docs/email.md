@@ -17,15 +17,18 @@ await emailPerson(db, {
 
 - **You say who by their id.** You never see their address: it isn't in the answer or in a log.
 - **`text` is plain text,** 5,000 characters at most. An empty line starts a new paragraph.
+- **Put in nothing that someone else typed:** no name, title or message from a form. Anyone could then write to people in CTP's name. Say what happened in your own words, and link to the page.
+- **No web addresses in the text,** also without `https://`, because mail apps turn them into links. Any word with a dot in the middle counts, except for files like `index.html`.
 - **`path` is optional,** and it's a page of the platform. It becomes a button under the text.
 - **Leave private things on the platform.** An inbox can be shared or forwarded. Say that there's feedback, and link to the page, which asks who's there.
+- **Call it after your transaction, never inside one.** It has a transaction of its own to count, and an email can't be taken back.
 - **It never throws.** You get `{ sent: true }`, or `{ sent: false, why }`:
 
 | `why` | What it means |
 | --- | --- |
 | `off` | Email isn't set up here |
 | `nobody` | There's no such person, or they left, were dropped or can't sign in now. It doesn't say which |
-| `message` | The subject or the text is empty, too long, or has an email address, a link or a key in it. Or the path isn't a page of ours |
+| `message` | The subject or the text is empty, too long, or has an email address, a web address or a key in it. Or the path isn't a page of ours |
 | `too many` | They got 5 emails from features in 24 hours, or everyone together got 400 |
 | `email` | The email service said no, or something went wrong. The log says more: `email.person.not_sent` |
 
@@ -45,7 +48,7 @@ Nothing goes out. Open `/api/dev/sent` to see what would have gone out in the la
 
 ## The limits
 
-- **5 for one person** in 24 hours, for all features together. Two at the same moment can make it 6.
+- **5 for one person** in 24 hours, for all features together.
 - **400 for everyone together,** so features can't use up the day's emails that sign-in links need. An email to all 200 people fits, and a loop that got away doesn't.
 - Both count the `core.email.requested` event. An email that didn't work counts too.
 

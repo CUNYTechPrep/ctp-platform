@@ -24,7 +24,7 @@ up the emails that sign-in links need.
 - Good: sign-in links keep working when a feature sends too much
 - Hard: no pictures or design of a feature's own, and no attachments
 - Hard: someone can't turn these emails off yet. That has to be there before anything that isn't about what a person did themselves, like a newsletter
-- Two emails at the same moment can both count as the fifth
+- Every email waits its turn for a moment while it's counted, so the limits also hold when many are asked for at once
 
 ## Alternatives considered
 

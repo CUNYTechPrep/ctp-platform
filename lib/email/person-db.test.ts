@@ -91,6 +91,20 @@ describe("an email to a person", () => {
     expect(await go({ userId: ana.id, ...HELLO })).toEqual({ sent: false, why: "too many" });
   });
 
+  it("keeps to both limits when many are asked for at once", async () => {
+    const ana = await person();
+    const results = await Promise.all(Array.from({ length: 10 }, () => go({ userId: ana.id, ...HELLO })));
+    expect(results.filter(({ sent }) => sent)).toHaveLength(A_DAY.person);
+    expect(send).toHaveBeenCalledTimes(A_DAY.person);
+    // Three are left for everyone.
+    const counted = await db.event.count({ where: { name: "core.email.requested", occurredAt: { gt: new Date(NOW.getTime() - 24 * 60 * 60 * 1000) } } });
+    await db.event.createMany({ data: Array.from({ length: A_DAY.everyone - counted - 3 }, (_, at) => ({ name: "core.email.requested", module: "core", subjectType: "user", subjectId: `${TAG}-${at}`, occurredAt: NOW })) });
+    const others = await Promise.all(Array.from({ length: 10 }, () => person()));
+    const more = await Promise.all(others.map(({ id }) => go({ userId: id, ...HELLO })));
+    expect(more.filter(({ sent }) => sent)).toHaveLength(3);
+    expect(send).toHaveBeenCalledTimes(A_DAY.person + 3);
+  });
+
   it("doesn't break anything when the email service says no, or the database is away", async () => {
     const ana = await person();
     send.mockRejectedValue(new MailerError("undeliverable", "E_RECIPIENT_SUPPRESSED"));
@@ -122,8 +136,14 @@ describe("what an email may say", () => {
     ["a long text", { ...HELLO, text: "a ".repeat(MOST.text) }],
     ["an email address", { ...HELLO, text: "Write to ana@example.com" }],
     ["a link", { ...HELLO, text: "See https://example.org" }],
+    ...["www.example.org", "example.org", "example.org/login", "(Example.ORG).", "sub.example.museum", "example.org:8080", "example.js/login", "mailto:someone", "192.0.2.7", "example\u3002org", "exam\u00adple.\u200borg", "ｅxample．org", "bücher.example", "example.xn--p1ai", "done.See"].map((text) => [`a web address: ${JSON.stringify(text)}`, { ...HELLO, text: `Look at ${text} today` }] as [string, PersonEmail]),
+    ["a web address in the subject", { ...HELLO, subject: "See example.org" }],
     ["a page of another site", { ...HELLO, path: "https://example.org" }],
     ["a page of another site without saying so", { ...HELLO, path: "//example.org" }],
     ["an address that isn't a page", { ...HELLO, path: "/api/me" }],
-  ])("not with %s", (_name, email) => expect(checkedEmail(email, "https://platform.example")).toBeNull());
+  ] as [string, Omit<PersonEmail, "userId">][])("not with %s", (_name, email) => expect(checkedEmail(email, "https://platform.example")).toBeNull());
+
+  it.each(["See you at 5 p.m. on May 15.", "Bring a laptop, e.g. with Node.js 22.19. It's $3.50.", "Open index.html, then notes.pdf.", "Wait... what? Yes/no.", "It's in C12, Spring. Come by."])("but with %s", (text) => {
+    expect(checkedEmail({ ...HELLO, text }, "https://platform.example")).not.toBeNull();
+  });
 });
