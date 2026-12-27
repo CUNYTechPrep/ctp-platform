@@ -1,6 +1,6 @@
 # One command runs the platform locally, with its own Postgres and a sample sign-in
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-23
 
 ## Context

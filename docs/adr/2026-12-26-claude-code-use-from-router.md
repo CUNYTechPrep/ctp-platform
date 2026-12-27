@@ -1,6 +1,6 @@
 # What Claude Code spent is read from the router, by key id
 
-- **Status:** Proposed. For now the keys work in tools like OpenCode, not in Claude Code itself ([ai.md](../ai.md#what-claude-code-spent)). The platform can stop a key since [Staff pause router keys and turn them off on the platform, and no key is deleted](2026-12-26-staff-pause-router-keys.md), and set limits since [Staff set the router's spending limits on the platform](2026-12-26-staff-set-router-limits.md).
+- **Status:** Accepted. For now the keys work in tools like OpenCode, not in Claude Code itself ([ai.md](../ai.md#what-claude-code-spent)). The platform can stop a key since [Staff pause router keys and turn them off on the platform, and no key is deleted](2026-12-26-staff-pause-router-keys.md), and set limits since [Staff set the router's spending limits on the platform](2026-12-26-staff-set-router-limits.md).
 - **Date:** 2026-12-26
 
 ## Context
