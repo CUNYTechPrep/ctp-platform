@@ -25,4 +25,4 @@ Closes #
 
 ## Screenshots
 
-<!-- Light and dark, for UI changes. Use the preview URL CI comments on this PR. -->
+<!-- Light and dark, for UI changes. Take them on your own computer. -->
