@@ -32,7 +32,7 @@ describe("the pieces a fellow can add", () => {
 
   it("refuses marks that belong to an app map, and a type that isn't one", () => {
     expect(usesAllowedKinds([answer({ youAreHere: true })], "ALL")).toBe(false);
-    expect(designAnswersSchema.safeParse([{ ...empty, diagram: { ...empty.diagram, type: "sequence" } }]).success).toBe(false);
+    expect(designAnswersSchema.safeParse([{ ...empty, diagram: { ...empty.diagram, type: "loop" } }]).success).toBe(false);
   });
 });
 

@@ -16,7 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { chatFile, whoSaid } from "@/lib/homework/chat-file";
-import { drawWords } from "@/lib/homework/draw-replies";
+import { drawWords, messageType } from "@/lib/homework/draw-replies";
 import { feedbackNote, INTERVIEWER_NOTE, isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
 import { cn } from "@/lib/utils";
 
@@ -93,7 +93,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
   const { interview, lines, kept, sending, problem, help, say } = talk;
   const { out, common, closed } = interview;
   const elsewhere = kept.ready ? interview.sent - lines.filter(({ kind, position }) => kind === "MESSAGE" && Number.isInteger(position)).length : 0;
-  const words = drawWords(drawing?.system ?? false);
+  const words = drawWords(drawing?.type ?? "tables");
   /** No more messages for the interviewer, and the drawing still takes them. */
   const onlyDraws = drawing !== null && (out === "problem-limit" || out === "day-limit");
   const busy = sending || (drawing?.busy ?? false);
@@ -152,7 +152,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
           answer={drawn.answer}
           // Without the drawing next to it, there's nothing to put it in.
           state={drawn.state === "open" && (!drawing || closed) ? "not-used" : drawn.state}
-          words={drawWords(drawn.system ?? drawing?.system ?? false)}
+          words={drawWords(messageType(drawn, drawing?.type ?? "tables"))}
           diagram={drawing?.drawings[drawn.drawing ?? -1]?.diagram ?? { nodes: [], edges: [] }}
           onUse={(next) => backToBox(() => drawing?.use(line, next))()}
           onDrop={backToBox(() => drawing?.drop(line))}
@@ -299,7 +299,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
               </p>
               {lines.length > 0 && (
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => saveText(chatFile({ title, lines, system: drawing?.system, now: new Date() }))}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => saveText(chatFile({ title, lines, type: drawing?.type, now: new Date() }))}>
                     <Download aria-hidden="true" /> Download this chat
                   </Button>
                   {kept.lines.length > 0 && <ClearChat note={looking ? "The messages you sent still count." : "Hints you've had stay, and the messages you sent still count."} onClear={kept.clear} disabled={sending} />}

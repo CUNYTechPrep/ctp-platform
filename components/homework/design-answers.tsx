@@ -1,11 +1,12 @@
 "use client";
 
-import { Plus, Table, Trash2, Workflow, type LucideIcon } from "lucide-react";
+import { ListOrdered, Plus, Table, Trash2, Workflow, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
 import { DiagramView } from "@/components/homework/diagram-view";
+import { SequenceEditor } from "@/components/homework/sequence-editor";
 import { drawingName, type Desk } from "@/components/homework/use-chat-drawing";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -15,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_DIAGRAMS, MAX_EXPLANATION_CHARS } from "@/lib/homework/design-limits";
+import type { Earlier } from "@/lib/homework/describe-drawing";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import { readDrawChats, writeDrawChats, type DrawMessage, type KeptDrawChat } from "@/lib/homework/kept-draw-chat";
 import { setBeforeSessions } from "@/lib/homework/kept-sessions";
@@ -24,8 +26,8 @@ import { DIAGRAM_TYPE_LABELS, DIAGRAM_TYPES, kindsOf, typeOf, type DiagramType }
 type Row = DesignAnswer & { key: number };
 const blank = (type: DiagramType): DesignAnswer => ({ title: "", diagram: { type, nodes: [], edges: [] }, explanation: "" });
 
-const TYPE_ICONS: Record<DiagramType, LucideIcon> = { tables: Table, system: Workflow };
-const TYPE_ABOUT: Record<DiagramType, string> = { tables: "Tables, their columns, and how they connect", system: "Servers, databases, queues and the like, and what goes between them" };
+const TYPE_ICONS: Record<DiagramType, LucideIcon> = { tables: Table, system: Workflow, sequence: ListOrdered };
+const TYPE_ABOUT: Record<DiagramType, string> = { tables: "Tables, their columns, and how they connect", system: "Servers, databases, queues and the like, and what goes between them", sequence: "Who does what, step by step" };
 
 function TypeIcon({ type, className }: { type: DiagramType; className?: string }) {
   const Icon = TYPE_ICONS[type];
@@ -157,6 +159,15 @@ export function DesignAnswerEditor({ title: exercise, initial, type: own, onChan
       {rows.map((row, index) => {
         const name = rows.length === 1 ? "Your diagram" : `Diagram ${index + 1}`;
         const type = typeOf(row.diagram, own);
+        const editorProps = {
+          initial: row.diagram,
+          label: name,
+          title: exercise && (rows.length === 1 ? exercise : `${exercise}, diagram ${index + 1}`),
+          onChange: (diagram: Diagram) => change(row.key, { diagram: { ...diagram, type } }),
+          onDescribe: onDescribe && ((text: string, diagram: Diagram, earlier: Earlier[]) => onDescribe(text, { ...diagram, type }, earlier)),
+          keptChat: chatKey ? keptFor(row.key, chatKey) : undefined,
+          onReady: editor && ((replace: (diagram: Diagram, said: string) => void) => void replaces.current.set(row.key, replace)),
+        };
         return (
           // All of them stay on the page, so nothing half typed is lost when they look at another one.
           <TabsContent key={row.key} value={String(row.key)} forceMount {...(rows.length === 1 && { role: "region", "aria-labelledby": undefined, "aria-label": name, tabIndex: -1 })} className="mt-0 grid min-w-0 gap-4 data-[state=inactive]:hidden">
@@ -188,7 +199,7 @@ export function DesignAnswerEditor({ title: exercise, initial, type: own, onChan
                 </Button>
               )}
             </div>
-            <DiagramEditor key={type} initial={row.diagram} kinds={kindsOf(type)} label={name} title={exercise && (rows.length === 1 ? exercise : `${exercise}, diagram ${index + 1}`)} onChange={(diagram) => change(row.key, { diagram: { ...diagram, type } })} onDescribe={onDescribe && ((text, diagram, earlier) => onDescribe(text, { ...diagram, type }, earlier))} keptChat={chatKey ? keptFor(row.key, chatKey) : undefined} onReady={editor && ((replace) => void replaces.current.set(row.key, replace))} />
+            {type === "sequence" ? <SequenceEditor {...editorProps} /> : <DiagramEditor key={type} {...editorProps} kinds={kindsOf(type)} />}
             <div className="grid gap-1.5">
               <Label htmlFor={`explanation-${row.key}`}>What it shows, and why you drew it this way</Label>
               <Textarea id={`explanation-${row.key}`} rows={5} value={row.explanation} maxLength={MAX_EXPLANATION_CHARS} onChange={(event) => change(row.key, { explanation: event.target.value })} />

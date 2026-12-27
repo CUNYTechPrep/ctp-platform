@@ -776,6 +776,8 @@ enum DiagramPieces {
   NONE
   TABLES
   ALL
+  /// Who does what, in order.
+  SEQUENCE
 }
 
 enum CodeLanguage {

@@ -22,6 +22,6 @@ export async function loadAgentLogs(db: Db, feed: HomeworkFeed | null, userId: s
     where: { id: { in: items.map(({ itemId }) => itemId) } },
     select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { diagrams: true } } },
   });
-  const systems = new Set(rows.filter(({ versions: [version] }) => version && ownType(version.diagrams) === "system").map(({ id }) => id));
-  return { userId, homework: items.map(({ itemId, week, title, href }) => ({ itemId, week, title, href, system: systems.has(itemId) })), entry: currentEntry(feed, now) };
+  const types = new Map(rows.map(({ id, versions: [version] }) => [id, version && ownType(version.diagrams)]));
+  return { userId, homework: items.map(({ itemId, week, title, href }) => ({ itemId, week, title, href, type: types.get(itemId) ?? "tables" })), entry: currentEntry(feed, now) };
 }

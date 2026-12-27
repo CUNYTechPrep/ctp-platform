@@ -40,6 +40,8 @@ const edgeSchema = z.object({
   sourceColumn: z.string().trim().min(1).max(80).optional(),
   targetColumn: z.string().trim().min(1).max(80).optional(),
   bothWays: z.boolean().optional(),
+  /** An answer coming back, in a sequence. */
+  reply: z.boolean().optional(),
   label: z.string().trim().max(80).optional(),
 });
 
