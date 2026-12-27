@@ -75,7 +75,7 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
             <ul className="list-disc pl-5">
               <li>Their name, their homework and what they used of Claude&apos;s help.</li>
               <li>A router key that a team owns. It keeps working for the team&apos;s project.</li>
-              <li>The numbers on the Tokens page stay the same.</li>
+              <li>The numbers on the AI pages stay the same.</li>
             </ul>
           </div>
           <WhyBox value={why} onChange={setWhy} needed disabled={busy} />

@@ -20,7 +20,7 @@ const CARDS: Record<Role, Omit<RoleCard, "key" | "title">> = {
     links: [
       { href: "/admin/people", text: "People" },
       { href: "/admin/invitations", text: "Invitations" },
-      { href: "/admin/tokens", text: "Tokens" },
+      { href: "/admin/tokens", text: "AI" },
       { href: "/admin", text: "All of admin" },
     ],
   },

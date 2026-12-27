@@ -241,7 +241,7 @@ export const YourOwn: Story = {
 export const NotSetUp: Story = { render: () => <BackendsView {...view} backends={{ state: "off" }} /> };
 export const NoAnswer: Story = { render: () => <BackendsView {...view} backends={{ state: "unavailable" }} /> };
 
-/** On the Tokens page: the way there, and what's wrong. */
+/** On the AI overview: the way there, and what's wrong. */
 export const Link: Story = {
   render: () => <AccountsLink backends={backends} />,
   play: async ({ canvasElement }) => {

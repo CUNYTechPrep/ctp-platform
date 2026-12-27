@@ -51,7 +51,8 @@ up to 30 days.
 
 This one is for everyone with an account.
 
-- **They pick who sees it:** everyone, whoever is signed in, or only them and CTP staff. A new one is for whoever is signed in. A profile
+- **They pick who sees it:** everyone, whoever is signed in, or only them and CTP staff. A new one is for whoever is signed in. A
+  fellow who was dropped counts as signed out here. A profile
   someone can't open looks the same as one that doesn't exist ([profiles.md](profiles.md#visibility),
   [your profile](../content/docs/your-account.mdx))
 - **The dashboard is theirs alone.** Anything new that's private goes there, and never on the profile
@@ -71,7 +72,7 @@ This one is for everyone with an account.
   through their AI provider. That depends on the provider and on the account's settings, and we can't see those. An earlier owner may still have the earlier
   prompts. The same goes for a backend of someone on staff. The dashboard, the team's card and Keys say that they may be able to
   ([ai.md](ai.md#the-model-backends), [your token use](../content/docs/token-use.mdx#when-someone-else-owns-the-backend))
-- **Of a team they follow:** its project, its links and who's on it now. We show them no homework, AI use or private profiles
+- **Of a team they follow:** its project, its links and who's on it now. A member's picture and profile are there only when their profile is open to members. We show them no homework, AI use or private profiles
   ([teams.md](teams.md#epl-partners-who-see-a-team))
 
 ## What developers and the data teams see

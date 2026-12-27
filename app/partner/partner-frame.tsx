@@ -8,7 +8,7 @@ import type { PartnerPage, PartnerPart, PartnerParts } from "@/lib/ai/partner-ac
 const PAGES = [
   { part: "account", path: "/partner", title: "Account" },
   { part: "fellows", path: "/partner/fellows", title: "Fellows and teams" },
-  { part: "months", path: "/partner/months", title: "Months before" },
+  { part: "months", path: "/partner/months", title: "Past usage" },
   { part: "changes", path: "/partner/changes", title: "Changes" },
 ] as const satisfies readonly { part: PartnerPart; path: string; title: string }[];
 export const TEAMS = "/partner/teams";
