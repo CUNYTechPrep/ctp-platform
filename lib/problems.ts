@@ -1,0 +1,63 @@
+// Every problem that the server can log, with a name that never changes and what it says
+// (docs/observability.md). Add yours here, and log it with logError("my.new_problem").
+//
+// The name is <part>.<thing>.<what_went_wrong>. The text is for people, and it's the same each time: what
+// changes goes into a field.
+
+export const PROBLEMS = {
+  "app.answer.stopped": "an answer stopped halfway",
+  "app.error.uncaught": "an error that nothing caught",
+  "app.request.crashed": "a request stopped before it had an answer",
+  "app.background.crashed": "work after an answer stopped",
+  "auth.email.not_sent": "auth: magic-link email not sent",
+  "auth.limits.no_store": "auth: AUTH_KV is not bound; magic-link rate limits use memory for this isolate only",
+  "billing.cloudflare.no_report": "cloudflare billing: no report",
+  "billing.cloudflare.no_workers_ai": "cloudflare billing: none of the charges is for Workers AI, so its name may have changed",
+  "billing.router.no_report": "classroom router: no use for the billing report, because it didn't answer in time or not in its format",
+  "database.health.down": "health: database check failed",
+  "events.event.not_saved": "event not recorded, because the database didn't take it",
+  "events.event.refused": "event not recorded, because it isn't like the catalog says",
+  "github.login.no_answer": "github: couldn't look up a login",
+  "invitations.audit.not_saved": "invitations: an email was sent, but its audit row was not saved",
+  "invitations.email.not_sent": "invitations: email not sent",
+  "log.console.by_itself": "something wrote to the console by itself",
+  "log.private.left_out": "something private was left out of a log",
+  "people.picture.not_deleted": "remove account: a picture's file couldn't be deleted",
+  "router.account_usage.no_answer": "classroom router: no use of an account, because it didn't answer in time or not in its format",
+  "router.backend_change.not_saved": "router backends: the router changed, but our own record of it didn't",
+  "router.backend_owner.not_saved": "router backends: the router has the new owner's settings, but our own record of the owner isn't saved",
+  "router.backends.no_answer": "classroom router: no backends, because it didn't answer in time or not in its format",
+  "router.backends.refused": "classroom router: no backends",
+  "router.batch.not_saved": "router backends: the router moved several keys, but our own record of it didn't",
+  "router.change.no_answer": "classroom router: no clear answer about a change",
+  "router.change.not_audited": "classroom router: a change wasn't sent, because it couldn't be written down",
+  "router.change.not_finished": "classroom router: a change couldn't be written down",
+  "router.change.refused": "classroom router: nothing changed",
+  "router.change_check.no_answer": "classroom router: no clear answer about what a change would do",
+  "router.chat.no_answer": "classroom router: no answer to use",
+  "router.chat.wrong_address": "classroom router: CLASSROOM_ROUTER_URL has to be an https address, so it's off",
+  "router.code_usage.no_answer": "classroom router: no Claude Code numbers, because it didn't answer in time or not in its format",
+  "router.code_usage.refused": "classroom router: no Claude Code numbers",
+  "router.code_usage.wrong_address": "classroom router: CLASSROOM_ROUTER_USAGE_URL has to be an https address, so it's off",
+  "router.key_backend.not_cleared": "router backends: a key is off, but our record of its account still says it's used",
+  "router.key_backend.not_saved": "router backends: a new key shares its backend, but our record doesn't say so",
+  "router.key_state.no_answer": "classroom router: no clear answer about a key's state",
+  "router.key_state.not_audited": "classroom router: a key's state wasn't sent, because the change couldn't be written down",
+  "router.key_state.not_finished": "classroom router: a change of a key's state couldn't be written down",
+  "router.key_state.refused": "classroom router: a key's state didn't change",
+  "router.key_state.why_not_saved": "router keys: we couldn't write down what paused a key",
+  "router.limits.no_answer": "classroom router: no limits, because it didn't answer in time or not in its format",
+  "router.limits.refused": "classroom router: no limits",
+  "router.new_key.no_answer": "classroom router: no clear answer about a new key",
+  "router.new_key.no_limits": "router keys: a new key without its limits couldn't be turned off",
+  "router.new_key.no_owner": "router keys: a new key isn't linked to its owner",
+  "router.new_key.not_audited": "router keys: no key was made, because it couldn't be written down",
+  "router.new_key.not_finished": "router keys: a new key couldn't be written down",
+  "router.new_key.not_turned_off": "router keys: a new key that nobody got couldn't be turned off",
+  "router.new_key.refused": "classroom router: no new key",
+  "router.usage.no_answer": "classroom router: no usage, because it didn't answer in time or not in its format",
+  "router.usage.refused": "classroom router: no usage",
+} as const;
+
+export type Problem = keyof typeof PROBLEMS;
+export const isProblem = (name: unknown): name is Problem => typeof name === "string" && Object.hasOwn(PROBLEMS, name);

@@ -3,6 +3,8 @@
 
 import { z } from "zod";
 
+import { logError } from "../observability/log";
+
 export type GitHubAccount = { /** The number, as text, like Better Auth stores it in accounts.accountId. */ id: string; login: string; name: string | null };
 export type FoundGitHubAccount = { ok: true; account: GitHubAccount } | { ok: false; reason: "missing" | "unavailable" };
 export type FindGitHubAccount = (login: string) => Promise<FoundGitHubAccount>;
@@ -30,7 +32,7 @@ export function gitHubAccounts(app: { clientId: string; clientSecret: string } |
       });
       if (response.status === 404) return { ok: false, reason: "missing" };
       if (!response.ok) {
-        console.error(`github: looking up a login answered ${response.status}`);
+        logError("github.login.no_answer", { status: response.status });
         return { ok: false, reason: "unavailable" };
       }
       const { id, login: name, name: fullName, type } = answer.parse(await response.json());
@@ -38,7 +40,7 @@ export function gitHubAccounts(app: { clientId: string; clientSecret: string } |
       if (type !== "User") return { ok: false, reason: "missing" };
       return { ok: true, account: { id: String(id), login: name.toLowerCase(), name: fullName?.trim() || null } };
     } catch (error) {
-      console.error(`github: looking up a login failed: ${error instanceof Error ? error.name : "unknown"}`);
+      logError("github.login.no_answer", {}, error);
       return { ok: false, reason: "unavailable" };
     }
   };

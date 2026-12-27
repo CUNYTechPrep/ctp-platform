@@ -21,6 +21,7 @@ import { adminsOnly, PEOPLE_PERMISSIONS, removeRefusal } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
 import { fellowScopes, writeAudit } from "./write-audit";
 import { auditNoteSchema } from "./audit-note";
+import { logError } from "../observability/log";
 
 export const removeAccountSchema = z.object({ userId: z.string().min(1).max(64), note: auditNoteSchema }).strict();
 
@@ -119,7 +120,7 @@ async function deletePicture(pictures: AvatarStore | null, key: string): Promise
     await pictures.delete(key);
     return true;
   } catch {
-    console.error("remove account: a picture's file couldn't be deleted");
+    logError("people.picture.not_deleted");
     return false;
   }
 }

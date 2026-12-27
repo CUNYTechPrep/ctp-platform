@@ -168,7 +168,7 @@ component with fixture data:
 | `app/sign-in` | `app/sign-in/sign-in-view.tsx` | `pages/sign-in` |
 | `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
-| `app/invite/[token]` | `app/invite/[token]/invite-view.tsx` | `pages/invite` |
+| `app/invite` | `app/invite/invite-view.tsx` | `pages/invite` |
 | `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `badges/own-badges.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |

@@ -93,5 +93,5 @@ before real traffic arrives.
 The `events` table suits events people cause by doing something (an RSVP, a
 check-in, a profile save, an experiment exposure): hundreds to tens of
 thousands a day, joined to people and teams. For very high volume with no
-joins, such as every page request for latency charts, a team can propose a
-Workers Analytics Engine dataset in an ADR.
+joins, every page and every change is already counted in Workers Analytics Engine, without
+who did it. See [observability.md](observability.md#which-pages-and-features-get-used).
