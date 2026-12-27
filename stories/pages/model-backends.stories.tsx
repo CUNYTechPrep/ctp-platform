@@ -60,9 +60,21 @@ export const Staff: Story = {
     await expect(left.getByText(/It needs an owner/)).toBeVisible();
     await expect(left.queryByRole("button", { name: /^(Edit|Add key)/ })).toBeNull();
     await expect(card(canvasElement, "Workers AI").queryByRole("button", { name: /^Change owner/ })).toBeNull();
-    await expect(card(canvasElement, "Main Claude account").getByText("It's the usual backend for Claude Code and fellows' app keys.")).toBeVisible();
+    await expect(card(canvasElement, "Main Claude account").getByText("It's the usual backend for Claude Code and fellows' app keys. 1 working key has no backend of its own, so it goes by the usual ones.")).toBeVisible();
     await expect(card(canvasElement, "Claude account gone").getByText("Its secret isn't set, so nothing can use it")).toBeVisible();
     await expect(card(canvasElement, "ElevenLabs").getByText("50,000 credits")).toBeVisible();
+  },
+};
+
+/** No key was given to the backend, but the ones without their own use it. The card says so, and why the total is high. */
+export const HourlyLimitsOnly: Story = {
+  render: () => <BackendsView {...view} backends={{ ...backends, backends: [account("anthropic:main", { uses: ["claude", "claude_code", "batch"], used: 0.01, keysTotal: 749, keysWithoutLimit: 2 })] }} keys={keys.map((key) => ({ ...key, works: key.id !== "3" }))} />,
+  play: async ({ canvasElement }) => {
+    const main = card(canvasElement, "Main Claude account");
+    await expect(main.getByText("What all keys could use").parentElement).toHaveTextContent("What all keys could use$749.00 a monthIf every key used all of its limits.");
+    await expect(main.getByText("2 keys have no Claude limit for a month, so their limit for an hour counts for every hour of the month. That makes the total high.")).toBeVisible();
+    await expect(main.getByText(/3 working keys have no backend of their own, so they go by the usual ones\.$/)).toBeVisible();
+    await expect(main.getByText("No key was given to it.")).toBeVisible();
   },
 };
 
