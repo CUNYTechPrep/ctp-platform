@@ -79,7 +79,7 @@ export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBa
             )}
           </li>
           <li>{keys === 0 ? "They have no router keys." : `${count(keys, "router key")}, turned off for good.`}</li>
-          {accounts > 0 && <li>{count(accounts, "model account")} they own.</li>}
+          {accounts > 0 && <li>{count(accounts, "model backend")} they own.</li>}
           <li>
             {invitations.length === 0 ? "They have no open invitations." : `${count(invitations.length, "open invitation")} they sent. Invite these people again if they should still come in:`}
             {invitations.length > 0 && (

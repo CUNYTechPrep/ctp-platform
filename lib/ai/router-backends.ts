@@ -5,13 +5,15 @@
 import { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
+import { routerKeyRefusal } from "../admin/scope";
 import type { Db } from "../auth/store";
 import { isOffCohort } from "../cohorts/partners";
 import { readRuntimeEnv } from "../env";
+import { can, type Who } from "../permissions";
 import { recordBackendOf } from "./backend-keys";
-import { endOwners } from "./owner-rows";
+import { readOwners } from "./owner-rows";
 import { pickPlatformKey, platformKeyOf } from "./platform-key";
-import { backendName, USE_ORDER, type Backend, type Backends, type Fit, type Use } from "./backends";
+import { backendName, mayChangeBackend, ownerOf, USE_ORDER, type Backend, type BackendActor, type Backends, type Fit, type Use } from "./backends";
 import { routerWith, type Router } from "./create-router-key";
 import { ask, checkChange, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 import { routerIdSchema } from "./router-keys";
@@ -117,7 +119,6 @@ const settingsSchema = z.strictObject({
       name: z.string().trim().min(1).max(40).regex(/^(?!sk-)/, "That looks like a key.").nullable(),
       limit: money,
       warn: z.number().min(1).max(100).nullable(),
-      partner: z.boolean(),
       failover: accountIdSchema.nullable(),
       failoverMax: money,
     })
@@ -135,8 +136,7 @@ export type BackendsChange = z.infer<typeof backendsSchema>;
 async function toChange(db: Db, change: BackendsChange): Promise<Pick<Change, "body" | "actions"> & { target: { targetType: string; targetId: string }; metadata: Prisma.InputJsonObject; keys: Record<string, string | null> }> {
   if ("set" in change) {
     const { failoverMax, ...set } = change.set;
-    // Without an owner nobody could take their limit away anymore.
-    const body = { ...set, ...(failoverMax === undefined ? {} : { failover_max: failoverMax }), ...(set.partner === false ? { owner_limit: null } : {}) };
+    const body = { ...set, ...(failoverMax === undefined ? {} : { failover_max: failoverMax }) };
     return { body: { backends: { [change.backend]: body } }, actions: { asked: "router_backend.change_asked", changed: "router_backend.changed", refused: "router_backend.change_refused" }, target: { targetType: "router_backend", targetId: change.backend }, metadata: { set: change.set }, keys: {} };
   }
   if ("routerId" in change) {
@@ -156,8 +156,8 @@ async function toChange(db: Db, change: BackendsChange): Promise<Pick<Change, "b
   };
 }
 
-/** The accounts that a partner pays for and that the platform's own key would use: with its own account, as one for everyone, or when one of those is full. */
-function partnersFor(backends: Backend[], uses: Record<Use, string>, own: string | null): string[] {
+/** The accounts that aren't CTP's and that the platform's own key would use: with its own account, as one for everyone, or when one of those is full. */
+function othersFor(backends: Backend[], uses: Record<Use, string>, own: string | null): string[] {
   const reached = new Set<string>();
   const next = [...Object.values(uses), ...(own ? [own] : [])];
   for (let id = next.pop(); id !== undefined; id = next.pop()) {
@@ -169,48 +169,85 @@ function partnersFor(backends: Backend[], uses: Record<Use, string>, own: string
   return backends.filter(({ id, account }) => account?.partner && reached.has(id)).map(({ id }) => id);
 }
 
-/** What the platform does is never paid by a partner. Null when the change keeps it that way. */
-async function problemWith(db: Db, now: Extract<Backends, { state: "ok" }>, change: BackendsChange): Promise<Refused | null> {
+export const NOT_YOUR_BACKEND: Refused = { ok: false, status: 403, message: "Only its owner can change this backend. Nothing changed." };
+const NEEDS_OWNER: Refused = { ok: false, status: 409, message: "This backend needs an owner first. Until it has one, it gets no new keys, and the only thing to do is turn it off. Nothing changed." };
+/** The limit of a backend that's turned off. Its keys stop. */
+export const OFF = 0;
+
+/** Whether this person may change these backends, and that key. */
+async function refusalFor(db: Db, now: Ok, actor: BackendActor, who: Who, change: BackendsChange): Promise<Refused | null> {
+  const rows = await readOwners(db);
+  const owned = (id: string) => ownerOf(now.backends.find((backend) => backend.id === id) ?? { id, account: null }, rows);
+  if ("set" in change) {
+    const owner = owned(change.backend);
+    if (owner.kind === "NONE") return !actor.admin ? NOT_YOUR_BACKEND : change.set.limit === OFF && Object.keys(change.set).length === 1 ? null : NEEDS_OWNER;
+    return mayChangeBackend(actor, owner) ? null : NOT_YOUR_BACKEND;
+  }
+  if (!("routerId" in change)) {
+    // A key that's on a backend of someone on staff doesn't leave it this way either.
+    const on = accountWith(now, change.platform?.routerId ?? null);
+    return actor.admin && !(on && owned(on).kind === "STAFF" && !mayChangeBackend(actor, owned(on))) ? null : NOT_YOUR_BACKEND;
+  }
+  const has = now.backends.find(({ account }) => account?.keys.includes(change.routerId));
+  // The one that has the key now decides if it goes. Without an owner that's an Admin.
+  const from = has && owned(has.id);
+  if (from && !mayChangeBackend(actor, from) && !(from.kind === "NONE" && actor.admin)) return NOT_YOUR_BACKEND;
+  if (change.backend === null) return from || actor.admin ? null : NOT_YOUR_BACKEND;
+  const to = owned(change.backend);
+  if (to.kind === "NONE") return actor.admin ? NEEDS_OWNER : NOT_YOUR_BACKEND;
+  if (!mayChangeBackend(actor, to)) return NOT_YOUR_BACKEND;
+  if (actor.admin) return null;
+  // An owner who isn't an Admin adds their own keys, and the ones they handle.
+  const key = await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true } });
+  if (key?.userId === actor.id) return null;
+  const refused = await routerKeyRefusal(db, who, change.routerId);
+  return refused ? { ok: false, status: 403, message: `${refused} Nothing changed.` } : null;
+}
+
+type Ok = Extract<Backends, { state: "ok" }>;
+const accountWith = (now: Ok, key: string | null) => (key && now.backends.find(({ account }) => account?.keys.includes(key))?.id) || null;
+
+/** Why this backend can't be anyone's but CTP's, or null. */
+export async function problemWithOwner(db: Db, now: Ok, backend: string): Promise<Refused | null> {
+  const full = now.backends.find(({ account }) => account?.failover === backend);
+  if (full) return { ok: false, status: 409, message: `${backendName(full)} goes on with this backend when it's full. Change that first. Nothing changed.` };
+  const without = now.backends.map((one) => (one.id === backend && one.account ? { ...one, account: { ...one.account, partner: true, failover: null } } : one));
+  return othersFor(without, now.uses, accountWith(now, await platformKeyOf(db))).includes(backend) ? { ok: false, status: 409, message: "Everyone's keys or the platform's own key use this backend, so it has to stay CTP's. Pick another one for them first. Nothing changed." } : null;
+}
+
+/** What the platform does is only ever on CTP's own backends. Null when the change keeps it that way. */
+async function problemWith(db: Db, now: Ok, change: BackendsChange): Promise<Refused | null> {
   const key = await platformKeyOf(db);
-  const accountOf = (id: string | null) => (id && now.backends.find(({ account }) => account?.keys.includes(id))?.id) || null;
-  const before = partnersFor(now.backends, now.uses, accountOf(key));
-  const backends = "set" in change ? now.backends.map((backend) => (backend.id === change.backend && backend.account ? { ...backend, account: { ...backend.account, partner: change.set.partner ?? backend.account.partner, failover: change.set.failover === undefined ? backend.account.failover : change.set.failover } } : backend)) : now.backends;
+  const before = othersFor(now.backends, now.uses, accountWith(now, key));
+  const backends = "set" in change ? now.backends.map((backend) => (backend.id === change.backend && backend.account ? { ...backend, account: { ...backend.account, failover: change.set.failover === undefined ? backend.account.failover : change.set.failover } } : backend)) : now.backends;
   const uses = "uses" in change ? { ...now.uses, ...change.uses } : now.uses;
   const platform = "platform" in change ? change.platform : undefined;
-  const own = platform ? platform.backend : "routerId" in change && change.routerId === key ? change.backend : accountOf(key);
-  if (partnersFor(backends, uses, own).some((id) => !before.includes(id))) return { ok: false, status: 409, message: "An EPL partner pays for that account, so it's only for keys that staff give it. The platform's own key can't use it, and neither can everyone. Nothing changed." };
+  const own = platform ? platform.backend : "routerId" in change && change.routerId === key ? change.backend : accountWith(now, key);
+  if (othersFor(backends, uses, own).some((id) => !before.includes(id))) return { ok: false, status: 409, message: "That backend isn't CTP's, so it's only for the keys that are given to it. The platform's own key can't use it, and neither can everyone. Nothing changed." };
   if (platform && (await db.routerKey.findUnique({ where: { routerId: platform.routerId }, select: { id: true } }))) return { ok: false, status: 409, message: "That key belongs to someone. Pick one that nobody has. Nothing changed." };
   if ("routerId" in change && change.backend !== null && now.backends.find(({ id }) => id === change.backend)?.account?.partner) {
     const holder = await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true } });
-    if (holder && (await isOffCohort(db, change.backend, holder.userId))) return { ok: false, status: 409, message: "This fellow isn't in a cohort of the EPL partner who pays for that account. Say on the Cohorts page which cohorts the partner works with. Nothing changed." };
+    const partners = await db.backendOwner.count({ where: { backend: change.backend, kind: "PARTNER" } });
+    if (holder && partners > 0 && (await isOffCohort(db, change.backend, holder.userId))) return { ok: false, status: 409, message: "This fellow isn't in a cohort of the EPL partner who owns that backend. Say on the Cohorts page which cohorts the partner works with. Nothing changed." };
   }
   return null;
 }
 
-export const NOT_SET_UP = { ok: false, status: 503, message: "Changing the accounts isn't set up yet." } as const;
+export const NOT_SET_UP = { ok: false, status: 503, message: "Changing the backends isn't set up yet." } as const;
 
-export async function changeBackends(db: Db, router: Router | null, { actorId, check = false, change }: { actorId: string; check?: boolean; change: BackendsChange }, fetcher: typeof fetch = fetch): Promise<SaveResult> {
+export async function changeBackends(db: Db, router: Router | null, { actorId, who, check = false, change }: { actorId: string; who: Who; check?: boolean; change: BackendsChange }, fetcher: typeof fetch = fetch): Promise<SaveResult> {
   const address = nextToKeys(router, "backends");
   if (!router || !address) return NOT_SET_UP;
   const { body, actions, target, metadata, keys } = await toChange(db, change);
-  // A name, a limit or a warning moves nothing to another account.
-  const moves = !("set" in change) || change.set.partner !== undefined || change.set.failover !== undefined;
-  const now = moves ? await readBackends(router, fetcher) : null;
-  if (now) {
-    if (now.state !== "ok") return { ok: false, status: 503, message: "The classroom router didn't say how the accounts are now, so nothing changed. Try again in a moment." };
-    const problem = await problemWith(db, now, change);
-    if (problem) return problem;
-  }
-  const request = { address, body, problems: { 400: "The classroom router didn't take this. An account that a partner pays for can't be the one for everyone, a failover, or have one. Nothing changed.", 404: "The classroom router doesn't have that key." } };
+  const now = await readBackends(router, fetcher);
+  if (now.state !== "ok") return { ok: false, status: 503, message: "The classroom router didn't say how the backends are now, so nothing changed. Try again in a moment." };
+  const problem = (await refusalFor(db, now, { id: actorId, admin: can(who, "router.accounts") }, who, change)) ?? (await problemWith(db, now, change));
+  if (problem) return problem;
+  const request = { address, body, problems: { 400: "The classroom router didn't take this. A backend that isn't CTP's can't be the one for everyone, a failover, or have one. Nothing changed.", 404: "The classroom router doesn't have that key." } };
   if (check) return checkChange(router, request, fetcher);
-  if ("set" in change && change.set.partner && now?.state === "ok" && !now.backends.find(({ id }) => id === change.backend)?.account?.partner) {
-    // It starts without owners, also when the end of the last time couldn't be saved.
-    await db.$transaction((tx) => endOwners(tx, actorId, { backend: change.backend }));
-  }
   const result = await makeChange(db, router, { ...request, actions, audit: { actorId, ...target, metadata }, check: toBackends }, fetcher);
   if (!result.ok) return result;
   try {
-    if ("set" in change && change.set.partner === false) await db.$transaction((tx) => endOwners(tx, actorId, { backend: change.backend }));
     if ("platform" in change && change.platform) await pickPlatformKey(db, change.platform.routerId);
     for (const [routerId, backend] of Object.entries(keys)) await recordBackendOf(db, routerId, backend);
   } catch {

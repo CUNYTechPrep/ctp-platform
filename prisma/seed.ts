@@ -384,11 +384,11 @@ async function seedRouterKeys(): Promise<number> {
 
 /**
  * The made-up partner account of `pnpm homework:router`: the seeded EPL partner owns it, and two of the
- * fellows' keys use it. Four others did until a few days ago.
+ * fellows' keys use it. Four others did until a few days ago. Someone on staff owns another one.
  */
-async function seedBackends(partnerId: string): Promise<number> {
+async function seedBackends(partnerId: string, staffId: string): Promise<number> {
   const backend = "anthropic:abc";
-  await db.backendOwner.createMany({ data: [{ backend, userId: partnerId }], skipDuplicates: true });
+  await db.backendOwner.createMany({ data: [{ backend, userId: partnerId, kind: "PARTNER" }, { backend: "anthropic:own", userId: staffId, kind: "STAFF" }], skipDuplicates: true });
   if ((await db.backendKey.count({ where: { backend } })) > 0) return 0;
   const keys = await db.routerKey.findMany({ where: { routerId: { in: ["00000001", "00000002", "00000003", "00000004", "00000005", "00000006"] } }, select: { routerId: true, userId: true } });
   const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
@@ -431,6 +431,7 @@ async function seedHomework(): Promise<number> {
   }
 
   await seedSubmissions(maya, madeUp);
+  await seedVoice();
   return result.problems.length;
 }
 
@@ -512,6 +513,21 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
       else if (row < 3) await excuse(`seed-excuse-${row + 2}-${column + 1}`, person.id, item, row === 0 ? "I was away for a family thing." : "My laptop was in for repair.", row === 0 ? "ASKED" : "APPROVED");
     }
   }
+}
+
+/** Made-up counts for the voice part of the Homework AI page. Always in the last days, so there's something to see. */
+async function seedVoice(): Promise<void> {
+  const work = await db.submission.findMany({ where: { id: { in: ["seed-submission-maya-1", "seed-submission-maya-2", "seed-submission-other-1"] } }, orderBy: { id: "asc" }, select: { itemId: true, userId: true } });
+  const rows = work.flatMap(({ itemId, userId }, person) =>
+    Array.from({ length: 6 - person }, (_, index) => {
+      const id = `seed-voice-${person}-${index}`;
+      const createdAt = new Date(Date.now() - (index + 1) * 20 * 60 * 60 * 1000);
+      // One came back without its cost.
+      const counts = index % 2 === 0 ? { kind: "QUESTION" as const, seconds: 7 + index * 3, estUsd: index === 4 ? null : 0.0001 } : { kind: "REPLY" as const, characters: 180 + index * 35, credits: 90 + index * 18 };
+      return { id, itemId, userId, createdAt, ...counts };
+    }),
+  );
+  for (const { id, ...row } of rows) await db.voiceUse.upsert({ where: { id }, update: row, create: { id, ...row } });
 }
 
 /** Someone whose account staff removed, so the Closed list on the People page has somebody in it. */
@@ -670,7 +686,7 @@ async function main(): Promise<void> {
 
   const badges = await seedBadges();
   const routerKeys = await seedRouterKeys();
-  const backendKeys = await seedBackends(users.epl.id);
+  const backendKeys = await seedBackends(users.epl.id, users.staff.id);
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);

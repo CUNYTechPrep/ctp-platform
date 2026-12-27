@@ -22,10 +22,10 @@ export function AnswerNote({ answer, link = true }: { answer: Answer | null; /**
               <li key={`${fit.backend} ${fit.kind}`}>{fitInWords(fit)}</li>
             ))}
           </ul>
-          {stops && <p>Raise the limit of that account first, or set another limit lower.</p>}
+          {stops && <p>Raise the limit of that backend first, or set another limit lower.</p>}
           {link && (
             <p>
-              <Link href={BACKENDS_PAGE} className="underline underline-offset-4">See the accounts and their limits</Link>
+              <Link href={BACKENDS_PAGE} className="underline underline-offset-4">See the backends and their limits</Link>
             </p>
           )}
         </AlertDescription>

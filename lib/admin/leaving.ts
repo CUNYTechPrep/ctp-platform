@@ -29,7 +29,7 @@ export async function turnKeysOff(db: Db, router: Router | null, { actorId, user
   const off: string[] = [];
   for (const routerId of keys) {
     const result = await setKeyState(db, router, { actorId, routerId, state: "off" }, fetcher);
-    if (!result.ok && result.platform) return stopped(409, `Key ${routerId} is the platform's own. Pick another one for the platform on the Model accounts page first.`, still, off);
+    if (!result.ok && result.platform) return stopped(409, `Key ${routerId} is the platform's own. Pick another one for the platform on the Model backends page first.`, still, off);
     // The router says 409 for a key that's off for good already.
     if (!result.ok && (result.status !== 409 || result.over)) {
       return result.status === 404

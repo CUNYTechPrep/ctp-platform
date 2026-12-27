@@ -23,6 +23,8 @@ type Props = {
   done: string;
   /** Each change in words, for the look before saving. */
   changes: ReactNode[];
+  /** More lines about what changes, from what the server found. */
+  more?: (answer: Extract<Answer, { ok: true }>) => ReactNode[];
   /** Puts the boxes back to what holds now. */
   onOpen?: () => void;
   /** Whether a warning links to the page with the accounts. */
@@ -32,7 +34,7 @@ type Props = {
 };
 
 /** Changes something in the classroom router in two steps: first the router says what it would do, and then it's saved. */
-export function ChangeDialog({ trigger, title, description, url, body, done, changes, onOpen, link, children }: Props) {
+export function ChangeDialog({ trigger, title, description, url, body, done, changes, more, onOpen, link, children }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,11 +82,11 @@ export function ChangeDialog({ trigger, title, description, url, body, done, cha
         {checked ? (
           <div className="grid gap-4">
             <ul aria-label="What changes" className="grid gap-1 text-sm">
-              {changes.map((change, index) => (
+              {[...changes, ...(checked.ok && more ? more(checked) : [])].map((change, index) => (
                 <li key={index}>{change}</li>
               ))}
             </ul>
-            <div role="status">{checked.ok && checked.warnings.length === 0 && !failed && <p className="text-sm text-muted-foreground">All keys together fit in every account that has a limit.</p>}</div>
+            <div role="status">{checked.ok && checked.warnings.length === 0 && !failed && <p className="text-sm text-muted-foreground">All keys together fit in every backend that has a limit.</p>}</div>
             <AnswerNote answer={failed ?? checked} link={link} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => { setChecked(null); setFailed(null); }} disabled={busy}>Back</Button>

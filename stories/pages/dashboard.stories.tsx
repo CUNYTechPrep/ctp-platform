@@ -33,7 +33,7 @@ const meta = {
       items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE", state: "turned-in", at: new Date("2027-02-03T17:00:00Z"), href: "/homework/week/1/longest-name", shared: null }],
     },
     agentLogs: { userId: "me", homework: [], entry: null },
-    helpUse: { own: true, limits: [{ name: "Hints", times: [], quota: quotaOf({ limit: 12, used: 0, start: new Date("2027-02-10T05:00:00Z"), end: new Date("2027-02-11T05:00:00Z"), now, since: undefined }) }], tokens: [], code: null, models: null },
+    helpUse: { own: true, limits: [{ name: "Hints", times: [], quota: quotaOf({ limit: 12, used: 0, start: new Date("2027-02-10T05:00:00Z"), end: new Date("2027-02-11T05:00:00Z"), now, since: undefined }) }], tokens: [], voice: [], code: null, models: null },
     now,
   },
   parameters: { pathname: "/me" },
@@ -78,11 +78,11 @@ export const Fellow: Story = {
   },
 };
 
-/** An EPL partner pays for their key, so they're told what that partner sees. */
+/** An EPL partner owns the backend their key uses, so they're told what that partner sees. */
 export const PartnerPays: Story = {
   args: { partnerNotice: { since: "2027-03-02", named: true } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText(/An EPL partner pays for your key\. They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
+    await expect(within(canvasElement).getByText(/An EPL partner owns the model backend your key uses\. They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
   },
 };
 

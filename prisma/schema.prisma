@@ -131,6 +131,7 @@ model User {
   submissions             Submission[]
   logReads                LogRead[]
   drawingAsks             DrawingAsk[]
+  voiceUses               VoiceUse[]
   aiTries                 AiTries?
   excuseRequests          ExcuseRequest[]          @relation("asksToBeExcused")
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
@@ -305,13 +306,21 @@ model RouterKey {
   @@map("router_keys")
 }
 
-/// An EPL partner who pays for one of the classroom router's accounts (docs/ai.md). Read it with lib/ai/backend-owners.ts:
-/// it only counts while the person has the role and an active account.
+/// What the owner of a backend is to CTP. It goes with the role they need to stay its owner.
+enum BackendOwnerKind {
+  STAFF
+  PARTNER
+}
+
+/// Who owns one of the classroom router's accounts, when that isn't CTP (docs/ai.md). Read it with lib/ai/owner-rows.ts:
+/// it only counts while the person has the role and an active account. One row for each backend. Older ones can have
+/// several until staff pick one.
 model BackendOwner {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// The router's id for the account, like anthropic:abc. Never its key.
   backend   String
   userId    String
+  kind      BackendOwnerKind @default(PARTNER)
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -515,7 +524,7 @@ model CohortMembership {
 }
 
 /// Which cohorts an EPL partner works with. It opens nothing by itself: it limits whose names they see and
-/// which fellows can use an account they pay for (lib/cohorts/partners.ts). Apart from cohort_memberships,
+/// which fellows can use an account they own (lib/cohorts/partners.ts). Apart from cohort_memberships,
 /// so an invitation can't write it.
 model PartnerCohort {
   userId    String
@@ -870,6 +879,7 @@ model HomeworkItem {
   excuses     ExcuseRequest[]
   logReads    LogRead[]
   drawingAsks DrawingAsk[]
+  voiceUses   VoiceUse[]
   chat        ChatMessage[]
 
   @@unique([semesterId, slug])
@@ -1129,6 +1139,38 @@ model DrawingAsk {
   @@index([userId, createdAt])
   @@index([itemId])
   @@map("drawing_asks")
+}
+
+enum VoiceKind {
+  /// The interviewer's reply was read out loud.
+  REPLY
+  /// They asked out loud, and it became text.
+  QUESTION
+}
+
+/// One time that the interviewer spoke or listened. Only counts: never the audio, and never a word of it.
+/// Null is a number that the classroom router didn't report, which isn't 0.
+model VoiceUse {
+  id         String    @id @default(cuid())
+  itemId     String
+  userId     String
+  kind       VoiceKind
+  /// A TA or an instructor trying it, like in chat_messages.
+  looking    Boolean   @default(false)
+  /// For a reply: what was read, and ElevenLabs' credits for it.
+  characters Int?
+  credits    Float?
+  /// For a question: how long the audio was, and the estimated dollars.
+  seconds    Float?
+  estUsd     Float?
+  createdAt  DateTime  @default(now())
+
+  item HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([itemId])
+  @@map("voice_uses")
 }
 
 /// How often someone asked Haiku on one day, answered or not. One row for each person,

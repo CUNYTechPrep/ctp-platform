@@ -306,7 +306,7 @@ export const NoRoomForAKey: Story = {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Create key" }));
       const dialog = within(await screen.findByRole("dialog"));
       await expect(await dialog.findByRole("alert")).toHaveTextContent("so that's $10.00 too much");
-      await expect(dialog.getByRole("link", { name: "See the accounts and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");
+      await expect(dialog.getByRole("link", { name: "See the backends and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");
       await waitFor(() => expect(dialog.getByText(/has room for limits of \$0.00/)).toBeVisible());
       await userEvent.type(dialog.getByRole("combobox", { name: "Person" }), "di m{Enter}");
       await expect(dialog.getByRole("button", { name: "Create key" })).toBeDisabled();
@@ -332,7 +332,7 @@ export const NoRoomToResume: Story = {
     try {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Resume key models-6" }));
       await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
-      await expect(await screen.findByRole("alert")).toHaveTextContent("Raise the limit of that account first, or set another limit lower.");
+      await expect(await screen.findByRole("alert")).toHaveTextContent("Raise the limit of that backend first, or set another limit lower.");
     } finally {
       send.mockRestore();
     }

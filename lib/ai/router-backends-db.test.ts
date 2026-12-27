@@ -9,9 +9,12 @@ import { PrismaClient } from "../../generated/prisma-node/client";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { writeRoles } from "../admin/roles";
-import { listOwners, ownedBy, saveOwnerLimit, setOwner } from "./backend-owners";
-import type { Backends } from "./backends";
-import { fitInWords, fitOf, roomFor } from "./backends";
+import type { Who } from "../permissions";
+import type { Role } from "../roles";
+import { ownedBy, saveOwnerLimit, setOwner, type NewOwner } from "./backend-owners";
+import type { BackendActor, Backends } from "./backends";
+import { fitInWords, fitOf, ownerMark, ownerOf, roomFor } from "./backends";
+import { readOwners } from "./owner-rows";
 import { checkNewKey, createRouterKey } from "./create-router-key";
 import { platformKeyOf } from "./platform-key";
 import { backendsSchema, changeBackends, readBackends, withNames } from "./router-backends";
@@ -45,7 +48,8 @@ const tooMuch = { error: { message: "made-up", code: "over_backend_limit" }, ove
 const sent = (fetcher: ReturnType<typeof answers>) => JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body));
 const entries = () => db.auditLog.findMany({ where: { actorId: people.staff! }, select: { action: true, targetType: true, targetId: true, metadata: true }, orderBy: { createdAt: "asc" } });
 const rowsOf = (routerId: string) => db.backendKey.findMany({ where: { routerId }, orderBy: { addedAt: "asc" }, select: { backend: true, userId: true, fellow: true, removedAt: true } });
-const change = (body: unknown, fetcher: typeof fetch, check = false) => changeBackends(db, router, { actorId: people.staff!, check, change: backendsSchema.parse(body) }, fetcher);
+const ADMIN: Who = { roles: ["STAFF"], staffRoles: ["ADMIN"], extraPermissions: [] };
+const change = (body: unknown, fetcher: typeof fetch, check = false) => changeBackends(db, router, { actorId: people.staff!, who: ADMIN, check, change: backendsSchema.parse(body) }, fetcher);
 const ok = async (...backends: object[]): Promise<Backends> => readBackends(router, answers(answer(...backends)));
 
 beforeAll(async () => {
@@ -114,19 +118,13 @@ describe("changing the accounts", () => {
     expect(result.ok || fitInWords(result.over![0]!)).toMatch(/\$72.50 a month. It has \$60.00, so that's \$12.50 too much/);
     expect((await entries()).map(({ action }) => action)).toEqual(["router_backend.uses_change_asked", "router_backend.uses_change_refused"]);
     expect(await change({ uses: { claude: ABC } }, routerWith(usual(), {}, 409))).toEqual({ ok: false, status: 502, message: expect.any(String) });
-    expect(await change({ backend: ABC, set: { partner: true } }, routerWith(usual(), {}, 400))).toMatchObject({ status: 422 });
-    expect(await changeBackends(db, null, { actorId: people.staff!, change: { routerId: KEY, backend: null } })).toMatchObject({ status: 503 });
-  });
-
-  it("takes the owner's limit away when no partner pays anymore", async () => {
-    const fetcher = answers(answer());
-    await change({ backend: ABC, set: { partner: false } }, fetcher);
-    expect(sent(fetcher)).toEqual({ backends: { [ABC]: { partner: false, owner_limit: null } } });
+    expect(await change({ backend: ABC, set: { name: "Example" } }, routerWith(usual(), {}, 400))).toMatchObject({ status: 422 });
+    expect(await changeBackends(db, null, { actorId: people.staff!, who: ADMIN, change: { routerId: KEY, backend: null } })).toMatchObject({ status: 503 });
   });
 
   it("takes only settings it knows, and never a key", () => {
     const good = [{ uses: { claude: ABC } }, { platform: { routerId: "1a", backend: null } }, { routerId: "1a", backend: ABC }, { backend: "elevenlabs", set: { limit: 5 } }];
-    const bad = [{}, { uses: { other: ABC } }, { uses: { claude: "workers-ai" } }, { backend: ABC, set: {} }, { backend: ABC, set: { owner_limit: 5 } }, { backend: ABC, set: { ownerLimit: 5 } }, { backend: ABC, set: { name: "sk-made-up" } }, { backend: ABC, set: { limit: -1 } }, { backend: ABC, set: { warn: 101 } }, { routerId: "sk-made-up", backend: ABC }, { routerId: "1a", backend: "../x" }];
+    const bad = [{}, { uses: { other: ABC } }, { uses: { claude: "workers-ai" } }, { backend: ABC, set: {} }, { backend: ABC, set: { owner_limit: 5 } }, { backend: ABC, set: { partner: true } }, { backend: ABC, set: { ownerLimit: 5 } }, { backend: ABC, set: { name: "sk-made-up" } }, { backend: ABC, set: { limit: -1 } }, { backend: ABC, set: { warn: 101 } }, { routerId: "sk-made-up", backend: ABC }, { routerId: "1a", backend: "../x" }];
     expect(good.map((body) => backendsSchema.safeParse(body).success)).toEqual(good.map(() => true));
     expect(bad.map((body) => backendsSchema.safeParse(body).success)).toEqual(bad.map(() => false));
   });
@@ -167,6 +165,10 @@ describe("the platform's own key", () => {
     if (before) await db.platformKey.create({ data: { routerId: before } });
     await db.backendKey.deleteMany({ where: { routerId: { in: [FREE, FREE_2] } } });
   });
+  beforeEach(async () => {
+    await db.backendOwner.deleteMany({ where: { backend: ABC } });
+    await db.backendOwner.create({ data: { backend: ABC, userId: people.staff!, kind: "STAFF" } });
+  });
   const pick = (routerId = FREE) => db.platformKey.create({ data: { routerId } });
 
   it("is the one staff picked, and the one before goes back to the usual account", async () => {
@@ -189,9 +191,7 @@ describe("the platform's own key", () => {
     ["when the usual one is full", { backend: "anthropic:main", set: { failover: ABC } }, null, {}],
     ["when its own is full", { backend: XYZ, set: { failover: ABC } }, XYZ, {}],
     ["when the one after its own is full", { platform: { routerId: "FREE", backend: XYZ } }, null, { failover: ABC }],
-    ["a partner starts to pay for its own", { backend: XYZ, set: { partner: true } }, XYZ, {}],
-    ["a partner starts to pay for the usual one", { backend: "anthropic:main", set: { partner: true } }, null, {}],
-  ])("never uses an account that a partner pays for: %s", async (_name, body, own, more) => {
+  ])("never uses an account that isn't CTP's: %s", async (_name, body, own, more) => {
     await pick();
     const fetcher = answers(state(own, more));
     const asked = JSON.parse(JSON.stringify(body).replaceAll("FREE", FREE));
@@ -199,6 +199,13 @@ describe("the platform's own key", () => {
     expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
     expect(await entries()).toEqual([]);
     expect(await platformKeyOf(db)).toBe(FREE);
+  });
+
+  it.each([["its own", XYZ, XYZ], ["the usual one", null, "anthropic:main"]])("keeps %s with CTP", async (_name, own, backend) => {
+    await pick();
+    const fetcher = answers(state(own));
+    expect(await setOwner(db, router, { actor: { id: people.staff!, admin: true }, backend, owner: { kind: "PARTNER", userId: people.pat! }, seen: "CTP" }, fetcher)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Nothing changed") });
+    expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
   });
 
   it("doesn't stand in the way of any other key, and nothing moves when the router doesn't say how it is", async () => {
@@ -220,34 +227,124 @@ describe("the platform's own key", () => {
   });
 });
 
-describe("the owners", () => {
-  const paid = (more: object = {}) => answers(answer(account(ABC, { partner: true, ...more })));
-  const set = async (who: string, owner: boolean, fetcher = paid()) => setOwner(db, router, { actorId: people.staff!, backend: ABC, userId: people[who]!, owner }, fetcher);
+describe("the owner", () => {
+  const theirs = (more: object = {}) => answer(account(ABC, { partner: true, ...more }));
+  const paid = (more: object = {}) => answers(theirs(more));
+  const CTP = { kind: "CTP" } as const;
+  const as = (kind: "STAFF" | "PARTNER", who: string) => ({ kind, userId: people[who]! });
+  const markOf = async (partner: boolean) => ownerMark(ownerOf({ id: ABC, account: { partner } as never }, await readOwners(db)));
+  /** From how it is now to someone else, with the router's answer to that. */
+  const give = async (owner: NewOwner, { before = {}, after = {}, seen, actor = { id: people.staff!, admin: true }, check = false }: { before?: object; after?: object; seen?: string; actor?: BackendActor; check?: boolean } = {}) => {
+    const now = { partner: (await rows()).length > 0, ...before };
+    const fetcher = routerWith(answer(account(ABC, now)), { ...answer(account(ABC, { partner: owner.kind !== "CTP", ...after })), ...(check ? { check: true, warnings: [] } : {}) });
+    const result = await setOwner(db, router, { actor, backend: ABC, owner, seen: seen ?? (await markOf(now.partner)), check }, fetcher);
+    return { result, fetcher };
+  };
   const owned = async (who = "pat", fetcher = paid()) => {
     const result = await ownedBy(db, router, people[who]!, fetcher);
     return result.state === "ok" ? result.backends.map(({ id }) => id) : result.state;
   };
-  const rows = () => db.backendOwner.count({ where: { backend: ABC } });
+  const rows = () => db.backendOwner.findMany({ where: { backend: ABC }, select: { userId: true, kind: true } });
+  const puts = (fetcher: ReturnType<typeof answers>) => fetcher.mock.calls.filter(([, init]) => init?.method === "PUT");
   const removed = async () => (await entries()).filter(({ action }) => action === "router_backend.owner_removed").map(({ targetId, metadata }) => [targetId, metadata]);
+  beforeEach(async () => void (await db.backendOwner.deleteMany({ where: { backend: ABC } })));
+  const own = (kind: "STAFF" | "PARTNER", ...who: string[]) => db.backendOwner.createMany({ data: who.map((name) => ({ backend: ABC, kind, userId: people[name]!, createdAt: new Date("2026-01-01") })) });
 
-  it("are EPL partners of an account that a partner pays for, and staff's changes are written down once", async () => {
-    expect(await set("ana", true)).toMatchObject({ ok: false, status: 409 });
-    expect(await set("pat", true, paid({ partner: false }))).toMatchObject({ ok: false, status: 409 });
-    expect(await set("pat", true, answers(answer()))).toMatchObject({ ok: false, status: 404 });
-    expect(await set("pat", true, answers({}, 500))).toMatchObject({ ok: false, status: 503 });
-    expect([await set("pat", true), await set("pat", true)]).toEqual([{ ok: true }, { ok: true }]);
-    expect(await entries()).toEqual([{ action: "router_backend.owner_added", targetType: "user", targetId: people.pat, metadata: { backend: ABC } }]);
+  it("is CTP, one on staff or one partner, and a change is written down with both", async () => {
+    const { result, fetcher } = await give(as("PARTNER", "pat"));
+    expect(result).toEqual({ ok: true });
+    expect(sent(fetcher)).toEqual({ backends: { [ABC]: { partner: true, owner_limit: null, failover: null, failover_max: null } } });
+    expect(await rows()).toEqual([{ userId: people.pat, kind: "PARTNER" }]);
     expect(await owned()).toEqual([ABC]);
+    const metadata = { from: "CTP", fromUsers: [], to: "PARTNER", toUsers: [people.pat], keys: 0 };
+    expect(await entries()).toEqual([
+      { action: "router_backend.owner_change_asked", targetType: "router_backend", targetId: ABC, metadata },
+      { action: "router_backend.owner_changed", targetType: "router_backend", targetId: ABC, metadata: { ...metadata, asked: expect.any(String) } },
+    ]);
+    expect((await give(as("STAFF", "ta"))).result).toEqual({ ok: true });
+    expect(await rows()).toEqual([{ userId: people.ta, kind: "STAFF" }]);
+    expect(await owned()).toEqual([]);
+    const back = await give(CTP);
+    expect(sent(back.fetcher)).toEqual({ backends: { [ABC]: { partner: false, owner_limit: null } } });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("isn't anyone without the role, the one it has already, or for a backend that isn't there", async () => {
+    for (const owner of [as("PARTNER", "ana"), as("STAFF", "pat"), as("PARTNER", "staff"), CTP]) expect((await give(owner)).result).toMatchObject({ ok: false, status: 409 });
+    expect(await setOwner(db, router, { actor: { id: people.staff!, admin: true }, backend: ABC, owner: as("PARTNER", "pat"), seen: "CTP" }, answers(answer()))).toMatchObject({ ok: false, status: 404 });
+    expect(await setOwner(db, router, { actor: { id: people.staff!, admin: true }, backend: ABC, owner: as("PARTNER", "pat"), seen: "CTP" }, answers({}, 500))).toMatchObject({ ok: false, status: 503 });
+    expect(await rows()).toEqual([]);
+    expect(await entries()).toEqual([]);
+  });
+
+  it("doesn't change with a check, from an old page, or when the router refuses", async () => {
+    expect((await give(as("PARTNER", "pat"), { check: true })).result).toEqual({ ok: true });
+    expect((await give(as("PARTNER", "pat"), { seen: "PARTNER someone" })).result).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("look again") });
+    expect(await setOwner(db, router, { actor: { id: people.staff!, admin: true }, backend: ABC, owner: as("PARTNER", "pat"), seen: "CTP" }, routerWith(usual(), {}, 400))).toMatchObject({ ok: false, status: 422 });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("stays CTP when everyone's keys use it, or another one goes on with it", async () => {
+    const all = { ...usual(), uses: { claude: "anthropic:main", claude_code: ABC, batch: "anthropic:main" } };
+    for (const now of [all, answer(account(ABC), account(XYZ, { failover: ABC }))]) {
+      const fetcher = answers(now);
+      expect(await setOwner(db, router, { actor: { id: people.staff!, admin: true }, backend: ABC, owner: as("STAFF", "ta"), seen: "CTP" }, fetcher)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Nothing changed") });
+      expect(puts(fetcher)).toEqual([]);
+    }
+  });
+
+  it("on staff is the only one who changes it, and an Admin can give it to someone else", async () => {
+    await own("STAFF", "ta");
+    const limit = { backend: ABC, set: { limit: 5 } };
+    const by = (id: string, who: Who, body: unknown, fetcher = paid()) => changeBackends(db, router, { actorId: id, who, change: backendsSchema.parse(body) }, fetcher);
+    const plain: Who = { roles: ["STAFF"], staffRoles: [], extraPermissions: [] };
+    for (const body of [limit, { routerId: KEY, backend: ABC }]) {
+      const fetcher = paid();
+      expect(await change(body, fetcher)).toMatchObject({ ok: false, status: 403 });
+      expect(puts(fetcher)).toEqual([]);
+    }
+    expect(await change({ routerId: OTHER, backend: null }, paid({ keys: [OTHER] }))).toMatchObject({ ok: false, status: 403 });
+    expect(await change({ platform: { routerId: OTHER, backend: null } }, paid({ keys: [OTHER] }))).toMatchObject({ ok: false, status: 403 });
+    expect(await by(people.ta!, plain, limit)).toEqual({ ok: true });
+    // Their own key, and nobody's they don't handle. Nothing about another backend either.
+    await db.routerKey.update({ where: { routerId: OTHER }, data: { userId: people.ta! } });
+    await db.routerKey.update({ where: { routerId: KEY }, data: { userId: people.ana! } });
+    expect(await by(people.ta!, plain, { routerId: OTHER, backend: ABC })).toEqual({ ok: true });
+    expect(await by(people.ta!, plain, { routerId: KEY, backend: ABC })).toMatchObject({ ok: false, status: 403 });
+    for (const body of [{ backend: XYZ, set: { limit: 5 } }, { backend: "anthropic:main", set: { limit: 5 } }, { uses: { claude: XYZ } }, { routerId: OTHER, backend: XYZ }]) expect(await by(people.ta!, plain, body, answers(answer(account(ABC, { partner: true, keys: [OTHER] }), account(XYZ))))).toMatchObject({ ok: false, status: 403 });
+    // Someone else can't have the key while it's on that backend.
+    expect(await linkKey(db, { actorId: people.staff!, routerId: OTHER, kind: "MODELS", userId: people.ana! })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("someone on staff") });
+    expect(await by(people.ta!, plain, { routerId: OTHER, backend: null }, paid({ keys: [OTHER] }))).toEqual({ ok: true });
+    expect((await give(CTP, { actor: { id: people.quinn!, admin: false } })).result).toMatchObject({ ok: false, status: 403 });
+    expect((await give(CTP)).result).toEqual({ ok: true });
+    await own("STAFF", "ta");
+    expect((await give(CTP, { actor: { id: people.ta!, admin: false } })).result).toEqual({ ok: true });
+  });
+
+  it("is needed before it gets a key again, once the last one left", async () => {
+    expect(await change({ backend: ABC, set: { limit: 5 } }, paid())).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("needs an owner") });
+    expect(await change({ routerId: KEY, backend: ABC }, paid())).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("needs an owner") });
+    expect(await change({ backend: ABC, set: { limit: 0 } }, paid())).toEqual({ ok: true });
+    expect(await change({ routerId: KEY, backend: null }, paid({ keys: [KEY] }))).toEqual({ ok: true });
+    expect((await give(CTP, { before: { partner: true } })).result).toEqual({ ok: true });
+  });
+
+  it("of several from before stays until staff pick one, who keeps their day", async () => {
+    await own("PARTNER", "pat", "quinn");
+    expect([await owned(), await owned("quinn")]).toEqual([[ABC], [ABC]]);
+    expect((await give(as("PARTNER", "pat"))).result).toEqual({ ok: true });
+    expect(await db.backendOwner.findMany({ where: { backend: ABC }, select: { userId: true, createdAt: true } })).toEqual([{ userId: people.pat, createdAt: new Date("2026-01-01") }]);
     expect(await owned("quinn")).toEqual([]);
   });
 
-  it("only count while the router says now that a partner pays", async () => {
+  it("only counts while the router says that it isn't CTP's", async () => {
+    await own("PARTNER", "pat");
     expect(await owned("pat", paid({ partner: false }))).toEqual([]);
     expect(await owned("pat", answers({}, 500))).toBe("unavailable");
     const fetcher = paid({ partner: false });
     expect(await saveOwnerLimit(db, router, { actorId: people.pat!, backend: ABC, limit: 5 }, fetcher)).toMatchObject({ ok: false, status: 404 });
     expect(await saveOwnerLimit(db, router, { actorId: people.quinn!, backend: ABC, limit: 5 }, paid())).toMatchObject({ ok: false, status: 404 });
-    expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+    expect(puts(fetcher)).toEqual([]);
     // Every time, so nothing from a minute ago counts.
     const twice = paid();
     await owned("pat", twice);
@@ -255,36 +352,48 @@ describe("the owners", () => {
     expect(twice).toHaveBeenCalledTimes(2);
   });
 
-  it("get only fellows of their cohorts on their account, by either way there", async () => {
-    const onPaid = (who: string) => linkKey(db, { actorId: people.staff!, routerId: KEY, kind: "CODE", userId: people[who]! });
-    const give = (routerId = KEY) => change({ routerId, backend: ABC }, paid({ keys: [routerId] }));
-    await linkKey(db, { actorId: people.staff!, routerId: KEY, kind: "CODE", userId: people.ana! });
+  it("who's a partner gets only fellows of their cohorts, by every way there", async () => {
+    await own("PARTNER", "pat");
+    const link = (who: string) => linkKey(db, { actorId: people.staff!, routerId: KEY, kind: "CODE", userId: people[who]! });
+    const add = (routerId = KEY) => change({ routerId, backend: ABC }, paid({ keys: [routerId] }));
+    await link("ana");
     for (const check of [true, false]) expect(await change({ routerId: KEY, backend: ABC }, paid(), check)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Cohorts page") });
     const cohort = await db.cohort.create({ data: { name: `Paid ${RUN}`, ...twoSemesters(`paid-${RUN}`), partners: { create: { userId: people.pat! } }, memberships: { create: { userId: people.ana!, role: "FELLOW" } } } });
     try {
-      expect(await give()).toEqual({ ok: true });
+      expect(await add()).toEqual({ ok: true });
       // Ben isn't in the cohort, and someone who isn't a fellow is for staff to decide about.
-      expect(await onPaid("ben")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Model accounts page") });
-      expect(await onPaid("ta")).toEqual({ ok: true });
-      expect(await onPaid("ana")).toEqual({ ok: true });
+      expect(await link("ben")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Model backends page") });
+      expect(await link("ta")).toEqual({ ok: true });
+      expect(await link("ana")).toEqual({ ok: true });
+      // Quinn doesn't work with Ana's cohort, so Ana's key doesn't move along.
+      const before = { keys: [KEY, OTHER] };
+      expect((await give(as("PARTNER", "quinn"), { before, check: true })).result).toEqual({ ok: true, stops: [`ana ${RUN}`] });
+      const { result, fetcher } = await give(as("PARTNER", "quinn"), { before });
+      expect(result).toEqual({ ok: true, stops: [`ana ${RUN}`] });
+      expect(sent(fetcher)).toMatchObject({ keys: { [KEY]: null } });
+      expect((await rowsOf(KEY)).filter(({ removedAt }) => !removedAt)).toEqual([]);
+      expect((await give(as("PARTNER", "pat"), { before })).result).toEqual({ ok: true });
       await db.cohort.update({ where: { id: cohort.id }, data: { endsOn: new Date("2026-01-01") } });
-      expect(await give()).toMatchObject({ ok: false, status: 409 });
+      expect(await add()).toMatchObject({ ok: false, status: 409 });
       // Back to the usual accounts always works.
       expect(await change({ routerId: KEY, backend: null }, paid())).toEqual({ ok: true });
-      expect(await onPaid("ben")).toEqual({ ok: true });
+      expect(await link("ben")).toEqual({ ok: true });
     } finally {
       await db.cohort.delete({ where: { id: cohort.id } });
     }
   });
 
-  it("don't count for a suspended account, and staff see that", async () => {
+  it("doesn't count while their account is suspended", async () => {
+    await own("PARTNER", "pat");
     await db.user.update({ where: { id: people.pat! }, data: { status: "SUSPENDED" } });
     expect(await owned()).toEqual([]);
-    expect((await listOwners(db)).owners.find(({ id }) => id === people.pat)?.active).toBe(false);
+    expect((await readOwners(db)).find(({ id }) => id === people.pat)?.active).toBe(false);
+    expect(await markOf(true)).toBe("NONE");
     await db.user.update({ where: { id: people.pat! }, data: { status: "ACTIVE" } });
   });
 
-  it("set their own limit, and hear when the keys could use more", async () => {
+  it("sets their own limit, and hears when the keys could use more", async () => {
+    await own("PARTNER", "pat");
     const fetcher = paid({ owner_limit: 20, holds: 20, over: 5 });
     expect(await saveOwnerLimit(db, router, { actorId: people.pat!, backend: ABC, limit: 20 }, fetcher)).toEqual({ ok: true, over: true });
     expect(sent(fetcher)).toEqual({ backends: { [ABC]: { owner_limit: 20 } } });
@@ -293,31 +402,20 @@ describe("the owners", () => {
     expect(await saveOwnerLimit(db, router, { actorId: people.pat!, backend: ABC, limit: null }, fetcher)).toMatchObject({ ok: false, status: 502 });
   });
 
-  it("end when no partner pays anymore, and don't come back with the next one", async () => {
-    await change({ backend: ABC, set: { partner: false } }, paid(), true);
-    expect(await rows()).toBe(1);
-    await change({ backend: ABC, set: { partner: false } }, routerWith(answer(account(ABC, { partner: true })), {}, 400));
-    expect(await rows()).toBe(1);
-    await change({ backend: ABC, set: { partner: false } }, paid());
-    expect(await rows()).toBe(0);
+  it("ends with the role that goes with it, and doesn't come back with it", async () => {
+    const roles = (who: string, from: Role[], to: Role[]) => db.$transaction((tx) => writeRoles(tx, { actorId: people.staff!, source: "admin", changes: [{ userId: people[who]!, from, to }] }));
+    await own("PARTNER", "pat");
+    await roles("pat", ["EPL_PARTNER"], ["EPL_PARTNER", "MENTOR"]);
+    expect(await rows()).toHaveLength(1);
+    await roles("pat", ["EPL_PARTNER", "MENTOR"], ["MENTOR"]);
+    expect(await rows()).toEqual([]);
     expect(await removed()).toEqual([[people.pat, { backend: ABC }]]);
-    await db.backendOwner.create({ data: { backend: ABC, userId: people.pat! } });
-    await change({ backend: ABC, set: { partner: true } }, answers(usual()));
-    expect(await rows()).toBe(0);
-    // Saying it again of an account that has one already changes nobody.
-    await set("pat", true);
-    await change({ backend: ABC, set: { partner: true } }, paid());
-    expect(await rows()).toBe(1);
-  });
-
-  it("end with the role, and don't come back with it", async () => {
-    await db.$transaction((tx) => writeRoles(tx, { actorId: people.staff!, source: "admin", changes: [{ userId: people.pat!, from: ["EPL_PARTNER"], to: ["EPL_PARTNER", "MENTOR"] }] }));
-    expect(await rows()).toBe(1);
-    await db.$transaction((tx) => writeRoles(tx, { actorId: people.staff!, source: "admin", changes: [{ userId: people.pat!, from: ["EPL_PARTNER", "MENTOR"], to: ["MENTOR"] }] }));
-    expect(await rows()).toBe(0);
-    expect(await removed()).toEqual([[people.pat, { backend: ABC }]]);
-    await db.$transaction((tx) => writeRoles(tx, { actorId: people.staff!, source: "csv", changes: [{ userId: people.pat!, from: ["MENTOR"], to: ["EPL_PARTNER"] }] }));
+    await roles("pat", ["MENTOR"], ["EPL_PARTNER"]);
     expect(await owned()).toEqual([]);
+    await own("STAFF", "ta");
+    await roles("ta", ["STAFF"], ["EPL_PARTNER"]);
+    expect(await rows()).toEqual([]);
+    await roles("ta", ["EPL_PARTNER"], ["STAFF"]);
   });
 });
 

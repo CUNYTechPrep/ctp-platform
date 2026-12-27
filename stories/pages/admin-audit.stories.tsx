@@ -38,7 +38,7 @@ const areas: AuditArea[] = [
   { value: "track:DATA_SCIENCE", label: "Data science fellows", group: "Fellows" },
   { value: "cohorts", label: "All cohorts", group: "Cohorts" },
   { value: "cohort:spring", label: "C12", group: "Cohorts" },
-  { value: "account:anthropic:abc", label: "anthropic:abc", group: "Model accounts" },
+  { value: "account:anthropic:abc", label: "anthropic:abc", group: "Model backends" },
 ];
 const admin = { areas, area: "", all: true };
 
@@ -85,7 +85,7 @@ export const ByModelAccount: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("About")).toHaveValue("account:anthropic:abc");
-    await expect(canvas.getByRole("group", { name: "Model accounts" })).toBeInTheDocument();
+    await expect(canvas.getByRole("group", { name: "Model backends" })).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: "Older" })).toHaveAttribute("href", "/admin/audit?area=account%3Aanthropic%3Aabc&before=1_entry");
     await expect(canvas.getByRole("link", { name: "Clear" })).toBeVisible();
   },
