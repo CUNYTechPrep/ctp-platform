@@ -563,7 +563,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
             </TabsList>
             {/* Both stay on the page, so nothing they typed in one goes when they look at the other. */}
             <TabsContent value="chat" forceMount className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
-              <DescribeDrawing title={title} system={kinds.length > 1} diagram={fromFlow(nodes, edges)} kept={keptChat} onAsk={onDescribe} onReplace={replaceWith} />
+              <DescribeDrawing title={title} type={kinds.length > 1 ? "system" : "tables"} diagram={fromFlow(nodes, edges)} kept={keptChat} onAsk={onDescribe} onReplace={replaceWith} />
             </TabsContent>
             <TabsContent value="palette" forceMount className="mt-0 grid min-h-0 flex-1 content-start gap-4 data-[state=inactive]:hidden lg:overflow-y-auto">
               {forms}

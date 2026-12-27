@@ -155,7 +155,7 @@ function OneChatScene() {
     drawings: [{ key: 0, title: "", diagram: drawing }],
     open: 0,
     setOpen: () => {},
-    system: false,
+    type: "tables",
     ask: async () => {
       await pause(THINKING_MS);
       return { changes: [{ ...NOTHING, do: "add_table", table: "books", columns: ["title"] }], leftOut: false };

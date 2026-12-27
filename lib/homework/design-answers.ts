@@ -25,7 +25,10 @@ export const designAnswersSchema = z
 export function usesAllowedKinds(answers: DesignAnswer[], pieces: DiagramPiecesName): boolean {
   const own = ownType(pieces);
   return answers.every(({ diagram }) => {
-    const allowed = own ? kindsOf(typeOf(diagram, own)) : [];
+    const type = own && typeOf(diagram, own);
+    const allowed = type ? kindsOf(type) : [];
+    // Only a sequence has replies, and its arrows go one way and have no columns.
+    if (!diagram.edges.every((edge) => (type === "sequence" ? !edge.bothWays && !edge.sourceColumn && !edge.targetColumn : !edge.reply))) return false;
     return diagram.nodes.every(({ data }) => allowed.includes(data.kind) && !data.youAreHere && !data.alreadyWritten);
   });
 }

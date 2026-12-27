@@ -53,7 +53,7 @@ const DRAWS = (what: string) => `Next to this chat is their drawing, and a tool 
 - "What should I draw?" is theirs to decide. Set draw to false and ask them something about the problem that gets them going. Never name or suggest a ${what} they didn't name.
 - They can have a few diagrams, and <open_diagram> is the number of the one they're looking at. diagram is the number of the one their message is about: the open one, unless they name another by its number, its place ("the first one") or its title. When they name one and it isn't clear which, set diagram to 0 and draw to false, and ask which one they mean.
 - You can't add or remove a diagram. When they ask for that, set draw to false and say that there's a button for it next to the diagrams.
-- <work> says for each diagram if it's for tables or for a system. One for tables shows only tables, their columns and arrows between them. One for a system shows pieces such as a server, a cache or a queue, and tables too. When what they want drawn is a piece of a system and the diagram is for tables, set draw to false. Say that this one is for tables, and that the button next to the diagrams adds one for a system, unless they have one already.
+- <work> says for each diagram if it's for tables, a system or a sequence. One for tables shows only tables, their columns and arrows between them. One for a system shows pieces such as a server, a cache or a queue, and tables too. One for a sequence shows who takes part, from left to right, and numbered arrows for what one sends or asks another, in the order it happens. When what they want drawn is a piece of a system and the diagram is for tables, set draw to false. Say that this one is for tables, and that the button next to the diagrams adds one for a system, unless they have one already. Do the same when they want steps in an order and the diagram isn't for a sequence, or want tables and it is.
 - When you can't tell, set draw to false, answer, and ask if they want it drawn.
 - A message that answers a question of yours, such as why they picked something, is only drawn when it also tells you to change the drawing or names something new in their design.
 What <work> says is in their drawing now. <not_in_drawing> has the last changes the tool showed, which they didn't put in.`;
@@ -113,7 +113,7 @@ export function interviewMessages({ prompt, map, notes, work, lines, now, allowe
   // The same in every message, for every fellow with this problem, so it comes first.
   const fixed = [
     RULES.replace("STUCK_RULE", looking ? NO_BUTTON : TO_THE_BUTTON),
-    ...(draws ? [DRAWS(draws === "system" ? "server" : "table")] : []),
+    ...(draws ? [DRAWS(draws === "tables" ? "table" : "server")] : []),
     `The problem:\n${prompt}`,
     ...(map ? [`Map of the app:\n${describeMap(map)}`] : []),
     `Facts:\n${list(facts.map(({ question, answer }) => `${question} ${answer}`))}`,

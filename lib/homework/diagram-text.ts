@@ -7,8 +7,19 @@ export type DiagramText = { parts: string[]; arrows: string[]; youAreHere: strin
 /** A table's columns, and which are its primary key. */
 export const columnsInWords = ({ columns = [], keys = [] }: Diagram["nodes"][number]["data"]) => columns.map((column) => (keys.includes(column) ? `${column} (primary key)` : column)).join(", ") || "no columns yet";
 
+/** Who takes part, from left to right, and what happens, from top to bottom. The numbers are the ones in the drawing. */
+function sequenceToText({ nodes, edges }: Diagram): DiagramText {
+  const name = (id: string) => nodes.find((node) => node.id === id)?.data.label ?? id;
+  return {
+    parts: nodes.map(({ data }) => data.label),
+    arrows: edges.map(({ source, target, label, reply }, at) => `${at + 1}. ${name(source)} to ${source === target ? "itself" : name(target)}${reply ? ", a reply" : ""}${label ? `: ${label}` : ""}`),
+    youAreHere: null,
+  };
+}
+
 /** The same diagram as short lists, for screen readers (and later for hints). */
 export function diagramToText(diagram: Diagram): DiagramText {
+  if (diagram.type === "sequence") return sequenceToText(diagram);
   const name = (nodeId: string) => diagram.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
   const end = (nodeId: string, column?: string) => (column ? `${name(nodeId)}.${column}` : name(nodeId));
   return {

@@ -22,6 +22,6 @@ export async function loadAgentLogs(db: Db, feed: HomeworkFeed | null, userId: s
     where: { id: { in: items.map(({ itemId }) => itemId) } },
     select: { id: true, diagrams: true },
   });
-  const systems = new Set(rows.filter(({ diagrams }) => ownType(diagrams) === "system").map(({ id }) => id));
-  return { userId, homework: items.map(({ itemId, week, title, href }) => ({ itemId, week, title, href, system: systems.has(itemId) })), entry: currentEntry(feed, now) };
+  const types = new Map(rows.map(({ id, diagrams }) => [id, ownType(diagrams)]));
+  return { userId, homework: items.map(({ itemId, week, title, href }) => ({ itemId, week, title, href, type: types.get(itemId) ?? "tables" })), entry: currentEntry(feed, now) };
 }

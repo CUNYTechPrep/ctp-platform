@@ -74,8 +74,8 @@ const FOLDER = /^([a-z0-9-]+)\/week-(\d{2})\/(\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$
 // problem.md: settings between two --- lines, then the text fellows read
 // ---------------------------------------------------------------------------
 
-export type DiagramPiecesName = "NONE" | "TABLES" | "ALL";
-const DIAGRAMS = { false: "NONE", tables: "TABLES", true: "ALL" } as const satisfies Record<string, DiagramPiecesName>;
+export type DiagramPiecesName = "NONE" | "TABLES" | "ALL" | "SEQUENCE";
+const DIAGRAMS = { false: "NONE", tables: "TABLES", true: "ALL", sequence: "SEQUENCE" } as const satisfies Record<string, DiagramPiecesName>;
 
 const yesNo = z.enum(["true", "false"], { error: "Write true or false." }).transform((value) => value === "true");
 
@@ -85,8 +85,8 @@ const settingsSchema = z
     week: z.coerce.number().int().min(1).max(20),
     position: z.coerce.number().int().min(1).max(20),
     kind: z.enum(HOMEWORK_KINDS),
-    /** What fellows draw their answer with: nothing, tables, or every piece. */
-    diagrams: z.enum(["false", "tables", "true"], { error: "Write false, tables or true." }).transform((value) => DIAGRAMS[value]).default("NONE"),
+    /** What fellows draw their answer with: nothing, tables, every piece, or a sequence diagram. */
+    diagrams: z.enum(["false", "tables", "true", "sequence"], { error: "Write false, tables, true or sequence." }).transform((value) => DIAGRAMS[value]).default("NONE"),
     hints: yesNo.default(true),
     /** A chat with the interviewer, in place of the hint button. */
     interviewer: yesNo.default(false),

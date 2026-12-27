@@ -13,8 +13,9 @@ import { drawingChatFile } from "@/lib/homework/chat-file";
 import type { Drawn, Earlier } from "@/lib/homework/describe-drawing";
 import { MAX_DESCRIPTION_CHARS, MAX_EARLIER } from "@/lib/homework/design-limits";
 import type { Diagram } from "@/lib/homework/diagram";
+import type { DiagramType } from "@/lib/homework/diagram-types";
 import { fromFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
-import { DONE, drawWords, LEFT_OUT, noChanges, replyLines, type DrawWords } from "@/lib/homework/draw-replies";
+import { DONE, drawWords, LEFT_OUT, messageType, noChanges, replyLines, type DrawWords } from "@/lib/homework/draw-replies";
 import type { DrawMessage, KeptDrawChat } from "@/lib/homework/kept-draw-chat";
 import { applyChanges, changeToText } from "@/lib/homework/table-changes";
 
@@ -23,6 +24,7 @@ export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => 
 
 /** What a drawing says, as the editor hands it back. Moving a table around changes nothing here. */
 export const meaningOf = (diagram: Diagram) => {
+  if (diagram.type === "sequence") return JSON.stringify([diagram.nodes.map(({ id, data }) => [id, data]), diagram.edges]);
   // Not through toFlow, which finds every arrow's way around the pieces. This runs on each key they press.
   const { nodes, edges } = fromFlow(diagram.nodes, diagram.edges.map(toFlowEdge));
   return JSON.stringify([nodes.map(({ id, data }) => [id, data]), edges]);
@@ -76,9 +78,9 @@ export function DrawnChanges({ answer, state, words, diagram, onUse, onDrop, onU
 const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
 
 /** A chat beside the drawing: say what to draw, see it, and then put it in. `kept` is where their browser keeps it. Without one, it goes when they leave the page. */
-export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, onReplace }: { /** For the file they can download. */ title: string; /** Pieces of a system, and not only tables. */ system?: boolean; diagram: Diagram; kept?: KeptDrawChat; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void }) {
+export function DescribeDrawing({ title, type = "tables", diagram, kept, onAsk, onReplace }: { /** For the file they can download. */ title: string; type?: DiagramType; diagram: Diagram; kept?: KeptDrawChat; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void }) {
   const id = useId();
-  const words = drawWords(system);
+  const words = drawWords(type);
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<DrawMessage[]>([]);
   /** Null until the browser has been asked for what it kept. */
@@ -121,7 +123,7 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
     const at = messages.length;
     const earlier = messages.slice(-MAX_EARLIER).map((message) => ({ text: message.text, used: message.state === "used" }));
     // Only the newest one can go in, so an older one can't undo it by surprise.
-    setMessages((all) => [...all.map((message) => (message.state === "open" ? { ...message, state: "not-used" as const } : message)), { text: said, answer: null, state: "open", system }]);
+    setMessages((all) => [...all.map((message) => (message.state === "open" ? { ...message, state: "not-used" as const } : message)), { text: said, answer: null, state: "open", type }]);
     setText("");
     mark(at, { answer: await onAsk(said, diagram, earlier) });
   }
@@ -169,7 +171,7 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
                 <DrawnChanges
                   answer={message.answer}
                   state={message.state}
-                  words={drawWords(message.system ?? system)}
+                  words={drawWords(messageType(message, type))}
                   diagram={diagram}
                   onUse={(next) => put(at, next)}
                   onDrop={() => {
@@ -192,7 +194,7 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
             <Send aria-hidden="true" /> Draw it
           </Button>
           {messages.length > 0 && (
-            <Button type="button" size="sm" variant="outline" onClick={() => saveText(drawingChatFile({ title, turns: messages.map((message) => ({ said: message.text, reply: replyLines(message, system) })), now: new Date() }))}>
+            <Button type="button" size="sm" variant="outline" onClick={() => saveText(drawingChatFile({ title, turns: messages.map((message) => ({ said: message.text, reply: replyLines(message, type) })), now: new Date() }))}>
               <Download aria-hidden="true" /> Download this chat
             </Button>
           )}

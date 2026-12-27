@@ -20,8 +20,8 @@ export type Desk = {
   /** The one whose tab is open, by its key. */
   open: number;
   setOpen: (key: number) => void;
-  /** The exercise's own type is pieces of a system, and not only tables. */
-  system: boolean;
+  /** The exercise's own type. */
+  type: DiagramType;
   ask: AskToDraw;
   /** Puts in a whole drawing, and says what happened. */
   replace: (key: number, diagram: Diagram, said: string) => void;
@@ -30,7 +30,7 @@ export type Desk = {
 /** Like "Diagram 2: Orders", or "your diagram" when it's the only one. */
 export const drawingName = (drawings: readonly { title: string }[], at: number) => (drawings.length === 1 ? "your diagram" : `Diagram ${at + 1}${drawings[at]?.title.trim() ? `: ${drawings[at]!.title.trim()}` : ""}`);
 
-export type ChatDrawing = Pick<Desk, "drawings" | "system"> & {
+export type ChatDrawing = Pick<Desk, "drawings" | "type"> & {
   /** Which one is open, from 0. */
   at: number;
   busy: boolean;
@@ -104,13 +104,13 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
     // In each drawing only the newest one can go in, so an older one can't undo it by surprise.
     kept.add(here.flatMap(({ line }) => (line.drawn!.state === "open" ? [{ ...line, drawn: { ...line.drawn!, state: "not-used" as const } }] : [])), true);
     setAsking(reply.position);
-    const system = typeOf(desk.drawings[place]!.diagram, desk.system ? "system" : "tables") === "system";
-    set(reply, { answer: null, state: "open", drawing: place, system });
+    const type = typeOf(desk.drawings[place]!.diagram, desk.type);
+    set(reply, { answer: null, state: "open", drawing: place, type });
     try {
       const answer = await desk.ask(theirs.text, desk.drawings[place]!.diagram, earlier);
       // They may have removed it meanwhile.
       const now = placeOf(key);
-      set(reply, { answer, state: now === null ? "not-used" : "open", drawing: now, system });
+      set(reply, { answer, state: now === null ? "not-used" : "open", drawing: now, type });
     } finally {
       setAsking(null);
     }
@@ -119,7 +119,7 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
 
   return {
     drawings: desk.drawings,
-    system: desk.system,
+    type: desk.type,
     at,
     busy: asking !== null,
     hasOld,
@@ -168,5 +168,5 @@ export function useDesk(first: { title: string; diagram: Diagram }[], type: Diag
   const [drawings, setDrawings] = useState<DeskDrawing[]>(() => (first.length > 0 ? first : [{ title: "", diagram: { type, nodes: [], edges: [] } }]).map(({ title, diagram }, key) => ({ key, title, diagram })));
   const [open, setOpen] = useState(0);
   const editor = useRef<Desk["replace"] | null>(null);
-  return { system: type === "system", drawings, setDrawings, open, setOpen, editor, replace: useCallback<Desk["replace"]>((...what) => editor.current?.(...what), []) };
+  return { type, drawings, setDrawings, open, setOpen, editor, replace: useCallback<Desk["replace"]>((...what) => editor.current?.(...what), []) };
 }
