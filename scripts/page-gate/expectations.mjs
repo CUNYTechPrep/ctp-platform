@@ -136,6 +136,13 @@ export const PAGES = {
       { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  "/admin/cohorts/[slug]/teams": {
+    variants: [
+      { name: "the teams of the current cohort", path: "/admin/cohorts/spring-2027/teams", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a cohort without teams", path: "/admin/cohorts/spring-2026/teams", expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/teams", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
   "/admin/tracks/[track]": {
     variants: [
       { name: "web dev staff", path: "/admin/tracks/web-dev", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
@@ -382,6 +389,19 @@ export const APIS = [
     route: "/api/admin/cohorts/finish",
     method: "POST",
     path: "/api/admin/cohorts/finish",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  // The gate sends no body, so no team changes.
+  {
+    route: "/api/admin/teams",
+    method: "POST",
+    path: "/api/admin/teams",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/teams/members",
+    method: "POST",
+    path: "/api/admin/teams/members",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

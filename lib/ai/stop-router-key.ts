@@ -33,9 +33,9 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
   if (!router) return { ok: false, status: 503, message: "Pausing keys isn't set up yet." };
   if (state !== "active" && (await platformKeyOf(db)) === routerId) return PLATFORM_KEY;
   if (state === "active") {
-    const holder = await db.routerKey.findUnique({ where: { routerId }, select: { userId: true } });
-    // Staff, a TA or a fellow of another cohort can still have one.
-    const refusal = holder && (await isDroppedOut(db, holder.userId)) ? await refusalFor(db, holder.userId) : null;
+    const holder = await db.routerKey.findUnique({ where: { routerId }, select: { userId: true, teamId: true } });
+    // A team's key is for its project. Staff, a TA or a fellow of another cohort can still have one.
+    const refusal = holder && !holder.teamId && (await isDroppedOut(db, holder.userId)) ? await refusalFor(db, holder.userId) : null;
     if (refusal) return { ok: false, status: 409, message: refusal.message };
   }
   // Written down before the router is asked, so there's no change without a record of who asked for it.

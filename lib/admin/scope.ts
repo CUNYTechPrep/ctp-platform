@@ -98,8 +98,16 @@ export async function keyRefusal(db: Reads, who: Who, userId: string | null, now
 
 /** The same, for a key by the router's id. */
 export async function routerKeyRefusal(db: Reads, who: Who, routerId: string): Promise<string | null> {
-  const key = await db.routerKey.findUnique({ where: { routerId }, select: { userId: true } });
+  const key = await db.routerKey.findUnique({ where: { routerId }, select: { userId: true, team: { select: { track: true } } } });
+  // A team's key is for the staff of its track, also when its person isn't a fellow anymore.
+  if (key?.team && can(who, fellowsOf(key.team.track))) return null;
   return keyRefusal(db, who, key?.userId ?? null);
+}
+
+/** The same, for whoever gets a key. The person who has it already isn't a change. */
+export async function newHolderRefusal(db: Reads, who: Who, { routerId, userId }: { routerId: string; userId: string | null }): Promise<string | null> {
+  const key = await db.routerKey.findUnique({ where: { routerId }, select: { userId: true } });
+  return userId !== null && key?.userId === userId ? null : keyRefusal(db, who, userId);
 }
 
 /** The accounts among these whose use of the models this person may see: everyone's for an Admin, and otherwise of the ones whose keys they handle. */

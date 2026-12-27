@@ -13,7 +13,8 @@ type Tx = Prisma.TransactionClient;
 
 export type Stopped = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
 
-export const keysOf = async (db: Pick<Db, "routerKey">, userId: string) => (await db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true } })).map(({ routerId }) => routerId);
+/** The keys that end with them. One that a team owns stays on, because its project uses it. */
+export const keysOf = async (db: Pick<Db, "routerKey">, userId: string) => (await db.routerKey.findMany({ where: { userId, teamId: null }, orderBy: { createdAt: "asc" }, select: { routerId: true } })).map(({ routerId }) => routerId);
 
 /** Why it stopped, and what has happened by then. `still` is like "The account is still open." */
 export function stopped(status: Stopped["status"], why: string, still: string, off: readonly string[]): Stopped {

@@ -16,8 +16,10 @@ import type { RoleCard } from "@/lib/dashboard/role-cards";
 import type { AgentLogsFor } from "@/lib/homework/agent-logs";
 import type { HomeworkFeed as Feed } from "@/lib/homework/feed";
 import type { Role } from "@/lib/roles";
+import type { OwnTeam } from "@/lib/teams/service";
 
 import { BadgeSwitches } from "./badge-switches";
+import { OwnTeams } from "./own-teams";
 
 export type DashboardViewProps = {
   name: string;
@@ -35,13 +37,16 @@ export type DashboardViewProps = {
   agentLogs: AgentLogsFor | null;
   helpUse: HelpUse | null;
   /** An EPL partner pays for their key. */
+  /** The teams they're on. */
+  teams?: OwnTeam[];
   partnerNotice?: { since: string | null; named: boolean } | null;
   now: Date;
 };
 
 /** Everything that's private to the person who's signed in. What others see of them is on their profile. */
-export function DashboardView({ name, email, avatarSrc, roles, signIn, publicId, cards, badges, homework, agentLogs, helpUse, partnerNotice, now }: DashboardViewProps) {
+export function DashboardView({ name, email, avatarSrc, roles, signIn, publicId, cards, badges, homework, agentLogs, helpUse, partnerNotice, teams = [], now }: DashboardViewProps) {
   const parts = [
+    ...(teams.length > 0 ? [{ href: "#teams", text: teams.length === 1 ? "Your team" : "Your teams" }] : []),
     ...(homework ? [{ href: "#homework-feed", text: "Homework" }] : []),
     ...(helpUse ? [{ href: "#ai-help", text: "Your AI help" }] : []),
     ...(agentLogs ? [{ href: "#agent-logs", text: "Your agent logs" }] : []),
@@ -114,6 +119,7 @@ export function DashboardView({ name, email, avatarSrc, roles, signIn, publicId,
         </nav>
       )}
 
+      {teams.length > 0 && <OwnTeams teams={teams} />}
       {homework && <HomeworkFeed feed={homework} />}
       {partnerNotice && <PartnerNotice {...partnerNotice} />}
       {helpUse && <HelpUseSection use={helpUse} now={now} />}
