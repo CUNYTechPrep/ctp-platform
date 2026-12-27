@@ -64,7 +64,7 @@ This one is for everyone with an account.
 
 ## What EPL partners see
 
-- **Of fellows whose key uses their Claude account:** the names of the ones in their own cohorts, and since when. How much is used only
+- **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. How much is used only
   comes as a rounded total, and only when at least five fellows used it that month. The platform never shows them an email, what one person
   spent, or what someone wrote
 - **What we don't show, they may still be able to read.** Whoever owns the account may be able to read the prompts and the answers

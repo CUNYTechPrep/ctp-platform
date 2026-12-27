@@ -34,7 +34,7 @@ const sam: OwnerPerson = { id: "sam", name: "Sam Ortiz", handle: "sam@example.co
 const view = { backends, keys, owners: [{ ...pat, backend: "anthropic:abc", active: true }, { ...sam, backend: "anthropic:lab", active: true }], people: [sam, pat, quinn], actor: { id: "carlos", admin: true }, platformKey: "4" };
 
 const answer = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
-const over = { message: "All keys together could spend more than there is, so this can't be done.", over: [{ backend: "anthropic:main", name: "Main Claude account", kind: "over", keysTotal: 220, limit: 150, withFailover: 200, over: 20 }] };
+const over = { message: "All keys together could spend more than there is, so this can't be done.", over: [{ backend: "anthropic:main", name: "Main Anthropic account", kind: "over", keysTotal: 220, limit: 150, withFailover: 200, over: 20 }] };
 const card = (canvasElement: HTMLElement, name: string) => within(within(canvasElement).getByRole("listitem", { name }));
 const bodies = (send: { mock: { calls: unknown[][] } }) => send.mock.calls.map(([url, init]) => [url, JSON.parse(String((init as RequestInit).body))]);
 
@@ -51,7 +51,7 @@ export const Staff: Story = {
     await expect(partner.getByText("Ana Ruiz, code-1")).toBeVisible();
     // A key that's gone from the router's list still shows, so staff can take it off.
     await expect(partner.getByText("Key 9")).toBeVisible();
-    await expect(card(canvasElement, "Main Claude account").getByText("CTP")).toBeVisible();
+    await expect(card(canvasElement, "Main Anthropic account").getByText("CTP")).toBeVisible();
     // An Admin adds keys to a staff member's backend, and gives it another owner.
     const staff = card(canvasElement, "Example staff backend");
     await expect(staff.getByText("Admins can only add keys")).toBeVisible();
@@ -60,8 +60,8 @@ export const Staff: Story = {
     await expect(left.getByText(/It needs an owner/)).toBeVisible();
     await expect(left.queryByRole("button", { name: /^(Edit|Add key)/ })).toBeNull();
     await expect(card(canvasElement, "Workers AI").queryByRole("button", { name: /^Change owner/ })).toBeNull();
-    await expect(card(canvasElement, "Main Claude account").getByText("It's the usual backend for Claude Code and fellows' app keys. 1 working key has no backend of its own, so it goes by the usual ones.")).toBeVisible();
-    await expect(card(canvasElement, "Claude account gone").getByText("Its secret isn't set, so nothing can use it")).toBeVisible();
+    await expect(card(canvasElement, "Main Anthropic account").getByText("It's the usual backend for Claude Code and fellows' app keys. 1 working key has no backend of its own, so it goes by the usual ones.")).toBeVisible();
+    await expect(card(canvasElement, "Anthropic account gone").getByText("Its secret isn't set, so nothing can use it")).toBeVisible();
     await expect(card(canvasElement, "ElevenLabs").getByText("50,000 credits")).toBeVisible();
   },
 };
@@ -70,7 +70,7 @@ export const Staff: Story = {
 export const HourlyLimitsOnly: Story = {
   render: () => <BackendsView {...view} backends={{ ...backends, backends: [account("anthropic:main", { uses: ["claude", "claude_code", "batch"], used: 3.2, keysTotal: 310, keysWithoutLimit: 2 })] }} keys={keys.map((key) => ({ ...key, works: key.id !== "3" }))} />,
   play: async ({ canvasElement }) => {
-    const main = card(canvasElement, "Main Claude account");
+    const main = card(canvasElement, "Main Anthropic account");
     await expect(main.getByText("What all keys could use").parentElement).toHaveTextContent("What all keys could use$310.00 a monthIf every key used all of its limits.");
     await expect(main.getByText("2 keys have no Claude limit for a month, so their limit for an hour counts for every hour of the month. That makes the total high.")).toBeVisible();
     await expect(main.getByText(/3 working keys have no backend of their own, so they go by the usual ones\.$/)).toBeVisible();
@@ -85,8 +85,8 @@ export const LowerLimit: Story = {
     const send = spyOn(window, "fetch").mockImplementation(answer({ ok: true, warnings: [{ ...over.over[0], kind: "still_over" }] }));
     const screen = within(document.body);
     try {
-      await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Main Claude account" }));
-      const dialog = within(await screen.findByRole("dialog", { name: "Edit Main Claude account" }));
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Main Anthropic account" }));
+      const dialog = within(await screen.findByRole("dialog", { name: "Edit Main Anthropic account" }));
       await expect(dialog.getByRole("button", { name: "Continue" })).toBeDisabled();
       const limit = dialog.getByRole("textbox", { name: "Limit" });
       await userEvent.clear(limit);
@@ -121,7 +121,7 @@ export const TooMuch: Story = {
       await userEvent.type(dialog.getByRole("combobox", { name: "Key" }), "ben{Enter}");
       await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
       const alert = await dialog.findByRole("alert");
-      await expect(alert).toHaveTextContent("Main Claude account: all keys together could use $220.00 a month. It has $200.00, so that's $20.00 too much.");
+      await expect(alert).toHaveTextContent("Main Anthropic account: all keys together could use $220.00 a month. It has $200.00, so that's $20.00 too much.");
       await expect(alert).toHaveTextContent("Raise the limit of that backend first, or set another limit lower.");
       await expect(dialog.queryByRole("button", { name: "Save" })).toBeNull();
       await userEvent.click(dialog.getByRole("button", { name: "Back" }));
@@ -148,7 +148,7 @@ export const Uses: Story = {
       await screen.findByRole("dialog");
       await userEvent.click(screen.getByRole("combobox", { name: "Claude Code" }));
       // A partner's account isn't for everyone, and one without its secret can't be used.
-      await expect((await screen.findAllByRole("option")).map(({ textContent }) => textContent)).toEqual(["Main Claude account", "Example second account"]);
+      await expect((await screen.findAllByRole("option")).map(({ textContent }) => textContent)).toEqual(["Main Anthropic account", "Example second account"]);
       await userEvent.click(screen.getByRole("option", { name: "Example second account" }));
       await pick("The platform's own key", "Example second account");
       await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
