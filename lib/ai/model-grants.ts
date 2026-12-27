@@ -13,7 +13,8 @@ import { SEMESTER_NAME, semesterName } from "../semesters";
 import type { CodeUse, ModelKey } from "./code-use";
 import { notNow, type KeyOwner, type Router } from "./create-router-key";
 import { works } from "./key-dates";
-import { mayUse, modelsInWords, type ModelName } from "./models";
+import { claimModels } from "./model-claim";
+import { beyond, mayUse, modelsInWords, type ModelName } from "./models";
 import { ask, checkChange, makeChange, nextToKeys, ofKey } from "./router-change";
 
 type Reads = Db | Prisma.TransactionClient;
@@ -55,10 +56,10 @@ export async function canMix(router: Router | null, fetcher: typeof fetch = fetc
   return mixes;
 }
 
-type Change = { actorId: string; who: Who; give: readonly ModelName[]; take: readonly ModelName[]; note?: string; check: boolean; now?: Date };
+type Change = { actorId: string; who: Who; give: readonly ModelName[]; take: readonly ModelName[]; note?: string; check: boolean; now?: Date; /** How long to wait for another change of the same person or team. */ patience?: number };
 type Row = { routerId: string; createdAt: Date };
 type Narrow = { routerId: string; name: string; /** What it works for afterwards. */ scopes: string[] };
-type Planned = BatchPlan & { owner: KeyOwner; team: string | null; /** Every key we have of them. */ seen: string[]; keys: Narrow[] };
+type Planned = BatchPlan & { owner: KeyOwner; team: string | null; keys: Narrow[] };
 
 const NO_ANSWER = "The classroom router didn't say what their keys work for. Try again in a minute.";
 const CANT_TAKE = "One of their keys works for it, and the platform can't take a model off a key yet. Turn that key off first.";
@@ -71,6 +72,8 @@ function toNarrow(rows: readonly Row[], use: CodeUse, take: readonly ModelName[]
   const keys: Narrow[] = [];
   for (const { routerId, createdAt } of rows) {
     const key = all.get(routerId);
+    // The router has it, and left out what it works for. That isn't gone.
+    if (!key && (!use.listed || use.listed.includes(routerId))) return NO_ANSWER;
     // A new key takes a moment to be in the router's list. One that's gone from there does nothing anymore.
     if (!key && now.getTime() - createdAt.getTime() < 5 * MINUTE) return "One of their keys is very new. Try again in a few minutes.";
     // A paused one can go on later.
@@ -85,7 +88,7 @@ function toNarrow(rows: readonly Row[], use: CodeUse, take: readonly ModelName[]
 const after = (now: readonly ModelName[], { give, take }: Pick<Change, "give" | "take">) => [...new Set([...now, ...give])].filter((name) => !take.includes(name));
 
 function planOf({ id, name, owner, team, may, rows, refusal }: { id: string; name: string; owner: KeyOwner; team: string | null; may: ModelName[]; rows: Row[]; refusal: string | null }, use: CodeUse, router: Router | null, change: Change, now: Date): Planned {
-  const base = { id, name, owner, team, seen: rows.map(({ routerId }) => routerId) };
+  const base = { id, name, owner, team };
   // Whoever may not handle their keys doesn't read here what they may use.
   if (refusal) return { ...base, now: null, keys: [], skip: refusal };
   const keys = toNarrow(rows, use, change.take, now);
@@ -111,31 +114,60 @@ async function plansFor(db: Db, owners: { userIds: readonly string[] } | { teamI
 
 const problems = { 400: "The classroom router didn't take this.", 404: "The classroom router doesn't have one of their keys, or can't take a model off a key yet." };
 
-/** Takes the models off their keys, then saves what they may use. Null when both worked. */
-async function save(db: Db, router: Router | null, plan: Planned, { actorId, give, take, note, now = new Date() }: Change, fetcher: typeof fetch): Promise<string | null> {
+const BUSY = "Someone else is changing what they may use right now. Try again in a minute.";
+const TOO_LONG = "This took too long, so what they may use didn't change. Look again in a minute.";
+const STILL_WORKS = "One of their keys still works for something it shouldn't, so what they may use didn't change. Look again in a minute.";
+
+/** Waits for another change of the same person or team, so that each one starts from what the one before left. Null when it's saved. */
+async function save(db: Db, router: Router | null, plan: Planned, change: Change, readUse: () => Promise<CodeUse>, fetcher: typeof fetch): Promise<string | null> {
+  const { actorId, give, take, note, now = new Date() } = change;
+  const claim = await claimModels(db, plan.owner, change.patience).catch(() => null);
+  if (!claim) return BUSY;
+  // A change without a clear answer can still arrive at the router. The next one waits until it can't.
+  let release = true;
   let done = 0;
-  for (const { routerId, scopes } of plan.keys) {
-    const change = await makeChange(db, router!, {
-      address: ofKey(router!, routerId, "scopes"),
-      body: { scopes },
-      audit: { actorId, note, targetType: "router_key", targetId: routerId, metadata: { routerId, models: scopes } },
-      actions: { asked: "router_key.models_change_asked", changed: "router_key.models_changed", refused: "router_key.models_change_refused" },
-      problems,
-      // The answer has to be about this key, and with nothing left that was taken away.
-      check: (answer) => {
-        const { id, scopes: left } = answer as { id?: unknown; scopes?: unknown };
-        if (id !== routerId || !Array.isArray(left) || left.some((name) => !scopes.includes(String(name)))) throw new Error("another key, or other models");
-      },
-    }, fetcher);
-    if (!change.ok) return `${change.message} ${done > 0 ? `${done} of their keys changed, and what they may use didn't.` : "Nothing changed for them."} Look again in a minute.`;
-    done += 1;
-  }
-  const keys = done > 0 ? " Their keys changed already, so save this again." : "";
+  const also = () => (done > 0 ? " Their keys changed already, so save this again." : "");
   try {
+    // Asked again now that nobody else changes them. The first look can be from before another change.
+    const rows = await db.routerKey.findMany({ where: plan.owner, ...ROWS });
+    const asks = take.length > 0 && rows.length > 0;
+    const keys = toNarrow(rows, asks ? await readUse() : { state: "off" }, take, now);
+    if (typeof keys === "string") return keys;
+    if (keys.length > 0 && !router) return CANT_TAKE;
+    for (const { routerId, scopes } of keys) {
+      if (!(await claim.keep())) return `${TOO_LONG}${also()}`;
+      const result = await makeChange(db, router!, {
+        address: ofKey(router!, routerId, "scopes"),
+        body: { scopes },
+        audit: { actorId, note, targetType: "router_key", targetId: routerId, metadata: { routerId, models: scopes } },
+        actions: { asked: "router_key.models_change_asked", changed: "router_key.models_changed", refused: "router_key.models_change_refused" },
+        problems,
+        // The answer has to be about this key, and with nothing left that was taken away.
+        check: (answer) => {
+          const { id, scopes: left } = answer as { id?: unknown; scopes?: unknown };
+          if (id !== routerId || !Array.isArray(left) || left.some((name) => !scopes.includes(String(name)))) throw new Error("another key, or other models");
+        },
+      }, fetcher);
+      if (!result.ok) {
+        release = !result.unclear;
+        return `${result.message} ${done > 0 ? `${done} of their keys changed, and what they may use didn't.` : "Nothing changed for them."} Look again in a minute.`;
+      }
+      done += 1;
+    }
+    if (keys.length > 0) {
+      const use = await readUse();
+      const left = toNarrow(rows, use, take, now);
+      if (typeof left === "string") return `${left}${also()}`;
+      const there = use.state === "ok" ? [...use.keys, ...use.models] : [];
+      const more = keys.some(({ routerId, scopes }) => there.some(({ id, can }) => id === routerId && can?.some((name) => !scopes.includes(name))));
+      if (left.length > 0 || more) return STILL_WORKS;
+      if (!(await claim.keep())) return `${TOO_LONG}${also()}`;
+    }
     const not = await db.$transaction(async (tx) => {
       // The same lock as for a new key. So there's never one that was made with what they could use before.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-      const busy = await notNow(tx, plan.owner, plan.seen, now);
+      if (!(await claim.finish(tx))) return TOO_LONG;
+      const busy = await notNow(tx, plan.owner, rows.map(({ routerId }) => routerId), now);
       if (busy) return busy.message;
       const before = await modelsOf(tx, plan.owner);
       const models = after(before, { give, take });
@@ -145,10 +177,12 @@ async function save(db: Db, router: Router | null, plan: Planned, { actorId, giv
       await writeAudit(tx, { actorId, action: "router_key.grant_changed", ...("teamId" in plan.owner ? { targetType: "team", targetId: plan.owner.teamId } : { targetType: "user", targetId: plan.owner.userId }), metadata: { give: added, take: removed, ...(plan.team ? { team: plan.team } : {}) }, note });
       return null;
     });
-    return not && `${not}${keys}`;
+    return not && `${not}${also()}`;
   } catch {
     console.error("model grants: what someone may use couldn't be saved");
-    return `We couldn't save this. Try again in a moment.${keys}`;
+    return `We couldn't save this. Try again in a moment.${also()}`;
+  } finally {
+    if (release) await claim.release();
   }
 }
 
@@ -170,7 +204,20 @@ export async function changeModels(db: Db, router: Router | null, owners: { user
   }
   const waiting = plans.filter(({ skip }) => skip === null);
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    for (let plan = waiting.shift(); plan; plan = waiting.shift()) plan.skip = await save(db, router, plan, { ...change, now }, fetcher);
+    for (let plan = waiting.shift(); plan; plan = waiting.shift()) plan.skip = await save(db, router, plan, { ...change, now }, readUse, fetcher);
   }));
   return { ok: true, people: said(plans) };
+}
+
+const NOT_SAID = "The classroom router didn't say what this key works for, so it stays where it is. Try again in a minute.";
+/**
+ * What a key works for that its next owner may not use. Staff hear that before they save who has it: `told` is what they
+ * read. Null when there's nothing new to say. `use` has to be what the router says now.
+ */
+export async function linkNotice(db: Reads, { routerId, owner, told }: { routerId: string; owner: KeyOwner; told: readonly string[] }, use: CodeUse): Promise<{ message: string; beyond: ModelName[] } | null> {
+  if (use.state === "off") return null;
+  const key = use.state === "ok" ? [...use.keys, ...use.models].find(({ id }) => id === routerId) : undefined;
+  if (!key?.can) return { message: NOT_SAID, beyond: [] };
+  const more = beyond(key.can, await modelsOf(db, owner));
+  return more.every((name) => told.includes(name)) ? null : { message: `This key also works for ${modelsInWords(more)}, and ${"teamId" in owner ? "this team" : "this person"} may not use that now. Save again if they should have it.`, beyond: more };
 }

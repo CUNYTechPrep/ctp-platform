@@ -134,7 +134,7 @@ function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }:
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
                   <TableCell className="space-x-2 text-right whitespace-nowrap">
-                    {mine && <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people.filter(({ mine }) => mine)}/>}
+                    {mine && <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" can={key.can} who={who} people={people.filter(({ mine }) => mine)}/>}
                     {mine && prompt && key.prompt && key.state !== "off" && <PromptLimitButton shared={shared(key)} routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
                       {mine && limits && key.parts && key.state !== "off" && <KeyLimitsButton shared={shared(key)} routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
                     {mine && canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who && (environment ? `The ${ENVIRONMENT_LABELS[environment].toLowerCase()} site of the team ${who.name}` : who.name)} />}
@@ -199,7 +199,7 @@ function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt
                     <TableCell className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</TableCell>
                     <TableCell className="text-right tabular-nums">{dollars(!on || quota.warning === "out" ? quota.used : quota.projected)}</TableCell>
                     <TableCell className="space-x-2 text-right whitespace-nowrap">
-                      {(who?.mine ?? nobodys) && <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" who={who} people={people.filter(({ mine }) => mine)} />}
+                      {(who?.mine ?? nobodys) && <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" can={key.can} who={who} people={people.filter(({ mine }) => mine)} />}
                       {(who?.mine ?? nobodys) && prompt && key.prompt && key.state !== "off" && <PromptLimitButton shared={isShared(key, [...keys, ...models])} routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
                       {(who?.mine ?? nobodys) && limits && key.parts && key.state !== "off" && <KeyLimitsButton shared={isShared(key, [...keys, ...models])} routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
                       {(who?.mine ?? nobodys) && canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}

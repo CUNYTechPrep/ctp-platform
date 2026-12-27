@@ -71,6 +71,30 @@ export const Staff: Story = {
 const owls = (keys: KeyHolder["environments"] = {}): KeyHolder => ({ id: "owls", name: "Night Owls", handle: "C12, Spring", as: "Team", mine: true, may: ["generate", "speak"], keys: Object.keys(keys), environments: keys });
 const sentTo = (post: { mock: { calls: unknown[][] } }) => (post.mock.calls as [string, RequestInit][]).filter(([url]) => !url.includes("check=1")).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
 
+/** Before it's saved, the window says what the key works for that its next owner may not use. The server can know of more. */
+export const ForSomeoneElse: Story = {
+  render: () => <CodeUseView use={{ state: "ok", keys: [], models: [{ id: "7", name: "models-7", can: ["generate", "speak"] }] }} people={people} now={now} />,
+  play: async ({ canvasElement }) => {
+    const answers = [Response.json({ message: "This key also works for more.", beyond: ["image", "speak"] }, { status: 409 }), new Response("{}")];
+    const post = spyOn(window, "fetch").mockImplementation(async () => answers.shift()!);
+    const screen = within(document.body);
+    try {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Choose who owns key models-7" }));
+      const box = screen.getByRole("combobox", { name: "Person" });
+      await userEvent.clear(box);
+      await userEvent.type(box, "ben{Enter}");
+      await waitFor(() => expect(screen.getByText(/^This key also works for Speech, and Ben Cole may not use that now\./)).toBeVisible());
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await expect(await screen.findByText(/^This key also works for Making images and Speech, and Ben Cole/)).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+      await waitFor(() => expect(sentTo(post).map(([, body]) => (body as { told: string[] }).told)).toEqual([["speak"], ["image", "speak"]]));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } finally {
+      post.mockRestore();
+    }
+  },
+};
+
 /** A team owns a key for a site of its project. Only a key for the models can be a team's. */
 export const TeamKey: Story = {
   render: () => <CodeUseView use={use} canStop people={[person("ana", "Ana Ruiz", "Fellow", ["1", "7"]), owls({ "6": "STAGING" })]} now={now} />,
@@ -101,7 +125,7 @@ export const TeamKey: Story = {
       await userEvent.click(screen.getByRole("combobox", { name: "What the team uses it for" }));
       await userEvent.click(await screen.findByRole("option", { name: "Production" }));
       await userEvent.click(await screen.findByRole("button", { name: "Save" }));
-      await waitFor(() => expect(sentTo(post)).toEqual([["/api/admin/router-keys", { routerId: "7", kind: "MODELS", userId: null, team: { id: "owls", environment: "PRODUCTION" } }]]));
+      await waitFor(() => expect(sentTo(post)).toEqual([["/api/admin/router-keys", { routerId: "7", kind: "MODELS", userId: null, told: [], team: { id: "owls", environment: "PRODUCTION" } }]]));
     } finally {
       post.mockRestore();
     }

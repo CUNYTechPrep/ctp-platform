@@ -7,9 +7,12 @@ import { createAdapter } from "../db";
 import type { Who } from "../permissions";
 import type { CodeUse } from "./code-use";
 import { createStaffKey } from "./create-router-key";
-import { canMix, changeModels, modelsOf } from "./model-grants";
+import { readCodeUse } from "./classroom-router-usage";
+import { claimModels } from "./model-claim";
+import { canMix, changeModels, linkNotice, modelsOf } from "./model-grants";
 import type { ModelName } from "./models";
 import { createOwnKey } from "./own-keys";
+import { linkKey } from "./router-keys";
 
 const db = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) }) as unknown as Db;
 const RUN = `grants-${randomUUID().slice(0, 8)}`;
@@ -25,6 +28,8 @@ let cohortId = "";
 let keys: Record<string, { can: string[]; state?: "paused" | "off" }> = {};
 let asked: string[] = [];
 let status = 200;
+/** Runs before the router answers a change. */
+let meanwhile: (() => Promise<unknown>) | null = null;
 const fetcher = vi.fn<typeof fetch>(async (input, init) => {
   const url = new URL(String(input));
   asked.push(`${url.pathname}${url.search}`);
@@ -33,16 +38,17 @@ const fetcher = vi.fn<typeof fetch>(async (input, init) => {
   const id = /keys\/([^/]+)\/scopes$/.exec(url.pathname)?.[1];
   if (!id) return Response.json({ id: `${RUN}-new`, key: "sk-made-up-secret", scopes }, { status: 201 });
   if (!keys[id]) return new Response("{}", { status: 404 });
+  await meanwhile?.();
   const check = url.searchParams.has("check");
   if (!check) keys[id].can = scopes;
   return Response.json({ id, scopes, warnings: [], ...(check ? { check: true } : {}) });
 });
 const readUse = async (): Promise<CodeUse> => {
   const all = Object.entries(keys).map(([id, key]) => ({ id, name: id, ...key, can: [...key.can] }));
-  return { state: "ok", sharing: true, keys: all.filter(({ can }) => can.includes("code")).map((key) => ({ ...key, used: 0, limit: 5 })), models: all.filter(({ can }) => !can.includes("code")) };
+  return { state: "ok", sharing: true, listed: Object.keys(keys), keys: all.filter(({ can }) => can.includes("code")).map((key) => ({ ...key, used: 0, limit: 5 })), models: all.filter(({ can }) => !can.includes("code")) };
 };
-const change = (names: Name[], give: ModelName[], take: ModelName[], { who = ADMIN, check = false, use = readUse, through = router as typeof router | null } = {}) =>
-  changeModels(db, through, { userIds: names.map((name) => people[name]) }, { actorId: people.admin, who, give, take, check }, use, fetcher);
+const change = (names: Name[], give: ModelName[], take: ModelName[], { who = ADMIN, check = false, use = readUse, through = router as typeof router | null, patience = undefined as number | undefined } = {}) =>
+  changeModels(db, through, { userIds: names.map((name) => people[name]) }, { actorId: people.admin, who, give, take, check, patience }, use, fetcher);
 const addKey = async (name: Name, id: string, can: string[]) => {
   const routerId = `${RUN}-${id}`;
   keys[routerId] = { can };
@@ -61,7 +67,8 @@ beforeEach(async () => {
   await db.routerKey.deleteMany({ where: { OR: [{ userId: { in: Object.values(people) } }, { teamId }] } });
   await db.modelGrant.deleteMany({ where: { OR: [{ userId: { in: Object.values(people) } }, { teamId }] } });
   await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(people) } } });
-  [keys, asked, status] = [{}, [], 200];
+  await db.modelChange.deleteMany({ where: { owner: { contains: RUN } } });
+  [keys, asked, status, meanwhile] = [{}, [], 200, null];
 });
 afterAll(async () => {
   await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(people) } } });
@@ -128,13 +135,100 @@ describe("taking a model away", () => {
       status = code;
       expect(await change(["ana"], [], ["generate"])).toMatchObject({ people: [{ skip: expect.stringContaining("Nothing changed for them") }] });
       expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
+      // Without a clear answer it can still arrive, so the next change has to wait for a minute.
+      expect(await db.modelChange.count({ where: { owner: `user:${people.ana}` } })).toBe(code === 500 ? 1 : 0);
     }
+    expect(await change(["ana"], [], ["generate"], { patience: 0 })).toMatchObject({ people: [{ skip: expect.stringContaining("Someone else") }] });
+    await db.modelChange.deleteMany({ where: { owner: `user:${people.ana}` } });
     status = 200;
     expect(await change(["ana"], [], ["generate"], { through: null })).toMatchObject({ people: [{ skip: expect.stringContaining("Turn that key off first") }] });
     expect(await change(["ana"], [], ["generate"], { use: async () => ({ state: "unavailable" }) })).toMatchObject({ people: [{ skip: expect.stringContaining("didn't say") }] });
     keys = {};
     expect(await change(["ana"], [], ["generate"])).toMatchObject({ people: [{ skip: expect.stringContaining("very new") }] });
     expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
+  });
+
+  it("doesn't take a key that the router lists without its details for one that's gone", async () => {
+    const [models, code] = [await addKey("ana", "bare", ["generate"]), await addKey("ana", "code", ["code", "generate"])];
+    await db.routerKey.updateMany({ where: { userId: people.ana }, data: { createdAt: new Date(Date.now() - 3_600_000) } });
+    const says = (list: object[]) => () => readCodeUse({ CLASSROOM_ROUTER_USAGE_URL: router.url, CLASSROOM_ROUTER_USAGE_TOKEN: "made-up" }, async () => Response.json({ keys: list }));
+    const whole = [{ id: models, scopes: [] }, { id: code, scopes: [], code_usd_used_this_month: 0, code_usd_per_month: 5 }];
+    // One without what it works for, and one for Claude Code without its two amounts.
+    for (const list of [[{ id: models }, whole[1]!], [whole[0]!, { id: code, scopes: ["code", "generate"] }]]) {
+      for (const check of [true, false]) expect(await change(["ana"], [], ["generate"], { use: says(list), check })).toMatchObject({ people: [{ skip: expect.stringContaining("didn't say what their keys work for") }] });
+      expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
+    }
+    expect(asked).toEqual([]);
+    // Neither is in the list, so there's nothing to take it off.
+    expect(await change(["ana"], [], ["generate"], { use: says([]) })).toMatchObject({ people: [{ skip: null }] });
+    expect(await modelsOf(db, { userId: people.ana })).not.toContain("generate");
+  });
+
+  it("isn't undone by another change at the same time", async () => {
+    const id = await addKey("ana", "two", ["code", "generate", "summarize", "speak"]);
+    // Both looked at the key before either changed it.
+    let looks = 0;
+    let both = () => {};
+    const looked = new Promise<void>((done) => (both = done));
+    const use = async () => {
+      const now = await readUse();
+      if (++looks === 2) both();
+      if (looks <= 2) await looked;
+      return now;
+    };
+    meanwhile = () => new Promise((done) => setTimeout(done, 100));
+    const results = await Promise.all([change(["ana"], [], ["generate"], { use }), change(["ana"], [], ["speak", "summarize"], { use })]);
+    expect(results).toMatchObject([{ people: [{ skip: null }] }, { people: [{ skip: null }] }]);
+    expect(keys[id]!.can).toEqual(["code"]);
+    expect(await modelsOf(db, { userId: people.ana })).toEqual(["code"]);
+    expect(await db.modelChange.count({ where: { owner: `user:${people.ana}` } })).toBe(0);
+  });
+
+  it("saves nothing when the key has something back by the time we look again", async () => {
+    const id = await addKey("ana", "back", ["code", "generate", "speak"]);
+    // Both the model that was taken, and another one that the key had no more.
+    for (const back of ["generate", "image"]) {
+      keys[id] = { can: ["code", "generate", "speak"] };
+      let looks = 0;
+      const use = async () => {
+        // The first look, the one after waiting, and the one after the change.
+        if (++looks === 3) keys[id]!.can.push(back);
+        return readUse();
+      };
+      expect(await change(["ana"], [], ["generate"], { use })).toMatchObject({ people: [{ skip: expect.stringContaining("still works for something") }] });
+      expect(looks).toBe(3);
+      expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
+    }
+    let looks = 0;
+    keys[id] = { can: ["code", "generate"] };
+    expect(await change(["ana"], [], ["generate"], { use: async () => (++looks === 3 ? { state: "unavailable" } : readUse()) })).toMatchObject({ people: [{ skip: expect.stringContaining("save this again") }] });
+    expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
+  });
+
+  it("saves nothing when it took so long that someone else could go on", async () => {
+    await addKey("ana", "slow", ["generate"]);
+    const mine = { where: { owner: `user:${people.ana}` } };
+    meanwhile = () => db.modelChange.updateMany({ ...mine, data: { until: new Date(Date.now() - 1_000) } });
+    expect(await change(["ana"], [], ["generate"])).toMatchObject({ people: [{ skip: expect.stringContaining("took too long") }] });
+    expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
+    // One that stopped halfway doesn't keep the next one out.
+    await db.modelChange.deleteMany(mine);
+    await db.modelChange.create({ data: { ...mine.where, token: randomUUID(), until: new Date(Date.now() - 1_000) } });
+    meanwhile = null;
+    expect(await change(["ana"], [], ["summarize"], { patience: 0 })).toMatchObject({ people: [{ skip: null }] });
+  });
+
+  it("keeps the key where it is until it's done", async () => {
+    const id = await addKey("ana", "stays", ["generate"]);
+    const claim = await claimModels(db, { userId: people.ana }, 0);
+    const move = () => linkKey(db, { actorId: people.admin, routerId: id, kind: "MODELS", userId: people.ben });
+    expect(await claimModels(db, { userId: people.ana }, 0)).toBeNull();
+    expect(await move()).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Someone is changing") });
+    await claim!.release();
+    const other = await claimModels(db, { userId: people.ben }, 0);
+    expect(await move()).toMatchObject({ ok: false, status: 409 });
+    await other!.release();
+    expect(await move()).toEqual({ ok: true });
   });
 
   it("waits for a key that's being made", async () => {
@@ -166,5 +260,23 @@ describe("a new key", () => {
     const at = (host: string) => ({ url: `https://${host}.example/admin/keys`, token: "made-up" });
     expect([await canMix(at("new"), yes), await canMix(at("new"), yes), await canMix(at("old"), no), await canMix(null, yes)]).toEqual([true, true, false, false]);
     expect(yes).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a key for someone else", () => {
+  const notice = async (owner: { userId: string } | { teamId: string }, told: string[], use?: CodeUse) => linkNotice(db, { routerId: `${RUN}-moves`, owner, told }, use ?? (await readUse()));
+
+  it("says what it works for that they may not use, until that was read", async () => {
+    keys[`${RUN}-moves`] = { can: ["generate", "speak", "image"] };
+    expect(await notice({ userId: people.ana }, [])).toEqual({ message: expect.stringContaining("Making images and Speech"), beyond: ["image", "speak"] });
+    expect(await notice({ teamId }, ["speak"])).toMatchObject({ message: expect.stringContaining("this team"), beyond: ["image", "speak"] });
+    expect(await notice({ teamId }, ["speak", "image"])).toBeNull();
+    expect(await notice({ userId: people.wes }, [])).toBeNull();
+  });
+
+  it("stays where it is when the router didn't say what it works for", async () => {
+    const id = `${RUN}-moves`;
+    for (const use of [{ state: "unavailable" }, { state: "ok", listed: [id], keys: [], models: [] }, { state: "ok", listed: [id], keys: [], models: [{ id, name: "x" }] }] satisfies CodeUse[]) expect(await notice({ userId: people.ana }, [], use)).toMatchObject({ message: expect.stringContaining("didn't say"), beyond: [] });
+    expect(await notice({ userId: people.ana }, [], { state: "off" })).toBeNull();
   });
 });

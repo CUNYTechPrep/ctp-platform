@@ -19,6 +19,8 @@ and paid voices are easy to spend. Someone who wanted a key for two models only 
   don't undo each other, and people with different lists keep the rest of theirs.
 - Taking a model away takes it off the keys first. Only when the router confirmed that do we save it. A key can then never do more than what
   staff see, apart from keys from before this.
+- Changes for the same person or team take turns, with a row in `model_changes`. The router takes a key's whole list, so two at once could
+  put back what the other one took.
 - Those keep what they have, and staff see which ones they are. Nobody's project stops because of this change.
 - The router gets one more token, `ADMIN_SCOPES_TOKEN`, which can only change what a key works for. The platform has it as
   `CLASSROOM_ROUTER_SCOPES_TOKEN`, and only ever sends a shorter list.

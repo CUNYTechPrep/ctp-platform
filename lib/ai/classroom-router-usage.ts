@@ -55,6 +55,7 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
     return {
       state: "ok",
       ...(sharing ? { sharing } : {}),
+      listed: keys.map(({ id }) => id),
       keys: all.flatMap(({ about, scopes, code_usd_used_this_month: used, code_usd_per_month: limit }) => (scopes.includes("code") && used !== undefined && limit !== undefined ? [{ ...about, used, limit }] : [])),
       // One that has nothing left is still a key.
       models: all.flatMap(({ about, scopes, listed }) => (listed && !scopes.includes("code") ? [about] : [])),
@@ -75,7 +76,9 @@ export function forgetCodeUse(): void {
 /** The same answer for a minute, also when there was none, so a slow router doesn't slow every page. */
 export async function getCodeUse(): Promise<CodeUse> {
   if (kept && Date.now() - kept.at < KEEP_MS) return kept.use;
-  const use = await readCodeUse(await readRuntimeEnv());
+  const now = await readCodeUse(await readRuntimeEnv());
+  // Pages can show some of the keys to some people, so they don't get the ids of all.
+  const use: CodeUse = now.state === "ok" ? { ...now, listed: undefined } : now;
   kept = { at: Date.now(), use };
   return use;
 }

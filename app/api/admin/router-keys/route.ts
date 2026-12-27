@@ -1,5 +1,7 @@
 import { withPermission } from "@/lib/admin/staff-request";
 import { readCodeUse } from "@/lib/ai/classroom-router-usage";
+import type { CodeUse } from "@/lib/ai/code-use";
+import { linkNotice } from "@/lib/ai/model-grants";
 import { linkKey, linkKeySchema, sharedRefusal } from "@/lib/ai/router-keys";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 import { readRuntimeEnv } from "@/lib/env";
@@ -17,9 +19,19 @@ export async function POST(request: Request) {
     const refusal = (await routerKeyRefusal(db, who, parsed.data.routerId)) ?? (parsed.data.userId === null ? null : await newHolderRefusal(db, who, parsed.data)) ?? (parsed.data.team ? await teamRefusal(db, who, parsed.data.team.id) : null);
     if (refusal) return errorResponse(403, "forbidden", refusal);
     // Asked now, because the list that the pages use can be a minute old.
-    const shared = await sharedRefusal(db, parsed.data, async () => readCodeUse(await readRuntimeEnv()));
+    let asked: Promise<CodeUse> | null = null;
+    const readUse = () => (asked ??= readRuntimeEnv().then((env) => readCodeUse(env)));
+    const shared = await sharedRefusal(db, parsed.data, readUse);
     if (shared) return errorResponse(409, "conflict", shared);
-    const result = await linkKey(db, { actorId, ...parsed.data });
+    const { told, ...link } = parsed.data;
+    const { routerId, userId, team } = link;
+    const owner = team ? { teamId: team.id } : userId ? { userId } : null;
+    // Another site of the same team, or nothing new, moves no key.
+    if (owner && !(await db.routerKey.findFirst({ where: { routerId, ...owner }, select: { id: true } }))) {
+      const notice = await linkNotice(db, { routerId, owner, told }, await readUse());
+      if (notice) return jsonResponse({ error: "conflict", ...notice }, 409);
+    }
+    const result = await linkKey(db, { actorId, ...link });
     if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : "conflict", result.message);
     return jsonResponse({ ok: true });
   });

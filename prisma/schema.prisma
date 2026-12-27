@@ -369,6 +369,19 @@ model ModelGrant {
   @@map("model_grants")
 }
 
+/// Someone is changing which models a person or a team may use, so a second change waits (lib/ai/model-claim.ts). Gone when it's done.
+/// @protected
+model ModelChange {
+  /// "user:" or "team:" with the id.
+  owner String   @id
+  /// Which change has it.
+  token String   @db.Uuid
+  /// A change that stopped halfway doesn't keep it.
+  until DateTime
+
+  @@map("model_changes")
+}
+
 /// What the owner of a backend is to CTP. It goes with the role they need to stay its owner.
 enum BackendOwnerKind {
   STAFF

@@ -103,6 +103,7 @@ erDiagram
 | `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
 | `model_grants` | Which of the router's models a person or a team may use, as the whole list. Without a row it's the list everyone starts with. See [ai.md](ai.md#which-models-someone-may-use) |
+| `model_changes` | Someone is changing which models a person or a team may use, so a second change waits. A row lasts a minute at most |
 | `code_keys` | Replaced by `router_keys`. Nothing reads it, and a later migration removes it. |
 | `cohorts` | A program cohort, a full year like C12. `slug` is unique. `startsOn` and `endsOn` are the first day of its first semester and the last day of spring. Nothing reads `season` and `year`, and a later migration removes them. |
 | `semesters` | The fall and the spring of a cohort, each with its days. `slug` is what homework folders and sections files call it. See [cohorts.md](cohorts.md#semesters). |

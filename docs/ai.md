@@ -226,6 +226,14 @@ A person or a team can only get a key for models they may use. `lib/ai/models.ts
 - **Taking one away** takes it off their keys first, also paused ones, and is saved after the router confirmed each key. When the router refuses or
   doesn't answer, what they may use stays as it was. It sends a `PUT` with the models that are left to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/scopes`, and
   never one that the key didn't have
+- **A key without its details** in the router's list, like one without `scopes`, isn't gone. Then nothing is saved. Only one that isn't in the list at all is
+- **Two changes at once** for the same person or team take turns. The second waits up to 15 seconds, and then starts from what the first one left.
+  `model_changes` has a row for whoever goes first (`lib/ai/model-claim.ts`). It's not a lock in a transaction, because a request has one database connection.
+  The row ends by itself after a minute, and stays that long when the router gave no clear answer. A key can't move to someone else meanwhile
+- **Before it's saved** the router is asked for the keys again. When one still works for something it shouldn't, nothing is saved
+- **When someone stops being staff** their list goes, and they start again with what everyone has
+- **A key that goes to someone else** can work for more than they may use. Staff read that before they save it, and the server checks that they did.
+  When the router doesn't say what the key works for, it stays where it is
 - **While a key is being made** for them, nothing is saved. It takes the same lock as a new key, so no key is made with what they could use before
 - **Keys from before** keep what they have. `/admin/tokens/keys` says which ones work for more than their owner may use. Take that model away to take it off
 - `audit_logs` gets `router_key.models_change_asked`, then `router_key.models_changed` or `router_key.models_change_refused` for each key, and

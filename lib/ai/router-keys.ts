@@ -14,7 +14,8 @@ import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { isShared, type CodeUse } from "./code-use";
 import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
 import { ownedAccountOf, recordNewHolder } from "./backend-keys";
-import { mayUse } from "./models";
+import { isChanging } from "./model-claim";
+import { MODELS, mayUse, type ModelName } from "./models";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { writeAudits } from "../admin/write-audit";
 
@@ -28,7 +29,7 @@ const id = z.string().min(1).max(64);
 /** The team that owns a key, and where its project uses it. */
 export const teamKeySchema = z.strictObject({ id, environment: z.enum(KEY_ENVIRONMENTS) });
 /** With a team there's no person. With neither, it's nobody's. */
-export const linkKeySchema = z.object({ routerId: routerIdSchema, kind: z.enum(KEY_KINDS), userId: id.nullable(), team: teamKeySchema.optional() }).refine(({ userId, team }) => !team || userId === null);
+export const linkKeySchema = z.object({ routerId: routerIdSchema, kind: z.enum(KEY_KINDS), userId: id.nullable(), team: teamKeySchema.optional(), /** What they read that the key works for, and its next owner may not use. */ told: z.array(z.enum(MODELS as [ModelName, ...ModelName[]])).max(MODELS.length).default([]) }).refine(({ userId, team }) => !team || userId === null);
 
 export type Refusal = { ok: false; status: 404 | 409; message: string };
 export type LinkResult = { ok: true } | Refusal;
@@ -96,6 +97,7 @@ export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new
 }
 
 export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for Claude Code is for one person." } as const;
+const MODELS_CHANGING = { ok: false, status: 409, message: "Someone is changing which models they may use right now. Try again in a minute." } as const;
 export const NO_TEAM = { ok: false, status: 404, message: "There's no such team." } as const;
 
 const SHARING_NOT_SAID = "The classroom router didn't say if this key shares its limits with others, so it stays where it is. Try again in a minute.";
@@ -109,7 +111,7 @@ export async function sharedRefusal(db: Db, { routerId, userId, team }: Pick<z.i
   const all = use.state === "ok" ? [...use.keys, ...use.models] : [];
   const one = all.find(({ id }) => id === routerId);
   // Staff can always take one off its owner that the router doesn't have anymore. Nobody else gets it.
-  if (!one) return use.state === "ok" && userId === null && !team ? null : SHARING_NOT_SAID;
+  if (!one) return use.state === "ok" && !use.listed?.includes(routerId) && userId === null && !team ? null : SHARING_NOT_SAID;
   return isShared(one, all) ? `This key shares its limits with the other keys of its ${key.teamId ? "team" : "owner"}, so nobody else can have it. Turn it off, and make a new one for whoever needs it.` : null;
 }
 
@@ -133,6 +135,8 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
       return { ok: true };
     }
     const taken = userId !== null || team !== null;
+    // A model is being taken off this key, or off the keys it would join. A new key is one that nobody had, and that change sees it.
+    if (before && (await isChanging(tx, [before.team ? { teamId: before.team.id } : { userId: before.userId! }, ...(team ? [{ teamId: team.id }] : userId ? [{ userId }] : [])]))) return MODELS_CHANGING;
     if (taken && (await platformKeyOf(tx)) === routerId) return PLATFORM_KEY;
     if (userId) {
       const refusal = await refusalFor(tx, userId);
