@@ -34,8 +34,8 @@ export type DashboardViewProps = {
   homework: Feed | null;
   agentLogs: AgentLogsFor | null;
   helpUse: HelpUse | null;
-  /** The EPL partner who pays for their key can see their name. */
-  partnerNotice?: { since: string | null } | null;
+  /** An EPL partner pays for their key. */
+  partnerNotice?: { since: string | null; named: boolean } | null;
   now: Date;
 };
 
@@ -115,7 +115,7 @@ export function DashboardView({ name, email, avatarSrc, roles, signIn, publicId,
       )}
 
       {homework && <HomeworkFeed feed={homework} />}
-      {partnerNotice && <PartnerNotice since={partnerNotice.since} />}
+      {partnerNotice && <PartnerNotice {...partnerNotice} />}
       {helpUse && <HelpUseSection use={helpUse} now={now} />}
       {agentLogs && <AgentLogs logs={agentLogs} />}
       {badges.length > 0 && (

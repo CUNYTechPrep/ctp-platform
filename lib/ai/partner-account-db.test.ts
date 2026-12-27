@@ -26,6 +26,7 @@ const day = (date: string) => new Date(`${date}T12:00:00Z`);
 const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
 const people: Record<string, string> = {};
+const cohorts: Record<string, string> = {};
 
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
 const account = (id: string, partner: boolean, keys: string[], more: object = {}) => ({ id, name: null, unit: "usd", ready: true, uses: [], limit: null, owner_limit: null, holds: null, warn: 80, used: 0, runs_out: null, keys_total: 0, with_failover: null, checked: false, over: 0, percent: null, near: false, only_with_failover: false, partner, keys, failover: null, failover_max: null, failover_ready: false, ...more });
@@ -83,6 +84,12 @@ beforeAll(async () => {
       row("cy", "cy", "2027-02-05", undefined, { backend: THEIRS }),
     ],
   });
+  // Pat works with this cohort and with one that's over, Quinn with another.
+  const cohort = async (slug: string, partners: string[], fellows: string[], endsOn: string | null = null) =>
+    (cohorts[slug] = (await db.cohort.create({ data: { name: `${slug} ${RUN}`, slug: `${slug}-${RUN}`, season: "SPRING", year: 2027, endsOn: endsOn ? day(endsOn) : null, partners: { create: partners.map((who) => ({ userId: people[who]! })) }, memberships: { create: fellows.map((who) => ({ userId: people[who]!, role: "FELLOW" as const })) } } })).id);
+  await cohort("here", ["pat", "late", "staff"], ["ana", "ben", "di", "ed", "fay", "gus"]);
+  await cohort("there", ["quinn"], ["cy"]);
+  await cohort("before", ["pat"], [], "2027-01-31");
   await db.backendOwner.createMany({ data: [{ backend: MINE, userId: people.pat! }, { backend: CTP, userId: people.pat! }, { backend: THEIRS, userId: people.quinn! }, { backend: MINE, userId: people.staff! }, { backend: MINE, userId: people.ana! }].map((row) => ({ ...row, createdAt: day("2026-12-01") })) });
 });
 beforeEach(async () => {
@@ -93,6 +100,7 @@ beforeEach(async () => {
 afterAll(async () => {
   await forgetShares();
   await db.backendKey.deleteMany({ where: { backend: { in: [MINE, THEIRS] } } });
+  await db.cohort.deleteMany({ where: { id: { in: Object.values(cohorts) } } });
   await db.user.deleteMany({ where: { id: { in: Object.values(people) } } });
   await prisma.$disconnect();
 });
@@ -241,7 +249,7 @@ describe("what they see", () => {
     // The account's own sums, a key's amounts, and what all keys add up to.
     for (const secret of ["31.25", "26.45", "43.6", "13.57", "24.68", "777.77", "737.77", ...amounts, "03-27", "T12", "ctp-test.example", "label-", ...[...MINE_KEYS, key("old"), key("cy"), key("fay")].map((id) => `"${id}"`), ...Object.values(people), THEIRS, "Another partner", `ta ${RUN}`, `gone ${RUN}`, `cy ${RUN}`]) expect(text).not.toContain(String(secret));
     // Only these fields, so a new one has to be thought about here.
-    expect(Object.keys(page.account).sort()).toEqual(["ctpLimit", "fellows", "history", "holds", "id", "months", "name", "others", "ownLimit", "share", "tooLow"]);
+    expect(Object.keys(page.account).sort()).toEqual(["cohorts", "ctpLimit", "fellows", "history", "holds", "id", "months", "name", "others", "ownLimit", "share", "tooLow"]);
     expect(Object.keys(page.account.share).sort()).toEqual(["percent", "state"]);
     for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["dollars", "month"]);
     for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
@@ -249,18 +257,48 @@ describe("what they see", () => {
   });
 });
 
+describe("which fellows they see", () => {
+  const names = async () => {
+    const { account } = await loadMine();
+    return { fellows: account.fellows.map(({ name }) => name.replace(` ${RUN}`, "")), history: [...new Set(account.history.map(({ name }) => name.replace(` ${RUN}`, "")))].sort(), others: account.others, cohorts: account.cohorts, share: account.share };
+  };
+  const GONE = "Someone whose account is gone";
+  const move = (who: string, cohortId: string) => db.cohortMembership.updateMany({ where: { userId: people[who]! }, data: { cohortId } });
+  const told = (who: string) => loadPartnerNotice(db, people[who]!, () => readBackends(router, served()), now);
+
+  it("are the ones of their cohorts. Others still count, without a name", async () => {
+    const before = await names();
+    expect(before).toMatchObject({ fellows: ["ana", "ben"], others: 2, cohorts: [`here ${RUN}`] });
+    await move("ana", cohorts.there!);
+    expect(await names()).toEqual({ ...before, fellows: ["ben"], history: before.history.filter((name) => name !== "ana"), others: 3 });
+    expect(await told("ana")).toEqual({ since: "2027-01-15", named: false });
+    await move("ana", cohorts.here!);
+  });
+
+  it("are none once the cohort is over, or CTP takes the partner off it. The totals stay", async () => {
+    const before = await names();
+    await db.cohort.update({ where: { id: cohorts.here! }, data: { endsOn: day("2027-03-10") } });
+    expect(await names()).toEqual({ fellows: [], history: [GONE], others: 4, cohorts: [], share: before.share });
+    await db.cohort.update({ where: { id: cohorts.here! }, data: { endsOn: null } });
+    await db.partnerCohort.delete({ where: { userId_cohortId: { userId: people.pat!, cohortId: cohorts.here! } } });
+    expect(await names()).toMatchObject({ fellows: [], history: [GONE], cohorts: [] });
+    await db.partnerCohort.create({ data: { userId: people.pat!, cohortId: cohorts.here! } });
+    expect(await names()).toEqual(before);
+  });
+});
+
 describe("what a fellow is told", () => {
   const notice = (who: string, state?: Backends) => loadPartnerNotice(db, people[who]!, async () => state ?? readBackends(router, served()));
   it("matches the partner's list", async () => {
-    expect(await notice("ana")).toEqual({ since: "2027-01-15" });
-    expect(await notice("ben")).toEqual({ since: null });
-    expect(await notice("cy")).toEqual({ since: "2027-02-05" });
+    expect(await notice("ana")).toEqual({ since: "2027-01-15", named: true });
+    expect(await notice("ben")).toEqual({ since: null, named: true });
+    expect(await notice("cy")).toEqual({ since: "2027-02-05", named: true });
     // Without a key of their own there's nothing to ask, and a TA's name isn't shown to a partner.
     for (const who of ["staff", "gone", "ta", "fay"]) expect(await notice(who)).toBeNull();
   });
 
   it("goes by our own record when the router doesn't answer, and never leaves out someone it knows of", async () => {
-    expect(await notice("ana", { state: "unavailable" })).toEqual({ since: "2027-01-15" });
+    expect(await notice("ana", { state: "unavailable" })).toEqual({ since: "2027-01-15", named: true });
     expect(await notice("ben", { state: "unavailable" })).toBeNull();
     expect(await notice("di", { state: "unavailable" })).toBeNull();
   });

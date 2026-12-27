@@ -94,7 +94,7 @@ function Account({ account, accounts }: Extract<PartnerPage, { state: "ok" }>) {
   );
 }
 
-function Fellows({ fellows, others, history }: Pick<PartnerAccount, "fellows" | "others" | "history">) {
+function Fellows({ cohorts, fellows, others, history }: Pick<PartnerAccount, "cohorts" | "fellows" | "others" | "history">) {
   return (
     <>
       <Section id="fellows" title="Fellows who use it" body="They know that you can see their name and how much is used. What each of them spends isn't shown here.">
@@ -108,9 +108,10 @@ function Fellows({ fellows, others, history }: Pick<PartnerAccount, "fellows" | 
             ))}
           </ul>
         ) : (
-          <p className="text-muted-foreground">No fellow uses it right now.</p>
+          <p className="text-muted-foreground">{cohorts.length > 0 ? "No fellow of your cohorts uses it right now." : "You see names once CTP connects you to a cohort."}</p>
         )}
-        {others > 0 && <p className="text-sm text-muted-foreground">{others === 1 ? "One more key is" : `${others} more keys are`} with someone who isn&apos;t a fellow, like a TA, or with nobody yet.</p>}
+        {cohorts.length > 0 && <p className="text-sm text-muted-foreground">You see the fellows of {new Intl.ListFormat("en", { type: "conjunction" }).format(cohorts)}.</p>}
+        {others > 0 && <p className="text-sm text-muted-foreground">{others === 1 ? "One more key is" : `${others} more keys are`} with someone who isn&apos;t a fellow of {cohorts.length === 1 ? "that cohort" : "your cohorts"}, like a TA, or with nobody yet.</p>}
       </Section>
       <Section id="history" title="Added and removed" body="By CTP, the newest first.">
         {history.length > 0 ? (

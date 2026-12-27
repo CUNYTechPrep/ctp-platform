@@ -10,7 +10,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const account: PartnerAccount = {
-  id: "anthropic:abc", name: "Example partner", share: { state: "ok", percent: 40 }, months: [{ month: "2027-02", dollars: 1034 }, { month: "2027-01", dollars: null }], ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false, others: 1,
+  id: "anthropic:abc", name: "Example partner", share: { state: "ok", percent: 40 }, months: [{ month: "2027-02", dollars: 1034 }, { month: "2027-01", dollars: null }], ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false, others: 1, cohorts: ["Spring 2027"],
   fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }, { name: "Ben Cole", since: null }],
   history: [{ day: "2027-03-11", name: "Cy Park", added: false }, { day: "2027-03-03", name: "Cy Park", added: true }, { day: "2027-03-02", name: "Ana Ruiz", added: true }],
 };
@@ -101,7 +101,7 @@ export const TwoAccounts: Story = {
     await expect(canvas.getByRole("link", { name: "Example second account" })).toHaveAttribute("href", "/partner?account=anthropic%3Asecond");
     await expect(canvas.getByText("All of it")).toBeVisible();
     await expect(canvas.getByText(/Spending stops at \$40.00 a month. Contact CTP/)).toBeVisible();
-    await expect(canvas.getByText("No fellow uses it right now.")).toBeVisible();
+    await expect(canvas.getByText("No fellow of your cohorts uses it right now.")).toBeVisible();
   },
 };
 
@@ -112,8 +112,9 @@ export const NoAnswer: Story = { render: () => <PartnerView page={{ state: "unav
 export const FellowIsTold: Story = {
   render: () => (
     <div className="grid gap-4">
-      <PartnerNotice since="2027-03-02" />
-      <PartnerNotice since={null} />
+      <PartnerNotice since="2027-03-02" named />
+      <PartnerNotice since={null} named />
+      <PartnerNotice since="2027-03-02" named={false} />
     </div>
   ),
   play: async ({ canvasElement }) => {

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
+import { isOffCohort } from "../cohorts/partners";
 import { readRuntimeEnv } from "../env";
 import { recordBackendOf } from "./backend-keys";
 import { endOwners } from "./owner-rows";
@@ -179,6 +180,10 @@ async function problemWith(db: Db, now: Extract<Backends, { state: "ok" }>, chan
   const own = platform ? platform.backend : "routerId" in change && change.routerId === key ? change.backend : accountOf(key);
   if (partnersFor(backends, uses, own).some((id) => !before.includes(id))) return { ok: false, status: 409, message: "An EPL partner pays for that account, so it's only for keys that staff give it. The platform's own key can't use it, and neither can everyone. Nothing changed." };
   if (platform && (await db.routerKey.findUnique({ where: { routerId: platform.routerId }, select: { id: true } }))) return { ok: false, status: 409, message: "That key belongs to someone. Pick one that nobody has. Nothing changed." };
+  if ("routerId" in change && change.backend !== null && now.backends.find(({ id }) => id === change.backend)?.account?.partner) {
+    const holder = await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true } });
+    if (holder && (await isOffCohort(db, change.backend, holder.userId))) return { ok: false, status: 409, message: "This fellow isn't in a cohort of the EPL partner who pays for that account. Say on the Cohorts page which cohorts the partner works with. Nothing changed." };
+  }
   return null;
 }
 

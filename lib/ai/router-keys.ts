@@ -3,11 +3,12 @@
 import { z } from "zod";
 
 import type { Db } from "../auth/store";
+import { isOffCohort } from "../cohorts/partners";
 import { looksAfter } from "../going-on";
 import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import type { Who } from "../permissions";
-import { recordNewHolder } from "./backend-keys";
+import { payingPartnersAccount, recordNewHolder } from "./backend-keys";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 
 /** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
@@ -78,6 +79,8 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { act
     if (userId) {
       const refusal = await refusalFor(tx, userId);
       if (refusal) return refusal;
+      const paying = await payingPartnersAccount(tx, routerId);
+      if (paying && (await isOffCohort(tx, paying, userId))) return { ok: false, status: 409, message: "An EPL partner pays for what this key uses, and this fellow isn't in one of their cohorts. On the Model accounts page, give the key back to the usual accounts first." };
     }
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";

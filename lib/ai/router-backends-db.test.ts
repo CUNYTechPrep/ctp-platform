@@ -254,6 +254,28 @@ describe("the owners", () => {
     expect(twice).toHaveBeenCalledTimes(2);
   });
 
+  it("get only fellows of their cohorts on their account, by either way there", async () => {
+    const onPaid = (who: string) => linkKey(db, { actorId: people.staff!, routerId: KEY, kind: "CODE", userId: people[who]! });
+    const give = (routerId = KEY) => change({ routerId, backend: ABC }, paid({ keys: [routerId] }));
+    await linkKey(db, { actorId: people.staff!, routerId: KEY, kind: "CODE", userId: people.ana! });
+    for (const check of [true, false]) expect(await change({ routerId: KEY, backend: ABC }, paid(), check)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Cohorts page") });
+    const cohort = await db.cohort.create({ data: { name: `Paid ${RUN}`, slug: `paid-${RUN}`, season: "SPRING", year: 2027, partners: { create: { userId: people.pat! } }, memberships: { create: { userId: people.ana!, role: "FELLOW" } } } });
+    try {
+      expect(await give()).toEqual({ ok: true });
+      // Ben isn't in the cohort, and someone who isn't a fellow is for staff to decide about.
+      expect(await onPaid("ben")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Model accounts page") });
+      expect(await onPaid("ta")).toEqual({ ok: true });
+      expect(await onPaid("ana")).toEqual({ ok: true });
+      await db.cohort.update({ where: { id: cohort.id }, data: { endsOn: new Date("2026-01-01") } });
+      expect(await give()).toMatchObject({ ok: false, status: 409 });
+      // Back to the usual accounts always works.
+      expect(await change({ routerId: KEY, backend: null }, paid())).toEqual({ ok: true });
+      expect(await onPaid("ben")).toEqual({ ok: true });
+    } finally {
+      await db.cohort.delete({ where: { id: cohort.id } });
+    }
+  });
+
   it("don't count for a suspended account, and staff see that", async () => {
     await db.user.update({ where: { id: people.pat! }, data: { status: "SUSPENDED" } });
     expect(await owned()).toEqual([]);
