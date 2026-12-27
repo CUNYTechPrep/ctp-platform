@@ -14,6 +14,8 @@ like one for coding and one for trying out the platform, and one of them shouldn
 - Its own limits start as the ones for every key. Whoever has `keys.staff`, like Admins, can type others in the same form, and says why.
 - The amounts are set before anyone sees the key. When the router refuses them, the key is turned off.
 - The most working keys stays five, and a paused key still stops new ones.
+- Without `keys.staff` there are at most five sets of limits in a month, also when some of the keys are off. A lower limit that staff set on one of
+  their keys goes for a new separate key too.
 - Everyone else's keys go on sharing their limits.
 
 ## Consequences
@@ -25,7 +27,7 @@ like one for coding and one for trying out the platform, and one of them shouldn
 
 ### Negative
 
-- Someone on staff with five keys can use five times the limits. The router counts each one in full, and makes none that wouldn't fit in what a backend has.
+- Someone on staff can use five times the limits in a month. The router counts each one in full, and makes none that wouldn't fit in what a backend has.
 - A key like this starts on the usual backend, also when their first key is on another one. Whoever looks after the backends moves it.
 
 ## Alternatives considered

@@ -30,7 +30,7 @@ const stopper = { ...maker, token: "made-up-pause" };
 const limiter = { ...maker, token: "made-up-limits" };
 
 /** A small router: it makes keys, shares limits, and turns keys off. */
-function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false, limits = 200 }: { /** What it answers to limits for one key. */ limits?: number; sharing?: boolean; status?: number; ignoresSharing?: boolean } = {}) {
+function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false, limits = 200, general = [["code", 3], ["generate", 3]] }: { /** The limits for every key. Null when it doesn't say. */ general?: [string, number][] | null; /** What it answers to limits for one key. */ limits?: number; sharing?: boolean; status?: number; ignoresSharing?: boolean } = {}) {
   const keys = new Map<string, ModelKey & { scopes: string[] }>();
   const asked: { url: string; body: Record<string, unknown>; token: string | null }[] = [];
   let next = 0;
@@ -38,6 +38,7 @@ function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false, li
     const url = String(input);
     const body = JSON.parse(String(init?.body ?? "{}")) as { name: string; scopes?: string[]; expires?: string | null; shares_with?: string; state?: "off" };
     asked.push({ url, body, token: new Headers(init?.headers).get("authorization") });
+    if (url.endsWith("/admin/limits")) return general ? Response.json({ limits: Object.fromEntries(general.map(([name, value]) => [name, { value, default: value, set: false, max: 100, unit: "usd", period: "month" }])) }) : new Response(null, { status: 500 });
     const limited = /\/keys\/([^/]+)\/limits$/.exec(url)?.[1];
     if (limited) {
       if (limits !== 200) return Response.json(limits === 409 ? { error: { code: "over_backend_limit" }, over: [{ backend: "anthropic:main", over: 5 }] } : {}, { status: limits });
@@ -104,7 +105,7 @@ describe("making a key", () => {
     expect(row).toMatchObject({ name: "Laptop", kind: "CODE" });
     const log = await db.auditLog.findMany({ where: { actorId: people.ana } });
     expect(log.map(({ action }) => action).sort()).toEqual(["router_key.create_asked", "router_key.created", "router_key.given"]);
-    expect(log.find(({ action }) => action === "router_key.created")).toMatchObject({ targetId: people.ana, metadata: { own: true, label: "Laptop" } });
+    expect(log.find(({ action }) => action === "router_key.created")).toMatchObject({ targetId: people.ana, metadata: { own: true, label: "Laptop", limits: "own" } });
     expect(JSON.stringify([row, log, await loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: true, canTurnOff: true })])).not.toContain("sk-");
     // The router puts key names in its logs, so theirs isn't in it.
     expect(JSON.stringify(router.asked)).not.toMatch(/Laptop|ana/);
@@ -400,6 +401,76 @@ describe("a key of staff with limits of its own", () => {
     const [id, first] = [...router.keys][0]!;
     router.keys.set(id, { ...first, state: "paused" });
     expect(await ownOne(router, "staff", "Six")).toMatchObject({ ok: false, message: expect.stringContaining("paused") });
+  });
+
+  const turnOff = async (router: ReturnType<typeof madeUpRouter>, id: string) => expect(await turnOffOwnKey(db, router.routers, { userId: people.staff, id }, router.fetcher)).toEqual({ ok: true });
+  it("comes at most five times in a month without the permission for amounts, also with some turned off", async () => {
+    const router = madeUpRouter();
+    for (let i = 0; i < 5; i++) {
+      expect(await ownOne(router, "staff", `Key ${i}`)).toMatchObject({ ok: true });
+      await turnOff(router, (await rowsOf("staff")).at(-1)!.id);
+    }
+    const sixth = { ok: false, status: 409, message: expect.stringContaining("5 keys with limits of their own this month") };
+    expect(await ownOne(router, "staff", "Sixth")).toMatchObject(sixth);
+    // One that shares has no new limits, so that's still fine.
+    expect(await page(router, "staff")).toEqual({ team: null, canShare: true, own: null });
+    expect(await make(router, "staff", "Shared")).toMatchObject({ ok: true });
+    expect(await ownOne(router, "staff", "Sixth")).toMatchObject(sixth);
+    await giveRoles(["ADMIN"]);
+    expect(await ownOne(router, "staff", "Sixth")).toMatchObject({ ok: true });
+  });
+
+  it("counts keys of an earlier month that work or were used in this one", async () => {
+    const router = madeUpRouter();
+    for (let i = 0; i < 5; i++) expect(await ownOne(router, "staff", `Key ${i}`)).toMatchObject({ ok: true });
+    await db.routerKey.updateMany({ where: { userId: people.staff }, data: { createdAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000) } });
+    const rows = await rowsOf("staff");
+    for (const { id } of rows) await turnOff(router, id);
+    expect(await ownOne(router, "staff", "Sixth")).toMatchObject({ ok: false, status: 409 });
+    const old = rows[0]!.routerId;
+    const { parts = [], ...rest } = router.keys.get(old)!;
+    router.keys.set(old, rest);
+    expect(await ownOne(router, "staff", "Sixth")).toMatchObject({ ok: false, status: 409 });
+    // Nobody used that one this month.
+    router.keys.set(old, { ...rest, parts: parts.map((part) => ({ ...part, used: 0 })) });
+    expect(await ownOne(router, "staff", "Sixth")).toMatchObject({ ok: true });
+  });
+
+  it("starts with the lowest limit that staff set on one of their keys", async () => {
+    const lowered = async (router: ReturnType<typeof madeUpRouter>, limit: number) => {
+      expect(await make(router, "staff")).toMatchObject({ ok: true });
+      const [id, key] = [...router.keys][0]!;
+      router.keys.set(id, { ...key, parts: [{ name: "code", used: 1, limit, unit: "usd", period: "month", own: true }] });
+    };
+    const router = madeUpRouter();
+    await lowered(router, 1);
+    // Also when that key is off by now.
+    await turnOff(router, (await rowsOf("staff"))[0]!.id);
+    expect(await ownOne(router, "staff", "Second")).toMatchObject({ ok: true });
+    expect(router.asked.at(-1)).toMatchObject({ url: expect.stringContaining(`/${[...router.keys.keys()].at(-1)}/limits`), body: { limits: { code: 1 } } });
+    // It has nothing to do with a key for the models.
+    const saved = () => router.asked.filter(({ body }) => "limits" in body).length;
+    expect(await ownOne(router, "staff", "Models", {}, "MODELS")).toMatchObject({ ok: true });
+    expect(saved()).toBe(1);
+    await later();
+
+    // A higher one doesn't come along, and whoever sets amounts isn't held to a lower one.
+    const higher = madeUpRouter();
+    await lowered(higher, 50);
+    expect(await ownOne(higher, "staff", "Second")).toMatchObject({ ok: true });
+    expect(higher.asked.some(({ body }) => "limits" in body)).toBe(false);
+    await later();
+
+    // Without the limits for every key, or when it can't be set, there's no new key.
+    const silent = madeUpRouter({ general: null });
+    await lowered(silent, 1);
+    expect(await ownOne(silent, "staff", "Second")).toMatchObject({ ok: false, status: 503 });
+    expect(silent.keys.size).toBe(1);
+    await later();
+    const refuses = madeUpRouter({ limits: 500 });
+    await lowered(refuses, 1);
+    expect(await ownOne(refuses, "staff", "Second")).toMatchObject({ ok: false });
+    expect([...refuses.keys.values()].map(({ state }) => state)).toEqual([undefined, "off"]);
   });
 
   it("needs a note for its amounts, and isn't for a team", () => {

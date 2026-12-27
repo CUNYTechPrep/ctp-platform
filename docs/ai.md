@@ -190,8 +190,8 @@ for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM
 create-only token, and links the new key to them. Somebody can have more than one, and they share their limits (see below).
 
 - The key is in the answer to that one request, and staff see it once. It's never saved or logged
-- `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router
-  and the last day (null for none). If that can't be written, no key is made. Then `router_key.created`, with the
+- `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router,
+  the last day (null for none) and whether it shares its limits or has its own. If that can't be written, no key is made. Then `router_key.created`, with the
   key's id and the end the router gave it, or `router_key.create_refused`. Without one of those, the answer was
   unclear, or the database stopped. Staff still get a key that was made, and see what's missing
 - One owner gets one new key at a time, whoever asks. Before `create_asked` is written, `notNow()` looks for a key that's still being made
