@@ -15,7 +15,7 @@ export function TrackStaffView({ track, people, myId, mayChange }: { track: Trac
     <div className="flex flex-col gap-8">
       <PageHeader
         title={`${name} staff`}
-        description={`Who looks after ${name.toLowerCase()} fellows, and who can add or remove people here.`}
+        description={`Who manages ${name.toLowerCase()} fellows, and who can add or remove people here.`}
         actions={
           <Button asChild variant="outline">
             <Link href="/admin">Back to admin</Link>
@@ -31,15 +31,15 @@ export function TrackStaffView({ track, people, myId, mayChange }: { track: Trac
       </nav>
       <section aria-labelledby="track-staff" className="grid gap-4">
         <div>
-          <h2 id="track-staff" className="font-heading text-xl font-semibold">Look after fellows</h2>
-          <p className="text-muted-foreground">They give badges and handle the router keys of {name.toLowerCase()} fellows.</p>
+          <h2 id="track-staff" className="font-heading text-xl font-semibold">Manage fellows</h2>
+          <p className="text-muted-foreground">Badges, router keys, tracks and teams</p>
         </div>
         {mayChange && people.others.some(({ id }) => id !== myId) && <AddTrackStaff track={track} people={people.others.filter(({ id }) => id !== myId)} />}
-        <People people={people.staff} nobody={`Nobody looks after ${name.toLowerCase()} fellows yet.`} action={mayChange ? (person) => <RemoveTrackStaff track={track} person={person} isSelf={person.id === myId} /> : undefined} />
+        <People people={people.staff} nobody={`Nobody manages ${name.toLowerCase()} fellows yet.`} action={mayChange ? (person) => <RemoveTrackStaff track={track} person={person} isSelf={person.id === myId} /> : undefined} />
       </section>
       <section aria-labelledby="track-managers" className="grid gap-4">
         <div>
-          <h2 id="track-managers" className="font-heading text-xl font-semibold">Add and remove staff</h2>
+          <h2 id="track-managers" className="font-heading text-xl font-semibold">Manage staff</h2>
           <p className="text-muted-foreground">Only an Admin can change who&apos;s in this list, on the People page.</p>
         </div>
         <People people={people.managers} nobody="Nobody can do this yet." />

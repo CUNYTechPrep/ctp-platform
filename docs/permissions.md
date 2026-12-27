@@ -12,20 +12,20 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `people.closed` | Read what's kept of a removed account |
 | `cohorts.manage` | Add and finish cohorts, say who is in them, and drop fellows |
 | `profiles.all` | See every profile, also private ones |
-| `help.view` | See what AI help the fellows they look after used |
-| `tokens.view` | See what the platform used, and the keys they look after |
+| `help.view` | See what AI help the fellows they manage used |
+| `tokens.view` | See what the platform used, and the keys they manage |
 | `use.everyone` | See what everyone used, whatever their track |
-| `audit.view` | Read the audit log of the tracks and cohorts they look after |
+| `audit.view` | Read the audit log of the tracks and cohorts they manage |
 | `audit.all` | Read the whole audit log |
-| `web_dev.fellows` | Look after web dev fellows: badges, router keys and teams |
-| `web_dev.staff` | Add and remove web dev staff |
-| `data_science.fellows` | Look after data science fellows: badges, router keys and teams |
-| `data_science.staff` | Add and remove data science staff |
+| `web_dev.fellows` | Manage web dev fellows: badges, router keys, tracks and teams |
+| `web_dev.staff` | Manage web dev staff |
+| `data_science.fellows` | Manage data science fellows: badges, router keys, tracks and teams |
+| `data_science.staff` | Manage data science staff |
 | `staff.manage` | Make someone staff, and give or take staff roles and permissions |
 | `keys.staff` | Create, link and stop the router keys of staff, and of nobody in particular |
 | `billing.view` | See the billing report: what Cloudflare bills and what the calls to Anthropic cost |
 | `router.limits` | Set the limits for every router key |
-| `router.accounts` | Look after the accounts that pay for the models |
+| `router.accounts` | Manage model accounts |
 
 Only people with the Staff role have any. Everyone on staff can open the admin pages, and see everyone with an account and
 every profile. The rest comes from their **staff roles**, which add up:

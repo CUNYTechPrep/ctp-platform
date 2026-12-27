@@ -14,7 +14,7 @@ import { NOBODY } from "@/lib/ai/usage-table";
 import { cachedShare, number, PeriodLinks, RouterSays, Section, Tile } from "./used-table";
 
 /** What everything used, day by day, and the keys that need a look. */
-export function OverviewView({ usage, use, seen = use, all: everyKey = true, people, period, now }: { usage: RouterDays; /** Every key, only for what they add up to. */ use: CodeUse; /** The keys the reader looks after. Only these get a name. */ seen?: CodeUse; /** Whether that's every key. */ all?: boolean; people: KeyHolder[]; period: Period; now: Date }) {
+export function OverviewView({ usage, use, seen = use, all: everyKey = true, called = "the keys you manage", people, period, now }: { usage: RouterDays; /** Every key, only for what they add up to. */ use: CodeUse; /** The keys the reader manages. Only these get a name. */ seen?: CodeUse; /** Whether that's every key. */ all?: boolean; /** What the reader's keys are called when it isn't every key. */ called?: string; people: KeyHolder[]; period: Period; now: Date }) {
   const rows = usage.state === "ok" ? usage.rows : [];
   const all = allTogether(rows);
   const near = nearLimits(seen, now);
@@ -52,7 +52,7 @@ export function OverviewView({ usage, use, seen = use, all: everyKey = true, peo
             </dl>
             <h3 className="mt-3 font-heading text-base font-semibold">Keys close to a limit</h3>
             {near.length === 0 ? (
-              <p className="text-muted-foreground">{everyKey ? "No key is close to a limit." : "None of the keys you look after is close to a limit."}</p>
+              <p className="text-muted-foreground">{everyKey ? "No key is close to a limit." : `None of ${called} is close to a limit.`}</p>
             ) : (
               <ul aria-label="Keys close to a limit" className="divide-y divide-border rounded-lg border border-border">
                 {near.map(({ id, keyId, keyName, part, amount, says }) => (
@@ -74,7 +74,7 @@ export function OverviewView({ usage, use, seen = use, all: everyKey = true, peo
               </ul>
             )}
             <p className="text-sm">
-              <Link href="/admin/tokens/keys" className="text-link underline underline-offset-4">{everyKey ? "See every key" : "See the keys you look after"}</Link>
+              <Link href="/admin/tokens/keys" className="text-link underline underline-offset-4">{everyKey ? "See every key" : `See ${called}`}</Link>
             </p>
           </>
         )}

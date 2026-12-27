@@ -19,7 +19,7 @@ import { PromptLimitButton } from "./prompt-limit";
 import { StopKey } from "./stop-key";
 
 /** What every Claude Code key spent this month, the ones nearest to their budget first. */
-export function CodeUseView({ use, people, teams = [], all = true, now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; people: KeyHolder[]; /** The ones the reader can give a key to. */ teams?: TeamChoice[]; /** Whether `use` has every key, and not only the ones the reader looks after. */ all?: boolean; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
+export function CodeUseView({ use, people, teams = [], all = true, called = "the keys you manage", now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; people: KeyHolder[]; /** The ones the reader can give a key to. */ teams?: TeamChoice[]; /** Whether `use` has every key, and not only the ones the reader manages. */ all?: boolean; /** What the reader's keys are called when it isn't every key. */ called?: string; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   return (
     <section aria-labelledby="code-use" className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -31,7 +31,7 @@ export function CodeUseView({ use, people, teams = [], all = true, now, canCreat
               : use.state === "unavailable"
                 ? "The classroom router didn't answer, so these numbers aren't available. Try again in a minute."
                 : use.keys.length === 0
-                  ? all ? "The classroom router has no keys for Claude Code yet." : "None of the keys you look after is for Claude Code."
+                  ? all ? "The classroom router has no keys for Claude Code yet." : `None of ${called} is for Claude Code.`
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>

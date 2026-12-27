@@ -1,6 +1,7 @@
 // Finishes a cohort: its fellows become alumni, and the router keys that came with being a fellow are paused.
 // A key that a team owns stays on, because its hosted project uses it (docs/teams.md). So does every key of someone who
-// can still have one (keepKeysWithout). Opening the cohort again resumes only the keys that finishing it paused.
+// can still have one (keepKeysWithout). Opening the cohort again resumes only the
+// keys that finishing it paused, of people who can have one. Its alumni's stay paused.
 //
 // The keys come first: the router has to say that each one is paused, or nobody becomes an alum. Running it again goes
 // on from there. Alumni whose key still works count too, for a cohort that was finished before or opened again.
@@ -15,7 +16,7 @@ import { writeAudit } from "../admin/write-audit";
 import type { CodeUse } from "../ai/code-use";
 import type { Router } from "../ai/create-router-key";
 import { works } from "../ai/key-dates";
-import type { KeyKind } from "../ai/router-keys";
+import { canHaveKey, type KeyKind } from "../ai/router-keys";
 import type { Db } from "../auth/store";
 import { lastDayCame } from "../going-on";
 import { can, type Who } from "../permissions";
@@ -49,12 +50,15 @@ async function keysIn(db: Reads, who: Who, cohortId: string, now: Date): Promise
 
 export type ClosingKey = CohortKey & { /** What the router calls it. Its id when the router didn't say. */ name: string };
 /** For the page. `keys` has the ones that work now, or all of them when the router didn't say which do. */
-export type Closing = { router: CodeUse["state"]; keys: ClosingKey[]; /** Keys that finishing this cohort paused. They work again when it's opened again. */ paused: number };
+export type Closing = { router: CodeUse["state"]; keys: ClosingKey[]; /** Keys that finishing this cohort paused. */ paused: number; /** The ones of these that work again when it's opened again. */ resuming: number };
+
+/** An alum can't have a key by that alone, so theirs stay paused until staff resume them by hand. */
+const toResume = (cohortId: string, now: Date) => ({ pausedByCohortId: cohortId, user: canHaveKey(now) });
 
 export async function loadClosing(db: Db, who: Who, cohortId: string, use: CodeUse, now = new Date()): Promise<Closing> {
-  const [keys, paused] = await Promise.all([keysIn(db, who, cohortId, now), db.routerKey.count({ where: { pausedByCohortId: cohortId } })]);
+  const [keys, paused, resuming] = await Promise.all([keysIn(db, who, cohortId, now), db.routerKey.count({ where: { pausedByCohortId: cohortId } }), db.routerKey.count({ where: toResume(cohortId, now) })]);
   const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
-  return { router: use.state, paused, keys: keys.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).map((key) => ({ ...key, name: known.get(key.routerId)?.name || key.routerId })) };
+  return { router: use.state, paused, resuming, keys: keys.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).map((key) => ({ ...key, name: known.get(key.routerId)?.name || key.routerId })) };
 }
 
 type Asked = { actorId: string; now: Date } & z.infer<typeof finishSchema>;
@@ -118,11 +122,11 @@ export async function finishCohort(db: Db, tools: KeyTools, input: Asked, fetche
   );
 }
 
-/** After a cohort got a later last day: the keys that finishing it paused work again. Nothing to do while it can still be finished. */
+/** After a cohort got a later last day: the keys that finishing it paused work again, for whoever can have one. Nothing to do while it can still be finished. */
 export async function resumeAfterReopening(db: Db, router: Router | null, { actorId, cohortId, now }: { actorId: string; cohortId: string; now: Date }, fetcher: typeof fetch = fetch): Promise<{ /** Keys that work again. */ keys: number; stillPaused: number }> {
   const cohort = await db.cohort.findUnique({ where: { id: cohortId }, select: { endsOn: true } });
   if (!cohort || lastDayCame(cohort, now)) return { keys: 0, stillPaused: 0 };
-  const rows = await db.routerKey.findMany({ where: { pausedByCohortId: cohortId }, orderBy: { createdAt: "asc" }, select: { routerId: true } });
+  const rows = await db.routerKey.findMany({ where: toResume(cohortId, now), orderBy: { createdAt: "asc" }, select: { routerId: true } });
   const keys = await resumeKeys(db, router, { actorId, keys: rows.map(({ routerId }) => routerId) }, fetcher);
   return { keys, stillPaused: rows.length - keys };
 }

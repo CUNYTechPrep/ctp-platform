@@ -19,7 +19,7 @@ type Editable = Pick<CohortPage, "id" | "name" | "season" | "year" | "startsOn" 
 const valuesOf = (cohort: Editable | null): Values => ({ name: cohort?.name ?? "", season: cohort?.season ?? "", year: cohort ? String(cohort.year) : "", startsOn: cohort?.startsOn ?? "", endsOn: cohort?.endsOn ?? "" });
 
 /** Adds a cohort, or with one changes its name and days. */
-export function CohortDialog({ cohort, pausedKeys = 0 }: { cohort: Editable | null; /** Keys that finishing it paused. */ pausedKeys?: number }) {
+export function CohortDialog({ cohort, pausedKeys = 0, resumingKeys = 0 }: { cohort: Editable | null; /** Keys that finishing it paused. */ pausedKeys?: number; /** The ones of these that a later last day turns on again. */ resumingKeys?: number }) {
   const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -93,7 +93,7 @@ export function CohortDialog({ cohort, pausedKeys = 0 }: { cohort: Editable | nu
             {field("startsOn", "First day", (props) => <Input {...props} type="date" value={values.startsOn} onChange={(event) => set({ startsOn: event.target.value })} />)}
             {field("endsOn", "Last day", (props) => <Input {...props} type="date" value={values.endsOn} onChange={(event) => set({ endsOn: event.target.value })} />)}
           </div>
-          {pausedKeys > 0 && <p className="text-sm text-muted-foreground">Finishing this cohort paused {someKeys(pausedKeys)}. With a last day that hasn&apos;t come yet, {pausedKeys === 1 ? "it works" : "they work"} again. Its alumni stay alumni.</p>}
+          {pausedKeys > 0 && <p className="text-sm text-muted-foreground">Finishing this cohort paused {someKeys(pausedKeys)}. {resumingKeys > 0 && `With a last day that hasn't come yet, ${someKeys(resumingKeys)} of fellows ${resumingKeys === 1 ? "works" : "work"} again. `}Its alumni stay alumni, and their keys stay paused. Staff can resume one on the Keys page.</p>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button>
