@@ -6,8 +6,9 @@ import type { Prisma } from "../../generated/prisma/client";
 import { endOwners } from "../ai/owner-rows";
 import type { Db } from "../auth/store";
 import { placementProblem } from "../invitations/placement";
-import { can, type Permission } from "../permissions";
-import { rolesOf, storedRoles, type Role } from "../roles";
+import { can, STAFF_ACCESS, storedAccess, type Permission, type Who } from "../permissions";
+import { hasRole, rolesOf, storedRoles, type Role } from "../roles";
+import { adminsOnly, changeRefusal, mayGiveRole, NOT_THEIRS, PEOPLE_PERMISSIONS } from "./scope";
 import { signsOut, roleChangeProblem, sameRoles } from "./role-change";
 
 type Tx = Prisma.TransactionClient;
@@ -16,15 +17,25 @@ export type RoleSource = "admin" | "csv";
 /**
  * Holds these accounts until the transaction ends, so two changes can't cross. Then it
  * looks again whether the person who asks may do this, because someone may just have
- * taken that away. So whoever makes a change may make it when it's made, and since nobody can
- * take Staff from themselves, there's always someone left on staff.
+ * taken that away. Changes to accounts and to staff roles wait for each other, so the count of
+ * Admins is right until the transaction ends. Take the router_keys lock before this one, never after.
  */
-export async function lockFor(tx: Tx, permission: Permission, actorId: string, userIds: string[]): Promise<boolean> {
+export async function lockFor(tx: Tx, permissions: readonly Permission[], actorId: string, userIds: string[]): Promise<Who | null> {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('staff-access'))::text`;
   // In one order, so two of these never wait for each other.
   await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${[...new Set([actorId, ...userIds])]}) ORDER BY id FOR UPDATE`;
-  const actor = await tx.user.findUnique({ where: { id: actorId }, select: { role: true, extraRoles: true, status: true } });
-  return actor?.status === "ACTIVE" && can({ roles: rolesOf(actor) }, permission);
+  const who = await loadWho(tx, actorId);
+  return who && permissions.some((permission) => can(who, permission)) ? who : null;
 }
+
+/** What someone may do, as it's stored now. Null without an open account. */
+export async function loadWho(tx: Tx | Db, userId: string): Promise<Who | null> {
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, staffAccess: STAFF_ACCESS, status: true } });
+  return user?.status === "ACTIVE" ? { roles: rolesOf(user), ...storedAccess(user.staffAccess) } : null;
+}
+
+/** How many Admins there are besides this person. */
+export const otherAdmins = (tx: Tx | Db, userId: string): Promise<number> => tx.user.count({ where: { id: { not: userId }, status: "ACTIVE", ...hasRole("STAFF"), staffAccess: { staffRoles: { has: "ADMIN" } } } });
 
 export type RolesWritten = { userId: string; from: readonly Role[]; to: readonly Role[] };
 
@@ -74,19 +85,25 @@ export async function changeRoles(
   if (wrongPlace) return { ok: false, status: 400, message: wrongPlace };
 
   return db.$transaction(async (tx): Promise<RoleChangeResult> => {
-    if (!(await lockFor(tx, "people.roles", actorId, [userId]))) return { ok: false, status: 403, message: NOT_STAFF_NOW };
+    const who = await lockFor(tx, PEOPLE_PERMISSIONS, actorId, [userId]);
+    if (!who) return { ok: false, status: 403, message: NOT_STAFF_NOW };
     const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, status: true } });
     if (!user) return { ok: false, status: 404, message: "There's no such account." };
     if (user.status === "CLOSED") return { ok: false, status: 409, message: "This account is closed, so its roles stay as they are." };
     const now = rolesOf(user);
     if (!sameRoles(now, from)) return { ok: false, status: 409, message: "Their roles changed since you opened this page. It shows the latest now, so look again." };
+    const refusal = changeRefusal(who, { from: now, to, guarded: (await adminsOnly(tx, [userId], new Date())).has(userId) });
+    if (refusal) return { ok: false, status: 403, message: refusal };
     const problem = roleChangeProblem({ from: now, to, isSelf: actorId === userId });
     if (problem) return { ok: false, status: 409, message: problem };
 
+    if (now.includes("STAFF") && !to.includes("STAFF")) return { ok: false, status: 409, message: "Look at what they lose with the Staff role first. Reload the page and try again." };
+
     const changed = !sameRoles(now, to);
-    if (changed) await writeRoles(tx, { actorId, source, changes: [{ userId, from: now, to }] });
     // The place is for the role that was just added.
     const role = to.find((each) => !now.includes(each)) ?? storedRoles(to).role;
+    if ((cohortId || organizationId) && !mayGiveRole(who, role)) return { ok: false, status: 403, message: NOT_THEIRS };
+    if (changed) await writeRoles(tx, { actorId, source, changes: [{ userId, from: now, to }] });
     const placed = await placePeople(tx, { actorId, userIds: [userId], role, cohortId, organizationId });
     if (!changed && placed === 0) return { ok: false, status: 409, message: "They have this already, so nothing changed." };
     return { ok: true };

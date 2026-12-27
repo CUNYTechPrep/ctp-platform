@@ -22,6 +22,7 @@ import { invitationForToken, invitationLink, readInvitationToken } from "./link"
 import type { ImportInput } from "./schema";
 import { emailInvitations } from "./send";
 import { listEmailableInvitations, revokeInvitation } from "./service";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the invitation integration tests (see .env)");
@@ -74,7 +75,7 @@ const sendTo = async (addresses: string[], mailer: Mailer) => {
 };
 
 beforeAll(async () => {
-  staffId = (await db.user.create({ data: { name: `Import Staff ${RUN}`, email: email("staff"), role: Role.STAFF, emailVerified: true } })).id;
+  staffId = (await db.user.create({ data: { name: `Import Staff ${RUN}`, email: email("staff"), role: Role.STAFF, staffAccess: { create: EVERY_STAFF_ACCESS }, emailVerified: true } })).id;
 });
 
 afterAll(async () => {

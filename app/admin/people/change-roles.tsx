@@ -11,24 +11,27 @@ import { roleChangeProblem, sameRoles, signInNote, STAFF_NOTE } from "@/lib/admi
 import { ROLES, ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
 
 import { saveRoles } from "./save-roles";
+import { askWhatGoes, TakeOffStaff } from "./take-off-staff";
 
 export type PersonWithRoles = { id: string; name: string; email: string; roles: Role[] };
 
 /**
  * Tick the roles someone has. It asks once more before anyone becomes staff, and before
- * a change that signs the person out. The server checks all of it again.
+ * a change that signs the person out. Whoever leaves staff loses more than the role, so it shows what. The server checks all of it again.
  */
-export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSelf: boolean }) {
+export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonWithRoles; isSelf: boolean; /** The roles that the one who looks can give and take. */ gives?: readonly Role[] }) {
   const { id, name, email, roles: from } = person;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState<Role[]>([]);
   const [asking, setAsking] = useState(false);
+  const [leaving, setLeaving] = useState<Awaited<ReturnType<typeof askWhatGoes>>>(null);
   const [busy, setBusy] = useState(false);
 
   const same = sameRoles(from, to);
   const problem = roleChangeProblem({ from, to, isSelf });
   const becomesStaff = to.includes("STAFF") && !from.includes("STAFF");
+  const leavesStaff = from.includes("STAFF") && !to.includes("STAFF");
   const note = problem ? null : signInNote(from, to, email);
 
   async function save() {
@@ -36,8 +39,19 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
     const result = await saveRoles({ userId: id, from, to }, to.length === 1 ? `${name} is ${ROLE_LABELS[to[0]!]} now` : `${name} has these roles now: ${rolesInWords(to)}`);
     setBusy(false);
     if (result === "failed") return;
+    done();
+  }
+
+  function done() {
     setOpen(false);
     router.refresh();
+  }
+
+  async function next() {
+    if (!leavesStaff) return becomesStaff || note ? setAsking(true) : save();
+    setBusy(true);
+    setLeaving(await askWhatGoes({ userId: id, from, to }));
+    setBusy(false);
   }
 
   return (
@@ -48,6 +62,7 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
         if (next) {
           setTo([...from]);
           setAsking(false);
+          setLeaving(null);
         }
         setOpen(next);
       }}
@@ -57,8 +72,10 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
           Change<span className="sr-only"> the roles of {name}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent>
-        {asking ? (
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
+        {leaving ? (
+          <TakeOffStaff name={name} change={{ userId: id, from, to }} asked={leaving} note={note} onBack={() => setLeaving(null)} onDone={done} onBusy={setBusy} />
+        ) : asking ? (
           <>
             <DialogHeader>
               <DialogTitle>{becomesStaff ? `Make ${name} staff?` : `Change the roles of ${name}?`}</DialogTitle>
@@ -90,7 +107,7 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
                     id={`role-${id}-${role}`}
                     checked={to.includes(role)}
                     // Their own Staff role: the server refuses it as well.
-                    disabled={busy || (isSelf && role === "STAFF" && from.includes("STAFF"))}
+                    disabled={busy || !gives.includes(role) || (isSelf && role === "STAFF" && from.includes("STAFF"))}
                     onCheckedChange={(checked) => setTo((now) => (checked === true ? [...now, role] : now.filter((each) => each !== role)))}
                   />
                   <Label htmlFor={`role-${id}-${role}`}>{ROLE_LABELS[role]}</Label>
@@ -102,8 +119,8 @@ export function ChangeRoles({ person, isSelf }: { person: PersonWithRoles; isSel
               {problem}
             </p>
             <DialogFooter>
-              <Button disabled={busy || same || problem !== null} onClick={() => (becomesStaff || note ? setAsking(true) : void save())}>
-                {busy ? "Saving..." : "Save"}
+              <Button disabled={busy || same || problem !== null} onClick={() => void next()}>
+                {busy ? (leavesStaff ? "Looking..." : "Saving...") : "Save"}
               </Button>
             </DialogFooter>
           </>

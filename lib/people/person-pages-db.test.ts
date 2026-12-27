@@ -12,6 +12,7 @@ import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import type { ProfileVisibility } from "../profiles/visibility";
 import { ROLES, type Role } from "../roles";
+import { EVERY_STAFF_ACCESS, type Who } from "../permissions";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the profile page tests (see .env)");
@@ -26,7 +27,7 @@ const ids = {} as Record<Person, string>;
 const addresses = {} as Record<Person, string>;
 let cohortId = "";
 let profileId = "";
-let reader: { id: string; roles: readonly Role[] } | null = null;
+let reader: ({ id: string } & Who) | null = null;
 let routerAsked = 0;
 
 const session = async () => {
@@ -66,7 +67,7 @@ const { default: ProfilePage } = await import("@/app/people/[id]/page");
 const { default: PrivatePage } = await import("@/app/people/[id]/private/page");
 const { default: DashboardPage } = await import("@/app/me/page");
 
-const as = (who: Person | null) => (reader = who && { id: ids[who], roles: PEOPLE[who] });
+const as = (who: Person | null) => (reader = who && { id: ids[who], roles: PEOPLE[who], ...EVERY_STAFF_ACCESS });
 const about = (who: Person) => ({ params: Promise.resolve({ id: addresses[who] }) });
 /** Everything a page is made of, as text, or how it ended without one. */
 const text = (page: Promise<unknown>) => page.then((made) => JSON.stringify(made), (error: Error) => error.message);

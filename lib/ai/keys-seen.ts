@@ -1,0 +1,21 @@
+// Which of the router's keys someone on staff sees. An Admin sees all of them. Everyone else sees
+// the ones they handle: of the fellows they look after, and with keys.staff those of staff and of nobody.
+// The pages use this on the server, so the others never reach the browser.
+
+import { can, type Who } from "../permissions";
+import type { CodeUse } from "./code-use";
+import type { KeyHolder } from "./router-keys";
+import type { RouterUsage } from "./router-usage";
+
+export type KeysSeen = { /** Whether that's every key. */ all: boolean; people: KeyHolder[]; sees: (routerId: string) => boolean };
+
+/** `holders` is everyone, from listKeyHolders() for the same person. */
+export function keysSeenBy(who: Who, holders: KeyHolder[]): KeysSeen {
+  if (can(who, "use.everyone")) return { all: true, people: holders, sees: () => true };
+  const people = holders.filter(({ mine }) => mine);
+  const [theirs, linked] = [people, holders].map((list) => new Set(list.flatMap(({ keys }) => keys))) as [Set<string>, Set<string>];
+  return { all: false, people, sees: (routerId) => theirs.has(routerId) || (!linked.has(routerId) && can(who, "keys.staff")) };
+}
+
+export const codeUseSeen = (use: CodeUse, { sees }: KeysSeen): CodeUse => (use.state === "ok" ? { ...use, keys: use.keys.filter(({ id }) => sees(id)), models: use.models.filter(({ id }) => sees(id)) } : use);
+export const usageSeen = (usage: RouterUsage, { sees }: KeysSeen): RouterUsage => (usage.state === "ok" ? { ...usage, rows: usage.rows.filter(({ keyId }) => sees(keyId)) } : usage);

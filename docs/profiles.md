@@ -97,7 +97,7 @@ The fellow's homework and AI help, for the people who look after them. `lib/peop
 | Reader | Homework | AI help |
 | --- | --- | --- |
 | Their TA, and the instructors of their cohort | yes | no |
-| `STAFF` | only as their TA or instructor | yes |
+| The staff of their track, and Admins | only as their TA or instructor | yes |
 | The fellow | on their dashboard, where the page sends them | on their dashboard |
 | Anyone else | 404 | 404 |
 
@@ -243,12 +243,12 @@ were removed, each with a link to what's kept.
 
 - It asks once more before someone becomes staff, and before a change that signs them out.
 - Everyone keeps at least one role, and EPL Partner doesn't go together with Fellow or Staff.
-- Nobody can take the Staff role from themselves. So there's always someone left on staff.
+- Nobody can take the Staff role from themselves. Taking it from someone else first shows what they lose with it ([permissions.md](permissions.md#taking-someone-off-staff)).
+- Some accounts are for Admins only to change ([permissions.md](permissions.md)). Everyone else doesn't get the buttons.
 - If the roles changed since the page was opened, it answers 409 and changes nothing.
 - It writes `user.roles_changed` with the old and new roles, and `user.placed` when someone joins a cohort or an
   organization. It counts from the next page they open. A suspended account stays suspended.
-- Invitations someone made while they were on staff stay open after they lose the role. Revoke those on the
-  Invitations page if they shouldn't count.
+- Invitations count only while whoever sent them could still give that role. The Invitations page says which ones don't.
 
 ### Badges (`/admin/badges`)
 

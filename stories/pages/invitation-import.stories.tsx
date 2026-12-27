@@ -82,6 +82,7 @@ export const TakesInEveryoneInTheFile: Story = {
 const mixed: ImportRow[] = [
   { email: "alan@example.org", will: "add", name: "Alan Ortiz", roles: ["MENTOR"], suspended: true, note: "They'll be signed out." },
   { email: "tomas@example.org", will: "nothing", why: "cannot-combine", name: "Tomas Reyes", roles: ["EPL_PARTNER"] },
+  { email: "ines@example.org", will: "nothing", why: "admins-only", name: "Ines Duarte", roles: ["MENTOR"] },
   { email: "carla@example.org", will: "nothing", why: "has-role", name: "Carla Diaz", roles: ["STAFF"] },
   { email: "waits@example.org", will: "nothing", why: "invited", roles: ["MENTOR"] },
 ];

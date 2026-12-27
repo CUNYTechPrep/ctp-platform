@@ -13,6 +13,7 @@ import { ensureProfile, saveProfile } from "../profiles/service";
 import { profileSchema } from "../profiles/validation";
 import { type AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 import { createMemoryStore } from "./rate-limit";
 import { type Db } from "./store";
 
@@ -106,7 +107,7 @@ function simulate(login: string, emailVerified = true): string {
 
 beforeAll(async () => {
   const staff = await db.user.create({
-    data: { name: "callback staff", email: `callback-staff-${RUN}@${DOMAIN}`, emailVerified: true, role: Role.STAFF },
+    data: { name: "callback staff", email: `callback-staff-${RUN}@${DOMAIN}`, emailVerified: true, role: Role.STAFF, staffAccess: { create: EVERY_STAFF_ACCESS } },
   });
   staffId = staff.id;
 });

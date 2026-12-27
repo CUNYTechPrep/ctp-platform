@@ -10,10 +10,12 @@
 import { createHash } from "node:crypto";
 
 import { signInNote } from "../admin/role-change";
-import { lockFor, NOT_STAFF_NOW, placePeople, writeRoles } from "../admin/roles";
+import { adminsOnly, mayGiveRole, PEOPLE_PERMISSIONS, SENDER, senderMayGive } from "../admin/scope";
+import { loadWho, lockFor, NOT_STAFF_NOW, placePeople, writeRoles } from "../admin/roles";
 import type { Prisma } from "../../generated/prisma/client";
 import { canCombine } from "../auth/policy";
 import { hasAccount, type Db } from "../auth/store";
+import { can } from "../permissions";
 import { rolesOf } from "../roles";
 import { accountsIn, type ImportRow } from "./import-rows";
 import { placementProblem } from "./placement";
@@ -40,20 +42,23 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
   if (problem) return { ok: false, status: 400, message: problem };
 
   return db.$transaction(async (tx): Promise<ImportResult> => {
+    let who = await loadWho(tx, actorId);
     if (values.seen !== null) {
       // One upload at a time, so two of the same file can't both invite someone. The lock ends with the transaction.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('invitation-import'))`;
       const ids = (await findAccounts(tx, emails)).map(({ id }) => id);
-      if (!(await lockFor(tx, "people.roles", actorId, ids))) return { ok: false, status: 403, message: NOT_STAFF_NOW };
+      who = await lockFor(tx, PEOPLE_PERMISSIONS, actorId, ids);
     }
+    if (!who || !mayGiveRole(who, role)) return { ok: false, status: 403, message: NOT_STAFF_NOW };
     const accounts = new Map((await findAccounts(tx, emails)).map((account) => [account.email, account]));
     const open = await tx.invitation.findMany({
       where: { email: { in: emails }, ...statusWhere("pending", now) },
       orderBy: { createdAt: "desc" },
-      select: { email: true, role: true },
+      select: { email: true, role: true, invitedBy: SENDER },
     });
-    // Newest first, so the oldest one stays. That is the one a sign-in uses.
-    const openRoles = new Map(open.map((invitation) => [invitation.email, invitation.role]));
+    const guarded = can(who, "staff.manage") ? new Set<string>() : await adminsOnly(tx, [...accounts.values()].map(({ id }) => id), now);
+    // Newest first, so the oldest one stays. That is the one a sign-in uses. One whose sender can't give that role now doesn't count.
+    const openRoles = new Map(open.filter(senderMayGive).map((invitation) => [invitation.email, invitation.role]));
 
     const rows = emails.map((email): ImportRow => {
       const account = accounts.get(email);
@@ -64,6 +69,7 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
       const roles = rolesOf(account);
       const about = { email, name: account.name, roles };
       if (account.status === "CLOSED") return { ...about, will: "nothing", why: "closed" };
+      if (guarded.has(account.id)) return { ...about, will: "nothing", why: "admins-only" };
       const suspended = account.status !== "ACTIVE";
       if (!roles.includes(role)) {
         const to = [...roles, role];

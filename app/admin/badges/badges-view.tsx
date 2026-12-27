@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { badgesForStaff } from "@/lib/badges/badges";
 import type { listBadgeHolders } from "@/lib/badges/service";
 import { NO_NAME } from "@/lib/profiles/name";
+import { canLookAfter, TRACK_LABELS, type Who } from "@/lib/permissions";
 import { rolesInWords } from "@/lib/roles";
 
 import { ChangeBadges } from "./change-badges";
@@ -21,7 +22,7 @@ export function badgesHref(q: string, page: number): string {
   return params.size > 0 ? `/admin/badges?${params}` : "/admin/badges";
 }
 
-export function BadgesView({ list, q, pageCount }: { list: BadgeList; q: string; pageCount: number }) {
+export function BadgesView({ list, q, pageCount, actor }: { /** What the one who looks may do. */ actor: Who; list: BadgeList; q: string; pageCount: number }) {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
@@ -59,7 +60,7 @@ export function BadgesView({ list, q, pageCount }: { list: BadgeList; q: string;
             <TableBody>
               {list.rows.map((person) => {
                 const name = person.name.trim() || person.githubLogin || NO_NAME;
-                const about = [person.roles.includes("FELLOW") ? null : rolesInWords(person.roles), person.githubLogin, ...person.cohorts].filter(Boolean);
+                const about = [person.roles.includes("FELLOW") ? null : rolesInWords(person.roles), person.githubLogin, ...person.tracks.map((track) => TRACK_LABELS[track]), ...person.cohorts].filter(Boolean);
                 return (
                   <TableRow key={person.id}>
                     <TableCell>
@@ -68,7 +69,7 @@ export function BadgesView({ list, q, pageCount }: { list: BadgeList; q: string;
                     </TableCell>
                     <TableCell><FellowBadges badges={badgesForStaff(person.badges)} size="small" /></TableCell>
                     <TableCell className="text-right">
-                      <ChangeBadges userId={person.id} name={name} badges={person.badges} isFellow={person.roles.includes("FELLOW")} />
+                      {canLookAfter(actor, person.tracks) && <ChangeBadges userId={person.id} name={name} badges={person.badges} isFellow={person.roles.includes("FELLOW")} />}
                     </TableCell>
                   </TableRow>
                 );

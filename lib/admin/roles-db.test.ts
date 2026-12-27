@@ -16,6 +16,7 @@ import { listDirectory } from "../profiles/service";
 import { rolesOf } from "../roles";
 import { listPeople } from "./people";
 import { changeRoles } from "./roles";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -27,7 +28,7 @@ const ours = { email: { endsWith: `-${RUN}@ctp-test.example` } };
 let staff = "";
 
 const make = async (name: string, role: Role | null, extraRoles: Role[] = []) =>
-  (await db.user.create({ data: { name: `${name} ${RUN}`, email: email(name), githubLogin: `roles-${name}-${RUN}`, role, extraRoles, emailVerified: true, profile: { create: {} } } })).id;
+  (await db.user.create({ data: { name: `${name} ${RUN}`, email: email(name), githubLogin: `roles-${name}-${RUN}`, role, extraRoles, emailVerified: true, profile: { create: {} }, ...(role === "STAFF" ? { staffAccess: { create: EVERY_STAFF_ACCESS } } : {}) } })).id;
 const signIn = (userId: string) => db.session.create({ data: { userId, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
 const sessions = (userId: string) => db.session.count({ where: { userId } });
 const now = async (id: string) => rolesOf(await db.user.findUniqueOrThrow({ where: { id } }));
@@ -101,14 +102,13 @@ describe("changeRoles", () => {
     expect((await db.user.findUniqueOrThrow({ where: { id } })).status).toBe("SUSPENDED");
   });
 
-  it("doesn't let staff take the role from themselves, or two of them from each other at once", async () => {
+  it("doesn't let staff take the role from themselves, and shows what goes before anyone else does", async () => {
     expect(await change(staff, ["STAFF"], ["MENTOR"])).toMatchObject({ ok: false, status: 409 });
     expect(await change(staff, ["STAFF"], ["STAFF", "MENTOR"])).toEqual({ ok: true });
-    const [a, b] = [await make("staff-a", "STAFF"), await make("staff-b", "STAFF")];
-    const results = await Promise.all([change(b, ["STAFF"], ["MENTOR"], a), change(a, ["STAFF"], ["MENTOR"], b)]);
-    expect(results.filter(({ ok }) => ok)).toHaveLength(1);
-    expect(results.find(({ ok }) => !ok)).toMatchObject({ status: 403 });
-    expect([...(await now(a)), ...(await now(b))].filter((role) => role === "STAFF")).toHaveLength(1);
+    const other = await make("staff-a", "STAFF");
+    // lib/admin/take-off-staff.ts does this.
+    expect(await change(other, ["STAFF"], ["MENTOR"])).toMatchObject({ ok: false, status: 409 });
+    expect(await now(other)).toEqual(["STAFF"]);
   });
 
   it("refuses anyone who isn't staff, suspended staff too", async () => {

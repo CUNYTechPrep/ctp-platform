@@ -8,7 +8,7 @@
 import type { SectionRole } from "../../generated/prisma/enums";
 import { inProgram, newestPlaces, type HomeworkViewer } from "../homework/access";
 import type { Role } from "../roles";
-import { can } from "../permissions";
+import { isOnStaff } from "../permissions";
 
 export const AUDIENCES = [
   /** Everyone who's signed in. */
@@ -31,7 +31,7 @@ export function audiencesOf(roles: readonly Role[], viewer: HomeworkViewer): Rea
   const mine = new Set<Audience>();
   if (roles.length === 0) return mine;
   mine.add("members");
-  if (can({ roles }, "admin.open")) mine.add("staff");
+  if (isOnStaff({ roles })) mine.add("staff");
   if (roles.includes("EPL_PARTNER")) mine.add("partners");
   // The newest cohort only, as on the homework pages.
   const places = new Set<SectionRole>(viewer.places.length > 0 ? newestPlaces(viewer).map((place) => place.role) : []);

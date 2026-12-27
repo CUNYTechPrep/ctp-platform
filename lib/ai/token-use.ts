@@ -3,6 +3,8 @@
 // a request was about.
 
 import type { Db } from "../auth/store";
+import { useSeenOf } from "../admin/scope";
+import type { Who } from "../permissions";
 import { startOfDayInNewYork } from "../homework/weeks";
 import { total, type HomeworkTokens, type PerFeature, type Period, type PlatformTokens, type TokenFeature, type Used } from "./tokens";
 
@@ -39,8 +41,8 @@ async function titlesOf(db: Db, ids: string[], published = false) {
 const NOTHING: Used = { requests: 0, tokensIn: 0, tokensOut: 0, tokensCached: null, tokensStored: null, cachedOf: 0, people: 0 };
 const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 
-/** For staff: everything the platform asked Claude for in the last so many days. */
-export async function loadPlatformTokens(db: Db, days: Period, now: Date): Promise<PlatformTokens> {
+/** For staff: everything the platform asked Claude for in the last so many days. Only the people whose use `who` may see have a line of their own. */
+export async function loadPlatformTokens(db: Db, who: Who, days: Period, now: Date): Promise<PlatformTokens> {
   const since = startOfPeriod(days, now);
   // GROUPING says which of the four a row was not grouped by, one bit each.
   const rows = await db.$queryRawUnsafe<Row[]>(`
@@ -54,7 +56,9 @@ export async function loadPlatformTokens(db: Db, days: Period, now: Date): Promi
   const perFeature = (parts: Row[]): PerFeature => Object.fromEntries(parts.map((part) => [part.feature!, total(part)]));
   const [dayParts, itemParts] = [grouped(0b0011), grouped(0b1001)];
   const perItem = grouped(0b1101);
-  const perPerson = mostFirst(grouped(0b1110).map((row) => ({ userId: row.userId!, used: toUsed(row) }))).slice(0, 10);
+  const everyPerson = grouped(0b1110);
+  const seen = await useSeenOf(db, who, everyPerson.map(({ userId }) => userId!), now);
+  const perPerson = mostFirst(everyPerson.filter(({ userId }) => seen.has(userId!)).map((row) => ({ userId: row.userId!, used: toUsed(row) }))).slice(0, 10);
   const [titles, users] = await Promise.all([titlesOf(db, perItem.map(({ itemId }) => itemId!)), db.user.findMany({ where: { id: { in: perPerson.map(({ userId }) => userId) } }, select: { id: true, name: true, githubLogin: true } })]);
   const everyDay = Array.from({ length: days }, (_, index) => NEW_YORK_DAY.format(new Date(since.getTime() + DAY / 2 + index * DAY)));
   const perDay = new Map(grouped(0b0111).map((row) => [row.day, toUsed(row)]));

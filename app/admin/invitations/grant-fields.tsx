@@ -4,7 +4,7 @@ import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessa
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EXPIRY_DEFAULT_DAYS, EXPIRY_MAX_DAYS } from "@/lib/invitations/schema";
-import { ROLES, ROLE_LABELS } from "@/lib/roles";
+import { ROLES, ROLE_LABELS, type Role } from "@/lib/roles";
 
 const NONE = "none";
 
@@ -12,7 +12,7 @@ export type Option = { id: string; name: string };
 
 // What an invitation gives: role, end date, cohort and organization. Used by the
 // form for one person and the one for a CSV file, inside their <Form>.
-export function GrantFields({ cohorts, organizations }: { cohorts: Option[]; organizations: Option[] }) {
+export function GrantFields({ cohorts, organizations, gives = ROLES }: { cohorts: Option[]; organizations: Option[]; /** The roles they can pick from. */ gives?: readonly Role[] }) {
   return (
     <>
       <FormField
@@ -27,7 +27,7 @@ export function GrantFields({ cohorts, organizations }: { cohorts: Option[]; org
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                {ROLES.map((role) => (
+                {gives.map((role) => (
                   <SelectItem key={role} value={role}>
                     {ROLE_LABELS[role]}
                   </SelectItem>

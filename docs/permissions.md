@@ -7,27 +7,68 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | --- | --- |
 | `admin.open` | Open the admin pages |
 | `people.view` | See everyone with an account |
-| `people.invite` | Invite people, and revoke invitations |
-| `people.roles` | Change people's roles |
-| `people.remove` | Remove an account |
+| `people.others` | Invite mentors, alumni and partners, change their roles and remove their accounts |
+| `people.fellows` | Invite and add fellows, and remove their accounts |
 | `people.closed` | Read what's kept of a removed account |
 | `profiles.all` | See every profile, also private ones |
-| `badges.give` | Give and take away badges |
-| `help.view` | See what AI help a fellow used |
-| `tokens.view` | See what the platform and every key used |
-| `keys.manage` | Create, link and stop router keys, and set the limits of one |
+| `help.view` | See what AI help the fellows they look after used |
+| `tokens.view` | See what the platform used, and the keys they look after |
+| `use.everyone` | See what everyone used, whatever their track |
+| `audit.view` | Read the audit log |
+| `web_dev.fellows` | Look after web dev fellows: badges and router keys |
+| `web_dev.staff` | Add and remove web dev staff |
+| `data_science.fellows` | Look after data science fellows: badges and router keys |
+| `data_science.staff` | Add and remove data science staff |
+| `staff.manage` | Make someone staff, and give or take staff roles and permissions |
+| `keys.staff` | Create, link and stop the router keys of staff, and of nobody in particular |
 | `router.limits` | Set the limits for every router key |
 | `router.accounts` | Look after the accounts that pay for the models |
-| `audit.view` | Read the audit log |
 
-Staff have all of them, and no other role has any.
+Only people with the Staff role have any. Everyone on staff can open the admin pages, and see everyone with an account and
+every profile. The rest comes from their **staff roles**, which add up:
+
+| Staff role | What it's for |
+| --- | --- |
+| Admin | Staff roles, router limits, accounts that pay, removed accounts, the keys of staff. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
+| Web dev staff, Data science staff | The badges and router keys of that track's fellows |
+| Program staff | Mentors, alumni and partners |
+| Cohort manager | Inviting and adding fellows |
+
+- **Whose fellow:** the tracks they're in now, and it takes the staff of every one of them. A cohort that's over doesn't count. A fellow without a track is for the staff of either
+- **What one person used** of Claude's help or with their keys is for that person, the staff who handle their keys, and Admins. Everyone with `tokens.view` sees what the whole platform used. `useSeenOf()` in `lib/admin/scope.ts` and `lib/ai/keys-seen.ts` pick what goes to a page
+- **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model account. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
+- **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `router.limits` and `router.accounts` come only with Admin
+- **Nobody gives themselves more**, and there's always an Admin. Anyone can give up something of their own
+- **Someone with `web_dev.staff` or `data_science.staff`** adds and removes that track's staff on `/admin/tracks/web-dev` or `/admin/tracks/data-science`, and can't pass that on
+- **An invitation** gives its role only while whoever sent it could still give that role. Staff see on `/admin/invitations` when one doesn't work anymore
+- **Only staff see staff roles.** They're in a table of their own, `staff_access`, which counts only with the Staff role. To everyone else it's "Staff". Don't send them to a page that others can open
+- **Someone new on staff** has no staff roles until an Admin picks them. The first staff, from `BOOTSTRAP_STAFF_GITHUB_LOGINS`, get Admin and both tracks
+
+## Taking someone off staff
+
+Take away the tick at Staff, under **Change** on `/admin/people`. It first shows what they lose, and then takes all of it in one step:
+staff roles and permissions, sections they look after, router keys (turned off for good), model accounts they own, and open invitations they
+sent. `lib/admin/take-off-staff.ts` is the only code that takes the Staff role away. When the router doesn't confirm a key, they
+stay on staff, and running it again goes on from there. Removing an account ends the same things.
+
+## When there's no Admin
+
+The platform always keeps one Admin whose account is open. If nobody can reach that account, make someone else on staff an Admin:
+
+```
+pnpm staff:restore-admin their-github-login           # says who it would be
+pnpm staff:restore-admin their-github-login --save    # saves it to DATABASE_URL
+```
+
+If nobody on staff can sign in at all, use the [bootstrap list](auth.md#bootstrap-staff).
 
 ## Checking one
 
-- **A page:** `await requirePermission("/admin/badges", "badges.give")`. Signed-out visitors go to the sign-in page, and everyone else gets a 403
-- **A route:** `withPermission(request, "badges.give", async ({ db, actorId }) => ...)` in `lib/admin/staff-request.ts`. It also checks that the request came from our own pages
-- **Anywhere else:** `can(user, "badges.give")`, for example to leave out a button. Hiding a button is never the check
-- **A change to someone else's account:** `lockFor(tx, "people.roles", actorId, ids)` looks again inside the transaction, because someone may have just lost it
+- **A page:** `await requirePermission("/admin/audit", "audit.view")`. Signed-out visitors go to the sign-in page, and everyone else gets a 403
+- **A route:** `withPermission(request, TRACK_FELLOWS, async ({ db, actorId, who }) => ...)` in `lib/admin/staff-request.ts`. Any one of a list is enough to come in. It also checks that the request came from our own pages
+- **For one person, invitation or key:** ask `lib/admin/scope.ts`, like `badgeRefusal(db, who, userId)`. Coming in isn't enough
+- **Anywhere else:** `can(user, "router.limits")`, for example to leave out a button. Hiding a button is never the check
+- **A change to someone else's account:** `lockFor(tx, PEOPLE_PERMISSIONS, actorId, ids)` looks again inside the transaction, because someone may have just lost it. These changes wait for each other. If you also need the `router_keys` lock, take that one first
 
 Never ask for the Staff role itself. `lib/permissions.test.ts` fails for an admin page or route without a permission, and for code
 that looks for `"STAFF"` to decide what someone may do.
@@ -35,7 +76,7 @@ that looks for `"STAFF"` to decide what someone may do.
 ## Adding one
 
 1. Add a line to `PERMISSIONS`, with words that staff understand, and to the table here.
-2. Say which roles have it in `OF_ROLE`.
+2. Say which staff roles have it in `STAFF_ROLE_PERMISSIONS`.
 3. Add who can open the page to `scripts/page-gate/expectations.mjs`.
 
 ## What this isn't for

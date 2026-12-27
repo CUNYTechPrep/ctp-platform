@@ -3,6 +3,8 @@
 // Callers check the actor is STAFF (route handlers do this before calling here).
 
 import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
+import type { Prisma } from "../../generated/prisma/client";
+import { SENDER, senderMayGive } from "../admin/scope";
 import { emailsWithAccount, forGitHubAccount, hasAccount, type Db } from "../auth/store";
 import { rolesOf, type Role } from "../roles";
 import { placementProblem } from "./placement";
@@ -18,6 +20,8 @@ export type InvitationView = {
   githubLogin: string | null;
   role: Role;
   status: InvitationStatus;
+  /** Whoever sent it could still give this role, so it lets someone in while it's open. */
+  works: boolean;
   cohort: { name: string; slug: string } | null;
   organization: { name: string } | null;
   invitedBy: string;
@@ -111,7 +115,7 @@ export async function createInvitation(
         invitedById: actorId,
         expiresAt,
       },
-      include: { cohort: { select: { name: true, slug: true } }, organization: { select: { name: true } }, invitedBy: { select: { name: true } } },
+      include: { cohort: { select: { name: true, slug: true } }, organization: { select: { name: true } }, invitedBy: SENDER },
     });
     await tx.auditLog.create({
       data: {
@@ -152,7 +156,7 @@ type InvitationRecord = {
   createdAt: Date;
   cohort: { name: string; slug: string } | null;
   organization: { name: string } | null;
-  invitedBy: { name: string };
+  invitedBy: Prisma.UserGetPayload<typeof SENDER>;
 };
 
 function toView(row: InvitationRecord, now: Date): InvitationView {
@@ -162,6 +166,7 @@ function toView(row: InvitationRecord, now: Date): InvitationView {
     githubLogin: row.githubLogin,
     role: row.role,
     status: invitationStatus(row, now),
+    works: senderMayGive(row),
     cohort: row.cohort,
     organization: row.organization,
     invitedBy: row.invitedBy.name,
@@ -221,7 +226,7 @@ const INVITATION_SELECT = {
   createdAt: true,
   cohort: { select: { name: true, slug: true } },
   organization: { select: { name: true } },
-  invitedBy: { select: { name: true } },
+  invitedBy: SENDER,
 } as const;
 
 /** One page of invitations, newest first, optionally filtered to one status. */
@@ -259,14 +264,16 @@ export type EmailableInvitation = { id: string; email: string; role: Role; email
 
 /**
  * Every open invitation with an email address, newest first, and when it was last
- * emailed. People who already have an account are left out: it would do nothing for them.
+ * emailed. People who already have an account are left out, and so is one whose sender can't
+ * give that role now: it would do nothing for them.
  */
 export async function listEmailableInvitations(db: Db, now: Date): Promise<EmailableInvitation[]> {
-  const rows = await db.invitation.findMany({
+  const open = await db.invitation.findMany({
     where: { ...statusWhere("pending", now), email: { not: null } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true, email: true, role: true },
+    select: { id: true, email: true, role: true, invitedBy: SENDER },
   });
+  const rows = open.filter(senderMayGive);
   const taken = await emailsWithAccount(db, rows.flatMap(({ email }) => email ?? []));
   const sends = await db.auditLog.findMany({
     where: { action: "invitation.emailed", targetType: "invitation", targetId: { in: rows.map((row) => row.id) } },

@@ -63,6 +63,7 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
               <li>They&apos;re signed out and can&apos;t sign in again, not even with a new invitation.</li>
               <li>Their profile, picture and badges are deleted.</li>
               <li>They leave the directory, their cohorts and their sections.</li>
+              {roles.includes("STAFF") && <li>They&apos;re on staff. Their staff roles go, and open invitations they sent stop working.</li>}
             </ul>
           </div>
           <div>
@@ -70,7 +71,6 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
             <ul className="list-disc pl-5">
               <li>Their name, their homework and what they used of Claude&apos;s help.</li>
               <li>The numbers on the Tokens page stay the same.</li>
-              {roles.includes("STAFF") && <li>They&apos;re on staff. Invitations they sent keep working, so revoke the ones that shouldn&apos;t.</li>}
             </ul>
           </div>
           {problem && (

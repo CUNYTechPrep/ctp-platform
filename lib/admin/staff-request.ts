@@ -7,17 +7,17 @@ import type { KeyValueStore } from "@/lib/auth/rate-limit";
 import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
 import type { Db } from "@/lib/auth/store";
-import { can, type Permission } from "@/lib/permissions";
+import { can, type Permission, type Who } from "@/lib/permissions";
 
-export type StaffRequest = { db: Db; actorId: string; config: AuthConfig; kv: KeyValueStore | null };
+export type StaffRequest = { db: Db; actorId: string; who: Who; config: AuthConfig; kv: KeyValueStore | null };
 
-export async function withPermission(request: Request, permission: Permission, answer: (staff: StaffRequest) => Promise<Response>): Promise<Response> {
+export async function withPermission(request: Request, permission: Permission | readonly Permission[], answer: (staff: StaffRequest) => Promise<Response>): Promise<Response> {
   const refused = sameOriginOrResponse(request);
   if (refused) return refused;
   return withAuth(async (auth, db, { config, kv }) => {
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to continue.");
-    if (!can(session.user, permission)) return errorResponse(403, "forbidden", "Only CTP staff can do this.");
-    return answer({ db, actorId: session.user.id, config, kv });
+    if (![permission].flat().some((each) => can(session.user, each))) return errorResponse(403, "forbidden", "Only CTP staff can do this.");
+    return answer({ db, actorId: session.user.id, who: session.user, config, kv });
   });
 }

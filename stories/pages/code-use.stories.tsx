@@ -13,7 +13,7 @@ type Story = StoryObj<typeof meta>;
 const now = new Date("2027-03-16T12:00:00Z");
 const key = (id: string, used: number) => ({ id, name: `code-${id}`, used, limit: 10 });
 const use: CodeUse = { state: "ok", keys: [{ ...key("1", 2.7), expires: "2027-05-16T04:00:00.000Z" }, { ...key("2", 6), expires: "2027-03-01T05:00:00.000Z" }, key("3", 10), key("4", 8.4), key("5", 0)], models: [{ id: "6", name: "models-6", state: "paused" }, { id: "7", name: "models-7" }] };
-const person = (id: string, name: string, as: KeyHolder["as"], keys: string[]): KeyHolder => ({ id, name, handle: `example-${id}`, as, keys });
+const person = (id: string, name: string, as: KeyHolder["as"], keys: string[]): KeyHolder => ({ id, name, handle: `example-${id}`, as, mine: true, keys });
 const people = [person("ana", "Ana Ruiz", "Fellow", ["1", "6"]), person("ben", "Ben Cole", "TA", ["2"]), person("cy", "Cy Park", null, ["3"]), person("di", "Di Moss", "Staff", [])];
 const optionsIn = (screen: { getAllByRole: (role: "option") => HTMLElement[] }) => screen.getAllByRole("option").map(({ textContent }) => textContent);
 
@@ -339,5 +339,22 @@ export const OwnLimits: Story = {
     } finally {
       send.mockRestore();
     }
+  },
+};
+
+/** The staff of one track only get the keys they look after, so the words don't say it's all of them. */
+export const OneTrack: Story = {
+  render: () => <CodeUseView use={use} people={people} all={false} now={now} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("These keys together")).toBeVisible();
+    await expect(canvas.queryByText("Everyone together")).toBeNull();
+  },
+};
+
+export const OneTrackWithoutKeys: Story = {
+  render: () => <CodeUseView use={{ state: "ok", keys: [], models: [] }} people={[]} all={false} now={now} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("None of the keys you look after is for Claude Code.")).toBeVisible();
   },
 };

@@ -10,6 +10,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { EmailableInvitation, InvitationView } from "@/lib/invitations/service";
 import { INVITATION_STATUSES, type InvitationStatus } from "@/lib/invitations/status";
 
+import { ROLES, type Role } from "@/lib/roles";
+
 import { EmailInvitations } from "./email-invitations";
 import { ImportForm } from "./import-form";
 import { InvitationForm } from "./invitation-form";
@@ -39,13 +41,15 @@ export type InvitationsViewProps = {
   pageCount: number;
   /** Open invitations that staff can email. */
   emailable: EmailableInvitation[];
+  /** The roles that the one who looks can invite people for. */
+  gives?: readonly Role[];
   options: { cohorts: { id: string; name: string }[]; organizations: { id: string; name: string }[] };
 };
 
 // The admin invitations page's content: the create form, the status filter and the
 // list. The page checks the role and loads the data; this component only lays it out
 // (also used in Storybook).
-export function InvitationsView({ status, list, pageCount, emailable, options }: InvitationsViewProps) {
+export function InvitationsView({ status, list, pageCount, emailable, options, gives = ROLES }: InvitationsViewProps) {
   const linkFor = invitationsHref;
 
 return (
@@ -72,10 +76,10 @@ return (
             <TabsTrigger value="csv">From a CSV file</TabsTrigger>
           </TabsList>
           <TabsContent value="one" className="pt-4">
-            <InvitationForm cohorts={options.cohorts} organizations={options.organizations} />
+            <InvitationForm cohorts={options.cohorts} organizations={options.organizations} gives={gives} />
           </TabsContent>
           <TabsContent value="csv" className="pt-4">
-            <ImportForm cohorts={options.cohorts} organizations={options.organizations} />
+            <ImportForm cohorts={options.cohorts} organizations={options.organizations} gives={gives} />
           </TabsContent>
         </Tabs>
       </CardContent>
@@ -145,11 +149,12 @@ return (
                   <TableCell>{row.organization?.name ?? "None"}</TableCell>
                   <TableCell>
                     <Badge variant={row.status === "pending" ? "default" : "outline"}>{STATUS_LABELS[row.status]}</Badge>
+                    {row.status === "pending" && !row.works && <p className="mt-1 max-w-56 text-sm whitespace-normal text-muted-foreground">Doesn&apos;t work anymore, because whoever sent it can&apos;t give this role now. Revoke it and invite them again.</p>}
                   </TableCell>
                   <TableCell>{dateFormat.format(row.expiresAt)}</TableCell>
                   <TableCell>{row.invitedBy}</TableCell>
                   <TableCell className="text-right">
-                    {row.status === "pending" ? <RevokeInvitationButton id={row.id} who={who} /> : null}
+                    {row.status === "pending" && gives.some((role) => role === row.role) ? <RevokeInvitationButton id={row.id} who={who} /> : null}
                   </TableCell>
                 </TableRow>
               );

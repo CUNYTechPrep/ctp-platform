@@ -39,7 +39,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 
 ## Removing an account
 
-**Remove** on `/admin/people` (`POST /api/admin/people/remove`, `STAFF` only, `lib/admin/remove-account.ts`).
+**Remove** on `/admin/people` (`POST /api/admin/people/remove`, `lib/admin/remove-account.ts`). Who can remove whom: [permissions.md](permissions.md).
 Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 
 1. Every router key that's linked to them is turned off, one after the other. One that's off already counts. When the
@@ -55,10 +55,10 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 | Sessions, unused sign-in links, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
 | Profile, picture, badges | Submissions, drafts, hints, excuses, flags |
 | Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `hints`, and the tries of their last day (`ai_tries`) |
-| Open invitations to them (revoked) | `router_keys`, `audit_logs`, `events`, and the invitations they sent |
+| Staff roles and permissions, and open invitations to them or from them (revoked) | `router_keys`, `audit_logs`, `events` |
 
-- Nobody can remove themselves, and whoever removes someone is locked and checked again as staff in the transaction. So
-  someone is always left on staff, also when two people remove each other at once.
+- Nobody can remove themselves, and whoever removes someone is locked and checked again in the transaction. So there's
+  always an Admin left, also when two people remove each other at once.
 - `audit_logs` gets `user.closed`, with the number of keys and the ids of the cohorts, sections and organizations they were
   in, and `invitation.revoked` for each invitation.
 - `createInvitation`, the CSV upload, `changeRoles`, `changeBadge`, `linkKey` and `saveSections` all refuse a closed account or leave it out.
@@ -66,7 +66,7 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
   (`/admin/people/closed/[id]`, `lib/admin/closed-account.ts`). It doesn't show the reason for an excuse.
 
 **Opening one again** has no button. By hand, set `status` back to `ACTIVE`. They can then sign in with the roles they had, and get
-an empty profile. The `user.closed` row says which cohorts, sections and organizations to add them to again. The
+an empty profile. Someone on staff has no staff roles until an Admin picks them. The `user.closed` row says which cohorts, sections and organizations to add them to again. The
 profile, picture and badges are gone, and their old keys stay off, so they need new ones.
 
 ## Where the policy is enforced
@@ -105,6 +105,7 @@ invitation, however it was created, and the database enforces them:
 - `githubId` is the number of the account that had the login when the invitation was made. When GitHub doesn't know the
   login or doesn't answer, no invitation is made.
 - `expiresAt` is required. Set `revokedAt` to revoke.
+- It works only while whoever sent it could still give that role ([permissions.md](permissions.md)). Another open one for the same person still counts.
 - `cohortId` and `organizationId` are optional. They create memberships when the invitation is accepted.
 
 ### Invitation emails
@@ -137,7 +138,8 @@ case-insensitive. A listed login that signs in with GitHub and has no open
 invitation becomes `STAFF`, but only while nobody on staff can sign in. As soon as
 an active staff account is linked to GitHub, the list lets nobody in, and staff
 invite each other. So sign in yourself right after the first deploy, then empty
-the list. Made-up staff from the seed don't count, because they have no GitHub.
+the list. Made-up staff from the seed don't count, because they have no GitHub. Whoever comes in this way is an
+Admin and on the staff of both tracks. If staff can sign in but nobody is an Admin, see [permissions.md](permissions.md#when-theres-no-admin).
 
 ## Configuration
 

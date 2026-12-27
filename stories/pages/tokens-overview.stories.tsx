@@ -4,6 +4,7 @@ import { expect, within } from "storybook/test";
 import { OverviewView } from "@/app/admin/tokens/overview-view";
 import { TokensFrame } from "@/app/admin/tokens/tokens-frame";
 import type { RouterDayRow } from "@/lib/ai/router-usage";
+import { EVERY_STAFF_ACCESS } from "@/lib/permissions";
 
 const MODELS = ["code", "generate", "summarize", "vision", "translate", "embed", "classify"];
 const row = (day: number, model: string, tokensIn: number): RouterDayRow => ({ day: `2027-03-${String(day).padStart(2, "0")}`, model, used: { requests: 4, tokensIn, tokensOut: tokensIn / 10, tokensCached: tokensIn / 2, tokensStored: null, cachedOf: tokensIn, people: 0 } });
@@ -14,7 +15,7 @@ const meta = {
   args: {
     period: 7,
     now: new Date("2027-03-16T12:00:00Z"),
-    people: [{ id: "maya", name: "Maya Okafor", handle: "example-maya", as: "Fellow", keys: ["1", "3"] }],
+    people: [{ id: "maya", name: "Maya Okafor", handle: "example-maya", as: "Fellow", keys: ["1", "3"], mine: true }],
     usage: { state: "ok", rows: [10, 11, 12, 13, 15, 16].flatMap((day) => MODELS.slice(0, 1 + (day % 7)).map((model, index) => row(day, model, (day * 1_000) / (index + 1)))) },
     use: {
       state: "ok",
@@ -29,7 +30,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Everything: Story = {
   render: (args) => (
-    <TokensFrame who={{ roles: ["STAFF"] }} current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit.">
+    <TokensFrame who={{ roles: ["STAFF"], ...EVERY_STAFF_ACCESS }} current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit.">
       <OverviewView {...args} />
     </TokensFrame>
   ),
@@ -57,5 +58,16 @@ export const RouterDown: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getAllByText(/didn't answer/)).toHaveLength(2);
     await expect(canvasElement).not.toHaveTextContent("$");
+  },
+};
+
+/** The staff of one track get everyone's total, and only the keys they look after by name. */
+export const OneTrack: Story = {
+  args: { seen: { state: "ok", keys: [], models: [] }, all: false, people: [] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("None of the keys you look after is close to a limit.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "See the keys you look after" })).toHaveAttribute("href", "/admin/tokens/keys");
+    await expect(canvas.getByText(/for all keys$/)).toBeVisible();
   },
 };

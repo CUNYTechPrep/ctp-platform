@@ -4,6 +4,7 @@
 // Auth calls, with a simulated GitHub profile. Every fixture is created with a
 // per-run suffix and removed in afterAll.
 
+import { EVERY_STAFF_ACCESS, type StaffRole } from "../permissions";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -110,6 +111,7 @@ async function newUser(name: string, role: Role | null, extra: { githubLogin?: s
       emailVerified: extra.emailVerified ?? true,
       githubLogin: extra.githubLogin ?? null,
       status: extra.status ?? "ACTIVE",
+      ...(role === "STAFF" ? { staffAccess: { create: EVERY_STAFF_ACCESS } } : {}),
     },
   });
 }
@@ -618,6 +620,8 @@ describe("GitHub path (simulated profile, real database)", () => {
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("STAFF");
     const audit = await db.auditLog.findFirst({ where: { targetId: user.id, action: "user.role_changed" } });
     expect(audit?.metadata).toMatchObject({ from: null, to: "STAFF", source: "bootstrap", method: "github" });
+    // With everything, because nobody else could give it to them.
+    expect(await db.staffAccess.findUnique({ where: { userId: user.id } })).toMatchObject(EVERY_STAFF_ACCESS);
   });
 
   it("lets nobody in from the bootstrap list once somebody on staff can sign in", async () => {
@@ -625,6 +629,29 @@ describe("GitHub path (simulated profile, real database)", () => {
     await db.account.create({ data: { userId: staff.id, providerId: "github", accountId: `staff-in-${RUN}` } });
     const result = await validateUserInfoHook({ ...deps, hasStaff: undefined }, { user: { email: email("late"), emailVerified: true }, source: oauth(`bootstrap-${RUN}`, "create-user") });
     expect(result).toMatchObject({ error: "sign_in_not_invited" });
+  });
+
+  it("counts an invitation only while its sender could give that role", async () => {
+    const sender = await newUser("sender", Role.STAFF);
+    const login = `sent-${RUN}`;
+    const invitation = await db.invitation.create({ data: { githubLogin: login, role: Role.FELLOW, invitedById: sender.id, expiresAt: new Date(Date.now() + 86_400_000) } });
+    const asked = () => validateUserInfoHook(deps, { user: { email: email("sent"), emailVerified: true }, source: oauth(login, "create-user") });
+    expect(await asked()).toBeUndefined();
+    for (const staffRoles of [[], ["WEB_DEV"], ["PROGRAM"]] as StaffRole[][]) {
+      await db.staffAccess.update({ where: { userId: sender.id }, data: { staffRoles } });
+      expect(await asked()).toMatchObject({ error: "sign_in_not_invited" });
+    }
+    await db.staffAccess.update({ where: { userId: sender.id }, data: { staffRoles: ["COHORT_MANAGER"] } });
+    expect(await asked()).toBeUndefined();
+    await db.user.update({ where: { id: sender.id }, data: { status: "SUSPENDED" } });
+    expect(await asked()).toMatchObject({ error: "sign_in_not_invited" });
+
+    // Another one for the same person still counts.
+    await db.invitation.create({ data: { githubLogin: login, role: Role.MENTOR, invitedById: staffId, expiresAt: new Date(Date.now() + 86_400_000) } });
+    const user = await db.user.create({ data: { name: "sent", email: email("sent"), emailVerified: true, githubLogin: login } });
+    await grant(user.id, "github");
+    expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("MENTOR");
+    expect((await db.invitation.findUniqueOrThrow({ where: { id: invitation.id } })).acceptedAt).toBeNull();
   });
 
   it("accepts an invitation addressed to the GitHub login and grants the role", async () => {

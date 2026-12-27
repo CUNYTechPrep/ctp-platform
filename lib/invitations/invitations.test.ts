@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { PrismaClient } from "../../generated/prisma-node/client";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 import { Role } from "../../generated/prisma-node/enums";
 import { createAdapter } from "../db";
 import type { FindGitHubAccount } from "../auth/github-account";
@@ -48,7 +49,7 @@ async function auditFor(invitationId: string) {
 }
 
 beforeAll(async () => {
-  const staff = await db.user.create({ data: { name: `Invite Staff ${RUN}`, email: email("staff"), role: Role.STAFF, emailVerified: true } });
+  const staff = await db.user.create({ data: { name: `Invite Staff ${RUN}`, email: email("staff"), role: Role.STAFF, staffAccess: { create: EVERY_STAFF_ACCESS }, emailVerified: true } });
   staffId = staff.id;
   const cohort = await db.cohort.create({ data: { name: `Invite Cohort ${RUN}`, slug: `invite-cohort-${RUN}`, season: "SPRING", year: 2099 } });
   cohortId = cohort.id;

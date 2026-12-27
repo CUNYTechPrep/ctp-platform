@@ -10,13 +10,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { listPeople } from "@/lib/admin/people";
+import { removeRefusal, rolesToGive } from "@/lib/admin/scope";
+import { accessInWords } from "@/lib/admin/staff-access";
+import { can, type Permission, type Who } from "@/lib/permissions";
 
 import { ChangeRoles } from "./change-roles";
 import { RemoveAccount } from "./remove-account";
+import { StaffAccessButton } from "./staff-access";
 
 const STATUS = { ACTIVE: "Active", SUSPENDED: "Suspended", CLOSED: "Closed" } as const;
 
 export type PeopleList = Awaited<ReturnType<typeof listPeople>>;
+
+const TRACK_STAFF_PERMISSIONS: readonly Permission[] = ["staff.manage", "web_dev.staff", "data_science.staff"];
 
 export function peopleHref(q: string, page: number, closed = false): string {
   const params = new URLSearchParams({ ...(closed ? { show: "closed" } : {}), ...(q ? { q } : {}), ...(page > 1 ? { page: String(page) } : {}) });
@@ -24,7 +30,10 @@ export function peopleHref(q: string, page: number, closed = false): string {
 }
 
 /** Every open account, with buttons to change its roles and to remove it, or every closed one. `myId` is the staff member who's looking. */
-export function PeopleView({ list, q, closed = false, pageCount, myId, may = { roles: true, remove: true } }: { list: PeopleList; q: string; closed?: boolean; pageCount: number; myId: string; /** What the one who looks may do to an account. */ may?: { roles: boolean; remove: boolean } }) {
+export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: { list: PeopleList; q: string; closed?: boolean; pageCount: number; myId: string; /** What the one who looks may do. */ actor: Who }) {
+  const gives = rolesToGive(actor);
+  // Everyone on staff can step back from something of their own.
+  const managesStaff = TRACK_STAFF_PERMISSIONS.some((permission) => can(actor, permission));
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
@@ -72,12 +81,14 @@ export function PeopleView({ list, q, closed = false, pageCount, myId, may = { r
                   <TableCell className="max-w-56 truncate">{person.email}</TableCell>
                   <TableCell>
                     <RoleBadges roles={person.roles} />
+                    {person.roles.includes("STAFF") && <p className="mt-1 text-sm text-muted-foreground">{accessInWords(person)}</p>}
                   </TableCell>
                   <TableCell>
                     {!closed && (
                       <div className="flex gap-1">
-                        {may.roles && <ChangeRoles person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />}
-                        {may.remove && person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
+                        {gives.length > 0 && (!person.adminsOnly || can(actor, "staff.manage")) && <ChangeRoles gives={gives} person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />}
+                        {person.roles.includes("STAFF") && (managesStaff || person.id === myId) && <StaffAccessButton person={{ id: person.id, name: person.name.trim() || person.email, staffRoles: person.staffRoles, extraPermissions: person.extraPermissions }} actor={actor} isSelf={person.id === myId} />}
+                        {removeRefusal(actor, { roles: person.roles, guarded: person.adminsOnly }) === null && person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
                       </div>
                     )}
                   </TableCell>

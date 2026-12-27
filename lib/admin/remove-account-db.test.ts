@@ -29,7 +29,9 @@ import { loadClosedAccount } from "./closed-account";
 import { listPeople } from "./people";
 import { removeAccount } from "./remove-account";
 import { changeRoles } from "./roles";
+import { EVERY_STAFF_ACCESS } from "../permissions";
 
+const ADMIN = { roles: ["STAFF" as const], ...EVERY_STAFF_ACCESS };
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
 const prisma = new PrismaClient({ adapter: createAdapter(url) });
@@ -54,7 +56,7 @@ const isOff = (id: string) => Response.json({ id, state: "off" });
 const works = () => routerThat(isOff);
 
 const make = async (name: string, role: Role, more: { extraRoles?: Role[]; githubLogin?: null } = {}) =>
-  (ids[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: mail(name), githubLogin: login(name), image: "https://pictures.example/1.png", role, emailVerified: true, profile: { create: { visibility: "PUBLIC" } }, ...more } })).id);
+  (ids[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: mail(name), githubLogin: login(name), image: "https://pictures.example/1.png", role, ...(role === "STAFF" ? { staffAccess: { create: EVERY_STAFF_ACCESS } } : {}), emailVerified: true, profile: { create: { visibility: "PUBLIC" } }, ...more } })).id);
 const giveKeys = async (name: string, ...keys: string[]) => {
   for (const key of keys) await db.routerKey.create({ data: { routerId: `${RUN}-${key}`, kind: "CODE", userId: ids[name]! } });
 };
@@ -196,7 +198,7 @@ describe("a closed account", () => {
   const work: Record<string, string> = {};
   const pictures = memoryAvatarStore();
   const AVATAR = "avatars/made-up.png";
-  const totals = async () => ({ platform: await loadPlatformTokens(db, 7, LATER), homework: await loadHomeworkTokens(db, [cohortId]) });
+  const totals = async () => ({ platform: await loadPlatformTokens(db, ADMIN, 7, LATER), homework: await loadHomeworkTokens(db, [cohortId]) });
   let before: Awaited<ReturnType<typeof totals>>;
   let publicId = "";
   const sectionsFile = () =>
@@ -264,10 +266,10 @@ describe("a closed account", () => {
     await db.verification.deleteMany({ where: { id: { in: links.map(({ id }) => id) } } });
   });
 
-  it("ends their own invitations and no others", async () => {
+  it("ends the invitations for them and the ones they sent, and no others", async () => {
     const all = await db.invitation.findMany({ where: { OR: [{ email: { contains: RUN } }, { githubLogin: { contains: RUN } }] } });
-    expect(all.filter(({ revokedAt }) => revokedAt).map(({ email, githubLogin }) => email ?? githubLogin).sort()).toEqual([login("ana"), mail("ana")].sort());
-    expect(all.filter(({ revokedAt }) => !revokedAt)).toHaveLength(2);
+    expect(all.filter(({ revokedAt }) => revokedAt).map(({ email, githubLogin }) => email ?? githubLogin).sort()).toEqual([login("ana"), mail("ana"), mail("invited-by-ana")].sort());
+    expect(all.filter(({ revokedAt }) => !revokedAt)).toHaveLength(1);
   });
 
   it("is in the audit log without a name or an address", async () => {

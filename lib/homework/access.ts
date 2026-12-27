@@ -14,17 +14,16 @@
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
+import { isGoingOn } from "../going-on";
 import { rolesOf, type Role } from "../roles";
-import { can } from "../permissions";
+import { can, STAFF_ACCESS, storedAccess } from "../permissions";
 
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
 /** `places` starts with the newest cohort. */
-export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** Has the platform's Staff role. That opens the work of closed accounts and nothing else. */ isStaff?: boolean };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** May read what's kept of closed accounts (`people.closed`). It opens nothing else. */ isStaff?: boolean };
 
 const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER"];
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Finds the sections a signed-in person is in. Someone added by GitHub account
@@ -37,10 +36,11 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
   }
   const [account, rows] = await Promise.all([
     // Looked up here, so no page can forget it.
-    db.user.findUnique({ where: { id: user.id }, select: { role: true, extraRoles: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { role: true, extraRoles: true, staffAccess: STAFF_ACCESS } }),
     db.sectionMember.findMany({ where: { userId: user.id }, ...MEMBER_ROWS }),
   ]);
-  return viewerFrom(user.id, account && rolesOf(account), rows, now);
+  const viewer = viewerFrom(user.id, account && rolesOf(account), rows, now);
+  return account && can({ roles: rolesOf(account), ...storedAccess(account.staffAccess) }, "people.closed") ? { ...viewer, isStaff: true } : viewer;
 }
 
 /** What loadHomeworkViewer reads of someone's sections. For a list of people, so it needn't ask for each one. */
@@ -52,13 +52,10 @@ export const MEMBER_ROWS = {
 /** The same as loadHomeworkViewer, from rows that are already there. `roles` is null without an account. */
 export function viewerFrom(userId: string, roles: readonly Role[] | null, rows: Prisma.SectionMemberGetPayload<{ select: typeof MEMBER_ROWS.select }>[], now: Date): HomeworkViewer {
   const onlyReviews = roles !== null && roles.every((role) => ONLY_REVIEW.includes(role));
-  /** A cohort's last day counts. One without an end is still going. */
-  const isOver = (endsOn: Date | null) => endsOn !== null && endsOn.getTime() + 2 * DAY_MS <= now.getTime();
-  const theirs = onlyReviews ? rows.filter(({ role, section }) => role !== "FELLOW" && !isOver(section.cohort.endsOn)) : rows;
+  const theirs = onlyReviews ? rows.filter(({ role, section }) => role !== "FELLOW" && isGoingOn(section.cohort, now)) : rows;
   return {
     userId,
     onlyReviews,
-    ...(roles && can({ roles }, "people.closed") ? { isStaff: true } : {}),
     places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
   };
 }

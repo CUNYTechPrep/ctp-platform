@@ -8,7 +8,7 @@ import { newAvatarKey, isAvatarKey } from "./keys";
 import type { AvatarStore, StoredObject } from "./store";
 import { stripPicture } from "./strip";
 import { validateAvatar, type AvatarCheck } from "./validate";
-import { can } from "../permissions";
+import { isOnStaff } from "../permissions";
 
 export type UploadResult = { ok: true; key: string } | { ok: false; status: 400 | 409 | 413 | 415; message: string };
 
@@ -93,7 +93,7 @@ export async function readAvatar(db: Db, store: AvatarStore, key: string, viewer
   });
   if (!profile || !canViewProfile(viewer, profile)) return null;
   // Suspended owners' pictures are hidden like their profiles (staff may still see them).
-  if (profile.user.status !== "ACTIVE" && !can(viewer, "profiles.all")) return null;
+  if (profile.user.status !== "ACTIVE" && !isOnStaff(viewer)) return null;
   return store.get(key);
 }
 

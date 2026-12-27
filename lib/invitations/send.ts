@@ -6,8 +6,12 @@ import { canSignIn } from "../auth/policy";
 import { emailsWithAccount, type Db } from "../auth/store";
 import { MailerError, invitationMessage, type MailFailure, type Mailer } from "../email";
 import { ROLE_LABELS } from "../roles";
+import { SENDER, senderMayGive } from "../admin/scope";
 import { invitationLink } from "./link";
 import { statusWhere } from "./status";
+
+/** For an open invitation that lets nobody in. */
+const SENDER_CANT = "Whoever sent this invitation can't give that role now. Revoke it and invite them again.";
 
 /** Why nothing more was sent. The next address would fail the same way. */
 const STOPPED: Record<Exclude<MailFailure, "undeliverable">, string> = {
@@ -35,7 +39,7 @@ export async function emailInvitations(
   const ids = [...new Set(input.ids)];
   const rows = await db.invitation.findMany({
     where: { id: { in: ids }, ...statusWhere("pending", now) },
-    select: { id: true, email: true, githubLogin: true, role: true, expiresAt: true },
+    select: { id: true, email: true, githubLogin: true, role: true, expiresAt: true, invitedBy: SENDER },
   });
   const hasAccount = await emailsWithAccount(db, rows.flatMap(({ email }) => email ?? []));
   const open = new Map(rows.map((row) => [row.id, row]));
@@ -48,6 +52,10 @@ export async function emailInvitations(
       continue;
     }
     const { email, role, githubLogin, expiresAt } = invitation;
+    if (!senderMayGive(invitation)) {
+      result.failed.push({ id, message: SENDER_CANT });
+      continue;
+    }
     if (hasAccount.has(email)) {
       result.failed.push({ id, message: "This person already has an account." });
       continue;

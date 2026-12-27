@@ -21,12 +21,14 @@ import {
 import type { AccountFound } from "@/lib/invitations/service";
 
 import { AddRole, type RoleToAdd } from "./add-role";
+import { ROLES, type Role } from "@/lib/roles";
+
 import { GrantFields, type Option } from "./grant-fields";
 
 // Create-invitation form. Live hints come from checkInvitationTarget (the same
 // rule the server applies): a blocking problem disables submit, a warning does
 // not. The server validates again with invitationSchema.
-export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; organizations: Option[] }) {
+export function InvitationForm({ cohorts, organizations, gives = ROLES }: { cohorts: Option[]; organizations: Option[]; /** The roles they can pick from. */ gives?: readonly Role[] }) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [roleToAdd, setRoleToAdd] = useState<RoleToAdd | null>(null);
@@ -127,7 +129,7 @@ export function InvitationForm({ cohorts, organizations }: { cohorts: Option[]; 
             </FormItem>
           )}
         />
-        <GrantFields cohorts={cohorts} organizations={organizations} />
+        <GrantFields cohorts={cohorts} organizations={organizations} gives={gives} />
         {hasTarget && (check.errors.length > 0 || check.warnings.length > 0) ? (
           <div className="md:col-span-2 flex flex-col gap-3">
             {check.errors.length > 0 ? (
