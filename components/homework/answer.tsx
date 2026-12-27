@@ -14,7 +14,7 @@ import { SaveNote } from "@/components/homework/save-note";
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
-import { useChatDrawing, useDesk, type Desk } from "@/components/homework/use-chat-drawing";
+import { useChatDrawing, useDesk, type ChatDrawing, type Desk } from "@/components/homework/use-chat-drawing";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { useReady } from "@/components/homework/use-ready";
 import { Input } from "@/components/ui/input";
@@ -28,7 +28,7 @@ import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinished
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
-import type { ChatLine, Interview } from "@/lib/homework/interview-state";
+import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
@@ -75,15 +75,15 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ looking, title, opening, changed, ready, desk, ...chat }: { /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
+function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
-  const draw = useRef<((said: ChatLine[]) => Promise<void>) | null>(null);
-  const talk = useInterview({ looking, ...chat, onDraw: (said) => void draw.current?.(said) });
+  const draw = useRef<ChatDrawing | null>(null);
+  const talk = useInterview({ looking, ...chat, onDraw: (said, diagram) => void draw.current?.draw(said, diagram), openDiagram: desk ? () => draw.current?.sending() ?? 1 : undefined });
   const drawing = useChatDrawing(desk, { lines: talk.lines, kept: talk.kept, userId: chat.userId, itemId: chat.itemId });
   useEffect(() => {
-    draw.current = drawing?.draw ?? null;
+    draw.current = drawing;
   });
-  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} />;
+  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} fits={fits} />;
 }
 
 /** The work is in a repo, so they only turn in its link. */
@@ -223,11 +223,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
-  const desk = useDesk((drawing?.answers ?? []).map(({ diagram }) => diagram));
+  const desk = useDesk(drawing?.answers ?? []);
   /** With an interviewer, one chat does both. */
   const oneChat = canDescribe && interview !== null;
   const interviewer = interview && (
-    <InterviewBox desk={oneChat ? { ...desk, system: drawing!.kinds.length > 1, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <InterviewBox fits={Boolean(code ?? drawing)} desk={oneChat ? { ...desk, system: drawing!.kinds.length > 1, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -251,8 +251,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               mode === "closed" ? (
                 <DesignAnswerView answers={drawing.answers} />
               ) : (
-                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => {
-                    desk.setDrawings(answers.map(({ diagram }) => diagram));
+                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} tab={desk} onChange={(answers, keys) => {
+                    desk.setDrawings(answers.map(({ title: name, diagram }, index) => ({ key: keys[index]!, title: name, diagram })));
                     change({ answers });
                   }} onDescribe={canDescribe && !oneChat ? describe : undefined} editor={oneChat ? desk.editor : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />
               )
@@ -288,11 +288,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   if (code || (drawing && interviewer))
     return (
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
-        <div className="min-w-0">{problem}</div>
+        <div className={cn("min-w-0", interviewer && "lg:sticky lg:top-20 lg:self-start")}>{problem}</div>
         {work}
       </div>
     );
-  // A drawing has its own chat to the right of it, so it needs the whole width.
+  // A drawing has its own chat to the left of it, so it needs the whole width.
   return (
     <div className={cn("grid gap-8", !drawing && "max-w-3xl")}>
       <div className="min-w-0">{problem}</div>

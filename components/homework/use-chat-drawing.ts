@@ -10,28 +10,38 @@ import { isTheirs, WILL_DRAW, type ChatLine, type DrawnHere } from "@/lib/homewo
 import { placesBetween } from "@/lib/homework/kept-chat";
 import { drawChatKey, pageClosed } from "@/lib/homework/kept-draw-chat";
 
+/** One of their drawings. `key` stays the same while the page is open, also when an earlier one is removed. */
+export type DeskDrawing = { key: number; title: string; diagram: Diagram };
+
 /** The drawings next to the chat, and how to change one. */
 export type Desk = {
-  drawings: Diagram[];
+  drawings: DeskDrawing[];
+  /** The one whose tab is open, by its key. */
+  open: number;
+  setOpen: (key: number) => void;
   /** Pieces of a system, and not only tables. */
   system: boolean;
   ask: AskToDraw;
   /** Puts in a whole drawing, and says what happened. */
-  replace: (drawing: number, diagram: Diagram, said: string) => void;
+  replace: (key: number, diagram: Diagram, said: string) => void;
 };
 
+/** Like "Diagram 2: Orders", or "your diagram" when it's the only one. */
+export const drawingName = (drawings: readonly { title: string }[], at: number) => (drawings.length === 1 ? "your diagram" : `Diagram ${at + 1}${drawings[at]?.title.trim() ? `: ${drawings[at]!.title.trim()}` : ""}`);
+
 export type ChatDrawing = Pick<Desk, "drawings" | "system"> & {
-  /** Which one a message goes to, from 0. */
+  /** Which one is open, from 0. */
   at: number;
-  setAt: (at: number) => void;
   busy: boolean;
   /** Their browser has a chat from when the drawing had one of its own. */
   hasOld: boolean;
+  /** To call when a message goes out. Says which one is open, from 1, and remembers what the numbers mean until the answer is here. */
+  sending: () => number;
   /** What to show under a reply. */
   shown: (line: ChatLine) => DrawnHere | null;
-  /** Draws what they said, under the reply they got. */
-  draw: (said: ChatLine[]) => Promise<void>;
-  /** The same for a message that doesn't go to the interviewer. */
+  /** Draws what they said, under the reply they got. `diagram` counts from 1, as it was when the message went out. */
+  draw: (said: ChatLine[], diagram: number) => Promise<void>;
+  /** The same for a message that doesn't go to the interviewer. It goes in the open one. */
   only: (text: string) => Promise<void>;
   use: (line: ChatLine, next: Diagram) => void;
   drop: (line: ChatLine) => void;
@@ -41,11 +51,10 @@ export type ChatDrawing = Pick<Desk, "drawings" | "system"> & {
 
 /** What a chat with the interviewer needs to draw too. What came of each message is kept with the line it's under. */
 export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId }: { lines: ChatLine[]; kept: KeptChat; userId: string; itemId: string }): ChatDrawing | null {
-  const [picked, setAt] = useState(0);
   /** The line that waits for its drawing. */
   const [asking, setAsking] = useState<number | null>(null);
-  /** The drawing before the last change that went in, and what it became. */
-  const [last, setLast] = useState<{ position: number; drawing: number; before: Diagram; after: string } | null>(null);
+  /** For each drawing by its key: how it was before the last change that went in, and what it became. */
+  const [last, setLast] = useState<ReadonlyMap<number, { position: number; before: Diagram; after: string }>>(new Map());
   const [hasOld, setHasOld] = useState(false);
   useEffect(() => {
     try {
@@ -55,50 +64,67 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
     }
   }, [userId, itemId]);
 
+  const keys = desk?.drawings.map(({ key }) => key) ?? [];
+  const newestKeys = useRef(keys);
+  const sentKeys = useRef(keys);
   const set = (line: ChatLine, drawn: DrawnHere) => kept.add([{ ...line, drawn }], true);
-  const closeOpen = () => kept.add(lines.flatMap((line) => (line.drawn?.state === "open" ? [{ ...line, drawn: { ...line.drawn, state: "not-used" as const } }] : [])), true);
-  const count = desk?.drawings.length ?? 0;
-  // Taking one away moves the ones after it, so what's still open could end up in another one.
-  const before = useRef(count);
-  const onFewer = useRef(() => {});
+  // The lines say which drawing by its place, like the saved answer does. So they move along when one is removed.
+  const onKeys = useRef((_before: number[]) => {});
   useEffect(() => {
-    onFewer.current = () => {
-      closeOpen();
-      setLast(null);
-      setAt(0);
+    onKeys.current = (before) => {
+      const moved = lines.flatMap((line) => {
+        if (!line.drawn || line.drawn.drawing === null) return [];
+        const at = keys.indexOf(before[line.drawn.drawing] ?? -1);
+        if (at === line.drawn.drawing) return [];
+        return [{ ...line, drawn: { ...line.drawn, drawing: at === -1 ? null : at, state: at === -1 && line.drawn.state === "open" ? ("not-used" as const) : line.drawn.state } }];
+      });
+      if (moved.length > 0) kept.add(moved, true);
     };
   });
+  const allKeys = keys.join(" ");
   useEffect(() => {
-    if (count < before.current) onFewer.current();
-    before.current = count;
-  }, [count]);
+    const before = newestKeys.current;
+    newestKeys.current = allKeys === "" ? [] : allKeys.split(" ").map(Number);
+    if (before.some((key) => !newestKeys.current.includes(key))) onKeys.current(before);
+  }, [allKeys]);
   if (!desk) return null;
-  const at = Math.min(picked, Math.max(count - 1, 0));
+  const at = Math.max(keys.indexOf(desk.open), 0);
+  const placeOf = (key: number) => (newestKeys.current.includes(key) ? newestKeys.current.indexOf(key) : null);
 
-  async function draw(said: ChatLine[]) {
+  async function drawIn(key: number, said: ChatLine[]) {
     const [theirs, reply] = [said.find(({ kind }) => isTheirs(kind)), said.at(-1)];
-    if (!desk || !theirs || !reply) return;
-    const earlier = lines.flatMap((line, index) => (line.drawn && line.drawn.drawing === at && lines[index - 1] ? [{ text: lines[index - 1]!.text, used: line.drawn.state === "used" }] : [])).slice(-MAX_EARLIER);
-    // Only the newest one can go in, so an older one can't undo it by surprise.
-    closeOpen();
+    const place = placeOf(key);
+    if (!desk || !theirs || !reply || place === null) return;
+    desk.setOpen(key);
+    const here = lines.flatMap((line, index) => (line.drawn?.drawing === place ? [{ line, text: lines[index - 1]?.text ?? "" }] : []));
+    const earlier = here.map(({ line, text }) => ({ text, used: line.drawn!.state === "used" })).filter(({ text }) => text !== "").slice(-MAX_EARLIER);
+    // In each drawing only the newest one can go in, so an older one can't undo it by surprise.
+    kept.add(here.flatMap(({ line }) => (line.drawn!.state === "open" ? [{ ...line, drawn: { ...line.drawn!, state: "not-used" as const } }] : [])), true);
     setAsking(reply.position);
-    set(reply, { answer: null, state: "open", drawing: at });
+    set(reply, { answer: null, state: "open", drawing: place });
     try {
-      set(reply, { answer: await desk.ask(theirs.text, desk.drawings[at]!, earlier), state: "open", drawing: at });
+      const answer = await desk.ask(theirs.text, desk.drawings[place]!.diagram, earlier);
+      // They may have removed it meanwhile.
+      const now = placeOf(key);
+      set(reply, { answer, state: now === null ? "not-used" : "open", drawing: now });
     } finally {
       setAsking(null);
     }
   }
+  const keyOf = (line: ChatLine) => (line.drawn && line.drawn.drawing !== null ? keys[line.drawn.drawing] : undefined);
 
   return {
     drawings: desk.drawings,
     system: desk.system,
     at,
-    setAt,
     busy: asking !== null,
     hasOld,
+    sending: () => {
+      sentKeys.current = keys;
+      return at + 1;
+    },
     shown: ({ position, drawn }) => (drawn ? { ...drawn, answer: drawn.answer ?? (position === asking ? null : pageClosed) } : null),
-    draw,
+    draw: (said, diagram) => drawIn(sentKeys.current[diagram - 1] ?? desk.open, said),
     only: async (text) => {
       const [first, second] = placesBetween(lines);
       const said: ChatLine[] = [
@@ -106,31 +132,37 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
         { position: second, kind: "ANSWER", text: WILL_DRAW, tier: null },
       ];
       kept.add(said, kept.lines.length > 0);
-      await draw(said);
+      await drawIn(keys[at]!, said);
     },
     use: (line, next) => {
-      const { drawing } = line.drawn!;
-      setLast({ position: line.position, drawing, before: desk.drawings[drawing]!, after: meaningOf(next) });
-      desk.replace(drawing, next, "Your drawing is changed.");
+      const key = keyOf(line);
+      const now = desk.drawings.find((one) => one.key === key);
+      if (key === undefined || !now) return;
+      setLast(new Map(last).set(key, { position: line.position, before: now.diagram, after: meaningOf(next) }));
+      desk.setOpen(key);
+      desk.replace(key, next, "Your drawing is changed.");
       set(line, { ...line.drawn!, state: "used" });
     },
     drop: (line) => set(line, { ...line.drawn!, state: "not-used" }),
     undo: (line) => {
-      const now = last && desk.drawings[last.drawing];
+      const key = keyOf(line);
+      const [now, change] = [desk.drawings.find((one) => one.key === key), last.get(key ?? -1)];
       // Once they change something by hand, undoing would take that away too.
-      if (!now || last.position !== line.position || last.after !== meaningOf(now)) return null;
+      if (key === undefined || !now || !change || change.position !== line.position || change.after !== meaningOf(now.diagram)) return null;
       return () => {
-        desk.replace(last.drawing, putBack(last.before, now), "The last change is undone.");
-        setLast(null);
+        desk.setOpen(key);
+        desk.replace(key, putBack(change.before, now.diagram), "The last change is undone.");
+        setLast(new Map([...last].filter(([one]) => one !== key)));
         set(line, { ...line.drawn!, state: "undone" });
       };
     },
   };
 }
 
-/** The drawings of an answer, for the chat next to them. The editor hands over how to change one. */
-export function useDesk(first: Diagram[]) {
-  const [drawings, setDrawings] = useState<Diagram[]>(first.length > 0 ? first : [{ nodes: [], edges: [] }]);
-  const replace = useRef<Desk["replace"] | null>(null);
-  return { drawings, setDrawings, editor: replace, replace: useCallback<Desk["replace"]>((...what) => replace.current?.(...what), []) };
+/** The drawings of an answer and which one is open, for the editor and the chat next to it. The editor hands over how to change one. */
+export function useDesk(first: { title: string; diagram: Diagram }[]) {
+  const [drawings, setDrawings] = useState<DeskDrawing[]>(() => (first.length > 0 ? first : [{ title: "", diagram: { nodes: [], edges: [] } }]).map(({ title, diagram }, key) => ({ key, title, diagram })));
+  const [open, setOpen] = useState(0);
+  const editor = useRef<Desk["replace"] | null>(null);
+  return { drawings, setDrawings, open, setOpen, editor, replace: useCallback<Desk["replace"]>((...what) => editor.current?.(...what), []) };
 }

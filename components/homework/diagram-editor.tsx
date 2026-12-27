@@ -554,7 +554,22 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
 
   return (
     <div className="grid gap-4">
-      <div className={cn("grid gap-4", onDescribe && "lg:h-144 lg:grid-cols-[minmax(0,1fr)_22rem]")}>
+      <div className={cn("grid gap-4", onDescribe && "lg:h-144 lg:grid-cols-[22rem_minmax(0,1fr)]")}>
+        {onDescribe && (
+          <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 min-w-0 flex-col gap-2">
+            <TabsList className="w-fit" aria-label={`Ways to draw. ${label}`}>
+              <TabsTrigger value="chat">Chat</TabsTrigger>
+              <TabsTrigger value="palette">Palette</TabsTrigger>
+            </TabsList>
+            {/* Both stay on the page, so nothing they typed in one goes when they look at the other. */}
+            <TabsContent value="chat" forceMount className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
+              <DescribeDrawing title={title} system={kinds.length > 1} diagram={fromFlow(nodes, edges)} kept={keptChat} onAsk={onDescribe} onReplace={replaceWith} />
+            </TabsContent>
+            <TabsContent value="palette" forceMount className="mt-0 grid min-h-0 flex-1 content-start gap-4 data-[state=inactive]:hidden lg:overflow-y-auto">
+              {forms}
+            </TabsContent>
+          </Tabs>
+        )}
         <div
           ref={canvas}
           // A click anywhere in the drawing puts them in it, so the Delete key knows which one they mean.
@@ -601,21 +616,6 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
             <Controls showInteractive={false} fitViewOptions={{ padding: 0.2, maxZoom: 1 }} />
           </ReactFlow>
         </div>
-        {onDescribe && (
-          <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 min-w-0 flex-col gap-2">
-            <TabsList className="w-fit" aria-label={`Ways to draw. ${label}`}>
-              <TabsTrigger value="chat">Chat</TabsTrigger>
-              <TabsTrigger value="palette">Palette</TabsTrigger>
-            </TabsList>
-            {/* Both stay on the page, so nothing they typed in one goes when they look at the other. */}
-            <TabsContent value="chat" forceMount className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
-              <DescribeDrawing title={title} system={kinds.length > 1} diagram={fromFlow(nodes, edges)} kept={keptChat} onAsk={onDescribe} onReplace={replaceWith} />
-            </TabsContent>
-            <TabsContent value="palette" forceMount className="mt-0 grid min-h-0 flex-1 content-start gap-4 data-[state=inactive]:hidden lg:overflow-y-auto">
-              {forms}
-            </TabsContent>
-          </Tabs>
-        )}
       </div>
       <p className="text-sm text-muted-foreground">
         Double-click a {kinds.length > 1 ? "piece" : "table"} or an arrow to change it. Drag a {kinds.length > 1 ? "piece" : "table"} to move it, and it snaps to the grid. To draw an arrow, click a {kinds.length > 1 ? "piece" : "table"} once and drag from a dot on it to a dot on another.

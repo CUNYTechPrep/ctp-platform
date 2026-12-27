@@ -231,7 +231,7 @@ With an interviewer, the problem and its app map are the first turn of the chat,
 an interview starts, and “Back to the problem” scrolls up to it. They can read it before the page has loaded. A reply
 doesn't scroll the chat when they went up to read something. On a code problem the chat is on
 the left and the code is on the right. A phone shows them in that order. A design exercise is the
-same, with the drawing on the right and Palette under it. When Haiku is out, the problem is still there.
+same, with the diagrams on the right, each in a tab, and Palette under the drawing. Next to the work, the chat stays on the screen while the work scrolls. When Haiku is out, the problem is still there.
 
 **On a design exercise with an interviewer there's one chat.** Haiku reads each message as the interviewer, and also says if there's
 something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's no list of words for it.
@@ -239,6 +239,8 @@ something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's 
 - The page shows the reply first. Only then it asks for the drawing, from the same route as below and with the same checks. So the two sets of rules never meet, and the request
   that draws never has the facts or anything else staff wrote.
 - “There's a server that saves the photo” is drawn, “should there be a cache?” is answered, and a message can be both. When it can't tell, it answers and asks. “What should I draw?” gets a question back.
+- With a few diagrams, the page sends which one is open (`openDiagram`) and Haiku says which one the message is about (`diagram`). It names another one only when they do. When it can't tell, it asks and nothing is drawn. The server sends the number back, and the page opens that tab.
+- A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used.
 - The interviewer sees the drawing in their saved work, and the last changes they didn't put in (`notPutIn`), which come from the page.
 - A message counts once toward the messages. It counts toward the 30 drawings a day only when it's drawn. Each of the two asks takes one of the 150.
 - When the drawings are used up, the reply still comes, and the chat points at Palette. When the messages are used up, what they type goes only to be drawn (`only`, in
@@ -283,7 +285,7 @@ Both tabs stay on the page, so nothing half typed is lost.
 **Describing a drawing** works on every design exercise, with tables or with the
 pieces of a system. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
-the right of the drawing, and under it on a phone. The last few messages go along, so
+the left of the drawing, and above it on a phone. The last few messages go along, so
 “call it visits instead” works. The chat stays in the browser, for each account and exercise (`kept-draw-chat.ts`), so it's there after a
 reload or a new sign-in, until they press **Clear this chat**. The platform doesn't save it. Undo works until they change something by hand or leave the page. Moving a box doesn't count.
 **Download this chat** saves it as a text file (`chat-file.ts`), made on the page like the interviewer's.

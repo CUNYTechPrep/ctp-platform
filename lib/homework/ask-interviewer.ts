@@ -49,6 +49,8 @@ const DRAWS = (what: string) => `Next to this chat is their drawing, and a tool 
 - When a message does both, draw is true and you answer the question. Say nothing about the part that's drawn.
 - When they only say what to draw, use the label drawing and leave reply empty.
 - "What should I draw?" is theirs to decide. Set draw to false and ask them something about the problem that gets them going. Never name or suggest a ${what} they didn't name.
+- They can have a few diagrams, and <open_diagram> is the number of the one they're looking at. diagram is the number of the one their message is about: the open one, unless they name another by its number, its place ("the first one") or its title. When they name one and it isn't clear which, set diagram to 0 and draw to false, and ask which one they mean.
+- You can't add or remove a diagram. When they ask for that, set draw to false and say that there's a button for it next to the diagrams.
 - When you can't tell, set draw to false, answer, and ask if they want it drawn.
 - A message that answers a question of yours, such as why they picked something, is only drawn when it also tells you to change the drawing or names something new in their design.
 What <work> says is in their drawing now. <not_in_drawing> has the last changes the tool showed, which they didn't put in.`;
@@ -78,25 +80,29 @@ export type InterviewQuestion = {
   draws?: "tables" | "system" | null;
   /** Changes they were shown last and didn't put in. */
   notPutIn?: string[];
+  /** Which of their diagrams they have open, from 1. */
+  openDiagram?: number;
   /** A TA or an instructor trying it out. */
   looking?: boolean;
 };
 
 export type InterviewReply = Tokens &
   (
-    /** `draw` when there's something in their message to draw. */
-    | { result: "said"; kind: ReplyKind; text: string; covered: boolean; draw: boolean }
+    /** `draw` when there's something in their message to draw, and `diagram` is in which of theirs, from 1. */
+    | { result: "said"; kind: ReplyKind; text: string; covered: boolean; draw: boolean; diagram: number }
     /** They only said what to draw. */
-    | { result: "draw" }
+    | { result: "draw"; diagram: number }
+    /** They named a diagram, and nobody can tell which. */
+    | { result: "which-diagram" }
     /** They answered the last closing question. */
-    | { result: "answered"; draw: boolean }
+    | { result: "answered"; draw: boolean; diagram: number }
     | { result: "trouble" }
     /** It answered, and nothing in it could be shown. */
     | { result: "nothing-to-show" }
     | { result: "unavailable" }
   );
 
-export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
+export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], openDiagram = 1, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
   const { facts, theirsToDecide, closingNote } = notes.interview!;
   const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
   // The same in every message, for every fellow with this problem, so it comes first.
@@ -118,15 +124,16 @@ export function interviewMessages({ prompt, map, notes, work, lines, now, allowe
 
   const before = lines.map(({ kind, text }): RouterMessage => (isTheirs(kind) ? { role: "user", content: theirWords("message", text) } : { role: "assistant", content: text }));
   const last = now.kind === "DONE" ? 'They pressed "I\'m done".' : theirWords("message", now.text);
-  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${last}` }];
+  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${draws && work.answers.length > 1 ? `<open_diagram>${openDiagram}</open_diagram>\n\n` : ""}${last}` }];
 }
 
-const replyShape = (allowed: ReplyKind[], answering: boolean, draws: boolean) => ({
+/** `diagrams` is how many they have to pick from, or 0 when there's nothing to pick. */
+const replyShape = (allowed: ReplyKind[], answering: boolean, draws: boolean, diagrams: number) => ({
   name: "interview_reply",
   schema: {
     type: "object",
-    properties: { kind: { type: "string", enum: [...allowed.map((kind) => kind.toLowerCase()), ...(draws ? ["drawing"] : [])] }, reply: { type: "string" }, covered: { type: "boolean" }, in_trouble: { type: "boolean" }, ...(answering ? { answered: { type: "boolean" } } : {}), ...(draws ? { draw: { type: "boolean" } } : {}) },
-    required: ["kind", "reply", "covered", "in_trouble", ...(answering ? ["answered"] : []), ...(draws ? ["draw"] : [])],
+    properties: { kind: { type: "string", enum: [...allowed.map((kind) => kind.toLowerCase()), ...(draws ? ["drawing"] : [])] }, reply: { type: "string" }, covered: { type: "boolean" }, in_trouble: { type: "boolean" }, ...(answering ? { answered: { type: "boolean" } } : {}), ...(draws ? { draw: { type: "boolean" } } : {}), ...(diagrams > 0 ? { diagram: { type: "integer", enum: Array.from({ length: diagrams + 1 }, (_, number) => number) } } : {}) },
+    required: ["kind", "reply", "covered", "in_trouble", ...(answering ? ["answered"] : []), ...(draws ? ["draw"] : []), ...(diagrams > 0 ? ["diagram"] : [])],
     additionalProperties: false,
   },
 });
@@ -142,25 +149,28 @@ export async function askInterviewer(ask: AskRouter, question: InterviewQuestion
   const tokens = noTokens();
   // A press of a button has nothing to draw.
   const draws = Boolean(question.draws) && question.now.kind === "MESSAGE";
+  const count = question.work.answers.length;
+  const diagrams = draws && count > 1 ? count : 0;
 
   // Asked once more when a check fails, with what was wrong.
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const answer = await ask({ messages, reply: replyShape(question.allowed, Boolean(question.answering), draws) });
+    const answer = await ask({ messages, reply: replyShape(question.allowed, Boolean(question.answering), draws, diagrams) });
     addTokens(tokens, answer);
     if (!answer.ok) {
       if (answer.reason === "unavailable") return { result: "unavailable", ...tokens };
       continue;
     }
-    const { kind: label, reply, covered, answered, draw: wantsDrawing, in_trouble: trouble } = (answer.json ?? {}) as { kind?: unknown; reply?: unknown; covered?: unknown; answered?: unknown; draw?: unknown; in_trouble?: unknown };
+    const { kind: label, reply, covered, answered, draw: wantsDrawing, diagram: named, in_trouble: trouble } = (answer.json ?? {}) as { kind?: unknown; reply?: unknown; covered?: unknown; answered?: unknown; draw?: unknown; diagram?: unknown; in_trouble?: unknown };
     if (trouble === true) return { result: "trouble", ...tokens };
-    const draw = draws && (wantsDrawing === true || label === "drawing");
-    if (question.answering === "last" && answered === true) return { result: "answered", draw, ...tokens };
-    if (draws && label === "drawing" && !(question.answering && answered === true)) return { result: "draw", ...tokens };
+    const diagram = diagrams === 0 ? 1 : typeof named === "number" && Number.isInteger(named) && named >= 1 && named <= diagrams ? named : null;
+    const draw = draws && diagram !== null && (wantsDrawing === true || label === "drawing");
+    if (question.answering === "last" && answered === true) return { result: "answered", draw, diagram: diagram ?? 1, ...tokens };
+    if (draws && label === "drawing" && !(question.answering && answered === true)) return diagram === null ? { result: "which-diagram", ...tokens } : { result: "draw", diagram, ...tokens };
     const kind = question.allowed.find((allowed) => allowed.toLowerCase() === label);
     const text = typeof reply === "string" ? reply.trim() : "";
     // An answer that asks the closing question again needs the room of a question, and the question.
     const problems = kind ? [...replyProblems(question.answering && kind === "ANSWER" ? "QUESTION" : kind, text, neverSay), ...(question.answering === "first" ? secondProblems(kind, answered) : [])] : ["Its label isn't one you can use now."];
-    if (kind && problems.length === 0) return { result: "said", kind, text, covered: covered !== false, draw, ...tokens };
+    if (kind && problems.length === 0) return { result: "said", kind, text, covered: covered !== false, draw, diagram: diagram ?? 1, ...tokens };
     messages.push({ role: "assistant", content: text || "(nothing)" }, { role: "user", content: `The page didn't show that reply. ${problems.join(" ")} Write another one.` });
   }
   return { result: "nothing-to-show", ...tokens };

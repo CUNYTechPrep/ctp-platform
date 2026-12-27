@@ -9,7 +9,7 @@ import { WHY_NO_HINT } from "@/components/homework/hint-panel";
 import { DrawnChanges } from "@/components/homework/describe-drawing";
 import { InlineCode } from "@/components/homework/inline-code";
 import { saveText } from "@/components/homework/save-text";
-import type { ChatDrawing } from "@/components/homework/use-chat-drawing";
+import { drawingName, type ChatDrawing } from "@/components/homework/use-chat-drawing";
 import type { Talk } from "@/components/homework/use-interview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,7 +89,7 @@ function Line({ line, children }: { line: ChatLine; /** What goes under the word
  * The chat with the interviewer, who starts it by giving them the problem. `beside` puts a control next to Send that can
  * fill the message box, for example a microphone.
  */
-export function InterviewChat({ looking = false, title, opening, talk, changed, ready = true, beside, drawing = null }: { /** A TA or an instructor, who talks with it but has no work here. */ looking?: boolean; /** The problem's title, for the file they can download. */ title: string; /** The problem, as the interviewer's first turn. */ opening: ReactNode; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; /** False until the page can send anything. */ ready?: boolean; beside?: (box: MessageBox) => ReactNode; /** On a design problem: what they say is drawn goes in the drawing next to the chat. */ drawing?: ChatDrawing | null }) {
+export function InterviewChat({ looking = false, title, opening, talk, changed, ready = true, beside, drawing = null, fits = false }: { /** A TA or an instructor, who talks with it but has no work here. */ looking?: boolean; /** The problem's title, for the file they can download. */ title: string; /** The problem, as the interviewer's first turn. */ opening: ReactNode; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; /** False until the page can send anything. */ ready?: boolean; beside?: (box: MessageBox) => ReactNode; /** On a design problem: what they say is drawn goes in the drawing next to the chat. */ drawing?: ChatDrawing | null; /** It's next to the work, and stays there while that scrolls. */ fits?: boolean }) {
   const { interview, lines, kept, sending, problem, help, say } = talk;
   const { out, common, closed } = interview;
   const elsewhere = kept.ready ? interview.sent - lines.filter(({ kind, position }) => kind === "MESSAGE" && Number.isInteger(position)).length : 0;
@@ -147,12 +147,13 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
     const undo = drawing?.undo(line) ?? null;
     return (
       <div className="mt-1 grid gap-2 border-t border-border pt-2">
+        {drawing && (drawn.drawing === null || drawing.drawings.length > 1) && <p className="text-sm font-semibold break-words">{drawn.drawing === null ? "On a diagram you removed" : `On ${drawingName(drawing.drawings, drawn.drawing)}`}</p>}
         <DrawnChanges
           answer={drawn.answer}
           // Without the drawing next to it, there's nothing to put it in.
           state={drawn.state === "open" && (!drawing || closed) ? "not-used" : drawn.state}
           words={words}
-          diagram={drawing?.drawings[drawn.drawing] ?? { nodes: [], edges: [] }}
+          diagram={drawing?.drawings[drawn.drawing ?? -1]?.diagram ?? { nodes: [], edges: [] }}
           onUse={(next) => backToBox(() => drawing?.use(line, next))()}
           onDrop={backToBox(() => drawing?.drop(line))}
           onUndo={undo && backToBox(undo)}
@@ -168,7 +169,8 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
   }
 
   return (
-    <Card>
+    // Next to the work, all of it fits on the screen, so the message box stays in reach on a long page.
+    <Card className={cn(fits && "lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col")}>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <CardTitle className="flex items-center gap-2 text-lg">
           <MessagesSquare className="size-5 text-primary" aria-hidden="true" /> Interviewer
@@ -179,9 +181,9 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
           </Button>
         )}
       </CardHeader>
-      <CardContent className="grid gap-4">
+      <CardContent className={cn("grid gap-4", fits && "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto")}>
         {out !== "off" && <p className="max-w-prose text-sm text-muted-foreground">{INTERVIEWER_NOTE}</p>}
-        <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="max-h-[max(28rem,80dvh)] overflow-y-auto" onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (atEnd.current = scrollHeight - scrollTop - clientHeight < 40)}>
+        <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className={cn("max-h-[max(28rem,80dvh)] overflow-y-auto", fits && "lg:max-h-none lg:min-h-64 lg:flex-1")} onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (atEnd.current = scrollHeight - scrollTop - clientHeight < 40)}>
           <ol className="grid gap-3">
             <li className="mr-auto grid w-full max-w-[72ch] min-w-0 gap-3 rounded-lg bg-accent p-3 text-accent-foreground">
               <span className="text-xs font-semibold">Interviewer</span>
@@ -232,16 +234,9 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
               {(out === null || onlyDraws) && (
                 <div className="grid gap-2">
                   {drawing && drawing.drawings.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Label htmlFor="draws-in">Draw in</Label>
-                      <select id="draws-in" value={drawing.at} disabled={busy} onChange={(event) => drawing.setAt(Number(event.target.value))} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
-                        {drawing.drawings.map((_diagram, index) => (
-                          <option key={index} value={index}>
-                            Diagram {index + 1}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <p role="status" className="text-sm font-semibold break-words">
+                      Drawing on {drawingName(drawing.drawings, drawing.at)}
+                    </p>
                   )}
                   <p id="message-note" className="max-w-prose text-sm text-muted-foreground">
                     {looking ? "What you write here goes to Claude the way you wrote it. Your account isn't sent, and neither is anything you try in the answer or anything a fellow wrote." : "What you write here and your work go to Claude the way you wrote them. Your account isn't sent."}

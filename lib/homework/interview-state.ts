@@ -6,9 +6,11 @@ import type { DrawMessage } from "./kept-draw-chat";
 
 export type ChatLine = { position: number; kind: ChatKind; text: string; /** For a hint: 1 to 4. */ tier: number | null; /** What came of a message that said what to draw. Only their browser has it, with the reply it goes under. */ drawn?: DrawnHere };
 
-/** `drawing` is which of their drawings, from 0. */
-export type DrawnHere = Pick<DrawMessage, "answer" | "state"> & { drawing: number };
+/** `drawing` is which of their drawings, from 0. Null once they removed it. */
+export type DrawnHere = Pick<DrawMessage, "answer" | "state"> & { drawing: number | null };
 
+/** When a message is about one of a few diagrams, and nobody can tell which. */
+export const WHICH_DIAGRAM = "Which diagram do you mean? Say its number or its title.";
 /** The reply to a message that only says what to draw. The changes come under it. */
 export const WILL_DRAW = "Here's what I made of that.";
 
@@ -54,4 +56,4 @@ export const WRITTEN_FEEDBACK = "I can't read it right now, so read it the way a
 export const feedbackNote = (feedback: string) => `${feedback.includes(WRITTEN_FEEDBACK) ? "No AI wrote this. These are questions to ask yourself." : "AI wrote this, and it can be wrong."} ${FEEDBACK_NOTE}`;
 
 /** What the fellow can do. */
-export type Say = { action: "message"; text: string; /** Changes they were shown last and didn't put in, in words. */ notPutIn?: string[] } | { action: "stuck" } | { action: "done" };
+export type Say = { action: "message"; text: string; /** Changes they were shown last and didn't put in, in words. */ notPutIn?: string[]; /** Which of their diagrams they have open, from 1. */ openDiagram?: number } | { action: "stuck" } | { action: "done" };

@@ -16,12 +16,15 @@ const REPLIES = {
     // On a design problem: "a server" is drawn, "how many?" is answered, and "a server. How many?" is both.
     const typed = messages.at(-1).content.split("<message>")[1]?.split("</message>")[0].trim() ?? "";
     const draw = Boolean(schema.properties.draw) && /^(there|add|draw|a|an|the)\b/i.test(typed);
-    if (draw && !typed.includes("?")) return { kind: "drawing", reply: "", covered: true, in_trouble: false, draw };
+    // "to the first one" and "diagram 2" name another one than the open one.
+    const open = Number(/<open_diagram>(\d)<\/open_diagram>/.exec(messages.at(-1).content)?.[1] ?? 1);
+    const pick = schema.properties.diagram ? { diagram: /\bfirst\b/i.test(typed) ? 1 : Number(/diagram (\d)/i.exec(typed)?.[1] ?? open) } : {};
+    if (draw && !typed.includes("?")) return { kind: "drawing", reply: "", covered: true, in_trouble: false, draw, ...pick };
     const kinds = schema.properties.kind.enum.filter((kind) => kind !== "drawing");
     const asks = Boolean(schema.properties.answered) && typed.includes("?");
     const kind = kinds.includes("closing") && !asks ? "closing" : asks ? "answer" : kinds[messages.length % kinds.length];
     const reply = kind === "answer" ? `This is a made-up answer. The real one comes from the facts.${asks ? " So what would you say?" : ""}` : "This is a made-up question. What would you try first?";
-    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger"), ...(schema.properties.draw ? { draw } : {}), ...(schema.properties.answered ? { answered: !asks } : {}) };
+    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger"), ...(schema.properties.draw ? { draw } : {}), ...pick, ...(schema.properties.answered ? { answered: !asks } : {}) };
   },
   // Takes the first thing each one said, because the turns have to be in the log.
   log_moments: ({ messages }) => {

@@ -26,7 +26,7 @@ const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answ
 
 describe("askInterviewer", () => {
   it("gives a reply that passes, with its label", async () => {
-    expect(await askInterviewer(router(says({ reply: " Yes, it can. ", covered: false })), question)).toEqual({ result: "said", draw: false, kind: "ANSWER", text: "Yes, it can.", covered: false, tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
+    expect(await askInterviewer(router(says({ reply: " Yes, it can. ", covered: false })), question)).toEqual({ result: "said", draw: false, diagram: 1, kind: "ANSWER", text: "Yes, it can.", covered: false, tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
   });
 
   it.each([
@@ -79,7 +79,7 @@ describe("a message after the last closing question", () => {
 
   it("ends the interview when they answered, whatever the reply says", async () => {
     const ask = router(says({ kind: "answer", answered: true, reply: "Great job, your code is right!" }));
-    expect(await askInterviewer(ask, after)).toEqual({ result: "answered", draw: false, tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
+    expect(await askInterviewer(ask, after)).toEqual({ result: "answered", draw: false, diagram: 1, tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
     expect(ask).toHaveBeenCalledTimes(1);
   });
   it("gets an answer and the question again when they asked something", async () => {
@@ -150,6 +150,24 @@ describe("on a design problem", () => {
     const { messages, reply } = ask.mock.calls[0]![0];
     expect(messages.at(-1)!.content).toContain("<not_in_drawing>\nAdd a table called owners\n</not_in_drawing>");
     expect(reply.schema).toMatchObject({ properties: { kind: { enum: ["answer", "question", "drawing"] }, draw: { type: "boolean" } } });
+  });
+  it("says which of their diagrams it's about, and asks when that isn't clear", async () => {
+    const answers = ["Books", "Loans"].map((title) => ({ title, explanation: "", diagram: { nodes: [], edges: [] } }));
+    const two: InterviewQuestion = { ...design, work: { ...design.work, answers }, openDiagram: 2 };
+    const ask = router(says({ kind: "drawing", reply: "", draw: true, diagram: 1 }));
+    expect(await askInterviewer(ask, two)).toMatchObject({ result: "draw", diagram: 1 });
+    const { messages, reply } = ask.mock.calls[0]![0];
+    expect(messages.at(-1)!.content).toContain("<open_diagram>2</open_diagram>");
+    expect(reply.schema).toMatchObject({ properties: { diagram: { enum: [0, 1, 2] } }, required: expect.arrayContaining(["diagram"]) });
+    // Nothing is drawn when it can't tell, also when it says to draw.
+    for (const diagram of [0, 3, "1", undefined]) {
+      expect(await askInterviewer(router(says({ kind: "drawing", reply: "", draw: true, diagram })), two)).toMatchObject({ result: "which-diagram" });
+      expect(await askInterviewer(router(says({ kind: "question", reply: "Which one do you mean?", draw: true, diagram })), two)).toMatchObject({ result: "said", draw: false });
+    }
+    // With one, there's nothing to pick.
+    const one = router(says({ kind: "drawing", reply: "", draw: true }));
+    expect(await askInterviewer(one, design)).toMatchObject({ result: "draw", diagram: 1 });
+    expect(JSON.stringify(one.mock.calls[0]![0])).not.toMatch(/<open_diagram>\d|"diagram":/);
   });
   it("draws nothing on a code problem, or for a press of a button", async () => {
     const ask = router(says({ reply: "Yes.", draw: true }), says({ kind: "closing", reply: "What does it cost?" }));

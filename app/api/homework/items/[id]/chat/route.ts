@@ -4,6 +4,7 @@ import { getRouter } from "@/lib/ai/classroom-router";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 import { nothingHere, withTalker } from "@/lib/homework/fellow-request";
 import { HELP_NOTE } from "@/lib/homework/help-note";
+import { MAX_DIAGRAMS } from "@/lib/homework/design-limits";
 import { MAX_KEPT_CHARS, MAX_KEPT_LINES, MAX_MESSAGE_CHARS, MAX_NOT_PUT_IN, MAX_NOT_PUT_IN_CHARS } from "@/lib/homework/interview-state";
 import { talk } from "@/lib/homework/interviewer";
 
@@ -16,7 +17,7 @@ const page = {
   kept: z.array(z.object({ position: z.number().int().positive(), text: z.string().max(MAX_KEPT_CHARS) }).strict()).max(MAX_KEPT_LINES),
 };
 const saySchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), notPutIn: z.array(z.string().max(MAX_NOT_PUT_IN_CHARS)).max(MAX_NOT_PUT_IN).optional(), ...page }).strict(),
+  z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), notPutIn: z.array(z.string().max(MAX_NOT_PUT_IN_CHARS)).max(MAX_NOT_PUT_IN).optional(), openDiagram: z.number().int().min(1).max(MAX_DIAGRAMS).optional(), ...page }).strict(),
   z.object({ action: z.literal("stuck"), ...page }).strict(),
   // Not strict, because a page that was open before sends how the tests went too.
   z.object({ action: z.literal("done"), ...page }),
@@ -42,6 +43,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const again = say.data.action === "message" ? "Your message is still in the box, so try again in a minute." : "Try again in a minute.";
       return jsonResponse({ interview, message: `The interviewer can't answer right now. ${again}` }, 503);
     }
-    return jsonResponse(said.result === "trouble" ? { interview, help: HELP_NOTE } : { interview, said: said.said, draw: said.draw ?? false });
+    return jsonResponse(said.result === "trouble" ? { interview, help: HELP_NOTE } : { interview, said: said.said, draw: said.draw ?? false, diagram: said.diagram ?? null });
   });
 }

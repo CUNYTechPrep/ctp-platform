@@ -32,7 +32,7 @@ export type Talk = {
  * interviewer reads what's saved. `onReply` gets each new reply, for example to
  * read it out loud.
  */
-export function useInterview({ looking, itemId, userId, first, post, beforeSend, onAnswered, onReply, onDraw }: { /** A TA or an instructor. Their chat is another one than a chat they had as a fellow. */ looking?: boolean; itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; onReply?: (reply: ChatLine) => void; /** Their message has something to draw. Gets their line and the reply. */ onDraw?: (said: ChatLine[]) => void }): Talk {
+export function useInterview({ looking, itemId, userId, first, post, beforeSend, onAnswered, onReply, onDraw, openDiagram }: { /** A TA or an instructor. Their chat is another one than a chat they had as a fellow. */ looking?: boolean; itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; onReply?: (reply: ChatLine) => void; /** Their message has something to draw. Gets their line and the reply, and in which diagram, from 1. */ onDraw?: (said: ChatLine[], diagram: number) => void; /** Which diagram is open when they send, from 1. */ openDiagram?: () => number }): Talk {
   const [talked, setInterview] = useState(first);
   // `first` is new when the page reads the server again, so it can close a chat that was open.
   const interview = first.closed && !talked.closed ? { ...talked, closed: true } : talked;
@@ -56,8 +56,8 @@ export function useInterview({ looking, itemId, userId, first, post, beforeSend,
       const soFar = toClaude && what.action !== "stuck" ? kept.lines.filter(({ position }) => Number.isInteger(position)).map(({ position, text }) => ({ position, text })) : [];
       const waiting = notPutIn(lines);
       const hadChat = kept.lines.length > 0;
-      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, ...(what.action === "message" && waiting.length > 0 ? { notPutIn: waiting } : {}), openedBy: userId, toClaude, kept: soFar });
-      const data = (answer?.data ?? {}) as { interview?: Interview; said?: ChatLine[]; draw?: boolean; help?: string; message?: string };
+      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, ...(what.action === "message" && waiting.length > 0 ? { notPutIn: waiting } : {}), ...(what.action === "message" && openDiagram ? { openDiagram: openDiagram() } : {}), openedBy: userId, toClaude, kept: soFar });
+      const data = (answer?.data ?? {}) as { interview?: Interview; said?: ChatLine[]; draw?: boolean; diagram?: number | null; help?: string; message?: string };
       if (data.interview) {
         setInterview(data.interview);
         onAnswered?.();
@@ -70,7 +70,7 @@ export function useInterview({ looking, itemId, userId, first, post, beforeSend,
       if (data.said?.length) kept.add(data.said, hadChat);
       const reply = data.said?.at(-1);
       if (reply) onReply?.(reply);
-      if (data.draw && data.said) onDraw?.(data.said);
+      if (data.draw && data.said) onDraw?.(data.said, data.diagram ?? 1);
       return true;
     } finally {
       setSending(false);

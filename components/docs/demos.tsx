@@ -152,13 +152,15 @@ function OneChatScene() {
   const replace = useRef<((diagram: Diagram, said: string) => void) | null>(null);
   const kept: KeptChat = { lines, ready: true, stays: true, add: (said) => setLines((now) => mergeChat(now, said)), clear: () => setLines([]) };
   const desk: Desk = {
-    drawings: [drawing],
+    drawings: [{ key: 0, title: "", diagram: drawing }],
+    open: 0,
+    setOpen: () => {},
     system: false,
     ask: async () => {
       await pause(THINKING_MS);
       return { changes: [{ ...NOTHING, do: "add_table", table: "books", columns: ["title"] }], leftOut: false };
     },
-    replace: (_drawing, diagram, said) => replace.current?.(diagram, said),
+    replace: (_key, diagram, said) => replace.current?.(diagram, said),
   };
   const chat = useChatDrawing(desk, { lines, kept, userId: "demo", itemId: "demo" });
   const say = async (what: Say) => {
@@ -168,7 +170,7 @@ function OneChatScene() {
     const said: ChatLine[] = [{ position: lines.length + 1, kind: "MESSAGE", text: what.text, tier: null }, { position: lines.length + 2, kind: "ANSWER", text: "It can. Some have three.", tier: null }];
     kept.add(said, true);
     setSending(false);
-    void chat?.draw(said);
+    void chat?.draw(said, 1);
     return true;
   };
   return (

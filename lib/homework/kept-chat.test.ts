@@ -30,6 +30,11 @@ it("keeps what was drawn with the reply it's under", () => {
   expect(mergeChat(chat, [drawn(2, "not-used")])[1]!.drawn!.state).toBe("not-used");
 });
 
+it("keeps what was drawn on a diagram they removed", () => {
+  const gone = [{ ...drawn(2, "not-used"), drawn: { ...drawn(2, "not-used").drawn, drawing: null } }];
+  expect(readChat(JSON.stringify(gone))).toEqual(gone);
+});
+
 it("tells the interviewer about the last changes only when they aren't in the drawing", () => {
   expect(notPutIn([line(1), drawn(2, "open")])).toEqual([expect.stringContaining("pets")]);
   expect(notPutIn([drawn(2, "not-used"), line(3), drawn(4, "used")])).toEqual([]);
