@@ -3,7 +3,9 @@
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import { hasRole, rolesOf } from "../roles";
+import { rolesOf } from "../roles";
+import type { Backends, ToldOwner } from "./backends";
+import { canOwn } from "./owner-rows";
 
 /** Which account each of these keys has now. Null for none of its own. */
 export type KeyBackends = ReadonlyMap<string, string | null>;
@@ -51,12 +53,34 @@ export async function recordNewHolder(tx: Prisma.TransactionClient, routerId: st
   if (open) await recordBackendIn(tx, routerId, open.backend);
 }
 
-/** The ones among these keys that use an EPL partner's account, by our own record. */
+/** The ones among these keys that use an EPL partner's account, by our own record. For staff's lists. */
 export async function keysOnPartners(db: Db, routerIds: readonly string[]): Promise<Set<string>> {
   if (routerIds.length === 0) return new Set();
   const open = await db.backendKey.findMany({ where: { routerId: { in: [...routerIds] }, removedAt: null }, select: { routerId: true, backend: true } });
-  const owned = await db.backendOwner.findMany({ where: { backend: { in: open.map(({ backend }) => backend) }, kind: "PARTNER", user: { status: "ACTIVE", ...hasRole("EPL_PARTNER") } }, select: { backend: true } });
-  return new Set(open.filter(({ backend }) => owned.some((one) => one.backend === backend)).map(({ routerId }) => routerId));
+  const owned = await db.backendOwner.findMany({ where: { backend: { in: open.map(({ backend }) => backend) }, kind: "PARTNER", user: canOwn("PARTNER") }, select: { backend: true } });
+  return new Set(open.flatMap(({ routerId, backend }) => (owned.some((one) => one.backend === backend) ? [routerId] : [])));
+}
+
+/**
+ * Whose backend each of these keys uses, for the person who uses them. A key on CTP's or on their own isn't in it. The router says
+ * where a key is, and without an answer our own record does. An owner counts whatever became of their role or their account:
+ * the account at the provider is still theirs.
+ */
+export async function ownersToTell(db: Db, userId: string, routerIds: readonly string[], readBackends: () => Promise<Backends>): Promise<Map<string, { backend: string; owner: ToldOwner }>> {
+  if (routerIds.length === 0) return new Map();
+  const now = await readBackends();
+  const on =
+    now.state === "ok"
+      ? now.backends.flatMap(({ id, account }) => (account?.partner ? account.keys.filter((key) => routerIds.includes(key)).map((routerId) => ({ routerId, backend: id })) : []))
+      : await db.backendKey.findMany({ where: { routerId: { in: [...routerIds] }, removedAt: null }, select: { routerId: true, backend: true } });
+  const rows = on.length === 0 ? [] : await db.backendOwner.findMany({ where: { backend: { in: on.map(({ backend }) => backend) } }, select: { backend: true, kind: true, userId: true } });
+  return new Map(on.flatMap(({ routerId, backend }) => {
+    const owners = rows.filter((row) => row.backend === backend);
+    const others = owners.filter((row) => row.userId !== userId);
+    // Without the router we can't tell a backend without an owner from one of CTP's.
+    const owner = others.some(({ kind }) => kind === "PARTNER") ? "PARTNER" : others.length > 0 ? "STAFF" : owners.length === 0 && now.state === "ok" ? "OTHER" : null;
+    return owner ? [[routerId, { backend, owner }] as const] : [];
+  }));
 }
 
 /** The account this key uses by our own record, when someone else than CTP owns it. */
