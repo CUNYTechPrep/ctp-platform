@@ -215,7 +215,8 @@ describe("what another role gives", () => {
 
   it("stays for a TA, with the keys", async () => {
     await key("helper", "helper");
-    expect(await drop("helper", "admin")).toEqual({ ok: true, keys: 0, stillPaused: 0 });
+    expect((await loadCohort(db, (await reader("manager")), `drops-${RUN}`, now))!.members.filter(({ keepsKeys }) => keepsKeys).map(({ id }) => id)).toContain(ids.helper);
+    expect(await drop("helper", "admin")).toEqual({ ok: true, keys: 0, stillPaused: 0, kept: 1 });
     expect(states("helper")).toEqual(["active"]);
     expect(await opens(null, "helper")).toBe(true);
     const mine = await viewer("helper");
@@ -226,7 +227,7 @@ describe("what another role gives", () => {
   it("stays for a fellow of another cohort that's going on", async () => {
     await key("moved", "moved");
     await db.cohortMembership.create({ data: { userId: ids.moved!, cohortId: other, role: "FELLOW" } });
-    expect(await drop("moved")).toEqual({ ok: true, keys: 0, stillPaused: 0 });
+    expect(await drop("moved")).toEqual({ ok: true, keys: 0, stillPaused: 0, kept: 1 });
     expect([await opens(null, "moved"), states("moved")[0]]).toEqual([true, "active"]);
     // Once that one is over too, the drop counts.
     await db.cohort.update({ where: { id: other }, data: { endsOn: new Date("2026-06-01") } });

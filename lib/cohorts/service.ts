@@ -11,7 +11,7 @@ import type { Db } from "../auth/store";
 import { isGoingOn, isoDay, lastDayCame } from "../going-on";
 import { can, type TrackName, type Who } from "../permissions";
 import { hasRole, rolesOf, type Role } from "../roles";
-import { activePlace } from "./dropped";
+import { activePlace, keepKeysWithout } from "./dropped";
 import { slugFor, type CohortInput, type CohortWhen, type finishSchema, type memberSchema, type partnerSchema, type SeasonName, type trackSchema } from "./cohorts";
 
 type Tx = Prisma.TransactionClient;
@@ -59,7 +59,7 @@ export async function listCohorts(db: Db, now = new Date()): Promise<CohortRow[]
 export type CohortPerson = { id: string; name: string; /** Their email. It tells two people with one name apart. */ email: string };
 /** Why someone doesn't become an alum when the cohort is finished: they are one, they were dropped, they're a fellow in another cohort that's going on, or only an Admin may change their account. */
 export type NotFinishing = "alum" | "dropped" | "other-cohort" | "admins-only";
-export type CohortMember = CohortPerson & { publicId: string | null; track: TrackName | null; /** Not a fellow anymore. */ alum: boolean; notFinishing: NotFinishing | null; /** Only an Admin may take them out or drop them. */ adminsOnly: boolean; /** The day they were dropped, and by whom. */ dropped: { at: Date; by: string | null } | null; /** Their router keys. */ keys: number };
+export type CohortMember = CohortPerson & { publicId: string | null; track: TrackName | null; /** Not a fellow anymore. */ alum: boolean; notFinishing: NotFinishing | null; /** Only an Admin may take them out or drop them. */ adminsOnly: boolean; /** The day they were dropped, and by whom. */ dropped: { at: Date; by: string | null } | null; /** Their router keys. */ keys: number; /** A drop leaves those on: they're also staff, a TA or an instructor now, or a fellow in another cohort. */ keepsKeys: boolean };
 export type CohortPartner = CohortPerson & { /** Keys of this cohort's fellows on an account this partner owns, as far as our own record goes. */ keys: number };
 export type CohortPage = {
   id: string;
@@ -98,9 +98,10 @@ export async function loadCohort(db: Db, who: Who, slug: string, now = new Date(
   const members = cohort.memberships.filter(({ role }) => PEOPLE.includes(role));
   const ids = members.map(({ user }) => user.id);
   const open = { status: "ACTIVE" as const };
-  const [guarded, elsewhere, keys, people, partners] = await Promise.all([
+  const [guarded, elsewhere, keepers, keys, people, partners] = await Promise.all([
     adminsOnly(db, ids, now),
     fellowsElsewhere(db, cohort.id, ids, now),
+    keepKeysWithout(db, ids, cohort.id, now),
     db.backendKey.findMany({ where: { backend: { in: cohort.partners.flatMap(({ user }) => user.ownsBackends.map(({ backend }) => backend)) }, userId: { in: ids }, removedAt: null }, select: { backend: true } }),
     manages ? db.user.findMany({ where: { ...open, OR: [hasRole("FELLOW"), hasRole("ALUMNI"), hasRole("MENTOR")], cohortMemberships: { none: { cohortId: cohort.id } } }, orderBy: byName, select: { id: true, name: true, email: true } }) : [],
     manages ? db.user.findMany({ where: { ...open, ...hasRole("EPL_PARTNER"), partnerCohorts: { none: { cohortId: cohort.id } } }, orderBy: byName, select: { id: true, name: true, email: true } }) : [],
@@ -119,7 +120,7 @@ export async function loadCohort(db: Db, who: Who, slug: string, now = new Date(
     members: members.map(({ track, droppedAt, droppedBy, user }) => {
       const alum = !rolesOf(user).includes("FELLOW");
       const mine = !guarded.has(user.id) || admin;
-      return { ...toPerson(user), publicId: user.profile?.publicId ?? null, track, alum, notFinishing: alum ? "alum" : droppedAt ? "dropped" : elsewhere.has(user.id) ? "other-cohort" : mine ? null : "admins-only", adminsOnly: !mine, dropped: droppedAt && { at: droppedAt, by: droppedBy && (droppedBy.name.trim() || "Staff") }, keys: user._count.routerKeys };
+      return { ...toPerson(user), publicId: user.profile?.publicId ?? null, track, alum, notFinishing: alum ? "alum" : droppedAt ? "dropped" : elsewhere.has(user.id) ? "other-cohort" : mine ? null : "admins-only", adminsOnly: !mine, dropped: droppedAt && { at: droppedAt, by: droppedBy && (droppedBy.name.trim() || "Staff") }, keys: user._count.routerKeys, keepsKeys: keepers.has(user.id) };
     }),
     others: cohort.memberships.filter(({ role }) => !PEOPLE.includes(role) && role !== "EPL_PARTNER").map(({ role, user }) => ({ id: user.id, name: called(user), role })),
     partners: cohort.partners.map(({ user }) => ({ ...toPerson(user), keys: keys.filter(({ backend }) => user.ownsBackends.some((one) => one.backend === backend)).length })),

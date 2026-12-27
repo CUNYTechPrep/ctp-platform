@@ -18,11 +18,11 @@ import type { Db } from "../auth/store";
 import { can } from "../permissions";
 import { rolesOf } from "../roles";
 import type { dropSchema } from "./cohorts";
-import { keepsKeysWithout } from "./dropped";
+import { keepKeysWithout } from "./dropped";
 
 type Reads = Db | Prisma.TransactionClient;
 type No = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
-export type DropResult = { ok: true; /** Keys that were paused, or that work again. */ keys: number; /** Keys the drop paused that are still paused after undoing it. */ stillPaused: number } | No;
+export type DropResult = { ok: true; /** Keys that were paused, or that work again. */ keys: number; /** Keys the drop paused that are still paused after undoing it. */ stillPaused: number; /** Keys that the drop left as they were, because of what else they are. */ kept?: number } | No;
 
 const no = (status: No["status"], message: string): No => ({ ok: false, status, message });
 const CHANGED = no(409, "Something changed since you opened this page. It shows the latest now, so look again.");
@@ -48,7 +48,9 @@ export async function dropFellow(db: Db, { router, readUse }: { router: Router |
   const first = await refusal(db, asked, true);
   if (first) return first;
 
-  const keys = (await keepsKeysWithout(db, userId, cohortId, now)) ? [] : await keysOf(db, userId);
+  const all = await keysOf(db, userId);
+  const keeps = (await keepKeysWithout(db, [userId], cohortId, now)).has(userId);
+  const keys = keeps ? [] : all;
   const done: string[] = [];
   if (keys.length > 0) {
     if (!router) return no(503, `They have router keys, and pausing keys isn't set up here yet. ${STILL}`);
@@ -73,11 +75,11 @@ export async function dropFellow(db: Db, { router, readUse }: { router: Router |
     await lockFor(tx, ["cohorts.manage"], actorId, [userId]);
     const last = await refusal(tx, asked, true);
     if (last) return done.length > 0 ? { ...last, message: `${last.message} ${paused(done)}` } : last;
-    const more = (await keepsKeysWithout(tx, userId, cohortId, now)) ? [] : (await keysOf(tx, userId)).filter((id) => !keys.includes(id));
+    const more = (await keepKeysWithout(tx, [userId], cohortId, now)).has(userId) ? [] : (await keysOf(tx, userId)).filter((id) => !keys.includes(id));
     if (more.length > 0) return no(409, `They got another key just now. ${STILL} Try again. ${paused(done)}`);
     await tx.cohortMembership.update({ where: { userId_cohortId: { userId, cohortId } }, data: { droppedAt: now, droppedById: actorId } });
     await tx.auditLog.create({ data: { actorId, action: "cohort.dropped", targetType: "user", targetId: userId, metadata: { cohortId, keys: done.length } } });
-    return { ok: true, keys: done.length, stillPaused: 0 };
+    return { ok: true, keys: done.length, stillPaused: 0, ...(keeps && all.length > 0 ? { kept: all.length } : {}) };
   });
 }
 
