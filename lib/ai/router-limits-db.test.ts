@@ -100,7 +100,7 @@ describe("saveRouterLimits", () => {
   });
 
   it("doesn't ask the router when the change can't be written down", async () => {
-    vi.spyOn(db.auditLog, "create").mockRejectedValue(new Error("made-up"));
+    vi.spyOn(db.auditLog, "createManyAndReturn").mockRejectedValue(new Error("made-up"));
     const fetcher = answers(good);
     expect(await saveRouterLimits(db, router, { actorId: staff, limits: { code: 1 } }, fetcher)).toMatchObject({ ok: false, status: 503 });
     expect(fetcher).not.toHaveBeenCalled();
@@ -108,8 +108,8 @@ describe("saveRouterLimits", () => {
 
   it("keeps who asked for what when the database stops after the router changed", async () => {
     await db.auditLog.deleteMany({ where: { actorId: staff } });
-    const create = db.auditLog.create.bind(db.auditLog);
-    vi.spyOn(db.auditLog, "create").mockImplementationOnce(create).mockRejectedValue(new Error("made-up"));
+    const create = db.auditLog.createManyAndReturn.bind(db.auditLog);
+    vi.spyOn(db.auditLog, "createManyAndReturn").mockImplementationOnce(create).mockRejectedValue(new Error("made-up"));
     expect(await saveRouterLimits(db, router, { actorId: staff, limits: { code: 1 } }, answers(good))).toEqual({ ok: true });
     expect(await changes()).toEqual([asked({ code: 1 })]);
     expect(logged.join()).toContain("couldn't be written down");
@@ -152,7 +152,7 @@ describe("savePromptLimit", () => {
   });
 
   it("doesn't ask the router when the change can't be written down", async () => {
-    vi.spyOn(db.auditLog, "create").mockRejectedValue(new Error("made-up"));
+    vi.spyOn(db.auditLog, "createManyAndReturn").mockRejectedValue(new Error("made-up"));
     const fetcher = answers(took);
     expect(await savePromptLimit(db, router, { actorId: staff, ...change }, fetcher)).toMatchObject({ ok: false, status: 503 });
     expect(fetcher).not.toHaveBeenCalled();

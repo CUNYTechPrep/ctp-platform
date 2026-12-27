@@ -19,6 +19,7 @@ import { can } from "../permissions";
 import { rolesOf } from "../roles";
 import type { dropSchema } from "./cohorts";
 import { keepsKeysWithout } from "./dropped";
+import { writeAudit } from "../admin/write-audit";
 
 type Reads = Db | Prisma.TransactionClient;
 type No = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
@@ -76,7 +77,7 @@ export async function dropFellow(db: Db, { router, readUse }: { router: Router |
     const more = (await keepsKeysWithout(tx, userId, cohortId, now)) ? [] : (await keysOf(tx, userId)).filter((id) => !keys.includes(id));
     if (more.length > 0) return no(409, `They got another key just now. ${STILL} Try again. ${paused(done)}`);
     await tx.cohortMembership.update({ where: { userId_cohortId: { userId, cohortId } }, data: { droppedAt: now, droppedById: actorId } });
-    await tx.auditLog.create({ data: { actorId, action: "cohort.dropped", targetType: "user", targetId: userId, metadata: { cohortId, keys: done.length } } });
+    await writeAudit(tx, { actorId, action: "cohort.dropped", targetType: "user", targetId: userId, metadata: { cohortId, keys: done.length } });
     return { ok: true, keys: done.length, stillPaused: 0 };
   });
 }
@@ -88,7 +89,7 @@ export async function undoDrop(db: Db, router: Router | null, asked: Asked, fetc
     const last = await refusal(tx, asked, false);
     if (last) return last;
     await tx.cohortMembership.update({ where: { userId_cohortId: { userId, cohortId } }, data: { droppedAt: null, droppedById: null } });
-    await tx.auditLog.create({ data: { actorId, action: "cohort.drop_undone", targetType: "user", targetId: userId, metadata: { cohortId } } });
+    await writeAudit(tx, { actorId, action: "cohort.drop_undone", targetType: "user", targetId: userId, metadata: { cohortId } });
     return null;
   });
   if (result) return result;

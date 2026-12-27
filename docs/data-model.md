@@ -65,7 +65,7 @@ erDiagram
   organization_memberships { text id PK text userId FK text organizationId FK text title }
   partner_cohorts { text userId PK text cohortId PK }
   invitations { text id PK text email text githubLogin text githubId enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
-  audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata }
+  audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata text scopes }
 ```
 
 ## Tables
@@ -154,12 +154,13 @@ twice, other roles without a main one, and `EPL_PARTNER` with `FELLOW` or `STAFF
 
 ## Audit log
 
-Staff read `audit_logs` at `/admin/audit`, newest first, by person, kind and day. Nothing in the
+Staff read `audit_logs` at `/admin/audit`, newest first, by person, kind, day and what it's about. Nothing in the
 platform changes or deletes a row, except that `actorId` becomes null when the account is deleted.
 
 When you add something that staff, a TA, an instructor or the platform changes for someone else:
 
-1. Write the row in the same transaction as the change, so there's never one without the other.
+1. Write the row with `writeAudit()` or `writeAudits()` (`lib/admin/write-audit.ts`), and nothing else: a test fails for
+   code that writes to the table itself. Do it in the same transaction as the change, so there's never one without the other.
    When the change is in another service, write one before you ask it (`…_asked`) and one for what
    came of it, with the id of the first in `metadata.asked`. A name that ends in `_refused` is a no.
 2. Name it `<thing>.<what_happened>`. `targetType` and `targetId` are who or what it was done to.
@@ -170,9 +171,23 @@ When you add something that staff, a TA, an instructor or the platform changes f
    without them. The page shows such an action too, with the names of its fields and not their values,
    because nobody has checked what's in them.
 
+5. Say in `lib/admin/audit-scopes.ts` what it's about, or it's for Admins only.
+
+### Who reads what
+
+`scopes` has what an entry is about, as it was when it was written. `lib/admin/audit-scopes.ts` decides that, and what each
+reader gets. `lib/admin/audit-log.ts` puts it in every query, also for a search and the filters.
+
+| Scope | On entries about | Read by |
+| --- | --- | --- |
+| `track:WEB_DEV`, `track:DATA_SCIENCE` | The badges, roles, keys and track of that track's fellows. Someone without a track has both. Homework and sections are web dev's | The staff of the track |
+| `cohorts` and `cohort:<id>` | Cohorts: who is in them, their partners, drops, and inviting fellows | Whoever has `cohorts.manage` |
+| `account:<id>` | A model account: its settings and owners, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
+| None | Staff roles, router limits, keys of staff, and everything from before there were scopes | Admins |
+
 What someone does with their own work or profile isn't in it. `lib/admin/audit-log.ts` looks the names
-up when the page is read. A page took 5 to 50 ms with 300,000 rows on a laptop, so it has no index
-of its own.
+up when the page is read. Without scopes a page took 5 to 50 ms with 300,000 rows on a laptop. The scopes have an
+index of their own.
 
 ## Running locally against Postgres
 

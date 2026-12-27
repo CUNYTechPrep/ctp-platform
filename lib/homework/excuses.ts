@@ -6,6 +6,7 @@ import type { Db } from "../auth/store";
 import { canReadSubmission, type HomeworkPlace, type HomeworkViewer } from "./access";
 import { openTo } from "./fellow";
 import { lockFellow } from "./hints";
+import { writeAudit } from "../admin/write-audit";
 
 type Who = { place: HomeworkPlace; userId: string; itemId: string };
 
@@ -63,7 +64,7 @@ export async function answerExcuse(db: Db, viewer: HomeworkViewer, id: string, {
     const { count } = await tx.excuseRequest.updateMany({ where: { id, askedAt }, data: { status, decidedById: viewer.userId, decidedAt: now } });
     if (!before || count !== 1) return "changed";
     // Never the reason: it can be private, and it goes away when the work is turned in.
-    await tx.auditLog.create({ data: { actorId: viewer.userId, action: approve ? "excuse.approved" : "excuse.declined", targetType: "user", targetId: request.userId, metadata: { itemId: request.itemId, from: before.status, to: status } } });
+    await writeAudit(tx, { actorId: viewer.userId, action: approve ? "excuse.approved" : "excuse.declined", targetType: "user", targetId: request.userId, metadata: { itemId: request.itemId, from: before.status, to: status } });
     return "answered";
   });
 }

@@ -1,5 +1,6 @@
 import type { Db } from "../auth/store";
 import { lockCohort, LONG_WRITE } from "./long-write";
+import { writeAudit } from "../admin/write-audit";
 
 /**
  * Shows a draft version to fellows, with its settings. Fellows who already
@@ -26,7 +27,7 @@ export async function publishVersion(db: Db, versionId: string, actorId: string 
     if (opensAfterId && !(await tx.homeworkVersion.findFirst({ where: { itemId: opensAfterId, publishedAt: { not: null } }, select: { id: true } }))) return "opens-after";
     await tx.homeworkVersion.update({ where: { id: versionId }, data: { publishedAt: new Date() } });
     await tx.homeworkItem.update({ where: { id: version.itemId }, data: { diagrams: version.diagrams, hintsOn: version.hintsOn, interviewerOn: version.interviewerOn } });
-    await tx.auditLog.create({ data: { action: "homework.published", actorId, targetType: "homework_item", targetId: version.itemId, metadata: { version: version.number } } });
+    await writeAudit(tx, { action: "homework.published", actorId, targetType: "homework_item", targetId: version.itemId, metadata: { version: version.number } });
     return "published";
     // It can have a long import to wait for.
   }, LONG_WRITE);

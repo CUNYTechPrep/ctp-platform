@@ -9,6 +9,7 @@ import { ROLE_LABELS } from "../roles";
 import { SENDER, senderMayGive } from "../admin/scope";
 import { invitationLink } from "./link";
 import { statusWhere } from "./status";
+import { writeAudit } from "../admin/write-audit";
 
 /** For an open invitation that lets nobody in. */
 const SENDER_CANT = "Whoever sent this invitation can't give that role now. Revoke it and invite them again.";
@@ -84,7 +85,7 @@ export async function emailInvitations(
     }
     result.sent.push(id);
     try {
-      await db.auditLog.create({ data: { actorId, action: "invitation.emailed", targetType: "invitation", targetId: id, metadata: { role, email } } });
+      await writeAudit(db, { actorId, action: "invitation.emailed", targetType: "invitation", targetId: id, metadata: { role, email } });
     } catch {
       console.error("invitations: an email was sent, but its audit row was not saved");
       result.stopped = "The last email went out, but the platform couldn't save that it did. Send the rest in a few minutes.";

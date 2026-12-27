@@ -11,6 +11,7 @@ import type { Backends } from "./backends";
 import type { Router } from "./create-router-key";
 import { makeChange, nextToKeys, type SaveResult } from "./router-change";
 import { accountIdSchema, NOT_SET_UP, readBackends, toBackends } from "./router-backends";
+import { writeAudit } from "../admin/write-audit";
 
 export const ownerSchema = z.strictObject({ backend: accountIdSchema, userId: z.string().min(1).max(64), owner: z.boolean() });
 
@@ -55,7 +56,7 @@ export async function setOwner(db: Db, router: Router | null, { actorId, backend
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     if (owner && !(await tx.user.findFirst({ where: { id: userId, ...canOwn() }, select: { id: true } }))) return { ok: false, status: 409, message: "Only someone with the EPL Partner role and an open account can be an owner." };
     const { count } = owner ? await tx.backendOwner.createMany({ data: [{ backend, userId }], skipDuplicates: true }) : await tx.backendOwner.deleteMany({ where: { backend, userId } });
-    if (count > 0) await tx.auditLog.create({ data: { actorId, action: owner ? "router_backend.owner_added" : "router_backend.owner_removed", targetType: "user", targetId: userId, metadata: { backend } } });
+    if (count > 0) await writeAudit(tx, { actorId, action: owner ? "router_backend.owner_added" : "router_backend.owner_removed", targetType: "user", targetId: userId, metadata: { backend } });
     return { ok: true };
   });
 }

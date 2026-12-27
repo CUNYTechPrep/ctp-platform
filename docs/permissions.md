@@ -15,7 +15,8 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `help.view` | See what AI help the fellows they look after used |
 | `tokens.view` | See what the platform used, and the keys they look after |
 | `use.everyone` | See what everyone used, whatever their track |
-| `audit.view` | Read the audit log |
+| `audit.view` | Read the audit log of the tracks and cohorts they look after |
+| `audit.all` | Read the whole audit log |
 | `web_dev.fellows` | Look after web dev fellows: badges and router keys |
 | `web_dev.staff` | Add and remove web dev staff |
 | `data_science.fellows` | Look after data science fellows: badges and router keys |
@@ -30,16 +31,17 @@ every profile. The rest comes from their **staff roles**, which add up:
 
 | Staff role | What it's for |
 | --- | --- |
-| Admin | Staff roles, router limits, accounts that pay, removed accounts, the keys of staff. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
-| Web dev staff, Data science staff | The badges and router keys of that track's fellows |
+| Admin | Staff roles, router limits, accounts that pay, removed accounts, the keys of staff, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
+| Web dev staff, Data science staff | The badges and router keys of that track's fellows, and what the audit log has about them |
 | Program staff | Mentors, alumni and partners |
-| Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)) |
+| Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)), and what the audit log has about cohorts |
 
 - **Whose fellow:** the tracks they're in now, and it takes the staff of every one of them. A cohort that's over doesn't count. A fellow without a track is for the staff of either
 - **A fellow's track** is changed by the staff of the track they leave and the one they join. `mayMoveTrack()` says so
 - **What one person used** of Claude's help or with their keys is for that person, the staff who handle their keys, and Admins. Everyone with `tokens.view` sees what the whole platform used. `useSeenOf()` in `lib/admin/scope.ts` and `lib/ai/keys-seen.ts` pick what goes to a page
+- **The audit log** shows each reader what they look after ([data-model.md](data-model.md#who-reads-what)). `audit.view` on its own, without a track or cohorts, shows nothing
 - **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model account. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
-- **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `router.limits` and `router.accounts` come only with Admin
+- **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `audit.all`, `router.limits` and `router.accounts` come only with Admin
 - **Nobody gives themselves more**, and there's always an Admin. Anyone can give up something of their own
 - **Someone with `web_dev.staff` or `data_science.staff`** adds and removes that track's staff on `/admin/tracks/web-dev` or `/admin/tracks/data-science`, and can't pass that on
 - **An invitation** gives its role only while whoever sent it could still give that role. Staff see on `/admin/invitations` when one doesn't work anymore

@@ -114,15 +114,15 @@ describe("createRouterKey", () => {
   });
 
   it("makes no key when it can't be written down first", async () => {
-    vi.spyOn(db.auditLog, "create").mockRejectedValue(new Error(KEY));
+    vi.spyOn(db.auditLog, "createManyAndReturn").mockRejectedValue(new Error(KEY));
     const fetcher = good(`${RUN}-x`);
     expect(await create("ben", fetcher)).toMatchObject({ ok: false, status: 503, message: expect.stringContaining("no key was made") });
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("still gives the key when the database stops after the router made it", async () => {
-    const write = db.auditLog.create.bind(db.auditLog);
-    vi.spyOn(db.auditLog, "create").mockImplementationOnce(write).mockRejectedValue(new Error(KEY));
+    const write = db.auditLog.createManyAndReturn.bind(db.auditLog);
+    vi.spyOn(db.auditLog, "createManyAndReturn").mockImplementationOnce(write).mockRejectedValue(new Error(KEY));
     vi.spyOn(db, "$transaction").mockRejectedValue(new Error(KEY));
     expect(await create("ana", good(`${RUN}-y`))).toEqual({ ok: true, key: KEY, linked: false, recorded: false, expires: null });
   });

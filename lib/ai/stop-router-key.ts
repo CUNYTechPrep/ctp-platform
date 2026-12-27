@@ -12,6 +12,7 @@ import type { Router } from "./create-router-key";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { tooMuch, type Refused } from "./router-change";
 import { refusalFor, routerIdSchema } from "./router-keys";
+import { writeAudit } from "../admin/write-audit";
 
 const TIMEOUT_MS = 10_000;
 
@@ -39,7 +40,7 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
   }
   // Written down before the router is asked, so there's no change without a record of who asked for it.
   // What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
-  const write = (action: string, more: { asked?: string } = {}) => db.auditLog.create({ data: { actorId, action, targetType: "router_key", targetId: routerId, metadata: { routerId, state, ...more } }, select: { id: true } });
+  const write = (action: string, more: { asked?: string } = {}) => writeAudit(db, { actorId, action, targetType: "router_key", targetId: routerId, metadata: { routerId, state, ...more } });
   let asked: string;
   try {
     asked = (await write("router_key.change_asked")).id;

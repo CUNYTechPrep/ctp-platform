@@ -84,6 +84,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Homework access goes through `lib/homework/access.ts`.** A fellow sees their own work, a TA sees their section, an instructor sees all of them. Hint notes, written hints and the interviewer's notes are staff only, and `lib/homework/staff-notes.ts` is their one reader. See `docs/homework.md`.
 - **Help pages are in `content/docs`.** When you change how a feature works, change its page. Examples there use our real components with made-up data and never call an API. See `docs/help-pages.md`.
 - **Cohorts change in `lib/cohorts`.** What fellows can do starts with `fellowPlace()`, and lists of fellows leave out the ones who were dropped (`lib/cohorts/dropped.ts`). Which cohorts an EPL partner works with decides whose names they see, so it's in `partner_cohorts` and never comes from an invitation. See `docs/cohorts.md`.
+- **The audit log is written with `writeAudit()`** (`lib/admin/write-audit.ts`), which also saves what an entry is about. That decides who reads it. See `docs/data-model.md`.
 - **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The platform data teams read production only through the masked `analytics` views, which give counts and not what one person did. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done

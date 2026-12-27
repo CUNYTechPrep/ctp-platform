@@ -21,6 +21,7 @@ import { accountsIn, type ImportRow } from "./import-rows";
 import { placementProblem } from "./placement";
 import { invitationExpiry, type ImportInput } from "./schema";
 import { statusWhere } from "./status";
+import { writeAudits } from "../admin/write-audit";
 
 export type ImportResult = { ok: true; saved: boolean; rows: ImportRow[]; seen: string } | { ok: false; status: 400 | 403 | 409; message: string };
 
@@ -90,15 +91,13 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
         data: invited.map((email) => ({ email, role, cohortId, organizationId, invitedById: actorId, expiresAt })),
         select: { id: true, email: true },
       });
-      await tx.auditLog.createMany({
-        data: created.map(({ id, email }) => ({
-          actorId,
-          action: "invitation.created",
-          targetType: "invitation",
-          targetId: id,
-          metadata: { role, email, githubLogin: null, cohortId, organizationId, expiresAt: expiresAt.toISOString(), source: "csv" },
-        })),
-      });
+      await writeAudits(tx, created.map(({ id, email }) => ({
+        actorId,
+        action: "invitation.created",
+        targetType: "invitation",
+        targetId: id,
+        metadata: { role, email, githubLogin: null, cohortId, organizationId, expiresAt: expiresAt.toISOString(), source: "csv" },
+      })));
     }
     const adding = rows.flatMap((row) => (row.will === "add" ? [{ userId: accounts.get(row.email)!.id, from: row.roles, to: [...row.roles, role] }] : []));
     if (adding.length > 0) await writeRoles(tx, { actorId, source: "csv", changes: adding });

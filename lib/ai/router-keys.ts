@@ -11,6 +11,7 @@ import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import type { Who } from "../permissions";
 import { payingPartnersAccount, recordNewHolder } from "./backend-keys";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
+import { writeAudits } from "../admin/write-audit";
 
 /** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
 export const KEY_KINDS = ["CODE", "MODELS"] as const;
@@ -94,12 +95,10 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { act
     else if (userId) id = (await tx.routerKey.create({ data: { routerId, kind, userId }, select: { id: true } })).id;
     await recordNewHolder(tx, routerId);
     const metadata = { keyId: id, routerId };
-    await tx.auditLog.createMany({
-      data: [
-        ...(before ? [{ actorId, action: "router_key.taken_off", targetType: "user", targetId: before.userId, metadata }] : []),
-        ...(userId ? [{ actorId, action: "router_key.given", targetType: "user", targetId: userId, metadata }] : []),
-      ],
-    });
+    await writeAudits(tx, [
+      ...(before ? [{ actorId, action: "router_key.taken_off", targetType: "user", targetId: before.userId, metadata }] : []),
+      ...(userId ? [{ actorId, action: "router_key.given", targetType: "user", targetId: userId, metadata }] : []),
+    ]);
     return { ok: true };
   });
 }

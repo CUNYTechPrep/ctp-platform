@@ -7,6 +7,7 @@ import { setKeyState } from "../ai/stop-router-key";
 import type { Db } from "../auth/store";
 import { statusWhere } from "../invitations/status";
 import { storedAccess } from "../permissions";
+import { writeAudit, writeAudits } from "./write-audit";
 
 type Tx = Prisma.TransactionClient;
 
@@ -45,7 +46,7 @@ export async function endStaffAccess(tx: Tx, actorId: string, userId: string): P
   if (!row) return;
   await tx.staffAccess.delete({ where: { userId } });
   const { staffRoles, extraPermissions } = storedAccess(row);
-  if (staffRoles.length + extraPermissions.length > 0) await tx.auditLog.create({ data: { actorId, action: "user.staff_access_changed", targetType: "user", targetId: userId, metadata: { from: [...staffRoles, ...extraPermissions], to: [] } } });
+  if (staffRoles.length + extraPermissions.length > 0) await writeAudit(tx, { actorId, action: "user.staff_access_changed", targetType: "user", targetId: userId, metadata: { from: [...staffRoles, ...extraPermissions], to: [] } });
 }
 
 /** Revokes these open invitations, with an entry in the audit log for each. */
@@ -55,5 +56,5 @@ export async function revokeInvitations(tx: Tx, actorId: string, where: Prisma.I
     data: { revokedAt: now },
     select: { id: true, role: true, email: true, githubLogin: true },
   });
-  await tx.auditLog.createMany({ data: revoked.map(({ id, ...invitation }) => ({ actorId, action: "invitation.revoked", targetType: "invitation", targetId: id, metadata: invitation })) });
+  await writeAudits(tx, revoked.map(({ id, ...invitation }) => ({ actorId, action: "invitation.revoked", targetType: "invitation", targetId: id, metadata: invitation })));
 }

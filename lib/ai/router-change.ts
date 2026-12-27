@@ -7,6 +7,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { backendName, type Fit } from "./backends";
 import type { Router } from "./create-router-key";
+import { writeAudit } from "../admin/write-audit";
 
 export type Refused = { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true };
 export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[] } | Refused;
@@ -80,7 +81,7 @@ export async function checkChange(router: Router, { address, body, problems }: P
  */
 export async function makeChange(db: Db, router: Router, { address, body, audit, actions, problems, check }: Change, fetcher: typeof fetch): Promise<SaveResult> {
   const { metadata, ...who } = audit;
-  const write = (action: string, more: { asked?: string } = {}) => db.auditLog.create({ data: { ...who, action, metadata: { ...metadata, ...more } }, select: { id: true } });
+  const write = (action: string, more: { asked?: string } = {}) => writeAudit(db, { ...who, action, metadata: { ...metadata, ...more } });
   let asked: string;
   try {
     asked = (await write(actions.asked)).id;

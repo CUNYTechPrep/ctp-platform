@@ -10,6 +10,7 @@ import { stopsAfter } from "./key-dates";
 import { setKeyState } from "./stop-router-key";
 import { checkChange, tooMuch, type Refused, type SaveResult } from "./router-change";
 import { KEY_KINDS, linkKey, refusalFor, routerIdSchema, type KeyKind } from "./router-keys";
+import { writeAudit } from "../admin/write-audit";
 
 const TIMEOUT_MS = 10_000;
 
@@ -78,7 +79,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // The router puts key names in its logs, so there's no name of a person in it. It's in our record too, so a
   // key without a clear answer can be found in the router.
   const name = `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
-  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}) => db.auditLog.create({ data: { actorId, action, targetType: "user", targetId: userId, metadata: { kind, name, lastDay, ...more } }, select: { id: true } });
+  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}) => writeAudit(db, { actorId, action, targetType: "user", targetId: userId, metadata: { kind, name, lastDay, ...more } });
   // Written down before the router is asked, so there's no key without a record of who asked for it.
   let asked: string;
   try {

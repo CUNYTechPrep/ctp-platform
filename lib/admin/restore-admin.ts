@@ -5,6 +5,7 @@ import type { Db } from "../auth/store";
 import { STAFF_ACCESS, storedAccess } from "../permissions";
 import { rolesOf } from "../roles";
 import { tidyAccess } from "./staff-access";
+import { writeAudit } from "./write-audit";
 
 export type RestoreResult = { ok: true; name: string; /** False when they were an Admin already. */ changed: boolean } | { ok: false; message: string };
 
@@ -20,7 +21,7 @@ export async function restoreAdmin(db: Db, githubLogin: string, { save }: { save
     if (save) {
       const to = tidyAccess({ ...from, staffRoles: [...from.staffRoles, "ADMIN"] });
       await tx.staffAccess.upsert({ where: { userId: user.id }, update: to, create: { userId: user.id, ...to } });
-      await tx.auditLog.create({ data: { actorId: null, action: "user.staff_access_changed", targetType: "user", targetId: user.id, metadata: { from: [...from.staffRoles, ...from.extraPermissions], to: [...to.staffRoles, ...to.extraPermissions] } } });
+      await writeAudit(tx, { actorId: null, action: "user.staff_access_changed", targetType: "user", targetId: user.id, metadata: { from: [...from.staffRoles, ...from.extraPermissions], to: [...to.staffRoles, ...to.extraPermissions] } });
     }
     return { ok: true, name: user.name, changed: true };
   });
