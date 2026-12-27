@@ -25,6 +25,10 @@ async function make({ url, name }: { url: string; name: string }) {
     const { rowCount } = await client.query("select 1 from pg_database where datname = $1", [name]);
     // Another run can make it at the same moment.
     if (!rowCount) await client.query(`create database ${client.escapeIdentifier(name)}`).catch((error: { code?: string }) => { if (!ALREADY_THERE.has(error.code ?? "")) throw error; });
+    // Postgres can compile a long query before it runs it. How long a query seems depends on what it last counted in the
+    // tables, and tests fill and empty those all the time. So a search that takes a millisecond sometimes took seconds, and
+    // the tests that search for people ran out of time. It's only for speed, so it can stay on where it can't be turned off.
+    await client.query(`alter database ${client.escapeIdentifier(name)} set jit = off`).catch(() => {});
   } finally {
     await client.end().catch(() => {});
   }
