@@ -52,10 +52,10 @@ export const Staff: Story = {
     // A key that's gone from the router's list still shows, so staff can take it off.
     await expect(partner.getByText("Key 9")).toBeVisible();
     await expect(card(canvasElement, "Main Claude account").getByText("CTP")).toBeVisible();
-    // An Admin only gives a staff member's backend another owner.
+    // An Admin adds keys to a staff member's backend, and gives it another owner.
     const staff = card(canvasElement, "Example staff backend");
-    await expect(staff.getByText("Only they can change it")).toBeVisible();
-    await expect(staff.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Change owner of Example staff backend"]);
+    await expect(staff.getByText("Admins can only add keys")).toBeVisible();
+    await expect(staff.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Change owner of Example staff backend", "Add key to Example staff backend"]);
     const left = card(canvasElement, "Example without an owner");
     await expect(left.getByText(/It needs an owner/)).toBeVisible();
     await expect(left.queryByRole("button", { name: /^(Edit|Add key)/ })).toBeNull();
