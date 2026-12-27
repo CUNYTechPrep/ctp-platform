@@ -20,7 +20,7 @@ export type CsvEmails = {
 type Row = { line: number; cells: string[] };
 
 /** Rows of a comma-separated file. A quoted cell can hold commas, line breaks and doubled quotes. Blank rows are dropped. */
-function parseRows(text: string): Row[] {
+export function readCsvRows(text: string): Row[] {
   const rows: Row[] = [];
   let cells: string[] = [];
   let cell = "";
@@ -67,7 +67,7 @@ function emailHeading(cells: string[]): number {
 }
 
 export function readCsvEmails(text: string): CsvEmails | { error: string } {
-  const rows = parseRows(text);
+  const rows = readCsvRows(text);
   const first = rows[0];
   if (!first) return { error: "This file is empty." };
 
