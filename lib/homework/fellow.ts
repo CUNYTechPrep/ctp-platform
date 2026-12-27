@@ -70,8 +70,8 @@ export const openTo = (place: HomeworkPlace, userId: string) =>
 
 const newestPublished = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } as const;
 
-const pickWork = (row: Parameters<typeof toWork>[0]) => {
-  const { body, claims, drafts, answers } = toWork(row);
+const pickWork = (...saved: Parameters<typeof toWork>) => {
+  const { body, claims, drafts, answers } = toWork(...saved);
   return { body, claims, drafts, answers };
 };
 
@@ -268,7 +268,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       submittedAt: submission.submittedAt,
       updatedAt: submission.updatedAt,
       saveId: submission.saveId,
-      ...pickWork(submission),
+      ...pickWork(submission, item.diagrams),
     },
   };
 }

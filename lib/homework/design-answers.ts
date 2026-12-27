@@ -3,7 +3,8 @@
 import { z } from "zod";
 
 import { MAX_DIAGRAMS, MAX_EXPLANATION_CHARS } from "./design-limits";
-import { DIAGRAM_KINDS, DIAGRAM_MAX_BYTES, diagramSchema, type Diagram, type DiagramKind } from "./diagram";
+import { DIAGRAM_MAX_BYTES, diagramSchema, type Diagram } from "./diagram";
+import { kindsOf, ownType, typeOf } from "./diagram-types";
 import type { DiagramPiecesName } from "./problem-files";
 
 export type DesignAnswer = { title: string; diagram: Diagram; explanation: string };
@@ -20,16 +21,13 @@ export const designAnswersSchema = z
   )
   .max(MAX_DIAGRAMS, `Up to ${MAX_DIAGRAMS} diagrams.`);
 
-/** The kinds of box a fellow can add on this problem. */
-export function allowedKinds(pieces: DiagramPiecesName): DiagramKind[] {
-  if (pieces === "NONE") return [];
-  return pieces === "TABLES" ? ["table"] : DIAGRAM_KINDS.filter((kind) => kind !== "store");
-}
-
-/** Whether every box is of a kind this problem allows, and none pretends to be part of an app map. */
+/** Whether every box is of a kind its diagram's type has, and none pretends to be part of an app map. */
 export function usesAllowedKinds(answers: DesignAnswer[], pieces: DiagramPiecesName): boolean {
-  const allowed = new Set(allowedKinds(pieces));
-  return answers.every(({ diagram }) => diagram.nodes.every(({ data }) => allowed.has(data.kind) && !data.youAreHere && !data.alreadyWritten));
+  const own = ownType(pieces);
+  return answers.every(({ diagram }) => {
+    const allowed = own ? kindsOf(typeOf(diagram, own)) : [];
+    return diagram.nodes.every(({ data }) => allowed.includes(data.kind) && !data.youAreHere && !data.alreadyWritten);
+  });
 }
 
 /** What still has to be done before the drawings can be turned in, or null. */

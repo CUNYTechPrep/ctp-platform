@@ -244,6 +244,7 @@ something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's 
   that draws never has the facts or anything else staff wrote.
 - “There's a server that saves the photo” is drawn, “should there be a cache?” is answered, and a message can be both. When it can't tell, it answers and asks. “What should I draw?” gets a question back.
 - With a few diagrams, the page sends which one is open (`openDiagram`) and Haiku says which one the message is about (`diagram`). It names another one only when they do. When it can't tell, it asks and nothing is drawn. The server sends the number back, and the page opens that tab.
+- Haiku reads each diagram's type. For a piece of a system on a diagram for tables, it draws nothing and points at the button that adds one for a system.
 - A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used.
 - The interviewer sees the drawing in their saved work, and the last changes they didn't put in (`notPutIn`), which come from the page.
 - A message counts once toward the messages. It counts toward the 30 drawings a day only when it's drawn. Each of the two asks takes one of the 150.
@@ -256,8 +257,9 @@ something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's 
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
 **Design exercises** (`diagrams: tables` or `true`) are answered with drawings and never with photos: one to
-five, each with a title and what it shows. `diagrams` in `problem.md` says which
-pieces a fellow can add (`lib/homework/design-answers.ts`). With `false`, a writing exercise is only a text box. Fellows draw by
+five, each with a title and what it shows. Each has a type, `tables` or `system`, which is saved with it (`diagram.type`) and says which
+pieces a fellow can add and what the chat draws (`lib/homework/diagram-types.ts`). `diagrams` in `problem.md` is the type of the first one, and of any
+that was saved without a type. Any design exercise can have both. An empty one can still change. A new type goes in that file. With `false`, a writing exercise is only a text box. Fellows draw by
 describing it or by hand, as below (`components/homework/diagram-editor.tsx`). Moving a box saves, and doesn't count as a
 change for the next hint. A drawing is turned in with something in it and
 something written under it. After that it's like any other work: it can change
