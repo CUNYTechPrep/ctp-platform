@@ -328,7 +328,7 @@ export const Teaches: Story = {
 
 const batch: BatchChoices = {
   backends: [
-    { id: "anthropic:main", name: "Main Claude account", why: null },
+    { id: "anthropic:main", name: "Main Anthropic account", why: null },
     { id: "anthropic:second", name: "Second account", why: null },
     { id: "anthropic:example", name: "Example account", why: "It needs an owner first." },
   ],
@@ -345,7 +345,7 @@ const choices: FilterChoices = {
   staff: [{ value: "ADMIN", label: "Admin" }],
   can: [{ value: "billing.view", label: "See the billing report: what Workers AI and the calls to Anthropic cost" }],
   key: [{ value: "yes", label: "Has a key" }, { value: "no", label: "No key" }],
-  backend: [{ value: "anthropic:main", label: "Main Claude account" }],
+  backend: [{ value: "anthropic:main", label: "Main Anthropic account" }],
 };
 const plan = (id: string, name: string, skip: string | null = null, now: string | null = "The usual ones"): BatchPlan => ({ id, name, now, skip });
 const looked = [plan("maya", "Maya Okafor"), plan("priya", "Priya Nair", "They have no key of their own that works.", null)];

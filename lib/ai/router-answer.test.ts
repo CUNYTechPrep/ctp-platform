@@ -43,7 +43,7 @@ it("asks one that has the accounts, or the monthly limit for Claude", async () =
 });
 
 it("says which account a refusal is about", async () => {
-  const over = [{ backend: "anthropic:abc", name: "Claude account abc", kind: "over" as const, keysTotal: 70, limit: 60, withFailover: 60, over: 10 }];
+  const over = [{ backend: "anthropic:abc", name: "Anthropic account abc", kind: "over" as const, keysTotal: 70, limit: 60, withFailover: 60, over: 10 }];
   const response = await refusalResponse({ ok: false, status: 409, message: "No.", over });
   expect([response.status, await response.json()]).toEqual([409, { error: "conflict", message: "No.", over }]);
   expect(await (await refusalResponse({ ok: false, status: 503, message: "No." })).json()).toEqual({ error: "unavailable", message: "No." });

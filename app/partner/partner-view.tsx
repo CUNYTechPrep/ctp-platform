@@ -24,7 +24,7 @@ function shareInWords(share: Share): { value: string; more: string } {
 
 /** The first page about the account an EPL partner owns: how much of it is used, and its limits. */
 export const PartnerView = ({ page }: ViewProps<"account">) => (
-  <PartnerFrame page={page} part="account" title="Your Claude account" description="The account you own: about how much of it is used, and your limit.">
+  <PartnerFrame page={page} part="account" title="Your AI account" description="The account you own: about how much of it is used, and your limit.">
     {({ id, name, share, ctpLimit, ownLimit, holds, tooLow }) => (
       <>
         <Section id="account" title={name} body="What's used is worked out once a day, in steps of 10%, so a new limit counts from the next day. You see it when at least five fellows used the account this month. Months start on the 1st, at midnight UTC.">
