@@ -48,7 +48,7 @@ function Names({ label, plans, line }: { label: string; plans: BatchPlan[]; line
   if (plans.length === 0) return null;
   return (
     <div className="grid gap-2">
-      <h3 id={id} className="text-sm font-medium">{label}</h3>
+      <p id={id} className="text-sm font-medium">{label}</p>
       {/* It scrolls, so the keyboard has to get there. */}
       <div role="group" aria-labelledby={id} tabIndex={0} className="max-h-44 overflow-y-auto rounded-md border border-border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <ul className="divide-y divide-border text-sm">
