@@ -8,7 +8,7 @@
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": { "baseURL": "{env:CTP_CODING_URL}", "apiKey": "{env:CTP_CODING_KEY}" },
       "models": {
-        "code": { "modelID": "code", "name": "CTP coding", "limit": { "context": 104096, "input": 100000, "output": 4096 } }
+        "code": { "modelID": "code", "name": "CTP coding", "limit": { "context": 116384, "input": 100000, "output": 16384 } }
       }
     }
   },
