@@ -5,8 +5,8 @@ import { OWN_PROFILE } from "@/lib/auth/redirect";
 
 export const dynamic = "force-dynamic";
 
-// Where signing in ends. The address of a profile isn't known before that, so this
-// sends each person on to their own.
+// For links that are the same for everyone, as in the help pages. It sends each person
+// on to their own profile.
 export default async function OwnProfilePage() {
   const { profile } = await requireUser(OWN_PROFILE);
   redirect(`/people/${profile.publicId}`);

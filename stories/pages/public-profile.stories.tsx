@@ -20,10 +20,8 @@ const full = {
   organizations: [{ key: "partner-co", name: "Partner Co", detail: "Member" }],
   isOwner: false,
   badges: [],
-  visibilityNote: null,
-  homework: null,
-  helpUse: null,
-  agentLogs: null,
+  visibilityNote: null as string | null,
+  privatePage: null as { href: string; text: string } | null,
 };
 
 const meta = {
@@ -42,7 +40,8 @@ export const Visitor: Story = {
     await expect(canvas.getByRole("heading", { level: 1, name: "Maya Okafor" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "GitHub" })).toHaveAttribute("rel", "noopener noreferrer nofollow");
     await expect(canvas.queryByRole("link", { name: "Edit your profile" })).toBeNull();
-    await expect(canvas.queryByText(/homework/i)).toBeNull();
+    await expect(canvas.queryByRole("link", { name: "Your dashboard" })).toBeNull();
+    await expect(canvas.queryByText(/homework|visible to/i)).toBeNull();
   },
 };
 
@@ -51,7 +50,8 @@ export const Owner: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Edit your profile" })).toHaveAttribute("href", "/me/profile");
-    await expect(canvas.getByText("Visible to signed-in platform members.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Your dashboard" })).toHaveAttribute("href", "/me");
+    await expect(canvas.getByText(/the way others see it. Visible to signed-in platform members\./)).toBeVisible();
   },
 };
 
@@ -74,24 +74,18 @@ export const MinimalProfile: Story = {
   },
 };
 
-/** What a fellow sees on their own profile. For other people `homework` is null, and there's nothing about it. */
-export const WithTheirHomework: Story = {
-  args: {
-    isOwner: true,
-    visibilityNote: "anyone, including signed-out visitors",
-    homework: { own: true, todo: [], items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE", state: "turned-in", at: new Date("2027-02-03T17:00:00Z"), href: "/homework/week/1/longest-name", shared: null }] },
-  },
+/** For someone who looks after this fellow. What they find there is on a page of its own. */
+export const ForTheirInstructor: Story = {
+  args: { privatePage: { href: "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11/private", text: "Homework and AI help" } },
   play: async ({ canvasElement }) => {
-    const homework = within(within(canvasElement).getByRole("region", { name: "Homework" }));
-    await expect(homework.getByText(/Nobody but you, your TA/)).toBeVisible();
-    await expect(homework.getByRole("link", { name: "The longest name on the list" })).toHaveAttribute("href", "/homework/week/1/longest-name");
+    await expect(within(canvasElement).getByRole("link", { name: "Homework and AI help" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11/private");
   },
 };
 
 const fe2 = { kind: "LEVEL" as const, label: "FE2", picture: "/badges/fe2.webp", shown: true };
 const devops = { kind: "DEVOPS" as const, label: "DevOps", picture: "/badges/devops.webp", shown: true };
 
-/** What others see: only the badges the fellow shows. */
+/** Only the badges the fellow shows, for the fellow too. */
 export const WithBadges: Story = {
   args: { badges: [fe2, devops] },
   play: async ({ canvasElement }) => {
@@ -102,18 +96,5 @@ export const WithBadges: Story = {
     // The picture says what it is, and what it means.
     await expect(within(badges[0]!).getByRole("img", { name: "Fellow Engineer 2 badge" })).toHaveAccessibleDescription("Level 2 of 4 on the Fellow Engineer ladder. CTP staff give it.");
     await expect(within(badges[1]!).getByRole("img", { name: "DevOps badge" })).toHaveAccessibleDescription("For the DevOps role on a team. CTP staff give it.");
-    await expect(canvas.queryByText(/You choose which ones/)).toBeNull();
-  },
-};
-
-/** Their own profile, with one that others don't see. */
-export const OneBadgeHidden: Story = {
-  args: { isOwner: true, badges: [fe2, { ...devops, shown: false }] },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const badges = within(canvas.getByRole("list", { name: "Badges" })).getAllByRole("listitem");
-    await expect(within(badges[0]!).queryByText("Only you see this")).toBeNull();
-    await expect(within(badges[1]!).getByText("Only you see this")).toBeVisible();
-    await expect(canvas.getByText(/You choose which ones others see/)).toBeVisible();
   },
 };

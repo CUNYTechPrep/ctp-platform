@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { safeNextPath } from "./redirect";
+
+import { AFTER_SIGN_IN, safeNextPath } from "./redirect";
+
+it("ends signing in on the dashboard", () => {
+  expect(AFTER_SIGN_IN).toBe("/me");
+});
 
 describe("safeNextPath", () => {
   it.each([

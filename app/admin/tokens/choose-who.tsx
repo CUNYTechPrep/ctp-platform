@@ -57,7 +57,7 @@ export function ChooseWho({ routerId, keyName, kind, who, people }: { routerId: 
       <DialogContent className="grid-cols-1" onEscapeKeyDown={closeListFirst}>
         <DialogHeader>
           <DialogTitle>Who uses key {keyName}?</DialogTitle>
-          <DialogDescription>{kind === "CODE" ? "A fellow sees what it used on their profile." : "It only says whose it is. The key itself doesn't change."}</DialogDescription>
+          <DialogDescription>{kind === "CODE" ? "A fellow sees what it used on their dashboard." : "It only says whose it is. The key itself doesn't change."}</DialogDescription>
         </DialogHeader>
         <PersonBox people={people.filter((person) => person.as !== null || person.id === who?.id)} text={text} onText={setText} nobody busy={busy} />
         <DialogFooter>

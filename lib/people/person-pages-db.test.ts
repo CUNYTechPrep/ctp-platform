@@ -1,0 +1,212 @@
+// The three pages about a person, against the local Postgres (DATABASE_URL): the profile that
+// others see, the dashboard of whoever is signed in, and a fellow's private page. It looks
+// at all that the server gives each page. Fixtures are removed in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import type { CodeUse } from "../ai/code-use";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import type { ProfileVisibility } from "../profiles/visibility";
+import { ROLES, type Role } from "../roles";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the profile page tests (see .env)");
+
+const RUN = randomUUID().slice(0, 8);
+const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = prisma as unknown as Db;
+/** Ana is the fellow. Ben is another one, in the other section. */
+const PEOPLE = { ana: ["FELLOW"], ben: ["FELLOW"], ta: ["ALUMNI"], otherTa: ["MENTOR"], instructor: ["MENTOR"], staff: ["STAFF"], staffInstructor: ["STAFF"], partner: ["EPL_PARTNER"], noRole: [] } as const satisfies Record<string, readonly Role[]>;
+type Person = keyof typeof PEOPLE;
+const ids = {} as Record<Person, string>;
+const addresses = {} as Record<Person, string>;
+let cohortId = "";
+let profileId = "";
+let reader: { id: string; roles: readonly Role[] } | null = null;
+let routerAsked = 0;
+
+const session = async () => {
+  if (!reader) return null;
+  const profile = await db.profile.findUniqueOrThrow({ where: { userId: reader.id } });
+  return { user: { ...reader, name: "", email: "reader@ctp-test.example", image: null, githubLogin: null }, profile };
+};
+vi.mock("@/lib/auth/session", () => ({
+  withViewer: async (run: (session: unknown, db: Db) => unknown) => run(await session(), db),
+  requireUser: async () => {
+    const found = await session();
+    if (!found) throw new Error("to sign-in");
+    return found;
+  },
+}));
+vi.mock("@/lib/ai/classroom-router-usage", () => ({
+  getCodeUse: async (): Promise<CodeUse> => {
+    routerAsked += 1;
+    const about = (id: string) => ({ id: `${RUN}-${id}`, name: `key-${RUN}-${id}` });
+    const parts = [{ name: "image" as const, used: 0.5, limit: 3, unit: "usd" as const, period: "month" as const }];
+    return { state: "ok", keys: [{ ...about("ana"), used: 4, limit: 8 }, { ...about("ben"), used: 1, limit: 8 }], models: [{ ...about("ana-models"), parts }, { ...about("ben-models"), parts }] };
+  },
+}));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("not found");
+  },
+  redirect: (to: string) => {
+    throw new Error(`to ${to}`);
+  },
+}));
+vi.mock("@/app/people/[id]/profile-view", () => ({ PublicProfileView: () => null }));
+vi.mock("@/app/people/[id]/private/private-view", () => ({ PrivateView: () => null }));
+vi.mock("@/app/me/dashboard-view", () => ({ DashboardView: () => null }));
+
+const { default: ProfilePage } = await import("@/app/people/[id]/page");
+const { default: PrivatePage } = await import("@/app/people/[id]/private/page");
+const { default: DashboardPage } = await import("@/app/me/page");
+
+const as = (who: Person | null) => (reader = who && { id: ids[who], roles: PEOPLE[who] });
+const about = (who: Person) => ({ params: Promise.resolve({ id: addresses[who] }) });
+/** Everything a page is made of, as text, or how it ended without one. */
+const text = (page: Promise<unknown>) => page.then((made) => JSON.stringify(made), (error: Error) => error.message);
+const profile = (who: Person | null, of: Person = "ana") => (as(who), text(ProfilePage(about(of))));
+const privatePage = (who: Person | null, of: Person = "ana") => (as(who), text(PrivatePage(about(of))));
+const dashboard = (who: Person | null) => (as(who), text(DashboardPage()));
+const see = (visibility: ProfileVisibility) => db.profile.update({ where: { id: profileId }, data: { visibility } });
+
+const HOMEWORK = `homework-${RUN}`;
+const KEY = `key-${RUN}-ana`;
+const LINK = `/people/`;
+
+beforeAll(async () => {
+  for (const [name, [role]] of Object.entries(PEOPLE) as [Person, readonly [Role]][]) {
+    ids[name] = (await db.user.create({ data: { name, email: `page-${name}-${RUN}@ctp-test.example`, role } })).id;
+    const made = await db.profile.create({ data: { userId: ids[name], visibility: "PUBLIC" } });
+    addresses[name] = made.publicId;
+    if (name === "ana") profileId = made.id;
+  }
+  cohortId = (await db.cohort.create({ data: { name: RUN, slug: `page-${RUN}`, season: "SPRING", year: 2098 } })).id;
+  const member = (name: Person, role: "FELLOW" | "TA" | "INSTRUCTOR") => ({ githubLogin: `${name}-${RUN}`.toLowerCase(), role, userId: ids[name] });
+  await db.section.create({ data: { cohortId, name: "Friday", slug: "friday", members: { create: [member("ana", "FELLOW"), member("ta", "TA"), member("instructor", "INSTRUCTOR"), member("staffInstructor", "INSTRUCTOR")] } } });
+  await db.section.create({ data: { cohortId, name: "Tuesday", slug: "tuesday", members: { create: [member("ben", "FELLOW"), member("otherTa", "TA")] } } });
+  await db.homeworkItem.create({ data: { cohortId, week: 1, position: 1, slug: "code", kind: "CODE", sheetHeading: "code", versions: { create: { number: 1, title: HOMEWORK, prompt: "Say it", contentHash: "code", publishedAt: new Date("2026-01-01") } } } });
+  await db.badge.createMany({ data: [{ userId: ids.ana, kind: "DEVOPS", shown: false }, { userId: ids.ana, kind: "TPM", shown: true }] });
+  await db.routerKey.createMany({ data: [{ routerId: `${RUN}-ana`, kind: "CODE", userId: ids.ana }, { routerId: `${RUN}-ana-models`, kind: "MODELS", userId: ids.ana }, { routerId: `${RUN}-ben`, kind: "CODE", userId: ids.ben }, { routerId: `${RUN}-ben-models`, kind: "MODELS", userId: ids.ben }] });
+});
+beforeEach(async () => {
+  routerAsked = 0;
+  await see("PUBLIC");
+});
+afterAll(async () => {
+  await db.cohort.deleteMany({ where: { id: cohortId } });
+  await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+  await prisma.$disconnect();
+});
+
+const EVERYONE = [null, ...(Object.keys(PEOPLE) as Person[])];
+
+describe("a profile", () => {
+  it.each(EVERYONE)("has nothing private for %s, whoever that is", async (who) => {
+    const seen = await profile(who);
+    expect(seen).toContain('"TPM"');
+    for (const hidden of [HOMEWORK, `key-${RUN}`, "DEVOPS", "DevOps", "@ctp-test.example"]) expect(seen).not.toContain(hidden);
+    // The router isn't even asked.
+    expect(routerAsked).toBe(0);
+  });
+
+  it("has a link to the private page only for the people who look after them, and says what they find", async () => {
+    const link = async (who: Person | null) => /"privatePage":(null|{.*?})/.exec(await profile(who))![1]!;
+    for (const [who, words] of [["ta", "Homework"], ["instructor", "Homework"], ["staff", "AI help"], ["staffInstructor", "Homework and AI help"]] as const) {
+      expect(JSON.parse(await link(who))).toEqual({ href: `${LINK}${addresses.ana}/private`, text: words });
+    }
+    for (const who of [null, "ana", "ben", "otherTa", "partner", "noRole"] as const) expect(await link(who)).toBe("null");
+  });
+
+  it("is the same for its owner, apart from who sees it", async () => {
+    const same = (seen: string) => seen.replace(/"isOwner":(true|false)/, "").replace(/"visibilityNote":(null|"[^"]*")/, "");
+    expect(same(await profile("ana"))).toBe(same(await profile("ben")));
+    expect(await profile("ana")).toContain('"visibilityNote":"anyone, including signed-out visitors"');
+  });
+});
+
+describe("a fellow's private page", () => {
+  const parts = async (who: Person | null, of?: Person) => {
+    const seen = await privatePage(who, of);
+    return seen.startsWith("{") ? [...(seen.includes(HOMEWORK) ? ["homework"] : []), ...(seen.includes(KEY) ? ["help"] : [])] : seen;
+  };
+
+  it("has the homework for their TA and instructors, and the AI help for staff", async () => {
+    for (const visibility of ["PUBLIC", "PLATFORM"] as const) {
+      await see(visibility);
+      expect(await parts("ta")).toEqual(["homework"]);
+      expect(await parts("instructor")).toEqual(["homework"]);
+      expect(await parts("staff")).toEqual(["help"]);
+      expect(await parts("staffInstructor")).toEqual(["homework", "help"]);
+    }
+  });
+
+  it("isn't there for anyone else, however public the profile is", async () => {
+    for (const who of ["ben", "otherTa", "partner", "noRole"] as const) expect(await parts(who)).toBe("not found");
+    expect(await parts(null)).toBe("to sign-in");
+    expect(routerAsked).toBe(0);
+  });
+
+  it("isn't there for a TA or an instructor who can't open the profile", async () => {
+    await see("PRIVATE");
+    for (const who of ["ta", "instructor"] as const) {
+      expect(await profile(who)).toBe("not found");
+      expect(await parts(who)).toBe("not found");
+    }
+    expect(await parts("staff")).toEqual(["help"]);
+    expect(await parts("staffInstructor")).toEqual(["homework", "help"]);
+  });
+
+  it("is only for staff while the account is suspended, like the profile", async () => {
+    await db.user.update({ where: { id: ids.ana }, data: { status: "SUSPENDED" } });
+    try {
+      expect(await parts("ta")).toBe("not found");
+      expect(await parts("staff")).toEqual(["help"]);
+    } finally {
+      await db.user.update({ where: { id: ids.ana }, data: { status: "ACTIVE" } });
+    }
+  });
+
+  it("sends the fellow to their dashboard, and isn't there for people who aren't fellows", async () => {
+    expect(await parts("ana")).toBe("to /me");
+    for (const of of ["ta", "partner"] as const) for (const who of ["staff", "staffInstructor"] as const) expect(await parts(who, of)).toBe("not found");
+  });
+
+  it("has the keys of this fellow only, and never a token", async () => {
+    const seen = await privatePage("staff");
+    for (const theirs of [`${KEY}"`, `${KEY}-models"`]) expect(seen).toContain(theirs);
+    expect(seen).not.toContain(`${RUN}-ben`);
+    expect(seen).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
+  });
+});
+
+describe("the dashboard", () => {
+  it("gives a fellow their own homework, keys and badges, and nothing about anyone else's", async () => {
+    const own = await dashboard("ana");
+    for (const mine of [HOMEWORK, `${KEY}"`, `${KEY}-models"`, '"DevOps"', '"TPM"']) expect(own).toContain(mine);
+    expect(own).not.toContain(`${RUN}-ben`);
+    expect(own).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
+  });
+
+  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has no fellow's homework or key for %s", async (who) => {
+    const seen = await dashboard(who);
+    expect(seen).toContain('"homework":null');
+    expect(seen).toContain('"helpUse":null');
+    expect(seen).toContain('"agentLogs":null');
+    expect(seen).not.toContain(HOMEWORK);
+    expect(seen).not.toContain(`key-${RUN}`);
+  });
+
+  it("needs someone who's signed in", async () => {
+    expect(await dashboard(null)).toBe("to sign-in");
+  });
+});
+
+it("has someone with every role that can sign in", () => {
+  expect(new Set(Object.values(PEOPLE).flat())).toEqual(new Set(ROLES));
+});

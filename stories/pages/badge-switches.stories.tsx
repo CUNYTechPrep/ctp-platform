@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
-import { BadgeSwitches } from "../../app/me/profile/badge-switches";
+import { BadgeSwitches } from "../../app/me/badge-switches";
 import { Toaster } from "../../components/ui/sonner";
 
 const save = createFetchStub(() => jsonResponse({ ok: true }));
@@ -17,7 +17,7 @@ const meta = {
       { kind: "DEVOPS", label: "DevOps", picture: "/badges/devops.webp", shown: true },
     ],
   },
-  parameters: { pathname: "/me/profile" },
+  parameters: { pathname: "/me" },
   decorators: [
     (Story) => (
       <>

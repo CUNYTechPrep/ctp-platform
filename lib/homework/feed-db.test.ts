@@ -1,4 +1,4 @@
-// Who gets the homework on a fellow's profile, and what's in it, against the local
+// Who gets a fellow's homework on the dashboard or the private page, and what's in it, against the local
 // Postgres. Fixtures carry a per-run suffix and are removed in afterAll.
 
 import "dotenv/config";
@@ -10,7 +10,7 @@ import type { ExcuseStatus, HomeworkKind } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { loadHomeworkViewer } from "./access";
-import { loadHomeworkFeed } from "./feed";
+import { hasHomeworkFeed, loadHomeworkFeed } from "./feed";
 import { loadAgentLogs } from "./load-agent-logs";
 import { loadProblem } from "./fellow";
 import { loadReviewedWork } from "./review";
@@ -34,7 +34,13 @@ const ids: Record<string, string> = {};
 const items: Record<string, { id: string; versionId: string }> = {};
 
 const viewer = async (who: string) => loadHomeworkViewer(db, { id: ids[who]!, githubLogin: `${who}-${RUN}` });
-const feed = async (reader: string, fellow = "ana") => loadHomeworkFeed(db, await viewer(reader), ids[fellow]!, NOW);
+const feed = async (reader: string, fellow = "ana") => {
+  const who = await viewer(reader);
+  const found = await loadHomeworkFeed(db, who, ids[fellow]!, NOW);
+  // The link on the profile goes by this one, so the two have to agree in every case here.
+  expect(await hasHomeworkFeed(db, who, ids[fellow]!)).toBe(found !== null);
+  return found;
+};
 const short = async (reader: string, fellow = "ana") => (await feed(reader, fellow))?.items.map(({ title, state }) => `${title}: ${state}`) ?? null;
 const sectionId = async (slug: string) => (await db.section.findFirstOrThrow({ where: { cohortId, slug } })).id;
 
