@@ -359,7 +359,7 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
   const web = mayaFirst(inTrack("SPRING", "WEB_DEV"));
   const data = inTrack("SPRING", "DATA_SCIENCE");
   const teams = [
-    { name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", people: web.slice(0, 5), partner: true },
+    { name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5), partner: true },
     { name: "Paper Boats", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9) },
     { name: "Slow Trains", term: "SPRING" as const, track: "DATA_SCIENCE" as const, sectionId: null, project: "Which subway delays cost students the most time", projectUrl: null, people: data.slice(0, 4) },
     { name: "Lost Umbrellas", term: "FALL" as const, track: "WEB_DEV" as const, sectionId: null, project: "Find what you left on the train", projectUrl: null, people: mayaFirst(inTrack("FALL", "WEB_DEV")).slice(0, 4) },

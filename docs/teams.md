@@ -13,6 +13,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **Who can be on one:** a fellow or an alum of the cohort who's in the team's track that semester and wasn't dropped. More than one team is fine, and more than five people only gets a note
 - **The semester:** it's picked when the team is added, and doesn't change. When the semester is past, the same staff still see the team and its keys
 - **Taking someone off** asks first, with their name and the team's
+- **Links:** the project's own (`projectUrl`) and its repo (`repoUrl`), which has to be `https://github.com/owner/name`. Showing a private repo's address doesn't open it to anyone
 - **History:** leaving sets `leftAt`, and coming back is a new row
 - **Dropped:** they stay in the list with a label for staff, and leave their teammates' dashboards. Undoing the drop brings them back
 
@@ -21,7 +22,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 The staff of the team's track pick them in **Edit**, from the partners of its cohort (`partner_cohorts`). A partner can have more than one team, and sees
 them on `/partner/teams`.
 
-- **What they see:** the team's name, its semester, its project and link, and the names of who's on it now. `teamsOfPartner()` picks those fields, and nothing else leaves the server
+- **What they see:** the team's name, its semester, its project with its links, and the names of who's on it now. `teamsOfPartner()` picks those fields, and nothing else leaves the server
 - **What they don't:** homework, AI use, emails, private profiles, keys, or who was on it before. A name isn't a link to a profile
 - **What stays the same:** who pays for a backend, who owns a key, and the rounded spending on `/partner`
 - **When it holds:** every request checks the role, the open account, the place in the cohort, and that the cohort isn't over

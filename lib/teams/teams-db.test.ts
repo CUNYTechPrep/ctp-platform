@@ -96,6 +96,15 @@ describe("a team", () => {
     expect(await log("team.")).toEqual([["team.created", [`cohort:${cohortId}`, "cohorts", "track:WEB_DEV"].sort()], ["team.changed", [`cohort:${cohortId}`, "cohorts", "track:WEB_DEV"].sort()]]);
   });
 
+  it("has a link to its code, which stays when a change doesn't mention it", async () => {
+    const repo = async () => (await db.team.findUnique({ where: { id: teamId }, select: { repoUrl: true } }))!.repoUrl;
+    expect(await team({ id: teamId, repoUrl: "https://github.com/example-owls/map" })).toEqual({ ok: true });
+    expect(await team({ id: teamId, project: "Another map" })).toEqual({ ok: true });
+    expect(await repo()).toBe("https://github.com/example-owls/map");
+    expect(await team({ id: teamId, repoUrl: "" })).toEqual({ ok: true });
+    expect(await repo()).toBeNull();
+  });
+
   it("remembers who was on it, also when they come back", async () => {
     expect(await member("ana")).toEqual({ ok: true });
     expect(await member("ana")).toMatchObject({ ok: false, status: 409 });
@@ -204,7 +213,7 @@ describe("an EPL partner", () => {
     await member("ben", false);
     expect(await sees("tomas")).toEqual([]);
     expect(await follow("tomas")).toEqual({ ok: true });
-    expect(await teamsOfPartner(db, ids.tomas!, now)).toEqual([{ name: "Owls", cohort: `teams ${RUN}, Spring`, project: "A map", projectUrl: null, members: [`ana ${RUN}`] }]);
+    expect(await teamsOfPartner(db, ids.tomas!, now)).toEqual([{ name: "Owls", cohort: `teams ${RUN}, Spring`, project: "A map", projectUrl: null, repoUrl: null, members: [`ana ${RUN}`] }]);
     expect(await sees("ivy")).toEqual([]);
     expect(await teamsOf(db, ids.ana!, now)).toMatchObject([{ partners: [`tomas ${RUN}`] }]);
     expect(await db.backendOwner.count({ where: { userId: ids.tomas! } })).toBe(0);

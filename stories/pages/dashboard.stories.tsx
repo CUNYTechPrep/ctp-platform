@@ -53,15 +53,15 @@ type Story = StoryObj<typeof meta>;
 
 /** Their teams, with who else is on them. */
 export const OnATeam: Story = {
-  args: { teams: [{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"] }] },
+  args: { teams: [{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"] }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Your team" })).toHaveAttribute("href", "#teams");
     const team = within(canvas.getByRole("region", { name: "Your team" }));
     await expect(team.getByRole("heading", { name: "Night Owls" })).toBeVisible();
     await expect(team.getByText("With Ana Lima and Ben Cole.")).toBeVisible();
-    await expect(team.getByText("EPL partner: Tomas Reyes. They see the team's name, its project and the names of who's on it now.")).toBeVisible();
-    await expect(team.getByRole("link", { name: "Open it in a new tab" })).toHaveAttribute("href", "https://owls.example.com");
+    await expect(team.getByText("EPL partner: Tomas Reyes. They see the team's name, its project with its links, and the names of who's on it now.")).toBeVisible();
+    await expect(team.getByRole("link", { name: "Open the project of Night Owls, in a new tab" })).toHaveAttribute("href", "https://owls.example.com");
   },
 };
 
