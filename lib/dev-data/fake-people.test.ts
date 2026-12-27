@@ -38,8 +38,16 @@ describe("generateFakePeople", () => {
 
   it("puts every fellow in the current cohort with a track", () => {
     for (const fellow of people.filter((p) => p.role === "FELLOW")) {
-      expect(fellow.cohort?.slug).toBe("spring-2027");
+      expect(fellow.cohort?.slug).toBe("c12");
       expect(fellow.cohort?.track).not.toBeNull();
+    }
+  });
+
+  it("has a few fellows of each track who switched after fall", () => {
+    for (const track of ["WEB_DEV", "DATA_SCIENCE"] as const) {
+      const switched = people.filter(({ cohort }) => cohort?.track === track && cohort.fallTrack);
+      expect(switched.length).toBeGreaterThan(0);
+      expect(switched.every(({ cohort }) => cohort?.fallTrack !== track)).toBe(true);
     }
   });
 

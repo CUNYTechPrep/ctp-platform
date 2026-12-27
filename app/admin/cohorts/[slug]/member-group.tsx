@@ -10,18 +10,19 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { CohortMember, CohortPage } from "@/lib/cohorts/service";
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
+import { TERM_LABELS, TERMS, type TermName } from "@/lib/semesters";
 
 import { sendCohortChange } from "../send";
 import { DropMember, RemoveMember, UndoDrop } from "./change-cohort";
 
 type Track = TrackName | null;
-type Props = { cohort: Pick<CohortPage, "id" | "name">; track: Track; title: string; members: CohortMember[]; /** Where the one who looks may move them. */ moves: Track[]; /** May take people out of the cohort. */ manages: boolean };
+type Props = { cohort: Pick<CohortPage, "id" | "name">; term: TermName; track: Track; title: string; members: CohortMember[]; /** Where the one who looks may move them. */ moves: Track[]; /** May take people out of the cohort. */ manages: boolean };
 
 const DAY = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
 const moveInWords = (from: Track, to: Track) => (to === null ? `Take out of ${TRACK_LABELS[from!]}` : from === null ? `Put in ${TRACK_LABELS[to]}` : `Move to ${TRACK_LABELS[to]}`);
 
 /** The people of one track, of none yet, or the ones who were dropped. */
-export function MemberGroup({ cohort, track, title, members, moves, manages }: Props) {
+export function MemberGroup({ cohort, term, track, title, members, moves, manages }: Props) {
   const router = useRouter();
   const id = useId();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -38,7 +39,7 @@ export function MemberGroup({ cohort, track, title, members, moves, manages }: P
   async function move(to: Track) {
     setBusy(true);
     const people = picked.size === 1 ? members.find((member) => picked.has(member.id))!.name : `${picked.size} people`;
-    const sent = await sendCohortChange("/track", { cohortId: cohort.id, userIds: [...picked], from: track, to }, to ? `Put ${people} in ${TRACK_LABELS[to]}` : `Took ${people} out of ${TRACK_LABELS[track!]}`);
+    const sent = await sendCohortChange("/track", { cohortId: cohort.id, term, userIds: [...picked], from: track, to }, to ? `Put ${people} in ${TRACK_LABELS[to]}` : `Took ${people} out of ${TRACK_LABELS[track!]}`);
     setBusy(false);
     if (sent.ok || sent.stale) router.refresh();
   }
@@ -73,11 +74,13 @@ export function MemberGroup({ cohort, track, title, members, moves, manages }: P
                 {member.alum && <Badge variant="outline">Alumni</Badge>}
               </div>
               <p className="truncate text-sm text-muted-foreground">{member.email}</p>
+              {(member.dropped ? TERMS : TERMS.filter((other) => other !== term)).some((other) => member.tracks[other] !== null) && (
+                <p className="text-sm text-muted-foreground">{TERMS.filter((other) => (member.dropped || other !== term) && member.tracks[other] !== null).map((other) => `${TERM_LABELS[other]}: ${TRACK_LABELS[member.tracks[other]!]}`).join(". ")}</p>
+              )}
               {member.dropped && (
                 <p className="text-sm text-muted-foreground">
                   Dropped {DAY.format(member.dropped.at)}
                   {member.dropped.by && ` by ${member.dropped.by}`}
-                  {member.track && `. Was in ${TRACK_LABELS[member.track]}`}
                 </p>
               )}
             </div>

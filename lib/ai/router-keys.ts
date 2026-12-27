@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Db } from "../auth/store";
 import { isOffCohort } from "../cohorts/partners";
 import { droppedOut, droppedOutAmong, isDroppedOut } from "../cohorts/dropped";
-import { looksAfter } from "../going-on";
+import { looksAfter } from "../semesters";
 import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, fellowsOf, type Who } from "../permissions";
@@ -63,7 +63,7 @@ export async function listKeyHolders(db: Db, now = new Date(), who: Who | null =
     const roles = rolesOf(user);
     const section = roles.length === 0 ? null : sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
     const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") && !dropped.has(id) ? "Fellow" : null));
-    const mine = who !== null && mayHandleKeys(who, roles, cohortMemberships) === null;
+    const mine = who !== null && mayHandleKeys(who, roles, cohortMemberships, now) === null;
     const teamKeys = routerKeys.flatMap(({ routerId, team }) => (team ? [{ routerId, id: team.id, name: team.name, mine: mine || (who !== null && can(who, fellowsOf(team.track))) }] : []));
     return { id, name, handle: githubLogin ?? email, as, mine, keys: routerKeys.map(({ routerId }) => routerId), ...(teamKeys.length > 0 ? { teamKeys } : {}) };
   });

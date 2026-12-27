@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
+import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
 import { teamSchema } from "@/lib/teams/teams";
 
@@ -19,7 +20,7 @@ type Values = { name: string; track: TrackName | ""; sectionId: string; project:
 const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "" });
 
 /** Adds a team, or with one changes its name, section and project. */
-export function TeamDialog({ page: { cohort, sections, mine }, team }: { page: TeamsPage; team: TeamRow | null }) {
+export function TeamDialog({ page: { cohort, term, sections, mine }, team }: { page: TeamsPage; team: TeamRow | null }) {
   const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -30,7 +31,7 @@ export function TeamDialog({ page: { cohort, sections, mine }, team }: { page: T
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const parsed = teamSchema.safeParse({ ...values, projectUrl: values.projectUrl.trim(), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id });
+    const parsed = teamSchema.safeParse({ ...values, projectUrl: values.projectUrl.trim(), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term });
     if (!parsed.success) return setProblems(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse()));
     setProblems({});
     setBusy(true);
@@ -66,7 +67,7 @@ export function TeamDialog({ page: { cohort, sections, mine }, team }: { page: T
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{team ? `Edit ${team.name}` : "Add a team"}</DialogTitle>
-          <DialogDescription>{team ? "Its fellows see this on their dashboard." : "You add its fellows after this. Its track can't be changed later."}</DialogDescription>
+          <DialogDescription>{team ? "Its fellows see this on their dashboard." : `It's for ${TERM_LABELS[term].toLowerCase()}. You add its fellows after this. Its track can't be changed later.`}</DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={(event) => void save(event)} className="grid gap-4">
           {field("name", "Name", (props) => <Input {...props} value={values.name} onChange={(event) => set({ name: event.target.value })} />)}

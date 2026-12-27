@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import { TRACKS } from "../permissions";
+import { TERMS } from "../semesters";
 
 /** More people than this get a note, and nothing stops it. */
 export const USUAL_SIZE = 5;
@@ -13,6 +14,8 @@ export const teamSchema = z.strictObject({
   /** Null for a new one. */
   id: id.nullable(),
   cohortId: id,
+  /** The semester it works in. It stays too. */
+  term: z.enum(TERMS),
   /** It stays what it was when the team was added. */
   track: z.enum(TRACKS, { message: "Pick a track." }),
   name: z.string().trim().min(1, "Give it a name.").max(60, "Keep the name under 60 characters."),

@@ -73,7 +73,7 @@ export function scopesOf(entry: Written, { fellows, keys, invitations }: Behind)
         return target;
       case "cohort": {
         // Someone who was just taken out isn't in it anymore, so the entry says what they were in.
-        const said = ["track", "from", "to"].filter((name) => name in fields).map((name) => fields[name]);
+        const said = ["track", "fall", "spring", "from", "to"].filter((name) => name in fields).map((name) => fields[name]);
         const about = targetType === "cohort" ? [] : said.length > 0 ? forTracks(said.map((track) => (isTrack(track) ? track : null))) : target;
         return [...cohorts([targetType === "cohort" ? targetId : textIn(fields, "cohortId")]), ...about];
       }

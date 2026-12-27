@@ -12,7 +12,7 @@ import { loadHomeworkTokens } from "@/lib/ai/token-use";
 import { newestPlaces } from "@/lib/homework/access";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
-import { cohortsToPublish } from "@/lib/homework/publishing";
+import { semestersToPublish } from "@/lib/homework/publishing";
 
 export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
 
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
   const picked = firstOf((await searchParams).section);
   const { place, droppedOut, sections, inSection, canWork, weeks, login, reviews, tokens } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
-    const publishes = cohortsToPublish(viewer);
+    const publishes = semestersToPublish(viewer);
     return {
     place,
     droppedOut: viewer.droppedOut,

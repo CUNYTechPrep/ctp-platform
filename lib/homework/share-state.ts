@@ -7,7 +7,7 @@ export const MAX_NOTE_CHARS = 500;
 /** A class where fellows show their answers to the homework of earlier weeks. */
 export type HomeworkReview = { week: number; name: string; kind: HomeworkKindName; from: number; to: number };
 
-/** The review classes of Spring 2027. Change them here when the syllabus moves. */
+/** The review classes of C12's spring. Change them here when the syllabus moves. */
 export const REVIEWS: HomeworkReview[] = [
   { week: 3, name: "interview problems", kind: "CODE", from: 1, to: 2 },
   { week: 4, name: "design exercises", kind: "WRITING", from: 1, to: 3 },

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { CohortView } from "../../app/admin/cohorts/[slug]/cohort-view";
@@ -8,22 +8,22 @@ import type { Closing, ClosingKey } from "../../lib/cohorts/close";
 import type { CohortMember, CohortPage, CohortRow } from "../../lib/cohorts/service";
 import type { StaffRole, Who } from "../../lib/permissions";
 
-const post = createFetchStub(() => jsonResponse({ ok: true, slug: "fall-2027" }));
+const post = createFetchStub(() => jsonResponse({ ok: true, slug: "c13" }));
 const meta = { title: "Pages/Cohorts", parameters: { pathname: "/admin/cohorts" }, beforeEach: post.install } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
 const person = (id: string, name: string) => ({ id, name, email: `${id}@example.com` });
-const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, track: null, alum: false, notFinishing: null, adminsOnly: false, dropped: null, keys: 0, teamKeys: [], keepsKeys: false, ...more });
+const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, tracks: { FALL: null, SPRING: null }, alum: false, notFinishing: null, adminsOnly: false, dropped: null, keys: 0, teamKeys: [], keepsKeys: false, ...more });
 const cohort: CohortPage = {
-  id: "spring", slug: "spring-2027", name: "Spring 2027", season: "SPRING", year: 2027, startsOn: "2027-01-25", endsOn: "2027-05-14", when: "now", canFinish: false,
-  members: [member("ana", "Ana Lima"), member("ben", "Ben Cole"), member("maya", "Maya Okafor", { track: "WEB_DEV", keys: 2, publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" }), member("lee", "Lee Tran", { track: "DATA_SCIENCE" }), member("sam", "Sam Ortiz", { track: "DATA_SCIENCE", adminsOnly: true, notFinishing: "admins-only" })],
-  others: [{ id: "daniel", name: "Daniel Park", role: "MENTOR" }],
+  id: "c12", slug: "c12", name: "C12", startsOn: "2026-08-31", endsOn: "2027-05-14", semesters: [{ term: "FALL", startsOn: "2026-08-31", endsOn: "2026-12-18", past: true }, { term: "SPRING", startsOn: "2027-01-25", endsOn: "2027-05-14", past: false }], running: "SPRING", when: "now", canFinish: false,
+  members: [member("ana", "Ana Lima"), member("ben", "Ben Cole"), member("maya", "Maya Okafor", { tracks: { FALL: null, SPRING: "WEB_DEV" }, keys: 2, publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" }), member("lee", "Lee Tran", { tracks: { FALL: "WEB_DEV", SPRING: "DATA_SCIENCE" } }), member("sam", "Sam Ortiz", { tracks: { FALL: null, SPRING: "DATA_SCIENCE" }, adminsOnly: true, notFinishing: "admins-only" })],
+  others: [{ ...person("daniel", "Daniel Park"), role: "MENTOR", removable: true }, { ...person("carlos", "Carlos Benitez"), role: "STAFF", removable: false }],
   partners: [{ ...person("tomas", "Tomas Reyes"), keys: 2 }],
-  addable: { people: [person("priya", "Priya Nair"), person("cy", "Cy Park")], partners: [person("rosa", "Rosa Vega")] },
+  addable: { people: [person("priya", "Priya Nair"), person("cy", "Cy Park")], partners: [person("rosa", "Rosa Vega")], mentors: [person("mina", "Mina Cho")], staff: [person("wes", "Wes Hall")] },
 };
-const over: CohortPage = { ...cohort, name: "Spring 2026", when: "over", canFinish: true, startsOn: "2026-01-26", endsOn: "2026-05-15", members: [...cohort.members, member("omar", "Omar Haddad", { alum: true, notFinishing: "alum", track: "WEB_DEV" }), member("ida", "Ida Berg", { notFinishing: "other-cohort" })] };
+const over: CohortPage = { ...cohort, name: "C11", when: "over", canFinish: true, startsOn: "2025-09-02", endsOn: "2026-05-15", semesters: [{ term: "FALL", startsOn: "2025-09-02", endsOn: "2025-12-19", past: true }, { term: "SPRING", startsOn: "2026-01-26", endsOn: "2026-05-15", past: false }], members: [...cohort.members, member("omar", "Omar Haddad", { alum: true, notFinishing: "alum", tracks: { FALL: null, SPRING: "WEB_DEV" } }), member("ida", "Ida Berg", { notFinishing: "other-cohort" })] };
 const NO_KEYS: Closing = { router: "ok", keys: [], paused: 0, resuming: 0 };
 const key = (routerId: string, userId: string, person: string, more: Partial<ClosingKey> = {}): ClosingKey => ({ routerId, name: `models-${routerId}`, kind: "MODELS", userId, person, fellow: true, stays: null, team: null, ...more });
 const closing: Closing = {
@@ -33,8 +33,8 @@ const closing: Closing = {
   keys: [key("1", "ana", "Ana Lima", { kind: "CODE", name: "code-1" }), key("2", "ben", "Ben Cole"), key("3", "maya", "Maya Okafor"), key("4", "maya", "Maya Okafor", { stays: "team", team: "Night Owls" }), key("5", "omar", "Omar Haddad", { fellow: false })],
 };
 const rows: CohortRow[] = [
-  { slug: "spring-2027", name: "Spring 2027", startsOn: "2027-01-25", endsOn: "2027-05-14", when: "now", people: 63, tracks: { WEB_DEV: 34, DATA_SCIENCE: 26 }, noTrack: 3, partners: 1 },
-  { slug: "spring-2026", name: "Spring 2026", startsOn: "2026-01-26", endsOn: "2026-05-15", when: "over", people: 8, tracks: { WEB_DEV: 5, DATA_SCIENCE: 3 }, noTrack: 0, partners: 0 },
+  { slug: "c12", name: "C12", startsOn: "2026-08-31", endsOn: "2027-05-14", when: "now", people: 63, term: "SPRING", tracks: { WEB_DEV: 34, DATA_SCIENCE: 26 }, noTrack: 3, partners: 1 },
+  { slug: "c11", name: "C11", startsOn: "2025-09-02", endsOn: "2026-05-15", when: "over", people: 8, term: "SPRING", tracks: { WEB_DEV: 5, DATA_SCIENCE: 3 }, noTrack: 0, partners: 0 },
 ];
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
 const dialog = async () => {
@@ -47,19 +47,19 @@ export const Every: Story = {
   render: () => <CohortsView cohorts={rows} manages />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("link", { name: "Spring 2027" })).toHaveAttribute("href", "/admin/cohorts/spring-2027");
+    await expect(canvas.getByRole("link", { name: "C12" })).toHaveAttribute("href", "/admin/cohorts/c12");
     await userEvent.click(canvas.getByRole("button", { name: "Add a cohort" }));
     const form = await dialog();
-    await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Fall 2027");
+    await userEvent.type(form.getByRole("textbox", { name: "Name" }), "C13");
+    const [fall, spring] = [within(form.getByRole("group", { name: "Fall" })), within(form.getByRole("group", { name: "Spring" }))];
+    await fireEvent.change(fall.getByLabelText("First day"), { target: { value: "2027-08-30" } });
+    await fireEvent.change(spring.getByLabelText("First day"), { target: { value: "2027-01-24" } });
     await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await expect(form.getByRole("combobox", { name: "Season" })).toHaveAccessibleDescription("Pick a season.");
-    await expect(form.getByRole("textbox", { name: "Year" })).toHaveAccessibleDescription("Type a year.");
+    await expect(spring.getByLabelText("First day")).toHaveAccessibleDescription("Spring has to come after fall.");
     await expect(sent()).toEqual([]);
-    await userEvent.click(form.getByRole("combobox", { name: "Season" }));
-    await userEvent.click(await within(document.body).findByRole("option", { name: "Fall" }));
-    await userEvent.type(await form.findByRole("textbox", { name: "Year" }), "2027");
+    await fireEvent.change(spring.getByLabelText("First day"), { target: { value: "2028-01-24" } });
     await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts", { id: null, name: "Fall 2027", season: "FALL", year: 2027, startsOn: "", endsOn: "" }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts", { id: null, name: "C13", fallStartsOn: "2027-08-30", fallEndsOn: "", springStartsOn: "2028-01-24", springEndsOn: "" }]]));
   },
 };
 
@@ -67,10 +67,10 @@ export const None: Story = { render: () => <CohortsView cohorts={[]} manages={fa
 
 /** Someone who looks after cohorts sees who has no track, and leaves tracks to their staff. */
 export const Manager: Story = {
-  render: () => <CohortView cohort={cohort} closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
+  render: () => <CohortView cohort={cohort} term="SPRING" closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["No track yet (2)", "Web dev (1)", "Data science (2)"]);
+    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["No track for spring yet (2)", "Web dev (1)", "Data science (2)"]);
     await expect(canvas.queryByRole("checkbox")).toBeNull();
     // Only an Admin can take a TA out.
     await expect(canvas.queryByRole("button", { name: "Remove Sam Ortiz" })).toBeNull();
@@ -78,15 +78,54 @@ export const Manager: Story = {
     await userEvent.type(box, "priya");
     await userEvent.click(await canvas.findByRole("option", { name: "Priya Nair, priya@example.com" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add to the cohort" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/members", { cohortId: "spring", userId: "priya", member: true }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/members", { cohortId: "c12", userId: "priya", as: "MEMBER", member: true }]]));
     await waitFor(() => expect(box).toHaveValue(""));
     await expect(canvas.getByText("You can do this from the last day on.")).toBeVisible();
   },
 };
 
+/** Mentors by whoever looks after cohorts, and staff by an Admin. */
+export const MentorsAndStaff: Story = {
+  render: () => <CohortView cohort={cohort} term="SPRING" closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Only an Admin can add staff.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Remove Carlos Benitez" })).toBeNull();
+    await userEvent.type(canvas.getByRole("combobox", { name: "Add a mentor" }), "mina");
+    await userEvent.click(await canvas.findByRole("option", { name: "Mina Cho, mina@example.com" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add this mentor" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/members", { cohortId: "c12", userId: "mina", as: "MENTOR", member: true }]]));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove Daniel Park" }));
+    await userEvent.click((await dialog()).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(sent()[1]).toEqual(["/api/admin/cohorts/members", { cohortId: "c12", userId: "daniel", as: "MENTOR", member: false }]));
+  },
+};
+
+/** An Admin adds staff too, and the section is there when nobody is in it. */
+export const NoMentorsYet: Story = {
+  render: () => <CohortView cohort={{ ...cohort, others: [] }} term="SPRING" closing={NO_KEYS} actor={staff("ADMIN")} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("No mentor or staff is in this cohort yet.")).toBeVisible();
+    await expect(canvas.getByRole("combobox", { name: "Add staff" })).toBeVisible();
+  },
+};
+
+/** The same people in fall. Lee switched from web dev to data science. */
+export const Fall: Story = {
+  render: () => <CohortView cohort={cohort} term="FALL" closing={null} actor={staff("DATA_SCIENCE")} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["No track for fall yet (4)", "Web dev (1)"]);
+    await expect(canvas.getAllByText("Spring: Data science")).toHaveLength(2);
+    await expect(canvas.getByRole("link", { name: "Spring, now" })).toHaveAttribute("href", "/admin/cohorts/c12?semester=spring");
+    await expect(canvas.getByRole("link", { name: "Fall" })).toHaveAttribute("aria-current", "page");
+  },
+};
+
 /** The staff of a track put people in it and take them out, and see the rest. */
 export const TrackStaff: Story = {
-  render: () => <CohortView cohort={cohort} closing={null} actor={staff("WEB_DEV")} />,
+  render: () => <CohortView cohort={{ ...cohort, others: cohort.others.map((one) => ({ ...one, removable: false })) }} term="SPRING" closing={null} actor={staff("WEB_DEV")} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: /Remove|Edit|Add|alumni/ })).toBeNull();
@@ -94,57 +133,57 @@ export const TrackStaff: Story = {
     await expect(canvas.queryByRole("checkbox", { name: "Lee Tran" })).toBeNull();
     const put = canvas.getByRole("button", { name: "Put in Web dev" });
     await expect(put).toBeDisabled();
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Everyone in No track yet" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Everyone in No track for spring yet" }));
     await userEvent.click(canvas.getByRole("checkbox", { name: "Ben Cole" }));
     await userEvent.click(put);
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/track", { cohortId: "spring", userIds: ["ana"], from: null, to: "WEB_DEV" }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/track", { cohortId: "c12", term: "SPRING", userIds: ["ana"], from: null, to: "WEB_DEV" }]]));
     await expect(canvas.getByRole("button", { name: "Take out of Web dev" })).toBeDisabled();
   },
 };
 
 /** Keys that stay on a partner's account are said before the partner goes. */
 export const RemovePartner: Story = {
-  render: () => <CohortView cohort={cohort} closing={NO_KEYS} actor={staff("ADMIN")} />,
+  render: () => <CohortView cohort={cohort} term="SPRING" closing={NO_KEYS} actor={staff("ADMIN")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Remove Tomas Reyes" }));
     const ask = await dialog();
     await expect(ask.getByText(/2 keys of its fellows still use an account they pay for/)).toBeVisible();
     await userEvent.click(ask.getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/partners", { cohortId: "spring", userId: "tomas", partner: false }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/partners", { cohortId: "c12", userId: "tomas", partner: false }]]));
   },
 };
 
 /** What a drop does is said before, and someone who was dropped is on their own list. */
 export const Drop: Story = {
-  render: () => <CohortView cohort={{ ...cohort, members: [...cohort.members, member("nia", "Nia Brooks", { track: "DATA_SCIENCE", dropped: { at: new Date("2027-02-19T17:00:00Z"), by: "Carlos Benitez" }, notFinishing: "dropped" })] }} closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
+  render: () => <CohortView cohort={{ ...cohort, members: [...cohort.members, member("nia", "Nia Brooks", { tracks: { FALL: null, SPRING: "DATA_SCIENCE" }, dropped: { at: new Date("2027-02-19T17:00:00Z"), by: "Carlos Benitez" }, notFinishing: "dropped" })] }} term="SPRING" closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 3, name: "Dropped (1)" })).toBeVisible();
-    await expect(canvas.getByText("Dropped Feb 19, 2027 by Carlos Benitez. Was in Data science")).toBeVisible();
+    await expect(canvas.getByText("Dropped Feb 19, 2027 by Carlos Benitez")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Drop Maya Okafor" }));
     const ask = await dialog();
     await expect(ask.getByText("Their router keys are paused.")).toBeVisible();
     await userEvent.click(ask.getByRole("button", { name: "Drop" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/drop", { cohortId: "spring", userId: "maya", drop: true }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/drop", { cohortId: "c12", userId: "maya", drop: true }]]));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "Undo drop Nia Brooks" }));
     await userEvent.click((await dialog()).getByRole("button", { name: "Undo drop" }));
-    await waitFor(() => expect(sent()[1]).toEqual(["/api/admin/cohorts/drop", { cohortId: "spring", userId: "nia", drop: false }]));
+    await waitFor(() => expect(sent()[1]).toEqual(["/api/admin/cohorts/drop", { cohortId: "c12", userId: "nia", drop: false }]));
   },
 };
 
 /** A team's key stays on for its project, and the question says what to do about it. */
 export const DropWithATeamsKey: Story = {
-  render: () => <CohortView cohort={{ ...cohort, members: [member("ida", "Ida Berg", { teamKeys: ["Night Owls"] })] }} closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
+  render: () => <CohortView cohort={{ ...cohort, members: [member("ida", "Ida Berg", { teamKeys: ["Night Owls"] })] }} term="SPRING" closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/admin/cohorts/spring-2027/teams");
+    await expect(within(canvasElement).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/admin/cohorts/c12/teams?semester=spring");
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Drop Ida Berg" }));
     await expect((await dialog()).getByText(/^The key of the team Night Owls is in their name, and stays on/)).toBeVisible();
   },
 };
 
 export const Finish: Story = {
-  render: () => <CohortView cohort={over} closing={closing} actor={staff("COHORT_MANAGER")} />,
+  render: () => <CohortView cohort={over} term="SPRING" closing={closing} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Make its fellows alumni" }));
     const ask = await dialog();
@@ -153,13 +192,13 @@ export const Finish: Story = {
     await expect(ask.queryByRole("checkbox", { name: "Omar Haddad" })).toBeNull();
     await userEvent.click(ask.getByRole("checkbox", { name: "Ben Cole" }));
     await userEvent.click(ask.getByRole("button", { name: "Make 3 fellows alumni" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "spring", userIds: ["ana", "maya", "lee"], keys: ["1", "3", "5"] }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "c12", userIds: ["ana", "maya", "lee"], keys: ["1", "3", "5"] }]]));
   },
 };
 
 /** Which keys stop and which stay on is said first, and follows who's ticked. */
 export const FinishAndKeys: Story = {
-  render: () => <CohortView cohort={over} closing={closing} actor={staff("COHORT_MANAGER")} />,
+  render: () => <CohortView cohort={over} term="SPRING" closing={closing} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Make its fellows alumni" }));
     const ask = await dialog();
@@ -173,17 +212,17 @@ export const FinishAndKeys: Story = {
 
 /** A cohort that was finished before, with alumni whose keys still work. */
 export const KeysOfAlumni: Story = {
-  render: () => <CohortView cohort={{ ...over, members: over.members.filter(({ alum }) => alum) }} closing={{ ...closing, keys: closing.keys.filter(({ fellow }) => !fellow) }} actor={staff("COHORT_MANAGER")} />,
+  render: () => <CohortView cohort={{ ...over, members: over.members.filter(({ alum }) => alum) }} term="SPRING" closing={{ ...closing, keys: closing.keys.filter(({ fellow }) => !fellow) }} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Pause the keys of its alumni" }));
     await userEvent.click((await dialog()).getByRole("button", { name: "Pause one router key" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "spring", userIds: [], keys: ["5"] }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "c12", userIds: [], keys: ["5"] }]]));
   },
 };
 
 /** Without an answer from the router nothing can be paused, so nobody becomes an alum either. */
 export const RouterDidNotAnswer: Story = {
-  render: () => <CohortView cohort={over} closing={{ ...closing, router: "unavailable" }} actor={staff("COHORT_MANAGER")} />,
+  render: () => <CohortView cohort={over} term="SPRING" closing={{ ...closing, router: "unavailable" }} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Make its fellows alumni" }));
     const ask = await dialog();
@@ -194,7 +233,7 @@ export const RouterDidNotAnswer: Story = {
 
 /** Before an Admin opens a cohort again, the form says which keys come back, and that alumni's don't. */
 export const OpenAgain: Story = {
-  render: () => <CohortView cohort={over} closing={{ ...NO_KEYS, paused: 9, resuming: 2 }} actor={staff("ADMIN")} />,
+  render: () => <CohortView cohort={over} term="SPRING" closing={{ ...NO_KEYS, paused: 9, resuming: 2 }} actor={staff("ADMIN")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit" }));
     await expect((await dialog()).getByText(/Finishing this cohort paused 9 router keys.*2 router keys of fellows work again.*their keys stay paused/)).toBeVisible();
@@ -203,7 +242,7 @@ export const OpenAgain: Story = {
 
 /** Someone who's also a fellow somewhere else keeps their keys, and the question says so. */
 export const DropWithKeysThatStay: Story = {
-  render: () => <CohortView cohort={{ ...cohort, members: [member("ida", "Ida Berg", { keys: 1, keepsKeys: true })] }} closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
+  render: () => <CohortView cohort={{ ...cohort, members: [member("ida", "Ida Berg", { keys: 1, keepsKeys: true })] }} term="SPRING" closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Drop Ida Berg" }));
     const ask = await dialog();

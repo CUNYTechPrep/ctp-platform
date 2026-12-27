@@ -23,7 +23,7 @@ export async function fellowsOfPartner(db: Reads, partnerId: string, userIds: re
 
 /** The cohorts a partner works with now, for their own page. */
 export async function cohortsOfPartner(db: Reads, partnerId: string, now: Date): Promise<string[]> {
-  return (await db.partnerCohort.findMany({ where: { userId: partnerId, cohort: goingOn(now) }, orderBy: [{ cohort: { year: "desc" } }, { cohort: { name: "asc" } }], select: { cohort: { select: { name: true } } } })).map(({ cohort }) => cohort.name);
+  return (await db.partnerCohort.findMany({ where: { userId: partnerId, cohort: goingOn(now) }, orderBy: [{ cohort: { startsOn: { sort: "desc", nulls: "last" } } }, { cohort: { createdAt: "desc" } }], select: { cohort: { select: { name: true } } } })).map(({ cohort }) => cohort.name);
 }
 
 /** The accounts among these with an owner who may see this fellow by name. */

@@ -39,7 +39,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const who = { place, userId, itemId: problem.itemId, now: new Date() };
     const interview = await loadInterview(db, { ...who, looking: !canWork }, router !== null);
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
-    const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place.cohortId, userId) : [];
+    const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place, userId) : [];
     return { problem, helpers, interview, hints, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 

@@ -10,6 +10,7 @@ import type { Role } from "../../generated/prisma-node/enums";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { keysOf, linkKey, linkKeySchema, listKeyHolders, type KeyKind } from "./router-keys";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router key tests (see .env)");
@@ -27,7 +28,7 @@ beforeAll(async () => {
     people[name] = (await db.user.create({ data: { name: `Key ${name} ${RUN}`, email: `key-${name}-${RUN}@ctp-test.example`, role, extraRoles: name === "both" ? ["FELLOW"] : [] } })).id;
   }
   const section = (name: "ta" | "oldTa", endsOn: Date) =>
-    db.cohort.create({ data: { name: `${name} ${RUN}`, slug: `${name.toLowerCase()}-${RUN}`, season: "SPRING", year: 2097, endsOn, sections: { create: { name: "Friday", slug: "friday", members: { create: { githubLogin: `${name.toLowerCase()}-${RUN}`, role: "TA", userId: people[name] } } } } } });
+    db.cohort.create({ data: { name: `${name} ${RUN}`, ...twoSemesters(`${name.toLowerCase()}-${RUN}`), endsOn, sections: { create: { semesterId: inSemester(`${name.toLowerCase()}-${RUN}`).semesterId, name: "Friday", slug: "friday", members: { create: { githubLogin: `${name.toLowerCase()}-${RUN}`, role: "TA", userId: people[name] } } } } } });
   await section("ta", new Date("2097-06-01"));
   await section("oldTa", new Date("2020-06-01"));
 });

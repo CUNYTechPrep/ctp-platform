@@ -1,25 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { Season } from "../../generated/prisma/enums";
+import { Term } from "../../generated/prisma/enums";
 import { mayMoveTrack } from "../admin/scope";
 import { lastDayCame } from "../going-on";
 import type { StaffRole, Who } from "../permissions";
-import { cohortSchema, daysInWords, SEASONS, slugFor } from "./cohorts";
+import { TERMS } from "../semesters";
+import { cohortSchema, daysInWords, slugFor } from "./cohorts";
 
 const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
-const spring = { id: null, name: "Spring 2027", season: "SPRING", year: 2027, startsOn: "2027-01-25", endsOn: "2027-05-14" };
+const c12 = { id: null, name: "C12", fallStartsOn: "2026-08-31", fallEndsOn: "2026-12-18", springStartsOn: "2027-01-25", springEndsOn: "2027-05-14" };
 
-it("has the seasons of the database", () => expect(Object.keys(Season)).toEqual([...SEASONS]));
+it("has the semesters of the database", () => expect(Object.keys(Term)).toEqual([...TERMS]));
 
 describe("a cohort that staff type in", () => {
-  it("needs a name, a season and a year. The days can come later", () => {
-    expect(cohortSchema.safeParse(spring).success).toBe(true);
-    expect(cohortSchema.safeParse({ ...spring, startsOn: "", endsOn: "" }).success).toBe(true);
-    for (const wrong of [{ name: " " }, { season: "" }, { year: NaN }, { startsOn: "2027-02-30" }, { endsOn: "2027-01-24" }]) expect(cohortSchema.safeParse({ ...spring, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
+  it("needs a name. The days can come later, and spring comes after fall", () => {
+    expect(cohortSchema.safeParse(c12).success).toBe(true);
+    expect(cohortSchema.safeParse({ ...c12, fallStartsOn: "", fallEndsOn: "", springStartsOn: "", springEndsOn: "" }).success).toBe(true);
+    for (const wrong of [{ name: " " }, { springStartsOn: "2027-02-30" }, { springEndsOn: "2027-01-24" }, { fallEndsOn: "2026-08-30" }, { fallEndsOn: "2027-01-25" }, { springStartsOn: "", springEndsOn: "2026-12-01" }]) expect(cohortSchema.safeParse({ ...c12, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
   });
-  it("gets an address nobody else has", () => {
-    expect(slugFor({ season: "SPRING", year: 2027 }, [])).toBe("spring-2027");
-    expect(slugFor({ season: "SPRING", year: 2027 }, ["spring-2027", "spring-2027-2"])).toBe("spring-2027-3");
+  it("gets an address from its name that nobody else has, and none of its semesters either", () => {
+    const none = { cohorts: [], semesters: [] };
+    expect([slugFor("C13", none), slugFor(" C 13, Año ", none), slugFor("!", none)]).toEqual(["c13", "c-13-ano", "cohort"]);
+    expect(slugFor("C13", { cohorts: ["c13"], semesters: ["c13-2-fall"] })).toBe("c13-3");
   });
   it("says its days", () => {
     expect(daysInWords("2027-01-25", "2027-05-14")).toBe("Jan 25, 2027 to May 14, 2027");

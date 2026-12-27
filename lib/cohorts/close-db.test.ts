@@ -15,6 +15,7 @@ import type { StaffRole, Who } from "../permissions";
 import { rolesOf, type Role } from "../roles";
 import { finishCohort, loadClosing, resumeAfterReopening } from "./close";
 import { dropFellow } from "./drop";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -64,7 +65,7 @@ beforeEach(async () => {
   for (const name of ["ana", "ben", "both", "gone"]) await make(name, "FELLOW");
   await make("alum", "ALUMNI");
   const cohort = async (endsOn: string | null) => {
-    const { id } = await db.cohort.create({ data: { name: `close ${RUN}`, slug: `close-${randomUUID()}`, season: "SPRING", year: 2093, endsOn: endsOn ? new Date(endsOn) : null } });
+    const { id } = await db.cohort.create({ data: { name: `close ${RUN}`, ...twoSemesters(`close-${randomUUID()}`), endsOn: endsOn ? new Date(endsOn) : null } });
     cohorts.push(id);
     return id;
   };
@@ -72,7 +73,7 @@ beforeEach(async () => {
   await db.cohortMembership.createMany({ data: ["ana", "ben", "both", "gone", "alum"].map((name) => ({ userId: ids[name]!, cohortId, role: "FELLOW" as const })) });
   await db.cohortMembership.create({ data: { userId: ids.both!, cohortId: other, role: "FELLOW" } });
   await db.cohortMembership.update({ where: { userId_cohortId: { userId: ids.gone!, cohortId } }, data: { droppedAt: now } });
-  ({ id: teamId } = await db.team.create({ data: { cohortId, track: "WEB_DEV", name: "Owls" }, select: { id: true } }));
+  ({ id: teamId } = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: "Owls" }, select: { id: true } }));
   const key = async (name: string, holder: string, more: { is?: "paused" | "off"; team?: boolean; kind?: "CODE" } = {}) => {
     state.set(keyId(name), more.is ?? "active");
     await db.routerKey.create({ data: { routerId: keyId(name), kind: more.kind ?? "MODELS", userId: ids[holder]!, teamId: more.team ? teamId : null } });

@@ -12,6 +12,7 @@ import type { listBadgeHolders } from "@/lib/badges/service";
 import { NO_NAME } from "@/lib/profiles/name";
 import { canLookAfter, TRACK_LABELS, type Who } from "@/lib/permissions";
 import { rolesInWords } from "@/lib/roles";
+import { tracksOf } from "@/lib/semesters";
 
 import { ChangeBadges } from "./change-badges";
 
@@ -60,7 +61,7 @@ export function BadgesView({ list, q, pageCount, actor }: { /** What the one who
             <TableBody>
               {list.rows.map((person) => {
                 const name = person.name.trim() || person.githubLogin || NO_NAME;
-                const about = [person.roles.includes("FELLOW") ? null : rolesInWords(person.roles), person.githubLogin, ...person.tracks.map((track) => TRACK_LABELS[track]), ...person.cohorts].filter(Boolean);
+                const about = [person.roles.includes("FELLOW") ? null : rolesInWords(person.roles), person.githubLogin, ...tracksOf(person.tracks).map((track) => TRACK_LABELS[track]), ...person.cohorts].filter(Boolean);
                 return (
                   <TableRow key={person.id}>
                     <TableCell>

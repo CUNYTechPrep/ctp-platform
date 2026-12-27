@@ -19,7 +19,7 @@ export type FakePerson = {
   githubLogin: string | null;
   role: Role;
   /** Cohort slug and the role and track held in it, when the person belongs to a cohort. */
-  cohort: { slug: string; role: Role; track: FakeTrack | null } | null;
+  cohort: { slug: string; role: Role; track: FakeTrack | null; /** Only for someone who switched after fall. */ fallTrack?: FakeTrack } | null;
   /** Organization slug and job title, when the person works at a seeded organization. */
   organization: { slug: string; title: string } | null;
   profile: {
@@ -50,8 +50,10 @@ export const DEFAULT_COUNTS: FakeCounts = {
   eplPartners: 4,
 };
 
-export const CURRENT_COHORT_SLUG = "spring-2027";
-export const PAST_COHORT_SLUG = "spring-2026";
+export const CURRENT_COHORT_SLUG = "c12";
+export const PAST_COHORT_SLUG = "c11";
+/** The semester with the example homework, which has the name of its folder. */
+export const HOMEWORK_SEMESTER_SLUG = "spring-2027";
 /** Organizations the generated partners work at. prisma/seed.ts creates them. */
 export const FAKE_ORGANIZATIONS = [
   { slug: "northside-software", name: "Northside Software", kind: "EMPLOYER" },
@@ -173,7 +175,7 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
     };
   };
 
-  const addFellow = (track: FakeTrack) => {
+  const addFellow = (track: FakeTrack, index: number) => {
     const id = nextIdentity();
     const campus = pick(random, CAMPUSES);
     const skills = pickSome(random, track === "WEB_DEV" ? WEB_SKILLS : DATA_SKILLS, 2, 5);
@@ -182,7 +184,7 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       email: id.email,
       githubLogin: id.githubLogin,
       role: "FELLOW",
-      cohort: { slug: CURRENT_COHORT_SLUG, role: "FELLOW", track },
+      cohort: { slug: CURRENT_COHORT_SLUG, role: "FELLOW", track, ...(index % 12 === 7 ? { fallTrack: track === "WEB_DEV" ? "DATA_SCIENCE" : "WEB_DEV" } : {}) },
       organization: null,
       profile: {
         headline: `${track === "WEB_DEV" ? "Web development" : "Data science"} fellow, ${campus}`,
@@ -195,8 +197,8 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
     });
   };
 
-  for (let i = 0; i < counts.webDevFellows; i += 1) addFellow("WEB_DEV");
-  for (let i = 0; i < counts.dataScienceFellows; i += 1) addFellow("DATA_SCIENCE");
+  for (let i = 0; i < counts.webDevFellows; i += 1) addFellow("WEB_DEV", i);
+  for (let i = 0; i < counts.dataScienceFellows; i += 1) addFellow("DATA_SCIENCE", i);
 
   for (let i = 0; i < counts.mentors; i += 1) {
     const id = nextIdentity();
@@ -255,7 +257,7 @@ export function generateFakePeople(seed = 2027, counts: FakeCounts = DEFAULT_COU
       organization: null,
       profile: {
         headline: pick(random, ["Career coach", "Program manager", "Instructor"]),
-        bio: "Works with the spring cohort.",
+        bio: "Works with this year's cohort.",
         pronouns: pick(random, PRONOUNS),
         location: "Manhattan, NY",
         skills: [],

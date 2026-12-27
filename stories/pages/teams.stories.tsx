@@ -6,7 +6,7 @@ import { TeamsView } from "../../app/admin/cohorts/[slug]/teams/teams-view";
 import type { TeamPerson, TeamRow, TeamsPage } from "../../lib/teams/service";
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
-const meta = { title: "Pages/Teams", parameters: { pathname: "/admin/cohorts/spring-2027/teams" }, beforeEach: post.install } satisfies Meta;
+const meta = { title: "Pages/Teams", parameters: { pathname: "/admin/cohorts/c12/teams" }, beforeEach: post.install } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -19,7 +19,7 @@ const owls: TeamRow = {
   keys: [{ routerId: "a1b2c3d4", person: "Maya Okafor", left: false }, { routerId: "e5f6a7b8", person: "Omar Haddad", left: true }],
 };
 const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, members: [], before: [], keys: null };
-const page: TeamsPage = { cohort: { id: "spring", slug: "spring-2027", name: "Spring 2027" }, teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] } };
+const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] } };
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
 
 /** Staff of web dev change its teams, and only read the ones of data science. */
@@ -44,7 +44,7 @@ export const WebDevStaff: Story = {
 export const AddATeam: Story = {
   render: () => <TeamsView page={{ ...page, teams: [], mine: ["WEB_DEV", "DATA_SCIENCE"] }} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("This cohort has no teams yet.")).toBeVisible();
+    await expect(within(canvasElement).getByText("There are no teams in spring yet.")).toBeVisible();
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a team" }));
     const screen = within(document.body);
     const form = within(await screen.findByRole("dialog"));
@@ -58,7 +58,7 @@ export const AddATeam: Story = {
     await userEvent.click(form.getByRole("combobox", { name: "Track" }));
     await userEvent.click(await screen.findByRole("option", { name: "Data science" }));
     await userEvent.click(await form.findByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "spring", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "" }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "c12", term: "SPRING", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "" }]]));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };

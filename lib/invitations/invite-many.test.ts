@@ -23,6 +23,7 @@ import type { ImportInput } from "./schema";
 import { emailInvitations } from "./send";
 import { listEmailableInvitations, revokeInvitation } from "./service";
 import { EVERY_STAFF_ACCESS } from "../permissions";
+import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the invitation integration tests (see .env)");
@@ -146,14 +147,14 @@ describe("importPeople", () => {
   });
 
   it("adds people to the cohort, and leaves the place somebody has in it", async () => {
-    const cohort = await db.cohort.create({ data: { name: `Import ${RUN}`, slug: `import-${RUN}`, season: "SPRING", year: 2098 } });
+    const cohort = await db.cohort.create({ data: { name: `Import ${RUN}`, ...twoSemesters(`import-${RUN}`) } });
     try {
       const [joins, fellow] = [await person("joins", { role: Role.MENTOR }), await person("was-fellow", { role: Role.FELLOW })];
-      await db.cohortMembership.create({ data: { userId: fellow, cohortId: cohort.id, role: "FELLOW", track: "WEB_DEV" } });
+      await db.cohortMembership.create({ data: { userId: fellow, cohortId: cohort.id, role: "FELLOW", ...withTracks(cohort.id, { SPRING: "WEB_DEV" }) } });
       const result = await upload([email("joins"), email("was-fellow")], { cohortId: cohort.id });
       expect(result).toMatchObject({ rows: [{ will: "place" }, { will: "add" }] });
-      const places = await db.cohortMembership.findMany({ where: { cohortId: cohort.id } });
-      expect(Object.fromEntries(places.map(({ userId, role, track }) => [userId, [role, track]]))).toEqual({ [joins]: ["MENTOR", null], [fellow]: ["FELLOW", "WEB_DEV"] });
+      const places = await db.cohortMembership.findMany({ where: { cohortId: cohort.id }, select: { userId: true, role: true, tracks: { select: { track: true } } } });
+      expect(Object.fromEntries(places.map(({ userId, role, tracks }) => [userId, [role, tracks[0]?.track ?? null]]))).toEqual({ [joins]: ["MENTOR", null], [fellow]: ["FELLOW", "WEB_DEV"] });
       expect(await db.auditLog.count({ where: { targetId: fellow, action: "user.placed" } })).toBe(0);
       expect(await db.auditLog.count({ where: { targetId: joins, action: "user.placed" } })).toBe(1);
     } finally {
@@ -163,7 +164,7 @@ describe("importPeople", () => {
 
   it("saves nothing when anything would go differently than the page showed", async () => {
     const id = await person("was-staff", { role: Role.STAFF });
-    const cohort = await db.cohort.create({ data: { name: `Seen ${RUN}`, slug: `seen-${RUN}`, season: "SPRING", year: 2097 } });
+    const cohort = await db.cohort.create({ data: { name: `Seen ${RUN}`, ...twoSemesters(`seen-${RUN}`) } });
     try {
       // It said that they are staff already. Then someone took that away.
       const change = { role: "STAFF" as const, cohortId: cohort.id };
