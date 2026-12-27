@@ -154,6 +154,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
+- `/admin/tokens/billing` adds up the same estimates for each account at Anthropic, next to what Cloudflare bills: [billing.md](billing.md)
 - The pages about tokens share a menu, in `app/admin/tokens/tokens-frame.tsx`. A new page goes there, and checks for itself who may open it
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
   `expires`, `state`, `budgets` and `prompt_tokens`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
