@@ -20,9 +20,7 @@ export type Interview = {
   /** Why "I'm stuck" has nothing new right now. */
   stuck: HintBlock | null;
   /** Why "I'm done" has nothing new right now. */
-  done: "empty" | "finished" | null;
-  /** What "I'm done" gives next: two closing questions, and then feedback. */
-  next: "question" | "feedback";
+  done: "empty" | /** One of its closing questions waits for their answer, and what follows comes by itself. */ "answer" | "finished" | null;
   /** Turned in and past due. */
   closed: boolean;
 };
@@ -30,8 +28,6 @@ export type Interview = {
 export const MAX_MESSAGE_CHARS = 1_000;
 export const MESSAGES_A_PROBLEM = 30;
 export const CLOSING_QUESTIONS = 2;
-/** They can change their work after the first, and ask again. */
-export const FEEDBACK_A_PROBLEM = 3;
 export const MESSAGES_A_DAY = 60;
 /** More lines than a chat can have, and longer than any reply. */
 export const MAX_KEPT_LINES = 200;
@@ -39,11 +35,14 @@ export const MAX_KEPT_CHARS = 4_000;
 
 export const isTheirs = (kind: ChatKind) => kind === "MESSAGE" || kind === "STUCK" || kind === "DONE";
 
-/** Goes with every feedback, on the page and in the file they download. */
-export const FEEDBACK_NOTE = "This is practice. You aren't graded by AI, and nothing said here has any bearing on the FE ladder. What counts there is that your homework is turned in or excused. Your TA can't see this.";
+/** Goes at the top of the chat. */
+export const INTERVIEWER_NOTE = "I'm AI, and I can be wrong. This isn't part of any grade, and nobody else sees this chat unless you share it.";
 
-/** The last time they ran the tests on the code they have now. The tests run in their browser, so it comes from there. */
-export type TestsRun = { passed: number; total: number };
+// The interviewer gave feedback once. A browser may still have some, so it still shows, with what goes with it.
+const FEEDBACK_NOTE = "It's practice, it isn't part of any grade, and nobody else sees it unless you share it. It has no bearing on the FE ladder.";
+/** How the feedback started that was written already, for when AI had none. */
+export const WRITTEN_FEEDBACK = "I can't read it right now, so read it the way an interviewer would.";
+export const feedbackNote = (feedback: string) => `${feedback.includes(WRITTEN_FEEDBACK) ? "No AI wrote this. These are questions to ask yourself." : "AI wrote this, and it can be wrong."} ${FEEDBACK_NOTE}`;
 
 /** What the fellow can do. */
-export type Say = { action: "message"; text: string } | { action: "stuck" } | { action: "done"; tests: TestsRun | null; /** What the button on their page said. */ next?: Interview["next"] };
+export type Say = { action: "message"; text: string } | { action: "stuck" } | { action: "done" };

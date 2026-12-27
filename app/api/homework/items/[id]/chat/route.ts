@@ -18,7 +18,8 @@ const page = {
 const saySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("message"), text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), ...page }).strict(),
   z.object({ action: z.literal("stuck"), ...page }).strict(),
-  z.object({ action: z.literal("done"), next: z.enum(["question", "feedback"]), tests: z.object({ passed: z.number().int().min(0), total: z.number().int().positive() }).strict().refine(({ passed, total }) => passed <= total).nullable(), ...page }).strict(),
+  // Not strict, because a page that was open before sends how the tests went too.
+  z.object({ action: z.literal("done"), ...page }),
 ]);
 
 // POST /api/homework/items/[id]/chat: a message to the interviewer, or a press
