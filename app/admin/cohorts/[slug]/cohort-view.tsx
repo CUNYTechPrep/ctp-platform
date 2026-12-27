@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
 import { mayMoveTrack } from "@/lib/admin/scope";
 import { daysInWords, WHEN_LABELS } from "@/lib/cohorts/cohorts";
+import type { Closing } from "@/lib/cohorts/close";
 import type { CohortPage } from "@/lib/cohorts/service";
 import { can, TRACK_LABELS, TRACKS, type Who } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -27,7 +28,7 @@ const Section = ({ id, title, body, children }: { id: string; title: string; bod
 const GROUPS = [null, ...TRACKS] as const;
 
 /** Who is in one cohort, by track, with the ones without a track first. */
-export function CohortView({ cohort, actor }: { cohort: CohortPage; /** What the one who looks may do. */ actor: Who }) {
+export function CohortView({ cohort, closing, actor }: { cohort: CohortPage; /** Its router keys. Null for whoever can't finish it. */ closing: Closing | null; /** What the one who looks may do. */ actor: Who }) {
   const manages = can(actor, "cohorts.manage");
   const dropped = cohort.members.filter((member) => member.dropped);
   return (
@@ -37,7 +38,10 @@ export function CohortView({ cohort, actor }: { cohort: CohortPage; /** What the
         description={`${WHEN_LABELS[cohort.when]}. ${daysInWords(cohort.startsOn, cohort.endsOn)}.`}
         actions={
           <>
-            {manages && <CohortDialog cohort={cohort} />}
+            {manages && <CohortDialog cohort={cohort} pausedKeys={closing?.paused} />}
+            <Button asChild variant="outline">
+              <Link href={`/admin/cohorts/${cohort.slug}/teams`}>Teams</Link>
+            </Button>
             <Button asChild variant="outline">
               <Link href="/admin/cohorts">Back to cohorts</Link>
             </Button>
@@ -94,9 +98,9 @@ export function CohortView({ cohort, actor }: { cohort: CohortPage; /** What the
           </ul>
         </Section>
       )}
-      {manages && (
-        <Section id="finish" title="Finish the cohort" body="Makes its fellows alumni in one step. You see the list first. They keep their place in this cohort, and nothing happens to their router keys.">
-          <FinishCohort cohort={cohort} />
+      {manages && closing && (
+        <Section id="finish" title="Finish the cohort" body="Makes its fellows alumni in one step. You see the list first. They keep their place in this cohort. Their router keys are paused, except the ones of a team.">
+          <FinishCohort cohort={cohort} closing={closing} />
         </Section>
       )}
     </div>

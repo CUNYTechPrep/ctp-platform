@@ -13,6 +13,7 @@ export const TOKENS_PAGES = [
   { url: "/admin/tokens/keys", title: "Keys", needs: "tokens.view" },
   { url: "/admin/tokens/limits", title: "Limits", needs: "router.limits" },
   { url: "/admin/tokens/backends", title: "Model accounts", needs: "router.accounts" },
+  { url: "/admin/tokens/billing", title: "Billing", needs: "billing.view" },
   { url: "/admin/tokens/homework", title: "Homework AI", needs: "tokens.view" },
 ] as const satisfies { url: string; title: string; needs: Permission }[];
 export type TokensPath = (typeof TOKENS_PAGES)[number]["url"];

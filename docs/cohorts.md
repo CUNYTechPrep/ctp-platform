@@ -12,7 +12,7 @@ Everything that changes one is in `lib/cohorts/service.ts`.
 - **People** come in without a track. The track's staff put them in it, several at once. It all happens or none of it does
 - **TAs, instructors and staff** can be put in a cohort or taken out of it by an Admin only. Someone with a class in the cohort leaves that first
 - **Alumni** keep the place and the track they had as a fellow. Staff can add an alum from before the platform to a cohort that's over
-- **Finishing** a cohort makes the fellows staff pick alumni, from its last day on. Someone who was dropped stays dropped, and someone who's a fellow in another cohort that's going on stays a fellow. Router keys stay as they are
+- **Finishing** a cohort makes the fellows staff pick alumni, from its last day on. Someone who was dropped stays dropped, and someone who's a fellow in another cohort that's going on stays a fellow. Their router keys are paused, except a team's
 
 ## Dropping a fellow
 
@@ -31,11 +31,24 @@ Everything that changes one is in `lib/cohorts/service.ts`.
 - **What another role gives** stays: a TA or an instructor now, staff, an alum or a mentor. Only TAs, instructors and staff keep their keys
 - **A fellow of another cohort that's going on** stays a fellow there, with their keys and profile
 - **The keys come first.** The router has to confirm that each one is paused, or they stay in the cohort and staff try again. Undoing it resumes only the keys the drop paused (`router_keys.pausedByDrop`), and staff see how many are still paused
+- **A team's key** stays on, because its project uses it. Staff see which team before they confirm ([teams.md](teams.md#a-teams-key))
 - **They stay dropped** when the cohort is finished. No reason is saved
 - **A sections file** changes nothing for them, also when they aren't in it anymore
 
 A new list of fellows leaves them out with `notDroppedFrom()` or `stillHere()`. A new thing that fellows can do starts with
 `fellowPlace()`, which is null for them.
+
+## Router keys at the end
+
+`lib/cohorts/close.ts` finishes a cohort. Why it works like this: [the record](adr/2026-12-27-finishing-a-cohort-pauses-keys.md).
+
+- **Paused:** the keys of the fellows who become alumni now, and of anyone who's an alum of the cohort already
+- **Left on:** the keys that its teams own (`router_keys.teamId`), and every key of someone who can still have one: staff, a TA or an instructor now, or a fellow in another cohort that's going on. Someone staff leave out stays a fellow with their keys
+- **Staff see both lists first.** The page sends the keys it showed, and one it didn't show stops the whole thing. So the key of a project that no team owns yet isn't paused unnoticed
+- **The keys come first,** like in a drop. The router has to confirm each one, or nobody becomes an alum. Trying again goes on from there
+- **Opening the cohort again,** with a last day that hasn't come, resumes only the keys in `router_keys.pausedByCohortId`. Its alumni stay alumni. Saving the cohort once more tries the ones that are still paused
+
+Dropping and finishing share `lib/cohorts/pause-keys.ts`.
 
 ## EPL partners
 

@@ -22,12 +22,13 @@ export const PERMISSIONS = {
   "use.everyone": "See what everyone used, whatever their track",
   "audit.view": "Read the audit log of the tracks and cohorts they look after",
   "audit.all": "Read the whole audit log",
-  "web_dev.fellows": "Look after web dev fellows: badges and router keys",
+  "web_dev.fellows": "Look after web dev fellows: badges, router keys and teams",
   "web_dev.staff": "Add and remove web dev staff",
-  "data_science.fellows": "Look after data science fellows: badges and router keys",
+  "data_science.fellows": "Look after data science fellows: badges, router keys and teams",
   "data_science.staff": "Add and remove data science staff",
   "staff.manage": "Make someone staff, and give or take staff roles and permissions",
   "keys.staff": "Create, link and stop the router keys of staff, and of nobody in particular",
+  "billing.view": "See the billing report: what Cloudflare bills and what the calls to Anthropic cost",
   "router.limits": "Set the limits for every router key",
   "router.accounts": "Look after the accounts that pay for the models",
 } as const;
@@ -54,7 +55,7 @@ const TRACK_STAFF: readonly Permission[] = ["help.view", "tokens.view", "audit.v
 
 /** An Admin doesn't look after the fellows of a track. That takes the track's own role. */
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
-  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "router.limits", "router.accounts"],
+  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "billing.view", "router.limits", "router.accounts"],
   WEB_DEV: ["web_dev.fellows", ...TRACK_STAFF],
   DATA_SCIENCE: ["data_science.fellows", ...TRACK_STAFF],
   PROGRAM: ["people.others"],

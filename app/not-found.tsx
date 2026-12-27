@@ -5,7 +5,7 @@ export default function NotFound() {
     <div data-not-found>
       <h1>Page not found</h1>
       <p>
-        <Link href="/">Back to the home page</Link>
+        <Link href="/">Back to the platform</Link>
       </p>
     </div>
   );

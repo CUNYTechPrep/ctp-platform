@@ -30,7 +30,7 @@ export type Behind = {
   /** The tracks that each fellow is in now, null for a place without one. Someone who isn't a fellow isn't in it. */
   fellows: ReadonlyMap<string, readonly (TrackName | null)[]>;
   /** Whose key it is, and the accounts it has of its own. */
-  keys: ReadonlyMap<string, { userId: string | null; accounts: readonly string[] }>;
+  keys: ReadonlyMap<string, { userId: string | null; accounts: readonly string[]; /** The track of the team that owns it. */ team?: TrackName | null }>;
   invitations: ReadonlyMap<string, { cohortId: string | null; fellow: boolean }>;
 };
 
@@ -63,7 +63,7 @@ export function scopesOf(entry: Written, { fellows, keys, invitations }: Behind)
         return named.filter((id) => id !== null).map(accountScope);
       }
       case "router_key":
-        return [...(targetType === "user" ? target : fellow(key?.userId)), ...(key?.accounts ?? []).map(accountScope)];
+        return [...(targetType === "user" ? target : fellow(key?.userId)), ...(key?.team ? [trackScope(key.team)] : []), ...(key?.accounts ?? []).map(accountScope)];
       case "homework":
       case "section":
       case "excuse":
@@ -77,6 +77,8 @@ export function scopesOf(entry: Written, { fellows, keys, invitations }: Behind)
         const about = targetType === "cohort" ? [] : said.length > 0 ? forTracks(said.map((track) => (isTrack(track) ? track : null))) : target;
         return [...cohorts([targetType === "cohort" ? targetId : textIn(fields, "cohortId")]), ...about];
       }
+      case "team":
+        return [...cohorts([textIn(fields, "cohortId")]), ...(isTrack(fields.track) ? [trackScope(fields.track)] : [])];
       case "invitation": {
         const invitation = invitations.get(targetId);
         const cohort = cohorts([textIn(fields, "cohortId") ?? invitation?.cohortId ?? null]);

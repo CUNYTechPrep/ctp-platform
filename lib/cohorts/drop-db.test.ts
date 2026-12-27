@@ -27,7 +27,8 @@ import { listDirectory } from "../profiles/service";
 import { rolesOf, type Role } from "../roles";
 import { dropFellow, undoDrop } from "./drop";
 import { fellowsOfPartner } from "./partners";
-import { finishCohort, listCohorts, loadCohort, setMember, setTrack } from "./service";
+import { finishCohort } from "./close";
+import { listCohorts, loadCohort, setMember, setTrack } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -200,7 +201,7 @@ describe("while someone is dropped", () => {
     expect(await setMember(db, { actorId: ids.admin!, cohortId, userId: ids.ana!, member: false, now })).toMatchObject({ ok: false, status: 409 });
     expect(await setTrack(db, { actorId: ids.web!, cohortId, userIds: [ids.ana!], from: "WEB_DEV", to: null })).toMatchObject({ ok: false, status: 409 });
     await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2027-03-10") } });
-    expect(await finishCohort(db, { actorId: ids.admin!, cohortId, userIds: [ids.ana!], now })).toMatchObject({ ok: false, status: 409 });
+    expect(await finishCohort(db, { router, readUse }, { actorId: ids.admin!, cohortId, userIds: [ids.ana!], keys: [], now })).toMatchObject({ ok: false, status: 409 });
     await db.cohort.update({ where: { id: cohortId }, data: { endsOn: null } });
   });
 });

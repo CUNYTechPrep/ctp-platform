@@ -30,6 +30,6 @@ export const isDroppedOut = async (db: Reads, userId: string, now = new Date()) 
 export const droppedOutAmong = (db: Reads, userIds: readonly string[], now: Date) => among(db, userIds, droppedOut(now));
 export const isHiddenByDrop = async (db: Reads, userId: string, now = new Date()) => (await among(db, [userId], hiddenByDrop(now))).has(userId);
 
-/** The ones who can still have a router key after a drop from this cohort. */
+/** The ones who can still have a router key without their place in this cohort. */
 export const keepKeysWithout = (db: Reads, userIds: readonly string[], cohortId: string, now: Date) =>
   among(db, userIds, { OR: [hasRole("STAFF"), { sectionMemberships: { some: looksAfter(now) } }, { cohortMemberships: { some: { ...activePlace(now), cohortId: { not: cohortId } } } }] });

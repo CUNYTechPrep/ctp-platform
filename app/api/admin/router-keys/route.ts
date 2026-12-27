@@ -1,7 +1,8 @@
 import { withPermission } from "@/lib/admin/staff-request";
 import { linkKey, linkKeySchema } from "@/lib/ai/router-keys";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
-import { KEY_PERMISSIONS, keyRefusal, routerKeyRefusal } from "@/lib/admin/scope";
+import { KEY_PERMISSIONS, newHolderRefusal, routerKeyRefusal } from "@/lib/admin/scope";
+import { teamRefusal } from "@/lib/teams/service";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
     const parsed = linkKeySchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Pick a key and a fellow.");
     // Both the one who has it now and the one who gets it.
-    const refusal = (await routerKeyRefusal(db, who, parsed.data.routerId)) ?? (parsed.data.userId === null ? null : await keyRefusal(db, who, parsed.data.userId));
+    const refusal = (await routerKeyRefusal(db, who, parsed.data.routerId)) ?? (parsed.data.userId === null ? null : await newHolderRefusal(db, who, parsed.data)) ?? (parsed.data.teamId ? await teamRefusal(db, who, parsed.data.teamId) : null);
     if (refusal) return errorResponse(403, "forbidden", refusal);
     const result = await linkKey(db, { actorId, ...parsed.data });
     if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : "conflict", result.message);

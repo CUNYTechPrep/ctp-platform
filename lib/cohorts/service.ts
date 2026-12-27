@@ -5,14 +5,14 @@
 import type { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
-import { lockFor, NOT_STAFF_NOW, writeRoles } from "../admin/roles";
+import { lockFor, NOT_STAFF_NOW } from "../admin/roles";
 import { adminsOnly, mayMoveTrack, ONLY_ADMINS, OTHER_TRACK, TRACK_FELLOWS } from "../admin/scope";
 import type { Db } from "../auth/store";
 import { isGoingOn, isoDay, lastDayCame } from "../going-on";
 import { can, type TrackName, type Who } from "../permissions";
 import { hasRole, rolesOf, type Role } from "../roles";
 import { activePlace, keepKeysWithout } from "./dropped";
-import { slugFor, type CohortInput, type CohortWhen, type finishSchema, type memberSchema, type partnerSchema, type SeasonName, type trackSchema } from "./cohorts";
+import { slugFor, type CohortInput, type CohortWhen, type memberSchema, type partnerSchema, type SeasonName, type trackSchema } from "./cohorts";
 import { writeAudit, writeAudits } from "../admin/write-audit";
 
 type Tx = Prisma.TransactionClient;
@@ -30,7 +30,7 @@ const REOPEN = no(403, "This cohort is over. Only an Admin can open it again, be
 const toDay = (day: Date | null) => day && isoDay(day);
 const toDate = (day: string) => (day === "" ? null : new Date(`${day}T00:00:00Z`));
 /** Two changes to one cohort wait for each other. */
-const lockCohort = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM cohorts WHERE id = ${id} FOR UPDATE`;
+export const lockCohort = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM cohorts WHERE id = ${id} FOR UPDATE`;
 
 function whenOf(cohort: { startsOn: Date | null; endsOn: Date | null }, now: Date): CohortWhen {
   if (!isGoingOn(cohort, now)) return "over";
@@ -40,7 +40,7 @@ function whenOf(cohort: { startsOn: Date | null; endsOn: Date | null }, now: Dat
 // --- What the pages show ------------------------------------------------------
 
 /** The people of a cohort: whoever is a fellow in it, was one, or came in as an alum of it. */
-const PEOPLE: Role[] = ["FELLOW", "ALUMNI"];
+export const PEOPLE: Role[] = ["FELLOW", "ALUMNI"];
 const inIt = { role: { in: PEOPLE }, droppedAt: null, user: { status: { not: "CLOSED" as const } } };
 
 export type CohortRow = { slug: string; name: string; startsOn: string | null; endsOn: string | null; when: CohortWhen; people: number; tracks: Record<TrackName, number>; noTrack: number; partners: number };
@@ -60,7 +60,7 @@ export async function listCohorts(db: Db, now = new Date()): Promise<CohortRow[]
 export type CohortPerson = { id: string; name: string; /** Their email. It tells two people with one name apart. */ email: string };
 /** Why someone doesn't become an alum when the cohort is finished: they are one, they were dropped, they're a fellow in another cohort that's going on, or only an Admin may change their account. */
 export type NotFinishing = "alum" | "dropped" | "other-cohort" | "admins-only";
-export type CohortMember = CohortPerson & { publicId: string | null; track: TrackName | null; /** Not a fellow anymore. */ alum: boolean; notFinishing: NotFinishing | null; /** Only an Admin may take them out or drop them. */ adminsOnly: boolean; /** The day they were dropped, and by whom. */ dropped: { at: Date; by: string | null } | null; /** Their router keys. */ keys: number; /** A drop leaves those on: they're also staff, a TA or an instructor now, or a fellow in another cohort. */ keepsKeys: boolean };
+export type CohortMember = CohortPerson & { publicId: string | null; track: TrackName | null; /** Not a fellow anymore. */ alum: boolean; notFinishing: NotFinishing | null; /** Only an Admin may take them out or drop them. */ adminsOnly: boolean; /** The day they were dropped, and by whom. */ dropped: { at: Date; by: string | null } | null; /** Their router keys, without the ones that a team owns. */ keys: number; /** The names of the teams whose keys are in their name. */ teamKeys: string[]; /** A drop leaves those on: they're also staff, a TA or an instructor now, or a fellow in another cohort. */ keepsKeys: boolean };
 export type CohortPartner = CohortPerson & { /** Keys of this cohort's fellows on an account this partner owns, as far as our own record goes. */ keys: number };
 export type CohortPage = {
   id: string;
@@ -81,7 +81,7 @@ export type CohortPage = {
   addable: { people: CohortPerson[]; partners: CohortPerson[] };
 };
 
-const person = { select: { id: true, name: true, email: true, role: true, extraRoles: true, profile: { select: { publicId: true } }, _count: { select: { routerKeys: true } } } } as const;
+const person = { select: { id: true, name: true, email: true, role: true, extraRoles: true, profile: { select: { publicId: true } }, routerKeys: { select: { team: { select: { name: true } } } } } } as const;
 const called = ({ name, email }: { name: string; email: string }) => name.trim() || email;
 const toPerson = ({ id, name, email }: { id: string; name: string; email: string }): CohortPerson => ({ id, name: called({ name, email }), email });
 const byName = [{ name: "asc" as const }, { id: "asc" as const }];
@@ -121,7 +121,7 @@ export async function loadCohort(db: Db, who: Who, slug: string, now = new Date(
     members: members.map(({ track, droppedAt, droppedBy, user }) => {
       const alum = !rolesOf(user).includes("FELLOW");
       const mine = !guarded.has(user.id) || admin;
-      return { ...toPerson(user), publicId: user.profile?.publicId ?? null, track, alum, notFinishing: alum ? "alum" : droppedAt ? "dropped" : elsewhere.has(user.id) ? "other-cohort" : mine ? null : "admins-only", adminsOnly: !mine, dropped: droppedAt && { at: droppedAt, by: droppedBy && (droppedBy.name.trim() || "Staff") }, keys: user._count.routerKeys, keepsKeys: keepers.has(user.id) };
+      return { ...toPerson(user), publicId: user.profile?.publicId ?? null, track, alum, notFinishing: alum ? "alum" : droppedAt ? "dropped" : elsewhere.has(user.id) ? "other-cohort" : mine ? null : "admins-only", adminsOnly: !mine, dropped: droppedAt && { at: droppedAt, by: droppedBy && (droppedBy.name.trim() || "Staff") }, keys: user.routerKeys.filter(({ team }) => !team).length, teamKeys: [...new Set(user.routerKeys.flatMap(({ team }) => team?.name ?? []))], keepsKeys: keepers.has(user.id) };
     }),
     others: cohort.memberships.filter(({ role }) => !PEOPLE.includes(role) && role !== "EPL_PARTNER").map(({ role, user }) => ({ id: user.id, name: called(user), role })),
     partners: cohort.partners.map(({ user }) => ({ ...toPerson(user), keys: keys.filter(({ backend }) => user.ownsBackends.some((one) => one.backend === backend)).length })),
@@ -130,7 +130,7 @@ export async function loadCohort(db: Db, who: Who, slug: string, now = new Date(
 }
 
 /** The ones who are a fellow in another cohort that's going on. */
-async function fellowsElsewhere(db: Db | Tx, cohortId: string, userIds: readonly string[], now: Date): Promise<Set<string>> {
+export async function fellowsElsewhere(db: Db | Tx, cohortId: string, userIds: readonly string[], now: Date): Promise<Set<string>> {
   const rows = await db.cohortMembership.findMany({ where: { userId: { in: [...userIds] }, cohortId: { not: cohortId }, ...activePlace(now) }, select: { userId: true } });
   return new Set(rows.map(({ userId }) => userId));
 }
@@ -180,6 +180,8 @@ export async function setMember(db: Db, { actorId, now = new Date(), cohortId, u
       if (place.droppedAt) return no(409, "They were dropped. Undo that first, if they were added by mistake.");
       const section = await tx.sectionMember.findFirst({ where: { userId, section: { cohortId } }, select: { section: { select: { name: true } } } });
       if (section) return no(409, `They're in the class ${section.section.name} of this cohort. Take them out of the class first.`);
+      const team = await tx.teamMember.findFirst({ where: { userId, leftAt: null, team: { cohortId } }, select: { team: { select: { name: true } } } });
+      if (team) return no(409, `They're on the team ${team.team.name} of this cohort. Take them off the team first.`);
       await tx.cohortMembership.delete({ where: { id: place.id } });
       await write("cohort.member_removed", { role: place.role, track: place.track });
       return { ok: true };
@@ -219,36 +221,6 @@ export async function setPartner(db: Db, { actorId, cohortId, userId, partner }:
     await writeAudit(tx, { actorId, action: partner ? "cohort.partner_added" : "cohort.partner_removed", targetType: "user", targetId: userId, metadata: { cohortId } });
     return { ok: true };
   });
-}
-
-/** Makes these fellows alumni, once the cohort's last day has come. They keep their place and track in it. No key changes. */
-export async function finishCohort(db: Db, { actorId, now = new Date(), cohortId, userIds: asked }: By<z.infer<typeof finishSchema>>): Promise<CohortResult> {
-  const userIds = [...new Set(asked)];
-  return db.$transaction(
-    async (tx): Promise<CohortResult> => {
-      const who = await lockFor(tx, ["cohorts.manage"], actorId, userIds);
-      if (!who) return NOT_YOURS;
-      await lockCohort(tx, cohortId);
-      const cohort = await tx.cohort.findUnique({ where: { id: cohortId }, select: { endsOn: true } });
-      if (!cohort) return NO_COHORT;
-      if (!lastDayCame(cohort, now)) return no(409, "This cohort isn't over yet. Its last day has to come first.");
-      const [people, guarded, elsewhere] = await Promise.all([
-        tx.user.findMany({ where: { id: { in: userIds }, status: { not: "CLOSED" }, ...hasRole("FELLOW"), cohortMemberships: { some: { cohortId, role: "FELLOW", droppedAt: null } } }, select: { id: true, role: true, extraRoles: true } }),
-        can(who, "staff.manage") ? new Set<string>() : adminsOnly(tx, userIds, now),
-        fellowsElsewhere(tx, cohortId, userIds, now),
-      ]);
-      if (people.length !== userIds.length || elsewhere.size > 0) return CHANGED;
-      if (guarded.size > 0) return no(403, "Only an Admin can change some of these accounts. Reload the page and try again.");
-      const changes = people.map((user) => {
-        const from = rolesOf(user);
-        return { userId: user.id, from, to: [...new Set(from.map((role): Role => (role === "FELLOW" ? "ALUMNI" : role)))] };
-      });
-      await writeRoles(tx, { actorId, source: "cohort", changes });
-      await writeAudit(tx, { actorId, action: "cohort.finished", targetType: "cohort", targetId: cohortId, metadata: { cohortId, people: people.length } });
-      return { ok: true };
-    },
-    { timeout: 20_000 },
-  );
 }
 
 /** Thrown inside a transaction to take back what it wrote, and answer with this. */
