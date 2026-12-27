@@ -106,7 +106,7 @@ export function ProfileEditor({ initial, publicId, updatedAt }: { initial: Profi
             <FormItem className="md:col-span-2">
               <FormLabel>Headline</FormLabel>
               <FormControl>
-                <Input placeholder="Web development fellow" maxLength={LIMITS.headline + 50} {...field} />
+                <Input placeholder="Software engineer" maxLength={LIMITS.headline + 50} {...field} />
               </FormControl>
               <FormDescription>One line that describes you. Up to {LIMITS.headline} characters.</FormDescription>
               <FormMessage />
