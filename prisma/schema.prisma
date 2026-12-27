@@ -104,15 +104,20 @@ enum OrganizationKind {
 // Auth tables (Better Auth 1.x core schema)
 // ---------------------------------------------------------------------------
 
+/// @protected write
 model User {
   id            String     @id @default(cuid())
   name          String
+  /// @protected
   email         String     @unique
+  /// @open: only whether the address was confirmed
   emailVerified Boolean    @default(false)
   image         String?
   /// The main platform role, from an accepted Invitation. Null until then, and nothing opens without one.
+  /// @protected write spreads
   role          Role?
   /// The person's other roles. Read both with rolesOf() in lib/roles.ts. CHECKs keep the main role and pairs that can't sign in out of it.
+  /// @protected write spreads
   extraRoles    Role[]     @default([])
   /// GitHub login, lowercase. Filled on GitHub sign-in; matched against invitations.
   githubLogin   String?    @unique
@@ -155,6 +160,7 @@ model User {
 
 /// What someone on staff may do (docs/permissions.md). It counts only while they have the Staff role. For staff's eyes, so it's
 /// apart from the account: no list of people, profile or analytics view has it.
+/// @protected spreads
 model StaffAccess {
   userId           String      @id
   staffRoles       StaffRole[] @default([])
@@ -169,6 +175,7 @@ model StaffAccess {
 }
 
 /// The tracks someone teaches or is a TA in. Each list counts only with its account role (lib/teaching.ts).
+/// @protected write spreads
 model TeachingTracks {
   userId     String   @id
   instructor Track[]  @default([])
@@ -181,6 +188,7 @@ model TeachingTracks {
   @@map("teaching_tracks")
 }
 
+/// @protected
 model Session {
   id        String   @id @default(cuid())
   token     String   @unique
@@ -198,6 +206,7 @@ model Session {
   @@map("sessions")
 }
 
+/// @protected
 model Account {
   id                    String    @id @default(cuid())
   accountId             String
@@ -220,6 +229,7 @@ model Account {
   @@map("accounts")
 }
 
+/// @protected
 model Verification {
   id         String   @id @default(cuid())
   identifier String
@@ -237,6 +247,7 @@ model Verification {
 // People
 // ---------------------------------------------------------------------------
 
+/// @protected
 model Profile {
   id          String            @id @default(cuid())
   userId      String            @unique
@@ -274,11 +285,13 @@ enum BadgeKind {
 /// A badge someone has now. Staff give them and take them away (lib/badges), and the
 /// audit log has who and when. Every fellow is at FE1 without
 /// anyone giving it, so that level has a row only while its owner shows it.
+/// @protected write
 model Badge {
   id        String    @id @default(cuid())
   userId    String
   kind      BadgeKind
   /// 1 to 4 for LEVEL, and null for the others. A CHECK constraint keeps it so.
+  /// @protected
   level     Int?
   /// Whether others see it on the profile. Theirs to turn on. It stays as it is when the level changes.
   shown     Boolean   @default(false)
@@ -305,6 +318,7 @@ enum KeyEnvironment {
 }
 
 /// The classroom router's keys and whose they are, never the key itself. A person or a team can have more than one. Who set it is in audit_logs.
+/// @protected
 model RouterKey {
   /// Ours. The router doesn't know it, and it never works as a key.
   id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -344,6 +358,7 @@ enum BackendOwnerKind {
 /// Who owns one of the classroom router's accounts, when that isn't CTP (docs/ai.md). Read it with lib/ai/owner-rows.ts:
 /// it only counts while the person has the role and an active account. One row for each backend. Older ones can have
 /// several until staff pick one.
+/// @protected
 model BackendOwner {
   id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// The router's id for the account, like anthropic:abc. Never its key.
@@ -361,6 +376,7 @@ model BackendOwner {
 
 /// From when to when someone's router key used an account of its own. The router decides which one a key uses, and
 /// this keeps the dates, which the router doesn't have. A new holder or another account is a new row.
+/// @protected
 model BackendKey {
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   backend   String
@@ -386,6 +402,7 @@ model BackendKey {
 }
 
 /// Which of the router's keys is the platform's own, as staff picked it on /admin/tokens/backends. One row at most.
+/// @protected
 model PlatformKey {
   id        String   @id @default("platform")
   /// The id the router gave the key. Never the key.
@@ -396,6 +413,7 @@ model PlatformKey {
 }
 
 /// How much of an account's monthly limit was used, as its owner sees it. One row a day, written once.
+/// @protected
 model BackendShare {
   backend String
   day     DateTime @db.Date
@@ -407,6 +425,7 @@ model BackendShare {
 }
 
 /// Replaced by RouterKey, and nothing reads it. A later migration removes it (docs/migrations.md).
+/// @protected
 model CodeKey {
   /// The id the router gave the key.
   id        String   @id
@@ -422,6 +441,7 @@ model CodeKey {
 // Cohorts and organizations
 // ---------------------------------------------------------------------------
 
+/// @protected write
 model Cohort {
   id        String    @id @default(cuid())
   name      String
@@ -449,6 +469,7 @@ model Cohort {
 }
 
 /// One half of a cohort's year. Every cohort has both. Tracks, sections, teams and homework belong to one.
+/// @protected write
 model Semester {
   id        String    @id @default(cuid())
   cohortId  String
@@ -474,6 +495,7 @@ model Semester {
 }
 
 /// The track of a fellow in one semester. Without a row they have none yet.
+/// @protected write
 model SemesterTrack {
   membershipId String
   semesterId   String
@@ -490,6 +512,7 @@ model SemesterTrack {
 }
 
 /// Fellows who build one project together (docs/teams.md). Change it with lib/teams/service.ts.
+/// @protected write
 model Team {
   id         String   @id @default(cuid())
   cohortId   String
@@ -523,6 +546,7 @@ model Team {
 }
 
 /// One stay on a team. Leaving sets `leftAt`, and coming back is a new row.
+/// @protected write
 model TeamMember {
   id       String    @id @default(cuid())
   teamId   String
@@ -539,6 +563,7 @@ model TeamMember {
 }
 
 /// An EPL partner who follows a team of a cohort they work with. It ends with their place in the cohort.
+/// @protected
 model TeamPartner {
   teamId    String
   userId    String
@@ -553,16 +578,20 @@ model TeamPartner {
   @@map("team_partners")
 }
 
+/// @protected write
 model CohortMembership {
   id          String    @id @default(cuid())
   userId      String
   cohortId    String
   /// Role within this cohort (for example FELLOW or MENTOR).
+  /// @protected write spreads
   role        Role
   /// Not read anymore: `tracks` has one for each semester. It goes in a later migration.
   track       Track?
   /// Set when a fellow was dropped. They keep their account and their old work, and lib/cohorts/dropped.ts says what goes.
+  /// @protected
   droppedAt   DateTime?
+  /// @protected
   droppedById String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -580,6 +609,7 @@ model CohortMembership {
 /// Which cohorts an EPL partner works with. It opens nothing by itself: it limits whose names they see and
 /// which fellows can use an account they own (lib/cohorts/partners.ts). Apart from cohort_memberships,
 /// so an invitation can't write it.
+/// @protected
 model PartnerCohort {
   userId    String
   cohortId  String
@@ -594,6 +624,7 @@ model PartnerCohort {
   @@map("partner_cohorts")
 }
 
+/// @protected write
 model Organization {
   id         String           @id @default(cuid())
   name       String
@@ -609,6 +640,7 @@ model Organization {
   @@map("organizations")
 }
 
+/// @protected write
 model OrganizationMembership {
   id             String   @id @default(cuid())
   userId         String
@@ -632,12 +664,14 @@ model OrganizationMembership {
 /// How staff assign roles. An invitation is for an email, a GitHub login, or both.
 /// The DB CHECK constraint (added by hand in the init migration) requires at
 /// least one of email and githubLogin. Store both lowercase; matching is exact.
+/// @protected
 model Invitation {
   id               String      @id @default(cuid())
   email            String?
   githubLogin      String?
   /// The number of the GitHub account that had this login when staff wrote the invitation. With one, only that account matches.
   githubId         String?
+  /// @protected write spreads
   role             Role
   cohortId         String?
   organizationId   String?
@@ -647,9 +681,13 @@ model Invitation {
   acceptedById     String?
   revokedAt        DateTime?
   /// What a staff invitation also gives, as in StaffAccess, and the tracks for an instructor or a TA, as in TeachingTracks.
+  /// @protected write spreads
   staffRoles       StaffRole[] @default([])
+  /// @protected write spreads
   extraPermissions String[]    @default([])
+  /// @protected write spreads
   instructorTracks Track[]     @default([])
+  /// @protected write spreads
   taTracks         Track[]     @default([])
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
@@ -670,6 +708,7 @@ model Invitation {
 }
 
 /// What staff, TAs, instructors and the platform change (docs/data-model.md). Rows are append-only: the app never updates them.
+/// @protected
 model AuditLog {
   id         String   @id @default(cuid())
   /// Null for system actions or when the actor was deleted.
@@ -701,6 +740,7 @@ model AuditLog {
 /// staff dashboard. Append-only: the app never updates or deletes rows.
 /// Write with recordEvent() in lib/events; every name must be in
 /// lib/events/catalog.ts. Properties never hold personal data.
+/// @protected
 model Event {
   id          String   @id @default(cuid())
   /// module.object.action in snake_case, for example core.profile.updated.
@@ -740,9 +780,11 @@ enum ExperimentUnit {
 
 /// A switch staff can turn on or off without a deploy, optionally for a share
 /// of people or for some roles only. Read with isFlagEnabled() in lib/experiments.
+/// @protected write
 model FeatureFlag {
   id             String   @id @default(cuid())
   /// snake_case, for example showcase_new_layout.
+  /// @open: the name of the switch
   key            String   @unique
   description    String
   enabled        Boolean  @default(false)
@@ -759,9 +801,11 @@ model FeatureFlag {
 /// Which variant a unit got in an experiment. Experiments themselves are
 /// defined in code (lib/experiments/registry.ts); this table makes the
 /// assignment sticky even if the experiment's weights change later.
+/// @protected write
 model ExperimentAssignment {
   id             String         @id @default(cuid())
   /// Key from lib/experiments/registry.ts.
+  /// @open: the name of the experiment
   experimentKey  String
   unitType       ExperimentUnit
   /// A user id for PERSON experiments, the visitor id for VISITOR experiments.
@@ -841,6 +885,7 @@ enum HintSource {
 }
 
 /// One class group of a cohort, for example Tuesday 6:30.
+/// @protected write
 model Section {
   id         String   @id @default(cuid())
   cohortId   String
@@ -867,6 +912,7 @@ model Section {
 
 /// Who is in a section. A person can be added by GitHub login before their
 /// first sign-in; userId is filled in when they first open the homework.
+/// @protected write
 model SectionMember {
   id            String      @id @default(cuid())
   sectionId     String
@@ -875,8 +921,10 @@ model SectionMember {
   githubLogin   String
   /// The number of the GitHub account, like Invitation.githubId.
   githubId      String?
+  /// @protected write spreads
   role          SectionRole
   /// A fellow on interview prep, who also gets the small tasks.
+  /// @protected
   interviewPrep Boolean     @default(false)
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
@@ -894,6 +942,7 @@ model SectionMember {
 }
 
 /// When a section meets. The homework of week N is due when week N + 1 starts.
+/// @protected write
 model ClassSession {
   id        String   @id @default(cuid())
   sectionId String
@@ -909,6 +958,7 @@ model ClassSession {
 }
 
 /// One thing to do in a week. What it says is in its versions.
+/// @protected write
 model HomeworkItem {
   id            String        @id @default(cuid())
   cohortId      String
@@ -962,6 +1012,7 @@ model HomeworkItem {
 
 /// The text of an item. An edit makes a new version and never changes an old
 /// one, so a fellow who has started keeps what they started with.
+/// @protected
 model HomeworkVersion {
   id            String        @id @default(cuid())
   itemId        String
@@ -999,6 +1050,7 @@ model HomeworkVersion {
 
 /// When homework goes out in a section, in place of the start of that week's class.
 /// It's about a whole week or about one item, and the one about the item counts more.
+/// @protected write
 model HomeworkDate {
   id        String    @id @default(cuid())
   sectionId String
@@ -1023,6 +1075,7 @@ model HomeworkDate {
 
 /// A version that's out in a section, because an instructor published it there, or because it went
 /// out by itself and the date changed afterwards. What's out stays out.
+/// @protected write
 model HomeworkPublication {
   versionId   String
   sectionId   String
@@ -1037,6 +1090,7 @@ model HomeworkPublication {
 }
 
 /// The partial solution, one per language.
+/// @protected
 model StarterCode {
   id           String       @id @default(cuid())
   versionId    String
@@ -1052,6 +1106,7 @@ model StarterCode {
 }
 
 /// Fellows can see these: they run in the fellow's own browser.
+/// @protected
 model TestCase {
   id        String @id @default(cuid())
   versionId String
@@ -1070,6 +1125,7 @@ model TestCase {
 
 /// How a problem can be solved, for its TAs and instructors. lib/homework/solutions.ts is the one reader.
 /// Never load it from a version, and never send it to a fellow or to the router.
+/// @protected
 model HomeworkSolution {
   versionId  String   @id
   typescript String?
@@ -1085,6 +1141,7 @@ model HomeworkSolution {
 
 /// STAFF ONLY. Never select this from code behind a fellow's page
 /// (lib/homework/staff-notes.ts is the only reader).
+/// @protected
 model HomeworkStaffNotes {
   id               String   @id @default(cuid())
   versionId        String   @unique
@@ -1105,6 +1162,7 @@ model HomeworkStaffNotes {
 }
 
 /// STAFF ONLY until the interviewer is out. Then fellows see these as common questions.
+/// @protected
 model InterviewFact {
   id           String @id @default(cuid())
   staffNotesId String
@@ -1120,6 +1178,7 @@ model InterviewFact {
 }
 
 /// STAFF ONLY. The four hints of an item, in order.
+/// @protected
 model HintNote {
   id           String @id @default(cuid())
   staffNotesId String
@@ -1138,6 +1197,7 @@ model HintNote {
 
 /// One fellow's work on one item. Read by its author, that section's TA and
 /// the instructor (lib/homework/access.ts), and by nobody else.
+/// @protected
 model Submission {
   id          String           @id @default(cuid())
   itemId      String
@@ -1173,6 +1233,7 @@ model Submission {
 }
 
 /// Each language keeps its own draft, so switching never erases work.
+/// @protected
 model CodeDraft {
   id           String       @id @default(cuid())
   submissionId String
@@ -1187,6 +1248,7 @@ model CodeDraft {
 }
 
 /// One drawing of a design answer, with what it shows in words.
+/// @protected
 model DesignAnswer {
   id           String @id @default(cuid())
   submissionId String
@@ -1204,6 +1266,7 @@ model DesignAnswer {
 }
 
 /// A hint a fellow was given. One row per tier, so two quick clicks can't get the same one twice.
+/// @protected
 model Hint {
   id           String     @id @default(cuid())
   submissionId String
@@ -1228,6 +1291,7 @@ model Hint {
 
 /// Haiku read a fellow's AI log for their weekly entry. The log isn't saved. This
 /// is only for the daily limit and what it cost.
+/// @protected
 model LogRead {
   id           String   @id @default(cuid())
   itemId       String
@@ -1249,6 +1313,7 @@ model LogRead {
 
 /// A fellow described a change to their tables, and Haiku drew it. What they typed
 /// isn't saved. This is only for the daily limit and what it cost.
+/// @protected
 model DrawingAsk {
   id           String   @id @default(cuid())
   itemId       String
@@ -1277,6 +1342,7 @@ enum VoiceKind {
 
 /// One time that the interviewer spoke or listened. Only counts: never the audio, and never a word of it.
 /// Null is a number that the classroom router didn't report, which isn't 0.
+/// @protected
 model VoiceUse {
   id         String    @id @default(cuid())
   itemId     String
@@ -1302,6 +1368,7 @@ model VoiceUse {
 
 /// How often someone asked Haiku on one day, answered or not. One row for each person,
 /// which starts over on their next day. It says nothing about what they asked.
+/// @protected
 model AiTries {
   userId String   @id
   /// Midnight in New York.
@@ -1316,6 +1383,7 @@ model AiTries {
 /// A fellow asked to be excused from one piece of homework. The reason can be
 /// private: only they, their TA and an instructor read it, and it never goes to
 /// Claude, a log, the CSV or an analytics view.
+/// @protected
 model ExcuseRequest {
   id          String       @id @default(cuid())
   itemId      String
@@ -1341,6 +1409,7 @@ model ExcuseRequest {
 
 /// A TA or an instructor picked this answer to share in class.
 /// The fellow who wrote it sees the flag and the note. Other fellows don't.
+/// @protected
 model ShareFlag {
   id           String   @id @default(cuid())
   submissionId String   @unique
@@ -1360,6 +1429,7 @@ model ShareFlag {
 /// One line of a fellow's chat with the interviewer, without its words. Those
 /// are only in the fellow's browser. This is what the limits, the hints and the
 /// closing questions go by.
+/// @protected
 model ChatMessage {
   id           String      @id @default(cuid())
   itemId       String

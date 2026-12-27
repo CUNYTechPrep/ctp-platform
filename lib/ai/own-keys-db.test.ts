@@ -10,7 +10,7 @@ import type { Role } from "../../generated/prisma-node/enums";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import type { CodeUse, ModelKey } from "./code-use";
-import { createRouterKey } from "./create-router-key";
+import { createRouterKey, createStaffKey } from "./create-router-key";
 import { createOwnKey, loadNewKey, loadOwnKeys, newOwnKeySchema, turnOffOwnKey, whyNoMore } from "./own-keys";
 import { hasOwnKeys, sharedRefusal } from "./router-keys";
 
@@ -272,5 +272,66 @@ describe("who can", () => {
     const load = (canTurnOff: boolean) => loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: false, canTurnOff });
     expect((await load(true)).own).toMatchObject({ keys: [{ canTurnOff: true }], whyNot: "Making keys isn't set up here yet." });
     expect((await load(false)).own.keys).toMatchObject([{ canTurnOff: false }]);
+  });
+});
+
+describe("what staff do with keys", () => {
+  const give = (router: ReturnType<typeof madeUpRouter>, who: Who, { fetcher = router.fetcher, ...others }: { fetcher?: typeof fetch; stopper?: null } = {}) => createStaffKey(db, { ...router.routers, ...others }, { actorId: people.staff, userId: people[who], kind: "CODE", lastDay: null }, fetcher);
+
+  it("a new key shares the limits of the ones that person has", async () => {
+    const router = madeUpRouter();
+    await make(router, "ana");
+    expect(await give(router, "ana")).toMatchObject({ ok: true, linked: true });
+    expect(router.asked.map(({ body }) => body.shares_with)).toEqual([undefined, [...router.keys.keys()][0]]);
+  });
+
+  it("one that didn't get the shared limits is turned off again, and nobody sees it", async () => {
+    const router = madeUpRouter({ ignoresSharing: true });
+    expect(await give(router, "ana")).toMatchObject({ ok: true, linked: true });
+    const second = await give(router, "ana");
+    expect(second).toMatchObject({ ok: false, status: 502, message: expect.stringContaining("turned it off again") });
+    expect(JSON.stringify(second)).not.toContain("sk-");
+    expect([...router.keys.values()].map(({ state }) => state)).toEqual([undefined, "off"]);
+    expect(await rowsOf("ana")).toHaveLength(1);
+  });
+
+  it("says which key to turn off when we couldn't", async () => {
+    const router = madeUpRouter({ ignoresSharing: true });
+    await give(router, "ben");
+    const second = await give(router, "ben", { stopper: null });
+    expect(second).toMatchObject({ ok: false, status: 502, message: expect.stringContaining(String(router.asked.at(-1)!.body.name)) });
+    expect(JSON.stringify(second)).not.toContain("sk-");
+    expect(await rowsOf("ben")).toHaveLength(1);
+  });
+
+  it("there's one key when someone makes their own at the same time", async () => {
+    const router = madeUpRouter();
+    const staff: Awaited<ReturnType<typeof give>>[] = [];
+    // Staff ask while the router is still making theirs.
+    const slow = vi.fn<typeof fetch>(async (...args) => {
+      staff.push(await give(router, "cy"));
+      return router.fetcher(...args);
+    });
+    expect(await createOwnKey(db, router.routers, { userId: people.cy, name: "Mine", kind: "CODE" }, slow)).toMatchObject({ ok: true });
+    expect(staff).toEqual([{ ok: false, status: 409, message: expect.stringContaining("being made right now") }]);
+    expect(router.keys.size).toBe(1);
+    expect(await rowsOf("cy")).toHaveLength(1);
+  });
+
+  it("a key stays where it is while the router doesn't say if it shares its limits", async () => {
+    const router = madeUpRouter();
+    await make(router, "ana");
+    const [{ routerId } = { routerId: "" }] = await rowsOf("ana");
+    const ask = (use: CodeUse, userId: string | null = people.ben) => sharedRefusal(db, { routerId, userId }, async () => use);
+    const without: CodeUse = { state: "ok", sharing: true, keys: [], models: [] };
+    for (const use of [{ state: "unavailable" }, without] satisfies CodeUse[]) {
+      expect(await ask(use)).toContain("didn't say");
+      expect(await ask(use, people.ana)).toBeNull();
+    }
+    // One that the router doesn't have anymore can only be taken off its owner.
+    expect(await ask({ state: "unavailable" }, null)).toContain("didn't say");
+    expect(await ask(without, null)).toBeNull();
+    // The only one with its limits can go, and an older router has no shared ones.
+    for (const use of [await router.use(), { state: "ok", keys: [], models: [] }, { state: "off" }] satisfies CodeUse[]) expect(await ask(use)).toBeNull();
   });
 });
