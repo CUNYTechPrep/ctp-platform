@@ -198,8 +198,8 @@ export const PAGES = {
   },
   "/admin/badges/[userId]": {
     variants: [
-      { name: "a fellow's level and entries", path: `/admin/badges/${PROFILES.maya}`, matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
-      { name: "the same by week", path: `/admin/badges/${PROFILES.maya}?by=week`, expect: STAFF_ONLY },
+      { name: "a fellow's level and entries", path: "/admin/badges/{user:maya.okafor@example.com}", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "the same by week", path: "/admin/badges/{user:maya.okafor@example.com}?by=week", expect: STAFF_ONLY },
       { name: "someone who isn't a fellow", path: `/admin/badges/${PROFILES.partner}`, expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
@@ -211,7 +211,7 @@ export const PAGES = {
   },
   "/teaching/badges/[userId]": {
     variants: [
-      { name: "a fellow I teach", path: `/teaching/badges/${PROFILES.maya}`, matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "a fellow I teach", path: "/teaching/badges/{user:maya.okafor@example.com}", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
       { name: "nobody", path: "/teaching/badges/gate-nobody", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },

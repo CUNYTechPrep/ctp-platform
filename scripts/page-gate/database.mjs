@@ -118,6 +118,22 @@ export function fillWork(jobs, found) {
   }));
 }
 
+/** Puts the ids of seeded accounts into the paths, from their email: {user:someone@example.com}. */
+export async function fillUsers(client, jobs) {
+  const emailsIn = (path) => [...path.matchAll(/\{user:([^}]+)\}/g)].map((match) => match[1]);
+  const emails = [...new Set(jobs.flatMap(({ path }) => emailsIn(path)))];
+  if (emails.length === 0) return jobs;
+  const { rows } = await client.query("select id, email from users where email = any($1) and email like '%@example.com'", [emails]);
+  return jobs.map((job) => ({
+    ...job,
+    path: job.path.replace(/\{user:([^}]+)\}/g, (_match, email) => {
+      const row = rows.find((user) => user.email === email);
+      if (!row) throw new Error(`The seed data the page-error gate needs is missing: user ${email}. Run pnpm db:seed.`);
+      return row.id;
+    }),
+  }));
+}
+
 /** The user agent that marks one run's sessions. */
 export const gateUserAgent = (runId) => `${GATE_USER_AGENT} run=${runId}`;
 
