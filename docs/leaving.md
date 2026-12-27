@@ -10,18 +10,18 @@
 
 | Who | Press | Then, by hand |
 | --- | --- | --- |
-| A fellow who stops | **Drop**, on the cohort's page ([what it does](cohorts.md#dropping-a-fellow)) | Nothing. They can still sign in, on purpose |
+| A fellow who stops | **Drop**, in each cohort of theirs that's still going ([what it does](cohorts.md#dropping-a-fellow)) | Nothing. They can still sign in, on purpose |
 | A TA or an instructor | **Remove**, on `/admin/people` ([what goes](auth.md#removing-an-account)) | Keeping the account? Take the track away under **Teaching** instead, and turn their keys off on `/admin/tokens/keys`. **Teaching** doesn't stop keys |
 | Staff | **Remove**, or take away the tick at Staff if they stay something else ([what goes](permissions.md#taking-someone-off-staff)) | Give [their model backends](../content/docs/model-accounts.mdx) an owner, or turn those off. Invite again whoever was waiting on their invitation |
 | An EPL partner | **Remove** | The same for their backend. Until then, the keys on it go on using it |
-| Invited, never signed in | **Revoke**, on `/admin/invitations/sent` | Nothing |
+| Invited, never signed in | **Revoke**, on `/admin/invitations/sent`, for each pending one. There can be one for their email and one for their GitHub login | Nothing |
 
 - A fellow who's also a TA or on staff: take that away first, then drop them. The other way around, the drop leaves their keys on.
 - Removing a TA, an instructor or staff [takes an Admin](permissions.md).
 - The reason you type stays in the audit log for good, so leave out anything private.
 - [ ] Turn off any key of theirs on `/admin/tokens/keys` that isn't linked to them. The buttons don't find those.
 - [ ] Did they sign in on staging? Do the same there.
-- A team's key stays on ([why](teams.md#a-teams-key)).
+- A team's key stays on ([why](teams.md#a-teams-key)). If they know it and shouldn't use it anymore, [swap it](../content/docs/cohorts.mdx#dropping-a-fellow).
 
 ## 2. Everywhere else
 
