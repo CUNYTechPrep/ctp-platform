@@ -235,9 +235,9 @@ export const PAGES = {
   },
   "/homework/share": {
     variants: [
-      { name: "the next review class", path: "/homework/share", expect: REVIEWERS_ONLY },
-      { name: "what's flagged for week 3", path: "/homework/share?section=friday&review=3", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
-      { name: "a week without a review class", path: "/homework/share?review=5", expect: NOBODY_FINDS_IT },
+      { name: "what's flagged to share", path: "/homework/share", expect: REVIEWERS_ONLY },
+      { name: "flagged interview problems", path: "/homework/share?section=friday&kind=problems", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a link from when the list went by review class", path: "/homework/share?review=3", expect: REVIEWERS_ONLY },
     ],
   },
   "/admin/homework": {
