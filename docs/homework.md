@@ -123,7 +123,7 @@ seed, so Week 2 is always open.
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class |
-| `/homework/share` | The answers flagged for a homework review class |
+| `/homework/share` | The answers flagged to share in class |
 | `/admin/homework` | Every item, with its drafts, for an instructor |
 | `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish** |
 
@@ -178,20 +178,18 @@ hint button's place when a problem has `interviewer: true`.
   (`lib/homework/reply-rules.ts`). One more try, and then a written line.
 - **I'm stuck** gives the four hints, in order. The next one opens after a change,
   or after they say what they tried.
-- **I'm done** brings the closing note in, and two closing questions. It doesn't
-  turn anything in.
-- After both, the button gives **feedback** (`lib/homework/write-feedback.ts`), up
-  to three times: one thing to keep and one to look at again, for their work and for
-  how they talked it through. Each quotes the fellow, and the quote has to be there
-  word for word. It can't grade, say if the whole solution is right, or say anything
-  about their language or how sure they sound. How many tests pass comes from their
-  last run in the browser. With fewer than two real messages it says there's too
-  little to go by. When Haiku is out, they get questions to ask themselves.
-- The page says that nobody is graded by AI, and that none of this has any bearing
-  on the FE ladder.
+- **I'm done** brings the closing note in, and two closing questions. One press is enough: their
+  answer to the first brings the second, which starts from what they said and is about the other of
+  cost and what breaks it. When they ask something instead, it answers and asks the first one again.
+  Haiku says which of the two it was (`answered`), and a reply that doesn't go with it is asked for once more.
+  When they can't type, one press gives both written questions. It doesn't turn anything in.
+- Their answer to the second one ends the interview, with a line that's the same for everyone (`WRAP_UP`), so it can't
+  say anything about how they did. They can still ask things after it. The button is gone once the questions are asked, also when they change their work.
+- It gives no feedback. That comes from the staff, and it says so when someone asks. It gave feedback once, so
+  `chat_messages` and the token pages still count those rows, and a chat or a file a browser kept still shows it, with `feedbackNote` under it.
+- The chat starts with a line that says it's AI and can be wrong, that it's no part of any grade, and that nobody else sees it unless they share it (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
-  shows the facts, and the buttons give the written hints and questions. Feedback has a
-  limit of its own, three for a problem, so Haiku still writes it past the other two. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages, and feedback is the questions to ask themselves.
+  shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.
 - When someone writes that they may be in danger, the page shows 988. That message
   isn't saved on the platform or in their browser, and nobody is told. We notice the
   plain ways to say it ourselves (`lib/homework/reply-rules.ts`), also with no Haiku. Haiku notices more, so that message has gone to Claude.
@@ -218,7 +216,7 @@ who changes computers or clears their browser doesn't have it anymore.
   the same computer doesn't see it on the page. It stays in that browser until
   someone presses **Clear this chat** or clears the browser.
 - Hints are saved in `hints` like any others, so they're there in every browser.
-- **Download this chat** saves what's on the page as a text file, feedback too. The page makes it
+- **Download this chat** saves what's on the page as a text file. The page makes it
   (`lib/homework/chat-file.ts`), so there's no route for it, and nobody can ask
   for someone else's. A message that wasn't kept isn't in the file.
 
@@ -233,9 +231,23 @@ meet in `InterviewBox` in `components/homework/answer.tsx`.
 With an interviewer, the problem and its app map are the first turn of the chat, the way
 an interview starts, and “Back to the problem” scrolls up to it. They can read it before the page has loaded. A reply
 doesn't scroll the chat when they went up to read something. On a code problem the chat is on
-the left and the code is on the right. A phone shows them in that order. On a design exercise the
-chat goes above the drawing, and the chat that draws is to the right of the drawing. When Haiku
-is out, the problem is still there.
+the left and the code is on the right. A phone shows them in that order. A design exercise is the
+same, with the diagrams on the right, each in a tab, and Palette under the drawing. Next to the work, the chat stays on the screen while the work scrolls. When Haiku is out, the problem is still there.
+
+**On a design exercise with an interviewer there's one chat.** Haiku reads each message as the interviewer, and also says if there's
+something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's no list of words for it.
+
+- The page shows the reply first. Only then it asks for the drawing, from the same route as below and with the same checks. So the two sets of rules never meet, and the request
+  that draws never has the facts or anything else staff wrote.
+- “There's a server that saves the photo” is drawn, “should there be a cache?” is answered, and a message can be both. When it can't tell, it answers and asks. “What should I draw?” gets a question back.
+- With a few diagrams, the page sends which one is open (`openDiagram`) and Haiku says which one the message is about (`diagram`). It names another one only when they do. When it can't tell, it asks and nothing is drawn. The server sends the number back, and the page opens that tab.
+- A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used.
+- The interviewer sees the drawing in their saved work, and the last changes they didn't put in (`notPutIn`), which come from the page.
+- A message counts once toward the messages. It counts toward the 30 drawings a day only when it's drawn. Each of the two asks takes one of the 150.
+- When the drawings are used up, the reply still comes, and the chat points at Palette. When the messages are used up, what they type goes only to be drawn (`only`, in
+  `components/homework/use-chat-drawing.ts`). The platform has no row for that one, so its place in the chat isn't a whole number.
+- What was drawn is kept in the browser with the reply it's under (`drawn`), and is in the downloaded file and on the dashboard. A chat from when the drawing had its own is still on the dashboard.
+- An exercise with no interviewer has the chat that only draws.
 
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
@@ -264,7 +276,7 @@ A drawing looks at 100,000 ways at most. With more, the arrows that are left tak
 Boxes snap to a grid of dots, 20 apart (`diagram-grid.ts`). A drawing from before that goes on the
 grid when it's opened to work on, and is saved that way with the next change.
 
-**Next to the drawing** are two tabs. Chat comes first, because saying what you want to build
+**Next to the drawing**, with no interviewer, are two tabs. Chat comes first, because saying what you want to build
 is the practice. Palette has the same things by hand. One click on a piece picks it, and shows the dots
 its arrows start from. A double click on a piece or an arrow opens its form there, with the name
 ready to type over. While Palette is open, one click goes to the next thing. What they changed is kept, and when it can't be, the form stays and says why.
@@ -274,7 +286,7 @@ Both tabs stay on the page, so nothing half typed is lost.
 **Describing a drawing** works on every design exercise, with tables or with the
 pieces of a system. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
-the right of the drawing, and under it on a phone. The last few messages go along, so
+the left of the drawing, and above it on a phone. The last few messages go along, so
 “call it visits instead” works. The chat stays in the browser, for each account and exercise (`kept-draw-chat.ts`), so it's there after a
 reload or a new sign-in, until they press **Clear this chat**. The platform doesn't save it. Undo works until they change something by hand or leave the page. Moving a box doesn't count.
 **Download this chat** saves it as a text file (`chat-file.ts`), made on the page like the interviewer's.
@@ -358,10 +370,10 @@ their answer.
 - Each answer writes `excuse.approved` or `excuse.declined` to the audit log in the same
   transaction, with the homework and the answer before it. Never the reason.
 
-**Sharing an answer in class** (`lib/homework/share.ts`). In a homework review class,
-fellows show answers of theirs. A TA or an instructor who reads an answer can flag it
-for that, with a **Note for Fellow**, like what to talk about. `/homework/share` lists
-what's flagged for each review class, to go through in class.
+**Sharing an answer in class** (`lib/homework/share.ts`). A TA or an instructor who reads an answer can flag it
+to be shown in class, with a **Note for Fellow**, like what to talk about. `/homework/share` lists
+what's flagged in a section, the one flagged last first, for interview problems, design exercises or both. When the class goes over
+them is up to whoever teaches it, so nothing here knows the syllabus. An old link with `?review=` shows everything.
 
 - Whoever can read a fellow's work can flag it. The work has to be turned in. The
   weekly entry can't be flagged.
@@ -369,8 +381,7 @@ what's flagged for each review class, to go through in class.
   neither. The note never goes to Claude, an export or an analytics view.
 - Flagging, another note and taking the flag off write `share_flag.added`, `note_changed` or
   `removed` to the audit log in the same transaction, without the note.
-- `REVIEWS` in `lib/homework/share-state.ts` has the review classes and the weeks each
-  one covers. Change it there when the syllabus moves.
+- The count is on **Who turned in what** and on the dashboard of whoever teaches the section. The grid has a small flag on the answer.
 - Taking the flag off deletes its note.
 
 **The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
@@ -428,7 +439,7 @@ Anyone else who isn't in a section, platform staff included, reads that on `/hom
 the rules, and every page and route asks it.
 
 **When staff remove an account**, it turns around: its work is for platform staff and nobody
-else. It leaves the section grid, the excuses to answer and the review class, also for homework of one
+else. It leaves the section grid, the excuses to answer and the list of flagged answers, also for homework of one
 section, and its TA and the instructors get a 404. Staff open it from **Closed** on the People page
 ([auth.md](auth.md#removing-an-account)). It says when something was turned in, but not if that was late, because the
 person is in no section anymore. Totals still count it: how many turned something in, and the tokens.

@@ -14,7 +14,7 @@ import type { Drawn, Earlier } from "@/lib/homework/describe-drawing";
 import { MAX_DESCRIPTION_CHARS, MAX_EARLIER } from "@/lib/homework/design-limits";
 import type { Diagram } from "@/lib/homework/diagram";
 import { fromFlow, toFlowEdge } from "@/lib/homework/diagram-flow";
-import { DONE, drawWords, LEFT_OUT, noChanges, replyLines } from "@/lib/homework/draw-replies";
+import { DONE, drawWords, LEFT_OUT, noChanges, replyLines, type DrawWords } from "@/lib/homework/draw-replies";
 import type { DrawMessage, KeptDrawChat } from "@/lib/homework/kept-draw-chat";
 import { applyChanges, changeToText } from "@/lib/homework/table-changes";
 
@@ -22,11 +22,56 @@ import { applyChanges, changeToText } from "@/lib/homework/table-changes";
 export type AskToDraw = (text: string, diagram: Diagram, earlier: Earlier[]) => Promise<Drawn | { problem: string }>;
 
 /** What a drawing says, as the editor hands it back. Moving a table around changes nothing here. */
-const meaningOf = (diagram: Diagram) => {
+export const meaningOf = (diagram: Diagram) => {
   // Not through toFlow, which finds every arrow's way around the pieces. This runs on each key they press.
   const { nodes, edges } = fromFlow(diagram.nodes, diagram.edges.map(toFlowEdge));
   return JSON.stringify([nodes.map(({ id, data }) => [id, data]), edges]);
 };
+
+/** The drawing from before, with what they moved since then where they put it. */
+export function putBack(before: Diagram, now: Diagram): Diagram {
+  const places = new Map(now.nodes.map((node) => [node.id, node.position]));
+  return { ...before, nodes: before.nodes.map((node) => ({ ...node, position: places.get(node.id) ?? node.position })) };
+}
+
+/** What came back for a message: the changes, how it would look, and the buttons. */
+export function DrawnChanges({ answer, state, words, diagram, onUse, onDrop, onUndo }: Pick<DrawMessage, "answer" | "state"> & { words: DrawWords; /** The drawing now. */ diagram: Diagram; onUse: (next: Diagram) => void; onDrop: () => void; /** Null when this one can't be undone. */ onUndo: (() => void) | null }) {
+  if (answer === null) return <p>Drawing…</p>;
+  if ("problem" in answer) return <p>{answer.problem}</p>;
+  const { changes, leftOut, cantDraw } = answer;
+  if (changes.length === 0) return <p>{noChanges(answer, words)}</p>;
+  const next = state === "open" ? applyChanges(diagram, changes) : null;
+  return (
+    <>
+      <ul className="grid list-disc gap-1 pl-5">
+        {changes.map((change, index) => (
+          <li key={index}>{changeToText(change)}</li>
+        ))}
+      </ul>
+      {(cantDraw || leftOut) && <p className="text-sm">{cantDraw ? words.cantDraw : LEFT_OUT}</p>}
+      {next ? (
+        <>
+          <DiagramView diagram={next} caption="How it would look" className="h-44" />
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={() => onUse(next)}>
+              Use this
+            </Button>
+            <Button type="button" size="sm" variant="outline" className="text-foreground" onClick={onDrop}>
+              Don&apos;t use it
+            </Button>
+          </div>
+        </>
+      ) : (
+        state !== "open" && <p className="text-sm font-semibold">{DONE[state]}</p>
+      )}
+      {onUndo && (
+        <Button type="button" size="sm" variant="outline" className="w-fit text-foreground" onClick={onUndo}>
+          <Undo2 aria-hidden="true" /> Undo
+        </Button>
+      )}
+    </>
+  );
+}
 
 const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
 
@@ -97,60 +142,10 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
 
   function takeBack(at: number) {
     if (!undo) return;
-    // Tables they moved since then stay where they put them.
-    const places = new Map(diagram.nodes.map((node) => [node.id, node.position]));
-    onReplace({ ...undo.before, nodes: undo.before.nodes.map((node) => ({ ...node, position: places.get(node.id) ?? node.position })) }, "The last change is undone.");
+    onReplace(putBack(undo.before, diagram), "The last change is undone.");
     setUndo(null);
     mark(at, { state: "undone" });
     box.current?.focus();
-  }
-
-  function reply({ answer, state }: DrawMessage, at: number) {
-    if (answer === null) return <p>Drawing…</p>;
-    if ("problem" in answer) return <p>{answer.problem}</p>;
-    const { changes, leftOut, cantDraw } = answer;
-    if (changes.length === 0) return <p>{noChanges(answer, words)}</p>;
-    const next = state === "open" ? applyChanges(diagram, changes) : null;
-    return (
-      <>
-        <ul className="grid list-disc gap-1 pl-5">
-          {changes.map((change, index) => (
-            <li key={index}>{changeToText(change)}</li>
-          ))}
-        </ul>
-        {(cantDraw || leftOut) && <p className="text-sm">{cantDraw ? words.cantDraw : LEFT_OUT}</p>}
-        {next ? (
-          <>
-            <DiagramView diagram={next} caption="How it would look" className="h-44" />
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={() => put(at, next)}>
-                Use this
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="text-foreground"
-                onClick={() => {
-                  mark(at, { state: "not-used" });
-                  // This button is gone now.
-                  box.current?.focus();
-                }}
-              >
-                Don&apos;t use it
-              </Button>
-            </div>
-          </>
-        ) : (
-          state !== "open" && <p className="text-sm font-semibold">{DONE[state]}</p>
-        )}
-        {at === lastUsed && canUndo && (
-          <Button type="button" size="sm" variant="outline" className="w-fit text-foreground" onClick={() => takeBack(at)}>
-            <Undo2 aria-hidden="true" /> Undo
-          </Button>
-        )}
-      </>
-    );
   }
 
   return (
@@ -170,7 +165,21 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
                 <span className="sr-only">You: </span>
                 {message.text}
               </p>
-              <div className={BUBBLE}>{reply(message, at)}</div>
+              <div className={BUBBLE}>
+                <DrawnChanges
+                  answer={message.answer}
+                  state={message.state}
+                  words={words}
+                  diagram={diagram}
+                  onUse={(next) => put(at, next)}
+                  onDrop={() => {
+                    mark(at, { state: "not-used" });
+                    // This button is gone now.
+                    box.current?.focus();
+                  }}
+                  onUndo={at === lastUsed && canUndo ? () => takeBack(at) : null}
+                />
+              </div>
             </li>
           ))}
         </ol>

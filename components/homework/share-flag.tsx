@@ -16,7 +16,7 @@ async function send(submissionId: string, note: string | null): Promise<string |
 }
 
 /** For a TA or an instructor who reads an answer: flags it to share in class, with a note for the fellow. */
-export function ShareFlag({ submissionId, fellow, note: saved, week, left = false, onSend = send }: { submissionId: string; fellow: string; /** Null when it isn't flagged. */ note: string | null; /** The review class it's for, if there is one. */ week: number | null; /** They moved to another section, which doesn't have this homework. */ left?: boolean; /** Stories pass their own. */ onSend?: typeof send }) {
+export function ShareFlag({ submissionId, fellow, note: saved, left = false, onSend = send }: { submissionId: string; fellow: string; /** Null when it isn't flagged. */ note: string | null; /** They moved to another section, which doesn't have this homework. */ left?: boolean; /** Stories pass their own. */ onSend?: typeof send }) {
   const [note, setNote] = useState(saved ?? "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -39,10 +39,7 @@ export function ShareFlag({ submissionId, fellow, note: saved, week, left = fals
       <h2 id={`${id}-title`} className="flex items-center gap-2 font-heading text-xl font-semibold">
         <Flag className="size-5 text-primary" aria-hidden="true" /> Share in class
       </h2>
-      <p role="status">
-        {flagged ? "Flagged to share" : "Not flagged"}
-        {week === null ? `. No homework review covers this one${flagged ? ", so it's in the list under All" : ""}.` : flagged ? ` in Week ${week}'s homework review.` : `. Week ${week}'s homework review covers this one.`}
-      </p>
+      <p role="status">{flagged ? "Flagged to share in class." : "Not flagged."}</p>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-note`}>Note for Fellow</Label>
         <Textarea id={`${id}-note`} aria-describedby={`${id}-who`} rows={3} value={note} maxLength={MAX_NOTE_CHARS} readOnly={busy} onChange={(event) => setNote(event.target.value)} />
@@ -52,7 +49,7 @@ export function ShareFlag({ submissionId, fellow, note: saved, week, left = fals
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy || (flagged && note.trim() === saved)} onClick={() => void save(note.trim())}>
-          {flagged ? "Save the note" : "Flag to share"}
+          {flagged ? "Save the note" : "Flag to share in class"}
         </Button>
         {flagged && (
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void save(null)}>

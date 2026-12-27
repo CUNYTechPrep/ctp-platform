@@ -104,7 +104,7 @@ export const UndoAfterMovingATable: Story = {
     const canvas = await describeIt(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
     await canvas.findByRole("button", { name: "Undo" });
-    const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
+    const table = canvasElement.querySelector<HTMLElement>('.ctp-diagram--edit .react-flow__node[data-id="people"]')!;
     table.focus();
     await userEvent.keyboard("{Enter}{ArrowDown}");
     await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.position.y).toBeGreaterThan(0));
@@ -122,7 +122,7 @@ export const ChatAndPalette: Story = {
     await canvas.findByRole("button", { name: "Use this" });
     await userEvent.type(canvas.getByLabelText(BOX), "and a vets table");
     await expect(canvas.queryByRole("form")).toBeNull();
-    const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
+    const table = canvasElement.querySelector<HTMLElement>('.ctp-diagram--edit .react-flow__node[data-id="people"]')!;
     await userEvent.click(table);
     await expect(canvas.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
     await userEvent.dblClick(table);
@@ -133,7 +133,7 @@ export const ChatAndPalette: Story = {
     await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.data.label).toBe("owners"));
     // Saving leaves the form open, and a click on an empty spot closes it.
     await expect(canvas.getByRole("form", { name: /^Change owners/ })).toBeVisible();
-    await userEvent.click(canvasElement.querySelector(".react-flow__pane")!);
+    await userEvent.click(canvasElement.querySelector(".ctp-diagram--edit .react-flow__pane")!);
     await waitFor(() => expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible());
     // Palette is open now, so one click is enough.
     await userEvent.click(table);
@@ -151,7 +151,7 @@ export const MovingStaysInTheChat: Story = {
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const table = canvasElement.querySelector<HTMLElement>('.react-flow__node[data-id="people"]')!;
+    const table = canvasElement.querySelector<HTMLElement>('.ctp-diagram--edit .react-flow__node[data-id="people"]')!;
     await waitFor(() => expect(table).toBeVisible());
     const { left, top } = table.getBoundingClientRect();
     const at = (by: number) => ({ clientX: left + 20 + by, clientY: top + 12 + by, view: window, bubbles: true });

@@ -144,6 +144,9 @@
   --font-heading: var(--font-heading-stack);
   --font-mono: var(--font-mono-stack);
 
+  /* Running text on the help pages: about 68 characters a line. */
+  --container-reading: 33rem;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
