@@ -65,6 +65,14 @@ export const Fellow: Story = {
   },
 };
 
+/** An EPL partner pays for their key, so they're told what that partner sees. */
+export const PartnerPays: Story = {
+  args: { partnerNotice: { since: "2027-03-02" } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/An EPL partner pays for your key\. They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
+  },
+};
+
 /** Someone with more than one role sees each of them. Being an instructor comes from their section. */
 export const SeveralRoles: Story = {
   args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", roles: ["STAFF", "MENTOR"], signIn: "You sign in with GitHub as carlos.", cards: roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR")), badges: [], homework: null, agentLogs: null, helpUse: null },
