@@ -39,11 +39,11 @@ async function feedFor(db: Db, viewer: HomeworkViewer, fellowId: string) {
   const place = placeToRead(own ? viewer : await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }));
   // A closed account is in no section, so it has no feed.
   if (!place) return null;
-  const { semesterId, sectionId } = place;
-  const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, authorClosed: false, semesterId, sectionId: itemSectionId, authorSections: [{ id: sectionId, semesterId }] });
+  const { semesterId, sectionId, track } = place;
+  const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, authorClosed: false, semesterId, track, sectionId: itemSectionId, authorSections: [{ id: sectionId, semesterId, track }] });
   const turnedIn = { submissions: { some: { userId: fellowId, status: "SUBMITTED" as const } } };
   // After a drop there's only what they turned in, and nothing is open.
-  const where: Prisma.HomeworkItemWhereInput = { semesterId, ...(place.dropped ? turnedIn : { OR: [turnedIn, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] }) };
+  const where: Prisma.HomeworkItemWhereInput = { semesterId, track, ...(place.dropped ? turnedIn : { OR: [turnedIn, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] }) };
   return { own, place, mayRead, where };
 }
 

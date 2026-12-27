@@ -47,6 +47,7 @@ export function canStillChange(status: SubmissionStatus | null, due: Date | null
 export const outIn = (place: HomeworkPlace) =>
   ({
     semesterId: place.semesterId,
+    track: place.track,
     OR: [{ sectionId: null }, { sectionId: place.sectionId }],
     versions: { some: { publishedAt: { not: null } } },
   }) satisfies Prisma.HomeworkItemWhereInput;
