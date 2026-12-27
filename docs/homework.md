@@ -231,9 +231,23 @@ meet in `InterviewBox` in `components/homework/answer.tsx`.
 With an interviewer, the problem and its app map are the first turn of the chat, the way
 an interview starts, and “Back to the problem” scrolls up to it. They can read it before the page has loaded. A reply
 doesn't scroll the chat when they went up to read something. On a code problem the chat is on
-the left and the code is on the right. A phone shows them in that order. On a design exercise the
-chat goes above the drawing, and the chat that draws is to the right of the drawing. When Haiku
-is out, the problem is still there.
+the left and the code is on the right. A phone shows them in that order. A design exercise is the
+same, with the diagrams on the right, each in a tab, and Palette under the drawing. Next to the work, the chat stays on the screen while the work scrolls. When Haiku is out, the problem is still there.
+
+**On a design exercise with an interviewer there's one chat.** Haiku reads each message as the interviewer, and also says if there's
+something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's no list of words for it.
+
+- The page shows the reply first. Only then it asks for the drawing, from the same route as below and with the same checks. So the two sets of rules never meet, and the request
+  that draws never has the facts or anything else staff wrote.
+- “There's a server that saves the photo” is drawn, “should there be a cache?” is answered, and a message can be both. When it can't tell, it answers and asks. “What should I draw?” gets a question back.
+- With a few diagrams, the page sends which one is open (`openDiagram`) and Haiku says which one the message is about (`diagram`). It names another one only when they do. When it can't tell, it asks and nothing is drawn. The server sends the number back, and the page opens that tab.
+- A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used.
+- The interviewer sees the drawing in their saved work, and the last changes they didn't put in (`notPutIn`), which come from the page.
+- A message counts once toward the messages. It counts toward the 30 drawings a day only when it's drawn. Each of the two asks takes one of the 150.
+- When the drawings are used up, the reply still comes, and the chat points at Palette. When the messages are used up, what they type goes only to be drawn (`only`, in
+  `components/homework/use-chat-drawing.ts`). The platform has no row for that one, so its place in the chat isn't a whole number.
+- What was drawn is kept in the browser with the reply it's under (`drawn`), and is in the downloaded file and on the dashboard. A chat from when the drawing had its own is still on the dashboard.
+- An exercise with no interviewer has the chat that only draws.
 
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
@@ -262,7 +276,7 @@ A drawing looks at 100,000 ways at most. With more, the arrows that are left tak
 Boxes snap to a grid of dots, 20 apart (`diagram-grid.ts`). A drawing from before that goes on the
 grid when it's opened to work on, and is saved that way with the next change.
 
-**Next to the drawing** are two tabs. Chat comes first, because saying what you want to build
+**Next to the drawing**, with no interviewer, are two tabs. Chat comes first, because saying what you want to build
 is the practice. Palette has the same things by hand. One click on a piece picks it, and shows the dots
 its arrows start from. A double click on a piece or an arrow opens its form there, with the name
 ready to type over. While Palette is open, one click goes to the next thing. What they changed is kept, and when it can't be, the form stays and says why.
@@ -272,7 +286,7 @@ Both tabs stay on the page, so nothing half typed is lost.
 **Describing a drawing** works on every design exercise, with tables or with the
 pieces of a system. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
-the right of the drawing, and under it on a phone. The last few messages go along, so
+the left of the drawing, and above it on a phone. The last few messages go along, so
 “call it visits instead” works. The chat stays in the browser, for each account and exercise (`kept-draw-chat.ts`), so it's there after a
 reload or a new sign-in, until they press **Clear this chat**. The platform doesn't save it. Undo works until they change something by hand or leave the page. Moving a box doesn't count.
 **Download this chat** saves it as a text file (`chat-file.ts`), made on the page like the interviewer's.

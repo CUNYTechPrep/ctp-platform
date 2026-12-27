@@ -30,6 +30,13 @@ What do you hold first?
     });
   });
 
+  it("has what was drawn under the reply", () => {
+    const drawn = { answer: { changes: [], leftOut: false }, state: "open" as const, drawing: 0 };
+    const text = (system: boolean) => chatFile({ title: "Photo wall", lines: [{ ...line(2, "ANSWER", "Here you go."), drawn }], system, now }).text;
+    expect(text(true)).toContain("Interviewer\nHere you go.\n\nThere's nothing to draw in that yet. Say which pieces");
+    expect(text(false)).toContain("Say which tables");
+  });
+
   it("says under feedback that it isn't a grade", () => {
     expect(chatFile({ title: "The longest name", lines: [line(1, "FEEDBACK", "Your work\nKeep going.")], now }).text).toContain(`Feedback\nYour work\nKeep going.\n\n${feedbackNote("")}`);
   });
