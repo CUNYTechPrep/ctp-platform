@@ -37,7 +37,7 @@ const Tile = ({ label, value, more }: { label: string; value: string; more?: str
 export function PartnerView({ page }: { page: Exclude<PartnerPage, { state: "not-theirs" }> }) {
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Your Claude account" description="The account you own: about how much of it is used, your limit, and which fellows use it." />
+      <PageHeader title="Your Claude account" description="The account you own: about how much of it is used, your limit, and which fellows and teams use it." />
       {page.state === "none" && <EmptyState title="No account yet" body="CTP hasn't connected a Claude account to you. If you gave CTP a key for one, ask them to add you as its owner." />}
       {page.state === "unavailable" && <EmptyState title="Not available right now" body="We can't reach the account right now. Its limits still hold. Try again in a minute." />}
       {page.state === "ok" && <Account {...page} />}
@@ -97,7 +97,7 @@ function Account({ account, accounts }: Extract<PartnerPage, { state: "ok" }>) {
 
 const changesHref = (account: string, changes?: string) => `/partner?${new URLSearchParams({ account, ...(changes ? { changes } : {}) })}#changes`;
 
-function Fellows({ id, cohorts, fellows, others, changes, picked }: Pick<PartnerAccount, "id" | "cohorts" | "fellows" | "others" | "changes" | "picked">) {
+function Fellows({ id, cohorts, fellows, teams, others, changes, picked }: Pick<PartnerAccount, "id" | "cohorts" | "fellows" | "teams" | "others" | "changes" | "picked">) {
   return (
     <>
       <Section id="fellows" title="Fellows who use it" body="They know that you can see their name and how much is used. What each of them spends isn't shown here.">
@@ -113,9 +113,21 @@ function Fellows({ id, cohorts, fellows, others, changes, picked }: Pick<Partner
         ) : (
           <p className="text-muted-foreground">{cohorts.length > 0 ? "No fellow of your cohorts uses it right now." : "You see names once CTP connects you to a cohort."}</p>
         )}
-        {cohorts.length > 0 && <p className="text-sm text-muted-foreground">You see the fellows of {new Intl.ListFormat("en", { type: "conjunction" }).format(cohorts)}.</p>}
-        {others > 0 && <p className="text-sm text-muted-foreground">{others === 1 ? "One more key is" : `${others} more keys are`} with someone who isn&apos;t a fellow of {cohorts.length === 1 ? "that cohort" : "your cohorts"}, like a TA, or with nobody yet.</p>}
+        {cohorts.length > 0 && <p className="text-sm text-muted-foreground">You see the fellows and teams of {new Intl.ListFormat("en", { type: "conjunction" }).format(cohorts)}.</p>}
+        {others > 0 && <p className="text-sm text-muted-foreground">{others === 1 ? "One more key is" : `${others} more keys are`} with someone who isn&apos;t a fellow or a team of {cohorts.length === 1 ? "that cohort" : "your cohorts"}, like a TA, or with nobody yet.</p>}
       </Section>
+      {teams.length > 0 && (
+        <Section id="team-keys" title="Teams that use it" body="Their hosted projects use it with a key of the team's own. A team doesn't count as a fellow when we check that enough people used the account.">
+          <ul aria-labelledby="team-keys" className="max-w-xl divide-y divide-border rounded-lg border border-border">
+            {teams.map(({ name, cohort, since }, index) => (
+              <li key={index} className="flex flex-wrap justify-between gap-x-4 p-3">
+                <span className="min-w-0 break-words"><span className="font-medium">{name}</span>, {cohort}</span>
+                <span className="text-sm text-muted-foreground">{since ? `Added ${dayInWords(since)}` : "We don't have the date"}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       <Section id="changes" title="Changes" body="What was changed on this account since it's yours, the newest first.">
         <FilterLinks label="Kind of change" options={[{ href: changesHref(id), text: "All", current: picked === null }, ...Object.entries(CHANGE_KINDS).map(([kind, text]) => ({ href: changesHref(id, kind), text, current: kind === picked }))]} />
         {changes.length > 0 ? (

@@ -12,6 +12,7 @@ import { PLACE_TRACKS, trackGroups, type PlaceTracks } from "../semesters";
 type Reads = Db | Prisma.TransactionClient;
 
 export const OTHER_TRACK = "Only the staff of this fellow's track can do this.";
+export const OTHER_TEAM = "Only the staff of this team's track can do this.";
 export const NOT_THEIRS = "Your staff roles don't cover this.";
 
 const FOR_ROLE = (role: Role): Permission => (role === "STAFF" ? "staff.manage" : role === "FELLOW" ? "people.fellows" : "people.others");
@@ -98,8 +99,7 @@ export async function keyRefusal(db: Reads, who: Who, userId: string | null, now
 /** The same, for a key by the router's id. */
 export async function routerKeyRefusal(db: Reads, who: Who, routerId: string): Promise<string | null> {
   const key = await db.routerKey.findUnique({ where: { routerId }, select: { userId: true, team: { select: { track: true } } } });
-  // A team's key is for the staff of its track, also when its person isn't a fellow anymore.
-  if (key?.team && can(who, fellowsOf(key.team.track))) return null;
+  if (key?.team) return can(who, fellowsOf(key.team.track)) ? null : OTHER_TEAM;
   return keyRefusal(db, who, key?.userId ?? null);
 }
 

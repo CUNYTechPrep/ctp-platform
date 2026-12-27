@@ -76,7 +76,7 @@ beforeEach(async () => {
   ({ id: teamId } = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: "Owls" }, select: { id: true } }));
   const key = async (name: string, holder: string, more: { is?: "paused" | "off"; team?: boolean; kind?: "CODE" } = {}) => {
     state.set(keyId(name), more.is ?? "active");
-    await db.routerKey.create({ data: { routerId: keyId(name), kind: more.kind ?? "MODELS", userId: ids[holder]!, teamId: more.team ? teamId : null } });
+    await db.routerKey.create({ data: { routerId: keyId(name), kind: more.kind ?? "MODELS", ...(more.team ? { teamId, environment: "PRODUCTION" as const } : { userId: ids[holder]! }) } });
   };
   await key("code", "ana", { kind: "CODE" });
   await key("team", "ana", { team: true });
@@ -84,7 +84,6 @@ beforeEach(async () => {
   await key("ben", "ben");
   await key("both", "both");
   await key("gone", "gone");
-  // In the name of someone who isn't in the cohort anymore.
   await key("hosted", "gone", { team: true });
   await key("alum", "alum");
 });
@@ -118,7 +117,7 @@ describe("finishing a cohort", () => {
   });
 
   it("doesn't pause a key that became a team's since the page was opened", async () => {
-    await linkKey(db, { actorId: ids.admin!, routerId: keyId("ben"), kind: "MODELS", userId: ids.ben!, teamId });
+    await linkKey(db, { actorId: ids.admin!, routerId: keyId("ben"), kind: "MODELS", userId: null, team: { id: teamId, environment: "STAGING" } });
     expect(await finish(["ana", "ben"], ["code", "ben", "alum"])).toEqual({ ok: true, keys: 2 });
     expect(states("ben")).toEqual(["active"]);
   });

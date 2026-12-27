@@ -42,6 +42,14 @@ describe("the table", () => {
     expect(lines({ key: "nobody" })).toEqual([]);
   });
 
+  it("counts a team's key for the team, and says for which of its sites", () => {
+    const owners = [...people.map((person) => ({ ...person, keys: ["a"] })), { id: "owls", name: "Night Owls", handle: "C12, Spring", as: "Team" as const, keys: ["b"], environments: { b: "STAGING" as const }, mine: true }];
+    const by = (group: string) => usageTable(rows, owners, toUsageFilters({ by: group }));
+    expect(by("person").lines.map(({ name, more, used }) => [name, more, used.tokensIn])).toEqual([["Night Owls (team)", "C12, Spring", 30], ["Ana", undefined, 15], ["Not linked to anyone", undefined, 1]]);
+    expect(by("key").lines[0]).toMatchObject({ name: "key-b", more: "Night Owls (team), staging" });
+    expect(by("key").choices.people).toContainEqual({ value: "owls", text: "Night Owls (team), C12, Spring" });
+  });
+
   it("tells two keys with the same name apart", () => {
     const twins = [{ ...row("a", "code", 2), keyName: "test" }, { ...row("b", "code", 1), keyName: "test" }];
     const { lines: both, choices } = usageTable(twins, [], toUsageFilters({ by: "key" }));

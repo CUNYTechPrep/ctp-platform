@@ -35,7 +35,7 @@ export default async function BackendsPage() {
   const everyKey = toKeyRows(use, holders, now);
   const backends = actor.admin || all.state !== "ok" ? all : { ...all, backends: all.backends.filter((backend) => maySeeBackend(actor, ownerOf(backend, owners))) };
   // The keys that are on their backend already, and the ones they could add to it.
-  const theirs = new Set([...(backends.state === "ok" ? backends.backends.flatMap(({ account }) => account?.keys ?? []) : []), ...holders.flatMap(({ id, mine, keys, teamKeys = [] }) => (mine || id === user.id ? keys : teamKeys.filter((key) => key.mine).map(({ routerId }) => routerId)))]);
+  const theirs = new Set([...(backends.state === "ok" ? backends.backends.flatMap(({ account }) => account?.keys ?? []) : []), ...holders.flatMap(({ id, mine, keys }) => (mine || id === user.id ? keys : []))]);
   return (
     <TokensFrame who={user} current="/admin/tokens/backends" title="Model backends" description={actor.admin ? "Where the money for Claude and the other models comes from, whose it is, how much there is each month, and what uses it." : "The backend you own: how much there is each month, and what uses it."}>
       <BackendsView backends={backends} keys={actor.admin ? everyKey : everyKey.filter(({ id }) => theirs.has(id))} owners={actor.admin ? owners : owners.filter(({ id }) => id === user.id)} people={people} actor={actor} platformKey={platformKey} />

@@ -34,7 +34,7 @@ const no = (status: No["status"], message: string): No => ({ ok: false, status, 
 const CHANGED = no(409, "Something changed since you opened this page. It shows the latest now, so look again.");
 const NOBODY = "Nobody became an alum.";
 
-type CohortKey = { routerId: string; kind: KeyKind; userId: string; person: string; /** Still a fellow, so it's only paused when they become an alum. */ fellow: boolean; /** Why it stays on, or null. */ stays: "team" | "still" | null; /** The name of the team that owns it. */ team: string | null };
+type CohortKey = { routerId: string; kind: KeyKind; /** Null for a team's. */ userId: string | null; /** Whose it is, by name: a person or a team. */ owner: string; /** Still a fellow, so it's only paused when they become an alum. */ fellow: boolean; /** Why it stays on, or null. */ stays: "team" | "still" | null };
 
 /** The keys of a cohort's fellows and alumni, and the ones its teams own. Not the ones of someone who was dropped: that paused them already. */
 async function keysIn(db: Reads, who: Who, cohortId: string, now: Date): Promise<CohortKey[]> {
@@ -43,9 +43,12 @@ async function keysIn(db: Reads, who: Who, cohortId: string, now: Date): Promise
     orderBy: [{ user: { name: "asc" } }, { createdAt: "asc" }],
     select: { routerId: true, kind: true, team: { select: { name: true } }, user: { select: { id: true, name: true, email: true, role: true, extraRoles: true } } },
   });
-  const ids = [...new Set(rows.map(({ user }) => user.id))];
+  const ids = [...new Set(rows.flatMap(({ user }) => user?.id ?? []))];
   const [keepers, guarded] = await Promise.all([keepKeysWithout(db, ids, cohortId, now), can(who, "staff.manage") ? new Set<string>() : adminsOnly(db, ids, now)]);
-  return rows.map(({ routerId, kind, team, user }) => ({ routerId, kind, userId: user.id, person: user.name.trim() || user.email, fellow: rolesOf(user).includes("FELLOW"), team: team?.name ?? null, stays: team ? "team" : keepers.has(user.id) || guarded.has(user.id) ? "still" : null }));
+  return rows.flatMap(({ routerId, kind, team, user }): CohortKey[] => {
+    if (team) return [{ routerId, kind, userId: null, owner: team.name, fellow: false, stays: "team" }];
+    return user ? [{ routerId, kind, userId: user.id, owner: user.name.trim() || user.email, fellow: rolesOf(user).includes("FELLOW"), stays: keepers.has(user.id) || guarded.has(user.id) ? "still" : null }] : [];
+  });
 }
 
 export type ClosingKey = CohortKey & { /** What the router calls it. Its id when the router didn't say. */ name: string };
@@ -87,7 +90,7 @@ export async function finishCohort(db: Db, tools: KeyTools, input: Asked, fetche
   const { actorId, cohortId, userIds, now } = asked;
   const first = await look(db, asked);
   if (!first.ok) return first;
-  const toPause = async (reads: Reads, who: Who) => (await keysIn(reads, who, cohortId, now)).filter((key) => key.stays === null && (!key.fellow || userIds.includes(key.userId))).map(({ routerId }) => routerId);
+  const toPause = async (reads: Reads, who: Who) => (await keysIn(reads, who, cohortId, now)).filter((key) => key.stays === null && (!key.fellow || (key.userId !== null && userIds.includes(key.userId)))).map(({ routerId }) => routerId);
 
   const keys = await toPause(db, first.who);
   const working = await workingAmong(tools, keys, now);

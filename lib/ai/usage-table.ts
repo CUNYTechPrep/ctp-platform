@@ -1,18 +1,18 @@
 // The table on the Usage page: which rows count, how they're grouped, and in which order.
 // All of it is in the address, so a view can be kept or sent to someone.
 
-import type { KeyHolder } from "./router-keys";
+import { holderName, isTeam, keyOwnerName, type KeyHolder } from "./key-owner";
 import type { RouterUsageRow } from "./router-usage";
 import { sumUsed, toPeriod, total, type Period, type Used } from "./tokens";
 
-export const USAGE_GROUPS = { model: "Model", person: "Person", key: "Key" } as const;
+export const USAGE_GROUPS = { model: "Model", person: "Person or team", key: "Key" } as const;
 export type UsageGroup = keyof typeof USAGE_GROUPS;
 export const USAGE_COLUMNS = ["name", "tokens", "in", "cached", "stored", "out", "requests"] as const;
 export type UsageColumn = (typeof USAGE_COLUMNS)[number];
 /** An empty text is everything. */
 export type UsageFilters = { days: Period; by: UsageGroup; model: string; person: string; key: string; sort: UsageColumn; order: "asc" | "desc" };
 
-/** The person of a key that isn't linked to anyone. */
+/** The owner of a key that isn't linked to anyone. */
 export const NOBODY = { id: "none", name: "Not linked to anyone" } as const;
 const FIRST = { by: "model", model: "", person: "", key: "", sort: "tokens" } as const;
 /** Names go from A, and amounts from the biggest. */
@@ -58,8 +58,8 @@ const AMOUNTS: Record<Exclude<UsageColumn, "name">, (used: Used) => number | nul
 };
 
 export function usageTable(rows: readonly RouterUsageRow[], people: readonly KeyHolder[], filters: UsageFilters): UsageTable {
-  const holders = new Map(people.flatMap((person) => person.keys.map((key) => [key, { id: person.id, name: person.name }] as const)));
-  const known = rows.map((row) => ({ ...row, who: holders.get(row.keyId) ?? NOBODY }));
+  const holders = new Map(people.flatMap((person) => person.keys.map((key) => [key, { id: person.id, name: holderName(person), ofKey: keyOwnerName(person, key), more: isTeam(person) ? person.handle : undefined }] as const)));
+  const known = rows.map((row) => ({ ...row, who: holders.get(row.keyId) ?? { ...NOBODY, ofKey: NOBODY.name, more: undefined } }));
   // Two keys can have the same name in the router. Then the id tells them apart.
   const ids = new Map<string, Set<string>>();
   for (const { keyId, keyName } of rows) ids.set(keyName, (ids.get(keyName) ?? new Set()).add(keyId));
@@ -71,7 +71,7 @@ export function usageTable(rows: readonly RouterUsageRow[], people: readonly Key
   const groups = new Map<string, { key: string; name: string; more?: string; all: Used[] }>();
   for (const row of shown) {
     const { model, keyId, who, used } = row;
-    const line = filters.by === "model" ? { key: model, name: model } : filters.by === "person" ? { key: who.id, name: who.name } : { key: keyId, name: nameOf(row), more: who.name };
+    const line = filters.by === "model" ? { key: model, name: model } : filters.by === "person" ? { key: who.id, name: who.name, more: who.more } : { key: keyId, name: nameOf(row), more: who.ofKey };
     const group = groups.get(line.key) ?? { ...line, all: [] };
     group.all.push(used);
     groups.set(line.key, group);
@@ -87,7 +87,7 @@ export function usageTable(rows: readonly RouterUsageRow[], people: readonly Key
     return turn * (mine - other) || names;
   });
   return {
-    choices: { models: choices(({ model }) => ({ value: model, text: model })), people: choices(({ who }) => ({ value: who.id, text: who.name })), keys: choices((row) => ({ value: row.keyId, text: nameOf(row) })) },
+    choices: { models: choices(({ model }) => ({ value: model, text: model })), people: choices(({ who }) => ({ value: who.id, text: [who.name, who.more].filter(Boolean).join(", ") })), keys: choices((row) => ({ value: row.keyId, text: nameOf(row) })) },
     lines,
     all: sumUsed(shown.map(({ used }) => used)),
   };

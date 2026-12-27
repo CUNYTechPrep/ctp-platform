@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import { routerKeyRefusal } from "../admin/scope";
 import type { Db } from "../auth/store";
-import { isOffCohort } from "../cohorts/partners";
+import { isOffCohort, isTeamOffCohort } from "../cohorts/partners";
 import { readRuntimeEnv } from "../env";
 import { can, type Who } from "../permissions";
 import { recordBackendOf } from "./backend-keys";
@@ -224,11 +224,12 @@ async function problemWith(db: Db, now: Ok, change: BackendsChange): Promise<Ref
   const platform = "platform" in change ? change.platform : undefined;
   const own = platform ? platform.backend : "routerId" in change && change.routerId === key ? change.backend : accountWith(now, key);
   if (othersFor(backends, uses, own).some((id) => !before.includes(id))) return { ok: false, status: 409, message: "That backend isn't CTP's, so it's only for the keys that are given to it. The platform's own key can't use it, and neither can everyone. Nothing changed." };
-  if (platform && (await db.routerKey.findUnique({ where: { routerId: platform.routerId }, select: { id: true } }))) return { ok: false, status: 409, message: "That key belongs to someone. Pick one that nobody has. Nothing changed." };
+  if (platform && (await db.routerKey.findUnique({ where: { routerId: platform.routerId }, select: { id: true } }))) return { ok: false, status: 409, message: "That key belongs to a person or a team. Pick one that nobody has. Nothing changed." };
   if ("routerId" in change && change.backend !== null && now.backends.find(({ id }) => id === change.backend)?.account?.partner) {
-    const holder = await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true } });
+    const holder = await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true, teamId: true } });
     const partners = await db.backendOwner.count({ where: { backend: change.backend, kind: "PARTNER" } });
-    if (holder && partners > 0 && (await isOffCohort(db, change.backend, holder.userId))) return { ok: false, status: 409, message: "This fellow isn't in a cohort of the EPL partner who owns that backend. Say on the Cohorts page which cohorts the partner works with. Nothing changed." };
+    const off = partners > 0 && (holder?.teamId ? await isTeamOffCohort(db, change.backend, holder.teamId) : holder?.userId ? await isOffCohort(db, change.backend, holder.userId) : false);
+    if (off) return { ok: false, status: 409, message: `This ${holder?.teamId ? "team" : "fellow"} isn't in a cohort of the EPL partner who owns that backend. Say on the Cohorts page which cohorts the partner works with. Nothing changed.` };
   }
   return null;
 }

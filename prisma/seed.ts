@@ -53,6 +53,7 @@ import {
   OrganizationKind,
   ProfileVisibility,
   Role,
+  KeyEnvironment,
   RouterKeyKind,
   Term,
   Track,
@@ -375,6 +376,15 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
   return teams.length;
 }
 
+/** Two keys for the models that only `pnpm homework:router` knows, for the hosted project of the Night Owls. */
+async function seedTeamKeys(): Promise<number> {
+  const team = await db.team.findFirst({ where: { name: "Night Owls", cohort: { slug: "c12" } }, select: { id: true } });
+  if (!team) return 0;
+  const keys = [{ routerId: "00000009", environment: KeyEnvironment.PRODUCTION }, { routerId: "0000000a", environment: KeyEnvironment.STAGING }];
+  await db.routerKey.createMany({ data: keys.map((key) => ({ ...key, kind: RouterKeyKind.MODELS, teamId: team.id })), skipDuplicates: true });
+  return keys.length;
+}
+
 /** Claude Code keys that only `pnpm homework:router` knows, Maya's first. */
 async function seedRouterKeys(): Promise<number> {
   const fellows = await db.user.findMany({ where: { email: { endsWith: "@example.com" }, role: Role.FELLOW }, select: { id: true, githubLogin: true }, orderBy: { email: "asc" } });
@@ -692,6 +702,7 @@ async function main(): Promise<void> {
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);
   const teams = await seedTeams(cohort.id, users.epl.id);
+  const teamKeys = await seedTeamKeys();
 
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
   console.log("seed ok:", {
@@ -700,6 +711,7 @@ async function main(): Promise<void> {
     generatedPeople: fakePeople,
     badges,
     routerKeys,
+    teamKeys,
     backendKeys,
     sampleEvents,
     homework,

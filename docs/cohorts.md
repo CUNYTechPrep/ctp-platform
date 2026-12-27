@@ -50,7 +50,7 @@ Every cohort has both, and `lib/semesters.ts` has every rule about them.
 - **What another role gives** stays: a TA or an instructor now, staff, an alum or a mentor. Only TAs, instructors and staff keep their keys
 - **A fellow of another cohort that's going on** stays a fellow there, with their keys and profile
 - **The keys come first.** The router has to confirm that each one is paused, or they stay in the cohort and staff try again. Undoing it resumes only the keys the drop paused (`router_keys.pausedByDrop`), and staff see how many are still paused
-- **A team's key** stays on, because its project uses it. Staff see which team before they confirm ([teams.md](teams.md#a-teams-key))
+- **A team's key** isn't theirs, so it stays on ([teams.md](teams.md#a-teams-key))
 - **They stay dropped** when the cohort is finished. No reason is saved
 - **A sections file** changes nothing for them, also when they aren't in it anymore
 
@@ -77,7 +77,8 @@ partner sees ([the record](adr/2026-12-27-partners-work-with-cohorts.md)).
 
 - It's picked on the cohort's page only. An invitation or a CSV file for a partner can't have a cohort
 - A partner sees by name the fellows of their cohorts that aren't over, when they use the account the partner owns. Others count in the totals, without a name
-- Staff can't put another fellow's key on a partner's account (`lib/cohorts/partners.ts`)
+- A team's key on their account shows the team's name, when the team is of one of those cohorts
+- Staff can't put the key of another fellow or another team on a partner's account (`lib/cohorts/partners.ts`)
 - When a cohort ends, or a partner stops working with it, the partner still sees the totals. Keys that are on their account stay on it, and staff are told how many there are
 - The rows go, with an audit entry for each, when someone loses the role or their account closes
 

@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import type { Db } from "../auth/store";
-import { fellowsOfPartner } from "../cohorts/partners";
+import { fellowsOfPartner, teamsInCohortsOf } from "../cohorts/partners";
 import { rolesOf } from "../roles";
 import { recordBackendOf } from "./backend-keys";
 import { mayChangeOwner, ownerMark, ownerOf, type BackendActor, type Backends, type OwnedBy } from "./backends";
@@ -36,11 +36,15 @@ export async function ownedBy(db: Db, router: Router | null, userId: string, fet
 
 const LOST: Refused = { ok: false, status: 409, message: "Only someone on staff or an EPL partner with an open account can own a backend. Nothing changed." };
 
-/** The keys on this account that a partner couldn't be given: of fellows who aren't in a cohort of theirs. */
+/** The keys on this account that a partner couldn't be given: of fellows and teams that aren't in a cohort of theirs. */
 async function keysThatGo(db: Db, partnerId: string, keys: readonly string[]): Promise<{ routerId: string; who: string }[]> {
-  const held = await db.routerKey.findMany({ where: { routerId: { in: [...keys] } }, orderBy: { createdAt: "asc" }, select: { routerId: true, user: { select: { id: true, name: true, role: true, extraRoles: true } } } });
-  const theirs = await fellowsOfPartner(db, partnerId, held.map(({ user }) => user.id), new Date());
-  return held.filter(({ user }) => rolesOf(user).includes("FELLOW") && !theirs.has(user.id)).map(({ routerId, user }) => ({ routerId, who: user.name.trim() || `Key ${routerId}` }));
+  const held = await db.routerKey.findMany({ where: { routerId: { in: [...keys] } }, orderBy: { createdAt: "asc" }, select: { routerId: true, team: { select: { id: true, name: true } }, user: { select: { id: true, name: true, role: true, extraRoles: true } } } });
+  const now = new Date();
+  const [fellows, teams] = await Promise.all([fellowsOfPartner(db, partnerId, held.flatMap(({ user }) => user?.id ?? []), now), teamsInCohortsOf(db, partnerId, held.flatMap(({ team }) => team?.id ?? []), now)]);
+  return held.flatMap(({ routerId, team, user }) => {
+    if (team) return teams.has(team.id) ? [] : [{ routerId, who: `${team.name} (team)` }];
+    return user && rolesOf(user).includes("FELLOW") && !fellows.has(user.id) ? [{ routerId, who: user.name.trim() || `Key ${routerId}` }] : [];
+  });
 }
 
 /** For the audit log, which looks up the names. */

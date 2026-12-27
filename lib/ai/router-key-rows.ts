@@ -2,13 +2,16 @@
 
 import type { CodeUse } from "./code-use";
 import { works } from "./key-dates";
-import type { KeyHolder } from "./router-keys";
+import { keyOwnerName, type KeyHolder } from "./key-owner";
 
 export type KeyRow = { id: string; name: string; who: string | null; /** False once it's off, paused or past its last day. */ works: boolean; /** Only for Claude Code. */ code: boolean };
 
 export function toKeyRows(use: CodeUse, people: KeyHolder[], now: Date): KeyRow[] {
   if (use.state !== "ok") return [];
-  const who = (id: string) => people.find(({ keys }) => keys.includes(id))?.name ?? null;
+  const who = (id: string) => {
+    const holder = people.find(({ keys }) => keys.includes(id));
+    return holder ? keyOwnerName(holder, id) : null;
+  };
   const row = (code: boolean) => (key: { id: string; name: string; expires?: string; state?: "paused" | "off" }): KeyRow => ({ id: key.id, name: key.name, who: who(key.id), works: works(key, now), code });
   return [...use.keys.map(row(true)), ...use.models.map(row(false))].sort((a, b) => (a.who ?? "~").localeCompare(b.who ?? "~") || a.name.localeCompare(b.name));
 }

@@ -6,6 +6,7 @@
 // fields and none of their values, because nobody has checked what's in them.
 
 import { backendName, USE_NAMES } from "../ai/backends";
+import { ENVIRONMENT_LABELS } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
@@ -120,8 +121,9 @@ const lastDay = (fields: Fields) => {
   if (day === null) return fields.lastDay === null ? "None" : null;
   return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? DAY.format(new Date(day)) : null;
 };
-const newKey = ({ fields }: About) => [...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
-const linked = ({ fields }: About) => detail("Key's id", keyId(fields));
+const environment = (fields: Fields, name = "environment") => wordFrom(ENVIRONMENT_LABELS, textIn(fields, name));
+const newKey = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
+const linked = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Key's id", keyId(fields))];
 const holder = ({ row, names }: About) => detail("Whose key it is now", names.keys.get(row.targetId) ?? "Not linked to anyone");
 const STATES: Record<string, string> = { active: "resume", paused: "pause", off: "turn off" };
 const stateOf = ({ fields, target }: About): AuditPart[] => [`${wordFrom(STATES, textIn(fields, "state")) ?? "change"} `, target, ...(textIn(fields, "state") === "off" ? [" for good"] : [])];
@@ -264,6 +266,8 @@ const WORDS: Record<string, Words> = {
   "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.partner_added": { say: ({ target, fields }) => [" linked ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.partner_removed": { say: ({ target, fields }) => [" ended the link of ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "router_key.environment_set": { say: ({ target }) => [" changed what a key of ", target, " is for"], details: ({ fields }) => [...beforeAfter(environment(fields, "from"), environment(fields, "to")), ...detail("Key's id", keyId(fields))] },
+  // From when a team's key was in one person's name too.
   "router_key.team_set": { say: ({ fields }) => (textIn(fields, "to") ? [" gave a key to the team ", textIn(fields, "to")!] : [" took a key off the team ", textIn(fields, "from") ?? "that had it"]), details: (about) => [...linked(about), ...(textIn(about.fields, "to") ? detail("Team before", textIn(about.fields, "from")) : [])] },
   "router_key.given": { say: did("linked a key to"), details: linked },
   "router_key.taken_off": { say: did("unlinked a key from"), details: linked },
@@ -334,6 +338,8 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return names.sections.get(targetId) ?? "one that's gone";
     case "cohort":
       return names.cohorts.get(targetId) ?? "a cohort that's gone";
+    case "team":
+      return textIn(fields, "team") ? `the team ${textIn(fields, "team")}` : "a team";
     case "router_key":
       return notAKey(targetId) ? `the key ${targetId}` : "a key";
     case "router_backend":

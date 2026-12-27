@@ -14,7 +14,7 @@ type State = "active" | "paused" | "off";
 const DONE: Record<State, string> = { active: "Resumed", paused: "Paused", off: "Turned off" };
 
 /** Pauses, resumes or turns off a key. It works on every key, so the dialog says who would notice. */
-export function StopKey({ routerId, keyName, state, who }: { routerId: string; keyName: string; state?: "paused" | "off"; /** Their name, when it's linked. */ who: string | null }) {
+export function StopKey({ routerId, keyName, state, who }: { routerId: string; keyName: string; state?: "paused" | "off"; /** Their name when it's linked, or a team's site. */ who: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

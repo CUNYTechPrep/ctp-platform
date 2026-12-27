@@ -38,7 +38,7 @@ export default async function DashboardPage() {
       loadPartnerNotice(db, user.id, getBackends),
       db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } }),
       db.cohortMembership.findMany({ where: { userId: user.id }, select: { role: true } }),
-      teamsOf(db, user.id),
+      teamsOf(db, user.id, getCodeUse, now),
       flaggedSections(db, viewer),
     ]);
     return { viewer, homework, helpUse, partnerNotice, rows, cohorts, teams, flagged, agentLogs: await loadAgentLogs(db, homework, user.id, now) };

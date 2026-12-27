@@ -280,24 +280,33 @@ enum RouterKeyKind {
   MODELS
 }
 
-/// The classroom router's keys and whose they are, never the key itself. A person can have more than one. Who set it is in audit_logs.
+/// Where a team's hosted project uses its key.
+enum KeyEnvironment {
+  STAGING
+  PRODUCTION
+}
+
+/// The classroom router's keys and whose they are, never the key itself. A person or a team can have more than one. Who set it is in audit_logs.
 model RouterKey {
   /// Ours. The router doesn't know it, and it never works as a key.
-  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// The id the router gave the key.
-  routerId         String        @unique
+  routerId         String          @unique
   kind             RouterKeyKind
-  userId           String
+  /// Whose it is, when a person owns it. A key has one owner: a person or a team. The database checks that.
+  userId           String?
   /// A drop paused it, so undoing the drop resumes it. Any other change to the key takes this away.
-  pausedByDrop     Boolean       @default(false)
+  pausedByDrop     Boolean         @default(false)
   /// The same for a cohort that was finished, so opening it again resumes it.
   pausedByCohortId String?
-  /// The team that owns it, for its hosted project. It stays on when its person leaves (docs/teams.md).
+  /// The team that owns it, for its hosted project (docs/teams.md). Only a key for the models can be a team's.
   teamId           String?
-  createdAt        DateTime      @default(now())
+  /// Where the team's project uses it. Only a team's key has one, and always.
+  environment      KeyEnvironment?
+  createdAt        DateTime        @default(now())
 
-  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  team           Team?   @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  user           User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team           Team?   @relation(fields: [teamId], references: [id], onDelete: Cascade)
   pausedByCohort Cohort? @relation(fields: [pausedByCohortId], references: [id], onDelete: SetNull)
 
   @@index([userId])
@@ -336,8 +345,10 @@ model BackendKey {
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   backend   String
   routerId  String
-  /// Null for a key that wasn't linked to anyone, or when the account is gone.
+  /// Null for a team's key, for one that wasn't linked to anyone, or when the account is gone.
   userId    String?
+  /// The team that owned it then.
+  teamId    String?
   /// Whether they were a fellow then. An account's owner only sees the names of fellows.
   fellow    Boolean   @default(false)
   addedAt   DateTime  @default(now())
@@ -345,10 +356,12 @@ model BackendKey {
   removedAt DateTime?
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  team Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
   @@index([backend, addedAt])
   @@index([routerId])
   @@index([userId])
+  @@index([teamId])
   @@map("backend_keys")
 }
 
@@ -473,12 +486,14 @@ model Team {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  cohort   Cohort        @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  semester Semester      @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
-  section  Section?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
-  members  TeamMember[]
-  partners TeamPartner[]
-  keys     RouterKey[]
+  cohort      Cohort        @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester    Semester      @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  section     Section?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  members     TeamMember[]
+  partners    TeamPartner[]
+  keys        RouterKey[]
+  /// When its keys used a backend of their own.
+  backendKeys BackendKey[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])

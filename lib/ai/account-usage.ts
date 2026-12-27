@@ -54,7 +54,7 @@ async function readReport(router: Router | null, backend: string, from: string, 
   }
 }
 
-/** How many fellows used it. A day where it isn't clear who had a key counts for nobody. */
+/** How many fellows used it. A team's key counts for nobody, so a team and one fellow don't show what that fellow used. A day where it isn't clear who had a key counts for nobody. */
 async function fellowsIn(db: Db, backend: string, { rows }: Report): Promise<number> {
   const used = rows.filter(({ est_usd }) => est_usd > 0);
   const routerId = { in: [...new Set(used.map(({ key_id }) => key_id))] };

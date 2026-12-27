@@ -102,7 +102,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
                 <Label htmlFor={`${id}-${partner.id}`} className="font-normal">{partner.name}</Label>
               </div>
             ))}
-            <p id={`${id}-sees`} className="text-sm text-muted-foreground">{partners.length === 0 ? "No EPL partner works with this cohort. Someone who manages cohorts adds them on the cohort's page." : `They see ${PARTNER_SEES}, until the cohort is over. No homework, AI use, emails or private profiles. It doesn't change who pays for a key.`}</p>
+            <p id={`${id}-sees`} className="text-sm text-muted-foreground">{partners.length === 0 ? "No EPL partner works with this cohort. Someone who manages cohorts adds them on the cohort's page." : `They see ${PARTNER_SEES}, until the cohort is over. No homework, AI use, emails or private profiles. It doesn't change who owns a key or a backend.`}</p>
             {problems.partners && <p className="text-sm text-destructive">{problems.partners}</p>}
           </fieldset>
           <DialogFooter className="gap-2">

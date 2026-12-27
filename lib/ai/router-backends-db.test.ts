@@ -221,7 +221,7 @@ describe("the platform's own key", () => {
     for (const state of ["paused", "off"] as const) expect(await setKeyState(db, router, { actorId: people.staff!, routerId: FREE, state }, fetcher)).toMatchObject({ ok: false, status: 409, platform: true });
     expect(fetcher).not.toHaveBeenCalled();
     expect(await linkKey(db, { actorId: people.staff!, routerId: FREE, kind: "MODELS", userId: people.ana! })).toMatchObject({ ok: false, status: 409 });
-    expect(await change({ platform: { routerId: OTHER, backend: null } }, answers(state()))).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("belongs to someone") });
+    expect(await change({ platform: { routerId: OTHER, backend: null } }, answers(state()))).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("belongs to a person or a team") });
     await change({ platform: { routerId: FREE_2, backend: null } }, answers(state()));
     expect(await setKeyState(db, router, { actorId: people.staff!, routerId: FREE, state: "off" }, fetcher)).toEqual({ ok: true });
   });
@@ -373,6 +373,14 @@ describe("the owner", () => {
       expect(sent(fetcher)).toMatchObject({ keys: { [KEY]: null } });
       expect((await rowsOf(KEY)).filter(({ removedAt }) => !removedAt)).toEqual([]);
       expect((await give(as("PARTNER", "pat"), { before })).result).toEqual({ ok: true });
+      // The same for a team's key.
+      const semester = await db.semester.findFirstOrThrow({ where: { cohortId: cohort.id }, select: { id: true } });
+      const team = await db.team.create({ data: { name: "Owls", track: "WEB_DEV", cohortId: cohort.id, semesterId: semester.id } });
+      await db.routerKey.create({ data: { routerId: `t1-${RUN}`, kind: "MODELS", teamId: team.id, environment: "STAGING" } });
+      const withTeam = { keys: [`t1-${RUN}`] };
+      expect((await give(as("PARTNER", "quinn"), { before: withTeam, check: true })).result).toEqual({ ok: true, stops: ["Owls (team)"] });
+      expect((await give(as("STAFF", "ta"), { before: withTeam, check: true })).result).toEqual({ ok: true });
+      await db.routerKey.delete({ where: { routerId: `t1-${RUN}` } });
       await db.cohort.update({ where: { id: cohort.id }, data: { endsOn: new Date("2026-01-01") } });
       expect(await add()).toMatchObject({ ok: false, status: 409 });
       // Back to the usual accounts always works.

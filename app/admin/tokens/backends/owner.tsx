@@ -39,7 +39,7 @@ export function ChangeOwner({ backend, owned, people }: { backend: Backend; owne
     account?.failover && person && "When it's full, it stops. It doesn't go on with another backend anymore.",
     toCtp && "Admins can change it, and it can be the usual backend for everyone.",
     person?.kind === "STAFF" && `Only ${person.name} can change its limit and its keys. An Admin can only see it and give it another owner.`,
-    person?.kind === "PARTNER" && `From today on, ${person.name} sees who of the fellows in their cohorts uses it. They can set a limit too.`,
+    person?.kind === "PARTNER" && `From today on, ${person.name} sees which fellows and teams of their cohorts use it. They can set a limit too.`,
   ].filter((change) => typeof change === "string");
   return (
     <ChangeDialog

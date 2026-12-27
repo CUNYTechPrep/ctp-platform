@@ -10,7 +10,7 @@ import { fieldsOf, textIn, textsIn } from "../admin/audit-words";
 import { NO_NAME } from "../profiles/name";
 import { dollars } from "./code-use";
 
-export const CHANGE_KINDS = { fellows: "Fellows", limits: "Limits", owners: "Owners", name: "Name" } as const;
+export const CHANGE_KINDS = { fellows: "Fellows and teams", limits: "Limits", owners: "Owners", name: "Name" } as const;
 export type ChangeKind = keyof typeof CHANGE_KINDS;
 export const isChangeKind = (value: unknown): value is ChangeKind => typeof value === "string" && Object.hasOwn(CHANGE_KINDS, value);
 

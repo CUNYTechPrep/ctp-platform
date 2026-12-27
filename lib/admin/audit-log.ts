@@ -161,7 +161,7 @@ async function loadNames(db: Db, rows: AuditRow[]): Promise<AuditNames> {
     db.section.findMany({ where: among([...targets("section"), ...inFields("sectionId", "sections")]), select: { ...nameOnly, cohort: { select: { name: true } } } }),
     db.cohort.findMany({ where: among([...targets("cohort"), ...inFields("cohortId", "cohorts")]), select: nameOnly }),
     db.organization.findMany({ where: among(inFields("organizationId", "organizations")), select: nameOnly }),
-    db.routerKey.findMany({ where: { routerId: { in: targets("router_key") } }, select: { routerId: true, user: { select: { name: true, email: true } } } }),
+    db.routerKey.findMany({ where: { routerId: { in: targets("router_key") } }, select: { routerId: true, user: { select: { name: true, email: true } }, team: { select: { name: true } } } }),
     loadOutcomes(db, rows.filter(({ action }) => isAsking(action))),
     db.auditLog.findMany({ where: among(inFields("asked")), select: { id: true, createdAt: true } }),
   ]);
@@ -173,7 +173,7 @@ async function loadNames(db: Db, rows: AuditRow[]): Promise<AuditNames> {
     sections: new Map(sections.map(({ id, name, cohort }) => [id, `${name} (${cohort.name})`])),
     cohorts: new Map(cohorts.map(({ id, name }) => [id, name])),
     organizations: new Map(organizations.map(({ id, name }) => [id, name])),
-    keys: new Map(keys.map(({ routerId, user }) => [routerId, called(user)])),
+    keys: new Map(keys.flatMap(({ routerId, user, team }) => (team ? [[routerId, `The team ${team.name}`] as const] : user ? [[routerId, called(user)] as const] : []))),
     outcomes,
     asked: new Map(asked.map(({ id, createdAt }) => [id, createdAt])),
   };
