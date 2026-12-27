@@ -6,12 +6,16 @@
 
 ## What's protected
 
-The list is the last part of [`.github/CODEOWNERS`](../.github/CODEOWNERS), and that's the only place it's in. Four groups:
+Two lists, and each thing is in one of them. Code is in the last part of [`.github/CODEOWNERS`](../.github/CODEOWNERS), and tables and
+fields have a mark in [`prisma/schema.prisma`](../prisma/schema.prisma). Four groups:
 
 - **Private data:** the database, and the code that decides who sees someone's homework, AI use or profile
-- **Passwords and keys:** anything that uses one, like the router, email and billing
+- **Passwords and keys:** anything that uses one, like the router, email, Slack and billing
 - **Who may do what:** sign-in, roles, permissions, limits and the admin pages
-- **The way we build and check:** config, workflows, scripts, the list itself and its check
+- **The way we build and check:** config, workflows, scripts, the lists themselves and their check
+
+**Every change to the database's schema needs Ryan.** No exceptions: `schema.prisma`, each migration, and SQL that changes it from
+anywhere else.
 
 ## What it looks for
 
@@ -21,11 +25,64 @@ The list is the last part of [`.github/CODEOWNERS`](../.github/CODEOWNERS), and 
 | A new use of one, or a changed one | A page that starts to call `getRouter()`. A new name, a file in between or `await import()` makes no difference |
 | A check that's gone, weaker or later | `requirePermission()` becomes `requireUser()`, or the `if (!session)` after `loadSession()` goes |
 | A route, server action or page with data that asks nobody who they are | A new `route.ts` without `withPermission()` or `loadSession()` |
-| A private table, or a change to one that's only for reading | `db.submission.findMany()`, or a role written straight into `db.user` |
+| A function around protected code, and each new call of it | `askForIdea()` that calls `getRouter()`. See [Wrappers](#wrappers) |
+| A protected table or field, also in a filter | `db.submission.findMany()`, `where: { email }`, or a role written straight into `db.user` |
+| A mark in the schema that goes, or gets weaker | `@protected` becomes `@protected write` |
 | A way around the list | `process.env`, `fetch()` to another site, raw SQL, `eval`, HTML put in by hand |
 
 These need nobody: adding a check, everything the list calls `open`, types, tests, and `fetch()` to our own routes with the
 address written out.
+
+## Wrappers
+
+A function that calls the router can do what the router can. So for the router, email, Slack, billing, settings and roles, the protection
+goes along: every function that reaches one is protected too, and so is a function around that one.
+
+- **The PR that adds one** names it in the comment. Later, each new call of it needs a review, and so does a change to what it does.
+- **It's safe for everyone?** It asks who's there, and limits what they can do? Then put its file in the protected part of `CODEOWNERS`, with
+  its name after `open:`, in that same PR. From then on anyone may call it, and a change to its file needs Ryan.
+- **Reading data doesn't count here.** A function that reads a table is looked at once, when it's written.
+
+Email works like that. There's no function yet that every team may send with, so for now each new kind of email needs Ryan. Once there is one
+in `lib/email/`, it goes on the list as open. Slack has its place in the list too, for when the bot is built.
+
+## Marks in the schema
+
+A mark goes on a line of its own, above the table or field:
+
+```prisma
+/// @open: every team can work with these
+model Rsvp {
+  id       String  @id
+  answer   String
+  /// @protected
+  phone    String?
+  /// @protected write
+  approved Boolean @default(false)
+}
+```
+
+| Mark | What needs Ryan |
+| --- | --- |
+| `/// @protected` | To read it, change it, or filter, sort or group by it. You can find out an email with a filter alone |
+| `/// @protected write` | To change it. Anyone may read it |
+| `/// @protected write spreads` | The same, and each function that changes it is a [wrapper](#wrappers). For roles |
+| `/// @open: why` | Nothing. Say why it's fine |
+
+Each table needs one, and a table without a mark counts as `@protected`. A field needs one when it's more private than its table. So when you add or
+change a table or a field, go over this list:
+
+- **`@protected`**
+  - How to reach someone: email, phone, address, birthday
+  - Secrets: keys, tokens, codes, and hashes of them
+  - Something private that a person wrote: answers, chats, reasons for an excuse, staff notes
+  - One person's work or cost: feedback, levels, AI use, spending
+- **`@protected write`**
+  - What decides who may do or see something: roles, teams, sections, limits, publish dates
+- **Not sure?** Mark it, and say so in the PR
+
+A test fails for a table with no mark, and for a field with a name like `email`, `token`, `reason` or `note` that isn't `@protected`. If that one is
+fine for everyone, `/// @open: why` above it says so. Marks are only comments, so they never make a migration.
 
 ## When your PR is red
 
@@ -43,8 +100,7 @@ node scripts/protected-code.mjs
 ## Changing the list
 
 A protected file's exports all need Ryan until the list says otherwise. When you add one that every team should use, put its name
-under the path, as `open` or `checks`. When you add a table, say which kind it is: a test fails without that. Both are part of
-the review anyway.
+under the path, as `open` or `checks`. It's part of the review anyway.
 
 If teams keep needing the same thing, that's a sign it should have an open function of its own, with the check inside. Bring it to the TPM sync.
 
@@ -62,6 +118,9 @@ Didn't get an answer? **Actions → Protected code → Run workflow**, with the 
 
 The code is in `scripts/protected-code/`, and `compare.test.mjs` has every way around it that we thought of. Found another one?
 Tell Ryan first, and then add it there.
+
+What it can't see: a value that's only known when the code runs, and a table whose type gets lost on the way, like in `Object.entries(db)`. A page
+that calls one of our own routes isn't a new use either, because the route asks who's there.
 
 ## Turn it on (Ryan)
 

@@ -9,7 +9,8 @@ platform data team's queries. This is the process for any change under `prisma/`
 1. **Say it first.** Bring the change to the weekly TPM sync (or the TPM
    channel) if another team reads the tables you're changing.
 2. **Branch from the latest base** (`git pull` on `main` first).
-3. **Edit `prisma/schema.prisma`.**
+3. **Edit `prisma/schema.prisma`,** and mark what's private or decides access
+   ([the list](protected-code.md#marks-in-the-schema)).
 4. **Create the migration locally:**
 
    ```bash
@@ -23,8 +24,8 @@ platform data team's queries. This is the process for any change under `prisma/`
    the platform data teams need it, add a masked view in `analytics` in the same
    migration (rules in [data-teams.md](data-teams.md)).
 6. **Commit the schema and the migration together**, in their own commit.
-7. **Open the PR.** CI runs the checks below. The Platform rotation and the
-   code owners for `prisma/` review it.
+7. **Open the PR.** CI runs the checks below. The Platform rotation reviews it,
+   and so does Ryan, for every schema change.
 8. **After merge**, CI applies it to staging. Production gets it the next time
    someone runs **Deploy to production** ([deploys.md](deploys.md)).
 

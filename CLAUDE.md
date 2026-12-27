@@ -70,11 +70,15 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and the design system pages (`content/docs/design-*.mdx`) first, not into one page. A component with stories needs its explanation there; a test checks.
 - **Server components by default.** Add `"use client"` only where a component needs state, effects or browser APIs.
 - **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
-- **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema. Never edit an applied migration; CI checks order and drift. Shared paths need a code owner's review (`.github/CODEOWNERS`). See `docs/migrations.md`.
+- **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema. Never edit an applied migration; CI checks order and drift. Ryan reviews every one. Shared paths need a code owner's review (`.github/CODEOWNERS`). See `docs/migrations.md`.
 - **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
 - **People can have several roles.** Check `session.user.roles`, or `rolesOf()` for a database row, never `role` on its own. Find people with `hasRole()`. Roles change only through `lib/admin/roles.ts`.
 - **Staff checks ask for a permission, never for a role.** Use `requirePermission` in a page, `withPermission` in a route and `can` anywhere else, with a name from `lib/permissions.ts`. A test fails for an admin page or route without one. See `docs/permissions.md`.
-- **Some code is protected.** The last part of `.github/CODEOWNERS` lists it, with the tables. A PR that changes it, starts to use it or takes a check out waits for Ryan's review, and `node scripts/protected-code.mjs` shows what it would say. New tables and new shared exports go on that list. See `docs/protected-code.md`.
+- **Protected code needs Ryan's review, so use it only when the task can't do without.** The last part of `.github/CODEOWNERS` lists the code, and marks in `prisma/schema.prisma` the tables and fields. The rules are in `docs/protected-code.md`. While you write code:
+  - Look for a function that the list has as `open` or `checks` first, and use that.
+  - Before you use something protected, write a function around it, or change the schema in any way, tell the person that it needs Ryan's review and why the task needs it. Keep that part small, in a PR of its own where that works.
+  - When you add or change a table or field, go over the list in `docs/protected-code.md#marks-in-the-schema` and put the mark in the schema yourself: contact details, secrets, private writing and one person's work or cost are `@protected`, and what decides access is `@protected write`. Not sure? Mark it, and say so in the PR.
+  - Never go around the check. No `process.env`, raw SQL, binding or `fetch` to another site in place of a protected function. Never take a mark off, open something in the list, or remove or weaken a permission check to make it green.
 - **No secrets in code, logs or responses.**
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging, previews and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
@@ -100,4 +104,5 @@ A change is done when all of these hold:
 5. UI was looked at in light and dark, at desktop and mobile widths.
 6. A change that makes an **architecture or stack decision** (a new service, library, data-model pattern, auth rule…) adds a record in `docs/adr/` using the template there. Name it `YYYY-MM-DD-kebab-title.md` as `docs/adr/README.md` says; there is no list of records to update.
 7. Docs in `docs/` and this file are updated when commands, setup or conventions change.
-8. The work is in small, focused commits.
+8. `node scripts/protected-code.mjs` was run on the committed work, and the PR's description has what it found and why the task needs it.
+9. The work is in small, focused commits.

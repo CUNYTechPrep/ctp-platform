@@ -18,7 +18,10 @@ A check on each PR into `main` compares the code before and after with TypeScrip
 approval of the newest commit when a PR changes protected code, starts to use some, takes out or changes a check, adds a
 route that asks nobody, or goes around the list.
 
-- **One list.** The last part of `CODEOWNERS` is both: the paths for GitHub, and in the comments under them what anyone may use.
+- **Each thing in one place.** The last part of `CODEOWNERS` has the paths for GitHub, and in the comments under them what anyone may use.
+  Tables and fields have their mark in the Prisma schema, where whoever adds one sees it. Main's marks count until a PR without them is merged.
+- **It spreads.** A function that reaches the router, email, Slack, billing, a secret or a role is protected like they are, until it's on the list as open.
+  Reading data doesn't spread, because nearly everything does that in the end.
 - **Closed unless it says open.** What a protected file exports later needs Ryan until someone lists it.
 - **Always `main`'s version.** `workflow_run` starts it, so a PR can't change it. It reads the PR's code as text, and never installs or runs any of it.
 - **The status comes from a GitHub App** whose key only `main` can use, once that's set up.
@@ -35,7 +38,7 @@ How it works, and how to turn it on: [protected-code.md](../protected-code.md).
 ### Negative
 
 - Every use of protected code waits for one person.
-- It sees code and not intent. Once a wrapper is approved, its callers aren't looked at, unless its file goes on the list.
+- It sees code and not intent. A function that reads private data is looked at once, and what calls it later isn't.
 - What a value turns out to be is only known when the code runs. The review still has to be a real one.
 - A new kind of danger needs a new rule in `scripts/protected-code/`.
 
