@@ -39,7 +39,8 @@ goes out, and the sign-in link by email is off.
    `.local/`, and only your computer can reach it.
 3. Updates the database, adds the made-up people if it's new, and builds the
    platform if the code changed.
-4. Starts it on port 8787.
+4. Starts the practice router on port 8790, unless `.dev.vars` names another one.
+5. Starts the platform on port 8787.
 
 It uses its own database even when `.env` names another one. To work with a
 Postgres you installed yourself, follow [data-model.md](data-model.md) instead.
@@ -65,8 +66,9 @@ person and use your key for Haiku, if you gave it one. Stop the Codespace when y
 **Run** and **Run tests** probably don't work in a Codespace. A fellow's code runs in a frame with no
 sign-in, and GitHub lets nothing without a sign-in load from a private port.
 
-## Haiku
+## AI and router keys
 
-Without a key, hints and the interviewer show what an instructor wrote.
-[ai.md](ai.md) says how to try them with made-up replies, or with your own key
-from Anthropic.
+`pnpm local` also starts a practice router. Hints, the interviewer, **Keys** and the admin pages work with
+it, and no real AI is asked. A key you make there starts with `sk-PRACTICE-not-a-real-key-`. You never need
+CTP's live router to work on the platform. [ai.md](ai.md#the-practice-router) says what it can do, how to use another
+router, and how to try hints with your own key from Anthropic.

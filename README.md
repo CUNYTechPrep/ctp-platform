@@ -73,7 +73,7 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm homework:import <folder>` | Checks a folder of homework problems, and sends it with `--send` ([docs/homework.md](docs/homework.md#checking-and-importing)) |
 | `pnpm staff:restore-admin <login>` | Makes someone on staff an Admin, when there's no Admin who can |
 | `pnpm homework:sections <file>` | Sets sections, class dates and members from a JSON file |
-| `pnpm homework:router` | A stand-in for the classroom router, to try hints with no key ([docs/ai.md](docs/ai.md)) |
+| `pnpm homework:router` | The practice router alone, with no real AI. `pnpm local` starts it by itself ([docs/ai.md](docs/ai.md#the-practice-router)) |
 | `pnpm check:contrast` | Contrast check for the design tokens |
 | `pnpm check:runner` | The code runner in Chrome, Firefox and Safari ([docs/code-runner.md](docs/code-runner.md)) |
 | `pnpm storybook`  | Storybook dev server on port 6006 (component and page stories)      |
