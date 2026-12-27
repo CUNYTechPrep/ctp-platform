@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Backends } from "../ai/backends";
 import { can, EXTRA_PERMISSIONS, STAFF_ROLE_PERMISSIONS, type Who } from "../permissions";
-import { readAnthropicUse } from "./anthropic";
+import { readRouterUse } from "./router";
 import { readCloudflareBill } from "./cloudflare";
 import { billingMonths, lastDayBefore, pickMonth } from "./months";
 
@@ -68,7 +69,7 @@ describe("what Cloudflare bills", () => {
   });
 });
 
-describe("what the calls to Anthropic cost", () => {
+describe("what the router counted", () => {
   const router = { url: "https://router.example/admin/keys", token: "made-up" };
   const row = (backend: string, model: string, est_usd: number, requests = 10, errors = 0) => ({ backend, model, est_usd, requests, errors });
   const report = (rows: unknown[], more = {}) => ({ source: "d1", since: "2026-01-01", rows, ...more });
@@ -76,31 +77,59 @@ describe("what the calls to Anthropic cost", () => {
 
   it("adds up each account by model, and asks for nothing by key or person", async () => {
     const fetcher = answer(report([row("anthropic:main", "code", 20, 40, 2), row("anthropic:main", "batch", 1), row("anthropic:made", "generate", 30)]));
-    expect(await readAnthropicUse(router, off, MARCH, fetcher)).toEqual({
+    expect(await readRouterUse(router, off, MARCH, fetcher)).toEqual({
       state: "ok",
       total: 51,
       calls: 60,
       failed: 2,
       sampled: 0,
       since: null,
+      allBackends: false,
+      nothingKept: false,
+      backends: [
+        { id: "anthropic:made", name: "Claude account made", unit: "usd", partner: null, used: 30, calls: 10 },
+        { id: "anthropic:main", name: "Main Claude account", unit: "usd", partner: null, used: 21, calls: 50 },
+      ],
       accounts: [
         { id: "anthropic:made", name: "Claude account made", partner: null, cost: 30, calls: 10, models: [{ name: "Text", cost: 30, calls: 10 }] },
         { id: "anthropic:main", name: "Main Claude account", partner: null, cost: 21, calls: 50, models: [{ name: "Claude Code", cost: 20, calls: 40 }, { name: "Batches", cost: 1, calls: 10 }] },
       ],
     });
-    expect(Object.fromEntries(new URL(String(fetcher.mock.calls[0]![0])).searchParams)).toEqual({ backend: "anthropic", by: "backend,model", from: "2027-03-01", to: "2027-03-16", limit: "5000" });
+    expect(Object.fromEntries(new URL(String(fetcher.mock.calls[0]![0])).searchParams)).toEqual({ by: "backend,model", from: "2027-03-01", to: "2027-03-16", limit: "5000" });
   });
   it("says since when the router has it, when that's after the 1st", async () => {
-    expect(await readAnthropicUse(router, off, FEBRUARY, answer(report([], { since: "2027-02-10" })))).toMatchObject({ state: "ok", since: "2027-02-10" });
+    expect(await readRouterUse(router, off, FEBRUARY, answer(report([], { since: "2027-02-10" })))).toMatchObject({ state: "ok", since: "2027-02-10", nothingKept: false });
   });
-  it("is off without a router", async () => expect(await readAnthropicUse(null, off, MARCH, answer({}))).toEqual({ state: "off" }));
+  describe("one line for each backend", () => {
+    const backend = (id: string, partner?: boolean, ready = true) => ({ id, name: null, ready, account: partner === undefined ? null : { partner } });
+    const has = { state: "ok", uses: {}, backends: [backend("anthropic:main", false), backend("anthropic:theirs", true), backend("anthropic:gone", false, false), backend("workers-ai"), backend("elevenlabs")] } as unknown as Backends;
+    const speech = { ...row("elevenlabs", "speak", 0, 4), elevenlabs_credits: 812 };
+    const lines = async (body: unknown, month = MARCH) => {
+      const use = await readRouterUse(router, has, month, answer(body));
+      return use.state === "ok" ? use.backends.map(({ id, unit, partner, used, calls }) => [id, unit, partner, used, calls]) : use.state;
+    };
+
+    it("has all of them, with credits for ElevenLabs, and leaves the numbers of Anthropic to Anthropic", async () => {
+      const rows = [row("anthropic:main", "code", 20, 40), row("anthropic:theirs", "code", 30), row("workers-ai", "generate", 1.5), row("workers-ai", "transcribe", 0.5), speech, row("", "generate", 0, 3, 3)];
+      expect(await lines(report(rows))).toEqual([["anthropic:theirs", "usd", true, 30, 10], ["anthropic:main", "usd", false, 20, 40], ["workers-ai", "usd", false, 2, 20], ["elevenlabs", "credits", false, 812, 4]]);
+      expect(await readRouterUse(router, has, MARCH, answer(report(rows)))).toMatchObject({ total: 50, calls: 50, failed: 0, allBackends: true, accounts: [{ id: "anthropic:theirs" }, { id: "anthropic:main" }] });
+    });
+    it("says 0 for one that did nothing, and not for a month the router has nothing from", async () => {
+      expect(await lines(report([]))).toEqual([["anthropic:theirs", "usd", true, 0, 0], ["anthropic:main", "usd", false, 0, 0], ["workers-ai", "usd", false, 0, 0], ["elevenlabs", "credits", false, 0, 0]]);
+      for (const since of ["2027-03-02", null]) expect((await lines(report([], { since }), FEBRUARY) as unknown[][]).map((line) => line.slice(3))).toEqual(Array(4).fill([null, null]));
+    });
+    it("doesn't take credits that nobody reported for 0", async () => {
+      expect(((await lines(report([row("elevenlabs", "speak", 0, 4)]))) as unknown[][]).at(-1)).toEqual(["elevenlabs", "credits", false, null, 4]);
+    });
+  });
+  it("is off without a router", async () => expect(await readRouterUse(null, off, MARCH, answer({}))).toEqual({ state: "off" }));
   it.each([
     ["an answer of a router without the usage database", { rows: [] }, 200],
-    ["another provider's rows", report([row("workers-ai", "generate", 1)]), 200],
+    ["a backend it doesn't know", report([row("elsewhere", "generate", 1)]), 200],
     ["a list that was cut off", report([], { more: true }), 200],
     ["an error", {}, 500],
   ])("isn't available after %s", async (_, body, status) => {
-    expect(await readAnthropicUse(router, off, MARCH, answer(body, status))).toEqual({ state: "unavailable" });
+    expect(await readRouterUse(router, off, MARCH, answer(body, status))).toEqual({ state: "unavailable" });
     expect(logged).toHaveBeenCalledOnce();
   });
 });

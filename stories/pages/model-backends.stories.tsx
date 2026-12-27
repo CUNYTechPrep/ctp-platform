@@ -98,7 +98,7 @@ export const TooMuch: Story = {
       await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
       const alert = await dialog.findByRole("alert");
       await expect(alert).toHaveTextContent("Main Claude account: all keys together could use $220.00 a month. It has $200.00, so that's $20.00 too much.");
-      await expect(alert).toHaveTextContent("Raise the limit of that account first, or set another limit lower.");
+      await expect(alert).toHaveTextContent("Raise the limit of that backend first, or set another limit lower.");
       await expect(dialog.queryByRole("button", { name: "Save" })).toBeNull();
       await userEvent.click(dialog.getByRole("button", { name: "Back" }));
       await expect(dialog.getByRole("combobox", { name: "Key" })).toHaveValue("Ben Cole, code-2");

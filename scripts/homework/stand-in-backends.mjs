@@ -113,6 +113,7 @@ export function usageReport(params) {
   // For the billing report.
   if (params.get("by") === "backend,model") {
     const rows = [["anthropic:main", "code", 61.4], ["anthropic:main", "generate", 12.25], ["anthropic:main", "batch", 1.8]].map(([backend, model, usd]) => ({ backend, model, requests: 90 * days, errors: days, est_usd: (usd / 30) * days }));
+    rows.push({ backend: "workers-ai", model: "transcribe", requests: 20 * days, errors: 0, est_usd: 0.02 * days, elevenlabs_credits: 0 }, { backend: "elevenlabs", model: "speak", requests: 15 * days, errors: 0, est_usd: 0, elevenlabs_credits: 900 * days });
     return { source: "d1", since: "2026-01-01", by: ["backend", "model"], total: {}, rows };
   }
   const rows = Array.from({ length: days }, (_, back) => new Date(today - back * 86_400_000).toISOString().slice(0, 10)).flatMap((day) => [1, 2, 3, 4, 5, 6].map((key) => ({ day, key: `code-${key}`, key_id: `0000000${key}`, requests: 4 * key, errors: 0, est_usd: key / 25 })));

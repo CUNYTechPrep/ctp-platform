@@ -1,12 +1,13 @@
 # The billing report
 
-`/admin/tokens/billing` has two numbers for one calendar month in UTC, side by side. They come from different places, and
-the page always says which is which. Why: [the record](adr/2026-12-27-billing-report-from-two-sources.md).
+`/admin/tokens/billing` has two sums for one calendar month in UTC, side by side, and a line for each model backend. They come from
+different places, and the page always says which is which. Why: [the record](adr/2026-12-27-billing-report-from-two-sources.md).
 
 | On the page | Where it's from |
 | --- | --- |
 | **Billed by Cloudflare** | Cloudflare's [billable usage](https://developers.cloudflare.com/api/billing/usage/methods/get-v1/), by product, for the whole account. `lib/billing/cloudflare.ts` |
-| **Anthropic, from each call** | The classroom router's estimate for each call: the tokens that came back with it, at list prices. By account and model. `lib/billing/anthropic.ts` |
+| **Anthropic, from each call** | The classroom router's estimate for each call: the tokens that came back with it, at list prices. By account and model. `lib/billing/router.ts` |
+| **Each model backend** | The same answer of the router, added up for every backend: each Anthropic account, Workers AI and ElevenLabs. `lib/billing/router.ts` |
 
 - **Who sees it:** `billing.view`. Admins have it, and an Admin can add it to one person ([permissions.md](permissions.md))
 - **Only whole accounts.** Never by key, person or fellow
@@ -14,8 +15,11 @@ the page always says which is which. Why: [the record](adr/2026-12-27-billing-re
   can start on another day than the 1st
 - **No answer isn't $0.** A source that isn't connected or didn't answer says so, and then there's no total
 - **An account that an EPL partner pays for** has its own table, and isn't in the total
+- **Workers AI** is on Cloudflare's bill too, so the total has it only from there
+- **ElevenLabs** counts in credits, and is in no dollar amount
+- **A month from before the router kept its numbers** says "Not known", and has no total
 - **A call without its tokens** isn't $0 either. The router then counts a careful guess, up to the most the call could cost, and doesn't say how many of those there are
-- **Not in it:** ElevenLabs, and maybe Cloudflare plans with a fixed price. Cloudflare says its numbers are about what's billed by use
+- **Not in it:** maybe Cloudflare plans with a fixed price. Cloudflare says its numbers are about what's billed by use
 
 ## Settings
 

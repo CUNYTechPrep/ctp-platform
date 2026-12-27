@@ -332,7 +332,7 @@ export const NoRoomToResume: Story = {
     try {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Resume key models-6" }));
       await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
-      await expect(await screen.findByRole("alert")).toHaveTextContent("Raise the limit of that account first, or set another limit lower.");
+      await expect(await screen.findByRole("alert")).toHaveTextContent("Raise the limit of that backend first, or set another limit lower.");
     } finally {
       send.mockRestore();
     }

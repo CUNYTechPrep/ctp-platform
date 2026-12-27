@@ -13,7 +13,7 @@ Tokens are pieces of words, and they're what the platform pays for. **Out** cost
 - **Keys** has who has which key. Create one there, or stop one.
 - **Limits** has how much one key can use.
 - **Model backends** has [who pays for what](/docs/model-accounts).
-- **Billing** has what Cloudflare bills and what the calls to Anthropic cost. You see it if an Admin gave you that.
+- **Billing** has what Cloudflare bills and what each model backend used. You see it if an Admin gave you that.
 - **Homework AI** has the help from Claude in the homework.
 
 Everyone who can open these pages sees what the whole platform used. What one person used is for the staff of their track and for Admins, so the other pages only have your track's keys, or the ones you manage. Admins see every key.
@@ -37,6 +37,7 @@ Everyone who can open these pages sees what the whole platform used. What one pe
 - **Each day** shows if something changed, with a color for each kind of help. Point at a day for its number, or open the table under it.
 - **What it was for** shows the kinds of help, and **Homework** shows the pieces that used the most.
 - **Who used the most** is for spotting something odd, like a script. Using a lot isn't wrong, and the daily limits still hold.
+- **Voice** has the replies that were read out loud and the questions asked out loud. It's apart from the tokens, because it counts characters, ElevenLabs credits and minutes. **Not reported** isn't the same as 0.
 
 ## Claude Code
 
@@ -123,4 +124,5 @@ For Claude Code keys and for summaries, the count is an estimate. A prompt close
 - **Anthropic, from each call** isn't a bill. It's the tokens that came back with each call, at Anthropic's list prices. For a call that came back without its tokens, it's a guess on the high side. So the real bill can be a little different.
 - A backend that an EPL partner pays for has its own table, and isn't in the sums at the top.
 - **Not connected** means a setting is missing. **Not available** means there was no answer just now. Neither one means $0.
-- Other companies, such as the one for speech, aren't in it.
+- **Each model backend** has a line for every Anthropic account, Workers AI and ElevenLabs, with who pays and what it used. ElevenLabs counts in credits, not dollars. Workers AI is on Cloudflare's bill too, so **Together** has it only once.
+- **Not known** means the classroom router has no numbers from then.
