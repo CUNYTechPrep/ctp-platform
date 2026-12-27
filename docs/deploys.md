@@ -12,6 +12,9 @@ bindings. Bindings are not inherited, so a new binding goes in all three.
 `pnpm build:staging` and `pnpm build:production` build for one
 (`CLOUDFLARE_ENV=<name> vite build`).
 
+A check goes through these settings on every push, for example that no two
+environments share their storage: [deployment-checks.md](deployment-checks.md).
+
 ## What CI does
 
 `.github/workflows/ci.yml` runs `check` (typecheck, lint, tests, stories, build
