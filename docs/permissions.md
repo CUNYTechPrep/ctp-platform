@@ -17,10 +17,10 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `use.everyone` | See what everyone used, whatever their track |
 | `audit.view` | Read the audit log of the tracks and cohorts they manage |
 | `audit.all` | Read the whole audit log |
-| `web_dev.fellows` | Manage web dev fellows: badges, tracks and teams |
+| `web_dev.fellows` | Manage web dev fellows: badges, tracks and teams, and read their weekly entries |
 | `web_dev.keys` | Create, link and stop the router keys of web dev fellows and teams |
 | `web_dev.staff` | Manage web dev staff, instructors and TAs |
-| `data_science.fellows` | Manage data science fellows: badges, tracks and teams |
+| `data_science.fellows` | Manage data science fellows: badges, tracks and teams, and read their weekly entries |
 | `data_science.keys` | Create, link and stop the router keys of data science fellows and teams |
 | `data_science.staff` | Manage data science staff, instructors and TAs |
 | `staff.manage` | Make someone staff, and give or take staff roles and permissions |
@@ -35,7 +35,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 | Staff role | What it's for |
 | --- | --- |
 | Admin | Staff roles, router limits, model backends, removed accounts, the keys of staff, the billing report, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
-| Web dev staff, Data science staff | The badges, router keys and teams of that track's fellows, and what the audit log has about them |
+| Web dev staff, Data science staff | The badges, weekly entries, router keys and teams of that track's fellows, and what the audit log has about them |
 | Program staff | Mentors, alumni and partners |
 | Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)), and what the audit log has about cohorts |
 
@@ -63,7 +63,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 | | Instructor | TA |
 | --- | --- | --- |
 | Homework ([homework.md](homework.md#who-sees-what)) | Every section of the track, sets when it goes out, and publishes | Reads every section of the track, and answers in their own |
-| Badges and teams | Of the fellows they teach now, on `/teaching/badges` and `/teaching/teams` | no |
+| Badges and teams | Of the fellows they teach now, on `/teaching/badges` and `/teaching/teams`. With their weekly entries | no. They read entries in the grid |
 | Router keys | Their own. Sees that a team has a key, and if it's on | Their own |
 | Admin pages, the list of accounts, private profiles | no | no |
 

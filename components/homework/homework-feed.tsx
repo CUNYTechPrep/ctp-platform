@@ -88,7 +88,7 @@ export function HomeworkFeed({ feed: { own, todo, items, dropped } }: { feed: Fe
         </h2>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-          {own ? "Nobody but you and the TAs and instructors of your track can see this." : "Nobody but this fellow and the TAs and instructors of their track can see this."}
+          {own ? "Nobody but you and the TAs and instructors of your track can see this. The CTP staff who look after your track can read the weekly entries you turned in." : "Nobody but this fellow and the TAs and instructors of their track can see this. The CTP staff who look after their track can read the weekly entries they turned in."}
         </p>
       </div>
       {todo.length + items.length === 0 && <p className="text-muted-foreground">{dropped ? "Nothing was turned in." : "No homework yet."}</p>}

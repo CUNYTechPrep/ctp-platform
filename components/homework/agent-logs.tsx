@@ -242,7 +242,7 @@ export function AgentLogs({ logs: { userId, homework, entry } }: { logs: AgentLo
             <Link href={entry.href} className="text-link underline underline-offset-4">
               {entry.title}
             </Link>
-            . The TAs and the instructors of your track can read what you put there.
+            . The TAs, the instructors and the CTP staff of your track can read what you put there.
           </p>
         )}
       </div>

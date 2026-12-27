@@ -21,6 +21,22 @@ export function ClaimLink({ link }: { link: string }) {
   );
 }
 
+/** One claim to read, with what shows it. */
+export function ClaimToRead({ claims, dimension: id }: { claims: Claims; dimension: Dimension }) {
+  return (
+    <div className="grid gap-1">
+      <p className="whitespace-pre-wrap break-words">{claims[id].text || "Nothing written yet."}</p>
+      {id === "agents" && claims.agents.turns?.trim() && (
+        <figure className="grid gap-1">
+          <figcaption className="text-sm text-muted-foreground">From the agent log</figcaption>
+          <blockquote className="border-l-2 border-primary pl-3 font-mono text-sm whitespace-pre-wrap break-words">{claims.agents.turns}</blockquote>
+        </figure>
+      )}
+      {id !== "agents" || claims.agents.link ? <ClaimLink link={claims[id].link} /> : !claims.agents.turns?.trim() && <span className="text-muted-foreground">Nothing from the agent log.</span>}
+    </div>
+  );
+}
+
 /** An entry to read: what they wrote for each dimension, and who helped them. */
 export function ClaimList({ claims }: { claims: Claims }) {
   return (
@@ -28,15 +44,8 @@ export function ClaimList({ claims }: { claims: Claims }) {
       {DIMENSIONS.map(({ id, name }) => (
         <div key={id} className="grid gap-1">
           <dt className="font-medium">{name}</dt>
-          <dd className="grid gap-1">
-            <p className="whitespace-pre-wrap break-words">{claims[id].text || "Nothing written yet."}</p>
-            {id === "agents" && claims.agents.turns?.trim() && (
-              <figure className="grid gap-1">
-                <figcaption className="text-sm text-muted-foreground">From the agent log</figcaption>
-                <blockquote className="border-l-2 border-primary pl-3 font-mono text-sm whitespace-pre-wrap break-words">{claims.agents.turns}</blockquote>
-              </figure>
-            )}
-            {id !== "agents" || claims.agents.link ? <ClaimLink link={claims[id].link} /> : !claims.agents.turns?.trim() && <span className="text-muted-foreground">Nothing from the agent log.</span>}
+          <dd>
+            <ClaimToRead claims={claims} dimension={id} />
           </dd>
         </div>
       ))}
@@ -111,7 +120,7 @@ function TurnsBox({ id, example, claim: { turns, link }, readOnly, logHelper, on
         }}
       />
       <p id={`${id}-note`} className="text-sm text-muted-foreground">
-        {example} The TAs and the instructors of your track can read it. We hide the keys, passwords and email addresses that we recognize, but check for anything else private.
+        {example} The TAs and the instructors of your track can read it, and so can the CTP staff who look after your track. We hide the keys, passwords and email addresses that we recognize, but check for anything else private.
       </p>
       {value.length >= MAX_TURNS_CHARS && (
         <p role="status" className="text-sm">
@@ -163,7 +172,7 @@ export function EntryBox({ claims, helpers, readOnly, logHelper, onChange }: { c
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 text-sm text-muted-foreground">
-        <p>Turn one in every week, with a sentence or two for each of the four, and who helped you. Nobody grades it. The TAs and the instructors of your track can read it, and your instructor goes by these entries when deciding on promotions at the end of each sprint.</p>
+        <p>Turn one in every week, with a sentence or two for each of the four, and who helped you. Nobody grades it. The TAs and the instructors of your track can read it, and so can the CTP staff who look after your track. They go by these entries when deciding on promotions at the end of each sprint.</p>
         <p>Nothing strong to claim in one of them? Say what you did there and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
       {DIMENSIONS.map(({ id, name, example }) => (

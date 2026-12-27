@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { LEVELS, levelLabel, ROLE_BADGES, roleBadgeLabel, type BadgeChange, type Badges } from "@/lib/badges/badges";
+import { LEVELS, levelLabel, ROLE_BADGES, roleBadgeLabel, type BadgeChange, type Badges, type Level } from "@/lib/badges/badges";
 
 /** How a change is said in the question, on the button and when it's done. */
 function inWords(change: BadgeChange, name: string) {
@@ -26,7 +26,7 @@ function inWords(change: BadgeChange, name: string) {
  * Pick a badge, then confirm it: nothing is saved before the second step. Someone who isn't
  * a fellow anymore can only have badges taken away. The server checks all of it again.
  */
-export function ChangeBadges({ userId, name, badges, isFellow }: { userId: string; name: string; badges: Badges; isFellow: boolean }) {
+export function ChangeBadges({ userId, name, badges, isFellow, moveTo }: { userId: string; name: string; badges: Badges; isFellow: boolean; /** Makes it a button for this one level, which starts with the question. */ moveTo?: Level }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [change, setChange] = useState<BadgeChange | null>(null);
@@ -60,14 +60,18 @@ export function ChangeBadges({ userId, name, badges, isFellow }: { userId: strin
       open={open}
       onOpenChange={(next) => {
         if (busy) return;
-        if (next) setChange(null);
+        if (next) setChange(moveTo ? { kind: "LEVEL", from: badges.level, to: moveTo } : null);
         setOpen(next);
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          Change<span className="sr-only"> the badges of {name}</span>
-        </Button>
+        {moveTo ? (
+          <Button>Move to {levelLabel(moveTo)}</Button>
+        ) : (
+          <Button variant="outline" size="sm">
+            Change<span className="sr-only"> the badges of {name}</span>
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         {words ? (
@@ -77,7 +81,7 @@ export function ChangeBadges({ userId, name, badges, isFellow }: { userId: strin
               <DialogDescription>{words.effect} The audit log keeps who did this and when.</DialogDescription>
             </DialogHeader>
             <DialogFooter className="gap-2">
-              <Button variant="ghost" onClick={() => setChange(null)} disabled={busy}>
+              <Button variant="ghost" onClick={() => (moveTo ? setOpen(false) : setChange(null))} disabled={busy}>
                 Go back
               </Button>
               <Button onClick={() => void save()} disabled={busy}>
