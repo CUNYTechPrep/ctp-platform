@@ -384,11 +384,11 @@ async function seedRouterKeys(): Promise<number> {
 
 /**
  * The made-up partner account of `pnpm homework:router`: the seeded EPL partner owns it, and two of the
- * fellows' keys use it. Four others did until a few days ago.
+ * fellows' keys use it. Four others did until a few days ago. Someone on staff owns another one.
  */
-async function seedBackends(partnerId: string): Promise<number> {
+async function seedBackends(partnerId: string, staffId: string): Promise<number> {
   const backend = "anthropic:abc";
-  await db.backendOwner.createMany({ data: [{ backend, userId: partnerId }], skipDuplicates: true });
+  await db.backendOwner.createMany({ data: [{ backend, userId: partnerId, kind: "PARTNER" }, { backend: "anthropic:own", userId: staffId, kind: "STAFF" }], skipDuplicates: true });
   if ((await db.backendKey.count({ where: { backend } })) > 0) return 0;
   const keys = await db.routerKey.findMany({ where: { routerId: { in: ["00000001", "00000002", "00000003", "00000004", "00000005", "00000006"] } }, select: { routerId: true, userId: true } });
   const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
@@ -686,7 +686,7 @@ async function main(): Promise<void> {
 
   const badges = await seedBadges();
   const routerKeys = await seedRouterKeys();
-  const backendKeys = await seedBackends(users.epl.id);
+  const backendKeys = await seedBackends(users.epl.id, users.staff.id);
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);

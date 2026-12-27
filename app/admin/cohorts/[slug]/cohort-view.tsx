@@ -85,7 +85,7 @@ export function CohortView({ cohort, term, onlyUndecided = false, closing, actor
         })}
         {dropped.length > 0 && !onlyUndecided && <MemberGroup key={`dropped-${dropped.map(({ id }) => id).join()}`} cohort={cohort} term={term} track={null} title="Dropped" members={dropped} moves={[]} manages={manages} />}
       </Section>
-      <Section id="partners" title="EPL partners" body="A partner sees by name only the fellows of their cohorts who use the account they pay for. No other fellow can get that account.">
+      <Section id="partners" title="EPL partners" body="A partner sees by name only the fellows of their cohorts who use the account they own. No other fellow can get that account.">
         {manages && <AddToCohort cohort={cohort} what="PARTNER" people={cohort.addable.partners} />}
         {cohort.partners.length === 0 ? (
           <p className="text-muted-foreground">No partner works with this cohort yet.</p>

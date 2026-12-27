@@ -9,7 +9,7 @@ import { looksAfter } from "../semesters";
 import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, fellowsOf, type Who } from "../permissions";
-import { payingPartnersAccount, recordNewHolder } from "./backend-keys";
+import { ownedAccountOf, recordNewHolder } from "./backend-keys";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { trackScope } from "../admin/audit-scopes";
 import { writeAudits } from "../admin/write-audit";
@@ -105,8 +105,9 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, teamId 
     if (userId) {
       const refusal = await refusalFor(tx, userId);
       if (refusal) return refusal;
-      const paying = await payingPartnersAccount(tx, routerId);
-      if (paying && (await isOffCohort(tx, paying, userId))) return { ok: false, status: 409, message: "An EPL partner pays for what this key uses, and this fellow isn't in one of their cohorts. On the Model backends page, give the key back to the usual backends first." };
+      const owned = await ownedAccountOf(tx, routerId);
+      if (owned?.staff && owned.staff !== actorId) return { ok: false, status: 409, message: "This key uses the model backend of someone on staff. They have to take it off their backend first." };
+      if (owned && !owned.staff && (await isOffCohort(tx, owned.backend, userId))) return { ok: false, status: 409, message: "This key uses the backend of an EPL partner, and this fellow isn't in one of their cohorts. On the Model backends page, give the key back to the usual backends first." };
     }
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";

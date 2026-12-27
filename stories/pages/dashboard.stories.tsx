@@ -78,11 +78,11 @@ export const Fellow: Story = {
   },
 };
 
-/** An EPL partner pays for their key, so they're told what that partner sees. */
+/** An EPL partner owns the backend their key uses, so they're told what that partner sees. */
 export const PartnerPays: Story = {
   args: { partnerNotice: { since: "2027-03-02", named: true } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText(/An EPL partner pays for your key\. They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
+    await expect(within(canvasElement).getByText(/An EPL partner owns the model backend your key uses\. They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
   },
 };
 

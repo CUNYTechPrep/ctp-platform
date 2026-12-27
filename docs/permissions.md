@@ -23,7 +23,7 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `data_science.staff` | Manage data science staff |
 | `staff.manage` | Make someone staff, and give or take staff roles and permissions |
 | `keys.staff` | Create, link and stop the router keys of staff, and of nobody in particular |
-| `billing.view` | See the billing report: what Cloudflare bills and what the calls to Anthropic cost |
+| `billing.view` | See the billing report: what Workers AI and the calls to Anthropic cost |
 | `router.limits` | Set the limits for every router key |
 | `router.accounts` | Manage model backends |
 
@@ -32,7 +32,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 
 | Staff role | What it's for |
 | --- | --- |
-| Admin | Staff roles, router limits, accounts that pay, removed accounts, the keys of staff, the billing report, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
+| Admin | Staff roles, router limits, model backends, removed accounts, the keys of staff, the billing report, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
 | Web dev staff, Data science staff | The badges, router keys and teams of that track's fellows, and what the audit log has about them |
 | Program staff | Mentors, alumni and partners |
 | Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)), and what the audit log has about cohorts |
@@ -88,4 +88,4 @@ that looks for `"STAFF"` to decide what someone may do.
 ## What this isn't for
 
 - **Homework** goes by section: fellow, TA or instructor ([homework.md](homework.md#who-sees-what)). The homework pages under `/admin` and publishing use that. Importing problems has a token of its own
-- **A partner's account** goes by who staff picked as its owner ([ai.md](ai.md))
+- **A model backend of someone on staff or of a partner** goes by who its owner is, also for an Admin ([ai.md](ai.md#the-model-backends))

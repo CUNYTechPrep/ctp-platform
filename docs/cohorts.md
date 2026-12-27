@@ -76,7 +76,7 @@ Dropping and finishing share `lib/cohorts/pause-keys.ts`.
 partner sees ([the record](adr/2026-12-27-partners-work-with-cohorts.md)).
 
 - It's picked on the cohort's page only. An invitation or a CSV file for a partner can't have a cohort
-- A partner sees by name the fellows of their cohorts that aren't over, when they use the account the partner pays for. Others count in the totals, without a name
+- A partner sees by name the fellows of their cohorts that aren't over, when they use the account the partner owns. Others count in the totals, without a name
 - Staff can't put another fellow's key on a partner's account (`lib/cohorts/partners.ts`)
 - When a cohort ends, or a partner stops working with it, the partner still sees the totals. Keys that are on their account stay on it, and staff are told how many there are
 - The rows go, with an audit entry for each, when someone loses the role or their account closes

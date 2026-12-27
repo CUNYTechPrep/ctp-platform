@@ -1,17 +1,19 @@
 import { withPermission } from "@/lib/admin/staff-request";
 import { ownerSchema, setOwner } from "@/lib/ai/backend-owners";
+import { isCheck, saveResponse } from "@/lib/ai/router-answer";
 import { backendsRouter } from "@/lib/ai/router-backends";
-import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
+import { errorResponse, readJson } from "@/lib/api/respond";
+import { can } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/admin/backend-owners: staff only. Lets an EPL partner see an account they pay for, or stops that.
-export async function POST(request: Request) {
-  return withPermission(request, "router.accounts", async ({ db, actorId }) => {
+// PUT /api/admin/backend-owners: Admins, and whoever on staff owns the backend. Gives a backend another owner. With
+// ?check=1 it only says what would happen.
+export async function PUT(request: Request) {
+  return withPermission(request, "admin.open", async ({ db, actorId, who }) => {
     const parsed = ownerSchema.safeParse(await readJson(request));
-    if (!parsed.success) return errorResponse(422, "validation", "Pick an account and an EPL partner.");
-    const result = await setOwner(db, await backendsRouter(), { actorId, ...parsed.data });
-    if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : result.status === 409 ? "conflict" : "unavailable", result.message);
-    return jsonResponse({ ok: true });
+    if (!parsed.success) return errorResponse(422, "validation", "Pick a backend and its new owner.");
+    const check = isCheck(request);
+    return saveResponse(await setOwner(db, await backendsRouter(), { ...parsed.data, actor: { id: actorId, admin: can(who, "router.accounts") }, check }), check);
   });
 }

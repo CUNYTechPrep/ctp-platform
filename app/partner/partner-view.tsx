@@ -33,11 +33,11 @@ const Tile = ({ label, value, more }: { label: string; value: string; more?: str
   </div>
 );
 
-/** What an EPL partner sees of the account they pay for. It has only what lib/ai/partner-account.ts lets out. */
+/** What an EPL partner sees of the account they own. It has only what lib/ai/partner-account.ts lets out. */
 export function PartnerView({ page }: { page: Exclude<PartnerPage, { state: "not-theirs" }> }) {
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Your Claude account" description="The account you pay for: about how much of it is used, your limit, and which fellows use it." />
+      <PageHeader title="Your Claude account" description="The account you own: about how much of it is used, your limit, and which fellows use it." />
       {page.state === "none" && <EmptyState title="No account yet" body="CTP hasn't connected a Claude account to you. If you gave CTP a key for one, ask them to add you as its owner." />}
       {page.state === "unavailable" && <EmptyState title="Not available right now" body="We can't reach the account right now. Its limits still hold. Try again in a minute." />}
       {page.state === "ok" && <Account {...page} />}

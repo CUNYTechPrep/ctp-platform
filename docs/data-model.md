@@ -87,7 +87,7 @@ erDiagram
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
 | `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person can have more than one. `teamId` is the team that owns it ([teams.md](teams.md)). A paused, expired or turned off key keeps its row. Not in an analytics view. |
-| `backend_owners` | Which EPL partners pay for which of the router's accounts. Only counts while they have the role and an active account, and while the router says that a partner pays: read it with `lib/ai/backend-owners.ts`. Not in an analytics view. |
+| `backend_owners` | Who owns which of the router's accounts, when that isn't CTP: someone on staff or an EPL partner (`kind`). Only counts while they have the role and an active account, and while the router says that it isn't CTP's: read it with `lib/ai/owner-rows.ts` and `ownerOf()`. Not in an analytics view. |
 | `backend_keys` | From when to when a router key used an account of its own, and who had it. Not in an analytics view. |
 | `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
@@ -196,7 +196,7 @@ reader gets. `lib/admin/audit-log.ts` puts it in every query, also for a search 
 | --- | --- | --- |
 | `track:WEB_DEV`, `track:DATA_SCIENCE` | The badges, roles, keys and track of that track's fellows. Someone without a track has both. Homework and sections are web dev's | The staff of the track |
 | `cohorts` and `cohort:<id>` | Cohorts: who is in them, their partners, drops, and inviting fellows | Whoever has `cohorts.manage` |
-| `account:<id>` | A model backend: its settings and owners, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
+| `account:<id>` | A model backend: its settings and owner, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
 | None | Staff roles, router limits, keys of staff, and everything from before there were scopes | Admins |
 
 What someone does with their own work or profile isn't in it. `lib/admin/audit-log.ts` looks the names

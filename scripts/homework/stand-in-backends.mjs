@@ -15,6 +15,8 @@ export function makeBackends({ keys, limitOf }) {
       "anthropic:main": { limit: 150, warn: 80, failover: "anthropic:ctp", failover_max: 50 },
       "anthropic:ctp": { name: "Example second account", limit: 200 },
       "anthropic:abc": { name: "Example partner", partner: true, limit: 60, owner_limit: 40 },
+      "anthropic:own": { name: "Example staff backend", partner: true, limit: 25 },
+      "anthropic:left": { name: "Example without an owner", partner: true, limit: 10 },
       "workers-ai": {},
       elevenlabs: { limit: 50_000 },
     },
@@ -22,7 +24,7 @@ export function makeBackends({ keys, limitOf }) {
     // Two of the made-up fellows' keys (prisma/seed.ts).
     assigned: { "00000001": "anthropic:abc", "00000003": "anthropic:abc" },
   };
-  const used = { "anthropic:main": 21.4, "anthropic:ctp": 3.2, "anthropic:abc": 18.4, "workers-ai": 2.93, elevenlabs: 1200 };
+  const used = { "anthropic:main": 21.4, "anthropic:ctp": 3.2, "anthropic:abc": 18.4, "anthropic:own": 4.1, "anthropic:left": 0, "workers-ai": 2.93, elevenlabs: 1200 };
 
   function sums() {
     const total = Object.fromEntries(Object.keys(state.backends).map((id) => [id, 0]));

@@ -1,4 +1,4 @@
-// What an EPL partner is told about the use of the account they pay for. Everything is rounded, and
+// What an EPL partner is told about the use of the account they own. Everything is rounded, and
 // kept back when too few fellows used it, here on the server, before anything goes to a page:
 //
 // - This month: the share of the monthly limit, rounded down to steps of 10%. It's worked out once a day

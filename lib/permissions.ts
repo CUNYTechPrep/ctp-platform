@@ -28,7 +28,7 @@ export const PERMISSIONS = {
   "data_science.staff": "Manage data science staff",
   "staff.manage": "Make someone staff, and give or take staff roles and permissions",
   "keys.staff": "Create, link and stop the router keys of staff, and of nobody in particular",
-  "billing.view": "See the billing report: what Cloudflare bills and what the calls to Anthropic cost",
+  "billing.view": "See the billing report: what Workers AI and the calls to Anthropic cost",
   "router.limits": "Set the limits for every router key",
   "router.accounts": "Manage model backends",
 } as const;
