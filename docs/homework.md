@@ -122,7 +122,7 @@ seed, so Week 2 is always open.
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class |
-| `/homework/share` | The answers flagged for a homework review class |
+| `/homework/share` | The answers flagged to share in class |
 | `/admin/homework` | Every item, with its drafts, for an instructor |
 | `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish** |
 
@@ -372,10 +372,10 @@ their answer.
 - Each answer writes `excuse.approved` or `excuse.declined` to the audit log in the same
   transaction, with the homework and the answer before it. Never the reason.
 
-**Sharing an answer in class** (`lib/homework/share.ts`). In a homework review class,
-fellows show answers of theirs. A TA or an instructor who reads an answer can flag it
-for that, with a **Note for Fellow**, like what to talk about. `/homework/share` lists
-what's flagged for each review class, to go through in class.
+**Sharing an answer in class** (`lib/homework/share.ts`). A TA or an instructor who reads an answer can flag it
+to be shown in class, with a **Note for Fellow**, like what to talk about. `/homework/share` lists
+what's flagged in a section, the one flagged last first, for interview problems, design exercises or both. When the class goes over
+them is up to whoever teaches it, so nothing here knows the syllabus. An old link with `?review=` shows everything.
 
 - Whoever can read a fellow's work can flag it. The work has to be turned in. The
   weekly entry can't be flagged.
@@ -383,8 +383,7 @@ what's flagged for each review class, to go through in class.
   neither. The note never goes to Claude, an export or an analytics view.
 - Flagging, another note and taking the flag off write `share_flag.added`, `note_changed` or
   `removed` to the audit log in the same transaction, without the note.
-- `REVIEWS` in `lib/homework/share-state.ts` has the review classes and the weeks each
-  one covers. Change it there when the syllabus moves.
+- The count is on **Who turned in what** and on the dashboard of whoever teaches the section. The grid has a small flag on the answer.
 - Taking the flag off deletes its note.
 
 **The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
@@ -442,7 +441,7 @@ Anyone else who isn't in a section, platform staff included, reads that on `/hom
 the rules, and every page and route asks it.
 
 **When staff remove an account**, it turns around: its work is for platform staff and nobody
-else. It leaves the section grid, the excuses to answer and the review class, also for homework of one
+else. It leaves the section grid, the excuses to answer and the list of flagged answers, also for homework of one
 section, and its TA and the instructors get a 404. Staff open it from **Closed** on the People page
 ([auth.md](auth.md#removing-an-account)). It says when something was turned in, but not if that was late, because the
 person is in no section anymore. Totals still count it: how many turned something in, and the tokens.

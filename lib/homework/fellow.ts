@@ -14,7 +14,7 @@ import { MAX_WHO_CHARS, toClaims, type Claims, type Entry } from "./entry";
 import type { Excuse } from "./excuse-state";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
-import { reviewOf, type SharedAnswer } from "./share-state";
+import type { SharedAnswer } from "./share-state";
 import { currentWeek, dueAt, type ClassDate } from "./weeks";
 import { toWork, workSelect } from "./work";
 
@@ -247,7 +247,6 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
   ]);
 
   const language = submission?.language ?? lastUsed?.language;
-  const review = reviewOf(item.kind, item.week);
   return {
     itemId: item.id,
     versionId: version.id,
@@ -262,7 +261,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     due: dueAt(classes, item.week),
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
-    shared: submission?.shareFlag ? { note: submission.shareFlag.note, review: review && { week: review.week, at: classes.find(({ week }) => week === review.week)?.startsAt ?? null } } : null,
+    shared: submission?.shareFlag ? { note: submission.shareFlag.note } : null,
     entries: item.kind === "ENTRY" && !everything ? (await loadEntries(db, place.cohortId, userId)).filter((entry) => entry.week !== item.week) : [],
     work: submission && {
       status: submission.status,
