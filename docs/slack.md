@@ -29,6 +29,8 @@ A new call of `postToSlack()` needs Ryan's review for now ([protected-code.md](p
 
 Nothing goes to Slack, also when there's a token. Open `/api/dev/sent` to see what would have gone out in the last hour.
 
+That's with `pnpm local`, or with `DEV_OUTBOX=1` from `.dev.vars.example`. Without both, it's like staging: a post really goes out where there's a token.
+
 ## What keeps it small
 
 - The token has one permission, `chat:write`. With it, the bot can't read messages, and can only post where someone invited it.

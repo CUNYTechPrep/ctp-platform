@@ -30,7 +30,7 @@ await emailPerson(db, {
 | `nobody` | There's no such person, or they left, were dropped or can't sign in now. It doesn't say which |
 | `message` | The subject or the text is empty, too long, or has an email address, a web address or a key in it. Or the path isn't in the list |
 | `too many` | They got 5 emails from features in 24 hours, or everyone together got 400 |
-| `email` | The email service said no, or something went wrong. The log says more: `email.person.not_sent` |
+| `email` | The email service said no, or something went wrong. The log says more: `email.person.not_sent`, or `email.person.no_answer` when it went wrong before the email service |
 
 `sent` means that the email service took it. It can still bounce.
 
@@ -39,6 +39,8 @@ A new call of `emailPerson()` needs Ryan's review for now ([protected-code.md](p
 ## On your own computer
 
 Nothing goes out. Open `/api/dev/sent` to see what would have gone out in the last hour.
+
+That's with `pnpm local`, or with `DEV_OUTBOX=1` from `.dev.vars.example`. Without both, it's like staging: an email really goes out where the email service is set up ([auth.md](auth.md#local-development)).
 
 ## Who gets one
 
