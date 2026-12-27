@@ -58,9 +58,13 @@ export const PAGES = {
   "/sign-in/check-email": {
     variants: [{ name: "check email", path: "/sign-in/check-email", expect: everyone(page()) }],
   },
-  "/invite/[token]": {
+  "/invite": {
     // A link we didn't make. A signed-in viewer is sent on from there to their dashboard.
-    variants: [{ name: "invitation link that isn't ours", path: "/invite/gate-nothing", expect: everyone(redirect("/sign-in")) }],
+    variants: [{ name: "invitation link that isn't ours", path: "/invite?link=gate-nothing", expect: everyone(redirect("/sign-in")) }],
+  },
+  "/invite/[token]": {
+    // The form that links had before. It goes on to /invite.
+    variants: [{ name: "old invitation link", path: "/invite/gate-nothing", expect: everyone(redirect("/invite")) }],
   },
   "/sign-in/confirm": {
     variants: [

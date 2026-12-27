@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 // Removing an account, against the local Postgres and a made-up router. Everything it
 // makes has a per-run suffix and is removed at the end.
 
@@ -75,7 +76,7 @@ beforeAll(async () => {
 beforeEach(() => {
   asked = [];
   logged = [];
-  vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => void logged.push(parts.map(String).join(" ")));
+  vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => void logged.push(inspect(parts)));
 });
 afterEach(() => {
   vi.restoreAllMocks();

@@ -221,7 +221,7 @@ describe("emailInvitations", () => {
     expect(result).toEqual({ sent: ids, failed: [], stopped: null });
     expect(sent.map((message) => message.to)).toEqual([email("chosen"), email("fellow")]);
     expect(sent[0]!.text).toContain(invitationLink(config, ids[0]!));
-    expect(sent[1]!.text).not.toContain("/invite/");
+    expect(sent[1]!.text).not.toContain("/invite?");
     expect(sent[1]!.text).toContain("GitHub");
 
     const listed = await listEmailableInvitations(db, new Date());
@@ -259,7 +259,7 @@ describe("someone who already has an account", () => {
     expect(result).toMatchObject({ sent: [], failed: [{ id: invitation.id, message: expect.stringMatching(/already has an account/) }] });
     expect(sent).toEqual([]);
     expect((await listEmailableInvitations(db, new Date())).some((row) => row.email === address)).toBe(false);
-    const token = invitationLink(config, invitation.id).split("/invite/")[1]!;
+    const token = invitationLink(config, invitation.id).split("/invite?link=")[1]!;
     expect(await invitationForToken(db, config.secret, token, new Date())).toBeNull();
   });
 });
@@ -281,7 +281,7 @@ describe("an email whose audit row can't be saved", () => {
 });
 
 describe("the link in the email", () => {
-  const tokenOf = (id: string) => invitationLink(config, id).split("/invite/")[1]!;
+  const tokenOf = (id: string) => invitationLink(config, id).split("/invite?link=")[1]!;
   const auth = createAuth({ db, config, kv: createMemoryStore(), mailer: testMailer().mailer });
   const open = (path: string) => auth.handler(new Request(`${BASE}${path}`));
 

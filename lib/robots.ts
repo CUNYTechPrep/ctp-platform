@@ -12,3 +12,12 @@ export function keepOutOfSearch(response: Response): Response {
   copy.headers.set(ROBOTS_HEADER, ROBOTS_RULE);
   return copy;
 }
+
+/**
+ * A browser tells the next page only the site it came from, and not the address. An address can hold a sign-in
+ * link, and the next request's headers can end up in a log. For a response that may be changed.
+ */
+export function keepAddressPrivate(response: Response): Response {
+  if (!response.headers.has("Referrer-Policy")) response.headers.set("Referrer-Policy", "strict-origin");
+  return response;
+}

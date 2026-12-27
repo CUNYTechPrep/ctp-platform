@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 // People making their own router keys, against the local Postgres (DATABASE_URL) and a made-up router.
 // Every fixture has a per-run suffix and is removed in afterAll.
 
@@ -91,7 +92,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   logged = [];
-  for (const way of ["error", "warn", "log", "info"] as const) vi.spyOn(console, way).mockImplementation((...parts: unknown[]) => void logged.push(parts.map(String).join(" ")));
+  for (const way of ["error", "warn", "log", "info"] as const) vi.spyOn(console, way).mockImplementation((...parts: unknown[]) => void logged.push(inspect(parts)));
 });
 afterEach(async () => {
   vi.restoreAllMocks();

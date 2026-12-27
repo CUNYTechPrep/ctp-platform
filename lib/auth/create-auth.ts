@@ -33,6 +33,7 @@ import { signInLinkUrl } from "./sign-in-link";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
 import { invitationIdFromToken, readVerificationEmail } from "./verification";
+import { logError } from "../observability/log";
 
 export type CreateAuthOptions = {
   db: Db;
@@ -80,9 +81,9 @@ export function mailerFor(config: AuthConfig, kv: KeyValueStore | null): Mailer 
  * Turns a failed send into an APIError the sign-in page shows as is. Logs the
  * failure kind and provider code only, never the address or the link.
  */
-export function magicLinkSendError(error: unknown, log: (line: string) => void = (line) => console.error(line)): APIError {
+export function magicLinkSendError(error: unknown): APIError {
   const mailError = error instanceof MailerError ? error : new MailerError("failed", null);
-  log(`auth: magic-link email not sent: ${mailError.message}`);
+  logError("auth.email.not_sent", { failure: mailError.failure }, mailError);
   const refusal = emailFailureRefusal(mailError.failure);
   return new APIError(refusal.status, { code: refusal.code, message: refusal.message });
 }

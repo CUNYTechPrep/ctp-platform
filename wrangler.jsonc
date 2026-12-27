@@ -47,7 +47,18 @@
       "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars-staging" }],
       "ai": { "binding": "AI" },
       "vectorize": [{ "binding": "VECTORIZE", "index_name": "ctp-profiles-staging" }],
-      "send_email": [{ "name": "EMAIL" }]
+      "send_email": [{ "name": "EMAIL" }],
+      // Issues and logs, without a record of each request (docs/observability.md).
+      "observability": {
+        "redact_query_string": true,
+        "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+        "issues": { "enabled": true },
+        "traces": { "enabled": true, "head_sampling_rate": 1 }
+      },
+      "upload_source_maps": true,
+      // The app's own onRequestError logs an error, cleaned. This turns vinext's own line off.
+      "vars": { "VINEXT_QUIET": "1" },
+      "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "ctp_usage_staging" }]
     },
     "production": {
       "name": "ctp-platform",
@@ -57,7 +68,19 @@
       "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ctp-avatars" }],
       "ai": { "binding": "AI" },
       "vectorize": [{ "binding": "VECTORIZE", "index_name": "ctp-profiles" }],
-      "send_email": [{ "name": "EMAIL" }]
+      "send_email": [{ "name": "EMAIL" }],
+      // Issues and logs, without a record of each request (docs/observability.md). Traces are
+      // off: they keep the address, the city and the browser of each visit.
+      "observability": {
+        "redact_query_string": true,
+        "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+        "issues": { "enabled": true },
+        "traces": { "enabled": false, "head_sampling_rate": 0.1 }
+      },
+      "upload_source_maps": true,
+      // The app's own onRequestError logs an error, cleaned. This turns vinext's own line off.
+      "vars": { "VINEXT_QUIET": "1" },
+      "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "ctp_usage" }]
     }
   }
 }
