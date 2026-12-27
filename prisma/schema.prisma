@@ -133,6 +133,7 @@ model User {
   badges                  Badge[]
   codeKey                 CodeKey?
   routerKeys              RouterKey[]
+  teams                   TeamMember[]
   ownsBackends            BackendOwner[]
   partnerCohorts          PartnerCohort[]
   backendKeys             BackendKey[]
@@ -282,11 +283,15 @@ model RouterKey {
   userId    String
   /// A drop paused it, so undoing the drop resumes it. Any other change to the key takes this away.
   pausedByDrop Boolean    @default(false)
+  /// The team that owns it, for its hosted project. It stays on when its person leaves (docs/teams.md).
+  teamId    String?
   createdAt DateTime      @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([teamId])
   @@map("router_keys")
 }
 
@@ -381,8 +386,49 @@ model Cohort {
   invitations   Invitation[]
   sections      Section[]
   homeworkItems HomeworkItem[]
+  teams         Team[]
 
   @@map("cohorts")
+}
+
+/// Fellows who build one project together (docs/teams.md). Change it with lib/teams/service.ts.
+model Team {
+  id         String   @id @default(cuid())
+  cohortId   String
+  /// Whose staff look after it. It doesn't change.
+  track      Track
+  name       String
+  sectionId  String?
+  /// What they build, in a few words.
+  project    String   @default("")
+  projectUrl String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  cohort  Cohort       @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  section Section?     @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  members TeamMember[]
+  keys    RouterKey[]
+
+  @@unique([cohortId, name])
+  @@index([sectionId])
+  @@map("teams")
+}
+
+/// One stay on a team. Leaving sets `leftAt`, and coming back is a new row.
+model TeamMember {
+  id       String    @id @default(cuid())
+  teamId   String
+  userId   String
+  joinedAt DateTime  @default(now())
+  leftAt   DateTime?
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@index([userId])
+  @@map("team_members")
 }
 
 model CohortMembership {
@@ -673,6 +719,7 @@ model Section {
   members       SectionMember[]
   classSessions ClassSession[]
   homeworkItems HomeworkItem[]
+  teams         Team[]
 
   @@unique([cohortId, slug])
   @@map("sections")

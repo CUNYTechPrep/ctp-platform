@@ -349,6 +349,26 @@ async function seedBadges(): Promise<number> {
   return badges.length;
 }
 
+/** Two made-up web dev teams and one of data science. Maya is on the first, and someone left it. */
+async function seedTeams(cohortId: string): Promise<number> {
+  const fellows = await db.cohortMembership.findMany({ where: { cohortId, role: Role.FELLOW, droppedAt: null, user: { email: { endsWith: "@example.com" } } }, orderBy: { user: { email: "asc" } }, select: { userId: true, track: true, user: { select: { githubLogin: true } } } });
+  const section = await db.section.findFirst({ where: { cohortId, slug: "friday" }, select: { id: true } });
+  const web = fellows.filter(({ track }) => track === "WEB_DEV").sort((a, b) => Number(b.user.githubLogin === "example-maya-okafor") - Number(a.user.githubLogin === "example-maya-okafor"));
+  const data = fellows.filter(({ track }) => track === "DATA_SCIENCE");
+  const teams = [
+    { name: "Night Owls", track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", people: web.slice(0, 5) },
+    { name: "Paper Boats", track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9) },
+    { name: "Slow Trains", track: "DATA_SCIENCE" as const, sectionId: null, project: "Which subway delays cost students the most time", projectUrl: null, people: data.slice(0, 4) },
+  ];
+  const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
+  for (const { people, name, ...team } of teams) {
+    const { id: teamId } = await db.team.upsert({ where: { cohortId_name: { cohortId, name } }, update: {}, create: { cohortId, name, ...team } });
+    if ((await db.teamMember.count({ where: { teamId } })) > 0) continue;
+    await db.teamMember.createMany({ data: people.map(({ userId }, index) => ({ teamId, userId, joinedAt: day(20), leftAt: name === "Night Owls" && index === 4 ? day(6) : null })) });
+  }
+  return teams.length;
+}
+
 /** Claude Code keys that only `pnpm homework:router` knows, Maya's first. */
 async function seedRouterKeys(): Promise<number> {
   const fellows = await db.user.findMany({ where: { email: { endsWith: "@example.com" }, role: Role.FELLOW }, select: { id: true, githubLogin: true }, orderBy: { email: "asc" } });
@@ -655,6 +675,7 @@ async function main(): Promise<void> {
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);
+  const teams = await seedTeams(cohort.id);
 
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
   console.log("seed ok:", {
@@ -666,6 +687,7 @@ async function main(): Promise<void> {
     backendKeys,
     sampleEvents,
     homework,
+    teams,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),
     pendingInvitations: await db.invitation.count({
       where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },

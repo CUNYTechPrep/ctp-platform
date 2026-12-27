@@ -8,9 +8,10 @@ import { droppedOut, droppedOutAmong, isDroppedOut } from "../cohorts/dropped";
 import { looksAfter } from "../going-on";
 import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
-import type { Who } from "../permissions";
+import { can, fellowsOf, type Who } from "../permissions";
 import { payingPartnersAccount, recordNewHolder } from "./backend-keys";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
+import { trackScope } from "../admin/audit-scopes";
 import { writeAudits } from "../admin/write-audit";
 
 /** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
@@ -19,7 +20,7 @@ export type KeyKind = (typeof KEY_KINDS)[number];
 
 /** The router's id for a key. Never the key, which starts with sk-. */
 export const routerIdSchema = z.string().regex(/^(?!sk-)[\w-]{1,32}$/, "That has to be the id of a key, not the key.");
-export const linkKeySchema = z.object({ routerId: routerIdSchema, kind: z.enum(KEY_KINDS), userId: z.string().min(1).max(64).nullable() });
+export const linkKeySchema = z.object({ routerId: routerIdSchema, kind: z.enum(KEY_KINDS), userId: z.string().min(1).max(64).nullable(), /** The team that owns it. Null is nobody's, and without it that stays as it is. */ teamId: z.string().min(1).max(64).nullable().optional() });
 
 export type KeyHolder = {
   id: string;
@@ -32,6 +33,8 @@ export type KeyHolder = {
   mine: boolean;
   /** The router's ids. */
   keys: string[];
+  /** The ones of these that a team owns. `mine` is like the one above, for that key. */
+  teamKeys?: { routerId: string; id: string; name: string; mine: boolean }[];
 };
 type Refusal = { ok: false; status: 404 | 409; message: string };
 export type LinkResult = { ok: true } | Refusal;
@@ -53,14 +56,16 @@ export async function listKeyHolders(db: Db, now = new Date(), who: Who | null =
   const rows = await db.user.findMany({
     where: { OR: [canHaveKey(now), { routerKeys: { some: {} } }] },
     orderBy: [{ name: "asc" }, { id: "asc" }],
-    select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true } }, cohortMemberships: fellowPlaces(now), sectionMemberships: { where: looksAfter(now), select: { role: true } } },
+    select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true, team: { select: { id: true, name: true, track: true } } } }, cohortMemberships: fellowPlaces(now), sectionMemberships: { where: looksAfter(now), select: { role: true } } },
   });
   const dropped = await droppedOutAmong(db, rows.map(({ id }) => id), now);
   return rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships: sections, ...user }) => {
     const roles = rolesOf(user);
     const section = roles.length === 0 ? null : sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
     const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") && !dropped.has(id) ? "Fellow" : null));
-    return { id, name, handle: githubLogin ?? email, as, mine: who !== null && mayHandleKeys(who, roles, cohortMemberships) === null, keys: routerKeys.map(({ routerId }) => routerId) };
+    const mine = who !== null && mayHandleKeys(who, roles, cohortMemberships) === null;
+    const teamKeys = routerKeys.flatMap(({ routerId, team }) => (team ? [{ routerId, id: team.id, name: team.name, mine: mine || (who !== null && can(who, fellowsOf(team.track))) }] : []));
+    return { id, name, handle: githubLogin ?? email, as, mine, keys: routerKeys.map(({ routerId }) => routerId), ...(teamKeys.length > 0 ? { teamKeys } : {}) };
   });
 }
 
@@ -74,13 +79,28 @@ export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new
   return { ok: false, status: 409, message: "Only fellows, TAs, instructors and staff can have a key." };
 }
 
-/** Gives a key to someone, moves it to another one, or with no `userId` takes it off whoever has it. */
-export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null }): Promise<LinkResult> {
+/** Gives a key to someone, moves it to another one, or with no `userId` takes it off whoever has it. With `teamId` it also says which team owns it. */
+export async function linkKey(db: Db, { actorId, routerId, kind, userId, teamId }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; teamId?: string | null }): Promise<LinkResult> {
   return db.$transaction(async (tx): Promise<LinkResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-    const before = await tx.routerKey.findUnique({ where: { routerId }, select: { id: true, userId: true } });
-    if ((before?.userId ?? null) === userId) return { ok: true };
+    const before = await tx.routerKey.findUnique({ where: { routerId }, select: { id: true, userId: true, kind: true, team: { select: { id: true, name: true, track: true } } } });
+    const owned = before?.team ?? null;
+    const team = userId === null ? null : teamId === undefined || teamId === owned?.id ? owned : teamId === null ? null : await tx.team.findUnique({ where: { id: teamId }, select: { id: true, name: true, track: true } });
+    if (userId && teamId && !team) return { ok: false, status: 404, message: "There's no such team." };
+    if (team && (before?.kind ?? kind) !== "MODELS") return { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for Claude Code is for one person." };
+    const moved = userId !== null && team?.id !== owned?.id;
+    const written = async (keyId: string) => {
+      // The team that had it isn't behind the key anymore, so its track is said here.
+      if (moved) await writeAudits(tx, [{ actorId, action: "router_key.team_set", targetType: "router_key", targetId: routerId, metadata: { keyId, routerId, from: owned?.name ?? null, to: team?.name ?? null } }], owned ? [trackScope(owned.track)] : []);
+    };
+    if ((before?.userId ?? null) === userId) {
+      if (before && moved) {
+        await tx.routerKey.update({ where: { id: before.id }, data: { teamId: team?.id ?? null } });
+        await written(before.id);
+      }
+      return { ok: true };
+    }
     if (userId && (await platformKeyOf(tx)) === routerId) return PLATFORM_KEY;
     if (userId) {
       const refusal = await refusalFor(tx, userId);
@@ -90,15 +110,16 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { act
     }
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";
-    if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId, pausedByDrop: false } });
+    if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId, teamId: team?.id ?? null, pausedByDrop: false } });
     else if (before) await tx.routerKey.delete({ where: { id } });
-    else if (userId) id = (await tx.routerKey.create({ data: { routerId, kind, userId }, select: { id: true } })).id;
+    else if (userId) id = (await tx.routerKey.create({ data: { routerId, kind, userId, teamId: team?.id ?? null }, select: { id: true } })).id;
     await recordNewHolder(tx, routerId);
     const metadata = { keyId: id, routerId };
     await writeAudits(tx, [
       ...(before ? [{ actorId, action: "router_key.taken_off", targetType: "user", targetId: before.userId, metadata }] : []),
       ...(userId ? [{ actorId, action: "router_key.given", targetType: "user", targetId: userId, metadata }] : []),
     ]);
+    await written(id);
     return { ok: true };
   });
 }

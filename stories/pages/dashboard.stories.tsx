@@ -51,6 +51,19 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Their teams, with who else is on them. */
+export const OnATeam: Story = {
+  args: { teams: [{ id: "owls", name: "Night Owls", cohort: "Spring 2027", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", others: ["Ana Lima", "Ben Cole"] }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Your team" })).toHaveAttribute("href", "#teams");
+    const team = within(canvas.getByRole("region", { name: "Your team" }));
+    await expect(team.getByRole("heading", { name: "Night Owls" })).toBeVisible();
+    await expect(team.getByText("With Ana Lima and Ben Cole.")).toBeVisible();
+    await expect(team.getByRole("link", { name: "Open it in a new tab" })).toHaveAttribute("href", "https://owls.example.com");
+  },
+};
+
 export const Fellow: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

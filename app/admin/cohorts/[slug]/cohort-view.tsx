@@ -39,6 +39,9 @@ export function CohortView({ cohort, actor }: { cohort: CohortPage; /** What the
           <>
             {manages && <CohortDialog cohort={cohort} />}
             <Button asChild variant="outline">
+              <Link href={`/admin/cohorts/${cohort.slug}/teams`}>Teams</Link>
+            </Button>
+            <Button asChild variant="outline">
               <Link href="/admin/cohorts">Back to cohorts</Link>
             </Button>
           </>

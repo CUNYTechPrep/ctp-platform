@@ -12,7 +12,12 @@ export type KeysSeen = { /** Whether that's every key. */ all: boolean; people: 
 /** `holders` is everyone, from listKeyHolders() for the same person. */
 export function keysSeenBy(who: Who, holders: KeyHolder[]): KeysSeen {
   if (can(who, "use.everyone")) return { all: true, people: holders, sees: () => true };
-  const people = holders.filter(({ mine }) => mine);
+  // Of someone else's fellow, or an alum, only the keys of a team they look after.
+  const people = holders.flatMap((holder) => {
+    if (holder.mine) return [holder];
+    const teamKeys = holder.teamKeys?.filter(({ mine }) => mine) ?? [];
+    return teamKeys.length > 0 ? [{ ...holder, keys: teamKeys.map(({ routerId }) => routerId), teamKeys }] : [];
+  });
   const [theirs, linked] = [people, holders].map((list) => new Set(list.flatMap(({ keys }) => keys))) as [Set<string>, Set<string>];
   return { all: false, people, sees: (routerId) => theirs.has(routerId) || (!linked.has(routerId) && can(who, "keys.staff")) };
 }

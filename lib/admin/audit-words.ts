@@ -24,6 +24,7 @@ export const AUDIT_KINDS = {
   people: { label: "Roles and accounts", starts: ["user."] },
   invitations: { label: "Invitations", starts: ["invitation."] },
   cohorts: { label: "Cohorts and tracks", starts: ["cohort."] },
+  teams: { label: "Teams", starts: ["team."] },
   badges: { label: "Badges", starts: ["badge."] },
   homework: { label: "Homework", starts: ["homework."] },
   answers: { label: "Excuses and answers to share", starts: ["excuse.", "share_flag."] },
@@ -187,6 +188,9 @@ const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
+const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
+const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...places(about)];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
     // They signed in and got the role an invitation or the settings had for them.
@@ -241,6 +245,11 @@ const WORDS: Record<string, Words> = {
   "router_key.create_asked": { say: did("asked the router to make a key for"), details: newKey },
   "router_key.created": { say: did("created a key for"), details: newKey },
   "router_key.create_refused": { say: ({ target }) => [" couldn't create a key for ", target, ", because the router refused"], details: newKey },
+  "team.created": { say: ({ fields }) => [" added the team ", teamIn(fields)], details: teamDetails },
+  "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },
+  "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: places },
+  "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: places },
+  "router_key.team_set": { say: ({ fields }) => (textIn(fields, "to") ? [" gave a key to the team ", textIn(fields, "to")!] : [" took a key off the team ", textIn(fields, "from") ?? "that had it"]), details: (about) => [...linked(about), ...(textIn(about.fields, "to") ? detail("Team before", textIn(about.fields, "from")) : [])] },
   "router_key.given": { say: did("linked a key to"), details: linked },
   "router_key.taken_off": { say: did("unlinked a key from"), details: linked },
   "router_key.change_asked": { say: (about) => [" asked the router to ", ...stateOf(about)], details: holder },

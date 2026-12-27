@@ -58,7 +58,7 @@ async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, 
       extraRoles: true,
       staffAccess: STAFF_ACCESS,
       invitationsSent: { where: statusWhere("pending", now), orderBy: { createdAt: "asc" }, select: { email: true, githubLogin: true, role: true } },
-      _count: { select: { routerKeys: true, ownsBackends: true } },
+      _count: { select: { routerKeys: { where: { teamId: null } }, ownsBackends: true } },
     },
   });
   if (!user) return refused(404, "There's no such account.");

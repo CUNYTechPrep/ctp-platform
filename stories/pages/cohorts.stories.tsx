@@ -14,7 +14,7 @@ type Story = StoryObj<typeof meta>;
 
 const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
 const person = (id: string, name: string) => ({ id, name, email: `${id}@example.com` });
-const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, track: null, alum: false, notFinishing: null, adminsOnly: false, dropped: null, keys: 0, keepsKeys: false, ...more });
+const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, track: null, alum: false, notFinishing: null, adminsOnly: false, dropped: null, keys: 0, teamKeys: [], keepsKeys: false, ...more });
 const cohort: CohortPage = {
   id: "spring", slug: "spring-2027", name: "Spring 2027", season: "SPRING", year: 2027, startsOn: "2027-01-25", endsOn: "2027-05-14", when: "now", canFinish: false,
   members: [member("ana", "Ana Lima"), member("ben", "Ben Cole"), member("maya", "Maya Okafor", { track: "WEB_DEV", keys: 2, publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" }), member("lee", "Lee Tran", { track: "DATA_SCIENCE" }), member("sam", "Sam Ortiz", { track: "DATA_SCIENCE", adminsOnly: true, notFinishing: "admins-only" })],
@@ -121,6 +121,16 @@ export const Drop: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Undo drop Nia Brooks" }));
     await userEvent.click((await dialog()).getByRole("button", { name: "Undo drop" }));
     await waitFor(() => expect(sent()[1]).toEqual(["/api/admin/cohorts/drop", { cohortId: "spring", userId: "nia", drop: false }]));
+  },
+};
+
+/** A team's key stays on for its project, and the question says what to do about it. */
+export const DropWithATeamsKey: Story = {
+  render: () => <CohortView cohort={{ ...cohort, members: [member("ida", "Ida Berg", { teamKeys: ["Night Owls"] })] }} actor={staff("COHORT_MANAGER")} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/admin/cohorts/spring-2027/teams");
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Drop Ida Berg" }));
+    await expect((await dialog()).getByText(/^The key of the team Night Owls is in their name, and stays on/)).toBeVisible();
   },
 };
 
