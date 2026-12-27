@@ -22,7 +22,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const [holders, usage] = await Promise.all([withViewer((_session, db) => listKeyHolders(db, now, user)), readRouterUsage(env, filters.days)]);
   const seen = keysSeenBy(user, holders);
   return (
-    <TokensFrame who={user} current="/admin/tokens/usage" title="Usage" description={`${seen.all ? "What every key used, the platform's own too." : "What the keys you look after used."} Pick what the table is for, and press a heading to sort by it.`}>
+    <TokensFrame who={user} current="/admin/tokens/usage" title="Usage" description={`${seen.all ? "What every key used, the platform's own too." : "What ${seen.called} used."} Pick what the table is for, and press a heading to sort by it.`}>
       <UsageView usage={usageSeen(usage, seen)} people={seen.people} filters={filters} />
     </TokensFrame>
   );
