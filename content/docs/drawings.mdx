@@ -1,5 +1,5 @@
 ---
-title: Drawing tables and systems
+title: Drawing tables, systems and sequences
 description: Say what you want in words, look at it, and put it in your drawing. It draws only what you say.
 for: homework
 ---
@@ -29,18 +29,20 @@ Some of these exercises have an [interviewer](/docs/interview-problems#the-inter
 - For an arrow, say what points at what: `books.shelf_id points to shelves.id`. An arrow is dashed until it's on a column.
 - For a primary key, say which column it is: `id in shelves is a primary key`.
 - In a system, say what one piece does to another: `the chat server saves the message in a database`.
+- In a sequence, say who does what to whom, in order: `the visitor sends a photo to the server, then the server saves it in storage`. For an arrow that's there, say its number: `move arrow 3 up to 1`.
 - Change things the same way. It remembers your last few messages, so `call it bookcases instead` works.
 
 It won't add a table or a piece you didn't mention, because working out which ones you need is your part.
 
-## Tables or a system
+## Tables, a system or a sequence
 
 Every diagram has a type, and the icon on its tab shows which one.
 
 - **Tables** has tables, their columns, and arrows between them.
 - **System** has pieces such as servers, databases and queues, and arrows for what goes between them. It can have tables too.
+- **Sequence** has who takes part across the top, such as a visitor and a server, and numbered arrows for what happens, from top to bottom. A dashed arrow is a reply. An arrow can go back to where it starts, for something one does alone.
 
-Your first diagram has the type the exercise is about. Any exercise can have both. While a diagram is empty, you can change its **Type**. After that, add another one.
+Your first diagram has the type the exercise is about. Any exercise can have all of them. While a diagram is empty, you can change its **Type**. After that, add another one.
 
 ## Changing things by hand
 
@@ -50,11 +52,18 @@ Your first diagram has the type the exercise is about. Any exercise can have bot
 - **Chat** takes you back. What you typed there is still in the box.
 - With a keyboard, use the forms and the list under **Palette**. In the drawing, Tab goes from box to box, Enter picks one, the arrow keys move it and Delete removes it.
 
+## A sequence by hand
+
+- Under **Palette**, add who takes part. Then add the arrows: who it's from, who it's to, and what it says.
+- The lists below have everything in order. The arrow buttons move a line up or down, or a name to the left or right. The pencil changes it.
+- You can also click a name or an arrow in the drawing to change it.
+- There's nothing for loops or choices. Write those under your drawing.
+
 ## Moving things and finishing up
 
 - Drag a box to move it. It snaps to the grid, so your boxes line up.
 - **Undo** takes back the last change from the chat, until you change something by hand or leave the page.
-- **Add another diagram** asks if it's for tables or for a system, and gives you another drawing in its own tab, up to five. **Remove** takes away the one that's open. The chat can't do either.
+- **Add another diagram** asks which type it is, and gives you another drawing in its own tab, up to five. **Remove** takes away the one that's open. The chat can't do either.
 - Write a few sentences under each drawing. You need something drawn and something written to turn it in.
 
 You can describe a drawing 30 times a day ([limits on AI help](/docs/ai-limits)). In the interviewer's chat, only a message that gets drawn counts. After that, use the forms under **Palette**. If there's no chat, the same forms are under the drawing.

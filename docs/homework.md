@@ -244,7 +244,7 @@ something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's 
   that draws never has the facts or anything else staff wrote.
 - “There's a server that saves the photo” is drawn, “should there be a cache?” is answered, and a message can be both. When it can't tell, it answers and asks. “What should I draw?” gets a question back.
 - With a few diagrams, the page sends which one is open (`openDiagram`) and Haiku says which one the message is about (`diagram`). It names another one only when they do. When it can't tell, it asks and nothing is drawn. The server sends the number back, and the page opens that tab.
-- Haiku reads each diagram's type. For a piece of a system on a diagram for tables, it draws nothing and points at the button that adds one for a system.
+- Haiku reads each diagram's type. For something the open diagram's type can't show, such as a server on one for tables, it draws nothing and points at the button that adds another.
 - A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used.
 - The interviewer sees the drawing in their saved work, and the last changes they didn't put in (`notPutIn`), which come from the page.
 - A message counts once toward the messages. It counts toward the 30 drawings a day only when it's drawn. Each of the two asks takes one of the 150.
@@ -256,16 +256,23 @@ something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's 
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
-**Design exercises** (`diagrams: tables` or `true`) are answered with drawings and never with photos: one to
-five, each with a title and what it shows. Each has a type, `tables` or `system`, which is saved with it (`diagram.type`) and says which
+**Design exercises** (`diagrams: tables`, `true` or `sequence`) are answered with drawings and never with photos: one to
+five, each with a title and what it shows. Each has a type, `tables`, `system` or `sequence`, which is saved with it (`diagram.type`) and says which
 pieces a fellow can add and what the chat draws (`lib/homework/diagram-types.ts`). `diagrams` in `problem.md` is the type of the first one, and of any
-that was saved without a type. Any design exercise can have both. An empty one can still change. A new type goes in that file. With `false`, a writing exercise is only a text box. Fellows draw by
+that was saved without a type. Any design exercise can have all of them. An empty one can still change. A new type goes in that file. With `false`, a writing exercise is only a text box. Fellows draw by
 describing it or by hand, as below (`components/homework/diagram-editor.tsx`). Moving a box saves, and doesn't count as a
 change for the next hint. A drawing is turned in with something in it and
 something written under it. After that it's like any other work: it can change
 until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
+
+A **sequence** (`lib/homework/sequence-changes.ts`) is saved the same way. Who takes part is in the order of the
+nodes, from left to right, and what happens is in the order of the arrows, from top to bottom, so places on the page
+don't count. `reply` makes an arrow dashed. An arrow can go to where it starts, and the same one can be there twice.
+It isn't drawn with React Flow: the picture is a grid (`components/homework/sequence-picture.tsx`), so a long label
+makes its row taller and a wide one scrolls on a phone. Everything can be done from the lists next to it. The arrows
+have numbers, and the chat uses them. There are no loops, choices or notes.
 
 An arrow between tables can be on a column at each end (`sourceColumn` and
 `targetColumn`), which is how a foreign key is drawn: the column it leaves gets an FK
