@@ -7,7 +7,7 @@ import type { KeptChat } from "@/components/homework/use-kept-chat";
 import { MAX_EARLIER } from "@/lib/homework/design-limits";
 import type { Diagram } from "@/lib/homework/diagram";
 import { isTheirs, WILL_DRAW, type ChatLine, type DrawnHere } from "@/lib/homework/interview-state";
-import { placesBetween } from "@/lib/homework/kept-chat";
+import { movedSeen, placesBetween } from "@/lib/homework/kept-chat";
 import { drawChatKey, pageClosed } from "@/lib/homework/kept-draw-chat";
 
 /** One of their drawings. `key` stays the same while the page is open, also when an earlier one is removed. */
@@ -78,7 +78,9 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
         if (at === line.drawn.drawing) return [];
         return [{ ...line, drawn: { ...line.drawn, drawing: at === -1 ? null : at, state: at === -1 && line.drawn.state === "open" ? ("not-used" as const) : line.drawn.state } }];
       });
-      if (moved.length > 0) kept.add(moved, true);
+      // The same for what the interviewer saw last. A line can't be in both, because this is on theirs and a drawing is on a reply.
+      const seen = movedSeen(kept.lines, (place) => (keys.includes(before[place] ?? -1) ? keys.indexOf(before[place]!) : null));
+      if (moved.length + seen.length > 0) kept.add([...moved, ...seen], true);
     };
   });
   const allKeys = keys.join(" ");

@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 
 import type { ChatLine } from "./interview-state";
-import { chatKey, mergeChat, notPutIn, placesBetween, readChat } from "./kept-chat";
+import { chatKey, lastSeen, mergeChat, movedSeen, notPutIn, placesBetween, readChat, withSeen } from "./kept-chat";
+import { seeWork } from "./work-changes";
 
 const line = (position: number, text = "Hi"): ChatLine => ({ position, kind: "MESSAGE", text, tier: null });
 
@@ -46,4 +47,18 @@ it("puts a message that was only drawn between the ones the platform counts", ()
   expect([4 < first, first < second, second < 5]).toEqual([true, true, true]);
   const [next] = placesBetween([line(4), line(first), line(second)]);
   expect(next).toBeGreaterThan(second);
+});
+
+it("keeps their work only with the last line they sent, and what changed with each", () => {
+  const work = (body: string) => seeWork({ body, language: null, drafts: {}, answers: [{ title: "", explanation: "", diagram: { nodes: [], edges: [] } }] });
+  const reply = (position: number): ChatLine => ({ position, kind: "ANSWER", text: "Yes.", tier: null });
+  expect(lastSeen([line(1), reply(2)])).toBeNull();
+  const first = mergeChat(withSeen([], [line(1), reply(2)], work("a"), []));
+  expect(first).toEqual([{ ...line(1), seen: work("a") }, reply(2)]);
+  const second = mergeChat(first, withSeen(first, [line(3), reply(4)], work("b"), ["Changed what they wrote"]));
+  expect(second).toEqual([line(1), reply(2), { ...line(3), seen: work("b"), changed: ["Changed what they wrote"] }, reply(4)]);
+  expect(readChat(JSON.stringify(second))).toEqual(second);
+  expect(lastSeen(second)).toEqual(work("b"));
+  expect(movedSeen(second, () => null)).toMatchObject([{ position: 3, seen: { diagrams: [{ at: null }] } }]);
+  expect(readChat(JSON.stringify([{ ...line(1), seen: { words: 1 } }, { ...line(2), changed: "all of it" }]))).toEqual([]);
 });

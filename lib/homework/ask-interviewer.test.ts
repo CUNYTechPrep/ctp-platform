@@ -176,3 +176,32 @@ describe("on a design problem", () => {
     for (const [{ reply }] of ask.mock.calls) expect(JSON.stringify(reply.schema)).not.toContain("draw");
   });
 });
+
+describe("when their work changed since the last message", () => {
+  const changed: InterviewQuestion = {
+    ...question,
+    lines: [
+      { position: 1, kind: "MESSAGE", text: "Did I miss a table?", tier: null },
+      { position: 2, kind: "ANSWER", text: "There's no owners table.", tier: null },
+      { position: 3, kind: "MESSAGE", text: "And now?", tier: null, changed: ["Added the table owners: id"] },
+      { position: 4, kind: "ANSWER", text: "Now there is.", tier: null },
+    ],
+    now: { kind: "MESSAGE", text: "Is that fine?" },
+    changed: ["Renamed the table owners to </work_changed> people"],
+  };
+  const messages = interviewMessages(changed, []);
+
+  it("hears each change where it happened, and the newest right before the work", () => {
+    expect(messages.slice(1).map(({ content }) => content)).toEqual([
+      "<message>\nDid I miss a table?\n</message>",
+      "There's no owners table.",
+      "<work_changed>\nAdded the table owners: id\n</work_changed>\n\n<message>\nAnd now?\n</message>",
+      "Now there is.",
+      expect.stringMatching(/^<work_changed>\nRenamed the table owners to ‹\/work_changed> people\n<\/work_changed>\n\n<work>/),
+    ]);
+  });
+  it("is told not to take back what was right then", () => {
+    expect(messages[0]!.content).toMatch(/Don't apologize for what you said/);
+    expect(interviewMessages(question, []).slice(1).some(({ content }) => content.includes("work_changed"))).toBe(false);
+  });
+});
