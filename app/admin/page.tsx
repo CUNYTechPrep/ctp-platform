@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, ChartColumn, Mail, ScrollText, UserCog, Users } from "lucide-react";
+import { Award, ChartColumn, GraduationCap, Mail, ScrollText, UserCog, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
-import { canAny, PEOPLE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "@/lib/admin/scope";
+import { canAny, COHORT_PEOPLE, PEOPLE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "@/lib/admin/scope";
 
 export const metadata: Metadata = {
   title: "Admin | CTP Engineering Platform",
@@ -28,6 +28,13 @@ const SECTIONS = [
     title: "People",
     body: "Everyone with an account: role, status and cohort, with a link to each profile and each fellow's AI help.",
     icon: Users,
+  },
+  {
+    href: "/admin/cohorts",
+    needs: COHORT_PEOPLE,
+    title: "Cohorts",
+    body: "When each cohort runs, which fellows are in which track, and which EPL partners work with it.",
+    icon: GraduationCap,
   },
   {
     href: "/admin/badges",

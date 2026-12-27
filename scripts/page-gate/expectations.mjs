@@ -128,6 +128,14 @@ export const PAGES = {
       { name: "nobody", path: "/admin/people/closed/gate-nobody", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  "/admin/cohorts": { variants: [{ name: "cohorts", path: "/admin/cohorts", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
+  "/admin/cohorts/[slug]": {
+    variants: [
+      { name: "the current cohort", path: "/admin/cohorts/spring-2027", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "a cohort that's over", path: "/admin/cohorts/spring-2026", matrix: ["desktop-light"], expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
   "/admin/tracks/[track]": {
     variants: [
       { name: "web dev staff", path: "/admin/tracks/web-dev", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
@@ -331,6 +339,37 @@ export const APIS = [
     route: "/api/admin/people/take-off-staff",
     method: "POST",
     path: "/api/admin/people/take-off-staff",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  // The gate sends no body, so no cohort changes.
+  {
+    route: "/api/admin/cohorts",
+    method: "POST",
+    path: "/api/admin/cohorts",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/cohorts/members",
+    method: "POST",
+    path: "/api/admin/cohorts/members",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/cohorts/track",
+    method: "POST",
+    path: "/api/admin/cohorts/track",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/cohorts/partners",
+    method: "POST",
+    path: "/api/admin/cohorts/partners",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/cohorts/finish",
+    method: "POST",
+    path: "/api/admin/cohorts/finish",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
