@@ -20,6 +20,7 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
 | `STAFF` | yes | yes | yes |
 
 - The owner always sees their own profile, whatever its visibility.
+- The profile of a fellow who was dropped is for them and staff, whatever they picked, and it's in no directory ([cohorts.md](cohorts.md#dropping-a-fellow)).
 - Staff see every profile, including `PRIVATE`. A suspended user's profile is
   not listed in the directory for anyone, and its page and picture are hidden
   from everyone except staff.

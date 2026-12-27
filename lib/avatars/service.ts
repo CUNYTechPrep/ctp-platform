@@ -3,6 +3,7 @@
 // before any object is read.
 
 import type { Db } from "../auth/store";
+import { isHiddenByDrop } from "../cohorts/dropped";
 import { canViewProfile, type Viewer } from "../profiles/visibility";
 import { newAvatarKey, isAvatarKey } from "./keys";
 import type { AvatarStore, StoredObject } from "./store";
@@ -91,7 +92,7 @@ export async function readAvatar(db: Db, store: AvatarStore, key: string, viewer
     where: { avatarKey: key },
     select: { userId: true, visibility: true, user: { select: { status: true } } },
   });
-  if (!profile || !canViewProfile(viewer, profile)) return null;
+  if (!profile || !canViewProfile(viewer, { ...profile, dropped: await isHiddenByDrop(db, profile.userId) })) return null;
   // Suspended owners' pictures are hidden like their profiles (staff may still see them).
   if (profile.user.status !== "ACTIVE" && !isOnStaff(viewer)) return null;
   return store.get(key);

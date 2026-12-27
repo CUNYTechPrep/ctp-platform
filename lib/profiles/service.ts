@@ -4,6 +4,7 @@
 
 import { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
+import { hiddenByDrop } from "../cohorts/dropped";
 import { hasRole, rolesOf, type Role } from "../roles";
 import type { ProfileInput } from "./validation";
 import { profileData } from "./validation";
@@ -146,16 +147,17 @@ export const DIRECTORY_PAGE_SIZE = 24;
  * rule as canViewProfile), owners that are ACTIVE and have a name, optionally filtered by name,
  * role and cohort. Ordered by name.
  */
-export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFilters) {
+export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFilters, now = new Date()) {
   const page = Math.max(1, filters.page ?? 1);
   const where: Prisma.ProfileWhereInput = {
     AND: [
-      visibleProfilesWhere(viewer),
+      visibleProfilesWhere(viewer, now),
       {
         user: {
           status: "ACTIVE",
           // Someone who hasn't said their name yet can't be found by it. The header asks them for it.
-          NOT: { name: "" },
+          // Whoever was dropped isn't here for anyone. Staff find them on the People and Cohorts pages.
+          NOT: [{ name: "" }, hiddenByDrop(now)],
           ...(filters.role ? hasRole(filters.role) : {}),
           ...(filters.q ? { name: { contains: filters.q, mode: "insensitive" } } : {}),
           ...(filters.cohort
