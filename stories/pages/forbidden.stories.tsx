@@ -17,6 +17,6 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "You do not have access" })).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Back to the home page" })).toHaveAttribute("href", "/");
+    await expect(canvas.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/me");
   },
 };

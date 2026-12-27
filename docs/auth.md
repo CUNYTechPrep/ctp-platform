@@ -292,7 +292,7 @@ on a deployed Worker in any case.
 ## Signing in as a made-up person
 
 Fellows, TAs and instructors sign in with GitHub, which needs an OAuth app. So
-`pnpm local` ([local.md](local.md)) shows four made-up people on the sign-in page and the signed-out home page, and
+`pnpm local` ([local.md](local.md)) shows four made-up people on the sign-in page and on `/` when signed out, and
 `POST /api/dev/sign-in` signs you in as one of them.
 
 It can't be on for staging or production. `localSignInOn` in
@@ -310,17 +310,17 @@ The page-error gate checks the 404 in every build.
 
 On your dashboard, `/me`. That's `AFTER_SIGN_IN` in `lib/auth/redirect.ts`, the one place to change it. Set it to
 `OWN_PROFILE` to end on the profile: `/people/me` sends each person to theirs, because the address isn't known before
-they're signed in. The page-error gate's entry for `/sign-in` and a test in `redirect.test.ts` say it too. The home page, which is the sign-in when signed out, uses it too. With `?next=` on `/sign-in`, they go to that page instead.
+they're signed in. The page-error gate's entry for `/sign-in` and a test in `redirect.test.ts` say it too. There's no home page: `/` shows the sign-in, and sends whoever is signed in to the same place. With `?next=` on `/sign-in`, they go to that page instead.
 
 ## Route protection
 
-- Signed out, the home page is the sign-in choices, and the header has no Directory link.
+- Signed out, `/` is the sign-in choices, and the header has no links to other pages.
 - `proxy.ts` redirects requests to `/me`, `/admin`, `/directory` and `/docs` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role. Any one of the person's roles is enough.
   - `requireProgram(next)` (`lib/auth/program.ts`): 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The design system uses it.
-  - `runsLocally()` (`lib/auth/sign-in-options.ts`): whether the made-up sign-in is on. Only then do the header, the footer and the home page link to the design system. On the live site and staging it's in the help pages.
+  - `runsLocally()` (`lib/auth/sign-in-options.ts`): whether the made-up sign-in is on. Only then do the header and the footer link to the design system. On the live site and staging it's in the help pages.
   - `withViewer(fn)`: one database client for a page that also needs the viewer.
 - `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.
 
