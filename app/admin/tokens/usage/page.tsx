@@ -10,7 +10,7 @@ import { readRuntimeEnv } from "@/lib/env";
 import { TokensFrame } from "../tokens-frame";
 import { UsageView } from "../usage-view";
 
-export const metadata: Metadata = { title: "Usage | Tokens | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Usage | AI | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

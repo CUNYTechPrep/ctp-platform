@@ -33,7 +33,7 @@ export const EachModel: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvasElement.querySelector('nav[aria-label="Tokens"] [aria-current="page"]')).toHaveTextContent("Usage");
+    await expect(canvasElement.querySelector('nav[aria-label="AI"] [aria-current="page"]')).toHaveTextContent("Usage");
     const table = canvas.getByRole("region", { name: "Tokens for each model" });
     await expect(names(table)).toEqual(["code", "generate", "summarize"]);
     // The share is of the prompts that came with a count: 150,000 of 300,000.
