@@ -37,7 +37,7 @@ generated/        Prisma clients (git-ignored, rebuilt on install)
 examples/homework/  made-up homework problems, loaded by the seed
 stories/pages/    Storybook stories for the pages (a component's stories are beside it)
 docs/             how each part works, and docs/adr (decision records)
-scripts/          build and check scripts, the page-error gate, homework import, the TPM brief
+scripts/          build and check scripts, the page-error gate, homework import, the TPM brief, the protected code check
 ```
 
 ## Commands
@@ -74,6 +74,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
 - **People can have several roles.** Check `session.user.roles`, or `rolesOf()` for a database row, never `role` on its own. Find people with `hasRole()`. Roles change only through `lib/admin/roles.ts`.
 - **Staff checks ask for a permission, never for a role.** Use `requirePermission` in a page, `withPermission` in a route and `can` anywhere else, with a name from `lib/permissions.ts`. A test fails for an admin page or route without one. See `docs/permissions.md`.
+- **Some code is protected.** The last part of `.github/CODEOWNERS` lists it, with the tables. A PR that changes it, starts to use it or takes a check out waits for Ryan's review, and `node scripts/protected-code.mjs` shows what it would say. New tables and new shared exports go on that list. See `docs/protected-code.md`.
 - **No secrets in code, logs or responses.**
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging, previews and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.

@@ -68,17 +68,15 @@ in the PR.
 
 ## Code owners
 
-`.github/CODEOWNERS` names who must approve changes to shared paths: the schema
-and data access (`prisma/`, `lib/db.ts`, `lib/roles.ts`, `lib/auth/`,
-`lib/analytics/`, the event catalog, the experiment registry), the design
-system (`components/ui/`, `components/ctp/`, `app/globals.css`), platform
-config (`wrangler.jsonc`, `package.json`, `.github/`, `scripts/`), and homework with its code runner. Other module code
-has no owner, so teams review their own work.
+`.github/CODEOWNERS` names who must approve changes to shared paths, like the
+schema, the design system and the platform config. Module code has no owner, so
+teams review their own work. The last part of that file is protected code, which
+also needs a review when code elsewhere starts to use it:
+[protected-code.md](protected-code.md).
 
-Ryan's setup: in **Settings → Branches**, add a rule (or ruleset) for `main`
-with **Require a pull request**, **Require review from Code Owners**, and the
-status checks **Typecheck, lint, test, build and page-error gate** and
-**Migration rules**. Turn on **Require branches to be up to date before
-merging** there too. Without it, two PRs that each add a migration can both be
-green and still merge in the wrong order. When a GitHub team for the Platform rotation exists, add
-it to the lines in `CODEOWNERS`.
+A new table goes on that list too, as private or read-only. A test fails without it.
+
+Ryan's setup for `main`, with the code owners and the checks a PR has to pass, is in
+[protected-code.md](protected-code.md#turn-it-on-ryan). **Require branches to be
+up to date before merging** matters here: without it, two PRs that each add a
+migration can both be green and still merge in the wrong order.

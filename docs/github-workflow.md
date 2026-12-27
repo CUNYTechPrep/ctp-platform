@@ -39,6 +39,10 @@ of done from `CLAUDE.md`. CI comments a preview URL on each PR
 ([deploys.md](deploys.md)). Shared paths need a code owner's review
 ([migrations.md](migrations.md#code-owners)). Link the issue with `Closes #n`.
 
+A PR that changes protected code or starts to use some, like the router or
+someone's homework, waits for Ryan's review. A comment on the PR says what it's
+about: [protected-code.md](protected-code.md).
+
 ## The team's Project
 
 Each platform team has its own GitHub Project in the CUNYTechPrep organization. Its
