@@ -118,7 +118,7 @@ describe("what an instructor changes", () => {
     expect(mine.teaches).toEqual([{ ...inSemester(NOW), track: "WEB_DEV" }]);
     const may = async (name: string) => (await badgeRefusal(db, mine, ids[name]!)) === null;
     expect(Object.fromEntries(await Promise.all(["ana", "dee", "oli", "two", "waits", "ta"].map(async (name) => [name, await may(name)])))).toEqual({ ana: true, dee: false, oli: false, two: false, waits: false, ta: false });
-    const list = await listBadgeHolders(db, { q: RUN, manager: mine, taught: true });
+    const list = await listBadgeHolders(db, { filters: { q: RUN }, manager: mine, taught: true });
     // Someone with a place elsewhere too is on the list, and only staff change their badges.
     expect(list.rows.map(({ id, mine: theirs }) => [id, theirs])).toEqual([[ids.ana, true], [ids.two, false]]);
   });

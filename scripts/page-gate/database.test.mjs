@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertLocalDatabase, closeSessions, fillWork, openSessions } from "./database.mjs";
+import { assertLocalDatabase, closeSessions, fillUsers, fillWork, openSessions } from "./database.mjs";
 
 describe("assertLocalDatabase", () => {
   it("accepts loopback URLs, including ones that name the host in the query string", () => {
@@ -123,6 +123,18 @@ describe("closeSessions", () => {
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toMatch(/1 of 3 gate test session row\(s\) could not be deleted \(database error: 57P01\)/);
     for (const { token } of sessions.values()) expect(error.message).not.toContain(token);
+  });
+});
+
+describe("fillUsers", () => {
+  const client = { query: async (_sql, [emails]) => ({ rows: [{ id: "m1", email: "maya@example.com" }].filter(({ email }) => emails.includes(email)) }) };
+
+  it("puts the ids of accounts into the paths", async () => {
+    expect(await fillUsers(client, [{ path: "/admin/badges/{user:maya@example.com}?by=week" }, { path: "/me" }])).toEqual([{ path: "/admin/badges/m1?by=week" }, { path: "/me" }]);
+  });
+
+  it("says what to run when the account isn't there", async () => {
+    await expect(fillUsers(client, [{ path: "/x/{user:nobody@example.com}" }])).rejects.toThrow(/nobody@example\.com.*pnpm db:seed/);
   });
 });
 

@@ -193,12 +193,26 @@ export const PAGES = {
     variants: [
       { name: "badges", path: "/admin/badges", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
+      { name: "who misses an entry", path: "/admin/badges?missing=1", expect: STAFF_ONLY },
+    ],
+  },
+  "/admin/badges/[userId]": {
+    variants: [
+      { name: "a fellow's level and entries", path: "/admin/badges/{user:maya.okafor@example.com}", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "the same by week", path: "/admin/badges/{user:maya.okafor@example.com}?by=week", expect: STAFF_ONLY },
+      { name: "someone who isn't a fellow", path: `/admin/badges/${PROFILES.partner}`, expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
   "/teaching/badges": {
     variants: [
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
+    ],
+  },
+  "/teaching/badges/[userId]": {
+    variants: [
+      { name: "a fellow I teach", path: "/teaching/badges/{user:maya.okafor@example.com}", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "nobody", path: "/teaching/badges/gate-nobody", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
   "/teaching/teams": { variants: [{ name: "teams I teach", path: "/teaching/teams", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },

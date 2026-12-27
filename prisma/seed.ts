@@ -45,6 +45,7 @@ import { importProblems } from "../lib/homework/import";
 import { parseProblems } from "../lib/homework/problem-files";
 import { publishVersion } from "../lib/homework/publish";
 import { saveSections } from "../lib/homework/sections";
+import type { Claims } from "../lib/homework/entry";
 import { canBeShared } from "../lib/homework/share-state";
 import { readProblemFolders } from "../scripts/homework/read-folder";
 import { PrismaClient } from "../generated/prisma-node/client";
@@ -508,6 +509,24 @@ const SEED_DRAWING = {
   edges: [{ id: "pets-to-people", source: "pets", target: "people", label: "belongs to" }],
 } satisfies Diagram;
 
+/** Made-up claims, so there's something to read next to a fellow's level. */
+const SEED_ENTRIES: Claims[] = [
+  {
+    agents: { text: "I had the agent explain its plan before it changed anything, and caught that it would have deleted a test.", link: "", turns: "Me: Before you change a file, tell me which ones and why.\nAgent: I'll remove the slow test and update the list.\nMe: Keep the test. Make it faster instead." },
+    execution: { text: "I finished the list of lost umbrellas, with tests for an empty list.", link: "https://example.com/pulls/12" },
+    ownership: { text: "I split the page into three issues, and told my team on Tuesday that the last one would slip.", link: "https://example.com/issues/7" },
+    collaboration: { text: "My review found a button that did nothing on a phone.", link: "https://example.com/pulls/15" },
+    kudos: { noOne: true, people: [] },
+  },
+  {
+    agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", turns: "Me: Show me two ways, without writing them yet.\nAgent: One keeps a list, the other asks each time.\nMe: The second one. The list would get old." },
+    execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" },
+    ownership: { text: "Nothing strong this week. Next week I take the deploy.", link: "" },
+    collaboration: { text: "I wrote up why we don't store photos.", link: "https://example.com/issues/18" },
+    kudos: { noOne: false, people: [{ who: "Priya Nair", helpedWith: "naming things in the database", now: "my tables say what they hold" }] },
+  },
+];
+
 /**
  * Some made-up work, so the section grid has something in it: every fellow in
  * the Friday section gets a different mix. Work someone did by hand on the same
@@ -563,10 +582,29 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
     if (submission && canBeShared(submission.item.kind)) await db.shareFlag.upsert({ where: { submissionId }, update: {}, create: { submissionId, note } });
   };
 
+  /** Weekly entries of week 1, for every other fellow. Maya has hers for both weeks, and two of them name her. */
+  const writeEntries = async (mayaId: string | undefined, others: string[], due: Date) => {
+    const entries = await db.homeworkItem.findMany({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, kind: "ENTRY", week: { in: [1, 2] } }, orderBy: { week: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } } });
+    const save = async (id: string, userId: string, week: number, claims: Claims, submittedAt: Date) => {
+      const item = entries.find((one) => one.week === week);
+      if (!item?.versions[0] || (await db.submission.findFirst({ where: { itemId: item.id, userId, id: { not: id } } }))) return;
+      const work = { status: "SUBMITTED" as const, submittedAt, claims };
+      await db.submission.upsert({ where: { id }, update: work, create: { id, itemId: item.id, userId, versionId: item.versions[0].id, ...work } });
+    };
+    const before = (days: number) => new Date(due.getTime() - days * day);
+    for (const [index, week] of [1, 2].entries()) if (mayaId) await save(`seed-entry-maya-${week}`, mayaId, week, SEED_ENTRIES[index]!, new Date(Math.min(before(1 - index * 7).getTime(), Date.now())));
+    for (const [index, userId] of others.entries()) {
+      if (index % 2 === 1) continue;
+      const kudos = index < 3 ? { noOne: false, people: [{ who: "Maya Okafor", helpedWith: "reading a failing test", now: "I start from the first line that's red" }] } : { noOne: true, people: [] };
+      await save(`seed-entry-other-${index + 1}`, userId, 1, { ...SEED_ENTRIES[1]!, kudos }, before(1));
+    }
+  };
+
   const mayaId = people.find(({ githubLogin }) => githubLogin === maya)?.id;
   if (mayaId && items[0]) await write("seed-submission-maya-1", mayaId, items[0], "started");
   if (mayaId && items[1]) await write("seed-submission-maya-2", mayaId, items[1], "turned-in");
   if (others[0] && items[0]) await write("seed-submission-other-1", others[0].id, items[0], "turned-in");
+  await writeEntries(mayaId, others.map(({ id }) => id), due.startsAt);
   await share("seed-submission-maya-2", "Show us how you picked what to loop over.");
   await share("seed-submission-other-1", "");
   if (others[0]) await writeDrawing("seed-submission-other-drawing", others[0].id, new Date(due.startsAt.getTime() + day));

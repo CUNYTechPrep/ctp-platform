@@ -187,5 +187,7 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
       },
     }),
   ]);
-  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows: rows.map(({ user, ...row }) => ({ ...row, user: { name: user.name, roles: rolesOf(user) } })) };
+  // The names come from a second query, so an account that was removed in between has none.
+  type Person = (typeof rows)[number]["user"] | null;
+  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows: rows.flatMap(({ user, ...row }) => ((user as Person) ? [{ ...row, user: { name: user.name, roles: rolesOf(user) } }] : [])) };
 }
