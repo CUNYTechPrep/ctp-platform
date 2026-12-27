@@ -35,7 +35,8 @@ export const dropSchema = z.strictObject({ cohortId: id, userId: id, drop: z.boo
 /** `from` is what the page showed, so nobody undoes a change they haven't seen. */
 export const trackSchema = z.strictObject({ cohortId: id, userIds: z.array(id).min(1).max(MOST_AT_ONCE), from: track, to: track });
 export const partnerSchema = z.strictObject({ cohortId: id, userId: id, partner: z.boolean() });
-export const finishSchema = z.strictObject({ cohortId: id, userIds: z.array(id).min(1).max(MOST_AT_ONCE) });
+/** Nobody in `userIds` is for a cohort whose fellows are alumni already, with keys that still work. `keys` are the ones the page said it would pause. */
+export const finishSchema = z.strictObject({ cohortId: id, userIds: z.array(id).max(MOST_AT_ONCE), keys: z.array(z.string().min(1).max(32)).max(5 * MOST_AT_ONCE) }).refine(({ userIds, keys }) => userIds.length + keys.length > 0, "Pick someone first.");
 
 /** The address of a new cohort, like "spring-2027". It stays when the cohort gets another name, because links have it. */
 export const slugFor = ({ season, year }: Pick<CohortInput, "season" | "year">, taken: readonly string[]) => {

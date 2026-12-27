@@ -5,14 +5,14 @@
 import type { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
-import { lockFor, NOT_STAFF_NOW, writeRoles } from "../admin/roles";
+import { lockFor, NOT_STAFF_NOW } from "../admin/roles";
 import { adminsOnly, mayMoveTrack, ONLY_ADMINS, OTHER_TRACK, TRACK_FELLOWS } from "../admin/scope";
 import type { Db } from "../auth/store";
 import { isGoingOn, isoDay, lastDayCame } from "../going-on";
 import { can, type TrackName, type Who } from "../permissions";
 import { hasRole, rolesOf, type Role } from "../roles";
 import { activePlace, keepKeysWithout } from "./dropped";
-import { slugFor, type CohortInput, type CohortWhen, type finishSchema, type memberSchema, type partnerSchema, type SeasonName, type trackSchema } from "./cohorts";
+import { slugFor, type CohortInput, type CohortWhen, type memberSchema, type partnerSchema, type SeasonName, type trackSchema } from "./cohorts";
 import { writeAudit, writeAudits } from "../admin/write-audit";
 
 type Tx = Prisma.TransactionClient;
@@ -40,7 +40,7 @@ function whenOf(cohort: { startsOn: Date | null; endsOn: Date | null }, now: Dat
 // --- What the pages show ------------------------------------------------------
 
 /** The people of a cohort: whoever is a fellow in it, was one, or came in as an alum of it. */
-const PEOPLE: Role[] = ["FELLOW", "ALUMNI"];
+export const PEOPLE: Role[] = ["FELLOW", "ALUMNI"];
 const inIt = { role: { in: PEOPLE }, droppedAt: null, user: { status: { not: "CLOSED" as const } } };
 
 export type CohortRow = { slug: string; name: string; startsOn: string | null; endsOn: string | null; when: CohortWhen; people: number; tracks: Record<TrackName, number>; noTrack: number; partners: number };
@@ -130,7 +130,7 @@ export async function loadCohort(db: Db, who: Who, slug: string, now = new Date(
 }
 
 /** The ones who are a fellow in another cohort that's going on. */
-async function fellowsElsewhere(db: Db | Tx, cohortId: string, userIds: readonly string[], now: Date): Promise<Set<string>> {
+export async function fellowsElsewhere(db: Db | Tx, cohortId: string, userIds: readonly string[], now: Date): Promise<Set<string>> {
   const rows = await db.cohortMembership.findMany({ where: { userId: { in: [...userIds] }, cohortId: { not: cohortId }, ...activePlace(now) }, select: { userId: true } });
   return new Set(rows.map(({ userId }) => userId));
 }
@@ -221,36 +221,6 @@ export async function setPartner(db: Db, { actorId, cohortId, userId, partner }:
     await writeAudit(tx, { actorId, action: partner ? "cohort.partner_added" : "cohort.partner_removed", targetType: "user", targetId: userId, metadata: { cohortId } });
     return { ok: true };
   });
-}
-
-/** Makes these fellows alumni, once the cohort's last day has come. They keep their place and track in it. No key changes. */
-export async function finishCohort(db: Db, { actorId, now = new Date(), cohortId, userIds: asked }: By<z.infer<typeof finishSchema>>): Promise<CohortResult> {
-  const userIds = [...new Set(asked)];
-  return db.$transaction(
-    async (tx): Promise<CohortResult> => {
-      const who = await lockFor(tx, ["cohorts.manage"], actorId, userIds);
-      if (!who) return NOT_YOURS;
-      await lockCohort(tx, cohortId);
-      const cohort = await tx.cohort.findUnique({ where: { id: cohortId }, select: { endsOn: true } });
-      if (!cohort) return NO_COHORT;
-      if (!lastDayCame(cohort, now)) return no(409, "This cohort isn't over yet. Its last day has to come first.");
-      const [people, guarded, elsewhere] = await Promise.all([
-        tx.user.findMany({ where: { id: { in: userIds }, status: { not: "CLOSED" }, ...hasRole("FELLOW"), cohortMemberships: { some: { cohortId, role: "FELLOW", droppedAt: null } } }, select: { id: true, role: true, extraRoles: true } }),
-        can(who, "staff.manage") ? new Set<string>() : adminsOnly(tx, userIds, now),
-        fellowsElsewhere(tx, cohortId, userIds, now),
-      ]);
-      if (people.length !== userIds.length || elsewhere.size > 0) return CHANGED;
-      if (guarded.size > 0) return no(403, "Only an Admin can change some of these accounts. Reload the page and try again.");
-      const changes = people.map((user) => {
-        const from = rolesOf(user);
-        return { userId: user.id, from, to: [...new Set(from.map((role): Role => (role === "FELLOW" ? "ALUMNI" : role)))] };
-      });
-      await writeRoles(tx, { actorId, source: "cohort", changes });
-      await writeAudit(tx, { actorId, action: "cohort.finished", targetType: "cohort", targetId: cohortId, metadata: { cohortId, people: people.length } });
-      return { ok: true };
-    },
-    { timeout: 20_000 },
-  );
 }
 
 /** Thrown inside a transaction to take back what it wrote, and answer with this. */

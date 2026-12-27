@@ -283,15 +283,19 @@ model RouterKey {
   userId    String
   /// A drop paused it, so undoing the drop resumes it. Any other change to the key takes this away.
   pausedByDrop Boolean    @default(false)
+  /// The same for a cohort that was finished, so opening it again resumes it.
+  pausedByCohortId String?
   /// The team that owns it, for its hosted project. It stays on when its person leaves (docs/teams.md).
   teamId    String?
   createdAt DateTime      @default(now())
 
   user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   team Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  pausedByCohort Cohort? @relation(fields: [pausedByCohortId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([teamId])
+  @@index([pausedByCohortId])
   @@map("router_keys")
 }
 
@@ -387,6 +391,7 @@ model Cohort {
   sections      Section[]
   homeworkItems HomeworkItem[]
   teams         Team[]
+  pausedKeys    RouterKey[]
 
   @@map("cohorts")
 }
