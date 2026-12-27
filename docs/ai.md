@@ -228,7 +228,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 - They pick a name, which staff see too. The router never gets it. Removing the account takes the names away
 - Refusals don't say which backend is full or by how much. That's for staff
 - **A key that shares can't go to someone else.** `sharedRefusal()` asks the router at that moment, and not the list that pages keep for a minute.
-  When the router doesn't answer, or doesn't list the key, it stays where it is
+  When the router doesn't answer, or doesn't list the key, it stays where it is. One that's not in the list can still be taken off its owner
 - A key that shares its limits also uses the backend of the first one, so `backend_keys` gets a row for it. When staff move one, all of them move
 - When you count money, count each set of limits once: `perLimits()` in `lib/ai/code-use.ts`
 

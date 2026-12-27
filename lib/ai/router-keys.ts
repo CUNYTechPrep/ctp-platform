@@ -106,7 +106,8 @@ export async function sharedRefusal(db: Db, { routerId, userId, team }: Pick<z.i
   if (use.state === "off" || (use.state === "ok" && !use.sharing)) return null;
   const all = use.state === "ok" ? [...use.keys, ...use.models] : [];
   const one = all.find(({ id }) => id === routerId);
-  if (!one) return SHARING_NOT_SAID;
+  // Staff can always take one off its owner that the router doesn't have anymore. Nobody else gets it.
+  if (!one) return use.state === "ok" && userId === null && !team ? null : SHARING_NOT_SAID;
   return isShared(one, all) ? `This key shares its limits with the other keys of its ${key.teamId ? "team" : "owner"}, so nobody else can have it. Turn it off, and make a new one for whoever needs it.` : null;
 }
 

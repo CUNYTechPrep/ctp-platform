@@ -315,12 +315,14 @@ describe("what staff do with keys", () => {
     await make(router, "ana");
     const [{ routerId } = { routerId: "" }] = await rowsOf("ana");
     const ask = (use: CodeUse, userId: string | null = people.ben) => sharedRefusal(db, { routerId, userId }, async () => use);
-    // It didn't answer, or doesn't list the key.
-    for (const use of [{ state: "unavailable" }, { state: "ok", sharing: true, keys: [], models: [] }] satisfies CodeUse[]) {
+    const without: CodeUse = { state: "ok", sharing: true, keys: [], models: [] };
+    for (const use of [{ state: "unavailable" }, without] satisfies CodeUse[]) {
       expect(await ask(use)).toContain("didn't say");
-      expect(await ask(use, null)).toContain("didn't say");
       expect(await ask(use, people.ana)).toBeNull();
     }
+    // One that the router doesn't have anymore can only be taken off its owner.
+    expect(await ask({ state: "unavailable" }, null)).toContain("didn't say");
+    expect(await ask(without, null)).toBeNull();
     // The only one with its limits can go, and an older router has no shared ones.
     for (const use of [await router.use(), { state: "ok", keys: [], models: [] }, { state: "off" }] satisfies CodeUse[]) expect(await ask(use)).toBeNull();
   });
