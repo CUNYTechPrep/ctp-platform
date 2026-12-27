@@ -55,7 +55,7 @@ describe("logError", () => {
     logError("router.change.refused", { email: "x" });
   });
 
-  it.each(Object.entries({ auditEntries: ["Ana"], auditEntry: "Ana", count: "Ana", event: "Ana", failure: "Ana", library: "Ana", method: "Ana", route: "/people/ana", routeType: "Ana", status: "Ana" }))(
+  it.each(Object.entries({ auditEntries: ["Ana"], auditEntry: "Ana", count: "Ana", event: "Ana", failure: "Ana", library: "Ana", method: "Ana", route: "/people/ana", routeType: "Ana", slack: "Ana", status: "Ana", team: "Ana" }))(
     "leaves out a short text that a cast got into %s, and says so",
     (field, value) => {
       const log = spy();

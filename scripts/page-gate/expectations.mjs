@@ -390,6 +390,8 @@ export const APIS = [
     path: "/api/dev/outbox?email=gate-nobody%40example.com",
     expect: everyone(status(404)),
   },
+  // Nothing has gone out.
+  { route: "/api/dev/sent", method: "GET", path: "/api/dev/sent", expect: everyone(status(404)) },
   {
     // Off unless `pnpm local` runs the platform.
     route: "/api/dev/sign-in",
