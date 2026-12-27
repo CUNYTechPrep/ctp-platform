@@ -140,4 +140,5 @@ component to diff against upstream.
 - **Roles use `lib/roles.ts`.** It has to match the Prisma `Role` enum, and `lib/roles.test.ts` checks that.
 - **Icons:** lucide-react. Mark decorative icons `aria-hidden="true"`. Give icon-only buttons an `aria-label`.
 - **Overlays:** dialog, sheet, dropdown and tooltip are shadcn primitives. Sheet and Dialog content need a title, even a visually hidden one.
+- **Work pages have the same sides.** What they read or talk to (the problem, the chat) is on the left and what they make (code, a drawing) is on the right. On a phone the left side comes first. The order in the page is the same, for the keyboard and screen readers.
 - **Toasts:** Sonner, through `components/ui/sonner.tsx` and the `Toaster` in the root layout.

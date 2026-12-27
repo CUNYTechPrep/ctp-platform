@@ -23,6 +23,12 @@ describe("the cards on a dashboard", () => {
     expect(titles(["FELLOW"], viewer(["FELLOW", "Friday"], ["TA", "Tuesday", "before"]))).toEqual(["Fellow"]);
   });
 
+  it("links whoever teaches to what's flagged in their sections", () => {
+    const flagged = [{ slug: "friday", name: "Friday", count: 2 }];
+    for (const role of ["TA", "INSTRUCTOR"] as const) expect(roleCards(["STAFF"], viewer([role, "Friday"]), flagged)[1]!.links).toContainEqual({ href: "/homework/share?section=friday", text: "Flagged to share, Friday (2)" });
+    expect(JSON.stringify(roleCards(["FELLOW"], viewer(["FELLOW", "Friday"]), flagged))).not.toContain("Flagged");
+  });
+
   it("only links staff to the staff pages", () => {
     for (const role of ROLES) {
       const hrefs = roleCards([role], viewer()).flatMap(({ links }) => links.map(({ href }) => href));

@@ -120,7 +120,7 @@ function ChatRow({ log, homework }: { log: KeptChatLog; homework: LogHomework | 
   function download() {
     const now = new Date();
     const words = drawWords(system);
-    saveText(log.kind === "interview" ? chatFile({ title, lines: log.lines, now }) : drawingChatFile({ title: `${title}${which}`, turns: log.messages.map((message) => ({ said: message.text, reply: replyLines(message, words) })), now }));
+    saveText(log.kind === "interview" ? chatFile({ title, system, lines: log.lines, now }) : drawingChatFile({ title: `${title}${which}`, turns: log.messages.map((message) => ({ said: message.text, reply: replyLines(message, words) })), now }));
   }
 
   return (
