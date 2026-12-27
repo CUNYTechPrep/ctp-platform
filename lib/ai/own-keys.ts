@@ -9,7 +9,7 @@ import type { Db } from "../auth/store";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { keysOnPartners } from "./backend-keys";
 import { limitsOf, type CodeUse, type ModelKey } from "./code-use";
-import { createRouterKey, SHARING_UNKNOWN, sharesWithFor, type Router } from "./create-router-key";
+import { createRouterKey, SHARING_UNKNOWN, sharesWithFor, type KeyOwner, type Router } from "./create-router-key";
 import { lastDay, nextMiddleOfMay, stopped, works } from "./key-dates";
 import { KEY_NAME_MAX, MOST_KEYS, type KeyEnvironment } from "./key-owner";
 import type { KeyPart } from "./limit-names";
@@ -19,8 +19,6 @@ import type { KeyUse30 } from "./router-usage";
 import { setKeyState } from "./stop-router-key";
 
 type Reads = Db | Prisma.TransactionClient;
-/** One person or one team. */
-type Owner = { userId: string } | { teamId: string };
 
 /** The router makes only so many keys a day for everyone together, so one person can't use them up. */
 const MOST_A_DAY = 10;
@@ -66,10 +64,10 @@ export function whyNoMore(rows: readonly Row[], use: CodeUse, now: Date): string
   return rows.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).length >= MOST_KEYS ? MOST : null;
 }
 
-const ofOwner = (owner: Owner) => ("teamId" in owner ? { targetType: "team", targetId: owner.teamId } : { targetType: "user", targetId: owner.userId });
+const ofOwner = (owner: KeyOwner) => ("teamId" in owner ? { targetType: "team", targetId: owner.teamId } : { targetType: "user", targetId: owner.userId });
 
 /** What has to hold when the request is written down. Two requests at once wait for each other here, so together they can't get more than there can be. */
-async function oneMore(tx: Prisma.TransactionClient, { actorId, owner, seen, now }: { actorId: string; owner: Owner; /** The keys that whyNoMore() looked at. */ seen: readonly string[]; now: Date }): Promise<Refusal | null> {
+async function oneMore(tx: Prisma.TransactionClient, { actorId, owner, seen, now }: { actorId: string; owner: KeyOwner; /** The keys that whyNoMore() looked at. */ seen: readonly string[]; now: Date }): Promise<Refusal | null> {
   const refusal = await mayMake(tx, actorId, "teamId" in owner ? owner.teamId : null);
   if (refusal) return refusal;
   const rows = await tx.routerKey.findMany({ where: owner, select: { routerId: true } });
@@ -98,15 +96,16 @@ export async function createOwnKey(db: Db, { maker, stopper, readUse }: Routers,
   if (refusal) return refusal;
   // Without the second one, a key that goes wrong couldn't be turned off again.
   if (!maker || !stopper) return no(503, NOT_SET_UP);
-  const owner: Owner = team ? { teamId: team.id } : { userId };
+  const owner: KeyOwner = team ? { teamId: team.id } : { userId };
   const [rows, use] = await Promise.all([db.routerKey.findMany({ where: owner, select: { routerId: true } }), readUse()]);
   const why = whyNoMore(rows, use, now);
   if (why) return no(use.state === "ok" ? 409 : 503, why);
   const sharesWith = await sharesWithFor(db, owner, use);
   if (sharesWith === "unknown") return SHARING_UNKNOWN;
   const seen = rows.map(({ routerId }) => routerId);
-  const own = { name, first: (tx: Prisma.TransactionClient) => oneMore(tx, { actorId: userId, owner, seen, now }), last: (tx: Prisma.TransactionClient) => mayMake(tx, userId, team?.id ?? null) };
-  const made = await createRouterKey(db, maker, { actorId: userId, kind, sharesWith, own, ...(team ? { userId: null, team, lastDay: null } : { userId, lastDay: nextMiddleOfMay(now) }) }, fetcher, stopper);
+  const first = (tx: Prisma.TransactionClient) => oneMore(tx, { actorId: userId, owner, seen, now });
+  const own = { name, last: (tx: Prisma.TransactionClient) => mayMake(tx, userId, team?.id ?? null) };
+  const made = await createRouterKey(db, maker, { actorId: userId, kind, sharesWith, first, own, ...(team ? { userId: null, team, lastDay: null } : { userId, lastDay: nextMiddleOfMay(now) }) }, fetcher, stopper);
   if (made.ok) return { ok: true, key: made.key, name, expires: made.expires };
   // What the router said is for staff: the amounts, and which backend is full.
   if (made.over) return no(409, "There's no room for one more key right now. Ask staff.");

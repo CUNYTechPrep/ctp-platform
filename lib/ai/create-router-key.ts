@@ -75,12 +75,13 @@ async function makeKey({ url, token }: Router, { name, kind, expires, sharesWith
 
 export type CreateResult = { ok: true; key: string; linked: boolean; /** False when the key exists, but only the request for it is in the audit log. */ recorded: boolean; /** From the router, so it's only here when the key really stops. */ expires: string | null } | Refused;
 
+/** One person or one team. */
+export type KeyOwner = { userId: string } | { teamId: string };
+
 /** A key that someone makes for themselves or their team (lib/ai/own-keys.ts). */
 export type OwnKeyRules = {
   /** What they call it. */
   name: string;
-  /** Whether they may have one more. It's asked right before the request is written down, while nobody else can get a key. */
-  first: (tx: Prisma.TransactionClient) => Promise<Refusal | null>;
   /** Whether they still may, when the key is there. */
   last: (tx: Prisma.TransactionClient) => Promise<Refusal | null>;
 };
@@ -89,7 +90,7 @@ export type OwnKeyRules = {
  * The key whose limits a new one shares: the first one that this person or team got. Null when they have none, or the
  * router is too old for it. "unknown" when it didn't answer, because a key with limits of its own would be one too many.
  */
-export async function sharesWithFor(db: Db, owner: { userId: string } | { teamId: string }, use: CodeUse): Promise<string | null | "unknown"> {
+export async function sharesWithFor(db: Db, owner: KeyOwner, use: CodeUse): Promise<string | null | "unknown"> {
   const keys = await db.routerKey.findMany({ where: owner, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { routerId: true } });
   if (keys.length === 0 || use.state === "off") return null;
   if (use.state !== "ok") return "unknown";
@@ -99,7 +100,7 @@ export async function sharesWithFor(db: Db, owner: { userId: string } | { teamId
 }
 export const SHARING_UNKNOWN = { ok: false, status: 503, message: "The classroom router didn't say which keys they have, so no key was made. Try again in a minute." } as const;
 
-export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, kind, lastDay, sharesWith = null, own }: { actorId: string; kind: KeyKind; lastDay: string | null; /** From sharesWithFor(). */ sharesWith?: string | null; own?: OwnKeyRules } & ({ userId: string; team?: undefined } | { userId: null; team: z.infer<typeof teamKeySchema> }), fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
+export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, kind, lastDay, sharesWith = null, first: before, own }: { actorId: string; kind: KeyKind; lastDay: string | null; /** From sharesWithFor(). */ sharesWith?: string | null; /** Whether there can be one more. It's asked right before the request is written down, while nobody else can get a key. */ first?: (tx: Prisma.TransactionClient) => Promise<Refusal | null>; own?: OwnKeyRules } & ForWho, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
   const expires = lastDay === null ? null : stopsAfter(lastDay, new Date());
   if (lastDay !== null && !expires) return { ok: false, status: 422, message: "Pick a last day from today on, and not more than five years away." };
@@ -116,10 +117,10 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // Written down before the router is asked, so there's no key without a record of who asked for it.
   let entry: string;
   try {
-    const first = await (own
+    const first = await (before
       ? db.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-          return (await own.first(tx)) ?? (await write("router_key.create_asked", {}, tx)).id;
+          return (await before(tx)) ?? (await write("router_key.create_asked", {}, tx)).id;
         })
       : write("router_key.create_asked").then(({ id }) => id));
     if (typeof first !== "string") return first;
@@ -168,6 +169,16 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   }
   if (sharesWith && linked) await sameBackend(db, made.id, sharesWith);
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };
+}
+
+type ForWho = { userId: string; team?: undefined } | { userId: null; team: z.infer<typeof teamKeySchema> };
+
+/** Makes a key that staff asked for. It spends the same limits as the ones this person or team has. */
+export async function createStaffKey(db: Db, { maker, stopper, readUse }: { maker: Router | null; stopper: Router | null; readUse: () => Promise<CodeUse> }, asked: { actorId: string; kind: KeyKind; lastDay: string | null } & ForWho, fetcher: typeof fetch = fetch): Promise<CreateResult> {
+  const owner: KeyOwner = asked.userId === null ? { teamId: asked.team.id } : { userId: asked.userId };
+  const sharesWith = await sharesWithFor(db, owner, await readUse());
+  if (sharesWith === "unknown") return SHARING_UNKNOWN;
+  return createRouterKey(db, maker, { ...asked, sharesWith }, fetcher, stopper);
 }
 
 /** A key that shares its limits also uses the backend they're spent on, so our record has it from today on. */
