@@ -195,7 +195,7 @@ describe("while someone is dropped", () => {
 
   it("staff see it, and nothing about their place changes by another way", async () => {
     const actor = { roles: ["STAFF" as const], staffRoles: ["COHORT_MANAGER" as const], extraPermissions: [] };
-    const page = (await loadCohort(db, actor, `drops-${RUN}`, now))!;
+    const page = (await loadCohort(db, actor, `drops-${RUN}`, { shows: "members", now }))!;
     expect(page.members.find(({ id }) => id === ids.ana)).toMatchObject({ notFinishing: "dropped", dropped: { at: now, by: `manager ${RUN}` }, tracks: { FALL: null, SPRING: "WEB_DEV" } });
     expect((await listCohorts(db, now)).find(({ slug }) => slug === `drops-${RUN}`)).toMatchObject({ people: 4, tracks: { WEB_DEV: 4 } });
     expect((await listPeople(db, { q: login("ana") })).rows[0]?.cohorts).toEqual([`drops ${RUN} (dropped)`]);
@@ -217,7 +217,7 @@ describe("what another role gives", () => {
 
   it("stays for a TA, with the keys", async () => {
     await key("helper", "helper");
-    expect((await loadCohort(db, (await reader("manager")), `drops-${RUN}`, now))!.members.filter(({ keepsKeys }) => keepsKeys).map(({ id }) => id)).toContain(ids.helper);
+    expect((await loadCohort(db, (await reader("manager")), `drops-${RUN}`, { shows: "members", now }))!.members.filter(({ keepsKeys }) => keepsKeys).map(({ id }) => id)).toContain(ids.helper);
     expect(await drop("helper", "admin")).toEqual({ ok: true, keys: 0, stillPaused: 0, kept: 1 });
     expect(states("helper")).toEqual(["active"]);
     expect(await opens(null, "helper")).toBe(true);

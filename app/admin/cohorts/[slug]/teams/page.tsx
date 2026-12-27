@@ -17,5 +17,5 @@ export default async function TeamsPage({ params, searchParams }: { params: Prom
   const { user } = await requirePermission(`/admin/cohorts/${encodeURIComponent(slug)}/teams`, COHORT_PEOPLE);
   const page = await withViewer((_session, db) => loadTeams(db, user, slug, termFrom(semester)));
   if (!page) notFound();
-  return <TeamsView page={page} />;
+  return <TeamsView page={page} actor={{ roles: user.roles, staffRoles: user.staffRoles, extraPermissions: user.extraPermissions }} />;
 }

@@ -240,7 +240,7 @@ describe("a team's key", () => {
     await give("hosted");
     await own("own", "ana");
     await member("ana");
-    expect((await loadCohort(db, staff("COHORT_MANAGER"), slug, now))!.members.find(({ id }) => id === ids.ana)).toMatchObject({ keys: 1 });
+    expect((await loadCohort(db, staff("COHORT_MANAGER"), slug, { shows: "members", now }))!.members.find(({ id }) => id === ids.ana)).toMatchObject({ keys: 1 });
     expect(await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ana!, now }, fetcher)).toMatchObject({ ok: true, keys: 1 });
     expect([state.get(keyId("hosted")), state.get(keyId("own"))]).toEqual(["active", "paused"]);
     const set = (name: string, to: "active" | "paused") => setKeyState(db, router, { actorId: ids.web!, routerId: keyId(name), state: to }, fetcher);

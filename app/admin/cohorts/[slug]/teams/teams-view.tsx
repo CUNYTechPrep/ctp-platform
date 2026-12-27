@@ -1,15 +1,14 @@
 import Link from "next/link";
 
-import { PageHeader } from "@/components/ctp/page-header";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
-import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
-import { TERM_LABELS, TERM_SLUGS } from "@/lib/semesters";
+import { TRACK_LABELS, TRACKS, type Who } from "@/lib/permissions";
+import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
 import { USUAL_SIZE } from "@/lib/teams/teams";
 
+import { CohortFrame } from "../cohort-frame";
 import { SemesterSwitch } from "../semester-switch";
 import { AddToTeam, TakeOffTeam } from "./change-team";
 import { TeamDialog } from "./team-dialog";
@@ -18,22 +17,18 @@ const DAY = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "A
 const LABELS = { dropped: "Dropped", alum: "Alumni" };
 
 /** The teams of one cohort, by track. Whoever looks after a track changes its teams. */
-export function TeamsView({ page }: { page: TeamsPage }) {
+export function TeamsView({ page, actor }: { page: TeamsPage; /** The one who looks. */ actor: Who }) {
   const { cohort, term, running, teams, mine } = page;
   return (
-    <div className="flex flex-col gap-10">
-      <PageHeader
-        title={`Teams of ${cohort.name}`}
-        description="Who builds which project together. The staff of a track change its teams, and fellows see their own on their dashboard."
-        actions={
-          <>
-            {mine.length > 0 && <TeamDialog page={page} team={null} />}
-            <Button asChild variant="outline">
-              <Link href={`/admin/cohorts/${cohort.slug}?semester=${TERM_SLUGS[term]}`}>Back to {cohort.name}</Link>
-            </Button>
-          </>
-        }
-      />
+    <CohortFrame
+      cohort={cohort}
+      actor={actor}
+      current="/teams"
+      term={term}
+      title={`Teams of ${cohort.name}`}
+      description="Who builds which project together. The staff of a track change its teams, and fellows see their own on their dashboard."
+      actions={mine.length > 0 && <TeamDialog page={page} team={null} />}
+    >
       <SemesterSwitch path={`/admin/cohorts/${cohort.slug}/teams`} term={term} running={running} />
       {teams.length === 0 && <p className="text-muted-foreground">There are no teams in {TERM_LABELS[term].toLowerCase()} yet.</p>}
       {TRACKS.filter((track) => teams.some((team) => team.track === track)).map((track) => (
@@ -44,7 +39,7 @@ export function TeamsView({ page }: { page: TeamsPage }) {
           </div>
         </section>
       ))}
-    </div>
+    </CohortFrame>
   );
 }
 

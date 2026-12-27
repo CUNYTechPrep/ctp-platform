@@ -55,9 +55,9 @@ export function MemberGroup({ cohort, term, track, title, members, moves, manage
   return (
     <div className="overflow-hidden rounded-lg border border-border">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/50 px-4 py-3">
-        <h3 id={`${id}-title`} className="font-heading font-semibold">
+        <h2 id={`${id}-title`} className="font-heading font-semibold">
           {title} <span className="font-normal text-muted-foreground">({members.length})</span>
-        </h3>
+        </h2>
         {picks && (
           <div className="flex flex-wrap items-center gap-3">
             <span className="flex items-center gap-2">
