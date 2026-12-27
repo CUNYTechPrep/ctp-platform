@@ -7,6 +7,7 @@ import type { HomeworkPlace } from "./access";
 import type { Diagram } from "./diagram";
 import { canStillChange, openTo } from "./fellow";
 import { HINT_TIERS } from "./hint-rules";
+import { loadOut } from "./out";
 import { readStaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
 import { byLanguage, isUntouched, toWork, workHash, workSelect } from "./work";
@@ -34,7 +35,7 @@ const submissionSelect = {
   status: true,
   ...workSelect,
   hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, workHash: true } },
-  version: { select: { prompt: true, appMap: true, starters: { select: { language: true, code: true } } } },
+  version: { select: { hintsOn: true, prompt: true, appMap: true, starters: { select: { language: true, code: true } } } },
 } as const satisfies Prisma.SubmissionSelect;
 
 /** The hints that count for today. The limit and the page that shows it (limits-today.ts) both use this. */
@@ -71,12 +72,14 @@ export async function giveHint(db: Db, router: AskRouter | null, question: HintQ
 
 /** Reads a fellow's hints on a problem, and gives the next one when `ask` is set and nothing blocks it. Without a router it gives the written one. */
 export async function nextHint(db: Db, { place, userId, itemId, now, ask, router = null }: { place: HomeworkPlace; userId: string; itemId: string; now: Date; ask: boolean; router?: AskRouter | null }): Promise<HintState | null> {
+  const out = await loadOut(db, place, now, { id: itemId });
   const item = await db.homeworkItem.findFirst({
-    where: { ...openTo(place, userId), id: itemId, hintsOn: true },
+    where: { AND: [openTo(place, userId, out), { id: itemId }] },
     select: { kind: true, diagrams: true, week: true, submissions: { where: { userId }, select: submissionSelect } },
   });
   if (!item) return null;
   const submission = item.submissions[0];
+  if (!(out.get(itemId)?.newest ?? submission?.version)?.hintsOn) return null;
   if (!submission) return { hints: [], block: "empty" };
 
   const [today, classes] = await Promise.all([

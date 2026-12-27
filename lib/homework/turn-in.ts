@@ -2,6 +2,7 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { unfinishedDiagram } from "./design-answers";
 import { nextUpdate } from "./drafts";
+import { loadOut } from "./out";
 import { isEarlierTry } from "./save-id";
 import { unfinishedEntry, unfinishedLink } from "./entry";
 import { settleExcuse } from "./excuses";
@@ -20,13 +21,13 @@ export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: 
  */
 export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt, saveId, versionId, openedBy, lateIsFine, now }: { place: HomeworkPlace; userId: string; itemId: string; expectedUpdatedAt: string | null; saveId?: string; versionId: string; openedBy: string; lateIsFine: boolean; now: Date }): Promise<TurnInResult> {
   if (openedBy !== userId) return { ok: false, reason: "not-theirs" };
+  const out = await loadOut(db, place, now, { id: itemId });
   const item = await db.homeworkItem.findFirst({
-    where: { ...openTo(place, userId), id: itemId },
+    where: { AND: [openTo(place, userId, out), { id: itemId }] },
     select: {
       kind: true,
       diagrams: true,
       week: true,
-      versions: { where: { id: versionId, publishedAt: { not: null } }, select: { id: true } },
       submissions: {
         where: { userId },
         select: { id: true, status: true, updatedAt: true, saveId: true, ...workSelect, version: { select: { starters: { select: { language: true, code: true } } } } },
@@ -61,10 +62,10 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
       return { ok: true, updatedAt, late: late && !excused };
     });
   if (!submission) {
-    const version = item.versions[0];
+    const version = out.get(itemId)?.versionIds.find((id) => id === versionId);
     if (!version) return { ok: false, reason: "missing" };
     // Only something to tick off has nothing saved by now.
-    return save((tx) => tx.submission.createMany({ data: [{ itemId, userId, versionId: version.id, ...turnedIn }], skipDuplicates: true }));
+    return save((tx) => tx.submission.createMany({ data: [{ itemId, userId, versionId: version, ...turnedIn }], skipDuplicates: true }));
   }
   return save((tx) => tx.submission.updateMany({ where: { id: submission.id, updatedAt: submission.updatedAt }, data: turnedIn }));
 }

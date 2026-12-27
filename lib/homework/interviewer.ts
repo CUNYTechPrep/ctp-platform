@@ -18,6 +18,7 @@ import type { Diagram } from "./diagram";
 import { canStillChange, openTo, outIn } from "./fellow";
 import { giveHint, hintBlock, lockFellow } from "./hints";
 import { CLOSING_QUESTIONS, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, WHICH_DIAGRAM, WILL_DRAW, type KeptWords, type Say } from "./interview-state";
+import { loadOut } from "./out";
 import { saysSomething, soundsLikeTrouble } from "./reply-rules";
 import { readStaffNotes, type StaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
@@ -60,21 +61,23 @@ export const messagesOfToday = (userId: string, looking: boolean, now: Date) => 
 const messagesToday = (db: Pick<Db, "chatMessage">, userId: string, looking: boolean, now: Date) => db.chatMessage.count({ where: messagesOfToday(userId, looking, now) });
 
 async function readChat(db: Db, { place, userId, itemId, now, looking = false }: Who): Promise<Chat | null> {
+  const out = await loadOut(db, place, now, { id: itemId });
   const item = await db.homeworkItem.findFirst({
-    where: { ...(looking ? outIn(place) : openTo(place, userId)), id: itemId, interviewerOn: true },
+    where: { AND: [looking ? outIn(place, out) : openTo(place, userId, out), { id: itemId }] },
     select: {
       kind: true,
       diagrams: true,
       week: true,
-      versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: versionText },
-      submissions: { where: { userId }, select: { id: true, status: true, ...workSelect, hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, source: true, workHash: true } }, version: { select: versionText } } },
+      submissions: { where: { userId }, select: { id: true, status: true, ...workSelect, hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, source: true, workHash: true } }, version: { select: { ...versionText, interviewerOn: true } } } },
       chat: { where: { userId, looking }, orderBy: { position: "asc" }, select: rowSelect },
     },
   });
   if (!item) return null;
   const submission = looking ? null : (item.submissions[0] ?? null);
-  const version = submission?.version ?? item.versions[0]!;
-  const [notes, classes, today, out] = await Promise.all([
+  const newest = out.get(itemId)?.newest ?? submission?.version;
+  if (!newest?.interviewerOn) return null;
+  const version = submission?.version ?? (await db.homeworkVersion.findUniqueOrThrow({ where: { id: newest.id }, select: versionText }));
+  const [notes, classes, today, noTries] = await Promise.all([
     readStaffNotes(db, version.id),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
     messagesToday(db, userId, looking, now),
@@ -97,7 +100,7 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
     closed: !canStillChange(submission?.status ?? null, dueAt(classes, item.week), now),
     draws: item.diagrams === "NONE" ? null : item.diagrams === "ALL" ? "system" : "tables",
     // Out of tries is the end of the day too.
-    today: out ? Math.max(today, MESSAGES_A_DAY) : today,
+    today: noTries ? Math.max(today, MESSAGES_A_DAY) : today,
   };
 }
 

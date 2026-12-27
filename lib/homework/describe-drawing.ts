@@ -13,6 +13,7 @@ import type { Diagram } from "./diagram";
 import { diagramToText } from "./diagram-text";
 import { canStillChange, openTo } from "./fellow";
 import { lockFellow } from "./hints";
+import { loadOut } from "./out";
 import { almostSame, couldBeSlip, saidIn, typedLike, withoutCopied } from "./own-words";
 import { applyChange, CHANGE_KINDS, findTable, MAX_COLUMNS, PIECE_KINDS, SYSTEM_CHANGE_KINDS, type TableChange } from "./table-changes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
@@ -301,10 +302,11 @@ type Asked = { place: HomeworkPlace; userId: string; itemId: string; now: Date }
 
 /** Only on an exercise with a drawing that they can still change. "unavailable" takes nothing from the 30 a day. */
 export async function describeDrawing(db: Db, { place, userId, itemId, now }: Asked, { text, diagram, earlier }: { text: string; diagram: Diagram; earlier: Earlier[] }, router: AskRouter): Promise<{ result: "ok"; drawn: Drawn } | { result: "limit" | "unavailable" | "missing" | "closed" }> {
+  const out = await loadOut(db, place, now, { id: itemId });
   const [item, classes] = await Promise.all([
     db.homeworkItem.findFirst({
-      where: { ...openTo(place, userId), id: itemId, diagrams: { not: "NONE" } },
-      select: { week: true, diagrams: true, submissions: { where: { userId }, select: { status: true } }, versions: { where: { publishedAt: { not: null } }, select: { prompt: true } } },
+      where: { AND: [openTo(place, userId, out), { id: itemId, diagrams: { not: "NONE" } }] },
+      select: { week: true, diagrams: true, submissions: { where: { userId }, select: { status: true } }, versions: { where: { OR: [{ id: { in: out.get(itemId)?.versionIds ?? [] } }, { submissions: { some: { userId } } }] }, select: { prompt: true } } },
     }),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
   ]);

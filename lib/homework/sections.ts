@@ -10,7 +10,8 @@ import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../au
 import { trackFromSlug, type TrackName } from "../permissions";
 import { rolesOf } from "../roles";
 import { storedTeaching, TEACHING, type TeachingRole } from "../teaching";
-import { LONG_WRITE } from "./long-write";
+import { lockCohort, LONG_WRITE } from "./long-write";
+import { keepOut } from "./out";
 import { writeAudits, type AuditWrite } from "../admin/write-audit";
 
 const slug = z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes.");
@@ -114,7 +115,7 @@ function sectionChanges(sectionId: string, before: SavedSection | null, after: S
 export async function saveSections(
   db: Db,
   input: SectionsInput,
-  { mayRemove, findGitHub }: { mayRemove?: readonly string[]; findGitHub?: FindGitHubAccount } = {},
+  { mayRemove, findGitHub, now = new Date() }: { mayRemove?: readonly string[]; findGitHub?: FindGitHubAccount; now?: Date } = {},
 ): Promise<{ ok: true; leftOut: string[]; dropped: string[]; lookedUp: GitHubAccount[]; withoutRole: { login: string; role: TeachingRole; track: TrackName }[] } | { ok: false; message: string }> {
   const semester = await db.semester.findUnique({ where: { slug: input.semester }, select: { id: true, cohortId: true } });
   if (!semester) return { ok: false, message: `There's no semester called ${input.semester}.` };
@@ -170,6 +171,8 @@ export async function saveSections(
   const withoutRole = input.sections.flatMap(({ track, members }) => members.filter((member) => !leftOut.includes(member.github) && lacks(member, trackFromSlug(track)!)).map(({ github, role }) => ({ login: github, role: role as TeachingRole, track: trackFromSlug(track)! })));
   const dropped = input.sections.flatMap(({ members }) => members.filter(isDropped).map(({ github }) => github));
   await db.$transaction(async (tx) => {
+    // The dates say what homework is out, so an import or someone who publishes waits.
+    await lockCohort(tx, semester.cohortId);
     const changes: AuditWrite[] = [];
     for (const { name, slug: sectionSlug, track: trackSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter((member) => !leftOut.includes(member.github) && !isDropped(member));
@@ -179,6 +182,8 @@ export async function saveSections(
         update: { name },
         create: { cohortId: semester.cohortId, semesterId: semester.id, slug: sectionSlug, name, track: trackFromSlug(trackSlug)! },
       });
+      // Homework that went out with a class stays out when that class gets another date.
+      if (before) await keepOut(tx, { semesterId: semester.id, track: trackFromSlug(trackSlug)!, sectionId: section.id }, now);
       await tx.classSession.deleteMany({ where: { sectionId: section.id, week: { notIn: classes.map(({ week }) => week) } } });
       for (const { week, startsAt } of classes) {
         await tx.classSession.upsert({ where: { sectionId_week: { sectionId: section.id, week } }, update: { startsAt }, create: { sectionId: section.id, week, startsAt } });

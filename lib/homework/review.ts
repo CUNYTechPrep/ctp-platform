@@ -9,6 +9,7 @@ import type { Diagram } from "./diagram";
 import type { ExcuseToRead } from "./excuse-state";
 import { toClaims, type Claims, type Entry } from "./entry";
 import { isSettled, loadEntries, progressOf, type Progress } from "./fellow";
+import { itemsOf, loadOut } from "./out";
 import type { HomeworkKindName } from "./problem-files";
 import { canBeShared, hasItem } from "./share-state";
 import { dueAt } from "./weeks";
@@ -24,17 +25,19 @@ export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: Gr
  * see them. `cells` lines up with `columns`. With `week`, only that week's items.
  */
 export async function loadSectionGrid(db: Db, section: ReviewSection, week: number | null, now: Date): Promise<SectionGrid> {
+  const place = { semesterId: section.semesterId, track: section.track, sectionId: section.id };
+  const out = await loadOut(db, place, now);
   const [items, classes, members] = await Promise.all([
     db.homeworkItem.findMany({
-      where: { semesterId: section.semesterId, track: section.track, OR: [{ sectionId: null }, { sectionId: section.id }], versions: { some: { publishedAt: { not: null } } } },
+      where: { ...itemsOf(place), id: { in: [...out.keys()] } },
       orderBy: [{ week: "asc" }, { position: "asc" }],
-      select: { id: true, slug: true, sectionId: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } },
+      select: { id: true, slug: true, sectionId: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true },
     }),
     db.classSession.findMany({ where: { sectionId: section.id }, select: { week: true, startsAt: true } }),
     db.sectionMember.findMany({ where: { sectionId: section.id, role: "FELLOW", ...stillHere(section.cohortId) }, select: { id: true, githubLogin: true, userId: true, interviewPrep: true, user: { select: { name: true } } } }),
   ]);
   const shown = items.filter((item) => week === null || item.week === week);
-  const columns = shown.map((item) => ({ itemId: item.id, slug: item.slug, week: item.week, interviewPrep: item.interviewPrep, title: item.versions[0]!.title, sheetHeading: item.sheetHeading, due: dueAt(classes, item.week) }));
+  const columns = shown.map((item) => ({ itemId: item.id, slug: item.slug, week: item.week, interviewPrep: item.interviewPrep, title: out.get(item.id)!.newest.title, sheetHeading: item.sheetHeading, due: dueAt(classes, item.week) }));
 
   // Homework for this section only stays here when its fellow moves. Their new section doesn't have it.
   const ownItems = new Set(shown.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id));

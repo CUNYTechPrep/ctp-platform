@@ -7,6 +7,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { canReadSubmission, loadHomeworkViewer, placeToRead, reviewSections, type HomeworkViewer } from "./access";
 import { openTo, progressOf, type Progress } from "./fellow";
+import { loadOut } from "./out";
 import type { HomeworkKindName } from "./problem-files";
 import { hasItem } from "./share-state";
 import { dueAt } from "./weeks";
@@ -32,7 +33,7 @@ export type HomeworkFeed = { /** Whether it's the reader's own. */ own: boolean;
 const EXCUSE = { ASKED: "excuse-asked", APPROVED: "excused", DECLINED: "not-excused" } as const;
 
 /** Whose feed it is, what's in it, and which of that this reader may read. Null for a reader it isn't for. */
-async function feedFor(db: Db, viewer: HomeworkViewer, fellowId: string) {
+async function feedFor(db: Db, viewer: HomeworkViewer, fellowId: string, now: Date) {
   const own = viewer.userId === fellowId;
   // Most people are neither, so nothing more is looked up for them.
   if (!own && !viewer.places.some(({ role }) => role !== "FELLOW")) return null;
@@ -41,15 +42,16 @@ async function feedFor(db: Db, viewer: HomeworkViewer, fellowId: string) {
   if (!place) return null;
   const { semesterId, sectionId, track } = place;
   const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, authorClosed: false, semesterId, track, sectionId: itemSectionId, authorSections: [{ id: sectionId, semesterId, track }] });
+  const out = await loadOut(db, place, now);
   const turnedIn = { submissions: { some: { userId: fellowId, status: "SUBMITTED" as const } } };
   // After a drop there's only what they turned in, and nothing is open.
-  const where: Prisma.HomeworkItemWhereInput = { semesterId, track, ...(place.dropped ? turnedIn : { OR: [turnedIn, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] }) };
-  return { own, place, mayRead, where };
+  const where: Prisma.HomeworkItemWhereInput = { semesterId, track, ...(place.dropped ? turnedIn : { OR: [turnedIn, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId, out)] }) };
+  return { own, place, mayRead, where, out };
 }
 
 /** Whether loadHomeworkFeed has anything for this reader. It loads no homework, only which sections it's for, so a page that shows none of it can ask. */
-export async function hasHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId: string): Promise<boolean> {
-  const feed = await feedFor(db, viewer, fellowId);
+export async function hasHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId: string, now = new Date()): Promise<boolean> {
+  const feed = await feedFor(db, viewer, fellowId, now);
   if (!feed) return false;
   if (feed.mayRead(null)) return true;
   const items = await db.homeworkItem.findMany({ where: feed.where, distinct: ["sectionId"], select: { sectionId: true } });
@@ -58,9 +60,9 @@ export async function hasHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId: 
 
 /** The feed of `fellowId` in their newest cohort. Null for someone who isn't a fellow there, and for a reader it isn't for. */
 export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId: string, now: Date): Promise<HomeworkFeed | null> {
-  const feed = await feedFor(db, viewer, fellowId);
+  const feed = await feedFor(db, viewer, fellowId, now);
   if (!feed) return null;
-  const { own, place, mayRead, where } = feed;
+  const { own, place, mayRead, where, out } = feed;
   const { semesterId, sectionId } = place;
 
   const rows = (
@@ -73,7 +75,6 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
         week: true,
         kind: true,
         sectionId: true,
-        versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } },
         submissions: { where: { userId: fellowId }, select: { id: true, status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { note: true } } } },
         // Not the reason. That stays where the request is answered.
         excuses: { where: { userId: fellowId }, select: { status: true, askedAt: true, decidedAt: true } },
@@ -85,7 +86,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
 
   const [classes, open, sections] = await Promise.all([
     db.classSession.findMany({ where: { section: { semesterId } }, select: { sectionId: true, week: true, startsAt: true } }),
-    db.homeworkItem.findMany({ where: { ...openTo(place, fellowId), id: { in: rows.map(({ id }) => id) } }, select: { id: true } }),
+    db.homeworkItem.findMany({ where: { AND: [openTo(place, fellowId, out), { id: { in: rows.map(({ id }) => id) } }] }, select: { id: true } }),
     own ? [] : reviewSections(db, viewer),
   ]);
   const opens = new Set(place.dropped ? [] : open.map(({ id }) => id));
@@ -97,7 +98,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
     const excuse = item.excuses[0];
     // Homework for one section goes by that section's dates, and stays in its grid after they move.
     const itsSection = item.sectionId ?? sectionId;
-    const about = { itemId: item.id, week: item.week, title: submission?.version.title ?? item.versions[0]?.title ?? "Homework", kind: item.kind };
+    const about = { itemId: item.id, week: item.week, title: submission?.version.title ?? out.get(item.id)?.newest.title ?? "Homework", kind: item.kind };
     const page = own && opens.has(item.id) ? `/homework/week/${item.week}/${item.slug}` : null;
     if (submission?.status === "SUBMITTED" && submission.submittedAt) {
       const due = dueAt(classes.filter((date) => date.sectionId === itsSection), item.week);

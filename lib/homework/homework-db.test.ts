@@ -242,7 +242,7 @@ describe("importing and publishing", () => {
   it("saves nothing at all when one problem can't be saved", async () => {
     const before = await db.homeworkVersion.count({ where: { item: { cohortId } } });
     const moved = problems.map((problem) => ({ ...problem, prompt: `${problem.prompt} Again.`, position: problem.slug === "longest-name" ? 9 : problem.position }));
-    expect(await importProblems(db, moved)).toEqual({ ok: false, errors: [expect.stringContaining("already published")] });
+    expect(await importProblems(db, moved)).toEqual({ ok: false, errors: [expect.stringContaining("already out")] });
     // Drawings that fellows already made have to stay readable.
     expect(await importProblems(db, [{ ...problems.find(({ slug }) => slug === "longest-name")!, diagrams: "TABLES" }])).toEqual({ ok: false, errors: [expect.stringContaining("drawn with")] });
     expect(await importProblems(db, [{ ...problems[0]!, semesterSlug: "nowhere" }])).toEqual({ ok: false, errors: ["There's no semester called nowhere."] });
