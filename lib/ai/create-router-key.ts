@@ -141,7 +141,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // The router puts key names in its logs, so there's no name of a person or a team in it. It's in our record too, so a
   // key without a clear answer can be found in the router.
   const name = `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
-  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}, tx: Db | Prisma.TransactionClient = db) => writeAudit(tx, { actorId, action, ...(team && asked ? { targetType: "team", targetId: team.id } : { targetType: "user", targetId: userId! }), metadata: { kind, name, lastDay, ...(team && asked ? { team: team.name, environment: asked.environment } : {}), ...(own ? { own: true, label: own.name } : {}), ...more } });
+  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null; limits?: "shared" | "own" } = {}, tx: Db | Prisma.TransactionClient = db) => writeAudit(tx, { actorId, action, ...(team && asked ? { targetType: "team", targetId: team.id } : { targetType: "user", targetId: userId! }), metadata: { kind, name, lastDay, limits: sharesWith ? "shared" : "own", ...(team && asked ? { team: team.name, environment: asked.environment } : {}), ...(own ? { own: true, label: own.name } : {}), ...more } });
   // Written down before the router is asked, so there's no key without a record of who asked for it.
   let entry: string;
   try {
@@ -157,7 +157,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
     console.error("router keys: no key was made, because it couldn't be written down");
     return { ok: false, status: 503, message: "We couldn't write this down, so no key was made. Try again in a moment." };
   }
-  const record = async (action: string, more: { routerId?: string; expires?: string | null } = {}) => {
+  const record = async (action: string, more: { routerId?: string; expires?: string | null; limits?: "shared" | "own" } = {}) => {
     try {
       await write(action, { asked: entry, ...more });
       return true;
@@ -176,7 +176,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   if (made.made === "unknown") return { ok: false, status: 502, message: "We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again." };
 
   // From here on there is a key, and nobody can see it a second time. So whatever goes wrong, they get it.
-  const recorded = await record("router_key.created", { routerId: made.id, expires: made.expires });
+  const recorded = await record("router_key.created", { routerId: made.id, expires: made.expires, limits: made.shared ? "shared" : "own" });
   let linked = false;
   // Without the limits of their other keys it would double what they can use.
   const wrong = sharesWith !== null && !made.shared;
