@@ -112,7 +112,8 @@ If teams keep needing the same thing, that's a sign it should have an open funct
    review and sets the status, and never sees the code.
 
 It only answers for PRs into `main`. A stacked PR gets its answer when its base becomes `main`. The approval has to be for the
-newest commit. Ryan's own PRs pass without one, as long as nobody else pushed to the branch, and the comment is there all the same.
+newest commit, and from after the last time the PR's base changed. Ryan's own PRs pass without one, as long as nobody else pushed to the
+branch or changed the base, and the comment is there all the same.
 
 Didn't get an answer? **Actions → Protected code → Run workflow**, with the PR's number.
 
@@ -124,19 +125,27 @@ that calls one of our own routes isn't a new use either, because the route asks 
 
 ## Turn it on (Ryan)
 
-After this is on `main`, in this order. It's all free for a public repository.
+In this order, because `main` has to be closed before the app's key is there. It's all free for a public repository.
 
-1. **An app that sets the status,** so nothing else can. In the organization's **Settings → Developer settings → GitHub Apps → New GitHub App**:
-   turn the webhook off, give it **Commit statuses: Read and write** and nothing else, and install it on this repository only.
-2. **Its environment.** In the repository's **Settings → Environments**, open `protected-code`, or make it if it isn't there yet, and set its deployment branches to `main` only. Then add the
-   app's client ID as the variable `PROTECTED_CODE_CLIENT_ID`, and a private key you make for the app as the secret `PROTECTED_CODE_APP_KEY`.
-3. **One PR,** so GitHub gets to know the status. Any open one will do: run the workflow with its number.
-4. **A ruleset.** In **Settings → Rules → Rulesets**, make a branch ruleset for the default branch, set it to **Active**, and turn on:
+1. **Workflows only read.** In the repository's **Settings → Actions → General**, set **Workflow permissions** to read only, and turn
+   **Allow GitHub Actions to create and approve pull requests** off. Our workflows ask for what they need by themselves.
+2. **A ruleset, with you in its bypass list.** In **Settings → Rules → Rulesets**, make a branch ruleset for the default branch and set it to **Active**.
+   Before you save it, turn on:
    - **Restrict deletions** and **Block force pushes**
    - **Require a pull request before merging**, with 1 approval, **Dismiss stale pull request approvals when new commits are pushed**, and
      **Require review from Code Owners**
-   - **Require status checks to pass**, with **Require branches to be up to date before merging**, and three checks: **Protected code** with the app
-     as its source, and with **GitHub Actions** as their source **Typecheck, lint, test, build and page-error gate** and **Migration rules**
-5. **Your own PRs.** You can't approve those, and you're the only code owner. Add a team with only you in it to the ruleset's **Bypass list**, set to
-   **For pull requests only**. GitHub then offers you to merge without the review. It would also let you merge with a red check, so look at them first.
-6. **Settings → Actions → General → Workflow permissions:** read only, with **Allow GitHub Actions to create and approve pull requests** off.
+   - **Require status checks to pass**, with **Require branches to be up to date before merging**, and two checks with **GitHub Actions** as their
+     source: **Typecheck, lint, test, build and page-error gate** and **Migration rules**. Protected code comes last, in step 6
+   - Yourself in the **Bypass list**, set to **For pull requests only**. You can't approve your own PRs, and you're the only code owner. GitHub then
+     offers you to merge without the review. It would also let you merge with a red check, so look at them first
+3. **An app that sets the status,** so nothing else can. In the organization's **Settings → Developer settings → GitHub Apps → New GitHub App**:
+   turn the webhook off, give it **Commit statuses: Read and write** and nothing else, and install it on this repository only.
+4. **Its environment.** In the repository's **Settings → Environments**, open `protected-code`, or make it if it isn't there yet.
+   - Set its **Deployment branches** to `main` only
+   - Try that: **Actions → Protected code → Run workflow**, from another branch that has it and with the number of any open PR. **Answer on the
+     pull request** has to be refused. If it runs, stop here
+   - Then add both of these **in the environment**, never in the repository's own secrets: the app's client ID as the variable
+     `PROTECTED_CODE_CLIENT_ID`, and a private key you make for the app as the secret `PROTECTED_CODE_APP_KEY`. Delete the downloaded file after that
+5. **A first run.** Run the workflow from `main`, with the number of an open PR of your own into `main`. Its **Protected code** status has to be
+   there, green, and from the app. GitHub only offers a check for a ruleset when it passed in the last seven days.
+6. **The check itself.** Add **Protected code** to the ruleset's status checks, with the app as its source.
