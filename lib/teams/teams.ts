@@ -8,6 +8,9 @@ import { TERMS } from "../semesters";
 /** More people than this get a note, and nothing stops it. */
 export const USUAL_SIZE = 5;
 
+/** One repo on GitHub: an owner and a name, and nothing after them. */
+const REPO = /^https:\/\/github\.com\/[a-z\d](?:[a-z\d-]{0,38})\/(?!\.{1,2}$)[\w.-]{1,100}$/i;
+
 const id = z.string().min(1).max(64);
 
 export const teamSchema = z.strictObject({
@@ -20,12 +23,19 @@ export const teamSchema = z.strictObject({
   track: z.enum(TRACKS, { message: "Pick a track." }),
   name: z.string().trim().min(1, "Give it a name.").max(60, "Keep the name under 60 characters."),
   sectionId: id.nullable(),
+  /** The EPL partners who see it, all of them. Left out, they stay as they are. */
+  partners: z.array(id).max(20, "Pick up to 20 partners.").optional(),
   project: z.string().trim().max(200, "Keep it under 200 characters."),
   projectUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "That has to be an address that starts with https://." }).max(300, "That address is too long.")]),
+  /** Left out, it stays as it is. */
+  repoUrl: z.union([z.literal(""), z.string().trim().regex(REPO, "That has to be the address of one repo, like https://github.com/owner/name.")]).optional(),
 });
 export type TeamInput = z.infer<typeof teamSchema>;
 
 export const teamMemberSchema = z.strictObject({ teamId: id, userId: id, member: z.boolean() });
+
+/** What a partner who's linked to a team sees of it. The page, the form and the help say the same. */
+export const PARTNER_SEES = "the team's name, its project with its links, and the names of who's on it now";
 
 /** A team to give a key to. */
 export type TeamChoice = { id: string; name: string; cohort: string };

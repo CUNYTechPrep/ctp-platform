@@ -37,6 +37,8 @@ erDiagram
   semesters ||--o{ teams : "has"
   teams ||--o{ team_members : "has"
   users ||--o{ team_members : "is on"
+  teams ||--o{ team_partners : "is seen by"
+  partner_cohorts ||--o{ team_partners : "has"
   teams |o--o{ router_keys : "owns"
   semesters ||--o{ sections : "meets as"
   sections ||--o{ section_members : "has"
@@ -102,8 +104,9 @@ erDiagram
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
-| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section and project. See [teams.md](teams.md). Not in an analytics view. |
+| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
+| `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |

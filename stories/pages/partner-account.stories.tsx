@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { PartnerTeamsView } from "@/app/partner/teams/partner-teams-view";
 import { PartnerView } from "@/app/partner/partner-view";
 import { PartnerNotice } from "@/components/ctp/partner-notice";
 import type { PartnerAccount } from "@/lib/ai/partner-account";
@@ -109,6 +110,20 @@ export const TwoAccounts: Story = {
 
 export const NoAccount: Story = { render: () => <PartnerView page={{ state: "none" }} /> };
 export const NoAnswer: Story = { render: () => <PartnerView page={{ state: "unavailable" }} /> };
+
+/** The teams staff linked them to, on a page of their own. */
+export const Teams: Story = {
+  render: () => <PartnerTeamsView teams={[{ name: "Night Owls", cohort: "C12, Spring", project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", members: ["Ana Lima", "Maya Okafor"] }, { name: "Paper Boats", cohort: "C12, Spring", project: "", projectUrl: null, repoUrl: null, members: [] }]} />,
+  play: async ({ canvasElement }) => {
+    const [owls, boats] = [...within(canvasElement).getByRole("list", { name: "Your teams" }).children] as HTMLElement[];
+    await expect(within(owls!).getByRole("heading", { name: "Night Owls" })).toBeVisible();
+    await expect(within(owls!).getByText("Ana Lima and Maya Okafor.")).toBeVisible();
+    await expect(within(owls!).getByRole("link", { name: "Open the project of Night Owls, in a new tab" })).toHaveAttribute("href", "https://night-owls.example.com");
+    await expect(within(owls!).getByRole("link", { name: "See the code on GitHub of Night Owls, in a new tab" })).toHaveAttribute("href", "https://github.com/example-night-owls/study-map");
+    await expect(boats!).toHaveTextContent("No project yetNobody is on it yet.");
+  },
+};
+export const NoTeams: Story = { render: () => <PartnerTeamsView teams={[]} /> };
 
 /** On the fellow's own profile. */
 export const FellowIsTold: Story = {

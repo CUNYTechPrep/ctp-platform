@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { PageHeader } from "@/components/ctp/page-header";
+import { ProjectLinks } from "@/components/ctp/project-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
@@ -47,7 +48,7 @@ export function TeamsView({ page }: { page: TeamsPage }) {
 }
 
 function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
-  const { id, name, track, section, project, projectUrl, members, before, keys } = team;
+  const { id, name, track, section, project, projectUrl, repoUrl, members, partners, before, keys } = team;
   const mine = page.mine.includes(track);
   const free = (page.people[track] ?? []).filter((person) => !members.some((member) => member.id === person.id));
   return (
@@ -56,7 +57,8 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
         <div className="min-w-0">
           <h3 id={`team-${id}`} className="font-heading text-lg font-semibold break-words">{name}</h3>
           <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", project || "No project yet"].join(". ")}</p>
-          {projectUrl && <a href={projectUrl} target="_blank" rel="noreferrer" className="text-sm break-all text-link underline underline-offset-4">{projectUrl}<span className="sr-only"> (opens in a new tab)</span></a>}
+          <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
+          {partners.length > 0 && <p className="text-sm break-words">EPL {partners.length === 1 ? "partner" : "partners"}: {partners.map(({ name }) => name).join(", ")}</p>}
         </div>
         {mine && <TeamDialog page={page} team={team} />}
       </div>

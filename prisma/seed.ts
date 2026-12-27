@@ -350,7 +350,7 @@ async function seedBadges(): Promise<number> {
 }
 
 /** Two made-up web dev teams and one of data science in spring, and one of web dev in fall. Maya is on the first and the last, and someone left the first. */
-async function seedTeams(cohortId: string): Promise<number> {
+async function seedTeams(cohortId: string, /** Follows the first team. */ partnerId: string): Promise<number> {
   const fellows = await db.cohortMembership.findMany({ where: { cohortId, role: Role.FELLOW, droppedAt: null, user: { email: { endsWith: "@example.com" } } }, orderBy: { user: { email: "asc" } }, select: { userId: true, tracks: { select: { track: true, semester: { select: { term: true } } } }, user: { select: { githubLogin: true } } } });
   const section = await db.section.findFirst({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, slug: "friday" }, select: { id: true } });
   const semesters = await db.semester.findMany({ where: { cohortId }, select: { id: true, term: true } });
@@ -359,15 +359,16 @@ async function seedTeams(cohortId: string): Promise<number> {
   const web = mayaFirst(inTrack("SPRING", "WEB_DEV"));
   const data = inTrack("SPRING", "DATA_SCIENCE");
   const teams = [
-    { name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", people: web.slice(0, 5) },
+    { name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5), partner: true },
     { name: "Paper Boats", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9) },
     { name: "Slow Trains", term: "SPRING" as const, track: "DATA_SCIENCE" as const, sectionId: null, project: "Which subway delays cost students the most time", projectUrl: null, people: data.slice(0, 4) },
     { name: "Lost Umbrellas", term: "FALL" as const, track: "WEB_DEV" as const, sectionId: null, project: "Find what you left on the train", projectUrl: null, people: mayaFirst(inTrack("FALL", "WEB_DEV")).slice(0, 4) },
   ];
   const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
-  for (const { people, name, term, ...team } of teams) {
+  for (const { people, name, term, partner = false, ...team } of teams) {
     const semesterId = semesters.find((one) => one.term === term)!.id;
     const { id: teamId } = await db.team.upsert({ where: { semesterId_name: { semesterId, name } }, update: {}, create: { cohortId, semesterId, name, ...team } });
+    if (partner) await db.teamPartner.upsert({ where: { teamId_userId: { teamId, userId: partnerId } }, update: {}, create: { teamId, userId: partnerId, cohortId } });
     if ((await db.teamMember.count({ where: { teamId } })) > 0) continue;
     await db.teamMember.createMany({ data: people.map(({ userId }, index) => ({ teamId, userId, joinedAt: day(20), leftAt: name === "Night Owls" && index === 4 ? day(6) : null })) });
   }
@@ -690,7 +691,7 @@ async function main(): Promise<void> {
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);
-  const teams = await seedTeams(cohort.id);
+  const teams = await seedTeams(cohort.id, users.epl.id);
 
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
   console.log("seed ok:", {

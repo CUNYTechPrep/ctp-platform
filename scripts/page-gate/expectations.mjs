@@ -164,6 +164,9 @@ export const PAGES = {
       { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
     ],
   },
+  "/partner/teams": {
+    variants: [{ name: "the teams a partner is linked to", path: "/partner/teams", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }],
+  },
   "/partner": {
     variants: [
       // The gate has no router, so it says the account can't be reached. The stories have the rest.

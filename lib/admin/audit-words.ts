@@ -201,7 +201,7 @@ const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, targ
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
-const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
@@ -262,6 +262,8 @@ const WORDS: Record<string, Words> = {
   "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },
   "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.partner_added": { say: ({ target, fields }) => [" linked ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.partner_removed": { say: ({ target, fields }) => [" ended the link of ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "router_key.team_set": { say: ({ fields }) => (textIn(fields, "to") ? [" gave a key to the team ", textIn(fields, "to")!] : [" took a key off the team ", textIn(fields, "from") ?? "that had it"]), details: (about) => [...linked(about), ...(textIn(about.fields, "to") ? detail("Team before", textIn(about.fields, "from")) : [])] },
   "router_key.given": { say: did("linked a key to"), details: linked },
   "router_key.taken_off": { say: did("unlinked a key from"), details: linked },

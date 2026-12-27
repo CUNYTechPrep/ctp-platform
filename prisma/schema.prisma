@@ -468,16 +468,20 @@ model Team {
   /// What they build, in a few words.
   project    String   @default("")
   projectUrl String?
+  /// Its code: https://github.com/owner/name
+  repoUrl    String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  cohort   Cohort       @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  semester Semester     @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
-  section  Section?     @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  cohort   Cohort        @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester Semester      @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  section  Section?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   members  TeamMember[]
+  partners TeamPartner[]
   keys     RouterKey[]
 
   @@unique([semesterId, name])
+  @@unique([id, cohortId])
   @@index([cohortId])
   @@index([sectionId])
   @@map("teams")
@@ -497,6 +501,21 @@ model TeamMember {
   @@index([teamId])
   @@index([userId])
   @@map("team_members")
+}
+
+/// An EPL partner who follows a team of a cohort they work with. It ends with their place in the cohort.
+model TeamPartner {
+  teamId    String
+  userId    String
+  cohortId  String
+  createdAt DateTime @default(now())
+
+  team  Team          @relation(fields: [teamId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  place PartnerCohort @relation(fields: [userId, cohortId], references: [userId, cohortId], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([userId, cohortId])
+  @@map("team_partners")
 }
 
 model CohortMembership {
@@ -531,8 +550,9 @@ model PartnerCohort {
   cohortId  String
   createdAt DateTime @default(now())
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  cohort Cohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cohort Cohort        @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  teams  TeamPartner[]
 
   @@id([userId, cohortId])
   @@index([cohortId])
