@@ -47,6 +47,8 @@ CLASSROOM_ROUTER_LIMITS_TOKEN=
 # Lets staff set the accounts behind the router at /admin/tokens/backends, and EPL partners their own limit. The router's own token for that.
 CLASSROOM_ROUTER_BACKENDS_TOKEN=
 
+# Lets Admins choose the voices of apps at /admin/tokens/voices. The router's own token for that.
+CLASSROOM_ROUTER_VOICES_TOKEN=
 # What Cloudflare bills, at /admin/tokens/billing (docs/billing.md). The account's id, and a token that has only Billing Read. The page says it isn't connected when one is empty.
 CLOUDFLARE_BILLING_ACCOUNT_ID=
 CLOUDFLARE_BILLING_TOKEN=

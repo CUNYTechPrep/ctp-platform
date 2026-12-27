@@ -13,7 +13,7 @@ export type Refused = { ok: false; status: 403 | 404 | 409 | 422 | 502 | 503; me
 export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[]; /** Whose keys don't use the backend anymore, after a new owner. */ stops?: string[] } | Refused;
 
 /** The list of keys is the address in the settings, and the rest is next to it. */
-export const nextToKeys = (router: Router | null, name: "limits" | "backends" | "usage") => (router && /\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, `/${name}`) : null);
+export const nextToKeys = (router: Router | null, name: "limits" | "backends" | "usage" | "voices") => (router && /\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, `/${name}`) : null);
 export const ofKey = (router: Router, routerId: string, name: string) => `${router.url.replace(/\/+$/, "")}/${encodeURIComponent(routerId)}/${name}`;
 
 export const ask = (router: Router, address: string, timeout: number, fetcher: typeof fetch, body?: unknown, method = body ? "PUT" : "GET") =>

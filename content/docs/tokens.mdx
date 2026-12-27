@@ -12,6 +12,7 @@ Tokens are pieces of words, and they're what the models cost. **Out** costs more
 - **Usage** has what the keys used, for each model, person or key.
 - **Keys** has who has which key. Create one there, or stop one.
 - **Limits** has how much one key can use.
+- **Voices** has the voices that fellows' apps can speak with.
 - **Model backends** has [who owns what, and its limits](/docs/model-accounts).
 - **Billing** has what Workers AI costs and what each model backend used. You see it if an Admin gave you that.
 - **Homework AI** has the help from Claude in the homework.
@@ -116,6 +117,17 @@ If all keys could then spend more than a backend has, nothing is saved, and you 
 **Claude models, for the whole month** is the most a key can spend on chat with the Claude models in a month. The other one is for an hour.
 
 To give one key its own limits, press **Limits** next to it. An empty box is the limit for every key. A key that has some shows **Own limits** in the table, with the ones that are different.
+
+## Voices
+
+[Voices](/admin/tokens/voices) is for Admins. An app asks for a voice by its **name** on this list, and one that names none gets the **default**.
+
+- **Add voice** has the voices in our ElevenLabs account. Press **Listen** to hear one. You can also type a voice's id, but nobody checks it, and some voices cost more credits.
+- **Make default** changes what apps without a name speak with.
+- **Rename** and **Remove** stop apps that still ask for the old name, so tell fellows first.
+- **Use the router's own list** takes back everything that staff changed.
+
+You say why each time, and the [audit log](/docs/audit-log#notes) keeps that. Apps follow within a minute.
 
 ## Tokens in one request
 

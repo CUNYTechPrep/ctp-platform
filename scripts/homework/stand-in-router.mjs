@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
 import { makeBackends, usageReport } from "./stand-in-backends.mjs";
+import { answerVoices } from "./stand-in-voices.mjs";
 
 const PORT = Number(process.env.PORT ?? 8790);
 
@@ -176,6 +177,7 @@ createServer(async (request, response) => {
     };
     return change(request, response, apply, () => ({ limits: LIMITS, tokens: TOKENS, changed: null }));
   }
+  if (answerVoices(request, response, path, body)) return;
   if (["GET", "PUT"].includes(request.method) && path === "/admin/backends") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     return request.method === "GET" ? response.end(JSON.stringify(backends.show())) : change(request, response, () => backends.set(JSON.parse(body)), backends.show);

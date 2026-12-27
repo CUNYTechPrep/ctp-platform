@@ -158,6 +158,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_VOICES_TOKEN` | Only for the voices that apps can speak with. The router's token for that, which the router calls `ADMIN_VOICES_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - `/admin/tokens/billing` adds up the same estimates for each account at Anthropic, next to what Cloudflare bills: [billing.md](billing.md)
@@ -276,6 +277,18 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
   accounts or the limit `claude_month` before
 - **Limits** next to a key sets limits for that one, with a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/limits`. The audit log gets
   `router_key.limits_change_asked`, and then `router_key.limits_changed` or `router_key.limits_change_refused`
+
+### The voices of apps
+
+`/admin/tokens/voices` sets which ElevenLabs voices apps can speak with, and the default. Only Admins open it (`router.voices`).
+`lib/ai/router-voices.ts` asks the router with `CLASSROOM_ROUTER_VOICES_TOKEN`, next to the list of keys.
+
+- `GET /admin/voices` is the list now, and the router's own list. `GET /admin/voices/account` is what our ElevenLabs account has to pick from
+- `PUT /admin/voices` sends the whole list, or `null` for the router's own. We compare it with what the page showed first, so nobody undoes someone else's change
+- The audit log gets `router_voices.change_asked` before the router is asked, and then `router_voices.changed` or `router_voices.change_refused`
+- **What comes from ElevenLabs isn't trusted:** names are plain text without hidden characters, and a sample only has to be an `https` address, which a player loads when someone presses **Listen**
+- A typed id isn't checked by anyone. The page says so
+- Without the token, or on a router without voices, the page says that it isn't set up
 
 ### The model backends
 
