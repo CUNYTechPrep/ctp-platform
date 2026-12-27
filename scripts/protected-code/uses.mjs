@@ -171,7 +171,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   // anyway, and this says what to look at.
 
   const LOG = "lib/observability/log.ts";
-  const LOOKED_AT = new Set(["rowId", "routeName", "methodName", "routeTypeName"]);
+  const LOOKED_AT = new Set(["rowId", "routeName", "methodName", "routeTypeName", "slackCode"]);
   const IN_EFFECT = new Set(["useEffect", "useLayoutEffect", "useInsertionEffect", "addEventListener"]);
   const isClientFile = (file) => file.statements.some((each) => ts.isExpressionStatement(each) && ts.isStringLiteral(each.expression) && each.expression.text === "use client");
   const isOnAttribute = (node) => node && ts.isJsxExpression(node) && ts.isJsxAttribute(node.parent) && /^on[A-Z]/.test(node.parent.name.getText());
