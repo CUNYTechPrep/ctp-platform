@@ -148,7 +148,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const mayRead = (sectionId: string | null) => canReadSubmission(viewer, about(sectionId));
   if (!mayRead(item.sectionId)) return null;
 
-  const work = toWork(submission);
+  const work = toWork(submission, submission.item.diagrams);
   const section = item.section ?? sections.find((candidate) => canReadSection(viewer, candidate)) ?? sections[0];
   const due = section ? dueAt(section.classSessions, item.week) : null;
   const own = viewer.userId === submission.userId;

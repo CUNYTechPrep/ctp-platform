@@ -121,7 +121,7 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
     const at = messages.length;
     const earlier = messages.slice(-MAX_EARLIER).map((message) => ({ text: message.text, used: message.state === "used" }));
     // Only the newest one can go in, so an older one can't undo it by surprise.
-    setMessages((all) => [...all.map((message) => (message.state === "open" ? { ...message, state: "not-used" as const } : message)), { text: said, answer: null, state: "open" }]);
+    setMessages((all) => [...all.map((message) => (message.state === "open" ? { ...message, state: "not-used" as const } : message)), { text: said, answer: null, state: "open", system }]);
     setText("");
     mark(at, { answer: await onAsk(said, diagram, earlier) });
   }
@@ -169,7 +169,7 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
                 <DrawnChanges
                   answer={message.answer}
                   state={message.state}
-                  words={words}
+                  words={drawWords(message.system ?? system)}
                   diagram={diagram}
                   onUse={(next) => put(at, next)}
                   onDrop={() => {
@@ -192,7 +192,7 @@ export function DescribeDrawing({ title, system = false, diagram, kept, onAsk, o
             <Send aria-hidden="true" /> Draw it
           </Button>
           {messages.length > 0 && (
-            <Button type="button" size="sm" variant="outline" onClick={() => saveText(drawingChatFile({ title, turns: messages.map((message) => ({ said: message.text, reply: replyLines(message, words) })), now: new Date() }))}>
+            <Button type="button" size="sm" variant="outline" onClick={() => saveText(drawingChatFile({ title, turns: messages.map((message) => ({ said: message.text, reply: replyLines(message, system) })), now: new Date() }))}>
               <Download aria-hidden="true" /> Download this chat
             </Button>
           )}

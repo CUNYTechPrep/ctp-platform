@@ -41,7 +41,8 @@ const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
 export const PAGES = {
   "/": {
-    variants: [{ name: "home", path: "/", matrix: ALL_COMBOS, expect: everyone(page()) }],
+    // The sign-in, and there's no home page: a signed-in viewer is sent on to their dashboard.
+    variants: [{ name: "the start of the platform", path: "/", matrix: ALL_COMBOS, expect: { "signed-out": page(), fellow: redirect("/me"), partner: redirect("/me"), staff: redirect("/me") } }],
   },
   "/sign-in": {
     variants: [
@@ -351,7 +352,7 @@ export const APIS = [
     path: "/api/auth/sign-in/magic-link",
     expect: everyone(status(400)),
   },
-  // The gate sends no form, so this ends on the sign-in page, or on the home page for someone who's signed in.
+  // The gate sends no form, so this ends on the sign-in page, or on the dashboard for someone who's signed in.
   { route: "/api/sign-in-link", method: "POST", path: "/api/sign-in-link", expect: everyone(status(303)) },
   {
     route: "/api/dev/outbox",

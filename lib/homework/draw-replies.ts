@@ -11,7 +11,7 @@ const TABLE_WORDS = {
   example: "a books table with title and shelf_id. A shelves table with id and room. books.shelf_id points to shelves.id.",
   nothing: "There's nothing to draw in that yet. Say which tables you want and what goes in each one. Working out which ones you need is your part.",
   notYours: "That didn't turn into anything we can draw. Name each table and column the way you want it written. For an arrow, say what points at what, such as books.shelf_id points to shelves.id.",
-  cantDraw: "I can't draw all of that. I can draw tables, columns, primary keys, and arrows with a few words on them. Anything else can go in what you write under your drawing.",
+  cantDraw: "I can't draw all of that. I can draw tables, columns, primary keys, and arrows with a few words on them. Pieces such as a server go in a System diagram, which you can add next to this one. Anything else can go in what you write under your drawing.",
 };
 const SYSTEM_WORDS: typeof TABLE_WORDS = {
   example: "the browser sends a message to the chat server. The chat server saves the message in a database.",
@@ -22,14 +22,15 @@ const SYSTEM_WORDS: typeof TABLE_WORDS = {
 export const DONE = { used: "It's in your drawing.", "not-used": "Not used.", undone: "Undone." };
 
 export type DrawWords = typeof TABLE_WORDS;
-/** `system` is an exercise with pieces of a system, and not only tables. */
+/** `system` is a diagram with pieces of a system, and not only tables. */
 export const drawWords = (system: boolean): DrawWords => (system ? SYSTEM_WORDS : TABLE_WORDS);
 
 /** Why nothing can go in, when there are no changes. */
 export const noChanges = ({ cantDraw, leftOut }: Drawn, words: DrawWords) => (cantDraw ? words.cantDraw : leftOut ? words.notYours : words.nothing);
 
-/** A reply and what became of it, for the file. The page shows the same words. */
-export function replyLines({ answer, state }: DrawMessage, words: DrawWords): string[] {
+/** A reply and what became of it, for the file. The page shows the same words. `own` is for a message that doesn't say if it was about a system. */
+export function replyLines({ answer, state, system }: DrawMessage, own: boolean): string[] {
+  const words = drawWords(system ?? own);
   if (answer === null) return ["No answer yet."];
   if ("problem" in answer) return [answer.problem];
   if (answer.changes.length === 0) return [noChanges(answer, words)];

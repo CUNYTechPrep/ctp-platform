@@ -5,6 +5,7 @@
 import { z } from "zod";
 
 import { MAX_ARROWS, MAX_PIECES } from "./design-limits";
+import { DIAGRAM_TYPES } from "./diagram-types";
 
 export const DIAGRAM_MAX_BYTES = 100_000;
 
@@ -44,7 +45,7 @@ const edgeSchema = z.object({
 
 /** Unknown fields are dropped, so sizes and styles never reach the database. */
 export const diagramSchema = z
-  .object({ nodes: z.array(nodeSchema).max(MAX_PIECES), edges: z.array(edgeSchema).max(MAX_ARROWS) })
+  .object({ /** What a fellow draws. An app map has none. */ type: z.enum(DIAGRAM_TYPES).optional(), nodes: z.array(nodeSchema).max(MAX_PIECES), edges: z.array(edgeSchema).max(MAX_ARROWS) })
   .superRefine((diagram, context) => {
     const ids = new Set<string>();
     for (const node of diagram.nodes) {

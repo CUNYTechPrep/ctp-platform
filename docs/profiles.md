@@ -88,7 +88,7 @@ Everything private to the person who's signed in. There's no id in the address, 
 
 | Page | Has | For |
 | --- | --- | --- |
-| `/me` | Their account, how they sign in, a card for each role (`lib/dashboard/role-cards.ts`) and their teams | Everyone |
+| `/me` | Their account, how they sign in, a card for each role (`lib/dashboard/role-cards.ts`), their teams, and a note when an EPL partner owns the backend their key uses | Everyone |
 | `/me/homework` | What's still to do, and what they turned in | A fellow, also one who was dropped |
 | `/me/ai-help` | What they used of Claude's help and what's left | A fellow in a section |
 | `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |

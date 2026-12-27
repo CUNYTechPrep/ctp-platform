@@ -3,6 +3,7 @@
 
 import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import type { Diagram } from "./diagram";
+import type { DiagramType } from "./diagram-types";
 import { isTheirs, type ChatLine } from "./interview-state";
 import { MAX_ANSWER_WORDS, MAX_QUESTION_WORDS, replyProblems, stillUnsaid, type ReplyKind } from "./reply-rules";
 import type { StaffNotes } from "./staff-notes";
@@ -52,6 +53,7 @@ const DRAWS = (what: string) => `Next to this chat is their drawing, and a tool 
 - "What should I draw?" is theirs to decide. Set draw to false and ask them something about the problem that gets them going. Never name or suggest a ${what} they didn't name.
 - They can have a few diagrams, and <open_diagram> is the number of the one they're looking at. diagram is the number of the one their message is about: the open one, unless they name another by its number, its place ("the first one") or its title. When they name one and it isn't clear which, set diagram to 0 and draw to false, and ask which one they mean.
 - You can't add or remove a diagram. When they ask for that, set draw to false and say that there's a button for it next to the diagrams.
+- <work> says for each diagram if it's for tables or for a system. One for tables shows only tables, their columns and arrows between them. One for a system shows pieces such as a server, a cache or a queue, and tables too. When what they want drawn is a piece of a system and the diagram is for tables, set draw to false. Say that this one is for tables, and that the button next to the diagrams adds one for a system, unless they have one already.
 - When you can't tell, set draw to false, answer, and ask if they want it drawn.
 - A message that answers a question of yours, such as why they picked something, is only drawn when it also tells you to change the drawing or names something new in their design.
 What <work> says is in their drawing now. <not_in_drawing> has the last changes the tool showed, which they didn't put in.`;
@@ -78,7 +80,7 @@ export type InterviewQuestion = {
   /** The closing question that this message comes after. An answer to the first gets the second one, and an answer to the last ends the interview. */
   answering?: "first" | "last" | null;
   /** What they can draw next to the chat, if anything. */
-  draws?: "tables" | "system" | null;
+  draws?: DiagramType | null;
   /** Changes they were shown last and didn't put in. */
   notPutIn?: string[];
   /** What changed in their work since their last line, by the page. */

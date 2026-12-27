@@ -19,7 +19,7 @@ function describeAnswer({ title, diagram, explanation }: DesignAnswer, index: nu
   const joined = new Set(diagram.edges.flatMap(({ source, target }) => [source, target]));
   const alone = diagram.nodes.length > 1 ? diagram.nodes.filter(({ id }) => !joined.has(id)).map(({ data }) => data.label) : [];
   return [
-    `Diagram ${index + 1}${title.trim() ? `: ${title.trim()}` : ""}`,
+    `Diagram ${index + 1}${diagram.type ? ` (${diagram.type})` : ""}${title.trim() ? `: ${title.trim()}` : ""}`,
     ...(boxes.length > 0 ? [`Boxes: ${boxes.join(", ")}`] : []),
     ...diagram.nodes.filter(isTable).map(({ data }) => `Table ${data.label}: ${columnsInWords(data)}`),
     ...arrows.map((arrow) => `- ${arrow}`),
