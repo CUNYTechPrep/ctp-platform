@@ -28,5 +28,8 @@ export function keysSeenBy(who: Who, holders: KeyHolder[]): KeysSeen {
   return { all: false, called: calledBy(who), people, sees: (routerId) => theirs.has(routerId) || (!linked.has(routerId) && can(who, "keys.staff")) };
 }
 
+/** What the Keys page lists. */
+export const keysInWords = ({ all, called }: Pick<KeysSeen, "all" | "called">) => (all ? "Who has which key, and what it used this month." : `${called.charAt(0).toUpperCase()}${called.slice(1)}, and what each used this month.`);
+
 export const codeUseSeen = (use: CodeUse, { sees }: KeysSeen): CodeUse => (use.state === "ok" ? { ...use, keys: use.keys.filter(({ id }) => sees(id)), models: use.models.filter(({ id }) => sees(id)) } : use);
 export const usageSeen = (usage: RouterUsage, { sees }: KeysSeen): RouterUsage => (usage.state === "ok" ? { ...usage, rows: usage.rows.filter(({ keyId }) => sees(keyId)) } : usage);

@@ -65,6 +65,11 @@ Fonts are bundled from npm with `@fontsource-variable/inter` (body, `--font-sans
 `@fontsource-variable/jetbrains-mono` (code, `--font-mono`). Nothing is loaded from
 a CDN or Google Fonts. Ligatures are off in code, so `!=` looks like what was typed.
 
+## Logo
+
+The CTP logo is in `public/` in three sizes, made from one 868 x 868 file: `ctp-logo.png` for the menu bar, `favicon.ico`
+(16, 32 and 48) and `apple-touch-icon.png`. Don't redraw or crop it. It has the name in it, so next to the name it gets an empty `alt`.
+
 ## Role colours
 
 Each role that comes with an account has `--role-<name>` and `--role-<name>-foreground`, exposed as
