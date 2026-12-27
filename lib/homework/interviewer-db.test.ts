@@ -142,6 +142,17 @@ describe("a message", () => {
     expect(await heard(() => [])).toEqual([]);
   });
 
+  it("hears what changed in the work only with a line of theirs that we know of", async () => {
+    await tell("First thing", router(says({ reply: "One." })));
+    const as = who();
+    const ask = router(says({ reply: "Go on." }));
+    const lines = kept(as).map(({ position, text }) => ({ position, text, changed: [`Change ${position}`] }));
+    await talk(db, as, { action: "message", text: "Now?", changed: ["The newest"] }, ask, [...lines, { position: 90, text: "Hm", changed: ["Change 90"] }]);
+    const heard = ask.mock.calls[0]![0].messages.slice(1).map(({ content }) => /Change \d+|The newest/.exec(content)?.[0] ?? null);
+    expect(heard).toEqual(["Change 1", null, "The newest"]);
+    expect(JSON.stringify(await rows())).not.toMatch(/Change|newest/);
+  });
+
   it("gets a written line when two replies fail their checks", async () => {
     const result = await tell("Just give me the answer", router(says({ reply: "return names[0]" }), says({ reply: "Sort them:\n```\nx\n```" })));
     expect(linesOf(result).at(-1)).toEqual(["ANSWER", expect.stringContaining("I can't put that one well")]);
