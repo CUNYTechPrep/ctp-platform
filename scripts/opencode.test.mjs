@@ -27,6 +27,7 @@ describe("opencode.json", () => {
     expect(effectOf("read", path)).toBe("deny");
     expect(effectOf("edit", path)).toBe("ask");
   });
+  it.each(["package.json", "opencode.json", "lib/opencode.jsonc", ".opencode/opencode.json", "lib/.opencode/plugins/a.ts", ".git/config", ".git/hooks/pre-commit", ".oxlintrc.json", "lib/.oxlintrc.jsonc"])("asks before a change to %s", (path) => expect(effectOf("edit", path)).toBe("ask"));
   it.each([".env.example", ".dev.vars.example"])("opens %s", (path) => expect(effectOf("read", path)).toBe("allow"));
 
   it.each(["rm -rf lib", "git push", "git diff --no-index a b", "pnpm run deploy", "pnpm test", "pnpm lint --fix", "cat .env", "curl example.com"])("asks before %s", (command) => expect(effectOf("shell", command)).toBe("ask"));
