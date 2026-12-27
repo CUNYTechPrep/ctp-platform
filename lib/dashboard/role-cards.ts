@@ -24,7 +24,7 @@ const CARDS: Record<Role, Omit<RoleCard, "key" | "title">> = {
   },
   MENTOR: { about: "Find fellows, and the others in CTP.", links: [DIRECTORY, HELP] },
   ALUMNI: { about: "Find people from your cohort, and the others in CTP.", links: [DIRECTORY, HELP] },
-  EPL_PARTNER: { about: "Find people in CTP.", links: [DIRECTORY, HELP] },
+  EPL_PARTNER: { about: "The Claude account you pay for, and the people in CTP.", links: [{ href: "/partner", text: "Your Claude account" }, DIRECTORY, HELP] },
 };
 
 export function roleCards(roles: readonly Role[], viewer: HomeworkViewer): RoleCard[] {

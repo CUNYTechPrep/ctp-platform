@@ -181,8 +181,8 @@ preview shows before upload, and the header and public profile update after it.
 
 `/admin` is for `STAFF` only, except `/admin/homework`, which is for homework instructors
 ([homework.md](homework.md#who-sees-what)). Each page checks the role on the server (signed-out
-visitors go to `/sign-in`, other roles get a 403), and so does each staff route under
-`app/api/admin/` (401 when signed out, 403 for other roles). The header link is a convenience, not a guard. The Tokens page is in [ai.md](ai.md#what-it-used), and the audit log in [data-model.md](data-model.md#audit-log).
+visitors go to `/sign-in`, other roles get a 403), and so does each invitation route under
+`app/api/admin/` (401 when signed out, 403 for other roles). The header link is a convenience, not a guard.
 
 ### Invitations (`/admin/invitations`)
 
@@ -227,7 +227,7 @@ visitors go to `/sign-in`, other roles get a 403), and so does each staff route 
 - **Audit.** Every create writes `invitation.created`, and every revoke writes
   `invitation.revoked`, in the same transaction as the change. Every email writes
   `invitation.emailed` once it is sent. Metadata holds the
-  role and the target, and for a new invitation also the expiry. Revoke uses a conditional update, so a
+  role, the target and the expiry. Revoke uses a conditional update, so a
   concurrent accept or revoke makes it fail cleanly.
 
 ### People (`/admin/people`)
@@ -285,8 +285,6 @@ is a second layer.
 | Reading a CSV file | `lib/invitations/csv.test.ts` | unit |
 | CSV upload, invitation emails and their links | `lib/invitations/invite-many.test.ts` | integration (local Postgres) |
 | Invitation create, revoke, audit rows | `lib/invitations/invitations.test.ts` | integration (local Postgres) |
-| Badges | `lib/badges/badges.test.ts`, `lib/badges/badges-db.test.ts` | unit, integration |
-| Changing roles, removing an account | `lib/admin/roles-db.test.ts`, `lib/admin/remove-account-db.test.ts` | integration (local Postgres) |
 
 The integration tests run in [a database of their own](data-model.md#the-tests-own-database).
 They create their fixtures with a per-run suffix and delete them in `afterAll`. The

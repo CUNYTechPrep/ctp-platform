@@ -5,7 +5,8 @@ import { Award, ChartColumn, Mail, ScrollText, Users } from "lucide-react";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
+import { can } from "@/lib/permissions";
 
 export const metadata: Metadata = {
   title: "Admin | CTP Engineering Platform",
@@ -16,30 +17,35 @@ export const dynamic = "force-dynamic";
 const SECTIONS = [
   {
     href: "/admin/invitations",
+    needs: "people.invite",
     title: "Invitations",
     body: "Invite people by email or GitHub login, choose their role and cohort, and revoke invitations that are still pending.",
     icon: Mail,
   },
   {
     href: "/admin/people",
+    needs: "people.view",
     title: "People",
     body: "Everyone with an account: role, status and cohort, with a link to each profile and each fellow's AI help.",
     icon: Users,
   },
   {
     href: "/admin/badges",
+    needs: "badges.give",
     title: "Badges",
     body: "Give fellows their FE level and the badges for the roles they took on, or take one away.",
     icon: Award,
   },
   {
     href: "/admin/tokens",
+    needs: "tokens.view",
     title: "Tokens",
     body: "What the models used, every key and its limits, the accounts that pay, and Claude's help in the homework.",
     icon: ChartColumn,
   },
   {
     href: "/admin/audit",
+    needs: "audit.view",
     title: "Audit log",
     body: "Who changed what, and when: roles, invitations, badges, homework, sections and router keys.",
     icon: ScrollText,
@@ -48,13 +54,13 @@ const SECTIONS = [
 
 // Staff only. Redirects when signed out and shows the 403 page for any other role.
 export default async function AdminPage() {
-  await requireRole("/admin", "STAFF");
+  const { user } = await requirePermission("/admin", "admin.open");
 
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title="Admin" description="Staff tools for the engineering platform." />
       <div className="grid gap-6 md:grid-cols-2">
-        {SECTIONS.map((section) => (
+        {SECTIONS.filter(({ needs }) => can(user, needs)).map((section) => (
           <Card key={section.href}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

@@ -11,6 +11,7 @@
 // - PRIVATE: only the owner and staff.
 
 import type { Role } from "../roles";
+import { can } from "../permissions";
 
 export const PROFILE_VISIBILITIES = ["PUBLIC", "PLATFORM", "PRIVATE"] as const;
 export type ProfileVisibility = (typeof PROFILE_VISIBILITIES)[number];
@@ -35,7 +36,7 @@ export type ProfileOwner = { userId: string; visibility: ProfileVisibility };
 
 export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
   if (viewer && viewer.userId === profile.userId) return true;
-  if (viewer?.roles.includes("STAFF")) return true;
+  if (can(viewer, "profiles.all")) return true;
   switch (profile.visibility) {
     case "PUBLIC":
       return true;
@@ -54,7 +55,7 @@ export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
 export function visibleProfilesWhere(viewer: Viewer): {
   OR?: Array<{ visibility: { in: ProfileVisibility[] } } | { userId: string }>;
 } {
-  if (viewer?.roles.includes("STAFF")) return {};
+  if (can(viewer, "profiles.all")) return {};
   const visibilities: ProfileVisibility[] = ["PUBLIC"];
   if (viewer && viewer.roles.length > 0) visibilities.push("PLATFORM");
   const clauses: Array<{ visibility: { in: ProfileVisibility[] } } | { userId: string }> = [

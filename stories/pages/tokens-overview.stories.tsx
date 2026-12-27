@@ -29,7 +29,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Everything: Story = {
   render: (args) => (
-    <TokensFrame current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit.">
+    <TokensFrame who={{ roles: ["STAFF"] }} current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit.">
       <OverviewView {...args} />
     </TokensFrame>
   ),

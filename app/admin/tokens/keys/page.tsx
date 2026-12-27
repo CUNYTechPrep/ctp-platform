@@ -7,8 +7,9 @@ import { canCheck } from "@/lib/ai/limit-names";
 import { getBackends } from "@/lib/ai/router-backends";
 import { listKeyHolders } from "@/lib/ai/router-keys";
 import { readRouterLimits } from "@/lib/ai/router-limits";
-import { requireRole, withViewer } from "@/lib/auth/session";
+import { requirePermission, withViewer } from "@/lib/auth/session";
 import { readRuntimeEnv } from "@/lib/env";
+import { can } from "@/lib/permissions";
 
 import { CodeUseView } from "../code-use-view";
 import { TokensFrame } from "../tokens-frame";
@@ -18,15 +19,16 @@ export const metadata: Metadata = { title: "Keys | Tokens | CTP Engineering Plat
 export const dynamic = "force-dynamic";
 
 export default async function KeysPage() {
-  await requireRole("/admin/tokens/keys", "STAFF");
+  const { user } = await requirePermission("/admin/tokens/keys", "tokens.view");
   const now = new Date();
   const env = await readRuntimeEnv();
   const [people, use, limits, backends] = await Promise.all([withViewer((_session, db) => listKeyHolders(db, now)), getCodeUse(), readRouterLimits(routerWith(env, "CLASSROOM_ROUTER_LIMITS_TOKEN")), getBackends()]);
   // An older router has no limits for one key, and can't say what a change would do.
   const checks = canCheck(limits);
+  const keys = can(user, "keys.manage");
   return (
-    <TokensFrame current="/admin/tokens/keys" title="Keys" description="Who has which key, and what it used this month. Create a key here, or stop one.">
-      <CodeUseView use={use} people={people} now={now} canCreate={keyMaker(env) !== null} canStop={routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null} prompt={(limits.state === "ok" && limits.tokens?.find(({ name }) => name === "prompt")) || null} limits={checks && limits.state === "ok" ? limits.limits : null} room={{ CODE: roomFor(backends, "claude_code") ?? undefined, MODELS: roomFor(backends, "claude") ?? undefined }} checks={checks || backends.state === "ok"} />
+    <TokensFrame who={user} current="/admin/tokens/keys" title="Keys" description="Who has which key, and what it used this month. Create a key here, or stop one.">
+      <CodeUseView use={use} people={people} now={now} canCreate={keys && keyMaker(env) !== null} canStop={keys && routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null} canLink={keys} prompt={(keys && limits.state === "ok" && limits.tokens?.find(({ name }) => name === "prompt")) || null} limits={keys && checks && limits.state === "ok" ? limits.limits : null} room={{ CODE: roomFor(backends, "claude_code") ?? undefined, MODELS: roomFor(backends, "claude") ?? undefined }} checks={checks || backends.state === "ok"} />
     </TokensFrame>
   );
 }

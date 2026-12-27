@@ -15,6 +15,7 @@ import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
 import { rolesOf, type Role } from "../roles";
+import { can } from "../permissions";
 
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
@@ -57,7 +58,7 @@ export function viewerFrom(userId: string, roles: readonly Role[] | null, rows: 
   return {
     userId,
     onlyReviews,
-    ...(roles?.includes("STAFF") ? { isStaff: true } : {}),
+    ...(roles && can({ roles }, "people.closed") ? { isStaff: true } : {}),
     places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
   };
 }

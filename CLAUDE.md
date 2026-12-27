@@ -72,6 +72,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema. Never edit an applied migration; CI checks order and drift. Shared paths need a code owner's review (`.github/CODEOWNERS`). See `docs/migrations.md`.
 - **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
 - **People can have several roles.** Check `session.user.roles`, or `rolesOf()` for a database row, never `role` on its own. Find people with `hasRole()`. Roles change only through `lib/admin/roles.ts`.
+- **Staff checks ask for a permission, never for a role.** Use `requirePermission` in a page, `withPermission` in a route and `can` anywhere else, with a name from `lib/permissions.ts`. A test fails for an admin page or route without one. See `docs/permissions.md`.
 - **No secrets in code, logs or responses.**
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging, previews and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.

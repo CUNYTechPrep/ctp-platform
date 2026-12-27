@@ -1,4 +1,4 @@
-import { withStaff } from "@/lib/admin/staff-request";
+import { withPermission } from "@/lib/admin/staff-request";
 import { forgetCodeUse } from "@/lib/ai/classroom-router-usage";
 import { routerWith } from "@/lib/ai/create-router-key";
 import { promptLimitSchema, savePromptLimit } from "@/lib/ai/router-limits";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 // PUT /api/admin/router-keys/prompt-limit: staff only. Lets one key send longer prompts than the others.
 export async function PUT(request: Request) {
-  return withStaff(request, async ({ db, actorId }) => {
+  return withPermission(request, "keys.manage", async ({ db, actorId }) => {
     const parsed = promptLimitSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Pick a key, and type a whole number of tokens.");
     const result = await savePromptLimit(db, routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_LIMITS_TOKEN"), { actorId, ...parsed.data });

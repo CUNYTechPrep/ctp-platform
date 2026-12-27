@@ -9,6 +9,7 @@ import type { CodeSpend, CodeUse, ModelKey } from "./code-use";
 import { keysOf, type KeyKind } from "./router-keys";
 import { loadOwnTokens } from "./token-use";
 import type { HomeworkTokens } from "./tokens";
+import { can } from "../permissions";
 
 export type HelpUse = {
   /** Whether it's the reader's own. */
@@ -22,7 +23,7 @@ export type HelpUse = {
 };
 type Reader = { id: string; roles: readonly Role[] };
 
-export const maySeeHelpUse = (reader: Reader | null, fellowId: string) => reader !== null && (reader.id === fellowId || reader.roles.includes("STAFF"));
+export const maySeeHelpUse = (reader: Reader | null, fellowId: string) => reader !== null && (reader.id === fellowId || can(reader, "help.view"));
 
 /** Whether loadHelpUse has anything for this reader, without loading it. */
 export async function hasHelpUse(db: Db, reader: Reader | null, fellowId: string, now: Date): Promise<boolean> {

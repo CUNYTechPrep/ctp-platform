@@ -11,6 +11,7 @@ import { hasHomeworkFeed, loadHomeworkFeed, type HomeworkFeed } from "../homewor
 import { findProfile } from "../profiles/service";
 import { canViewProfile } from "../profiles/visibility";
 import type { Role } from "../roles";
+import { can } from "../permissions";
 
 export type Reader = { id: string; roles: readonly Role[]; githubLogin: string | null };
 
@@ -18,7 +19,7 @@ export type Reader = { id: string; roles: readonly Role[]; githubLogin: string |
 export async function openProfile(db: Db, reader: Reader | null, publicId: string) {
   const row = await findProfile(db, publicId);
   if (!row || !canViewProfile(reader && { userId: reader.id, roles: reader.roles }, row)) return null;
-  if (row.user.status !== "ACTIVE" && !reader?.roles.includes("STAFF")) return null;
+  if (row.user.status !== "ACTIVE" && !can(reader, "profiles.all")) return null;
   return row;
 }
 

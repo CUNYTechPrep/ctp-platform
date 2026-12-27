@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { requireRole, withViewer } from "@/lib/auth/session";
+import { requirePermission, withViewer } from "@/lib/auth/session";
 import { BADGES_PAGE_SIZE, listBadgeHolders } from "@/lib/badges/service";
 
 import { BadgesView, badgesHref } from "./badges-view";
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function BadgesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireRole("/admin/badges", "STAFF");
+  await requirePermission("/admin/badges", "badges.give");
   const params = await searchParams;
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
   const q = first(params.q).trim().slice(0, 80);

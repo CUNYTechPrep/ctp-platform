@@ -1,5 +1,5 @@
 import { removeAccount, removeAccountSchema } from "@/lib/admin/remove-account";
-import { withStaff } from "@/lib/admin/staff-request";
+import { withPermission } from "@/lib/admin/staff-request";
 import { routerWith } from "@/lib/ai/create-router-key";
 import { forgetRouter } from "@/lib/ai/router-answer";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
@@ -12,7 +12,7 @@ const CODES = { 403: "forbidden", 404: "not_found", 409: "conflict", 502: "unava
 
 // POST /api/admin/people/remove: staff only. Turns off someone's router keys and closes their account.
 export async function POST(request: Request) {
-  return withStaff(request, async ({ db, actorId }) => {
+  return withPermission(request, "people.remove", async ({ db, actorId }) => {
     const parsed = removeAccountSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Pick whose account to remove.");
     const [env, pictures] = await Promise.all([readRuntimeEnv(), avatarStoreFromEnv()]);
