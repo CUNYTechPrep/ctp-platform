@@ -35,6 +35,8 @@ const ROLE_SWATCHES: Record<Role, { token: string; className: string }> = {
   ALUMNI: { token: "role-alumni", className: "bg-role-alumni text-role-alumni-foreground" },
   STAFF: { token: "role-staff", className: "bg-role-staff text-role-staff-foreground" },
   EPL_PARTNER: { token: "role-epl-partner", className: "bg-role-epl-partner text-role-epl-partner-foreground" },
+  INSTRUCTOR: { token: "role-instructor", className: "bg-role-instructor text-role-instructor-foreground" },
+  TA: { token: "role-ta", className: "bg-role-ta text-role-ta-foreground" },
 };
 
 function Swatch({ name, className }: { name: string; className: string }) {

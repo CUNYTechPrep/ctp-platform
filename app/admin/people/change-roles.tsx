@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { roleChangeProblem, sameRoles, signInNote, STAFF_NOTE } from "@/lib/admin/role-change";
 import { ROLES, ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
+import { isTeachingRole } from "@/lib/teaching";
 
 import { saveRoles } from "./save-roles";
 import { askWhatGoes, TakeOffStaff } from "./take-off-staff";
@@ -101,7 +102,7 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
               <DialogDescription>They can open whatever any of their roles allows. A change counts from the next page they open.</DialogDescription>
             </DialogHeader>
             <ul className="flex flex-col gap-3">
-              {ROLES.map((role) => (
+              {ROLES.filter((role) => !isTeachingRole(role)).map((role) => (
                 <li key={role} className="flex items-center gap-3">
                   <Checkbox
                     id={`role-${id}-${role}`}
@@ -114,6 +115,7 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
                 </li>
               ))}
             </ul>
+            {from.some(isTeachingRole) ? <p className="text-sm text-muted-foreground">Instructor and TA are under Teaching.</p> : null}
             {isSelf && from.includes("STAFF") ? <p className="text-sm text-muted-foreground">Only someone else on staff can take your Staff role away.</p> : null}
             <p role="status" className="text-sm text-destructive empty:hidden">
               {problem}

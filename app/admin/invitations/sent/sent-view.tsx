@@ -6,8 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { InvitationView } from "@/lib/invitations/service";
 import { INVITATION_STATUSES, type InvitationStatus } from "@/lib/invitations/status";
-import type { Role } from "@/lib/roles";
+import { grantRefusal } from "@/lib/admin/scope";
+import { accessInWords } from "@/lib/admin/staff-access";
+import { teachingInWords } from "@/lib/admin/teaching-change";
+import { accessOf, teachingOf } from "@/lib/invitations/extras";
+import type { Who } from "@/lib/permissions";
+import { isTeachingRole } from "@/lib/teaching";
 
+import { ChangeGrant } from "../change-grant";
 import { InvitationsFrame } from "../invitations-frame";
 import { RevokeInvitationButton } from "../revoke-invitation-button";
 
@@ -17,6 +23,9 @@ const STATUS_LABELS: Record<InvitationStatus, string> = {
   revoked: "Revoked",
   expired: "Expired",
 };
+
+/** What it gives besides the role. */
+const goesWith = ({ role, extras }: InvitationView) => [role === "STAFF" ? accessInWords(accessOf(extras)) : "", teachingInWords(teachingOf(extras))].filter(Boolean);
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 
@@ -33,14 +42,14 @@ export type SentViewProps = {
   status: InvitationStatus | undefined;
   list: { total: number; page: number; rows: InvitationView[] };
   pageCount: number;
-  /** The roles that the one who looks can invite people for. */
-  gives: readonly Role[];
+  /** What the one who looks may do. */
+  actor: Who;
 };
 
 /** Every invitation, with a filter by status. */
-export function SentView({ status, list, pageCount, gives }: SentViewProps) {
+export function SentView({ status, list, pageCount, actor }: SentViewProps) {
   return (
-    <InvitationsFrame current="/admin/invitations/sent" title="Sent invitations" description="Every invitation that was made, whether or not it was emailed. An open one can be revoked.">
+    <InvitationsFrame current="/admin/invitations/sent" title="Sent invitations" description="Every invitation that was made, whether or not it was emailed. An open one can be changed or revoked.">
       <div className="flex min-w-0 flex-col gap-4">
         <nav aria-label="Filter by status" className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant={status ? "outline" : "secondary"} aria-current={status ? undefined : "page"}>
@@ -87,6 +96,7 @@ export function SentView({ status, list, pageCount, gives }: SentViewProps) {
                     </TableCell>
                     <TableCell>
                       <RoleBadge role={row.role} />
+                      {goesWith(row).map((words) => <p key={words} className="mt-1 max-w-56 text-sm whitespace-normal text-muted-foreground">{words}</p>)}
                     </TableCell>
                     <TableCell>{row.cohort?.name ?? "None"}</TableCell>
                     <TableCell>{row.organization?.name ?? "None"}</TableCell>
@@ -97,7 +107,12 @@ export function SentView({ status, list, pageCount, gives }: SentViewProps) {
                     <TableCell>{dateFormat.format(row.expiresAt)}</TableCell>
                     <TableCell>{row.invitedBy}</TableCell>
                     <TableCell className="text-right">
-                      {row.status === "pending" && gives.some((role) => role === row.role) ? <RevokeInvitationButton id={row.id} who={who} /> : null}
+                      {row.status === "pending" && grantRefusal(actor, { role: row.role, ...row.extras }) === null ? (
+                        <div className="flex justify-end gap-1">
+                          {(row.role === "STAFF" || isTeachingRole(row.role)) && <ChangeGrant id={row.id} who={who} role={row.role} extras={row.extras} actor={actor} />}
+                          <RevokeInvitationButton id={row.id} who={who} />
+                        </div>
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 );

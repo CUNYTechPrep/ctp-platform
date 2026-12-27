@@ -8,6 +8,7 @@ import { Toaster } from "../../components/ui/sonner";
 import { LAST_ADMIN } from "../../lib/admin/staff-access";
 import type { StaffLeaves } from "../../lib/admin/take-off-staff";
 import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
+import type { Teaching } from "../../lib/teaching";
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their roles changed since you opened this page." }, 409));
@@ -20,13 +21,14 @@ const leaves: StaffLeaves = {
   sections: [{ name: "Friday", cohort: "C12", role: "INSTRUCTOR" }],
   keys: 1,
   accounts: 0,
+  stays: { sections: [], keys: 0 },
   invitations: [{ who: "ada@example.org", role: "MENTOR" }, { who: "@example-new-fellow", role: "FELLOW" }],
 };
 const takesOff = createFetchStub(() => jsonResponse({ ok: true, leaves, seen: "made-up" }));
 const lastAdmin = createFetchStub(() => jsonResponse({ error: "conflict", message: LAST_ADMIN }, 409));
 
 const createdAt = new Date("2027-01-25");
-const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, ...(roles.includes("STAFF") ? EVERY_STAFF_ACCESS : { staffRoles: [], extraPermissions: [] }), adminsOnly: roles.includes("STAFF"), status, createdAt, publicId: id, keys, cohorts: ["C12"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
+const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, ...(roles.includes("STAFF") ? EVERY_STAFF_ACCESS : { staffRoles: [], extraPermissions: [] }), teaching: { INSTRUCTOR: [], TA: [] } as Teaching, adminsOnly: roles.includes("STAFF"), status, createdAt, publicId: id, keys, cohorts: ["C12"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
 const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("maya", "Maya Okafor", ["FELLOW"], "ACTIVE", 2), row("ines", "Ines Duarte", ["STAFF"], "ACTIVE", 1), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
 
 const meta = {
@@ -242,7 +244,7 @@ export const StaffRoles: Story = {
     await userEvent.click(dialog.getByText("Add single permissions"));
     // It comes with the Program role, so it can't be taken away by itself.
     await expect(dialog.getByRole("checkbox", { name: /^Invite mentors, alumni and partners/ })).toBeDisabled();
-    await userEvent.click(dialog.getByRole("checkbox", { name: "Manage web dev staff" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Manage web dev staff, instructors and TAs" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent()).toEqual([{ userId: "sam", from: { staffRoles: ["PROGRAM"], extraPermissions: [] }, to: { staffRoles: ["PROGRAM", "WEB_DEV"], extraPermissions: ["web_dev.staff"] } }]));
   },
@@ -272,5 +274,19 @@ export const ProgramStaff: Story = {
     await expect(dialog.getByRole("checkbox", { name: "Fellow" })).toBeDisabled();
     await expect(dialog.getByRole("checkbox", { name: "Staff" })).toBeDisabled();
     await expect(dialog.getByRole("checkbox", { name: "Mentor" })).toBeEnabled();
+  },
+};
+
+/** Web dev staff make someone a TA of their own track. The other track stays as it is. */
+export const Teaches: Story = {
+  args: { myId: "sam", actor: { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: ["web_dev.staff"] }, list: { total: 1, page: 1, pageSize: 50, rows: [{ ...row("daniel", "Daniel Park", ["MENTOR", "INSTRUCTOR"]), teaching: { INSTRUCTOR: ["DATA_SCIENCE"], TA: [] } }] } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Data science instructor")).toBeVisible();
+    const dialog = await press(canvasElement, "Teaching of Daniel Park");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(within(dialog.getByRole("group", { name: "Instructor" })).getByRole("checkbox", { name: "Data science" })).toBeDisabled();
+    await userEvent.click(within(dialog.getByRole("group", { name: "TA" })).getByRole("checkbox", { name: "Web dev" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "daniel", from: { INSTRUCTOR: ["DATA_SCIENCE"], TA: [] }, to: { INSTRUCTOR: ["DATA_SCIENCE"], TA: ["WEB_DEV"] } }]));
   },
 };
