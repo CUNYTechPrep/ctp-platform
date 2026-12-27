@@ -38,7 +38,7 @@ export function CohortView({ cohort, closing, actor }: { cohort: CohortPage; /**
         description={`${WHEN_LABELS[cohort.when]}. ${daysInWords(cohort.startsOn, cohort.endsOn)}.`}
         actions={
           <>
-            {manages && <CohortDialog cohort={cohort} pausedKeys={closing?.paused} />}
+            {manages && <CohortDialog cohort={cohort} pausedKeys={closing?.paused} resumingKeys={closing?.resuming} />}
             <Button asChild variant="outline">
               <Link href={`/admin/cohorts/${cohort.slug}/teams`}>Teams</Link>
             </Button>

@@ -385,7 +385,7 @@ export const OwnLimits: Story = {
   },
 };
 
-/** The staff of one track only get the keys they look after, so the words don't say it's all of them. */
+/** The staff of one track only get their own track's keys, so the words don't say it's all of them. */
 export const OneTrack: Story = {
   render: () => <CodeUseView use={use} people={people} all={false} now={now} />,
   play: async ({ canvasElement }) => {
@@ -396,8 +396,8 @@ export const OneTrack: Story = {
 };
 
 export const OneTrackWithoutKeys: Story = {
-  render: () => <CodeUseView use={{ state: "ok", keys: [], models: [] }} people={[]} all={false} now={now} />,
+  render: () => <CodeUseView use={{ state: "ok", keys: [], models: [] }} people={[]} all={false} called="your track's keys" now={now} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("None of the keys you look after is for Claude Code.")).toBeVisible();
+    await expect(within(canvasElement).getByText("None of your track's keys is for Claude Code.")).toBeVisible();
   },
 };

@@ -61,7 +61,7 @@ const SECTIONS = [
     href: "/admin/tracks/web-dev",
     needs: TRACK_PEOPLE,
     title: "Track staff",
-    body: "Who on staff looks after web dev and data science fellows, and who can add or remove them.",
+    body: "Who on staff manages web dev and data science fellows, and who can add or remove them.",
     icon: UserCog,
   },
   {

@@ -79,7 +79,7 @@ export const OnePersonOnAnOlderPage: Story = {
   },
 };
 
-/** What everyone can filter by is what they look after. */
+/** What everyone can filter by is what they can see. */
 export const ByModelAccount: Story = {
   args: { page: { entries: entries.slice(0, 2), older: "1_entry", tooMany: false, one: null, ...admin, area: "account:anthropic:abc" } },
   play: async ({ canvasElement }) => {
@@ -96,7 +96,7 @@ export const CohortManager: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/You see changes about cohorts\./)).toBeVisible();
-    await expect(within(canvas.getByLabelText("About")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Everything you look after", "All cohorts", "Spring 2027"]);
+    await expect(within(canvas.getByLabelText("About")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Everything you can see", "All cohorts", "Spring 2027"]);
     await expect(canvas.getByLabelText("Person")).toHaveAccessibleDescription(/^A name or a GitHub login/);
   },
 };
