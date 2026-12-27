@@ -5,14 +5,37 @@ Everything that changes one is in `lib/cohorts/service.ts`.
 
 | Who | What they can do |
 | --- | --- |
-| Admin, Cohort manager (`cohorts.manage`) | Add a cohort, change its name and days, put people in it and take them out, pick its EPL partners, make its fellows alumni |
+| Admin, Cohort manager (`cohorts.manage`) | Add a cohort, change its name and days, put people in it and take them out, pick its EPL partners, drop a fellow, make its fellows alumni |
 | Web dev staff, Data science staff | Put people in their own track and take them out of it (`mayMoveTrack()` in `lib/admin/scope.ts`) |
 
 - **Over** is a cohort after its last day, on the calendar in New York (`lib/going-on.ts`). Only an Admin gives one that's over a later last day
 - **People** come in without a track. The track's staff put them in it, several at once. It all happens or none of it does
 - **TAs, instructors and staff** can be put in a cohort or taken out of it by an Admin only. Someone with a class in the cohort leaves that first
 - **Alumni** keep the place and the track they had as a fellow. Staff can add an alum from before the platform to a cohort that's over
-- **Finishing** a cohort makes the fellows staff pick alumni, from its last day on. Someone who's a fellow in another cohort that's going on stays a fellow. Router keys stay as they are
+- **Finishing** a cohort makes the fellows staff pick alumni, from its last day on. Someone who was dropped stays dropped, and someone who's a fellow in another cohort that's going on stays a fellow. Router keys stay as they are
+
+## Dropping a fellow
+
+`droppedAt` and `droppedById` on the place say that a fellow was dropped. `lib/cohorts/drop.ts` sets them, and
+`lib/cohorts/dropped.ts` has every query about what that means. Nothing is deleted, so undoing it brings everything back.
+
+| What | While they're dropped |
+| --- | --- |
+| Signing in | Works as before |
+| Homework | They read what they turned in, from their dashboard. Nothing else opens, and Claude's help is off |
+| Profile | Only they and staff can open it. They're in no directory, kudos list or list for a review class |
+| Router keys | Paused, and nobody can resume one or give them another |
+| EPL partners | Don't see their name |
+| Badges, track, section | Kept, and back when the drop is undone |
+
+- **What another role gives** stays: a TA or an instructor now, staff, an alum or a mentor. Only TAs, instructors and staff keep their keys
+- **A fellow of another cohort that's going on** stays a fellow there, with their keys and profile
+- **The keys come first.** The router has to confirm that each one is paused, or they stay in the cohort and staff try again. Undoing it resumes only the keys the drop paused (`router_keys.pausedByDrop`), and staff see how many are still paused
+- **They stay dropped** when the cohort is finished. No reason is saved
+- **A sections file** changes nothing for them, also when they aren't in it anymore
+
+A new list of fellows leaves them out with `notDroppedFrom()` or `stillHere()`. A new thing that fellows can do starts with
+`fellowPlace()`, which is null for them.
 
 ## EPL partners
 
