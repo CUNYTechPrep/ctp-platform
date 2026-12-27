@@ -14,7 +14,7 @@ pnpm test              unit tests for lib/ and scripts/
 pnpm test:all          pnpm test, then pnpm test:stories
 ```
 
-**To look at the components, open `/docs/design-system` on the platform.** It shows these same
+**To look at the components, run the platform and open `/dev-help/design`.** It shows these same
 stories, with what each component is for ([design-system.md](design-system.md)). Storybook itself
 is for running the tests, and for working on one story.
 

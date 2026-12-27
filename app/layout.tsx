@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
   const inProgram = await isInProgram();
-  const showDesign = inProgram && (await runsLocally());
+  const showDevHelp = inProgram && (await runsLocally());
   const userMenu = session ? (
     <UserMenu
       name={session.user.name}
@@ -44,12 +44,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             >
               Skip to content
             </a>
-            <SiteHeader userMenu={userMenu} inProgram={inProgram} showDesign={showDesign} isMember={session !== null} />
+            <SiteHeader userMenu={userMenu} inProgram={inProgram} showDevHelp={showDevHelp} isMember={session !== null} />
             {session && !session.user.name.trim() && <NameNotice />}
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}
             </main>
-            <SiteFooter showDesign={showDesign} />
+            <SiteFooter showDevHelp={showDevHelp} />
           </div>
           <Toaster />
         </ThemeProvider>

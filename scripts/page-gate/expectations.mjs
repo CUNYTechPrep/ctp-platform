@@ -323,8 +323,16 @@ export const PAGES = {
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
       { name: "help, for EPL partners", path: "/docs/partner-account", matrix: ["desktop-light"], expect: SIGNED_IN_ONLY },
-      ...["design-system", "design-basics", "design-ctp", "design-homework"].map((name) => ({ name: `help, ${name}`, path: `/docs/${name}`, matrix: ALL_COMBOS, expect: PROGRAM_ONLY })),
       { name: "help page that isn't there", path: "/docs/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) } },
+    ],
+  },
+  // Only on your own computer, which is where the gate runs. A deployed build has none of these (scripts/dev-help/plugin.test.ts).
+  "/dev-help/[[...slug]]": {
+    variants: [
+      ...["", "/design", "/design/basics", "/design/ctp", "/design/homework", "/homework", "/adr"].map((name) => ({ name: `development help${name && `, ${name.slice(1)}`}`, path: `/dev-help${name}`, matrix: ALL_COMBOS, expect: PROGRAM_ONLY })),
+      { name: "a dev doc with a diagram", path: "/dev-help/data-model", matrix: ["desktop-light", "mobile-dark"], expect: PROGRAM_ONLY },
+      { name: "a decision record", path: "/dev-help/adr/2026-12-26-help-pages-fumadocs-in-app", matrix: ["desktop-dark"], expect: PROGRAM_ONLY },
+      { name: "development help that isn't there", path: "/dev-help/gate-nothing", matrix: ["desktop-light"], expect: { ...PROGRAM_ONLY, fellow: status(404), staff: status(404) } },
     ],
   },
   "/design-system/code-runner": {
@@ -342,6 +350,7 @@ export const PAGES = {
 /** Route handlers, one entry per method. */
 export const APIS = [
   { route: "/api/docs-search", method: "GET", path: "/api/docs-search?query=hint", expect: { "signed-out": status(401), fellow: status(200), partner: status(200), staff: status(200) } },
+  { route: "/api/dev-help-search", method: "GET", path: "/api/dev-help-search?query=token", expect: { "signed-out": status(401), fellow: status(200), partner: status(403), staff: status(200) } },
   { route: "/api/health", method: "GET", path: "/api/health", expect: everyone(status(200)) },
   { route: "/runner/frame", method: "GET", path: "/runner/frame", expect: everyone(status(200)) },
   { route: "/api/auth/[...all]", method: "GET", path: "/api/auth/get-session", expect: everyone(status(200)) },

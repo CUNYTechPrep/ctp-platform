@@ -1,7 +1,7 @@
 # The design system pages show the stories, with an explanation for each component
 
 - **Date:** 2026-12-26
-- **Status:** Accepted
+- **Status:** Accepted. The pages moved to the [development help](2026-12-27-development-help-only-on-your-own-computer.md), which a deployed platform doesn't have.
 
 ## Context
 
