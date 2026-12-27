@@ -87,6 +87,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   await tx.$executeRaw`DELETE FROM verifications WHERE strpos(lower(value), ${`"email":${JSON.stringify(email)}`}) > 0`;
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
+  await tx.routerKey.updateMany({ where: { userId }, data: { name: null } });
   await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);
   const tracks = await fellowScopes(tx, userId);

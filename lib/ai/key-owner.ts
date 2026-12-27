@@ -5,6 +5,10 @@ export const KEY_ENVIRONMENTS = ["STAGING", "PRODUCTION"] as const;
 export type KeyEnvironment = (typeof KEY_ENVIRONMENTS)[number];
 export const ENVIRONMENT_LABELS: Record<KeyEnvironment, string> = { STAGING: "Staging", PRODUCTION: "Production" };
 
+/** How many working keys one person can have, and one team. They share one set of limits, so more keys never means more use. */
+export const MOST_KEYS = 5;
+export const KEY_NAME_MAX = 30;
+
 /** A person or a team that owns keys, or could. */
 export type KeyHolder = {
   id: string;
@@ -19,6 +23,8 @@ export type KeyHolder = {
   keys: string[];
   /** Only for a team: where it uses each of its keys, by the router's id. */
   environments?: Readonly<Record<string, KeyEnvironment>>;
+  /** What they call the keys they made themselves, by the router's id. */
+  names?: Readonly<Record<string, string>>;
 };
 
 export const isTeam = ({ as }: Pick<KeyHolder, "as">) => as === "Team";
@@ -27,5 +33,6 @@ export const holderName = ({ name, as }: Pick<KeyHolder, "name" | "as">) => (isT
 /** Whose key it is, for one key. A team's says where it's used. */
 export function keyOwnerName(holder: KeyHolder, routerId: string): string {
   const environment = holder.environments?.[routerId];
-  return environment ? `${holderName(holder)}, ${ENVIRONMENT_LABELS[environment].toLowerCase()}` : holderName(holder);
+  const name = holder.names?.[routerId];
+  return [holderName(holder), ...(environment ? [ENVIRONMENT_LABELS[environment].toLowerCase()] : []), ...(name ? [name] : [])].join(", ");
 }

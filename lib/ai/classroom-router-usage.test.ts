@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readCodeUse } from "./classroom-router-usage";
-import { monthQuota } from "./code-use";
+import { isShared, monthQuota, perLimits } from "./code-use";
 
 const env = { CLASSROOM_ROUTER_USAGE_URL: "https://router.example/admin/keys", CLASSROOM_ROUTER_USAGE_TOKEN: "made-up" };
 const answers = (body: unknown, status = 200) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
@@ -56,6 +56,17 @@ describe("readCodeUse", () => {
     it("are missing, never made up, when the router leaves one out or says something else", async () => {
       for (const wrong of [null, "none", {}, { ...budgets, image: undefined }, { ...budgets, image: { used: 1, unit: "usd", period: "month" } }, { ...budgets, image: budget(0, 3, { unit: "tokens" }) }]) expect(await partsWith(["image", "speak"], wrong)).toBeUndefined();
     });
+  });
+
+  it("says which keys share their limits, and whether the router can do that", async () => {
+    const keys = [{ id: "a1", name: "a", scopes: ["code"], code_usd_used_this_month: 4, code_usd_per_month: 10, state: "off" }, { id: "a2", name: "b", scopes: ["code"], code_usd_used_this_month: 4, code_usd_per_month: 10, shares: "a1" }, { id: "b1", name: "c", scopes: ["code"], code_usd_used_this_month: 1, code_usd_per_month: 10 }];
+    const use = await readCodeUse(env, answers({ keys, shared_limits: true }));
+    expect(use).toMatchObject({ state: "ok", sharing: true, keys: [{ id: "a1" }, { id: "a2", shares: "a1" }, { id: "b1" }] });
+    if (use.state !== "ok") throw new Error("no answer");
+    // Counted once, by one that works.
+    expect(perLimits(use.keys, new Date()).map(({ id }) => id)).toEqual(["a2", "b1"]);
+    expect(use.keys.map((key) => isShared(key, use.keys))).toEqual([true, true, false]);
+    expect(await readCodeUse(env, answers({ keys }))).not.toHaveProperty("sharing");
   });
 
   it("is off without both settings, and sends the token only over https", async () => {

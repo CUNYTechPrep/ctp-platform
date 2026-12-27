@@ -11,7 +11,8 @@ const TIMEOUT_MS = 3_000;
 const KEEP_MS = 60_000;
 
 const answerSchema = z.object({
-  keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), state: z.enum(["paused", "off"]).optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().nonnegative().optional(), budgets: z.record(z.string(), z.unknown()).optional().catch(undefined), prompt_tokens: z.object({ limit: z.number().int().positive(), own: z.number().int().positive().nullable() }).optional().catch(undefined) })),
+  keys: z.array(z.object({ id: z.string().min(1), name: z.string().catch(""), scopes: z.array(z.string()).catch([]), expires: z.iso.datetime().optional().catch(undefined), state: z.enum(["paused", "off"]).optional().catch(undefined), shares: z.string().min(1).optional().catch(undefined), code_usd_used_this_month: z.number().nonnegative().optional(), code_usd_per_month: z.number().nonnegative().optional(), budgets: z.record(z.string(), z.unknown()).optional().catch(undefined), prompt_tokens: z.object({ limit: z.number().int().positive(), own: z.number().int().positive().nullable() }).optional().catch(undefined) })),
+  shared_limits: z.literal(true).optional().catch(undefined),
 });
 /** Only null is no limit. Anything else that isn't a number is something we don't know. */
 const budgetSchema = z.object({ used: z.number().nonnegative(), limit: z.number().nonnegative().nullable(), unit: z.enum(["usd", "credits"]), period: z.enum(["month", "hour"]), own: z.literal(true).optional().catch(undefined) });
@@ -45,13 +46,14 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
       console.error(`classroom router: no Claude Code numbers, status ${response.status}`);
       return { state: "unavailable" };
     }
-    const { keys } = answerSchema.parse(await response.json());
-    const all = keys.map(({ expires, state, budgets, prompt_tokens: prompt, ...key }) => {
+    const { keys, shared_limits: sharing } = answerSchema.parse(await response.json());
+    const all = keys.map(({ expires, state, shares, budgets, prompt_tokens: prompt, ...key }) => {
       const parts = toParts(key.scopes, budgets);
-      return { ...key, about: { id: key.id, name: key.name || key.id, ...(expires ? { expires } : {}), ...(state ? { state } : {}), ...(parts ? { parts } : {}), ...(prompt && readsPrompts(key.scopes) ? { prompt } : {}) } };
+      return { ...key, about: { id: key.id, name: key.name || key.id, ...(expires ? { expires } : {}), ...(state ? { state } : {}), ...(shares ? { shares } : {}), ...(parts ? { parts } : {}), ...(prompt && readsPrompts(key.scopes) ? { prompt } : {}) } };
     });
     return {
       state: "ok",
+      ...(sharing ? { sharing } : {}),
       keys: all.flatMap(({ about, scopes, code_usd_used_this_month: used, code_usd_per_month: limit }) => (scopes.includes("code") && used !== undefined && limit !== undefined ? [{ ...about, used, limit }] : [])),
       models: all.flatMap(({ about, scopes }) => (scopes.length > 0 && !scopes.includes("code") ? [about] : [])),
     };

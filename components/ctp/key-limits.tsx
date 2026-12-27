@@ -17,7 +17,7 @@ export function KeyLimits({ parts, label, left = false, narrow = false }: { part
               <strong className="font-medium text-foreground tabular-nums">{limitAmount(used, unit)}</strong>{" "}
               {limit === 0 ? `used this ${period}. Turned off now` : limit === null ? `used this ${period}, with no limit for the ${period}` : `of ${limitAmount(limit, unit)} ${PERIODS[period]}`}
               {left && limit !== null && limit > 0 && `, ${limitAmount(Math.max(limit - used, 0), unit)} left`}
-              {own && <span className="block">Only for this key</span>}
+              {own && <span className="block">Different from the usual limit</span>}
             </span>
             {limit !== null && limit > 0 && (
               <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-sm bg-muted">
