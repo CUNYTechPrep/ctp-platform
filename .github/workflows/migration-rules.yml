@@ -23,6 +23,7 @@ jobs:
       - name: Check out with history (to compare with the base branch)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Set up Node 22
@@ -31,4 +32,6 @@ jobs:
           node-version: 22
 
       - name: No edits to applied migrations, new ones in order
-        run: node scripts/check-migrations.mjs "origin/${{ github.base_ref }}"
+        env:
+          BASE: ${{ github.base_ref }}
+        run: node scripts/check-migrations.mjs "origin/$BASE"
