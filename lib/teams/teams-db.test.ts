@@ -52,7 +52,7 @@ const keyId = (name: string) => `${name}-${ids.ana!.slice(-6)}`;
 const team = (more: object = {}, actor = "web") => saveTeam(db, { actorId: ids[actor]!, id: null, cohortId, term: "SPRING", track: "WEB_DEV", name: "Owls", sectionId: null, project: "A map", projectUrl: "", ...more });
 const member = (name: string, on = true, actor = "web") => setTeamMember(db, { actorId: ids[actor]!, now, teamId, userId: ids[name]!, member: on });
 /** Someone who's signed in and looks. */
-const as = (name: string, role: Role = "FELLOW") => ({ userId: ids[name]!, roles: [role] });
+const as = (name: string, role: Role = "FELLOW") => ({ userId: ids[name]!, roles: [role], dropped: false });
 /** Someone in a list whose profile isn't open, or isn't there. */
 const nameOnly = (name: string) => ({ name: `${name} ${RUN}`, profile: null, image: null });
 const own = (name: string, holder: string, kind: "CODE" | "MODELS" = "MODELS") => linkKey(db, { actorId: ids.web!, routerId: keyId(name), kind, userId: ids[holder]! });
@@ -312,7 +312,7 @@ describe("an EPL partner", () => {
     expect(await shown()).toEqual(nameOnly("ben"));
     // Without a role, someone sees what a visitor sees.
     await db.profile.update({ where: { userId: ids.ben! }, data: { visibility: "PLATFORM" } });
-    expect((await teamsOf(db, { userId: ids.ana!, roles: [] }, readUse, noBackends, now))[0]!.others).toEqual([nameOnly("ben")]);
+    expect((await teamsOf(db, { ...as("ana"), roles: [] }, readUse, noBackends, now))[0]!.others).toEqual([nameOnly("ben")]);
   });
 
   it("has to work with the team's cohort, and the staff of its track link them", async () => {
