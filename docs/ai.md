@@ -347,16 +347,30 @@ token and route as the money limits, with `tokens` in place of `limits`.
   of their own keys
 - A router without token limits leaves `tokens` out, and then the list doesn't have them
 
-### Working on it without a key
+### The practice router
 
-```bash
-pnpm homework:router     # a stand-in on port 8790, with made-up replies
-```
+`pnpm local` starts a router with no AI behind it, so you can work on the homework help, **Keys** and the admin pages with no
+key and no cost. **You never need the live router to work on the platform.**
 
-Put the settings it prints in `.dev.vars`, start `pnpm local` again, and the
-pages use it. It answers in the router's format and knows nothing about the problem. Set
-`CLASSROOM_ROUTER_MODEL` to `busy`, `broken`, `rude` or `slow` to see what a
-fellow gets when things go wrong.
+- **It's the default.** With no `CLASSROOM_ROUTER_` line in `.dev.vars`, there's nothing to set up. `pnpm homework:router` runs it alone, and prints its settings
+- **It can do** what the admin pages ask: make, pause and turn off keys, set limits, and show usage and backends. All numbers are made up
+- **A key you make starts with `sk-PRACTICE-not-a-real-key-`,** and only works here. Send it to `http://127.0.0.1:8790/v1/chat/completions` with a model it has, like
+  `generate`, or to `/v1/messages` for a Claude Code key. You get a sample answer, and the use goes up. At a limit, paused or off, it's refused like a real one
+- **Homework help** gets made-up replies in the right format. They know nothing about the problem
+- **It remembers** its keys and limits in `.local/practice-router.json`, without what anyone wrote to it. When it can't save that file, it says so in the terminal and goes on. `pnpm local --fresh` starts it again too
+- **Only your computer can reach it,** on port 8790 or a free one. It's in `scripts/homework`, so it isn't in what gets deployed
+
+To see what happens when the AI has trouble, put `CLASSROOM_ROUTER_MODEL=busy` in `.dev.vars` (or `broken`, `rude` or `slow`). `CLASSROOM_ROUTER_KEY=off` is no AI at all.
+
+When you add something the platform asks the router for, teach it to the practice router too: `scripts/homework/stand-in-router.mjs`.
+
+### Switching between the practice router and another one
+
+A `CLASSROOM_ROUTER_` line in `.dev.vars` turns the practice router off, and nothing of yours is sent to it.
+
+1. Use another clone of the repo for practice. Its database is its own, so practice keys don't end up in a list with real ones.
+2. In that clone, leave the `CLASSROOM_ROUTER_` lines in `.dev.vars` empty, and run `pnpm local`. Only one runs at a time, so stop the other one first.
+3. To go back, stop it and start the first clone. Its settings didn't change.
 
 ### Trying it with your own Anthropic key
 

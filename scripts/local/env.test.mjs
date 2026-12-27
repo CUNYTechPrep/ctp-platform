@@ -5,6 +5,7 @@ import { parse } from "dotenv";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DATABASE_URL, fillEnv, prepareEnv, publicOrigin } from "./env.mjs";
+import { isPractice, practiceSettings } from "./practice.mjs";
 
 describe("fillEnv", () => {
   it("fills in what's empty or missing, and keeps the rest as it was", () => {
@@ -55,6 +56,29 @@ describe("prepareEnv", () => {
     it("come from a Codespace's secrets, and are written nowhere", () => {
       expect(prepareEnv(root, codespace)).toMatchObject(codespace);
       expect(readFileSync(join(root, ".dev.vars"), "utf8")).not.toContain("made-up");
+    });
+
+    it("are the practice router's when nothing says otherwise, and are written nowhere", () => {
+      const values = prepareEnv(root, {});
+      expect(isPractice(values)).toBe(true);
+      expect(values).toMatchObject(practiceSettings());
+      expect(Object.values(values).filter((value) => value.startsWith("http")).every((value) => /^http:\/\/(127\.0\.0\.1|localhost):/.test(value))).toBe(true);
+      expect(readFileSync(join(root, ".dev.vars"), "utf8")).not.toContain("practice\n");
+      // To see what happens when the AI has trouble.
+      writeFileSync(join(root, ".dev.vars"), "CLASSROOM_ROUTER_MODEL=busy\n");
+      expect(prepareEnv(root, {})).toMatchObject(practiceSettings(undefined, "busy"));
+    });
+
+    it("are left alone when a file has any of them, so a real token never goes to the practice router", () => {
+      for (const line of ["CLASSROOM_ROUTER_KEY=off", "CLASSROOM_ROUTER_URL=https://mine.example.com/v1", "CLASSROOM_ROUTER_USAGE_TOKEN=made-up", "CLASSROOM_ROUTER_CREATE_TOKEN=made-up", "CLASSROOM_ROUTER_MODEL=mine"]) {
+        writeFileSync(join(root, ".dev.vars"), `${line}\n`);
+        const values = prepareEnv(root, {});
+        expect(isPractice(values), line).toBe(false);
+        // The rest stays as the file has it.
+        expect(Object.keys(values).filter((name) => name.endsWith("_TOKEN")), line).toEqual([]);
+        expect(readFileSync(join(root, ".dev.vars"), "utf8")).toContain(line);
+      }
+      expect(isPractice(prepareEnv(root, codespace))).toBe(false);
     });
 
     it("never mix, so a key only goes to the address it came with", () => {

@@ -112,7 +112,10 @@ export function makeBackends({ keys: every, limitOf }) {
     const before = structuredClone(state);
     return () => void (state = before);
   };
-  return { sums, compare, set, show, save };
+  /** For the file of the practice router. */
+  const now = () => state;
+  const start = (saved) => void (state = { ...state, ...saved });
+  return { sums, compare, set, show, save, now, start };
 }
 
 /** The use of an account by day and key: six of the made-up fellows (prisma/seed.ts), every day the same. */
