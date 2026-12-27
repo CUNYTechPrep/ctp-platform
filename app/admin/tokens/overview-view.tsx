@@ -5,7 +5,7 @@ import { StackedDays } from "@/components/ctp/stacked-days";
 import { dollars, type CodeUse } from "@/lib/ai/code-use";
 import { works } from "@/lib/ai/key-dates";
 import { nearLimits } from "@/lib/ai/near-limit";
-import type { KeyHolder } from "@/lib/ai/router-keys";
+import { keyOwnerName, type KeyHolder } from "@/lib/ai/key-owner";
 import type { RouterDays } from "@/lib/ai/router-usage";
 import { total, type Period } from "@/lib/ai/tokens";
 import { allTogether, graphOfDays } from "@/lib/ai/usage-days";
@@ -18,11 +18,11 @@ export function OverviewView({ usage, use, seen = use, all: everyKey = true, cal
   const rows = usage.state === "ok" ? usage.rows : [];
   const all = allTogether(rows);
   const near = nearLimits(seen, now);
-  const holders = new Map(people.flatMap((person) => person.keys.map((key) => [key, person.name] as const)));
+  const holders = new Map(people.flatMap((person) => person.keys.map((key) => [key, keyOwnerName(person, key)] as const)));
   const code = use.state === "ok" ? use.keys : [];
   return (
     <div className="flex flex-col gap-8">
-      <Section title="All keys together" body="Fellows' own keys, and the platform's.">
+      <Section title="All keys together" body="Fellows' own keys, the keys of teams, and the platform's.">
         <PeriodLinks period={period} href={(days) => `/admin/tokens?days=${days}`} />
         {usage.state !== "ok" ? (
           <RouterSays state={usage.state} />

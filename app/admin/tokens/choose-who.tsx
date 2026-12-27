@@ -1,40 +1,35 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
-import type { TeamChoice } from "@/lib/teams/teams";
+import { isTeam, type KeyHolder } from "@/lib/ai/key-owner";
+import type { KeyKind } from "@/lib/ai/router-keys";
 
-import { closeListFirst, NOBODY, PersonBox, personIn, personText } from "./person-box";
+import { closeListFirst, EnvironmentBox, NOBODY, OwnerBox, ownerIn, ownerText } from "./owner-box";
 
-const NO_TEAM = "none";
-
-/** Says who uses a key, and which team owns it. */
-export function ChooseWho({ routerId, keyName, kind, who, people, teams = [], team = null }: { routerId: string; keyName: string; kind: KeyKind; who: KeyHolder | null; people: KeyHolder[]; /** For a key for the models. */ teams?: TeamChoice[]; /** The one that owns it now. */ team?: { id: string; name: string } | null }) {
+/** Says who owns a key: a person, a team or nobody. Only a key for the models can be a team's. */
+export function ChooseWho({ routerId, keyName, kind, who, people }: { routerId: string; keyName: string; kind: KeyKind; who: KeyHolder | null; /** And teams. */ people: KeyHolder[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const before = who ? personText(who) : NOBODY;
+  const before = who ? ownerText(who) : NOBODY;
   const [text, setText] = useState(before);
   const [busy, setBusy] = useState(false);
-  const field = useId();
-  const ownedBy = team?.id ?? NO_TEAM;
-  const [picksTeam, setPicksTeam] = useState(ownedBy);
-  const choices = team && !teams.some(({ id }) => id === team.id) ? [team, ...teams] : teams;
+  const usedFor = who?.environments?.[routerId] ?? null;
+  const [environment, setEnvironment] = useState(usedFor);
 
-  // Whoever has it now can be an alum by now, or someone else's fellow on a team they look after.
-  const listed = who && !people.some(({ id }) => id === who.id) ? [who, ...people] : people;
-  const picked = personIn(listed, text);
+  // Whoever has it now can be an alum by now.
+  const listed = people.filter((owner) => (owner.as !== null && !(kind === "CODE" && isTeam(owner))) || owner.id === who?.id);
+  const picked = ownerIn(listed, text);
+  const team = picked && isTeam(picked) ? picked : null;
 
   async function save() {
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/router-keys", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ routerId, kind, userId: picked?.id ?? null, ...(picked && picksTeam !== ownedBy ? { teamId: picksTeam === NO_TEAM ? null : picksTeam } : {}) }) });
+      const response = await fetch("/api/admin/router-keys", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ routerId, kind, userId: team ? null : (picked?.id ?? null), ...(team ? { team: { id: team.id, environment } } : {}) }) });
       if (response.ok) {
         toast.success("Saved");
         setOpen(false);
@@ -57,7 +52,7 @@ export function ChooseWho({ routerId, keyName, kind, who, people, teams = [], te
         if (busy) return;
         if (next) {
           setText(before);
-          setPicksTeam(ownedBy);
+          setEnvironment(usedFor);
         }
         setOpen(next);
       }}
@@ -65,34 +60,21 @@ export function ChooseWho({ routerId, keyName, kind, who, people, teams = [], te
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           {who ? "Change" : "Choose who"}
-          <span className="sr-only"> uses key {keyName}</span>
+          <span className="sr-only">{who ? " who" : ""} owns key {keyName}</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="grid-cols-1" onEscapeKeyDown={closeListFirst}>
         <DialogHeader>
-          <DialogTitle>Who uses key {keyName}?</DialogTitle>
-          <DialogDescription>{kind === "CODE" ? "A fellow sees what it used on their dashboard." : "It only says whose it is. The key itself doesn't change."}</DialogDescription>
+          <DialogTitle>Who owns key {keyName}?</DialogTitle>
+          <DialogDescription>{kind === "CODE" ? "A fellow sees what it used on their dashboard." : "It only says whose it is. The key itself doesn't change. What it used counts for whoever owns it now."}</DialogDescription>
         </DialogHeader>
-        <PersonBox people={listed.filter((person) => person.as !== null || person.id === who?.id)} text={text} onText={setText} nobody busy={busy} />
-        {kind === "MODELS" && choices.length > 0 && (
-          <div className="grid min-w-0 gap-2">
-            <Label htmlFor={field}>Team that owns it</Label>
-            <Select value={picked ? picksTeam : NO_TEAM} onValueChange={setPicksTeam} disabled={busy || !picked}>
-              <SelectTrigger id={field} className="w-full" aria-describedby={`${field}-why`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_TEAM}>No team</SelectItem>
-                {choices.map(({ id, name, ...more }) => (
-                  <SelectItem key={id} value={id}>{"cohort" in more ? `${name}, ${more.cohort}` : name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p id={`${field}-why`} className="text-sm text-muted-foreground">For a project that&apos;s hosted somewhere. A team&apos;s key stays on when its person leaves.</p>
-          </div>
+        <OwnerBox owners={listed} text={text} onText={setText} nobody busy={busy} />
+        {team && <EnvironmentBox value={environment} onPick={setEnvironment} busy={busy} />}
+        {team && who && who.id !== team.id && (
+          <p className="text-sm">What it used before counts for {team.name} from now on, and everyone on the team sees what it used this month. The audit log still says that {who.name} had it until now.</p>
         )}
         <DialogFooter>
-          <Button onClick={() => void save()} disabled={busy || (text === before && (!picked || picksTeam === ownedBy)) || (!picked && text !== NOBODY)}>
+          <Button onClick={() => void save()} disabled={busy || (text === before && (!team || environment === usedFor)) || (!picked && text !== NOBODY) || (team !== null && environment === null)}>
             {busy ? "Saving..." : "Save"}
           </Button>
         </DialogFooter>

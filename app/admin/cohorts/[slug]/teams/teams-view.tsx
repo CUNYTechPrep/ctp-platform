@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
 import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
 import { TERM_LABELS, TERM_SLUGS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
@@ -83,11 +84,11 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
         <div className="grid gap-1 text-sm">
           <h4 id={`keys-${id}`} className="font-medium">Router keys</h4>
           <ul aria-labelledby={`keys-${id}`} className="grid gap-1 text-muted-foreground">
-            {keys.map(({ routerId, person, left }) => (
-              <li key={routerId}>Key {routerId}, in the name of {person}{left && ". They aren't on the team now, so put someone else's name on it"}</li>
+            {keys.map(({ routerId, environment }) => (
+              <li key={routerId}>{ENVIRONMENT_LABELS[environment]}: key {routerId}</li>
             ))}
           </ul>
-          <Link href="/admin/tokens/keys" className="w-fit text-link underline underline-offset-4">Change or stop them on Keys</Link>
+          <Link href="/admin/tokens/keys" className="w-fit text-link underline underline-offset-4">See, change or stop them on Keys</Link>
         </div>
       )}
       {before.length > 0 && (

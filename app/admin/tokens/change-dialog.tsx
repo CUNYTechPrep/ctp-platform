@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 import { AnswerNote } from "./answer-note";
-import { closeListFirst } from "./person-box";
+import { closeListFirst } from "./owner-box";
 import { sendChange, type Answer } from "./send-change";
 
 type Props = {

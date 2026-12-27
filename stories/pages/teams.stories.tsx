@@ -17,7 +17,7 @@ const owls: TeamRow = {
   members: [on("ana", "Ana Lima"), on("maya", "Maya Okafor"), on("omar", "Omar Haddad", "dropped")],
   partners: [{ id: "tomas", name: "Tomas Reyes" }],
   before: [{ id: "stay", name: "Ben Cole", from: new Date("2027-02-05T17:00:00Z"), to: new Date("2027-02-20T17:00:00Z") }],
-  keys: [{ routerId: "a1b2c3d4", person: "Maya Okafor", left: false }, { routerId: "e5f6a7b8", person: "Omar Haddad", left: true }],
+  keys: [{ routerId: "a1b2c3d4", environment: "STAGING" }, { routerId: "e5f6a7b8", environment: "PRODUCTION" }],
 };
 const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, members: [], partners: [], before: [], keys: null };
 const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
@@ -29,7 +29,7 @@ export const WebDevStaff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const team = within(canvas.getByRole("article", { name: "Night Owls" }));
-    await expect(team.getAllByRole("listitem").filter((item) => item.textContent?.startsWith("Key ")).map(({ textContent }) => textContent)).toEqual(["Key a1b2c3d4, in the name of Maya Okafor", "Key e5f6a7b8, in the name of Omar Haddad. They aren't on the team now, so put someone else's name on it"]);
+    await expect(team.getAllByRole("listitem").filter((item) => item.textContent?.includes(": key ")).map(({ textContent }) => textContent)).toEqual(["Staging: key a1b2c3d4", "Production: key e5f6a7b8"]);
     await expect(within(canvas.getByRole("article", { name: "Slow Trains" })).queryByRole("button")).toBeNull();
     await userEvent.click(team.getByRole("combobox", { name: "Add a fellow to Night Owls" }));
     // Whoever is on it isn't offered.

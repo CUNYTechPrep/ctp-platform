@@ -15,7 +15,7 @@ type Story = StoryObj<typeof meta>;
 
 const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
 const person = (id: string, name: string) => ({ id, name, email: `${id}@example.com` });
-const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, tracks: { FALL: null, SPRING: null }, alum: false, notFinishing: null, adminsOnly: false, dropped: null, keys: 0, teamKeys: [], keepsKeys: false, ...more });
+const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, tracks: { FALL: null, SPRING: null }, alum: false, notFinishing: null, adminsOnly: false, dropped: null, keys: 0, keepsKeys: false, ...more });
 const cohort: CohortPage = {
   id: "c12", slug: "c12", name: "C12", startsOn: "2026-08-31", endsOn: "2027-05-14", semesters: [{ term: "FALL", startsOn: "2026-08-31", endsOn: "2026-12-18", past: true }, { term: "SPRING", startsOn: "2027-01-25", endsOn: "2027-05-14", past: false }], running: "SPRING", when: "now", canFinish: false,
   members: [member("ana", "Ana Lima"), member("ben", "Ben Cole"), member("maya", "Maya Okafor", { tracks: { FALL: null, SPRING: "WEB_DEV" }, keys: 2, publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" }), member("lee", "Lee Tran", { tracks: { FALL: "WEB_DEV", SPRING: "DATA_SCIENCE" } }), member("sam", "Sam Ortiz", { tracks: { FALL: null, SPRING: "DATA_SCIENCE" }, adminsOnly: true, notFinishing: "admins-only" })],
@@ -25,12 +25,12 @@ const cohort: CohortPage = {
 };
 const over: CohortPage = { ...cohort, name: "C11", when: "over", canFinish: true, startsOn: "2025-09-02", endsOn: "2026-05-15", semesters: [{ term: "FALL", startsOn: "2025-09-02", endsOn: "2025-12-19", past: true }, { term: "SPRING", startsOn: "2026-01-26", endsOn: "2026-05-15", past: false }], members: [...cohort.members, member("omar", "Omar Haddad", { alum: true, notFinishing: "alum", tracks: { FALL: null, SPRING: "WEB_DEV" } }), member("ida", "Ida Berg", { notFinishing: "other-cohort" })] };
 const NO_KEYS: Closing = { router: "ok", keys: [], paused: 0, resuming: 0 };
-const key = (routerId: string, userId: string, person: string, more: Partial<ClosingKey> = {}): ClosingKey => ({ routerId, name: `models-${routerId}`, kind: "MODELS", userId, person, fellow: true, stays: null, team: null, ...more });
+const key = (routerId: string, userId: string | null, owner: string, more: Partial<ClosingKey> = {}): ClosingKey => ({ routerId, name: `models-${routerId}`, kind: "MODELS", userId, owner, fellow: true, stays: null, ...more });
 const closing: Closing = {
   router: "ok",
   paused: 0,
   resuming: 0,
-  keys: [key("1", "ana", "Ana Lima", { kind: "CODE", name: "code-1" }), key("2", "ben", "Ben Cole"), key("3", "maya", "Maya Okafor"), key("4", "maya", "Maya Okafor", { stays: "team", team: "Night Owls" }), key("5", "omar", "Omar Haddad", { fellow: false })],
+  keys: [key("1", "ana", "Ana Lima", { kind: "CODE", name: "code-1" }), key("2", "ben", "Ben Cole"), key("3", "maya", "Maya Okafor"), key("4", null, "Night Owls", { fellow: false, stays: "team" }), key("5", "omar", "Omar Haddad", { fellow: false })],
 };
 const rows: CohortRow[] = [
   { slug: "c12", name: "C12", startsOn: "2026-08-31", endsOn: "2027-05-14", when: "now", people: 63, term: "SPRING", tracks: { WEB_DEV: 34, DATA_SCIENCE: 26 }, noTrack: 3, partners: 1 },
@@ -172,16 +172,6 @@ export const Drop: Story = {
   },
 };
 
-/** A team's key stays on for its project, and the question says what to do about it. */
-export const DropWithATeamsKey: Story = {
-  render: () => <CohortView cohort={{ ...cohort, members: [member("ida", "Ida Berg", { teamKeys: ["Night Owls"] })] }} term="SPRING" closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/admin/cohorts/c12/teams?semester=spring");
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Drop Ida Berg" }));
-    await expect((await dialog()).getByText(/^The key of the team Night Owls is in their name, and stays on/)).toBeVisible();
-  },
-};
-
 export const Finish: Story = {
   render: () => <CohortView cohort={over} term="SPRING" closing={closing} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
@@ -211,7 +201,7 @@ export const FinishAndKeys: Story = {
     const ask = await dialog();
     const lines = (name: string) => within(ask.getByRole("list", { name })).getAllByRole("listitem").map(({ textContent }) => textContent);
     await expect(lines("These router keys are paused (4)")).toEqual(["Ana Lima Claude Code key code-1", "Ben Cole Models key models-2", "Maya Okafor Models key models-3", "Omar Haddad Models key models-5"]);
-    await expect(lines("These keep working (1)")).toEqual(["Maya Okafor Models key models-4, the team Night Owls owns it"]);
+    await expect(lines("These keep working (1)")).toEqual(["The team Night Owls Models key models-4"]);
     await userEvent.click(ask.getByRole("checkbox", { name: "Ben Cole" }));
     await expect(lines("These router keys are paused (3)")).not.toContain("Ben Cole Models key models-2");
   },

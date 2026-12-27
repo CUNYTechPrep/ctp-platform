@@ -13,6 +13,7 @@ type Story = StoryObj<typeof meta>;
 const account: PartnerAccount = {
   id: "anthropic:abc", name: "Example partner", share: { state: "ok", percent: 40 }, months: [{ month: "2027-02", dollars: 1034 }, { month: "2027-01", dollars: null }], ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false, others: 1, cohorts: ["C12"],
   fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }, { name: "Ben Cole", since: null }],
+  teams: [{ name: "Night Owls", cohort: "C12, Spring", since: "2027-03-10" }],
   picked: null,
   changes: [{ day: "2027-03-11", kind: "fellows", text: "CTP removed Cy Park" }, { day: "2027-03-09", kind: "limits", text: "You set the owners' limit to $40.00 a month" }, { day: "2027-03-03", kind: "fellows", text: "CTP added Cy Park" }, { day: "2027-03-01", kind: "owners", text: "CTP made you an owner" }],
 };
@@ -31,6 +32,7 @@ export const Owner: Story = {
     const fellows = canvas.getByRole("list", { name: "Fellows who use it" });
     await expect(fellows).toHaveTextContent("Ana RuizAdded Mar 2, 2027Ben ColeWe don't have the date");
     await expect(fellows).not.toHaveTextContent("$");
+    await expect(canvas.getByRole("list", { name: "Teams that use it" })).toHaveTextContent("Night Owls, C12, SpringAdded Mar 10, 2027");
     await expect(within(canvas.getByRole("list", { name: "Changes" })).getAllByRole("listitem")[0]).toHaveTextContent("CTP removed Cy ParkMar 11, 2027");
     await expect(canvas.getByRole("link", { name: "Limits" })).toHaveAttribute("href", "/partner?account=anthropic%3Aabc&changes=limits#changes");
     // There's one account, so nothing to pick.

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { Partner } from "@/lib/ai/backend-owners";
 
-import { closeListFirst } from "../person-box";
+import { closeListFirst } from "../owner-box";
 import { sendChange } from "../send-change";
 
 function useSetOwner(done: string) {
