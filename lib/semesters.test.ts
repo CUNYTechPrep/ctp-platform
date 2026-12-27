@@ -26,16 +26,19 @@ describe("whose fellow someone is", () => {
   const place = (tracks: Partial<Record<TermName, TrackName>>, semesters = C12): PlaceTracks => ({ tracks: Object.entries(tracks).map(([term, track]) => ({ track, semester: { term: term as TermName } })), cohort: { semesters } });
   const switched = place({ FALL: "DATA_SCIENCE", SPRING: "WEB_DEV" });
 
-  it("is both tracks' until the next semester starts, and then only the new one's", () => {
-    for (const now of [AUTUMN, BREAK, LAST_MINUTE]) expect(trackGroups([switched], now)).toEqual([["DATA_SCIENCE", "WEB_DEV"]]);
+  it("is the fall track's until spring's first day, also when spring's is set already, and then the new one's", () => {
+    for (const now of [SUMMER, AUTUMN, BREAK, LAST_MINUTE]) for (const one of [switched, place({ FALL: "DATA_SCIENCE" })]) expect(trackGroups([one], now)).toEqual([["DATA_SCIENCE"]]);
     expect(trackGroups([switched], SPRING)).toEqual([["WEB_DEV"]]);
+  });
+  it("stays the fall track's while spring has no first day", () => {
+    expect(trackGroups([place({ FALL: "DATA_SCIENCE", SPRING: "WEB_DEV" }, days("2026-08-31", null))], SPRING)).toEqual([["DATA_SCIENCE"]]);
   });
   it("is nobody's in particular without a track for the semester that's running", () => {
     expect(trackGroups([place({ SPRING: "WEB_DEV" })], BREAK)).toEqual([[]]);
     expect(trackGroups([place({ FALL: "WEB_DEV" })], SPRING)).toEqual([[]]);
   });
   it("takes the staff of each cohort they're in, and of both tracks when nobody can tell which semester it is", () => {
-    expect(trackGroups([switched, place({ FALL: "WEB_DEV" })], AUTUMN)).toEqual([["DATA_SCIENCE", "WEB_DEV"], ["WEB_DEV"]]);
+    expect(trackGroups([switched, place({ FALL: "WEB_DEV" })], AUTUMN)).toEqual([["DATA_SCIENCE"], ["WEB_DEV"]]);
     expect(trackGroups([place({ FALL: "DATA_SCIENCE", SPRING: "WEB_DEV" }, days(null, null))], AUTUMN)).toEqual([["DATA_SCIENCE"], ["WEB_DEV"]]);
   });
 });
