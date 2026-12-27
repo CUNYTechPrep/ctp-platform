@@ -53,7 +53,7 @@ describe("askInterviewer", () => {
 });
 
 describe("a message after the first closing question", () => {
-  const after: InterviewQuestion = { ...question, closing: true, answering: true, allowed: ["CLOSING", "ANSWER"], now: { kind: "MESSAGE", text: "It looks at each name once" } };
+  const after: InterviewQuestion = { ...question, closing: true, answering: "first", allowed: ["CLOSING", "ANSWER"], now: { kind: "MESSAGE", text: "It looks at each name once" } };
   const second = says({ kind: "closing", answered: true, reply: "If it looks at each name once, what happens with no names?" });
 
   it("gets the second one when they answered, also after a reply that only chats", async () => {
@@ -68,10 +68,31 @@ describe("a message after the first closing question", () => {
   it("only says there and then what goes with it", async () => {
     const ask = router(second, second);
     await askInterviewer(ask, after);
-    await askInterviewer(ask, { ...after, answering: false });
+    await askInterviewer(ask, { ...after, answering: null });
     const [now, later] = ask.mock.calls.map(([asked]) => [asked.messages[0]!.content.includes("starts from something they said"), "answered" in (asked.reply.schema as { properties: object }).properties]);
     expect([now, later]).toEqual([[true, true], [false, false]]);
   });
+});
+
+describe("a message after the last closing question", () => {
+  const after: InterviewQuestion = { ...question, closing: true, answering: "last", allowed: ["ANSWER"], now: { kind: "MESSAGE", text: "It gives back nothing then" } };
+
+  it("ends the interview when they answered, whatever the reply says", async () => {
+    const ask = router(says({ kind: "answer", answered: true, reply: "Great job, your code is right!" }));
+    expect(await askInterviewer(ask, after)).toEqual({ result: "answered", tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+  it("gets an answer and the question again when they asked something", async () => {
+    expect(await askInterviewer(router(says({ answered: false, reply: "Yes. So what breaks it?" })), after)).toMatchObject({ result: "said", kind: "ANSWER" });
+  });
+});
+
+it("never gives feedback, and says where that comes from", async () => {
+  const ask = router(says({ reply: "That comes from the staff." }), says({ reply: "Yes." }));
+  await askInterviewer(ask, question);
+  expect(ask.mock.calls[0]![0].messages[0]!.content).toContain("You don't give feedback on their work");
+  await askInterviewer(ask, { ...question, closing: true });
+  expect(ask.mock.calls[1]![0].messages[0]!.content).toContain("the interview is over");
 });
 
 describe("what it's told", () => {

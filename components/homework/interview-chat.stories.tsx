@@ -13,7 +13,7 @@ const post = fn<Post>();
 const beforeSend = fn<() => Promise<boolean>>();
 const onReply = fn<(reply: ChatLine) => void>();
 
-const fresh: Interview = { hints: [], sent: 0, out: null, common: null, stuck: "empty", done: "empty", next: "question", closed: false };
+const fresh: Interview = { hints: [], sent: 0, out: null, common: null, stuck: "empty", done: "empty", closed: false };
 const common = [
   { question: "What if nobody is coming?", answer: "Then the printer has nothing to do. Give it `null`." },
   { question: "Do spaces take up room?", answer: 'They do. "Mary Ann" is eight.' },
@@ -33,6 +33,11 @@ const finished: ChatLine[] = [
   { position: 9, kind: "MESSAGE", text: "Only one name, so it stays small however long the list is.", tier: null },
   { position: 10, kind: "CLOSING", text: "What would make it give back the wrong name?", tier: null },
 ];
+const over: ChatLine[] = [
+  { position: 11, kind: "MESSAGE", text: "A list where the first two are the same length", tier: null },
+  { position: 12, kind: "CLOSING", text: "That's both of my questions. Thanks for talking it through. Look over your work once more, and turn it in when you're ready.", tier: null },
+];
+/** From when the interviewer still gave feedback. */
 const feedback: ChatLine[] = [
   { position: 11, kind: "DONE", text: "How did I do?", tier: null },
   {
@@ -51,31 +56,30 @@ const keep = (chat: ChatLine[]) => () => localStorage.setItem(chatKey("me", "sam
 
 /**
  * An interviewer with written replies, for whoever tries an example. It goes the way
- * the real one does: messages, hints, two closing questions, and then feedback.
+ * the real one does: messages, hints, two closing questions, and then a line that ends it.
  */
 function answering(hints: ChatLine[] = [], sent = 0) {
   let position = 100;
   let closings = 0;
   const reply = ({ action }: Say): Omit<ChatLine, "position"> => {
     if (action === "stuck") return { kind: "HINT", text: `This is an example, so hint ${hints.length + 1} is written already. What do you know after you've looked at one name?`, tier: (hints.at(-1)?.tier ?? 0) + 1 };
-    // The answer to the first closing question brings the second.
-    if (action === "message" && closings === 1) {
-      closings = 2;
-      return { kind: "CLOSING", text: finished[9]!.text, tier: null };
+    // The answer to the first closing question brings the second, and the answer to that ends it.
+    if (action === "message" && (closings === 1 || closings === 2)) {
+      closings += 1;
+      return { kind: "CLOSING", text: closings === 2 ? finished[9]!.text : over[1]!.text, tier: null };
     }
     if (action === "message") return { kind: "QUESTION", text: "This is an example, so this reply is written already. What does your code hold on to while it goes through the list?", tier: null };
-    if (closings >= 2) return { kind: "FEEDBACK", text: feedback[1]!.text, tier: null };
     closings += 1;
-    return { kind: "CLOSING", text: finished[closings === 1 ? 7 : 9]!.text, tier: null };
+    return { kind: "CLOSING", text: finished[7]!.text, tier: null };
   };
   post.mockImplementation(async (_path, body) => {
     const say = body as Say;
-    const theirs: ChatLine = { position: (position += 1), tier: null, ...(say.action === "message" ? { kind: "MESSAGE", text: say.text } : say.action === "stuck" ? { kind: "STUCK", text: "I'm stuck." } : { kind: "DONE", text: closings >= 2 ? "How did I do?" : "I'm done." }) };
+    const theirs: ChatLine = { position: (position += 1), tier: null, ...(say.action === "message" ? { kind: "MESSAGE", text: say.text } : say.action === "stuck" ? { kind: "STUCK", text: "I'm stuck." } : { kind: "DONE", text: "I'm done." }) };
     const line: ChatLine = { position: (position += 1), ...reply(say) };
     if (line.kind === "HINT") hints = [...hints, line];
     if (say.action === "message") sent += 1;
     const lastTier = hints.at(-1)?.tier ?? 0;
-    return { status: 200, data: { interview: { ...fresh, sent, hints, stuck: lastTier >= 4 ? "done" : line.kind === "HINT" ? "locked" : null, done: null, next: closings >= 2 ? "feedback" : "question" }, said: [theirs, line] } };
+    return { status: 200, data: { interview: { ...fresh, sent, hints, stuck: lastTier >= 4 ? "done" : line.kind === "HINT" ? "locked" : null, done: closings > 2 ? "finished" : closings > 0 ? "answer" : null }, said: [theirs, line] } };
   });
 }
 /** What this browser kept, with an interviewer that goes on from there. */
@@ -87,7 +91,7 @@ const goingOn = (chat: ChatLine[]) => () => {
 type ChatProps = { itemId: string; first: Interview; changed: boolean; withMicrophone: boolean };
 
 function Chat({ itemId, first, changed, withMicrophone }: ChatProps) {
-  const talk = useInterview({ itemId, userId: "me", first, post, beforeSend, tests: () => ({ passed: 4, total: 5 }), onReply });
+  const talk = useInterview({ itemId, userId: "me", first, post, beforeSend, onReply });
   // Stands in for a microphone: it fills the box, and the fellow presses Send.
   const beside = withMicrophone
     ? ({ setText, disabled }: { setText: (text: string) => void; disabled: boolean }) => (
@@ -232,7 +236,7 @@ export const TypingOn: Story = {
   },
 };
 
-export const Going: Story = { parameters: { about: "In the middle of an interview. Send a message, or press I'm done and answer the closing question. Then the last one comes, and after that you can get feedback." }, args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } }, beforeEach: goingOn(lines) };
+export const Going: Story = { parameters: { about: "In the middle of an interview. Send a message, or press I'm done and answer the closing question. Then the last one comes, and after your answer to that it ends." }, args: { first: { ...fresh, sent: 2, hints: lines.slice(4), stuck: "locked", done: null } }, beforeEach: goingOn(lines) };
 
 /** One press of I'm done is enough. The answer to the first closing question brings the second. */
 export const ClosingQuestions: Story = {
@@ -243,11 +247,17 @@ export const ClosingQuestions: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "I'm done" }));
     await waitFor(() => expect(canvas.getByText("What does your code hold on to while it goes through the list?")).toBeVisible());
-    await expect(canvas.getByText("Answer the question above, and the last one comes by itself.")).toBeVisible();
+    await expect(canvas.getByText(/^There's a question above for you to answer\./)).toBeVisible();
+    // One press is enough, so there's nothing left to press.
+    await expect(canvas.queryByRole("button", { name: "I'm done" })).toBeNull();
     await userEvent.type(canvas.getByLabelText("Your message"), "Only one name{Enter}");
     await waitFor(() => expect(canvas.getByText("What would make it give back the wrong name?")).toBeVisible());
-    await expect(canvas.getByRole("button", { name: "Get my feedback" })).toBeEnabled();
-    await expect(canvas.queryByText(/the last one comes by itself/)).toBeNull();
+    await userEvent.type(canvas.getByLabelText("Your message"), "Two of the same length{Enter}");
+    await waitFor(() => expect(canvas.getByText(/^That's both of my questions\./)).toBeVisible());
+    await expect(canvas.getByText("That's both closing questions. Turn in your work when you're ready.")).toBeVisible();
+    // They can still ask something.
+    await expect(canvas.getByLabelText("Your message")).toBeEnabled();
+    await expect(canvas.queryByRole("button", { name: /feedback/i })).toBeNull();
   },
 };
 
@@ -424,7 +434,7 @@ export const Out: Story = {
   args: { first: { ...fresh, out: "off", common, stuck: null, done: null } },
   beforeEach: () => {
     const hint = { status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "locked", done: null, hints: lines.slice(4) }, said: lines.slice(4) } };
-    const closing = { status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "done", done: null, next: "feedback" }, said: [...finished.slice(6, 8), { ...finished[9]!, position: 9 }] } };
+    const closing = { status: 200, data: { interview: { ...fresh, out: "off", common, stuck: "done", done: "finished" }, said: [...finished.slice(6, 8), { ...finished[9]!, position: 9 }] } };
     post.mockImplementation(async (_path, body) => ((body as Say).action === "stuck" ? hint : closing));
   },
   play: async ({ canvasElement }) => {
@@ -438,25 +448,21 @@ export const Out: Story = {
   },
 };
 
-/** After both closing questions, the button gives feedback. It says that it isn't a grade. */
-export const GettingFeedback: Story = {
-  parameters: { about: "Both closing questions are answered. Press Get my feedback." },
-  args: { first: { ...fresh, sent: 3, stuck: "locked", done: null, next: "feedback" } },
-  beforeEach: () => {
-    keep(finished)();
-    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 3, stuck: "locked", done: null, next: "feedback" }, said: feedback } });
-  },
+export const Finished: Story = { parameters: { about: "Both closing questions are answered, so the interview is over. You can still ask something, and turn in the work." }, args: { first: { ...fresh, sent: 4, hints: lines.slice(4), stuck: "locked", done: "finished" } }, beforeEach: goingOn([...finished, ...over]) };
+
+/** The interviewer gave feedback once. What a browser kept still shows, with what goes with it. */
+export const OldFeedback: Story = {
+  tags: ["!design-system"],
+  args: { first: { ...fresh, sent: 3, stuck: "locked", done: "finished" } },
+  beforeEach: keep([...finished, ...feedback]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Get my feedback" }));
     await waitFor(() => expect(canvas.getByRole("heading", { name: "How you talked it through" })).toBeVisible());
     await expect(within(canvas.getByRole("log")).getByText(/^AI wrote this, and it can be wrong\..*nobody else sees it unless you share it/)).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Get feedback again" })).toBeEnabled();
-    await expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", expect.objectContaining({ action: "done", next: "feedback", tests: { passed: 4, total: 5 } }));
   },
 };
 
-export const LimitReached: Story = { parameters: { about: "Every message and every feedback for this problem is used, so there's nothing left to send. What people usually ask is there to read." }, args: { first: { ...fresh, sent: 2, out: "problem-limit", common, stuck: "done", done: "finished", next: "feedback" } }, beforeEach: keep(lines) };
+export const LimitReached: Story = { parameters: { about: "Every message for this problem is used, so there's nothing left to send. What people usually ask is there to read." }, args: { first: { ...fresh, sent: 2, out: "problem-limit", common, stuck: "done", done: "finished" } }, beforeEach: keep(lines) };
 export const Closed: Story = { parameters: { about: "Turned in, so there's nothing to send. The chat can still be read and downloaded." }, args: { first: { ...fresh, sent: 2, closed: true, stuck: "closed" } }, beforeEach: keep(lines) };
 
 /** What they wrote isn't kept, and the way to get help stays on the page. */
