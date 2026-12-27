@@ -8,12 +8,14 @@ export const ROLES = [
   "ALUMNI",
   "STAFF",
   "EPL_PARTNER",
+  "INSTRUCTOR",
+  "TA",
 ] as const;
 
 export type Role = (typeof ROLES)[number];
 
 /** The order people's roles are kept and shown in. The first one is `users.role`, and the rest are `users.extraRoles`. */
-const MAIN_FIRST: readonly Role[] = ["STAFF", "FELLOW", "ALUMNI", "MENTOR", "EPL_PARTNER"];
+const MAIN_FIRST: readonly Role[] = ["STAFF", "INSTRUCTOR", "FELLOW", "TA", "ALUMNI", "MENTOR", "EPL_PARTNER"];
 
 /** How a person's roles are stored. The main one is null until they have a role. */
 export type StoredRoles = { role: Role | null; extraRoles: Role[] };
@@ -36,6 +38,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   ALUMNI: "Alumni",
   STAFF: "Staff",
   EPL_PARTNER: "EPL Partner",
+  INSTRUCTOR: "Instructor",
+  TA: "TA",
 };
 
 export function isRole(value: string): value is Role {

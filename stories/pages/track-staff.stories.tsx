@@ -3,16 +3,25 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { TrackStaffView } from "../../app/admin/tracks/[track]/track-staff-view";
+import type { Teacher, TrackTeaching } from "../../lib/admin/teaching";
+import type { Teaching } from "../../lib/teaching";
 import { trackStaff, type StaffPerson } from "../../lib/admin/staff-service";
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const person = (id: string, name: string, staffRoles: StaffPerson["staffRoles"]): StaffPerson => ({ id, name, email: `${id}@example.com`, staffRoles, extraPermissions: [] });
 const everyone = [person("carlos", "Carlos Benitez", ["ADMIN", "WEB_DEV"]), person("sam", "Sam Ortiz", ["WEB_DEV"]), person("lee", "Lee Tran", ["DATA_SCIENCE"])];
 
+const teacher = (id: string, name: string, teaching: Teaching, sections: string[]): Teacher => ({ id, name, email: `${id}@example.com`, teaching, sections });
+const teaching: TrackTeaching = {
+  INSTRUCTOR: [teacher("ines", "Ines Duarte", { INSTRUCTOR: ["WEB_DEV"], TA: [] }, ["Friday 3:00 PM", "Tuesday 6:30 PM"])],
+  TA: [teacher("jonah", "Jonah Weiss", { INSTRUCTOR: [], TA: ["WEB_DEV"] }, [])],
+  waiting: [{ ...teacher("ada", "Ada Moss", { INSTRUCTOR: [], TA: [] }, ["Tuesday 6:30 PM"]), role: "TA" }],
+};
+
 const meta = {
   title: "Pages/Track staff",
   component: TrackStaffView,
-  args: { track: "WEB_DEV", people: trackStaff(everyone, "WEB_DEV"), myId: "carlos", mayChange: true },
+  args: { track: "WEB_DEV", people: trackStaff(everyone, "WEB_DEV"), teaching, myId: "carlos", mayChange: true },
   parameters: { pathname: "/admin/tracks/web-dev" },
   beforeEach: post.install,
 } satisfies Meta<typeof TrackStaffView>;
@@ -46,10 +55,21 @@ export const Add: Story = {
 
 /** The staff of the other track can look and change nothing. */
 export const OnlyLooking: Story = {
-  args: { track: "DATA_SCIENCE", people: trackStaff(everyone, "DATA_SCIENCE"), myId: "sam", mayChange: false },
+  args: { track: "DATA_SCIENCE", people: trackStaff(everyone, "DATA_SCIENCE"), teaching: { INSTRUCTOR: [], TA: [], waiting: [] }, myId: "sam", mayChange: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Data science staff", level: 1 })).toBeVisible();
     await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
+
+/** Someone in the sections file gets the role that makes their place count. */
+export const MakeTa: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /^Make TA.*Ada Moss$/ }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "Make Ada Moss web dev TA?" });
+    await waitFor(() => expect(dialog).toBeVisible());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Make TA" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "ada", from: { INSTRUCTOR: [], TA: [] }, to: { INSTRUCTOR: [], TA: ["WEB_DEV"] } }]));
   },
 };

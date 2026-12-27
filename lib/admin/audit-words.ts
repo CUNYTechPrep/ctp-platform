@@ -10,8 +10,9 @@ import { ENVIRONMENT_LABELS } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
-import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS } from "../permissions";
+import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
+import { TEACHING_ROLES } from "../teaching";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
@@ -145,6 +146,14 @@ const access = (fields: Fields, name: string) => {
   const words = textsIn(fields, name).flatMap((item) => STAFF_ROLES.filter((role) => role === item).map((role) => STAFF_ROLE_LABELS[role]).concat(isPermission(item) ? PERMISSIONS[item] : []));
   return words.length > 0 ? words.join(", ") : "None";
 };
+/** The tracks someone is an instructor or a TA of, kept like "TA.WEB_DEV". */
+const teachingWords = (items: readonly string[]) => items.flatMap((item) => TEACHING_ROLES.flatMap((role) => TRACKS.filter((name) => item === `${role}.${name}`).map((name) => `${ROLE_LABELS[role]}, ${TRACK_LABELS[name].toLowerCase()}`)));
+const teaches = (fields: Fields, name: string) => teachingWords(textsIn(fields, name)).join(". ") || "Nothing";
+/** What an invitation gives besides its role. */
+const gives = (fields: Fields, name: string) => {
+  const both = [access(fields, name), teachingWords(textsIn(fields, name)).join(". ")].filter((words) => words !== "" && words !== "None");
+  return both.join(". ") || null;
+};
 const beforeAfter = (before: string | null, after: string | null) => [...detail("Before", before), ...detail("After", after)];
 
 /** The router's id for an account. Its name is in the router, so the page has only this. */
@@ -214,6 +223,7 @@ const WORDS: Record<string, Words> = {
   },
   "user.roles_changed": { say: did("changed the roles of"), details: ({ fields }) => [...beforeAfter(roles(fields, "from"), roles(fields, "to")), ...detail("From", wordFrom(SOURCES, textIn(fields, "source")))] },
   "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")), nobody: "The script that restores an Admin" },
+  "user.teaching_changed": { say: ({ row, target }) => (row.actorId === row.targetId && row.actorId ? [" got what they teach by signing in"] : [" changed what ", target, " teaches"]), details: ({ fields }) => beforeAfter(teaches(fields, "from"), teaches(fields, "to")) },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
   "user.closed": {
     say: did("removed the account of"),
@@ -224,7 +234,8 @@ const WORDS: Record<string, Words> = {
       ...several("Organizations they were in", names.organizations, textsIn(fields, "organizations")),
     ],
   },
-  "invitation.created": { say: did("invited"), details: (about) => [...invitation(about), ...detail("Open until", timeIn(about.fields, "expiresAt")), ...detail("From", wordFrom(SOURCES, textIn(about.fields, "source")))] },
+  "invitation.changed": { say: did("changed what the invitation gives of"), details: (about) => [...detail("Role", roles(about.fields, "role")), ...beforeAfter(gives(about.fields, "from") ?? "Only the role", gives(about.fields, "to") ?? "Only the role")] },
+  "invitation.created": { say: did("invited"), details: (about) => [...invitation(about), ...detail("Also gives", gives(about.fields, "gives")), ...detail("Open until", timeIn(about.fields, "expiresAt")), ...detail("From", wordFrom(SOURCES, textIn(about.fields, "source")))] },
   "invitation.emailed": { say: did("emailed the invitation to"), details: invitation },
   "invitation.revoked": { say: did("revoked the invitation of"), details: invitation },
   "invitation.accepted": { say: did("accepted the invitation for"), details: (about) => [...invitation(about), ...detail("Signed in with", wordFrom(METHODS, textIn(about.fields, "method")))] },

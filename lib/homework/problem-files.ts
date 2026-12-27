@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 
+import type { TrackName } from "../permissions";
 import type { RunnerTest } from "../runner/protocol";
 import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
@@ -30,6 +31,8 @@ export type ParsedProblem = {
   sheetHeading: string;
   /** Set when only one section has it. */
   sectionSlug: string | null;
+  /** The track whose sections have it. */
+  track: TrackName;
   /** The slug of the item that has to be turned in first. */
   opensAfter: string | null;
   /** Only fellows on interview prep get it. */
@@ -84,6 +87,8 @@ const settingsSchema = z
     sheet: z.string().min(1).max(120).optional(),
     /** Only this section has it. */
     section: z.string().regex(/^[a-z0-9-]+$/).optional(),
+    /** Whose homework it is. */
+    track: z.enum(["web-dev", "data-science"], { error: "Write web-dev or data-science." }).transform((slug) => (slug === "web-dev" ? "WEB_DEV" : "DATA_SCIENCE")).default("WEB_DEV"),
     /** Part 2 of something: the name of Part 1's folder, without its number. */
     opensAfter: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of Part 1's folder without its number, like tidy-notes.").optional(),
     /** Only fellows on interview prep get it. */
@@ -336,6 +341,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       prompt: problemFile.body,
       sheetHeading: settings.data.sheet ?? defaultSheetHeading(kind, week, position, title),
       sectionSlug: settings.data.section ?? null,
+      track: settings.data.track,
       opensAfter: settings.data.opensAfter ?? null,
       interviewPrep: settings.data.interviewPrep,
       diagrams,
@@ -362,10 +368,10 @@ export function parseProblems(folders: ProblemFolder[]): { ok: true; problems: P
       continue;
     }
     const { problem } = result;
-    const { semesterSlug, week, position, slug, sectionSlug } = problem;
+    const { semesterSlug, week, position, slug, sectionSlug, track } = problem;
     const inSemester = seen.filter((other) => other.problem.semesterSlug === semesterSlug);
     // Two sections can each have their own problem in the same spot.
-    const sameSpot = inSemester.find(({ problem: other }) => other.week === week && other.position === position && (other.sectionSlug === null || sectionSlug === null || other.sectionSlug === sectionSlug));
+    const sameSpot = inSemester.find(({ problem: other }) => other.week === week && other.position === position && other.track === track && (other.sectionSlug === null || sectionSlug === null || other.sectionSlug === sectionSlug));
     const sameName = inSemester.find(({ problem: other }) => other.slug === slug);
     const shares = [
       ...(sameSpot ? [`It shares ${semesterSlug} week ${week} position ${position} with ${sameSpot.folder}.`] : []),

@@ -3,7 +3,7 @@
 import type { Db } from "../auth/store";
 import { stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
-import { canReadSubmission, canReviewSection, type HomeworkViewer, type ReviewSection } from "./access";
+import { canAnswerFor, canReadSection, canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
 import type { ExcuseToRead } from "./excuse-state";
@@ -17,7 +17,7 @@ import { toWork, workSelect } from "./work";
 export type GridColumn = { itemId: string; slug: string; week: number; title: string; /** Only interview prep gets it. */ interviewPrep: boolean; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null };
 export type GridCell = { /** "waiting" until their Part 1 is in, which is never late. Null when it isn't for them. */ progress: Progress | "waiting" | null; submissionId: string | null; submittedAt: Date | null; /** A weekly entry that is turned in, with “No one this week” for who helped. Not a mistake, but a reason to check in. */ noOneHelped: boolean; /** Picked to share in class. */ flagged: boolean };
 export type GridRow = { memberId: string; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused. */ settled: number; /** How many they have by now. */ open: number; pastDue: number };
-export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now. */ excuses: ExcuseToRead[] };
+export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now, and none for whoever can't answer them. */ excuses: ExcuseToRead[] };
 
 /**
  * One row per fellow and one column per published item, in the order fellows
@@ -26,7 +26,7 @@ export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: Gr
 export async function loadSectionGrid(db: Db, section: ReviewSection, week: number | null, now: Date): Promise<SectionGrid> {
   const [items, classes, members] = await Promise.all([
     db.homeworkItem.findMany({
-      where: { semesterId: section.semesterId, OR: [{ sectionId: null }, { sectionId: section.id }], versions: { some: { publishedAt: { not: null } } } },
+      where: { semesterId: section.semesterId, track: section.track, OR: [{ sectionId: null }, { sectionId: section.id }], versions: { some: { publishedAt: { not: null } } } },
       orderBy: [{ week: "asc" }, { position: "asc" }],
       select: { id: true, slug: true, sectionId: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } },
     }),
@@ -52,6 +52,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const firstParts = shown.flatMap(({ opensAfterId }) => (opensAfterId ? [opensAfterId] : []));
   const [submissions, excuses, firsts] = await Promise.all([
     db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true, claims: true, shareFlag: { select: { id: true } } } }),
+    // Everyone who can open the grid sees that someone asked. Why is for the section's own TA and the instructors.
     db.excuseRequest.findMany({ where: inGrid, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
     // Part 1 is often in another week than the one that's shown.
     db.submission.findMany({ where: { itemId: { in: firstParts }, userId: { in: userIds }, status: "SUBMITTED" }, select: { itemId: true, userId: true } }),
@@ -78,7 +79,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   });
   // A request that got a no stays with the answered ones, where the TA can change it, and is all there is of them.
   const withWork = rows.filter(({ left, cells }) => !left || cells.some(({ progress }) => progress !== null));
-  const toRead = excuses
+  const toRead = (section.mayAnswer ? excuses : [])
     .filter((excuse) => byCell.get(cellOf(excuse))?.status !== "SUBMITTED" && (ownItems.has(excuse.itemId) || members.some(({ userId }) => userId === excuse.userId)))
     .map(({ id, itemId, userId, status, reason, askedAt }) => {
       const { week, title } = columns.find((column) => column.itemId === itemId)!;
@@ -115,13 +116,13 @@ export type ReviewedWork = {
   answers: DesignAnswer[];
   /** The language they turn in first. */
   code: { language: RunnerLanguage; code: string }[];
-  /** For a TA or an instructor, on an answer that can be shared in class. The note is null when it isn't flagged. */
+  /** For whoever may flag it, on an answer that can be shared in class. The note is null when it isn't flagged. */
   share: { note: string | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
   /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
   hints: { tier: number; text: string }[];
 };
 
-const sectionSelect = { id: true, slug: true, semesterId: true, classSessions: { select: { week: true, startsAt: true } } } as const;
+const sectionSelect = { id: true, slug: true, semesterId: true, track: true, classSessions: { select: { week: true, startsAt: true } } } as const;
 
 /** One fellow's work, or null when it isn't there or isn't this person's to read. */
 export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissionId: string, now: Date): Promise<ReviewedWork | null> {
@@ -135,7 +136,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
       shareFlag: { select: { note: true } },
       version: { select: { title: true, prompt: true, appMap: true } },
-      item: { select: { week: true, kind: true, diagrams: true, semesterId: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
+      item: { select: { week: true, kind: true, diagrams: true, semesterId: true, track: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
       user: { select: { name: true, status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
     },
   });
@@ -143,11 +144,12 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const { item, user, version } = submission;
   const sections = user.sectionMemberships.map(({ section }) => section).filter(({ semesterId }) => semesterId === item.semesterId);
   const closed = user.status === "CLOSED";
-  const mayRead = (sectionId: string | null) => canReadSubmission(viewer, { userId: submission.userId, authorClosed: closed, semesterId: item.semesterId, sectionId, authorSections: sections });
+  const about = (sectionId: string | null) => ({ userId: submission.userId, authorClosed: closed, semesterId: item.semesterId, track: item.track, sectionId, authorSections: sections });
+  const mayRead = (sectionId: string | null) => canReadSubmission(viewer, about(sectionId));
   if (!mayRead(item.sectionId)) return null;
 
   const work = toWork(submission, submission.item.diagrams);
-  const section = item.section ?? sections.find((candidate) => canReviewSection(viewer, candidate)) ?? sections[0];
+  const section = item.section ?? sections.find((candidate) => canReadSection(viewer, candidate)) ?? sections[0];
   const due = section ? dueAt(section.classSessions, item.week) : null;
   const own = viewer.userId === submission.userId;
   return {
@@ -172,7 +174,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
-    share: own || closed || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
+    share: !canAnswerFor(viewer, about(item.sectionId)) || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own || closed ? submission.hints : [],
   };
 }

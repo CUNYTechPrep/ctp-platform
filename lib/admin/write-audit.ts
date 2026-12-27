@@ -4,6 +4,7 @@
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { forTracks, keyIn, scopesOf, type Behind } from "./audit-scopes";
+import { fieldsOf, textIn } from "./audit-words";
 import type { TrackName } from "../permissions";
 import { trackGroups, type PlaceTracks } from "../semesters";
 import { fellowPlaces } from "./scope";
@@ -43,7 +44,11 @@ async function lookUp(tx: Tx, entries: readonly AuditWrite[]): Promise<Behind> {
   const teams = owners.length > 0 ? await tx.team.findMany({ where: { id: { in: owners } }, select: { id: true, track: true } }) : [];
   const people = [...new Set([...targets("user"), ...holders.flatMap(({ userId }) => userId ?? [])])];
   const fellows = people.length > 0 ? await tx.user.findMany({ where: { id: { in: people } }, select: { id: true, cohortMemberships: fellowPlaces(now) } }) : [];
+  const homework = [...new Set(entries.flatMap(({ targetId, metadata }) => [targetId, ...["itemId", "sectionId"].flatMap((name) => textIn(fieldsOf(metadata), name) ?? [])]))];
+  const inHomework = entries.some(({ action }) => /^(homework|section|excuse|share_flag)\./.test(action));
+  const taught = inHomework ? [...(await tx.section.findMany({ where: { id: { in: homework } }, select: { id: true, track: true } })), ...(await tx.homeworkItem.findMany({ where: { id: { in: homework } }, select: { id: true, track: true } }))] : [];
   return {
+    taught: new Map(taught.map(({ id, track }) => [id, track])),
     fellows: new Map(fellows.map(({ id, cohortMemberships }) => [id, tracksAt(cohortMemberships, now)])),
     keys: new Map(keyIds.map((id) => [id, { userId: holders.find(({ routerId }) => routerId === id)?.userId ?? null, team: holders.find(({ routerId }) => routerId === id)?.team?.track ?? null, accounts: accounts.filter(({ routerId }) => routerId === id).map(({ backend }) => backend) }])),
     teams: new Map(teams.map(({ id, track }) => [id, track])),

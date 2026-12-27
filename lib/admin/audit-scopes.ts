@@ -12,8 +12,6 @@ export const accountScope = (backend: string) => `account:${backend}`;
 export const cohortScope = (cohortId: string) => `cohort:${cohortId}`;
 /** Every entry about a cohort has this one too. */
 export const COHORTS = "cohorts";
-/** All homework and every section is web dev's now. */
-const HOMEWORK = trackScope("WEB_DEV");
 
 export type Reach = { /** An Admin reads everything. */ all: true } | { all: false; /** An entry with any of these. */ scopes: string[] };
 
@@ -33,6 +31,8 @@ export type Behind = {
   keys: ReadonlyMap<string, { userId: string | null; accounts: readonly string[]; /** The track of the team that owns it. */ team?: TrackName | null }>;
   /** The tracks of the teams that entries are about. */
   teams?: ReadonlyMap<string, TrackName>;
+  /** The tracks of the sections and the homework that entries are about, by id. */
+  taught?: ReadonlyMap<string, TrackName>;
   invitations: ReadonlyMap<string, { cohortId: string | null; fellow: boolean }>;
 };
 
@@ -46,7 +46,7 @@ export const forTracks = (tracks: readonly (TrackName | null)[]) => {
 /** The router's id of the key an entry is about. */
 export const keyIn = ({ targetType, targetId, metadata }: Written) => (targetType === "router_key" ? targetId : (textIn(fieldsOf(fieldsOf(metadata).platform), "routerId") ?? textIn(fieldsOf(metadata), "routerId")));
 
-export function scopesOf(entry: Written, { fellows, keys, teams, invitations }: Behind): string[] {
+export function scopesOf(entry: Written, { fellows, keys, teams, taught, invitations }: Behind): string[] {
   const { action, targetType, targetId } = entry;
   const fields = fieldsOf(entry.metadata);
   const kind = action.slice(0, action.indexOf("."));
@@ -73,7 +73,11 @@ export function scopesOf(entry: Written, { fellows, keys, teams, invitations }: 
       case "section":
       case "excuse":
       case "share_flag":
-        return [HOMEWORK];
+      {
+        // One that's gone is from before there was homework for another track.
+        const about = [targetId, textIn(fields, "itemId"), textIn(fields, "sectionId")].flatMap((id) => (id ? (taught?.get(id) ?? []) : []));
+        return about.length > 0 ? about.map(trackScope) : [trackScope("WEB_DEV")];
+      }
       case "badge":
         return target;
       case "cohort": {
@@ -85,6 +89,8 @@ export function scopesOf(entry: Written, { fellows, keys, teams, invitations }: 
       case "team":
         return [...cohorts([textIn(fields, "cohortId")]), ...(isTrack(fields.track) ? [trackScope(fields.track)] : [])];
       case "invitation": {
+        // What someone on staff may do is for Admins.
+        if (["gives", "from", "to"].some((name) => textsIn(fields, name).length > 0)) return [];
         const invitation = invitations.get(targetId);
         const cohort = cohorts([textIn(fields, "cohortId") ?? invitation?.cohortId ?? null]);
         return cohort.length === 0 && (invitation?.fellow || fields.role === "FELLOW") ? [COHORTS] : cohort;

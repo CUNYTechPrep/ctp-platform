@@ -10,13 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { listPeople } from "@/lib/admin/people";
-import { removeRefusal, rolesToGive } from "@/lib/admin/scope";
+import { canAny, removeRefusal, rolesToGive, TRACK_MANAGERS } from "@/lib/admin/scope";
 import { accessInWords } from "@/lib/admin/staff-access";
+import { teachingInWords } from "@/lib/admin/teaching-change";
 import { can, type Permission, type Who } from "@/lib/permissions";
 
 import { ChangeRoles } from "./change-roles";
 import { RemoveAccount } from "./remove-account";
 import { StaffAccessButton } from "./staff-access";
+import { TeachingButton } from "./teaching";
 
 const STATUS = { ACTIVE: "Active", SUSPENDED: "Suspended", CLOSED: "Closed" } as const;
 
@@ -34,6 +36,7 @@ export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: 
   const gives = rolesToGive(actor);
   // Everyone on staff can step back from something of their own.
   const managesStaff = TRACK_STAFF_PERMISSIONS.some((permission) => can(actor, permission));
+  const managesTracks = canAny(actor, TRACK_MANAGERS);
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
@@ -82,12 +85,14 @@ export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: 
                   <TableCell>
                     <RoleBadges roles={person.roles} />
                     {person.roles.includes("STAFF") && <p className="mt-1 text-sm text-muted-foreground">{accessInWords(person)}</p>}
+                    {teachingInWords(person.teaching) && <p className="mt-1 text-sm text-muted-foreground">{teachingInWords(person.teaching)}</p>}
                   </TableCell>
                   <TableCell>
                     {!closed && (
                       <div className="flex gap-1">
                         {gives.length > 0 && (!person.adminsOnly || can(actor, "staff.manage")) && <ChangeRoles gives={gives} person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />}
                         {person.roles.includes("STAFF") && (managesStaff || person.id === myId) && <StaffAccessButton person={{ id: person.id, name: person.name.trim() || person.email, staffRoles: person.staffRoles, extraPermissions: person.extraPermissions }} actor={actor} isSelf={person.id === myId} />}
+                        {person.roles.length > 0 && (managesTracks || (person.id === myId && teachingInWords(person.teaching) !== "")) && <TeachingButton person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, teaching: person.teaching }} actor={actor} isSelf={person.id === myId} />}
                         {removeRefusal(actor, { roles: person.roles, guarded: person.adminsOnly }) === null && person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
                       </div>
                     )}

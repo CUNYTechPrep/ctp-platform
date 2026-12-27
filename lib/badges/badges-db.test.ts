@@ -1,3 +1,4 @@
+import { EVERY_STAFF_ACCESS } from "../permissions";
 // Giving and taking badges against the local Postgres (DATABASE_URL). Every
 // fixture has a per-run suffix and is removed in afterAll.
 
@@ -160,7 +161,7 @@ describe("showing FE1", () => {
     const former = await person("only-first");
     await setBadgeShown(db, { userId: former, badge: "FE1", shown: true });
     await db.user.update({ where: { id: former }, data: { role: "ALUMNI" } });
-    expect((await listBadgeHolders(db, { q: `only-first ${RUN}` })).total).toBe(0);
+    expect((await listBadgeHolders(db, { manager: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS, teaches: [] }, q: `only-first ${RUN}` })).total).toBe(0);
     // They can still take it off their profile, and can't put it back.
     expect(await setBadgeShown(db, { userId: former, badge: "FE1", shown: false })).toBe(true);
     expect(await setBadgeShown(db, { userId: former, badge: "FE1", shown: true })).toBe(false);
@@ -174,7 +175,7 @@ describe("the list", () => {
     const former = await person("list-former");
     await change(former, { kind: "PLATFORM", give: true });
     await db.user.update({ where: { id: former }, data: { role: "ALUMNI" } });
-    const { rows, total } = await listBadgeHolders(db, { q: `list-` });
+    const { rows, total } = await listBadgeHolders(db, { manager: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS, teaches: [] }, q: `list-` });
     const found = rows.filter(({ name }) => name.endsWith(RUN));
     expect(found.map(({ id }) => id).sort()).toEqual([plain, former].sort());
     expect(found.map(({ id }) => id)).not.toContain(mentor);

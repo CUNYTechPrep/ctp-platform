@@ -18,7 +18,7 @@ import { quotaOf } from "../../lib/homework/quota";
 
 const save = createFetchStub(() => jsonResponse({ ok: true }));
 const now = new Date("2027-02-10T20:00:00Z");
-const place = (role: "FELLOW" | "INSTRUCTOR") => ({ role, sectionId: "friday", sectionName: "Friday", sectionSlug: "friday", cohortId: "spring", semesterId: "spring" });
+const place = (role: "FELLOW" | "INSTRUCTOR") => ({ role, sectionId: "friday", sectionName: "Friday", sectionSlug: "friday", cohortId: "spring", semesterId: "spring", track: "WEB_DEV" as const });
 const viewer = (role?: "FELLOW" | "INSTRUCTOR") => ({ userId: "me", places: role ? [place(role)] : [] });
 
 const ALL: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/homework", title: "Homework" }, { url: "/me/ai-help", title: "AI help" }, { url: "/me/agent-logs", title: "Agent logs" }, { url: "/me/badges", title: "Badges" }];
@@ -147,12 +147,12 @@ export const Badges: Story = {
 export const SeveralRoles: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "MENTOR"]} signIn="You sign in with GitHub as carlos." cards={roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }])} />
+      <Overview name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "INSTRUCTOR"]} signIn="You sign in with GitHub as carlos." cards={roleCards(["STAFF", "INSTRUCTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], true)} />
     </On>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Staff", "Mentor", "Instructor"]);
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Staff", "Instructor"]);
     await expect(canvas.getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
     await expect(canvas.getByRole("link", { name: "Flagged to share, Friday 3:00 PM (2)" })).toBeVisible();
     await expect(canvas.queryByRole("navigation", { name: "Your dashboard" })).toBeNull();

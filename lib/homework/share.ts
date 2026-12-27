@@ -3,7 +3,7 @@
 
 import type { Db } from "../auth/store";
 import { notDroppedFrom } from "../cohorts/dropped";
-import { canReadSubmission, reviewSections, type HomeworkViewer, type ReviewSection } from "./access";
+import { canAnswerFor, reviewSections, type HomeworkViewer, type ReviewSection } from "./access";
 import type { HomeworkKindName } from "./problem-files";
 import { canBeShared, hasItem } from "./share-state";
 import { writeAudit } from "../admin/write-audit";
@@ -12,11 +12,11 @@ import { writeAudit } from "../admin/write-audit";
 export async function flagToShare(db: Db, viewer: HomeworkViewer, submissionId: string, note: string | null): Promise<"saved" | "missing" | "not-turned-in"> {
   const submission = await db.submission.findUnique({
     where: { id: submissionId },
-    select: { userId: true, itemId: true, status: true, item: { select: { kind: true, semesterId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, semesterId: true } } } } } } },
+    select: { userId: true, itemId: true, status: true, item: { select: { kind: true, semesterId: true, track: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, semesterId: true, track: true } } } } } } },
   });
   if (!submission || submission.userId === viewer.userId || submission.user.status === "CLOSED") return "missing";
   const { userId, itemId, status, item, user } = submission;
-  if (!canBeShared(item.kind) || !canReadSubmission(viewer, { userId, authorClosed: false, semesterId: item.semesterId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
+  if (!canBeShared(item.kind) || !canAnswerFor(viewer, { userId, authorClosed: false, semesterId: item.semesterId, track: item.track, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
   if (note !== null && status !== "SUBMITTED") return "not-turned-in";
   await db.$transaction(async (tx) => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.

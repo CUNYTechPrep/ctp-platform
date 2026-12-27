@@ -9,7 +9,8 @@ for: staff
 1. Open [Invitations](/admin/invitations) and choose **One person**.
 2. Enter an email address, a GitHub login, or both. For fellows and staff the GitHub login is the safer one, because they sign in with GitHub.
 3. Pick a role. A cohort and an organization are optional. An EPL partner's cohorts are picked on the [Cohorts](/admin/cohorts) page, once they have an account.
-4. Press **Create invitation**. It lasts 14 days unless you change that, and 90 at most.
+4. For Staff, tick their [staff roles](/docs/staff-roles) and any single permissions. For an instructor or a TA, tick the tracks. If you tick nothing for Staff, they only get what everyone on staff has.
+5. Press **Create invitation**. It lasts 14 days unless you change that, and 90 at most.
 
 With a GitHub login, we look the person up and show the name they have on GitHub. If that's somebody else, revoke the invitation and check the spelling. The invitation stays with that GitHub account, also when they change their login.
 
@@ -22,7 +23,7 @@ If they have an account already, you're asked whether to add the role to it inst
 3. Pick one role, cohort, organization and end date for all of them, then press **Check**. You see what happens to each person.
 4. Confirm it. Until then nothing is saved.
 
-A file can have up to 500 addresses.
+A file can have up to 500 addresses. Someone you invite as Staff this way has no staff roles yet, and instructors and TAs are invited one at a time.
 
 - New people get an invitation.
 - People who have an account get the role added to it right away. They keep the roles they have.
@@ -42,6 +43,10 @@ Creating an invitation sends nothing. On [Invitations](/admin/invitations), unde
 - Mentors, alumni and EPL partners get a link of their own.
 - Fellows and staff get a link to the sign-in page, because they use GitHub.
 
+## Changing what one gives
+
+Open [Sent invitations](/admin/invitations/sent). It shows the staff roles, permissions and tracks that come with each one. Press **Change** next to a pending one to pick others. They count when the person accepts, and from then on the invitation is yours. The email and the sign-in page only say the role.
+
 ## Taking one back
 
 Open [Sent invitations](/admin/invitations/sent) and press **Revoke** next to a pending one. Once someone has signed in, there's nothing left to revoke.
@@ -52,6 +57,8 @@ An invitation also stops working when whoever sent it can't give that role anymo
 
 1. Open [People](/admin/people), find them and press **Change**.
 2. Tick every role they should have, then press **Save**.
+
+Instructor and TA are under **Teaching**, by track. See [Staff roles](/docs/staff-roles#instructors-and-tas).
 
 - They can open whatever any of their roles allows. An alum can also be a mentor, for example.
 - EPL Partner doesn't go together with Fellow or Staff, because partners sign in by email link and fellows and staff with GitHub.

@@ -99,6 +99,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   // The ones for them, and the ones they sent.
   await revokeInvitations(tx, actorId, { OR: [{ email }, { invitedById: userId }, ...theirGitHub] }, now);
   await endStaffAccess(tx, actorId, userId);
+  await tx.teachingTracks.deleteMany({ where: { userId } });
   const metadata: z.infer<typeof closedMetadataSchema> = {
     keys: off.length,
     cohorts: user.cohortMemberships.map(({ cohortId }) => cohortId),

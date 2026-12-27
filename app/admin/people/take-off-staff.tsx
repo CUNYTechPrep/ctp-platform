@@ -40,7 +40,7 @@ const count = (number: number, one: string) => `${number} ${one}${number === 1 ?
 export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBack, onDone, onBusy }: { name: string; change: Change; asked: Asked; note: string | null; onBack: () => void; onDone: () => void; onBusy: (busy: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { access, sections, keys, accounts, invitations } = leaves;
+  const { access, sections, keys, accounts, invitations, stays } = leaves;
 
   async function takeOff() {
     setBusy(true);
@@ -67,7 +67,7 @@ export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBa
         <ul className="list-disc space-y-1 pl-5 break-words">
           <li>Staff roles: {access.staffRoles.length + access.extraPermissions.length > 0 ? accessInWords(access) : "none"}.</li>
           <li>
-            {sections.length === 0 ? "They don't look after a section." : "Their place in these sections:"}
+            {sections.length === 0 ? (stays.sections.length > 0 ? "No section." : "They don't look after a section.") : "Their place in these sections:"}
             {sections.length > 0 && (
               <ul className="list-[circle] pl-5">
                 {sections.map((section) => (
@@ -78,7 +78,7 @@ export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBa
               </ul>
             )}
           </li>
-          <li>{keys === 0 ? "They have no router keys." : `${count(keys, "router key")}, turned off for good.`}</li>
+          <li>{keys === 0 ? (stays.keys > 0 ? "No router key." : "They have no router keys.") : `${count(keys, "router key")}, turned off for good.`}</li>
           {accounts > 0 && <li>{count(accounts, "model backend")} they own.</li>}
           <li>
             {invitations.length === 0 ? "They have no open invitations." : `${count(invitations.length, "open invitation")} they sent. Invite these people again if they should still come in:`}
@@ -93,6 +93,15 @@ export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBa
             )}
           </li>
         </ul>
+        {stays.sections.length + stays.keys > 0 && (
+          <>
+            <p className="font-medium">What stays</p>
+            <ul className="list-disc space-y-1 pl-5 break-words">
+              {stays.sections.length > 0 && <li>They&apos;re still in {stays.sections.join("; ")}, because they stay an instructor or a TA.</li>}
+              {stays.keys > 0 && <li>{count(stays.keys, "router key")} of their own.</li>}
+            </ul>
+          </>
+        )}
         {note && <p>{note}</p>}
         {problem && (
           <Alert variant="destructive">

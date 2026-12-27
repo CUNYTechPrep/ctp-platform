@@ -75,6 +75,10 @@
   --role-staff-foreground: oklch(0.99 0 0);
   --role-epl-partner: oklch(0.43 0.17 15);
   --role-epl-partner-foreground: oklch(0.99 0 0);
+  --role-instructor: oklch(0.42 0.09 60);
+  --role-instructor-foreground: oklch(0.99 0 0);
+  --role-ta: oklch(0.44 0.11 240);
+  --role-ta-foreground: oklch(0.99 0 0);
 
   --font-sans-stack: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-heading-stack: "Outfit Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
@@ -137,6 +141,10 @@
   --role-staff-foreground: oklch(0.99 0 0);
   --role-epl-partner: oklch(0.43 0.17 15);
   --role-epl-partner-foreground: oklch(0.99 0 0);
+  --role-instructor: oklch(0.42 0.09 60);
+  --role-instructor-foreground: oklch(0.99 0 0);
+  --role-ta: oklch(0.44 0.11 240);
+  --role-ta-foreground: oklch(0.99 0 0);
 }
 
 @theme inline {
@@ -198,6 +206,10 @@
   --color-role-staff-foreground: var(--role-staff-foreground);
   --color-role-epl-partner: var(--role-epl-partner);
   --color-role-epl-partner-foreground: var(--role-epl-partner-foreground);
+  --color-role-instructor: var(--role-instructor);
+  --color-role-instructor-foreground: var(--role-instructor-foreground);
+  --color-role-ta: var(--role-ta);
+  --color-role-ta-foreground: var(--role-ta-foreground);
 }
 
 @layer base {
