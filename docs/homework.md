@@ -467,7 +467,7 @@ a message or all of it, and download it, for example to use in their self-advoca
   chat or unsaved work fits (`setBeforeSessions`). A new session never pushes anything else out, and
   the helper says when the browser didn't keep it.
 
-Only the fellow sees the hints they got, so nobody pays for asking. Platform staff see on the fellow's profile how many they asked for that day, and the hints themselves once the account is removed.
+Only the fellow sees the hints they got, so nobody pays for asking. Platform staff see on the fellow's private page how many they asked for that day, and the hints themselves once the account is removed.
 Instructors see how many each problem took, on `/admin/homework`.
 
 The hint notes, the written hints, the `neverSay` lists and the interviewer's

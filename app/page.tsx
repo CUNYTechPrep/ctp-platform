@@ -5,7 +5,7 @@ import { RoleBadge } from "@/components/ctp/role-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { isInProgram } from "@/lib/auth/program";
-import { OWN_PROFILE } from "@/lib/auth/redirect";
+import { AFTER_SIGN_IN } from "@/lib/auth/redirect";
 import { getSession } from "@/lib/auth/session";
 import { runsLocally, signInOptions } from "@/lib/auth/sign-in-options";
 import { ROLES } from "@/lib/roles";
@@ -13,7 +13,7 @@ import { ROLES } from "@/lib/roles";
 import { SignInView } from "./sign-in/sign-in-view";
 
 export default async function HomePage() {
-  if (!(await getSession())) return <SignInView title="CTP Engineering Platform" next={OWN_PROFILE} errorMessage={null} {...await signInOptions()} />;
+  if (!(await getSession())) return <SignInView title="CTP Engineering Platform" next={AFTER_SIGN_IN} errorMessage={null} {...await signInOptions()} />;
 
   // On the live site, the design system is in the help pages.
   const showDesign = (await runsLocally()) && (await isInProgram());
