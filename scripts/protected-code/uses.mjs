@@ -4,7 +4,7 @@
 // Names are followed with TypeScript, so another name, a file in between, `import * as`
 // or `await import()` changes nothing.
 
-import { propertyOf, RAW, READS, WRITES } from "./tables.mjs";
+import { leftOutOf, propertyOf, RAW, READS, WRITES } from "./tables.mjs";
 
 const TEST = /\.test\.\w+$/;
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
@@ -13,6 +13,9 @@ const HARMLESS_NODE = new Set(["assert", "buffer", "crypto", "events", "path", "
 const NODE = new Set("async_hooks child_process cluster dgram diagnostics_channel dns fs http http2 https inspector module net os perf_hooks process readline repl stream sys tls tty v8 vm wasi worker_threads zlib".split(" "));
 /** Packages that open the database or sign people in. The app has them behind lib/db.ts and lib/auth. */
 const POWERFUL = /^(@prisma\/|@neondatabase\/|pg($|[-/])|better-auth($|\/)|prisma($|\/))/;
+/** The generated client's own parts. Everyone uses `client`, and `enums` has only names. */
+const INSIDE_CLIENT = /(^|\/)generated\/prisma(-node)?\/(?!(client|enums)(\.\w+)?$)/;
+const SQL_PARTS = new Set(["sql", "raw", "join"]);
 const REACHES_OUT = new Set(["XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "importScripts", "WebTransport", "RTCPeerConnection"]);
 const RUNS_TEXT = new Set(["eval", "Function", "Worker", "SharedWorker"]);
 const RAW_HTML = new Set(["innerHTML", "outerHTML", "insertAdjacentHTML", "srcdoc", "srcDoc", "dangerouslySetInnerHTML", "createContextualFragment", "setHTMLUnsafe"]);
@@ -137,6 +140,28 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     let at = node;
     while ((ts.isPropertyAccessExpression(at.parent) || ts.isElementAccessExpression(at.parent)) && at.parent.expression !== at) at = at.parent;
     return (ts.isCallExpression(at.parent) || ts.isNewExpression(at.parent)) && at.parent.expression === at ? at.parent : at;
+  };
+  /** SQL with all of its text, so a change anywhere in it counts: the template after the name, and what's put together under other names. */
+  const addSql = (node) => {
+    const call = callAround(node);
+    const root = ts.isTaggedTemplateExpression(call.parent) && call.parent.tag === call ? call.parent : call;
+    const pieces = new Set();
+    const look = (each) => {
+      const value = ts.isIdentifier(each) && !(ts.isPropertyAccessExpression(each.parent) && each.parent.name === each) ? pieceOf(each) : undefined;
+      if (value && !pieces.has(value)) {
+        pieces.add(value);
+        look(value);
+      }
+      ts.forEachChild(each, look);
+    };
+    if (ts.isCallExpression(root)) root.arguments.slice(0, 1).forEach(look);
+    around(root, "sql", [root, ...pieces].map((each) => textOf(each, each !== root)).join(" "));
+  };
+  /** The text or function of ours that a name stands for. */
+  const pieceOf = (node) => {
+    const declaration = unalias(symbolAt(node))?.valueDeclaration;
+    if (!declaration || !code.has(declaration.getSourceFile().fileName)) return undefined;
+    return ts.isVariableDeclaration(declaration) ? declaration.initializer : ts.isFunctionDeclaration(declaration) ? declaration : undefined;
   };
   const STORY = /\.stories\.tsx$/;
   const addProtected = (node, thing, symbol) => {
@@ -355,12 +380,17 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       }
     }
   };
-  /** Without a `select`, Prisma gives every field back. */
+  /** Without a `select`, Prisma gives back every field but the ones the client leaves out (lib/db.ts). Those only when it says so. */
   const rowsOf = (table, value, call, node) => {
     const input = objects(value).flatMap((each) => propertiesOf(each));
     if (input.some(({ name }) => name === "select")) return;
-    const left = new Set(input.filter(({ name }) => name === "omit").flatMap(({ value: inner }) => objects(inner)).flatMap((each) => propertiesOf(each)).filter((each) => each.value?.kind === S.TrueKeyword).map(({ name }) => name));
-    for (const field of marks.get(table)?.fields.keys() ?? []) if (!left.has(field)) addTable(node, table, "read", call, field);
+    const omitted = input.filter(({ name }) => name === "omit").flatMap(({ value: inner }) => objects(inner)).flatMap((each) => propertiesOf(each));
+    const leftOut = leftOutOf(tables.get(table));
+    for (const field of marks.get(table)?.fields.keys() ?? []) {
+      // Only `true` leaves it out. With `undefined` Prisma gives it back.
+      const named = omitted.filter(({ name }) => name === field);
+      if (named.some(({ value: inner }) => inner?.kind !== S.TrueKeyword) || (named.length === 0 && !leftOut.has(field))) addTable(node, table, "read", call, field);
+    }
   };
   const addQuery = (node, table, operation) => {
     const call = callAround(node);
@@ -376,7 +406,9 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     const parent = symbol?.declarations?.find((node) => node.getSourceFile().fileName === clientFile)?.parent;
     return parent && (ts.isInterfaceDeclaration(parent) || ts.isClassDeclaration(parent)) ? { owner: parent.name.text, name: symbol.name } : null;
   };
-  const isClient = (type) => type.symbol?.name === "PrismaClient" && type.symbol.declarations?.[0].getSourceFile().fileName === clientFile;
+  const isFromClient = (symbol) => Boolean(symbol?.declarations?.some((node) => node.getSourceFile().fileName === clientFile));
+  /** The client, or the one inside a transaction. */
+  const isClient = (type) => isFromClient(type.getProperty?.("$queryRaw"));
 
   // --- Ways around ---------------------------------------------------------
 
@@ -402,7 +434,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (specifier === "next/script") return around(node, "html", `${specifier} ${names}`);
     if (specifier.startsWith("cloudflare:")) return around(node, "settings", `${specifier} ${names}`, specifier);
     if ((specifier.startsWith("node:") && !HARMLESS_NODE.has(root)) || NODE.has(root)) return around(node, "machine", `${specifier} ${names}`, specifier);
-    if (POWERFUL.test(specifier)) around(node, "package", `${specifier} ${names}`, specifier);
+    if (POWERFUL.test(specifier) || INSIDE_CLIENT.test(specifier)) around(node, "package", `${specifier} ${names}`, specifier);
   };
   const isGlobalObject = (node) => {
     if (isWrapper(node)) return isGlobalObject(node.expression);
@@ -497,11 +529,15 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     // A mailer can be handed over too. What it sends, and to whom, is up to whoever has it.
     if (symbol?.declarations?.some((each) => owners.protectedBy(each.getSourceFile().fileName)?.methods.has(name))) return around(callAround(node), "sends");
     leadTo(node, symbol);
+    // Another client, or a changed one, could give back what ours leaves out.
+    if (name === "$extends" || (symbol && unalias(symbol).name === "PrismaClient" && isFromClient(unalias(symbol)))) return around(callAround(node), "client");
+    // A piece of SQL that's put in a query later.
+    if (SQL_PARTS.has(name) && isFromClient(symbol)) return addSql(node);
     const client = fromClient(symbol);
     if (client?.owner.startsWith("Table_")) return addQuery(node, client.owner.slice("Table_".length), client.name);
     if (RAW.has(name)) {
       if (name.startsWith("$execute") || name.endsWith("Unsafe")) spreadFrom(node, name);
-      return around(callAround(node), "sql");
+      return addSql(node);
     }
     if (client && tableOf.has(name)) {
       const up = ts.isIdentifier(node) && ts.isPropertyAccessExpression(node.parent) ? node.parent : node;

@@ -90,6 +90,9 @@ export function marksTakenOff(base, head) {
   return found;
 }
 
+/** The fields with `@protected` of their own. A query doesn't give them back unless it names them (scripts/protected-fields.mjs). */
+export const leftOutOf = (table) => new Set([...(table?.fields ?? [])].filter(([, { to, mark }]) => !to && mark?.access === "private").map(([name]) => name));
+
 export const propertyOf = (table) => table[0].toLowerCase() + table.slice(1);
 
 export function clientTypes(tables) {

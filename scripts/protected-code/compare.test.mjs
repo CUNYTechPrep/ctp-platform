@@ -229,7 +229,15 @@ describe("tables", () => {
     ["asks about it in a filter", `return db.user.count({ where: { submissions: { some: { userId: id } } } });`, "reads Submission"],
     ["changes a table through another", `await db.user.update({ where: { id }, data: { staffAccess: { create: {} } } });`, "changes StaffAccess"],
     ["reads emails", `return db.user.findMany({ select: { email: true } });`, "reads User.email"],
-    ["reads every field, so emails too", `return db.user.findMany();`, "reads User.email"],
+    ["asks for the email that's left out", `return db.user.findMany({ omit: { email: false } });`, "reads User.email"],
+    ["asks for it with undefined", `return db.user.findMany({ omit: { email: undefined } });`, "reads User.email"],
+    ["asks for it some of the time", `return db.user.findMany({ omit: { email: id === "me" } });`, "reads User.email"],
+    ["asks for it through a name", `const all = { email: false };\n  return db.user.findMany({ omit: all });`, "reads User.email"],
+    ["asks for it through another table", `return db.rsvp.findMany({ include: { user: { omit: { email: false } } } });`, "reads User.email"],
+    ["gets it back from a change", `return db.user.update({ where: { id }, data: { name: "Ada" }, omit: { email: false } });`, "reads User.email"],
+    ["hides what it leaves out", `return db.user.findMany({ omit: JSON.parse(id) });`, "hides which part it uses"],
+    ["changes what the client leaves out", `return db.$extends({ query: { user: { findMany: ({ args, query }: any) => query({ ...args, omit: { email: false } }) } } }).user.findMany();`, "makes a database client of its own, or changes what one leaves out"],
+    ["changes it where the type is lost", `return (db as any)["$extends"]({});`, "makes a database client of its own, or changes what one leaves out"],
     ["picks fields it doesn't name", `const pick = (globalThis as any).pick;\n  return db.user.findMany({ select: { id: true, ...pick } });`, "hides which part it uses"],
     ["keeps the table under another name", `const names = db.staffAccess;\n  await names.deleteMany();`, "changes StaffAccess"],
     ["takes the table out of the client", `const { staffAccess } = db;\n  await staffAccess.deleteMany();`, "changes StaffAccess"],
@@ -238,15 +246,44 @@ describe("tables", () => {
     ["hides the type", `const names = db as any;\n  await names.staffAccess.deleteMany();`, "changes StaffAccess"],
     ["does it in a transaction", `await db.$transaction(async (tx) => { await tx.staffAccess.deleteMany(); });`, "changes StaffAccess"],
     ["writes its own SQL", "await db.$executeRaw`UPDATE users SET role = 'STAFF'`;", "runs its own SQL"],
+    ["reads with its own SQL", "return db.$queryRaw`SELECT * FROM users`;", "runs its own SQL"],
+    ["reads with SQL from a text", `return db.$queryRawUnsafe("SELECT * FROM users");`, "runs its own SQL"],
+    ["reads with SQL of a type", `return db.$queryRawTyped(id as any);`, "runs its own SQL"],
+    ["reads with its own SQL in a transaction", "return db.$transaction(async (tx) => tx.$queryRaw`SELECT email FROM users`);", "runs its own SQL"],
+    ["takes that out of the client", "const { $queryRaw: ask } = db;\n  return ask`SELECT email FROM users`;", "runs its own SQL"],
+    ["writes that name in quotes", `return db["$queryRawUnsafe"]("SELECT email FROM users");`, "runs its own SQL"],
+    ["reads with SQL where the type is lost", `return (db as any).$queryRawUnsafe("SELECT email FROM users");`, "runs its own SQL"],
   ])("%s", (_name, code, words) => expect(query(code)).toContain(words));
+  it.each([
+    ["makes a client", `import { PrismaClient } from "../../generated/prisma/client";\nexport const all = () => new PrismaClient().user.findMany();`, "makes a database client of its own"],
+    ["makes one under another name", `import { PrismaClient as Names } from "../../generated/prisma/client";\nexport class More extends Names {}`, "makes a database client of its own"],
+    ["makes one from its parts", `import { getPrismaClientClass } from "../../generated/prisma/internal/class";\nexport const make = getPrismaClientClass;`, "uses the package ../../generated/prisma/internal/class directly"],
+    ["writes a piece of SQL", `import { Prisma } from "../../generated/prisma/client";\nexport const more = Prisma.sql\`SELECT email FROM users\`;`, "runs its own SQL"],
+    ["makes SQL from a text", `import { Prisma } from "../../generated/prisma/client";\nexport const more = (text: string) => Prisma.raw(text);`, "runs its own SQL"],
+  ])("%s", (_name, text, words) => expect(said({ [NEW]: text })).toContain(words));
+  it.each([
+    ["a query", (fields) => `export const go = (db: PrismaClient) => db.$queryRaw\`SELECT ${fields} FROM users\`;`],
+    ["one with a type", (fields) => `export const go = (db: PrismaClient) => db.$queryRaw<{ id: string }[]>\`SELECT ${fields} FROM users\`;`],
+    ["one in a transaction", (fields) => `export const go = (db: PrismaClient) => db.$transaction(async (tx) => tx.$queryRaw\`SELECT ${fields} FROM users\`);`],
+    ["a piece that a query uses", (fields) => `const what = Prisma.sql\`SELECT ${fields} FROM users\`;\nexport const go = (db: PrismaClient) => db.$queryRaw(what);`],
+    ["a text that a query uses", (fields) => `const FIELDS = "${fields}";\nconst WHAT = \`SELECT \${FIELDS} FROM users\`;\nexport const go = (db: PrismaClient) => db.$queryRawUnsafe(WHAT);`],
+    ["a function that makes it", (fields) => `const what = (table: string) => { return "SELECT ${fields} FROM " + table; };\nexport const go = (db: PrismaClient) => db.$queryRawUnsafe(what("users"));`],
+  ])("sees a change in the SQL of %s", (_name, more) => {
+    const text = (fields) => `import { Prisma, type PrismaClient } from "../../generated/prisma/client";\n${more(fields)}`;
+    expect(said({ "lib/events/raw.ts": text("email") }, { merged: { "lib/events/raw.ts": text("name") } })).toContain("runs its own SQL");
+  });
   it("reads emails through another table", () => {
     const schema = `${PLATFORM["prisma/schema.prisma"]}\n/// @protected write\nmodel Cohort {\n  id String @id\n  users User[]\n}\n`;
-    const text = `import { withDb } from "../db";\nexport const go = () => withDb((db) => db.cohort.findMany({ include: { users: true } }));`;
+    const text = `import { withDb } from "../db";\nexport const go = () => withDb((db) => db.cohort.findMany({ include: { users: { omit: { email: false } } } }));`;
     expect(said({ "prisma/schema.prisma": schema, [NEW]: text })).toContain("reads User.email");
   });
   it.each([
     ["may read names", `return db.user.findMany({ where: { id }, select: { name: true } });`],
     ["may leave emails out", `return db.user.findMany({ omit: { email: true } });`],
+    ["may read whole accounts, which come without the email", `return db.user.findMany();`],
+    ["may leave out more", `return db.user.findMany({ omit: { name: true } });`],
+    ["may read them through another table", `return db.rsvp.findMany({ include: { user: true } });`],
+    ["may get one back from a change", `return db.rsvp.update({ where: { id }, data: { answer: "no" } });`],
     ["may count people", `return db.user.count();`],
     ["may work with an open table", `await db.rsvp.create({ data: { userId: id, answer: "yes" }, select: { id: true } });\n  return db.rsvp.findMany({ where: { answer: "yes" }, select: { id: true, approved: true, user: { select: { name: true } } } });`],
   ])("%s", (_name, code) => expect(query(code)).toBe(""));
@@ -275,8 +312,8 @@ describe("tables", () => {
   ])("%s", (_name, code) => expect(query(code)).toContain("hides which part it uses"));
 
   it.each([
-    ["reads a protected field of an open table", `return db.rsvp.findMany();`, "reads Rsvp.phone"],
-    ["gets it back from a change", `return db.rsvp.update({ where: { id }, data: { answer: "no" } });`, "reads Rsvp.phone"],
+    ["reads a protected field of an open table", `return db.rsvp.findMany({ select: { phone: true } });`, "reads Rsvp.phone"],
+    ["gets it back from a change", `return db.rsvp.update({ where: { id }, data: { answer: "no" }, omit: { phone: false } });`, "reads Rsvp.phone"],
     ["writes a field that's only for reading", `await db.rsvp.updateMany({ where: { id }, data: { approved: true } });`, "changes Rsvp.approved"],
     ["writes it through another table", `await db.user.update({ where: { id }, data: { rsvps: { create: { answer: "yes", approved: true } } } });`, "changes Rsvp.approved"],
     ["writes whatever it's given", `await db.rsvp.updateMany({ where: { id }, data: JSON.parse(id) });`, "changes Rsvp.approved"],
