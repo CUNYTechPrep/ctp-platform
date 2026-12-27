@@ -81,6 +81,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
   - When you add or change a table or field, go over the list in `docs/protected-code.md#marks-in-the-schema` and put the mark in the schema yourself: contact details, secrets, private writing and one person's work or cost are `@protected`, and what decides access is `@protected write`. Not sure? Mark it, and say so in the PR.
   - Never go around the check. No `process.env`, raw SQL, binding or `fetch` to another site in place of a protected function. Never take a mark off, open something in the list, or remove or weaken a permission check to make it green.
 - **No secrets in code, logs or responses.**
+- **Log a problem with `logError` from `lib/observability/log.ts`,** never with `console`. Name the problem in `lib/problems.ts`. Never put what someone typed or a protected field in a log or in the text of an error, and don't cast around the types. What's private in an address goes after the `?`, never in the path. See `docs/observability.md`.
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
 - **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.

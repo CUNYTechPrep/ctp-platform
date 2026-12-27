@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/ctp/empty-state";
@@ -7,12 +8,14 @@ import { Label } from "@/components/ui/label";
 import type { KeyHolder } from "@/lib/ai/key-owner";
 import type { RouterUsage } from "@/lib/ai/router-usage";
 import { total } from "@/lib/ai/tokens";
-import { sortHref, USAGE_GROUPS, usageHref, usageTable, type UsageFilters, type UsageGroup } from "@/lib/ai/usage-table";
+import { groupHref, lineHref, openedFrom, sortHref, USAGE_GROUPS, usageHref, usageTable, type UsageFilters, type UsageGroup } from "@/lib/ai/usage-table";
 
 import { CACHE_NOTE, cachedShare, number, PeriodLinks, RouterSays, Tile, UsedTable } from "./used-table";
 
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const TABLES: Record<UsageGroup, string> = { model: "Tokens for each model", person: "Tokens for each person's and team's keys", key: "Tokens for each key" };
+
+const EVERY: Record<UsageGroup, string> = { model: "All models", person: "Everyone", key: "All keys" };
 
 /** Every request through the classroom router: with fellows' own keys, and the platform's. */
 export function UsageView({ usage, people, filters }: { usage: RouterUsage; people: KeyHolder[]; filters: UsageFilters }) {
@@ -20,15 +23,18 @@ export function UsageView({ usage, people, filters }: { usage: RouterUsage; peop
   const { choices, lines, all } = usageTable(usage.state === "ok" ? usage.rows : [], people, filters);
   const filtered = Boolean(model || person || key);
   const boxes = [
-    { name: "model", label: "Model", every: "All models", value: model, options: choices.models },
-    { name: "person", label: "Person or team", every: "Everyone", value: person, options: choices.people },
-    { name: "key", label: "Key", every: "All keys", value: key, options: choices.keys },
+    { name: "model", label: "Model", every: EVERY.model, value: model, options: choices.models },
+    { name: "person", label: "Person or team", every: EVERY.person, value: person, options: choices.people },
+    { name: "key", label: "Key", every: EVERY.key, value: key, options: choices.keys },
   ];
+  const from = openedFrom(filters);
+  // The key is what's narrowest, and the name is there only when it was used in these days.
+  const inside = boxes.flatMap(({ value, options }) => options.find((option) => value && option.value === value)?.text ?? []);
   return (
     <div className="grid grid-cols-1 gap-6">
       <div className="flex flex-wrap gap-x-8 gap-y-3">
         <PeriodLinks period={days} href={(period) => usageHref({ ...filters, days: period })} />
-        <FilterLinks label="For each" options={(Object.keys(USAGE_GROUPS) as UsageGroup[]).map((group) => ({ href: usageHref({ ...filters, by: group }), text: USAGE_GROUPS[group], current: group === by }))} />
+        <FilterLinks label="For each" options={(Object.keys(USAGE_GROUPS) as UsageGroup[]).map((group) => ({ href: groupHref(filters, group), text: USAGE_GROUPS[group], current: group === by }))} />
       </div>
       {usage.state !== "ok" ? (
         <RouterSays state={usage.state} />
@@ -63,6 +69,14 @@ export function UsageView({ usage, people, filters }: { usage: RouterUsage; peop
               )}
             </div>
           </form>
+          {from && (
+            <div className="grid justify-items-start gap-2">
+              <Link href={groupHref(filters, from)} className="inline-flex items-center gap-1.5 text-sm text-link underline underline-offset-4">
+                <ArrowLeft aria-hidden="true" className="size-4" /> {EVERY[from]}
+              </Link>
+              {inside.length > 0 && <h2 className="font-heading text-xl font-semibold wrap-anywhere">{inside.join(", ")}</h2>}
+            </div>
+          )}
           {lines.length === 0 ? (
             <EmptyState title="Nothing used" body={filtered ? `Nothing in the last ${days} days matches. Try fewer filters.` : `No key used any tokens in the last ${days} days.`} />
           ) : (
@@ -74,7 +88,7 @@ export function UsageView({ usage, people, filters }: { usage: RouterUsage; peop
                 <Tile label="Requests" value={number(all.requests)} />
               </dl>
               {usage.more && <p className="text-sm text-muted-foreground">There was too much for one answer, so the smallest ones are missing here.</p>}
-              <UsedTable label={TABLES[by]} first={USAGE_GROUPS[by]} people={false} rows={lines} sorting={{ column: sort, order, href: (column) => sortHref(filters, column) }} />
+              <UsedTable label={TABLES[by]} first={USAGE_GROUPS[by]} people={false} rows={lines.map((line) => ({ ...line, href: lineHref(filters, line.key) }))} sorting={{ column: sort, order, href: (column) => sortHref(filters, column) }} />
               <p className="text-sm text-muted-foreground">{CACHE_NOTE} The company that runs a model reports both numbers. Some don&apos;t, and then it says &ldquo;Not reported&rdquo;, which isn&apos;t 0.</p>
             </>
           )}

@@ -32,7 +32,7 @@ export async function turnKeysOff(db: Db, router: Router | null, { actorId, user
     // The router says 409 for a key that's off for good already.
     if (!result.ok && (result.status !== 409 || result.over)) {
       return result.status === 404
-        ? stopped(502, `The classroom router doesn't have key ${routerId}. If it was deleted there, take it off them on the Keys page, under Tokens. Then try again.`, still, off)
+        ? stopped(502, `The classroom router doesn't have key ${routerId}. If it was deleted there, take it off them on the Keys page, under AI. Then try again.`, still, off)
         : stopped(502, `The classroom router didn't confirm that key ${routerId} is off. Try again in a minute.`, still, off);
     }
     off.push(routerId);

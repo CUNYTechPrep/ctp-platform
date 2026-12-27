@@ -47,7 +47,7 @@ export function readTables(schema) {
     } else if (line.startsWith("}")) table = null;
     else if (table) {
       const [, field, type, list] = /^(\w+)\s+(\w+)(\[\])?/.exec(line) ?? [];
-      if (field) table.fields.set(field, { to: names.has(type) ? type : null, ...(names.has(type) && list ? { many: true } : {}), mark: markOf(notes, index + 1), line: index + 1 });
+      if (field) table.fields.set(field, { to: names.has(type) ? type : null, type, ...(names.has(type) && list ? { many: true } : {}), mark: markOf(notes, index + 1), line: index + 1 });
     }
     notes = [];
   });

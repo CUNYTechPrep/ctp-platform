@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { InviteView } from "../../app/invite/[token]/invite-view";
+import { InviteView } from "../../app/invite/invite-view";
 
 const meta = {
   title: "Pages/Invitation link",
   component: InviteView,
   args: { email: "ada@example.org", token: "abc-123" },
-  parameters: { pathname: "/invite/abc-123" },
+  parameters: { pathname: "/invite" },
 } satisfies Meta<typeof InviteView>;
 
 export default meta;

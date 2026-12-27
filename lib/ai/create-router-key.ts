@@ -14,6 +14,7 @@ import { getBackends } from "./router-backends";
 import type { CodeUse } from "./code-use";
 import { KEY_KINDS, linkKey, NO_TEAM, ONLY_MODELS, refusalFor, routerIdSchema, teamKeySchema, type KeyKind, type Refusal } from "./router-keys";
 import { writeAudit } from "../admin/write-audit";
+import { logError, rowId } from "../observability/log";
 
 const TIMEOUT_MS = 10_000;
 
@@ -59,7 +60,7 @@ async function makeKey({ url, token }: Router, { name, kind, expires, sharesWith
     if (!response.ok) {
       const over = response.status === 409 ? await tooMuch(response) : null;
       await response.body?.cancel().catch(() => {});
-      console.error(`classroom router: no new key, status ${response.status}`);
+      logError("router.new_key.refused", { status: response.status });
       return response.status >= 500 ? { made: "unknown" } : { made: "no", over, enough: response.status === 429 };
     }
     const { id, key, scopes, shares, expires: end = null } = answerSchema.parse(await response.json());
@@ -67,7 +68,7 @@ async function makeKey({ url, token }: Router, { name, kind, expires, sharesWith
     return { made: "yes", id, key, expires: end, shared: shares !== undefined };
   } catch {
     // Says nothing about the error, because a schema error can have parts of the answer in it.
-    console.error("classroom router: no clear answer about a new key");
+    logError("router.new_key.no_answer");
     return { made: "unknown" };
   }
 }
@@ -152,7 +153,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
     if (typeof first !== "string") return first;
     entry = first;
   } catch {
-    console.error("router keys: no key was made, because it couldn't be written down");
+    logError("router.new_key.not_audited");
     return { ok: false, status: 503, message: "We couldn't write this down, so no key was made. Try again in a moment." };
   }
   const record = async (action: string, more: { routerId?: string; expires?: string | null; limits?: "shared" | "own" } = {}) => {
@@ -160,7 +161,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
       await write(action, { asked: entry, ...more });
       return true;
     } catch {
-      console.error(`router keys: ${action} couldn't be written down, for audit entry ${entry}`);
+      logError("router.new_key.not_finished", { auditEntry: rowId(entry) });
       return false;
     }
   };
@@ -185,12 +186,12 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
       return { ok: false, status: 409, message: "Their account was removed just now, so the new key was turned off again." };
     }
   } catch {
-    console.error("router keys: a new key isn't linked to its owner");
+    logError("router.new_key.no_owner");
   }
   // Nobody saw this one yet, so it can go again. A key that isn't in their list is one they couldn't turn off.
   if (wrong || (own && !linked)) {
     const off = (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher).catch(() => null))?.ok === true;
-    if (!off) console.error("router keys: a new key that nobody got couldn't be turned off");
+    if (!off) logError("router.new_key.not_turned_off");
     if (own) return { ok: false, status: 409, message: `Something changed while the key was made, so you didn't get one. ${off ? "Reload the page and try again." : "We couldn't turn it off either, so tell staff before you try again."}` };
     return { ok: false, status: 502, message: `The classroom router made a key with limits of its own, so nobody got it. ${off ? "We turned it off again. Check the router's settings." : `We couldn't turn it off. It's called ${name}: look for it in the table in a minute, and turn it off there.`}` };
   }
@@ -201,7 +202,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   const unfinished = own?.finish ? await own.finish(made.id).then((not) => not ?? stillTheirs(own)).catch(() => NO_LIMITS) : null;
   if (unfinished) {
     const off = (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher).catch(() => null))?.ok === true;
-    if (!off) console.error("router keys: a new key without its limits couldn't be turned off");
+    if (!off) logError("router.new_key.no_limits");
     return { ...unfinished, message: off ? unfinished.message : `${unfinished.message} We couldn't turn it off either. Turn it off in your list, or tell staff when it isn't there.` };
   }
   if (sharesWith && linked) await sameBackend(db, made.id, sharesWith);
@@ -229,6 +230,6 @@ async function sameBackend(db: Db, routerId: string, sharesWith: string): Promis
     const backend = known?.backend ?? (now?.state === "ok" ? now.backends.find(({ account }) => account?.keys.includes(sharesWith))?.id : null);
     if (backend) await recordBackendOf(db, routerId, backend);
   } catch {
-    console.error("router backends: a new key shares its backend, but our record doesn't say so");
+    logError("router.key_backend.not_saved");
   }
 }

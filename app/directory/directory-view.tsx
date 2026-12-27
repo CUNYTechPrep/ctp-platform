@@ -22,6 +22,23 @@ export type DirectoryViewProps = {
   filtered: boolean;
 };
 
+/** For a fellow who was dropped. */
+export const DirectoryClosed = () => (
+  <div className="flex flex-col gap-8">
+    <PageHeader title="Directory" />
+    <EmptyState
+      icon={<Users aria-hidden="true" />}
+      title="The directory isn't open to you right now"
+      body="It's for people who are in CTP now, and you're not in a cohort."
+      action={
+        <Button asChild variant="outline">
+          <Link href="/me">Go to your dashboard</Link>
+        </Button>
+      }
+    />
+  </div>
+);
+
 // The directory's content: filters, results and pagination. The page computes the
 // numbers from the database; this component only lays them out (also used in Storybook).
 export function DirectoryView({ params, cohorts, result, pageCount, from, to, filtered }: DirectoryViewProps) {

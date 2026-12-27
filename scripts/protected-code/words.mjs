@@ -8,6 +8,7 @@ const PARTS = [
   { title: "Functions that pass protected code on. A new call of one needs a review too, until the list has it as open", kinds: ["wrapper"] },
   { title: "Tables and fields with private data, or that only some code may change", kinds: ["table"] },
   { title: "Marks it takes off in the schema", kinds: ["mark"] },
+  { title: "Logs that could get private data", kinds: ["log"] },
   { title: "Things that go around the list", kinds: ["around"] },
   { title: "Protected files it changes", kinds: ["file"] },
 ];
@@ -41,6 +42,12 @@ const AROUND = {
   public: () => "is a file in `public/` that a browser could run",
   place: ({ what }) => `answers at ${code(what)}, which is a protected address`,
 };
+const LOG = {
+  console: ({ text }) => `writes to the log by itself, and not with ${code("logError")}: ${code(tidy(text))}`,
+  field: ({ what, text }) => `puts ${code(what)} in a log: ${code(tidy(text))}`,
+  error: ({ what, text }) => `puts ${what ? code(what) : "a text that isn't written out in the code"} in an error, and Cloudflare can keep the whole text of one: ${code(tidy(text))}`,
+  hides: ({ text }) => `hides from the types what goes in a log: ${code(tidy(text))}`,
+};
 const SAID = {
   file: () => "",
   use: ({ what, from, changed, through }) => `${changed ? "changes how it uses" : "uses"} ${what === "*" ? "everything" : code(what)} from ${code(from)}${through ? `, which reaches ${code(through)}` : ""}`,
@@ -52,6 +59,7 @@ const SAID = {
   early: ({ name, text }) => `does this before ${code(name)}: ${code(tidy(text))}`,
   open: ({ what, name }) => (what === "page" ? "shows data from the database, and nothing asks who's looking" : what === "action" ? `${code(name)} can be called by anyone` : `${code(name)} answers anyone`),
   around: (finding) => AROUND[finding.how](finding),
+  log: (finding) => LOG[finding.how](finding),
 };
 
 /** One line for each finding, in the order of the parts. */

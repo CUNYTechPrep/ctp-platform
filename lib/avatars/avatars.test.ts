@@ -112,16 +112,16 @@ describe("removeAvatar and readAvatar", () => {
     if (!up.ok) throw new Error("upload failed");
     await db.profile.update({ where: { userId: owner.user.id }, data: { visibility: "PLATFORM" } });
 
-    const fellow = { userId: "viewer-fellow", roles: ["FELLOW" as const] };
-    const roleless = { userId: "viewer-without-role", roles: [] };
+    const fellow = { userId: "viewer-fellow", roles: ["FELLOW" as const], dropped: false };
+    const roleless = { userId: "viewer-without-role", roles: [], dropped: false };
     expect(await readAvatar(db, store, up.key, null)).toBeNull();
     expect(await readAvatar(db, store, up.key, roleless)).toBeNull();
     expect(await readAvatar(db, store, up.key, fellow)).not.toBeNull();
-    expect(await readAvatar(db, store, up.key, { userId: owner.user.id, roles: ["FELLOW"] })).not.toBeNull();
+    expect(await readAvatar(db, store, up.key, { userId: owner.user.id, roles: ["FELLOW"], dropped: false })).not.toBeNull();
 
     await db.profile.update({ where: { userId: owner.user.id }, data: { visibility: "PRIVATE" } });
     expect(await readAvatar(db, store, up.key, fellow)).toBeNull();
-    expect(await readAvatar(db, store, up.key, { userId: "staff-viewer", roles: ["STAFF"] })).not.toBeNull();
+    expect(await readAvatar(db, store, up.key, { userId: "staff-viewer", roles: ["STAFF"], dropped: false })).not.toBeNull();
   });
 
   it("does not let a stale upload overwrite a newer avatar: it loses the swap, cleans up its own object and gets 409", async () => {

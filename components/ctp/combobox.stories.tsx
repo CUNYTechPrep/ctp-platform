@@ -1,6 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { closeListFirst } from "@/app/admin/tokens/owner-box";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 import { Combobox } from "./combobox";
 
@@ -80,6 +84,84 @@ export const KeepsAnotherName: Story = {
     await userEvent.type(canvas.getByRole("combobox"), "Nora");
     await expect(canvas.getByRole("status")).toHaveTextContent("You can still use it");
     await expect(canvas.getByRole("combobox")).toHaveValue("Nora");
+  },
+};
+
+const many = Array.from({ length: 40 }, (_, at) => ({ value: `Fellow ${at + 1}`, hint: "Web development" }));
+/** Every part of the open list that should be there can be seen, with nothing over it. */
+const seesAll = (list: HTMLElement) => {
+  const { left, right, top, bottom } = list.getBoundingClientRect();
+  if (top < 0 || bottom > window.innerHeight || left < 0 || right > document.documentElement.clientWidth || bottom - top < 80) return false;
+  return [top + 6, (top + bottom) / 2, bottom - 6].every((y) => list.contains(document.elementFromPoint((left + right) / 2, y)));
+};
+
+/** In a window with a scrollbar, which would cut off a list inside it. */
+export const InAWindow: Story = {
+  parameters: { about: "In a window, the list is on top of it, so the window can't cut it off. Escape closes the list first." },
+  args: { options: many, label: "Key" },
+  render: function Render(args) {
+    const [value, setValue] = useState(args.value);
+    return (
+      <div className="min-h-96">
+        <Dialog>
+          <DialogTrigger asChild><Button>Add key</Button></DialogTrigger>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto" onEscapeKeyDown={closeListFirst}>
+            <DialogHeader>
+              <DialogTitle>Add a key</DialogTitle>
+              <DialogDescription>It uses this account from then on.</DialogDescription>
+            </DialogHeader>
+            <Combobox {...args} value={value} onChange={setValue} />
+          </DialogContent>
+        </Dialog>
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement.ownerDocument.body);
+    await userEvent.click(screen.getByRole("button", { name: "Add key" }));
+    const box = await screen.findByRole("combobox", { name: "Key" });
+    await userEvent.click(box);
+    const over = screen.getByRole("listbox", { name: "Key" });
+    await waitFor(() => expect(seesAll(over)).toBe(true));
+    // The last one, with the keyboard, scrolls into view.
+    await userEvent.keyboard("{ArrowUp}");
+    const last = screen.getByRole("option", { name: /Fellow 40/ });
+    await waitFor(() => expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(over.getBoundingClientRect().bottom + 1));
+    await userEvent.keyboard("{Escape}");
+    await expect(screen.queryByRole("listbox")).toBeNull();
+    await expect(screen.getByRole("dialog")).toBeVisible();
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("option", { name: /Fellow 3 / }));
+    await expect(box).toHaveValue("Fellow 3");
+    await expect(screen.getByRole("dialog")).toBeVisible();
+    await userEvent.click(box);
+  },
+};
+
+/** Near the bottom of the screen it opens upward, and it follows its field when the page scrolls. */
+export const NearTheBottom: Story = {
+  tags: ["!design-system"],
+  args: { options: many },
+  render: function Render(args) {
+    const [value, setValue] = useState(args.value);
+    return (
+      <div className="h-[150dvh] pt-[calc(100dvh-6rem)]">
+        <div className="max-w-xs"><Combobox {...args} value={value} onChange={setValue} /></div>
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 0);
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("combobox");
+    await userEvent.click(box);
+    const over = canvas.getByRole("listbox");
+    await waitFor(() => expect(over.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.getBoundingClientRect().top));
+    await expect(seesAll(over)).toBe(true);
+    window.scrollTo(0, 200);
+    await waitFor(() => expect(seesAll(over)).toBe(true));
+    await waitFor(() => expect(Math.min(Math.abs(over.getBoundingClientRect().bottom - box.getBoundingClientRect().top), Math.abs(over.getBoundingClientRect().top - box.getBoundingClientRect().bottom))).toBeLessThan(6));
+    window.scrollTo(0, 0);
   },
 };
 

@@ -20,7 +20,7 @@ export function auditHref(filters: Partial<AuditFilters>): string {
 const OUTCOMES: Record<AuditOutcome, { label: string; variant: "outline" | "secondary" | "destructive"; more?: string }> = {
   happened: { label: "It happened", variant: "outline" },
   refused: { label: "The router refused", variant: "destructive" },
-  unknown: { label: "We don't know if it happened", variant: "secondary", more: "The router's answer was unclear, or the platform couldn't write it down. Look at the Keys page, under Tokens, to see how it is now." },
+  unknown: { label: "We don't know if it happened", variant: "secondary", more: "The router's answer was unclear, or the platform couldn't write it down. Look at the Keys page, under AI, to see how it is now." },
 };
 
 function Entry({ entry: { at, parts, details, outcome, note } }: { entry: AuditEntry }) {

@@ -12,7 +12,7 @@ import { readRuntimeEnv } from "@/lib/env";
 import { TokensFrame } from "../tokens-frame";
 import { BillingView } from "./billing-view";
 
-export const metadata: Metadata = { title: "Billing | Tokens | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Billing | AI | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

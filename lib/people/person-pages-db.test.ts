@@ -42,6 +42,7 @@ vi.mock("@/lib/auth/session", () => ({
     if (!found) throw new Error("to sign-in");
     return found;
   },
+  viewerOf: ({ user }: { user: { id: string; roles: Role[] } }) => ({ userId: user.id, roles: user.roles }),
 }));
 vi.mock("@/lib/ai/classroom-router-usage", () => ({
   getCodeUse: async (): Promise<CodeUse> => {

@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 // Pausing a key, against the local Postgres (DATABASE_URL) and a made-up router.
 // Fixtures have a per-run suffix and are removed in afterAll.
 
@@ -27,7 +28,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   logged = [];
-  vi.spyOn(console, "error").mockImplementation((line: string) => void logged.push(line));
+  vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => void logged.push(inspect(parts)));
 });
 afterEach(() => {
   vi.restoreAllMocks();

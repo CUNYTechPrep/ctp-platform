@@ -14,7 +14,7 @@ import { AccountsLink } from "./accounts-link";
 import { OverviewView } from "./overview-view";
 import { TokensFrame } from "./tokens-frame";
 
-export const metadata: Metadata = { title: "Overview | Tokens | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Overview | AI | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
   const [holders, use, usage, backends] = await Promise.all([withViewer((_session, db) => listKeyHolders(db, now, user)), getCodeUse(), readRouterDays(env, period), getBackends()]);
   const seen = keysSeenBy(user, holders);
   return (
-    <TokensFrame who={user} current="/admin/tokens" title="Tokens" description="What the models used, and the keys close to a limit. It counts tokens, never what anyone wrote.">
+    <TokensFrame who={user} current="/admin/tokens" title="AI" description="What the models used, and the keys close to a limit. It counts tokens, never what anyone wrote.">
       <OverviewView usage={usage} use={use} seen={codeUseSeen(use, seen)} all={seen.all} called={seen.called} people={seen.people} period={period} now={now} />
       {can(user, "router.accounts") && <AccountsLink backends={backends} />}
     </TokensFrame>

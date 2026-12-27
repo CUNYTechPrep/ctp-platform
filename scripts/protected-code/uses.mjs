@@ -52,6 +52,14 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   /** Names a file gives to what it imports, for what the exports above can't tell. */
   const imported = new Map();
 
+  /** Names that say it's about a person: every field with a mark of its own, the texts in a private table, and these. */
+  const PRIVATE = new Set(["name", "message", "email", "login", "githubLogin"]);
+  for (const [name, { access, fields }] of marks) {
+    for (const [field, mark] of fields) if (mark.access === "private") PRIVATE.add(field);
+    if (access === "private") for (const [field, { type }] of tables.get(name)?.fields ?? []) if (["String", "Json"].includes(type) && !/(^id|Id)$/.test(field)) PRIVATE.add(field);
+  }
+  for (const word of ["status", "action"]) PRIVATE.delete(word);
+
   const kindOf = ({ path, name }) => {
     const rule = owners.protectedBy(path);
     if (rule.open.has(name) || (rule.open.has("*") && name !== "*")) return "open";
@@ -178,6 +186,167 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const around = (node, how, text = textOf(node), what = "") => {
     if (SPREADS.has(how)) spreadFrom(node, (how === "sends" ? textOf(node.expression ?? node) : text).replace(/ ?([.?]+) ?/g, "$1"));
     add(node, { kind: "around", how, what, text });
+  };
+
+  // --- Logs ----------------------------------------------------------------
+  //
+  // Only logError() writes to the log. It looks at every value again when it runs, and the types
+  // keep a text out. So this looks for what gets into Cloudflare's log another way, a console or the text of
+  // an error, and for ways around those types. In a protected file too: its change needs a yes
+  // anyway, and this says what to look at.
+
+  const LOG = "lib/observability/log.ts";
+  const LOOKED_AT = new Set(["rowId", "routeName", "methodName", "routeTypeName"]);
+  const IN_EFFECT = new Set(["useEffect", "useLayoutEffect", "useInsertionEffect", "addEventListener"]);
+  const isClientFile = (file) => file.statements.some((each) => ts.isExpressionStatement(each) && ts.isStringLiteral(each.expression) && each.expression.text === "use client");
+  const isOnAttribute = (node) => node && ts.isJsxExpression(node) && ts.isJsxAttribute(node.parent) && /^on[A-Z]/.test(node.parent.name.getText());
+  /** True for code that only runs in someone's browser: an effect or an event of a client component. The rest of one runs on the server too. */
+  const isInBrowser = (node, depth = 0) => {
+    const file = node.getSourceFile();
+    if (depth > 4 || !isClientFile(file)) return false;
+    for (let at = node; at.parent; at = at.parent) {
+      if (!ts.isArrowFunction(at) && !ts.isFunctionExpression(at) && !ts.isFunctionDeclaration(at)) continue;
+      const up = at.parent;
+      if (isOnAttribute(up)) return true;
+      if (ts.isCallExpression(up) && up.arguments.includes(at)) {
+        const callee = up.expression;
+        if (IN_EFFECT.has((ts.isPropertyAccessExpression(callee) ? callee.name : callee).getText())) return true;
+        continue;
+      }
+      // A function with a name: every place that uses it has to be one of those.
+      const name = ts.isFunctionDeclaration(at) ? at.name : ts.isVariableDeclaration(up) && ts.isIdentifier(up.name) ? up.name : null;
+      const symbol = name && checker.getSymbolAtLocation(name);
+      if (!symbol || ts.getCombinedModifierFlags(ts.isFunctionDeclaration(at) ? at : up) & ts.ModifierFlags.Export) continue;
+      const used = [];
+      const look = (each) => {
+        if (ts.isIdentifier(each) && each !== name && each.text === name.text && symbolAt(each) === symbol) used.push(each);
+        ts.forEachChild(each, look);
+      };
+      look(file);
+      const isIt = (each) => isOnAttribute(each.parent) || (ts.isCallExpression(each.parent) && each.parent.expression !== each && IN_EFFECT.has(each.parent.expression.getText().split(".").at(-1))) || isInBrowser(each, depth + 1);
+      if (used.length > 0 && used.every(isIt)) return true;
+    }
+    return false;
+  };
+  const isOnServer = (file) => /^(app|components|lib|worker)\/|^instrumentation\./.test(file.fileName) && !file.fileName.startsWith("lib/observability/") && !STORY.test(file.fileName) && !TEST.test(file.fileName);
+  const addLog = (node, how, what, text) => {
+    const file = node.getSourceFile();
+    if (!isOnServer(file) || (["console", "error"].includes(how) && isInBrowser(node))) return;
+    uses.push({ path: file.fileName, line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1, kind: "log", how, what, text });
+  };
+
+  const typeOf = (node) => (ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node ? checker.getTypeOfSymbolAtLocation(symbolAt(node) ?? checker.getSymbolAtLocation(node), node) : checker.getTypeAtLocation(node));
+  const every = (type, holds) => (type.isUnion() ? type.types.every((each) => every(each, holds)) : holds(type));
+  const PLAIN = ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Never;
+  const isPlain = (node) => every(typeOf(node), (type) => Boolean(type.flags & PLAIN));
+  const isFixedType = (node) => every(typeOf(node), (type) => Boolean(type.flags & (PLAIN | ts.TypeFlags.StringLiteral)));
+  const isCast = (each) => (ts.isAsExpression(each) && each.type.getText() !== "const") || ts.isTypeAssertionExpression(each);
+  /** The names in a piece of code that say it's about a person. */
+  const privateNames = (root) => {
+    const names = new Set();
+    const look = (each) => {
+      if (ts.isPropertyAccessExpression(each) && PRIVATE.has(each.name.text)) names.add(each.name.text);
+      if (ts.isElementAccessExpression(each) && ts.isStringLiteralLike(each.argumentExpression) && PRIVATE.has(each.argumentExpression.text)) names.add(each.argumentExpression.text);
+      if (ts.isIdentifier(each) && !(ts.isPropertyAccessExpression(each.parent) && each.parent.name === each) && !(ts.isPropertyAssignment(each.parent) && each.parent.name === each) && PRIVATE.has(each.text)) names.add(each.text);
+      ts.forEachChild(each, look);
+    };
+    look(root);
+    return names;
+  };
+  /** True when a value only has its type because of a cast, `any` or a type guard, here or where it was made. */
+  const isMadeUp = (node, depth = 0) => {
+    if (!node || depth > 5 || isPlain(node)) return false;
+    const next = (each) => isMadeUp(each, depth + 1);
+    if (isCast(node) || typeOf(node).flags & ts.TypeFlags.Any) return true;
+    if (isWrapper(node) || ts.isAwaitExpression(node)) return next(node.expression);
+    if (ts.isConditionalExpression(node)) return next(node.whenTrue) || next(node.whenFalse);
+    if (ts.isBinaryExpression(node)) return next(node.left) || next(node.right);
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return next(node.expression);
+    if (ts.isCallExpression(node)) {
+      if (LOOKED_AT.has(node.expression.getText())) return false;
+      const made = unalias(symbolAt(ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression))?.valueDeclaration;
+      const body = made && (ts.isVariableDeclaration(made) ? made.initializer : made.body);
+      if (!body || !code.has(made.getSourceFile().fileName)) return false;
+      let found = false;
+      const look = (each) => {
+        found ||= isCast(each);
+        ts.forEachChild(each, look);
+      };
+      look(body);
+      return found;
+    }
+    if (!ts.isIdentifier(node)) return false;
+    const symbol = symbolAt(node);
+    const made = symbol?.valueDeclaration;
+    if (made && ts.isVariableDeclaration(made) && made.initializer) return next(made.initializer) || isGuarded(node, symbol);
+    if (made && ts.isBindingElement(made)) return next(ts.findAncestor(made, ts.isVariableDeclaration)?.initializer);
+    return isGuarded(node, symbol);
+  };
+  /** True when a function of ours says what type a value has, and TypeScript believes it. */
+  const isGuarded = (node, symbol) => {
+    let found = false;
+    const look = (each) => {
+      if (ts.isCallExpression(each) && each.arguments.some((argument) => ts.isIdentifier(argument) && symbolAt(argument) === symbol)) {
+        const signature = checker.getResolvedSignature(each);
+        found ||= Boolean(signature && checker.getTypePredicateOfSignature(signature));
+      }
+      if (!found) ts.forEachChild(each, look);
+    };
+    look(functionAround(node));
+    return found;
+  };
+
+  const isFixedText = (node) => (ts.isParenthesizedExpression(node) ? isFixedText(node.expression) : ts.isConditionalExpression(node) ? isFixedText(node.whenTrue) && isFixedText(node.whenFalse) : ts.isStringLiteralLike(node));
+  const checkLog = (node) => {
+    let at = node;
+    while (ts.isPropertyAccessExpression(at.parent) && at.parent.name === at) at = at.parent;
+    const call = at.parent;
+    // An import, or the name in the file that makes it.
+    if (ts.isImportSpecifier(call) || ts.isExportSpecifier(call)) return;
+    if (!ts.isCallExpression(call) || call.expression !== at) return addLog(node, "hides", "", textOf(callAround(node)));
+    const text = textOf(call);
+    const [what, fields] = call.arguments;
+    const statement = ts.findAncestor(call, ts.isStatement) ?? call;
+    let hides = /@ts-(ignore|expect-error)/.test(statement.getFullText()) || /@ts-nocheck/.test(node.getSourceFile().text) || !what || !isFixedText(what);
+    if (fields && !ts.isObjectLiteralExpression(fields)) hides = true;
+    else if (fields)
+      for (const each of fields.properties) {
+        if (ts.isShorthandPropertyAssignment(each)) hides ||= isMadeUp(each.name);
+        else if (!ts.isPropertyAssignment(each) || ts.isComputedPropertyName(each.name)) hides = true;
+        else hides ||= isMadeUp(each.initializer);
+      }
+    if (fields) for (const name of privateNames(fields)) addLog(call, "field", name, text);
+    if (hides) addLog(call, "hides", "", text);
+  };
+
+  /** Cloudflare keeps the whole text of an error that nothing catches. So a text in one has to be written out in the code. */
+  const checkErrorText = (node, given) => {
+    const names = new Set();
+    let isOpen = false;
+    const look = (each) => {
+      if (ts.isFunctionLike(each) || ts.isStringLiteralLike(each)) return;
+      if (ts.isPropertyAssignment(each)) return each.name.getText() === "cause" ? undefined : look(each.initializer);
+      if (ts.isShorthandPropertyAssignment(each)) return each.name.text === "cause" ? undefined : look(each.name);
+      if (ts.isObjectLiteralExpression(each) || ts.isArrayLiteralExpression(each) || ts.isTemplateExpression(each) || ts.isTemplateSpan(each) || isWrapper(each) || ts.isBinaryExpression(each) || ts.isConditionalExpression(each)) {
+        // The question of a condition isn't in the text.
+        if (ts.isConditionalExpression(each)) return [each.whenTrue, each.whenFalse].forEach(look);
+        return ts.forEachChild(each, look);
+      }
+      if (!ts.isExpression(each) || isFixedType(each)) return;
+      // Another error, or an object that isn't a text.
+      if (every(typeOf(each), (type) => Boolean(type.flags & (PLAIN | ts.TypeFlags.Object)) && !(type.flags & ts.TypeFlags.Any)) && !(ts.isTemplateSpan(each.parent) || ts.isBinaryExpression(each.parent))) return;
+      isOpen = true;
+      for (const name of privateNames(each)) names.add(name);
+    };
+    given.forEach(look);
+    const text = textOf(node);
+    for (const name of names) addLog(node, "error", name, text);
+    if (isOpen && names.size === 0) addLog(node, "error", "", text);
+  };
+  const isErrorClass = ({ kind, expression: made }) => {
+    const { text } = ts.isPropertyAccessExpression(made) ? made.name : made;
+    if (/^[A-Z]\w*(Error|Exception)$/.test(text ?? "")) return true;
+    return kind === S.NewExpression && ["stack", "message"].every((name) => checker.getTypeAtLocation(made.parent).getProperty(name));
   };
 
   // --- Checks --------------------------------------------------------------
@@ -614,6 +783,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   };
   const globalName = (node, name, symbol) => {
     if (name === "fetch") addFetch(node);
+    else if (name === "console" || name === "reportError") addLog(node, "console", "", textOf(callAround(node)));
     else if (REACHES_OUT.has(name)) around(callAround(node), "outside");
     else if (RUNS_TEXT.has(name)) around(callAround(node), "text");
     else if (RAW_HTML.has(name) || (name === "write" && symbol?.parent?.name === "Document")) {
@@ -685,6 +855,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   /** A name, wherever it's written: `x`, `y.x`, `y["x"]` or `const { x } = y`. */
   const visitName = (node, name, symbol, object) => {
     const thing = protectedThing(symbol);
+    if (thing?.path === LOG && thing.name === "logError") checkLog(node);
     if (thing) {
       if (thing.name !== "*") return addProtected(node, thing, symbol);
       const up = node.parent;
@@ -773,6 +944,8 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       if (callee.startsWith("import.meta.glob")) around(node, "load");
       if (/(^|\.)(setTimeout|setInterval)$/.test(callee) && node.arguments[0] && (ts.isStringLiteralLike(node.arguments[0]) || ts.isTemplateExpression(node.arguments[0]) || ts.isBinaryExpression(node.arguments[0]))) around(node, "text");
     }
+    if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && isErrorClass(node)) checkErrorText(node, node.arguments ?? []);
+    if (ts.isThrowStatement(node) && node.expression && every(typeOf(node.expression), (type) => Boolean(type.flags & ts.TypeFlags.StringLike))) checkErrorText(node, [node.expression]);
     // Object.assign(db, ...), new Proxy(db, ...) or `db.user = ...` make another client out of ours.
     if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.arguments?.length > 0 && isMaker(node.expression) && node.arguments.some((each) => isClient(checker.getTypeAtLocation(ts.isSpreadElement(each) ? each.expression : each)))) around(node, "client");
     // A row that's handed over without its type can lead anywhere from there.

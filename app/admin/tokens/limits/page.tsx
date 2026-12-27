@@ -10,7 +10,7 @@ import { readRuntimeEnv } from "@/lib/env";
 import { LimitsView } from "../limits-form";
 import { TokensFrame } from "../tokens-frame";
 
-export const metadata: Metadata = { title: "Limits | Tokens | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Limits | AI | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

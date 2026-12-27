@@ -9,6 +9,7 @@ import { LIMIT_ORDER, TOKEN_ORDER, type LimitName, type RouterLimit, type Router
 import { ask, checkChange, makeChange, nextToKeys, ofKey, type Change, type SaveResult } from "./router-change";
 import { routerIdSchema } from "./router-keys";
 import { auditNoteSchema } from "../admin/audit-note";
+import { logError } from "../observability/log";
 
 const amount = z.number().nonnegative();
 const count = z.number().int().positive();
@@ -47,12 +48,12 @@ export async function readRouterLimits(router: Router | null, fetcher: typeof fe
     const response = await ask(router, address, 3_000, fetcher);
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      console.error(`classroom router: no limits, status ${response.status}`);
+      logError("router.limits.refused", { status: response.status });
       return { state: "unavailable" };
     }
     return { state: "ok", ...toLimits(await response.json()) };
   } catch {
-    console.error("classroom router: no limits, because it didn't answer in time or not in its format");
+    logError("router.limits.no_answer");
     return { state: "unavailable" };
   }
 }

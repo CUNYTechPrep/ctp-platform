@@ -86,6 +86,17 @@ export const OnAPhone: Story = {
   },
 };
 
+/** A fellow who was dropped: signed in, without the directory. */
+export const WithoutTheDirectory: Story = {
+  args: { isMember: true, hasDirectory: false, userMenu: maya },
+  parameters: { pathname: "/me" },
+  play: async ({ canvasElement }) => {
+    const links = [...canvasElement.querySelectorAll("nav a")].map(({ textContent }) => textContent);
+    await expect(links).toContain("Dashboard");
+    await expect(links).not.toContain("Directory");
+  },
+};
+
 // The mobile menu button is lg:hidden, so at the test browser's width it is not in the
 // accessibility tree. Its Sheet is covered by the UI/Sheet story.
 export const MobileNavigationButton: Story = {
