@@ -35,6 +35,7 @@ export const AUDIT_KINDS = {
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
+  voices: { label: "Voices", starts: ["router_voices."] },
   backends: { label: "Model backends", starts: ["router_backend."] },
   other: { label: "Everything else", starts: [] },
 } as const satisfies Record<string, { label: string; starts: readonly string[] }>;
@@ -143,6 +144,9 @@ const amounts = (fields: Fields, name: string) =>
   Object.entries(fieldsOf(fields[name]))
     .filter(([key, value]) => isName(key) && (value === null || typeof value === "number"))
     .map(([key, value]) => `${spaced(key)} ${value === null ? "back to the default" : (value as number).toLocaleString("en-US")}`);
+/** Names of voices are plain words. Anything else that got in here isn't shown. */
+const voiceNames = (values: string[]) => values.filter((value) => /^[\w-]{1,32}$/.test(value)).join(", ");
+const voices = ({ fields }: About) => [...detail("Added", voiceNames(textsIn(fields, "added"))), ...detail("Removed", voiceNames(textsIn(fields, "removed"))), ...detail("Default", voiceNames([textIn(fields, "default") ?? ""])), ...detail("List", fields.own === true ? "The router's own" : null)];
 const limits = ({ fields }: About) => [...detail("Limits", amounts(fields, "limits").join(", ")), ...detail("Tokens in a request", amounts(fields, "tokens").join(", "))];
 const promptLimit = (about: About) => [...detail("Prompt limit", about.fields.tokens === null ? "Back to the one for every key" : numberIn(about.fields, "tokens") !== null ? `${numberIn(about.fields, "tokens")!.toLocaleString("en-US")} tokens` : null), ...holder(about)];
 
@@ -324,6 +328,9 @@ const WORDS: Record<string, Words> = {
   "router_backend.owner_limit_change_refused": { say: ({ target }) => [" couldn't change the owner's limit of ", target, ", because the router refused"], details: ownerLimit },
   "router_limits.change_asked": { say: () => [` asked to change ${LIMITS}`], details: limits },
   "router_limits.changed": { say: () => [` changed ${LIMITS}`], details: limits },
+  "router_voices.change_asked": { say: () => [" asked to change the voices of apps"], details: voices },
+  "router_voices.changed": { say: () => [" changed the voices of apps"], details: voices },
+  "router_voices.change_refused": { say: () => [" couldn't change the voices of apps, because the router refused"], details: voices },
   "router_limits.change_refused": { say: () => [` couldn't change ${LIMITS}, because the router refused`], details: limits },
 };
 // What a key for Claude Code was called before there were other kinds.
@@ -369,7 +376,7 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return account(targetId) ? backendName({ id: targetId }) : "a model backend";
     default:
       // The id of something unknown could be anything, so only what kind of thing it is.
-      return isName(targetType) && targetType !== "router_limits" && targetType !== "router_backends" ? `${/^[aeiou]/i.test(targetType) ? "an" : "a"} ${spaced(targetType)}` : "";
+      return isName(targetType) && targetType !== "router_limits" && targetType !== "router_voices" && targetType !== "router_backends" ? `${/^[aeiou]/i.test(targetType) ? "an" : "a"} ${spaced(targetType)}` : "";
   }
 }
 

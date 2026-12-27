@@ -66,6 +66,8 @@ describe("an entry in words", () => {
     for (const label of ["sk-made-up", "a\nb", "x".repeat(31)]) expect(read(row("router_key.created", { kind: "CODE", own: true, label })).details.join()).not.toContain("Called");
     expect(read(row("router_key.create_asked", { kind: "MODELS", name: "models-1", lastDay: null }, { id: "no" }))).toMatchObject({ details: ["Kind: Models", "Key's name: models-1", "Last day: None"], outcome: "refused" });
     expect(read(row("router_limits.changed", { limits: { code: 40, generate: null } }, { targetType: "router_limits", targetId: "all" }))).toMatchObject({ says: "Carlos Benitez changed the classroom router's limits", details: ["Limits: code 40, generate back to the default"] });
+    const voices = { voices: [{ name: "calm", id: "x" }], default: "calm", own: true, added: ["calm", "not a name <b>"], removed: ["bright", "deep"] };
+    expect(read(row("router_voices.changed", voices, { targetType: "router_voices", targetId: "all" }))).toMatchObject({ says: "Carlos Benitez changed the voices of apps", details: ["Added: calm", "Removed: bright, deep", "Default: calm", "List: The router's own"] });
   });
 });
 
@@ -85,7 +87,7 @@ describe("every action", () => {
 
   it.each([...AUDIT_ACTIONS, "new.thing"])("%s reads well with no fields, wrong ones and extra ones", (action) => {
     for (const metadata of [null, [], "text", extra, { from: 1, to: {}, limits: [], weeks: "x", role: "toString", kind: "constructor", expiresAt: "x", lastDay: "x", routerId: "sk-SECRET", name: "sk-SECRET", ...extra }])
-      for (const targetType of ["user", "invitation", "github_login", "homework_item", "section", "router_key", "router_limits", "router_backend", "router_backends", "new_thing"]) {
+      for (const targetType of ["user", "invitation", "github_login", "homework_item", "section", "router_key", "router_limits", "router_voices", "router_backend", "router_backends", "new_thing"]) {
         const text = JSON.stringify(read(row(action, metadata, { actorId: null, targetType, targetId: "sk-nothing" })));
         expect(text).not.toMatch(/SECRET|undefined|null,|NaN|Invalid|\[object|function/);
       }
@@ -96,7 +98,7 @@ describe("every action", () => {
     const written = new Set(files.flatMap((file) => {
       const code = readFileSync(file, "utf8");
       if (!/auditLog\.create|makeChange/.test(code)) return [];
-      return [...code.matchAll(/"((?:user|invitation|badge|homework|excuse|share_flag|section|router_key|router_limits|router_backend)\.[a-z_]+)"/g)].map(([, action]) => action!);
+      return [...code.matchAll(/"((?:user|invitation|badge|homework|excuse|share_flag|section|router_key|router_limits|router_voices|router_backend)\.[a-z_]+)"/g)].map(([, action]) => action!);
     }));
     // The search still finds them.
     expect(written.size).toBeGreaterThan(20);

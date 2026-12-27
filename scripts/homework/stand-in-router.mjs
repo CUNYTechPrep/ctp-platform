@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { practiceSettings, PRACTICE_PORT } from "../local/practice.mjs";
 import { makeLog, newSecret, PRACTICE_KEY, refusal, sampleAnswer, sentKey } from "./practice-keys.mjs";
 import { makeBackends, usageReport } from "./stand-in-backends.mjs";
+import { answerVoices } from "./stand-in-voices.mjs";
 
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
 const REPLIES = {
@@ -241,6 +242,7 @@ async function answer(request, response) {
     };
     return change(request, response, apply, () => ({ limits: LIMITS, tokens: TOKENS, changed: null }));
   }
+  if (answerVoices(request, response, path, body)) return;
   if (["GET", "PUT"].includes(request.method) && path === "/admin/backends") {
     return request.method === "GET" ? response.end(JSON.stringify(backends.show())) : change(request, response, () => backends.set(JSON.parse(body)), backends.show);
   }
