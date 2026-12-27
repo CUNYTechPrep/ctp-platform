@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { page } from "vitest/browser";
+import { expect, waitFor, within } from "storybook/test";
 
 import { SiteHeader } from "@/components/ctp/site-header";
 import { UserMenu } from "@/components/ctp/user-menu";
@@ -17,6 +18,8 @@ export const SignedOut: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    // The logo has the name in it, so only the text next to it is read.
+    await expect(canvas.getByRole("link", { name: "CUNY Tech Prep Platform" }).querySelector("img")).toHaveAttribute("alt", "");
     // The directory and the help pages are for people who are signed in.
     await expect(canvas.queryByRole("link", { name: "Directory" })).toBeNull();
     await expect(canvas.queryByRole("link", { name: "Help" })).toBeNull();
@@ -66,6 +69,27 @@ export const InTheDesignSystemLive: Story = {
   parameters: { pathname: "/docs/design-ctp" },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
+  },
+};
+
+/** The whole name fits next to the buttons, on the narrowest phone too. */
+export const OnAPhone: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const { innerWidth, innerHeight } = window;
+    const header = canvasElement.querySelector("header")!;
+    const name = within(canvasElement).getByText("CUNY Tech Prep Platform");
+    try {
+      for (const width of [320, 390, 768]) {
+        await page.viewport(width, 800);
+        await waitFor(() => expect(window.innerWidth).toBe(width));
+        await expect(header.scrollWidth).toBeLessThanOrEqual(width);
+        await expect(name.scrollWidth).toBeLessThanOrEqual(Math.ceil(name.getBoundingClientRect().width));
+        await expect(name.getBoundingClientRect().height).toBeLessThan(64);
+      }
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
   },
 };
 

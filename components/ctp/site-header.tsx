@@ -42,7 +42,7 @@ export function SiteHeader({ userMenu, inProgram = false, showDesign = false, is
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className="container mx-auto flex h-16 items-center gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="container mx-auto flex h-16 items-center gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
         <Sheet>
           <SheetTrigger asChild>
             <Button type="button" variant="ghost" size="icon" className="md:hidden" aria-label="Open navigation menu">
@@ -73,14 +73,13 @@ export function SiteHeader({ userMenu, inProgram = false, showDesign = false, is
           </SheetContent>
         </Sheet>
 
-        <Link href="/" className="flex items-center gap-2 font-heading text-lg font-bold tracking-tight">
-          <span className="flex size-8 items-center justify-center rounded-md bg-primary text-sm text-primary-foreground" aria-hidden="true">
-            C
-          </span>
-          <span>CTP</span>
+        {/* The name takes two or three short lines until there's room for one. The logo has the name in it too, so it isn't read a second time. */}
+        <Link href="/" className="flex min-w-0 items-center gap-2 font-heading text-sm leading-tight font-bold tracking-tight sm:gap-3 lg:text-lg lg:whitespace-nowrap">
+          <img src="/ctp-logo.png" alt="" width={120} height={120} className="size-10 shrink-0 rounded-[4px]" />
+          <span>CUNY Tech Prep Platform</span>
         </Link>
 
-        <nav aria-label="Main" className="ml-6 hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden shrink-0 items-center gap-1 md:flex lg:ml-4">
           {nav.map((item) => (
             <Link
               key={item.href}
@@ -96,7 +95,7 @@ export function SiteHeader({ userMenu, inProgram = false, showDesign = false, is
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <ThemeToggle />
           {userMenu ?? (
             <Button asChild size="sm">
