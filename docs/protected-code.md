@@ -128,7 +128,7 @@ After this is on `main`, in this order. It's all free for a public repository.
 
 1. **An app that sets the status,** so nothing else can. In the organization's **Settings → Developer settings → GitHub Apps → New GitHub App**:
    turn the webhook off, give it **Commit statuses: Read and write** and nothing else, and install it on this repository only.
-2. **Its environment.** In the repository's **Settings → Environments**, make `protected-code` and set its deployment branches to `main` only. Then add the
+2. **Its environment.** In the repository's **Settings → Environments**, open `protected-code`, or make it if it isn't there yet, and set its deployment branches to `main` only. Then add the
    app's client ID as the variable `PROTECTED_CODE_CLIENT_ID`, and a private key you make for the app as the secret `PROTECTED_CODE_APP_KEY`.
 3. **One PR,** so GitHub gets to know the status. Any open one will do: run the workflow with its number.
 4. **A ruleset.** In **Settings → Rules → Rulesets**, make a branch ruleset for the default branch, set it to **Active**, and turn on:
