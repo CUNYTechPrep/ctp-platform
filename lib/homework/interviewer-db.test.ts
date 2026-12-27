@@ -13,10 +13,11 @@ import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, placeToTalk, type HomeworkPlace } from "./access";
 import { TRIES_A_DAY } from "./ai-tries";
+import { askForChanges } from "./describe-drawing";
 import { saveDraft } from "./drafts";
 import { lockFellow } from "./hints";
 import { importProblems } from "./import";
-import { MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Say } from "./interview-state";
+import { MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Say, WILL_DRAW } from "./interview-state";
 import { mergeChat } from "./kept-chat";
 import { loadInterview, talk, type TalkResult } from "./interviewer";
 import { parseProblems, type ParsedProblem } from "./problem-files";
@@ -39,6 +40,7 @@ let clock = START;
 const people: Record<string, { id: string; place: HomeworkPlace }> = {};
 const items: Record<string, string> = {};
 let source: ParsedProblem;
+let vet: ParsedProblem;
 
 const who = (name = "ana", slug = "longest-name") => ({ place: people[name]!.place, userId: people[name]!.id, itemId: items[slug]!, now: new Date((clock += 1_000)) });
 const DONE = { action: "done" } as const;
@@ -84,6 +86,7 @@ beforeAll(async () => {
   const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   source = parsed.problems.find(({ slug }) => slug === "longest-name")!;
+  vet = parsed.problems.find(({ slug }) => slug === "vet-office")!;
   await importProblems(db, parsed.problems);
   for (const { id } of await db.homeworkVersion.findMany({ where: { item: { cohortId: cohort.id } }, select: { id: true } })) await publishVersion(db, id, null);
   for (const { id, slug } of await db.homeworkItem.findMany({ where: { cohortId: cohort.id }, select: { id: true, slug: true } })) items[slug] = id;
@@ -323,6 +326,34 @@ describe("I'm done", () => {
     await db.chatMessage.createMany({ data: (["DONE", "CLOSING", "DONE", "CLOSING", "DONE", "FEEDBACK"] as const).map((kind, index) => ({ ...line, kind, position: index + 1 })) });
     expect((await loadInterview(db, who(), true))!.done).toBe("finished");
     expect(linesOf(await tell("One more thing", router(says({ reply: "Sure." })))).at(-1)![0]).toBe("ANSWER");
+  });
+});
+
+describe("on a design problem", () => {
+  const send = (text: string, ask: AskRouter, notPutIn?: string[]) => tell({ action: "message", text, notPutIn }, ask, who("ana", "vet-office"));
+
+  it("says if there's something to draw, and keeps nothing about it", async () => {
+    const both = await send("There's a pets table. Can a pet have two owners?", router(says({ reply: "Yes, it can.", draw: true })));
+    expect(both).toMatchObject({ result: "ok", draw: true });
+    expect(linesOf(both).at(-1)).toEqual(["ANSWER", "Yes, it can."]);
+    const drawn = await send("Add an owners table", router(says({ kind: "drawing", reply: "", draw: true })));
+    expect(drawn).toMatchObject({ result: "ok", draw: true });
+    expect(linesOf(drawn).at(-1)).toEqual(["ANSWER", WILL_DRAW]);
+    expect((await rows("vet-office")).map(({ kind, source }) => [kind, source])).toEqual([["MESSAGE", null], ["ANSWER", "HAIKU"], ["MESSAGE", null], ["ANSWER", "WRITTEN"]]);
+    // One message counts once, and the drawing counts when it's asked for.
+    expect(chatOf(drawn).sent).toBe(2);
+    expect(await db.drawingAsk.count({ where: { itemId: items["vet-office"] } })).toBe(0);
+    const ask = router(says({ reply: "It isn't in there yet.", draw: false }));
+    expect(await send("Did you add it?", ask, ["Add a table called owners"])).not.toHaveProperty("draw");
+    expect(ask.mock.calls[0]![0].messages.at(-1)!.content).toContain("Add a table called owners");
+  });
+
+  it("never tells the part that draws what staff wrote", async () => {
+    const ask = router({ ok: true, json: { changes: [], cant_draw: false }, tokensIn: 1, tokensOut: 1 });
+    await askForChanges(ask, { nodes: [], edges: [] }, "a pets table");
+    const design = vet.interview!;
+    const sent = JSON.stringify(ask.mock.calls[0]![0]);
+    for (const secret of [design.closingNote, ...design.facts.map(({ answer }) => answer), ...design.theirsToDecide]) expect(sent).not.toContain(secret);
   });
 });
 
