@@ -290,6 +290,8 @@ says that it isn't set up, and everything else works as before.
   account of its own. With nothing picked it goes with the fellows' app keys.
   It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
   (`lib/ai/platform-key.ts`)
+- **Several people at once:** `lib/ai/batch-backend.ts` moves the keys of the people that staff picked on `/admin/people` ([profiles.md](profiles.md#people-adminpeople)). It's one
+  `PUT` with all keys, so they all fit or nobody moves. Who may do it is the same as for one key
 - **Every account has one owner:** CTP, one person on staff, or one EPL partner. `ownerOf()` in `lib/ai/backends.ts` works it out from the router and
   `backend_owners`. The router knows only whether an account is CTP's: it has `partner` for every other one, also of someone on staff
 - **An account that isn't CTP's** is only for the keys that are given to it. The router keeps it out of

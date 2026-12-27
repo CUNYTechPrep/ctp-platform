@@ -17,12 +17,17 @@ export async function recordBackendIn(tx: Prisma.TransactionClient, routerId: st
 }
 
 /** After the router said that a key has this account now, or none of its own. */
-export const recordBackendOf = (db: Db, routerId: string, backend: string | null): Promise<void> =>
-  db.$transaction(async (tx) => {
-    // The same lock as linkKey, so there's never a row for the person who had the key before.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-    await recordBackendIn(tx, routerId, backend);
-  });
+export const recordBackendOf = (db: Db, routerId: string, backend: string | null): Promise<void> => recordBackendsOf(db, [routerId], backend);
+/** The same for several keys: all of them or none. */
+export const recordBackendsOf = (db: Db, routerIds: readonly string[], backend: string | null): Promise<void> =>
+  db.$transaction(
+    async (tx) => {
+      // The same lock as linkKey, so there's never a row for the person who had the key before.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
+      for (const routerId of routerIds) await recordBackendIn(tx, routerId, backend);
+    },
+    { timeout: 30_000 },
+  );
 
 /** After a key went to someone else. The caller has the lock. */
 export async function recordNewHolder(tx: Prisma.TransactionClient, routerId: string): Promise<void> {

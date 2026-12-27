@@ -13,7 +13,7 @@ import { can, type Who } from "../permissions";
 import { recordBackendOf } from "./backend-keys";
 import { readOwners } from "./owner-rows";
 import { pickPlatformKey, platformKeyOf } from "./platform-key";
-import { backendName, mayChangeBackend, ownerOf, USE_ORDER, type Backend, type BackendActor, type Backends, type Fit, type Use } from "./backends";
+import { backendName, mayChangeBackend, ownerOf, USE_ORDER, type Backend, type BackendActor, type Backends, type Fit, type OwnerRow, type Use } from "./backends";
 import { routerWith, type Router } from "./create-router-key";
 import { ask, checkChange, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 import { routerIdSchema } from "./router-keys";
@@ -172,14 +172,14 @@ function othersFor(backends: Backend[], uses: Record<Use, string>, own: string |
 }
 
 export const NOT_YOUR_BACKEND: Refused = { ok: false, status: 403, message: "Only its owner can change this backend. Nothing changed." };
-const NEEDS_OWNER: Refused = { ok: false, status: 409, message: "This backend needs an owner first. Until it has one, it gets no new keys, and the only thing to do is turn it off. Nothing changed." };
+export const NEEDS_OWNER: Refused = { ok: false, status: 409, message: "This backend needs an owner first. Until it has one, it gets no new keys, and the only thing to do is turn it off. Nothing changed." };
 /** The limit of a backend that's turned off. Its keys stop. */
 export const OFF = 0;
 
 /** Whether this person may change these backends, and that key. */
 async function refusalFor(db: Db, now: Ok, actor: BackendActor, who: Who, change: BackendsChange): Promise<Refused | null> {
   const rows = await readOwners(db);
-  const owned = (id: string) => ownerOf(now.backends.find((backend) => backend.id === id) ?? { id, account: null }, rows);
+  const owned = (id: string) => ownerIn(now, rows, id);
   if ("set" in change) {
     const owner = owned(change.backend);
     if (owner.kind === "NONE") return !actor.admin ? NOT_YOUR_BACKEND : change.set.limit === OFF && Object.keys(change.set).length === 1 ? null : NEEDS_OWNER;
@@ -190,14 +190,11 @@ async function refusalFor(db: Db, now: Ok, actor: BackendActor, who: Who, change
     const on = accountWith(now, change.platform?.routerId ?? null);
     return actor.admin && !(on && owned(on).kind === "STAFF" && !mayChangeBackend(actor, owned(on))) ? null : NOT_YOUR_BACKEND;
   }
-  const has = now.backends.find(({ account }) => account?.keys.includes(change.routerId));
-  // The one that has the key now decides if it goes. Without an owner that's an Admin.
-  const from = has && owned(has.id);
-  if (from && !mayChangeBackend(actor, from) && !(from.kind === "NONE" && actor.admin)) return NOT_YOUR_BACKEND;
-  if (change.backend === null) return from || actor.admin ? null : NOT_YOUR_BACKEND;
-  const to = owned(change.backend);
-  if (to.kind === "NONE") return actor.admin ? NEEDS_OWNER : NOT_YOUR_BACKEND;
-  if (!mayChangeBackend(actor, to)) return NOT_YOUR_BACKEND;
+  const from = mayTakeKey(now, rows, actor, change.routerId);
+  if (from === false) return NOT_YOUR_BACKEND;
+  if (change.backend === null) return from !== null || actor.admin ? null : NOT_YOUR_BACKEND;
+  const refusedTo = mayGiveKeys(now, rows, actor, change.backend);
+  if (refusedTo) return refusedTo;
   if (actor.admin) return null;
   // An owner who isn't an Admin adds their own keys, and the ones they handle.
   const key = await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true } });
@@ -206,8 +203,22 @@ async function refusalFor(db: Db, now: Ok, actor: BackendActor, who: Who, change
   return refused ? { ok: false, status: 403, message: `${refused} Nothing changed.` } : null;
 }
 
-type Ok = Extract<Backends, { state: "ok" }>;
-const accountWith = (now: Ok, key: string | null) => (key && now.backends.find(({ account }) => account?.keys.includes(key))?.id) || null;
+const ownerIn = (now: Ok, rows: readonly OwnerRow[], id: string) => ownerOf(now.backends.find((backend) => backend.id === id) ?? { id, account: null }, rows);
+/** Whether this person may take the key off the backend it has now. Null when it has none of its own. Without an owner that's for an Admin. */
+export function mayTakeKey(now: Ok, rows: readonly OwnerRow[], actor: BackendActor, routerId: string): boolean | null {
+  const on = accountWith(now, routerId);
+  const from = on && ownerIn(now, rows, on);
+  return from ? mayChangeBackend(actor, from) || (from.kind === "NONE" && actor.admin) : null;
+}
+/** Why this person may not give keys to that backend, or null. Whose keys is another question. */
+export function mayGiveKeys(now: Ok, rows: readonly OwnerRow[], actor: BackendActor, backend: string): Refused | null {
+  const to = ownerIn(now, rows, backend);
+  if (to.kind === "NONE") return actor.admin ? NEEDS_OWNER : NOT_YOUR_BACKEND;
+  return mayChangeBackend(actor, to) ? null : NOT_YOUR_BACKEND;
+}
+
+export type Ok = Extract<Backends, { state: "ok" }>;
+export const accountWith = (now: Ok, key: string | null) => (key && now.backends.find(({ account }) => account?.keys.includes(key))?.id) || null;
 
 /** Why this backend can't be anyone's but CTP's, or null. */
 export async function problemWithOwner(db: Db, now: Ok, backend: string): Promise<Refused | null> {

@@ -139,6 +139,7 @@ export const PAGES = {
       { name: "people", path: "/admin/people", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "somebody nobody has heard of", path: "/admin/people?q=gate-nobody", expect: STAFF_ONLY },
       { name: "removed accounts", path: "/admin/people?show=closed", expect: STAFF_ONLY },
+      { name: "people by filters", path: "/admin/people?role=FELLOW&track=WEB_DEV&team=none&key=no&can=billing.view", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
     ],
   },
   "/admin/people/closed/[id]": {
@@ -454,6 +455,13 @@ export const APIS = [
     route: "/api/admin/people/staff-access",
     method: "POST",
     path: "/api/admin/people/staff-access",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so nobody changes.
+    route: "/api/admin/people/batch",
+    method: "POST",
+    path: "/api/admin/people/batch",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
