@@ -145,6 +145,20 @@ describe("who used an account, from when to when", () => {
     expect((await rowsOf(KEY)).filter(({ removedAt }) => !removedAt)).toEqual([]);
   });
 
+  it("moves the other keys of that person along, but not one that's off", async () => {
+    const [first, second, off] = [`s1-${RUN}`, `s2-${RUN}`, `s3-${RUN}`];
+    await db.routerKey.createMany({ data: [first, second, off].map((routerId) => ({ routerId, kind: "MODELS" as const, userId: people.ben! })) });
+    try {
+      await setKeyState(db, router, { actorId: people.staff!, routerId: off, state: "off" }, answers({ id: off, state: "off" }));
+      expect(await change({ routerId: first, backend: ABC }, answers(answer(account(ABC, { keys: [first, second, off] }))))).toEqual({ ok: true });
+      expect((await rowsOf(second)).map(({ backend, removedAt }) => [backend, removedAt])).toEqual([[ABC, null]]);
+      expect(await rowsOf(off)).toEqual([]);
+    } finally {
+      await db.backendKey.deleteMany({ where: { routerId: { in: [first, second, off] } } });
+      await db.routerKey.deleteMany({ where: { routerId: { in: [first, second, off] } } });
+    }
+  });
+
   it("has nothing about a key that never had an account of its own, or a change that didn't happen", async () => {
     await change({ routerId: OTHER, backend: ABC }, routerWith(usual(), tooMuch, 409));
     await linkKey(db, { actorId: people.staff!, routerId: OTHER, kind: "MODELS", userId: people.ana! });

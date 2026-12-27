@@ -210,6 +210,7 @@ describe("when their work changed since the last message", () => {
   });
   it("is told not to take back what was right then", () => {
     expect(messages[0]!.content).toMatch(/Don't apologize for what you said/);
+    expect(messages[0]!.content).toMatch(/the names and words in it are theirs/);
     expect(interviewMessages(question, []).slice(1).some(({ content }) => content.includes("work_changed"))).toBe(false);
   });
 });

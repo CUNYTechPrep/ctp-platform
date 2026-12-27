@@ -68,7 +68,11 @@ describe("with a few diagrams", () => {
 it("says in one line that code or a written answer changed", () => {
   const code = (typescript: string): WorkOnPage => ({ body: "", language: "typescript", drafts: { typescript }, answers: [] });
   expect(between(code("let a = 1;"), code("let a = 2;"))).toEqual(["Changed what they wrote"]);
-  expect(between(code("let a = 1;"), code("let a  = 1;\n"))).toEqual([]);
+  expect(between(code("let a = 1;\nlet b = 2;"), code("let a = 1;  \r\nlet b = 2;\n\n"))).toEqual([]);
+  // A space can be part of a text or of Python's blocks. In writing it's nothing.
+  expect(between(code('"Mary Ann"'), code('"MaryAnn"'))).toEqual(["Changed what they wrote"]);
+  expect(between(code("if a:\n    b()\n    c()"), code("if a:\n    b()\nc()"))).toEqual(["Changed what they wrote"]);
+  expect(between({ ...code(""), language: null, body: "One  table" }, { ...code(""), language: null, body: "One table\n" })).toEqual([]);
 });
 
 it("stays short, whatever they drew", () => {

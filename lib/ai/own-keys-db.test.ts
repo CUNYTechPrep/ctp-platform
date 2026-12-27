@@ -99,7 +99,7 @@ describe("making a key", () => {
     const log = await db.auditLog.findMany({ where: { actorId: people.ana } });
     expect(log.map(({ action }) => action).sort()).toEqual(["router_key.create_asked", "router_key.created", "router_key.given"]);
     expect(log.find(({ action }) => action === "router_key.created")).toMatchObject({ targetId: people.ana, metadata: { own: true, label: "Laptop" } });
-    expect(JSON.stringify([row, log, await loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: true })])).not.toContain("sk-");
+    expect(JSON.stringify([row, log, await loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: true, canTurnOff: true })])).not.toContain("sk-");
     // The router puts key names in its logs, so theirs isn't in it.
     expect(JSON.stringify(router.asked)).not.toMatch(/Laptop|ana/);
   });
@@ -110,7 +110,7 @@ describe("making a key", () => {
     const first = [...router.keys.keys()][0]!;
     for (const name of ["Laptop", "Desktop"]) expect(await make(router, "ana", name)).toMatchObject({ ok: true });
     expect(router.asked.map(({ body }) => body.shares_with)).toEqual([undefined, first, first]);
-    const { own } = await loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: true });
+    const { own } = await loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: true, canTurnOff: true });
     expect(own.keys.map(({ name }) => name)).toEqual(["Claude Code", "Laptop", "Desktop"]);
     expect(own.limits).toEqual([{ names: ["Claude Code", "Laptop", "Desktop"], parts: [expect.objectContaining({ name: "code" })] }]);
     // One that shares can't go to someone else.
@@ -255,7 +255,7 @@ describe("who can", () => {
     for (const who of ["ben", "cy", "ta", "staff"] as const) expect(await turnOffOwnKey(db, router.routers, { userId: people[who], id: mine!.id }, router.fetcher)).toMatchObject({ ok: false, status: 404 });
     for (const who of ["cy", "left", "dropped", "ta", "staff"] as const) expect(await turnOffOwnKey(db, router.routers, { userId: people[who], id: ours!.id }, router.fetcher)).toMatchObject({ ok: false, status: 404 });
     expect(router.fetcher.mock.calls).toHaveLength(asked);
-    const load = (who: Who) => loadOwnKeys(db, people[who], { readUse: router.use, readKeyUse: async () => ({ requests: 1, tokens: 2, lastDay: "2027-03-01" }), canMake: true });
+    const load = (who: Who) => loadOwnKeys(db, people[who], { readUse: router.use, readKeyUse: async () => ({ requests: 1, tokens: 2, lastDay: "2027-03-01" }), canMake: true, canTurnOff: true });
     const ben = await load("ben");
     expect([ben.own.keys, ben.teams.map(({ keys }) => keys.map(({ name }) => name))]).toEqual([[], [["Vercel"]]]);
     // Never the router's ids or its names for them.
@@ -264,5 +264,13 @@ describe("who can", () => {
     expect(await turnOffOwnKey(db, router.routers, { userId: people.ben, id: ours!.id }, router.fetcher)).toEqual({ ok: true });
     expect(await db.auditLog.findFirst({ where: { action: "router_key.turned_off", targetId: ours!.routerId } })).toMatchObject({ actorId: people.ben });
     expect(router.asked.at(-1)!.token).toBe(`Bearer ${stopper.token}`);
+  });
+
+  it("can still turn one off while making new ones is switched off", async () => {
+    const router = madeUpRouter();
+    await make(router, "ana");
+    const load = (canTurnOff: boolean) => loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: false, canTurnOff });
+    expect((await load(true)).own).toMatchObject({ keys: [{ canTurnOff: true }], whyNot: "Making keys isn't set up here yet." });
+    expect((await load(false)).own.keys).toMatchObject([{ canTurnOff: false }]);
   });
 });

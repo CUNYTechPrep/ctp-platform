@@ -6,7 +6,7 @@
 // fields and none of their values, because nobody has checked what's in them.
 
 import { backendName, USE_NAMES } from "../ai/backends";
-import { ENVIRONMENT_LABELS } from "../ai/key-owner";
+import { ENVIRONMENT_LABELS, KEY_NAME_MAX } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
@@ -121,6 +121,8 @@ const sectionRole = (fields: Fields, name: string) => wordFrom(SECTION_ROLES, te
 
 /** The router's id or name for a key. The key itself starts with sk-, and would never be shown if it ended up here. */
 const notAKey = (value: string | null) => (value !== null && /^[\w-]{1,40}$/.test(value) && !value.startsWith("sk-") ? value : null);
+/** What its owner calls it. Not shown when it's longer than a name can be, or looks like a key. */
+const calledIt = (value: string | null) => (value !== null && /^(?!sk-)[^\p{Cc}]+$/u.test(value) && value.length <= KEY_NAME_MAX ? value : null);
 const keyId = (fields: Fields) => notAKey(textIn(fields, "routerId") ?? textIn(fields, "keyId"));
 /** The last day a key works, as it was picked: a day, or null for none. Older entries don't say. */
 const lastDay = (fields: Fields) => {
@@ -129,7 +131,7 @@ const lastDay = (fields: Fields) => {
   return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? DAY.format(new Date(day)) : null;
 };
 const environment = (fields: Fields, name = "environment") => wordFrom(ENVIRONMENT_LABELS, textIn(fields, name));
-const newKey = ({ fields }: About) => [...detail("Called", notAKey(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
+const newKey = ({ fields }: About) => [...detail("Called", calledIt(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
 /** Made by the person who owns it. */
 const isOwn = ({ row }: About) => row.targetType === "user" && row.actorId !== null && row.actorId === row.targetId;
 const linked = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Key's id", keyId(fields))];
@@ -260,7 +262,7 @@ const WORDS: Record<string, Words> = {
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
-  "homework.solution_imported": { say: did("saved another solution for"), details: version, nobody: "The homework import" },
+  "homework.solution_imported": { say: did("changed the solution for"), details: version, nobody: "The homework import" },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
   "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
   "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },

@@ -35,6 +35,8 @@ describe("whose name someone wrote", () => {
   it("needs the login when another fellow has the same name", () => {
     expect(names({ who: "Maya Okafor" }, { ...maya, sameName: true })).toBe(false);
     expect(names({ who: "Maya Okafor (Example-Maya)" }, { ...maya, sameName: true })).toBe(true);
+    // The name box writes the whole name, also one with a period at the end.
+    for (const who of ["Maya Okafor Jr. (example-maya)", "Maya Okafor Jr (example-maya)"]) expect(names({ who }, { ...maya, name: "Maya Okafor Jr.", sameName: true })).toBe(true);
   });
 
   it("finds nobody without a name", () => {

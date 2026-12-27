@@ -209,7 +209,7 @@ export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<Homewor
     .map((row) => ({ ...row, user: row.user ?? accounts.find((account) => account.githubLogin === row.githubLogin) }))
     .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, roles: ["FELLOW"] }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM", dropped: false })))
     .map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name }));
-  const sameName = (one: (typeof fellows)[number]) => fellows.filter(({ name, section }) => name === one.name && section === one.section).length > 1;
+  const sameName = (one: (typeof fellows)[number]) => fellows.filter(({ name }) => name.toLowerCase() === one.name.toLowerCase()).length > 1;
   return fellows
     .map((one) => ({ name: (sameName(one) ? `${one.name} (${one.login})` : one.name).slice(0, MAX_WHO_CHARS), section: one.section }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.section.localeCompare(b.section));

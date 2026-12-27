@@ -79,7 +79,7 @@ const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. T
 function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; work?: () => WorkOnPage }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const draw = useRef<ChatDrawing | null>(null);
-  const talk = useInterview({ looking, ...chat, onDraw: (said, diagram) => void draw.current?.draw(said, diagram), openDiagram: desk ? () => draw.current?.sending() ?? 1 : undefined });
+  const talk = useInterview({ looking, ...chat, onDraw: (said, diagram) => void draw.current?.draw(said, diagram), openDiagram: desk ? () => draw.current?.sending() ?? 1 : undefined, sinceSent: (seen) => draw.current?.sinceSent(seen) ?? seen });
   const drawing = useChatDrawing(desk, { lines: talk.lines, kept: talk.kept, userId: chat.userId, itemId: chat.itemId });
   useEffect(() => {
     draw.current = drawing;

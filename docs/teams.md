@@ -37,7 +37,7 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 
 - **Giving one:** staff pick the team in **Who owns key** or **Create key** on `/admin/tokens/keys`, and what the team uses it for. It takes someone who's staff of
   the team's track, and who may handle the key if it has an owner already
-- **Making one:** everyone on the team can, on `/me/keys`, and can turn one off ([ai.md](ai.md#keys-that-people-make-themselves)). They see it once
+- **Making one:** every fellow on the team can, on `/me/keys`, and can turn one off. An alum who's still on it asks staff ([ai.md](ai.md#keys-that-people-make-themselves)). They see it once
 - **More than one** for the same site is fine, so a team can swap an old key for a new one. They all share one set of limits
 - Only a key for the models. One for Claude Code is for one person
 - **What it used counts for the team** in every table and warning, also what it used before it was the team's. The router keeps use by key, so we can't split it. The audit log keeps who had it

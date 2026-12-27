@@ -22,11 +22,12 @@ export function entriesInWords({ of, turnedIn, excused }: EntryCounts): string {
   return `${turnedIn} of ${of} turned in${excused > 0 ? `, ${excused} excused` : ""}`;
 }
 
-const plain = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.,;]+$/, "");
+/** A name or a login the way it's compared: without the case, extra spaces and a period at the end. */
+export const plain = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.,;]+$/, "");
 
 /** Whether someone wrote this fellow's name as who helped them. When another fellow has the same name, only the name with the GitHub login counts, which is how the name box writes it. */
 export function names({ who }: Pick<Kudo, "who">, { name, login, sameName }: { name: string; login: string | null; sameName: boolean }): boolean {
   const written = plain(who);
   const own = plain(name);
-  return written !== "" && ((login !== null && (written === plain(login) || written === `${own} (${plain(login)})`)) || (!sameName && written === own));
+  return written !== "" && ((login !== null && (written === plain(login) || written === `${own} (${plain(login)})` || written === plain(`${name} (${login})`))) || (!sameName && written === own));
 }

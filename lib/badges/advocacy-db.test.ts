@@ -79,7 +79,7 @@ beforeAll(async () => {
   await db.excuseRequest.create({ data: { itemId: items[0]!.id, userId: ids.Bo!, reason: "A private reason", status: "APPROVED" } });
   await write("Bo", 2, claims("Bo's second", [thanks(`Ana ${RUN}`), thanks("Somebody else")]));
   await write("Cy", 1, claims("Cy's first", [thanks("Ana")]));
-  await write("Cy", 2, claims("Cy's second", [thanks(`ana ${RUN} (ana-${RUN})`)]));
+  await write("Cy", 2, claims("Cy's second", [thanks(`ana  ${RUN} (ana-${RUN})`)]));
   await write("Dee", 1, claims("Dee's first", [thanks(`Ana ${RUN}`)]));
 }, 60_000);
 afterAll(async () => {
@@ -133,7 +133,7 @@ describe("a fellow's page", () => {
   it("has who named them, from the fellows the reader looks after", async () => {
     const thanks = (await open("Ana"))!.semesters.flatMap((semester) => semester.thanks);
     // Not the one with only a first name, and not Dee's, who is a data science fellow.
-    expect(thanks.map(({ from, week, text }) => [from, week, text])).toEqual(expect.arrayContaining([[`Bo ${RUN}`, 2, `Ana ${RUN} helped me with a test, and now it passes.`], [`Cy ${RUN}`, 2, `ana ${RUN} (ana-${RUN}) helped me with a test, and now it passes.`]]));
+    expect(thanks.map(({ from, week, text }) => [from, week, text])).toEqual(expect.arrayContaining([[`Bo ${RUN}`, 2, `Ana ${RUN} helped me with a test, and now it passes.`], [`Cy ${RUN}`, 2, `ana  ${RUN} (ana-${RUN}) helped me with a test, and now it passes.`]]));
     expect(thanks).toHaveLength(2);
   });
 

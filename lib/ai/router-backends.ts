@@ -255,7 +255,10 @@ export async function changeBackends(db: Db, router: Router | null, { actorId, w
     for (const [routerId, backend] of Object.entries(keys)) await recordBackendOf(db, routerId, backend);
     // Keys that share their limits move together, so the rest of the same person or team can have moved too.
     const holder = "routerId" in change ? await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true, teamId: true } }) : null;
-    const others = holder && "routerId" in change ? await db.routerKey.findMany({ where: { userId: holder.userId, teamId: holder.teamId, routerId: { not: change.routerId } }, select: { routerId: true } }) : [];
+    const rest = holder && "routerId" in change ? await db.routerKey.findMany({ where: { userId: holder.userId, teamId: holder.teamId, routerId: { not: change.routerId } }, select: { routerId: true } }) : [];
+    // One that's off for good doesn't use a backend anymore, also when the router still lists it there.
+    const off = rest.length > 0 ? await db.auditLog.findMany({ where: { action: "router_key.turned_off", targetType: "router_key", targetId: { in: rest.map(({ routerId }) => routerId) } }, select: { targetId: true } }) : [];
+    const others = rest.filter(({ routerId }) => !off.some(({ targetId }) => targetId === routerId));
     const after = others.length > 0 ? await readBackends(router, fetcher) : null;
     if (after && after.state !== "ok") throw new Error("the router didn't say which keys moved");
     for (const { routerId } of others) await recordBackendOf(db, routerId, after ? accountWith(after, routerId) : null);
