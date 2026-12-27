@@ -243,7 +243,7 @@ export const PAGES = {
   },
   "/partner/months": {
     variants: [
-      { name: "the months before of an account", path: "/partner/months", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY },
+      { name: "the past usage of an account", path: "/partner/months", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY },
       { name: "somebody else's account", path: "/partner/months?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
     ],
   },
