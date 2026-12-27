@@ -44,6 +44,11 @@ export const EVENT_CATALOG = {
     subject: "invitation",
     properties: z.object({ role }).strict(),
   },
+  "core.email.requested": {
+    description: "A feature asked for an email to someone. It's what the limit per person counts, so it's written before the email goes out.",
+    subject: "user",
+    properties: z.object({}).strict(),
+  },
   "experiments.exposure.logged": {
     description:
       "A unit met an experiment for the first time (lib/experiments). visitorId is the random cookie id of a logged-out visitor.",

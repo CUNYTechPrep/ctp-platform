@@ -82,6 +82,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **No secrets in code, logs or responses.**
 - **Log a problem with `logError` from `lib/observability/log.ts`,** never with `console`. Name the problem in `lib/problems.ts`. Never put what someone typed or a protected field in a log or in the text of an error, and don't cast around the types. What's private in an address goes after the `?`, never in the path. See `docs/observability.md`.
 - **Slack posts go through `postToSlack()` in `lib/slack/post.ts`,** to a team's own channel. No names, no email addresses and nothing a fellow wrote. See `docs/slack.md`.
+- **Email to a person goes through `emailPerson()` in `lib/email/person.ts`.** You name the person by id, and never see an address. See `docs/email.md`.
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
 - **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.

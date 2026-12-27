@@ -73,6 +73,7 @@ fellow's message would get past a name check.
 | `core.profile.updated` | `PUT /api/me/profile` | `visibility`, `skillCount`, `hasBio`, `hasLinkedin` |
 | `core.profile.viewed` | `/people/[id]`, when someone other than the owner opens it | `viewerRole` (null for logged-out visitors) |
 | `core.invitation.accepted` | the sign-in grant, in the same transaction as the claim | `role` |
+| `core.email.requested` | `emailPerson()` in `lib/email/person.ts`, before an email goes out. The subject is who gets it | none |
 | `experiments.exposure.logged` | `logExposure()` in `lib/experiments/assign.ts`, once per unit | `experiment`, `variant`, `unit` (`person`, `visitor`), `visitorId` for visitors |
 
 ## Reading events
