@@ -87,6 +87,7 @@ beforeEach(async () => {
   use.models = ["ana", "ben", "dee", "web", "team"].map((name) => ({ id: key(name), name }));
   await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
   await db.backendKey.deleteMany({ where: { routerId: { endsWith: RUN } } });
+  await db.backendKey.create({ data: { routerId: key("dee"), backend: CTP, userId: ids.dee!, fellow: true } });
 });
 afterAll(async () => {
   await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
@@ -174,7 +175,7 @@ describe("a model backend for several people", () => {
     expect(asked.map(({ targetId, note }) => [targetId, note]).sort()).toEqual([[key("ana"), "A made-up reason"], [key("ben"), "A made-up reason"]]);
     // Each answer goes with the question about the same key.
     for (const { id, targetId } of asked) expect(entries).toContainEqual({ action: "router_backend.key_changed", targetId, note: null, metadata: { routerId: targetId, backend: CTP, asked: id } });
-    expect((await db.backendKey.findMany({ where: { backend: CTP, removedAt: null }, select: { userId: true } })).map(({ userId }) => names([userId!])[0]).sort()).toEqual(["ana", "ben"]);
+    expect((await db.backendKey.findMany({ where: { backend: CTP, removedAt: null }, select: { userId: true } })).map(({ userId }) => names([userId!])[0]).sort()).toEqual(["ana", "ben", "dee"]);
   });
 
   it("moves nobody when they don't fit together", async () => {
@@ -184,7 +185,7 @@ describe("a model backend for several people", () => {
     expect(looked.people).toHaveLength(2);
     expect(await give("admin", ADMIN, ["ana", "ben"], CTP)).toMatchObject({ ok: false, status: 409 });
     expect((await log()).map(({ action }) => action).sort()).toEqual(["router_backend.key_change_asked", "router_backend.key_change_asked", "router_backend.key_change_refused", "router_backend.key_change_refused"]);
-    expect(await db.backendKey.count({ where: { routerId: { endsWith: RUN } } })).toBe(0);
+    expect(await db.backendKey.count({ where: { routerId: { endsWith: RUN } } })).toBe(1);
   });
 
   it("lets an Admin put keys on the backend of someone on staff, and only its owner take them off", async () => {
@@ -223,17 +224,75 @@ describe("a model backend for several people", () => {
   });
 });
 
+describe("saving again", () => {
+  /** A client whose transactions fail once the record is written. */
+  const noRecord = () => new Proxy(db, { get: (target, name) => (name === "$transaction" ? async (work: unknown, ...rest: unknown[]) => { if (String(work).includes("recordAll")) throw new Error("made-up"); return (target.$transaction as unknown as (...input: unknown[]) => unknown)(work, ...rest); } : (target as unknown as Record<string | symbol, unknown>)[name]) });
+  const recorded = async () => (await db.backendKey.findMany({ where: { routerId: { endsWith: RUN, not: key("dee") }, removedAt: null }, orderBy: { routerId: "asc" }, select: { routerId: true, backend: true, fellow: true } })).map(({ routerId, backend, fellow }) => [routerId, backend, fellow]);
+  const both = [[key("ana"), CTP, true], [key("ben"), CTP, true]];
+
+  it("makes the record that failed the first time, and then there's nothing left to do", async () => {
+    const first = await giveBackend(noRecord(), router, { actorId: ids.admin!, who: ADMIN, userIds: [ids.ana!, ids.ben!], backend: CTP, check: false }, async () => use, fetcher);
+    expect(first).toMatchObject({ ok: false, status: 503 });
+    expect([on[key("ana")], await recorded()]).toEqual([CTP, []]);
+    expect(skips(await give("admin", ADMIN, ["ana", "ben"], CTP, { check: true }))).toEqual({ ana: null, ben: null });
+    expect(await give("admin", ADMIN, ["ana", "ben"], CTP)).toMatchObject({ ok: true });
+    expect(await recorded()).toEqual(both);
+    expect(skips(await give("admin", ADMIN, ["ana", "ben"], CTP))).toEqual({ ana: "They're on it already.", ben: "They're on it already." });
+  });
+
+  it("makes it when the router moved them and its answer got lost", async () => {
+    const lost: typeof fetch = async (address, init) => {
+      const response = await fetcher(address, init);
+      return init?.method === "PUT" ? Promise.reject(new Error("made-up")) : response;
+    };
+    expect(await giveBackend(db, router, { actorId: ids.admin!, who: ADMIN, userIds: [ids.ana!, ids.ben!], backend: CTP, check: false }, async () => use, lost)).toMatchObject({ ok: false });
+    expect([on[key("ana")], await recorded()]).toEqual([CTP, []]);
+    expect(await give("admin", ADMIN, ["ana", "ben"], CTP)).toMatchObject({ ok: true });
+    expect(await recorded()).toEqual(both);
+  });
+
+  it("does it for the way back too, also for an owner who isn't an Admin", async () => {
+    const data = staff(["DATA_SCIENCE"]);
+    expect(await give("data", data, ["ana"], ZED)).toMatchObject({ ok: true });
+    expect(await giveBackend(noRecord(), router, { actorId: ids.data!, who: data, userIds: [ids.ana!], backend: null, check: false }, async () => use, fetcher)).toMatchObject({ ok: false, status: 503 });
+    expect([on[key("ana")], await recorded()]).toEqual([null, [[key("ana"), ZED, true]]]);
+    expect(await give("data", data, ["ana"], null)).toMatchObject({ ok: true });
+    expect(await recorded()).toEqual([]);
+  });
+
+  it("records every key of theirs that isn't off, by what the router says", async () => {
+    const [past, off] = [key("past"), key("gone")];
+    await db.routerKey.createMany({ data: [past, off].map((routerId) => ({ routerId, kind: "MODELS" as const, userId: ids.ana! })) });
+    use.models.push({ id: past, name: "past", expires: "2020-01-01T00:00:00Z" }, { id: off, name: "gone", state: "off" });
+    on[past] = CTP;
+    try {
+      expect(await give("admin", ADMIN, ["ana"], CTP)).toMatchObject({ ok: true });
+      expect(puts().at(-1)!.body).toEqual({ keys: { [key("ana")]: CTP } });
+      expect((await recorded()).map(([id]) => id)).toEqual([key("ana"), past]);
+    } finally {
+      await db.routerKey.deleteMany({ where: { routerId: { in: [past, off] } } });
+    }
+  });
+});
+
 describe("a track or a team for several people", () => {
-  const track = (actor: string, people: string[], check: boolean) => putInTrack(db, { actorId: ids[actor]!, userIds: people.map((name) => ids[name]!), term: "SPRING", track: "DATA_SCIENCE", check, note: "A made-up reason" });
+  const WHO = { admin: ADMIN, data: staff(["DATA_SCIENCE"]), web: staff(["WEB_DEV"]) };
+  const track = (actor: keyof typeof WHO, people: string[], check: boolean) => putInTrack(db, { actorId: ids[actor]!, who: WHO[actor], userIds: people.map((name) => ids[name]!), term: "SPRING", track: "DATA_SCIENCE", check, note: "A made-up reason" });
   const springTracks = async () => names((await db.semesterTrack.findMany({ where: { semesterId: inSemester(COHORT).semesterId, track: "DATA_SCIENCE" }, select: { membership: { select: { userId: true } } } })).map(({ membership }) => membership.userId));
 
   it("looks first with the same rules, and that changes nothing", async () => {
     const looked = await track("data", ["ana", "cam", "eli", "web"], true);
     expect(skips(looked)).toEqual({ ana: null, cam: "They're in it already.", eli: "They aren't a fellow in a cohort that's going on.", web: "They aren't a fellow in a cohort that's going on." });
     expect([await springTracks(), await log()]).toEqual([["cam"], []]);
-    // An Admin without the track's own role can't.
-    expect(skips(await track("admin", ["ana"], false))).toEqual({ ana: "Only CTP staff can do this." });
-    expect(skips(await track("web", ["ana"], false))).toEqual({ ana: "Only the staff of this fellow's track can do this." });
+    // An Admin without the track's own role can't, and nobody reads who's in a track that isn't theirs.
+    for (const actor of ["admin", "web"] as const) for (const check of [true, false]) {
+      const refused = await track(actor, ["ana", "cam"], check);
+      expect(refused).toMatchObject({ ok: false, status: 403 });
+      expect(refused.people).toBeUndefined();
+    }
+    // Dee is in web dev this fall.
+    const fromOther = await putInTrack(db, { actorId: ids.data!, who: WHO.data, userIds: [ids.dee!], term: "FALL", track: "DATA_SCIENCE", check: true });
+    expect(fromOther.people).toEqual([{ id: ids.dee, name: `dee ${RUN}`, now: null, skip: "Only the staff of this fellow's track can do this." }]);
     expect(await springTracks()).toEqual(["cam"]);
   });
 
@@ -248,7 +307,7 @@ describe("a track or a team for several people", () => {
     const expected = { ana: "They're on it already.", ben: null, dee: "Only a fellow of this cohort who's in the team's track that semester can be on it." };
     expect(skips(await team(true))).toEqual(expected);
     expect(await find({ team: teamId })).toEqual(["ana"]);
-    expect(skips(await team(false, "web"))).toMatchObject({ ben: "Only the staff of this fellow's track can do this." });
+    for (const check of [true, false]) expect(await team(check, "web")).toMatchObject({ ok: false, status: 403 });
     expect(skips(await team(false))).toEqual(expected);
     expect(await find({ team: teamId })).toEqual(["ana", "ben"]);
     expect(await putOnTeam(db, { actorId: ids.data!, userIds: Array.from({ length: 21 }, (_, index) => `p${index}`), teamId, check: true })).toMatchObject({ ok: false, status: 422 });

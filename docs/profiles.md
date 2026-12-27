@@ -262,6 +262,9 @@ matches, and put them on a model backend, in a track or on a team.
   `setTeamMember()`. A look runs the same function and takes it back.
 - **A model backend:** the router moves all keys at once or none, so its limits count for all of them together. Only a person's own keys
   move, also paused ones. A team's key stays.
+- After a move, our record (`backend_keys`) gets what the router says about all of the person's keys that aren't off. When the two don't agree,
+  the look says that the person changes, and saving once more makes the record.
+- Someone who can't change a track or a team doesn't read there who's in it.
 - Each person's change has its own entries in the audit log. The note is optional, and goes with each of them.
 - Staff roles, permissions, removing accounts and dropping fellows stay one at a time.
 

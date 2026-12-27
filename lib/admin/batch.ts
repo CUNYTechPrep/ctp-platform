@@ -6,10 +6,11 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { setTrack } from "../cohorts/service";
 import { goingOn } from "../going-on";
-import { TRACK_LABELS, type TrackName } from "../permissions";
+import { can, fellowsOf, TRACK_LABELS, type TrackName, type Who } from "../permissions";
 import { NOT_DECIDED, trackIn, type TermName } from "../semesters";
 import { setTeamMember } from "../teams/service";
 import { MOST_ON_A_TEAM, reasonOnly, type BatchPlan, type BatchResult } from "./batch-words";
+import { loadManager, managesTeams } from "./managers";
 
 type Asked = { actorId: string; userIds: readonly string[]; check: boolean; now?: Date };
 type Result = { ok: true } | { ok: false; message: string };
@@ -35,13 +36,16 @@ export async function tryOut<T>(db: Db, run: (db: Db) => Promise<T>): Promise<T>
   return run(only as unknown as Db);
 }
 
+const NOT_YOURS = (message: string) => ({ ok: false, status: 403, message: `${message} Nothing changed.` }) as const;
 const nameOf = ({ name, email }: { name: string; email: string }) => name.trim() || email;
 const PERSON = { id: true, name: true, email: true } as const;
 const BY_NAME = [{ name: "asc" as const }, { id: "asc" as const }];
 const people = (userIds: readonly string[]) => ({ id: { in: [...userIds] }, status: { not: "CLOSED" as const } });
 
 /** Puts fellows in a track for one semester of the cohort they're in. */
-export async function putInTrack(db: Db, { actorId, userIds, check, term, track, note, now = new Date() }: Asked & { term: TermName; track: TrackName; note?: string }): Promise<BatchResult> {
+export async function putInTrack(db: Db, { actorId, who, userIds, check, term, track, note, now = new Date() }: Asked & { who: Who; term: TermName; track: TrackName; note?: string }): Promise<BatchResult> {
+  // Whoever doesn't look after this track doesn't read here who's in it.
+  if (!can(who, fellowsOf(track))) return NOT_YOURS("Only the staff of that track can put fellows in it.");
   const rows = await db.user.findMany({
     where: people(userIds),
     orderBy: BY_NAME,
@@ -60,7 +64,7 @@ export async function putInTrack(db: Db, { actorId, userIds, check, term, track,
     const { cohortId, from } = group[0]!;
     const change = (on: Db): Promise<Result> => setTrack(on, { actorId, cohortId: cohortId!, term, userIds: group.map(({ id }) => id), from, to: track, note });
     const result = await (check ? tryOut(db, change) : change(db));
-    if (!result.ok) for (const plan of group) plan.skip = reasonOnly(result.message);
+    if (!result.ok) for (const plan of group) Object.assign(plan, { skip: reasonOnly(result.message), now: null });
   }
   return { ok: true, people: plans.map(({ id, name, now: before, skip }) => ({ id, name, now: before, skip })) };
 }
@@ -68,14 +72,17 @@ export async function putInTrack(db: Db, { actorId, userIds, check, term, track,
 /** Puts fellows on one team. A team they're on already stays. */
 export async function putOnTeam(db: Db, { actorId, userIds, check, teamId, now = new Date() }: Asked & { teamId: string }): Promise<BatchResult> {
   if (userIds.length > MOST_ON_A_TEAM) return { ok: false, status: 422, message: `That's more people than a team has. Pick up to ${MOST_ON_A_TEAM}.` };
-  const team = await db.team.findFirst({ where: { id: teamId, cohort: goingOn(now) }, select: { semesterId: true } });
+  const team = await db.team.findFirst({ where: { id: teamId, cohort: goingOn(now) }, select: { semesterId: true, track: true, cohortId: true } });
   if (!team) return { ok: false, status: 404, message: "There's no such team." };
+  const manager = await loadManager(db, actorId, now);
+  if (!manager || !managesTeams(manager, team)) return NOT_YOURS("Only whoever looks after that team can put fellows on it.");
   const rows = await db.user.findMany({ where: people(userIds), orderBy: BY_NAME, select: { ...PERSON, teams: { where: { leftAt: null, team: { semesterId: team.semesterId } }, select: { teamId: true, team: { select: { name: true } } } } } });
   const plans: BatchPlan[] = [];
   for (const { teams, ...person } of rows) {
     const change = (on: Db): Promise<Result> => setTeamMember(on, { actorId, now, teamId, userId: person.id, member: true });
     const result: Result = teams.some((one) => one.teamId === teamId) ? { ok: false, message: "They're on it already." } : await (check ? tryOut(db, change) : change(db));
-    plans.push({ id: person.id, name: nameOf(person), now: teams.map((one) => one.team.name).join(", ") || "No team", skip: result.ok ? null : reasonOnly(result.message) });
+    const isOn = teams.some((one) => one.teamId === teamId);
+    plans.push({ id: person.id, name: nameOf(person), now: result.ok || isOn ? teams.map((one) => one.team.name).join(", ") || "No team" : null, skip: result.ok ? null : reasonOnly(result.message) });
   }
   return { ok: true, people: plans };
 }

@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     const asked = { actorId, userIds, check };
     const result: BatchResult =
       batch.what === "track"
-        ? await putInTrack(db, { ...asked, term: batch.term, track: batch.track, note: batch.note })
+        ? await putInTrack(db, { ...asked, who, term: batch.term, track: batch.track, note: batch.note })
         : batch.what === "team"
           ? await putOnTeam(db, { ...asked, teamId: batch.teamId })
           : await giveBackend(db, await backendsRouter(), { ...asked, who, backend: batch.backend, note: batch.note }, async () => readCodeUse(await readRuntimeEnv()));
