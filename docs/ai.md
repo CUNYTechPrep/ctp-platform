@@ -12,7 +12,7 @@ Text from Haiku comes another way, through CTP's classroom router. See
 | Environment | `AI` | `VECTORIZE` |
 | --- | --- | --- |
 | Local (`pnpm dev`, `pnpm start`) and CI | not bound | not bound |
-| Preview and staging | bound | index `ctp-profiles-staging` |
+| Staging | bound | index `ctp-profiles-staging` |
 | Production | bound | index `ctp-profiles` |
 
 They are only in `env.staging` and `env.production` in `wrangler.jsonc`.
@@ -24,7 +24,7 @@ So code must work without them: `getAi()` and `getVectorIndex()` throw an
 `AiUnavailableError` that says where they run, and `aiAvailable()` lets a page
 show a fallback (for example "Matching suggestions appear on staging") instead
 of an error. Build and test the logic with the fakes and pure functions below,
-then try it on your PR's preview URL.
+then try it on staging once your PR is merged.
 
 ## Code
 
@@ -296,13 +296,15 @@ says that it isn't set up, and everything else works as before.
   account of its own. With nothing picked it goes with the fellows' app keys.
   It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
   (`lib/ai/platform-key.ts`)
+- **Several people at once:** `lib/ai/batch-backend.ts` moves the keys of the people that staff picked on `/admin/people` ([profiles.md](profiles.md#people-adminpeople)). It's one
+  `PUT` with all keys, so they all fit or nobody moves. Who may do it is the same as for one key
 - **Every account has one owner:** CTP, one person on staff, or one EPL partner. `ownerOf()` in `lib/ai/backends.ts` works it out from the router and
   `backend_owners`. The router knows only whether an account is CTP's: it has `partner` for every other one, also of someone on staff
 - **An account that isn't CTP's** is only for the keys that are given to it. The router keeps it out of
   everything else, and so does `changeBackends`: before each change it asks the router how things are, and refuses one where the
   platform's own key or everyone would use such an account, also as the one to go on with
 - **Who changes what:** Admins (`router.accounts`) change CTP's and the partners'. Only the owner changes one of someone on staff, also without that
-  permission. An Admin sees it, and can give it another owner. `mayChangeBackend()` and `mayChangeOwner()` say so, and `changeBackends` and `setOwner` ask them on the server
+  permission. An Admin sees it, can put keys on it, and can give it another owner. `mayChangeBackend()`, `mayAddKeys()` and `mayChangeOwner()` say so, and `changeBackends` and `setOwner` ask them on the server
 - **Changing the owner** (`PUT /api/admin/backend-owners`) sends the router the new state first: the old owner's limit goes, and one that isn't CTP's has no failover. With a
   partner as the new owner, the keys of fellows and teams outside their cohorts go back to the usual accounts. The page shows all of it before it's saved. It's one row for each account, and it counts from that day
 - **`backend_owners`** counts only while the person has the role that goes with its `kind` and an active account. The row goes, with an audit entry, when

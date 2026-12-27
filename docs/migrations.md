@@ -56,7 +56,7 @@ production runs the old code until the next deploy. Do it in two PRs:
    production, remove the old column in a second migration.
 
 Never drop a table or column that holds people's data without Ryan's approval
-in the PR.
+in the PR. If one got through and data is gone: [restore.md](restore.md).
 
 ## Commands
 

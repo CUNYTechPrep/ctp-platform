@@ -1,5 +1,6 @@
 // Staff's list of every account. Changing roles is in roles.ts, and removing an account in remove-account.ts.
 
+import type { Prisma } from "../../generated/prisma/client";
 import { storedTeaching, TEACHING } from "../teaching";
 import type { Db } from "../auth/store";
 import { canReadSection, MEMBER_ROWS, placeToRead, viewerFrom, type HomeworkViewer } from "../homework/access";
@@ -10,11 +11,15 @@ import { adminsOnly, useSeenOf } from "./scope";
 
 export const PEOPLE_PAGE_SIZE = 50;
 
-export async function listPeople(db: Db, input: { q?: string; page?: number; /** The ones that staff removed, and only those. */ closed?: boolean; /** The staff member who's looking, to say what they find on each fellow's private page. */ viewer?: HomeworkViewer; who?: Who }) {
+/** Whose name, email or GitHub login has this in it. */
+export const called = (q: string): Prisma.UserWhereInput => ({ OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }, { githubLogin: { contains: q, mode: "insensitive" } }] });
+const listed = (where: Prisma.UserWhereInput = {}, closed = false): Prisma.UserWhereInput => ({ AND: [where, { status: closed ? "CLOSED" : { not: "CLOSED" } }] });
+/** Everyone on all pages together, for a change of several people at once. */
+export const idsOf = async (db: Db, where: Prisma.UserWhereInput, most: number): Promise<string[]> => (await db.user.findMany({ where: listed(where), orderBy: { id: "asc" }, take: most, select: { id: true } })).map(({ id }) => id);
+
+export async function listPeople(db: Db, input: { q?: string; /** From peopleWhere(). */ where?: Prisma.UserWhereInput; page?: number; /** The ones that staff removed, and only those. */ closed?: boolean; /** The staff member who's looking, to say what they find on each fellow's private page. */ viewer?: HomeworkViewer; who?: Who }) {
   const page = Math.max(1, input.page ?? 1);
-  const { q } = input;
-  const like = { contains: q, mode: "insensitive" as const };
-  const where = { status: input.closed ? ("CLOSED" as const) : { not: "CLOSED" as const }, ...(q ? { OR: [{ name: like }, { email: like }, { githubLogin: like }] } : {}) };
+  const where = listed({ AND: [input.where ?? {}, input.q ? called(input.q) : {}] }, input.closed);
   const [total, rows] = await Promise.all([
     db.user.count({ where }),
     db.user.findMany({

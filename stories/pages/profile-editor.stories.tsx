@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { ProfileIntro } from "../../app/me/profile/intro";
 import { ProfileEditor } from "../../app/me/profile/profile-editor";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -105,5 +106,22 @@ export const SkillLimit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByPlaceholderText("Type a skill and press Enter")).toBeVisible();
+  },
+};
+
+/** Someone with badges, and someone without, like an EPL partner. */
+export const Intro: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <>
+      <p data-testid="with"><ProfileIntro badges /></p>
+      <p data-testid="without"><ProfileIntro badges={false} /></p>
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId("with")).toHaveTextContent("Pick which badges it shows on your dashboard.");
+    await expect(canvas.getByRole("link", { name: "your dashboard" })).toHaveAttribute("href", "/me/badges");
+    await expect(canvas.getByTestId("without")).toHaveTextContent(/^What the platform shows about you\. Visibility decides who can see it\.$/);
   },
 };

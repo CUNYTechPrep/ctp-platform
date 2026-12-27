@@ -81,7 +81,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
   - Never go around the check. No `process.env`, raw SQL, binding or `fetch` to another site in place of a protected function. Never take a mark off, open something in the list, or remove or weaken a permission check to make it green.
 - **No secrets in code, logs or responses.**
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
-- **Workers AI and Vectorize exist only on staging, previews and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
+- **Workers AI and Vectorize exist only on staging and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
 - **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
 - **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
 - **Haiku answers through `lib/ai/classroom-router.ts`, and only checked replies are shown.** It can be missing, so always have something written to show instead. Never add a name, an email or a login from an account. See `docs/ai.md`.
@@ -92,7 +92,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Teams change in `lib/teams`.** A router key that a team owns stays on when its person leaves, so code that stops someone's keys gets them from `keysOf()` in `lib/admin/leaving.ts`. See `docs/teams.md`.
 - **Cohorts change in `lib/cohorts`.** What fellows can do starts with `fellowPlace()`, and lists of fellows leave out the ones who were dropped (`lib/cohorts/dropped.ts`). Which cohorts an EPL partner works with decides whose names they see, so it's in `partner_cohorts` and never comes from an invitation. See `docs/cohorts.md`.
 - **The audit log is written with `writeAudit()`** (`lib/admin/write-audit.ts`), which also saves what an entry is about. That decides who reads it. See `docs/data-model.md`.
-- **Fake people only outside production.** Dev, preview and staging data comes from `pnpm db:seed`. The platform data teams read production only through the masked `analytics` views, which give counts and not what one person did. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
+- **Fake people only outside production.** Dev and staging data comes from `pnpm db:seed`. The platform data teams read production only through the masked `analytics` views, which give counts and not what one person did. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done
 

@@ -69,8 +69,10 @@ export const ownerMark = (owned: OwnedBy) => ("person" in owned ? `${owned.kind}
 /** `admin` has router.accounts. */
 export type BackendActor = { id: string; admin: boolean };
 const isTheirs = (actor: BackendActor, owned: OwnedBy) => owned.kind === "STAFF" && owned.person.id === actor.id;
-/** May change its limits and its keys. A backend of someone on staff is only for them to change. */
+/** May change its limits and take keys off it. A backend of someone on staff is only for them to change. */
 export const mayChangeBackend = (actor: BackendActor, owned: OwnedBy) => (owned.kind === "STAFF" ? isTheirs(actor, owned) : owned.kind !== "NONE" && actor.admin);
+/** May put keys on it. Admins do that on every backend that has an owner, and its limits hold all the same. */
+export const mayAddKeys = (actor: BackendActor, owned: OwnedBy) => owned.kind !== "NONE" && (actor.admin || isTheirs(actor, owned));
 export const mayChangeOwner = (actor: BackendActor, owned: OwnedBy) => actor.admin || isTheirs(actor, owned);
 export const maySeeBackend = (actor: BackendActor, owned: OwnedBy) => actor.admin || isTheirs(actor, owned);
 

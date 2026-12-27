@@ -1,7 +1,7 @@
 # Example homework
 
 Made-up problems, so the homework pages have something to show on your own
-computer, on previews and on staging. `pnpm db:seed` loads them the same way the
+computer and on staging. `pnpm db:seed` loads them the same way the
 real ones are loaded.
 
 The real homework is in a private repo and only production has it. Never copy a
