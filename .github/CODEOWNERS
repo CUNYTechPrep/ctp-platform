@@ -158,10 +158,17 @@
 # top of the repo are all in, because a new one can change the build by its name alone
 /*                                @shiftyp
 /*.md
-CLAUDE.md                         @shiftyp
 /.github/                         @shiftyp
 /.devcontainer/                   @shiftyp
 /.vscode/                         @shiftyp
-/.claude/                         @shiftyp
 /worker/                          @shiftyp
 /scripts/                         @shiftyp
+
+# What coding agents read, and run. They look for these in every folder, so they stay the last lines
+CLAUDE.md                         @shiftyp
+CLAUDE.local.md                   @shiftyp
+AGENTS.md                         @shiftyp
+opencode.json*                    @shiftyp
+.opencode/                        @shiftyp
+.agents/                          @shiftyp
+.claude/                          @shiftyp
