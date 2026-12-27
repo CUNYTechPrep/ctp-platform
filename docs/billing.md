@@ -14,6 +14,7 @@ the page always says which is which. Why: [the record](adr/2026-12-27-billing-re
   can start on another day than the 1st
 - **No answer isn't $0.** A source that isn't connected or didn't answer says so, and then there's no total
 - **An account that an EPL partner pays for** has its own table, and isn't in the total
+- **A call without its tokens** isn't $0 either. The router then counts a careful guess, up to the most the call could cost, and doesn't say how many of those there are
 - **Not in it:** ElevenLabs, and maybe Cloudflare plans with a fixed price. Cloudflare says its numbers are about what's billed by use
 
 ## Settings

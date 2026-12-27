@@ -47,6 +47,7 @@ export const ThisMonth: Story = {
     await expect(canvas.getByText(/Its invoices start on the 9th of a month/)).toBeVisible();
     await expect(canvas.getByText("An EPL partner pays for this one.")).toBeVisible();
     await expect(canvas.getByText("less than $0.01")).toBeVisible();
+    await expect(canvas.getByText(/a guess on the high side/)).toBeVisible();
     // Someone with only this permission has only this page in the menu.
     await expect(canvas.queryByRole("link", { name: "Keys" })).toBeNull();
   },

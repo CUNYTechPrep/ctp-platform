@@ -83,7 +83,7 @@ function Anthropic({ use, month }: { use: AnthropicUse; month: BillingMonth }) {
       {use.state === "ok" && use.accounts.map((account) => <OneAccount key={account.id} account={account} />)}
       {use.state === "ok" && (
         <p className="max-w-prose text-sm text-muted-foreground">
-          {use.accounts.length > 0 && `${number(use.calls)} ${use.calls === 1 ? "call" : "calls"}, and ${number(use.failed)} of them ended with an error. A call that came back without its tokens counts as $0 here, and the router doesn't say how many did. `}
+          {use.accounts.length > 0 && `${number(use.calls)} ${use.calls === 1 ? "call" : "calls"}, and ${number(use.failed)} of them ended with an error. For a call that came back without its tokens, the router counts a guess on the high side. It doesn't say how many did. `}
           {use.sampled > 0 && `${number(use.sampled)} calls are counted from a sample. `}
           {use.since && use.since <= month.to && `The router has this only from ${dayInWords(use.since)} on. `}
           {use.since && use.since > month.to && "The router has nothing from that long ago. "}

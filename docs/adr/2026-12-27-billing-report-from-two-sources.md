@@ -27,7 +27,7 @@ already works out and keeps what that costs at list prices, for each account and
 
 ### Negative
 
-- The Anthropic number can be lower than the real bill: a call that came back without tokens counts as nothing.
+- The Anthropic number can be a little higher than the real bill: for a call that came back without its tokens, the router counts a careful guess.
 - Cloudflare's invoices can start on another day than the 1st, so the page shows the days that its charges are about.
 - Each look asks both again, and an old month is there for as long as they keep it.
 
