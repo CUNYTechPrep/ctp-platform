@@ -27,7 +27,7 @@ import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinished
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
-import type { Interview, TestsRun } from "@/lib/homework/interview-state";
+import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
@@ -74,7 +74,7 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ looking, title, opening, changed, ready, ...chat }: { looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; tests: () => TestsRun | null; onAnswered?: () => void }) {
+function InterviewBox({ looking, title, opening, changed, ready, ...chat }: { looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const talk = useInterview({ looking, ...chat });
   return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
@@ -120,7 +120,6 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   /** How many the interviewer has read. */
   const readUpTo = useRef(0);
   const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
-  const testsRun = useRef<TestsRun | null>(null);
   const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
   // The first save starts the work, and the badge above comes from the server.
@@ -218,7 +217,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   }
 
   const interviewer = interview && (
-    <InterviewBox looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} tests={() => testsRun.current} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <InterviewBox looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -237,7 +236,6 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 makeRunner={makeRunner}
                 onChange={(text, language) => change({ language, code: { [language]: text } })}
                 onLanguageChange={(language) => change({ language })}
-                onTests={(run) => (testsRun.current = run)}
               />
             ) : drawing ? (
               mode === "closed" ? (

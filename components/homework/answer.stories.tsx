@@ -530,7 +530,7 @@ export const WithTheInterviewer: Story = {
     hints: null,
     toClaude: true,
     beside: <p>Find the longest name in the list.</p>,
-    interview: { hints: [], sent: 0, out: null, common: null, stuck: "empty", done: "empty", next: "question", closed: false },
+    interview: { hints: [], sent: 0, out: null, common: null, stuck: "empty", done: "empty", closed: false },
   },
   decorators: [(Story) => (
     <div className="w-[70rem] max-w-none">
