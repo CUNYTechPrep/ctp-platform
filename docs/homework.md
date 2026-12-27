@@ -351,12 +351,20 @@ turning in only stops for a missing sentence or a broken link. The platform coun
 nothing and promotes nobody. It has no hints and no interviewer, so it's one
 `problem.md` a week with `hints: false`. It's turned in like everything else, as one
 item with all four there, and who helped them. Nobody grades it. A fellow and whoever
-reviews them see the entries from other weeks under each one, so they're all in one
-place after each sprint's demo, when promotions are decided.
+reviews them see the entries from other weeks under each one.
+
+For promotions after each sprint's demo, `/admin/badges/[userId]` has all of a fellow's entries next to their level, by part or by
+week (`lib/badges/advocacy.ts`). Instructors have it as `/teaching/badges/[userId]`. It's for whoever may change that fellow's badges, and has:
+
+- What they turned in, in the semesters of the cohort that's going on. Never a draft, and never why they were excused.
+- How many of the entries that are due came in, and who misses one.
+- Where another fellow named them as who helped. Only from writers the reader looks after, and only a full name or a GitHub login. When
+  two fellows have the same name, only the one with the login counts.
+- No score, no order by who's best and no summary by a model.
 
 The entry also asks who helped them this week, and how. They finish a sentence for each
 person: “[Name] helped me with ___, and now ___.” The name box lists every other fellow in
-the cohort who isn't hidden in the directory (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
+the cohort who isn't hidden in the directory (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos are saved here and nowhere else. No one is a full answer. The page says that someone will check in then,
 and `/homework/review` says “No one helped” under that entry for the TAs and the
 instructors of the track. No other fellow sees it.
 
@@ -455,6 +463,8 @@ Answers and hidden tests stay in the private repo. The import refuses files it d
 | Fellow | yes | | | | |
 | TA | | yes | yes | in their section | |
 | Instructor | | yes | yes | in every section | yes |
+
+The staff of a track (`web_dev.fellows`, `data_science.fellows`) read the weekly entries of its fellows on the Badges page, and no other homework.
 
 **Answer** is excuses with their reasons, and flags to share in class. A TA who stands in for another reads everything else.
 TAs and instructors need the account role too, in the section's track ([permissions.md](permissions.md#instructors-and-tas)).
