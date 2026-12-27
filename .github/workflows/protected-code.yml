@@ -1,0 +1,101 @@
+name: Protected code
+
+# Asks for Ryan's review when a PR changes protected code, starts to use some, or takes a
+# check out (docs/protected-code.md).
+#
+# "workflow_run" always runs the file that's on main, whatever the PR says. The PR's code is
+# only read as text. Never add a step that checks it out, installs from it or runs it.
+on:
+  workflow_run:
+    workflows: ["Protected code: start"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pull:
+        description: The number of a pull request to check again
+        type: number
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: protected-code-${{ github.event.workflow_run.head_sha || inputs.pull }}
+
+jobs:
+  look:
+    name: Compare the code
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      reports: ${{ steps.look.outputs.reports }}
+    steps:
+      - name: Check out main, with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up pnpm (version from package.json)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install main's packages, for TypeScript
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Compare
+        id: look
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PULL: ${{ inputs.pull }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node scripts/protected-code/look.mjs
+
+  answer:
+    name: Answer on the pull request
+    needs: look
+    # Also when the comparison broke, to say so. Without an answer the PR stays blocked.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Holds the key of the app that sets the status, for main only.
+    environment:
+      name: protected-code
+      deployment: false
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Set up Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Get the app's token, once it's set up
+        id: app
+        if: vars.PROTECTED_CODE_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PROTECTED_CODE_CLIENT_ID }}
+          private-key: ${{ secrets.PROTECTED_CODE_APP_KEY }}
+          permission-statuses: write
+
+      - name: Comment, ask for the review and set the status
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STATUS_TOKEN: ${{ steps.app.outputs.token }}
+          REPORTS: ${{ needs.look.outputs.reports }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node scripts/protected-code/answer.mjs

@@ -5,42 +5,163 @@
 # team uses has no owner here, so teams review their own work.
 #
 # Today every shared path is owned by Ryan. When the GitHub team for the
-# Platform rotation exists, add it beside @shiftyp on each line, for
-# example: /prisma/ @shiftyp @CUNYTechPrep/platform-rotation
+# Platform rotation exists, add it beside @shiftyp on the lines under "Shared",
+# for example: /components/ui/ @shiftyp @CUNYTechPrep/platform-rotation
+#
+# The last line that matches a file counts.
 
-# Shared schema and data access
-/prisma/                          @shiftyp
-/prisma.config.ts                 @shiftyp
-/lib/db.ts                        @shiftyp
-/lib/roles.ts                     @shiftyp
-/lib/auth/                        @shiftyp
+# --- Shared ------------------------------------------------------------------
+
+/.storybook/                      @shiftyp
+
+# Shared data
 /lib/analytics/                   @shiftyp
 /lib/events/catalog.ts            @shiftyp
 /lib/events/names.ts              @shiftyp
 /lib/experiments/registry.ts      @shiftyp
 /lib/dev-data/                    @shiftyp
 
-# Homework: who can see what, and what a fellow's code can reach
-/app/homework/                    @shiftyp
-/app/api/homework/                @shiftyp
-/app/runner/                      @shiftyp
-/lib/homework/                    @shiftyp
-/lib/runner/                      @shiftyp
-/components/homework/             @shiftyp
 
 # Design system
 /components/ui/                   @shiftyp
 /components/ctp/                  @shiftyp
 /app/globals.css                  @shiftyp
-/components.json                  @shiftyp
-/.storybook/                      @shiftyp
 
-# Platform config, CI and deploys
-/wrangler.jsonc                   @shiftyp
-/worker-configuration.d.ts        @shiftyp
-/package.json                     @shiftyp
-/pnpm-lock.yaml                   @shiftyp
-/.github/                         @shiftyp
-/scripts/                         @shiftyp
 /docs/adr/                        @shiftyp
-/CLAUDE.md                        @shiftyp
+
+# --- Protected ---------------------------------------------------------------
+#
+# Ryan approves every change to these. He also approves code anywhere else that
+# starts to use them, which the "Protected code" check finds on each PR
+# (docs/protected-code.md). Under a path:
+#
+#   open:    anyone may use these. "*" is all of them
+#   checks:  these find out who someone is and what they may do. Anyone may use one
+#            more. Taking one out, or changing what it asks, needs Ryan
+#   rules:   the same for other safety rules, which don't say who someone is
+#   methods: calling one of these needs Ryan too, on something that was handed over
+#   spreads: a function that uses one of these is protected as well, wherever it is, and so is one
+#            that uses that function. Listing it here as open or checks stops it
+#
+# Everything else a protected file exports needs Ryan, and so does what it
+# exports later. Put new paths and tables in this part.
+
+# The database, and everything that changes its schema. Which tables and fields are
+# protected is in the schema itself, as marks (docs/protected-code.md)
+/prisma/                          @shiftyp
+*.prisma                          @shiftyp
+*.sql                             @shiftyp
+/prisma.config.ts                 @shiftyp
+/lib/db.*                         @shiftyp
+#   open: withDb
+
+# Email: what sends it and what it says. The binding is in wrangler.jsonc, and
+# lib/auth/config.ts reads the address it's from. Both are protected further down.
+# A function that every team may send with goes here too, as "open"
+/lib/email.*                      @shiftyp
+#   methods: send
+#   spreads: *
+/lib/email/                       @shiftyp
+#   spreads: *
+
+# Slack: the bot goes here, the same way. Nothing's here yet
+/lib/slack.*                      @shiftyp
+#   spreads: *
+/lib/slack/                       @shiftyp
+#   spreads: *
+/app/api/slack/                   @shiftyp
+
+# Settings and secrets, and what else uses one: the router, billing
+/lib/env.*                        @shiftyp
+#   spreads: *
+/lib/ai/                          @shiftyp
+#   spreads: *
+#   open: AiUnavailableError aiAvailable HOMEWORK_FEATURES TOKEN_FEATURES LIMIT_NAMES PERIODS
+#   open: limitAmount tokenAmount shareOf warningOf total dollars dayInUtc dayInNewYork toUsageFilters
+/lib/billing/                     @shiftyp
+#   spreads: *
+#   open: pickMonth billingMonths
+
+# Signing in, and who may do what
+/lib/auth/                        @shiftyp
+#   open: withAuth withViewer viewerOf authClient AFTER_SIGN_IN DASHBOARD OWN_PROFILE signInHref HUMAN_CHECK_MESSAGE RATE_LIMIT_MESSAGE
+#   checks: getSession loadSession requireUser requireRole requirePermission
+#   checks: requireDevelopmentHelp requireDevelopmentHelpOrChecks isInProgram
+#   rules: safeNextPath
+/lib/permissions.*                @shiftyp
+#   open: PERMISSIONS ALL_PERMISSIONS isPermission STAFF_ROLES STAFF_ROLE_LABELS TRACKS TRACK_LABELS
+#   open: TRACK_SLUGS trackFromSlug fellowsOf staffOf
+#   checks: can canLookAfter canHandleKeysOf isOnStaff permissionsOf
+/lib/roles.*                      @shiftyp
+#   open: *
+# Who teaches, and which semester counts. What someone may do goes by both
+/lib/teaching.*                   @shiftyp
+#   open: *
+/lib/semesters.*                  @shiftyp
+#   open: *
+/lib/going-on.*                   @shiftyp
+#   open: *
+/lib/api/                         @shiftyp
+#   open: jsonResponse errorResponse fieldErrorsFrom readJson
+#   rules: sameOriginOrResponse isSameOrigin readBodyLimited
+/lib/admin/                       @shiftyp
+#   open: writeAudit writeAudits PEOPLE_PERMISSIONS KEY_PERMISSIONS TRACK_FELLOWS TRACK_PEOPLE COHORT_PEOPLE NOT_THEIRS
+#   checks: withPermission canAny mayGiveRole mayChangeRoles mayHandleKeys mayMoveTrack adminsOnly
+#   checks: changeRefusal removeRefusal badgeRefusal keyRefusal routerKeyRefusal useSeenOf grantRefusal
+#   checks: withManager loadManager managesAnyone managesTeams managesFellow
+/lib/invitations/                 @shiftyp
+/lib/cohorts/                     @shiftyp
+#   rules: activePlace droppedOut hiddenByDrop notDroppedFrom stillHere isDroppedOut droppedOutAmong isHiddenByDrop
+/lib/teams/                       @shiftyp
+/lib/badges/                      @shiftyp
+#   open: LEVELS ROLE_BADGES BADGES_PAGE_SIZE badgeInWords badgeWord levelLabel roleBadgeLabel isOnLadder
+#   open: badgesForStaff badgesOnProfile badgeChangeSchema badgeShownSchema
+/app/admin/                       @shiftyp
+/app/api/admin/                   @shiftyp
+/app/teaching/                    @shiftyp
+#   checks: openTeaching
+/app/api/auth/                    @shiftyp
+/app/api/dev/                     @shiftyp
+/app/api/invite/                  @shiftyp
+/app/api/sign-in-link/            @shiftyp
+/app/sign-in/                     @shiftyp
+/app/invite/                      @shiftyp
+
+# Who can see a fellow's homework, AI use and private profile
+/lib/homework/                    @shiftyp
+#   open: firstOf formatClassTime weekParam newestPlaces quotaOf
+#   checks: loadHomeworkViewer withFellow withTalker withReviewer withHomeworkReader
+#   checks: canReviewSection canReadSection canReadSubmission canAnswerFor canPublish placeToRead reviewSections fellowPlace placeToTalk inProgram
+/app/homework/                    @shiftyp
+/app/api/homework/                @shiftyp
+/components/homework/             @shiftyp
+#   open: *
+/app/runner/                      @shiftyp
+/lib/runner/                      @shiftyp
+#   open: *
+/lib/people/                      @shiftyp
+#   checks: openProfile
+/lib/profiles/                    @shiftyp
+#   open: NO_NAME NAME_MAX LIMITS nameSchema skillSchema normalizeSkills isHttpUrl listDirectory
+#   open: DIRECTORY_PAGE_SIZE parseDirectoryParams directoryHref VISIBILITY_LABELS VISIBILITY_SHORT
+#   checks: canViewProfile visibleProfilesWhere
+/lib/avatars/                     @shiftyp
+#   open: avatarSrc avatarUrl AVATAR_MAX_BYTES AVATAR_TYPES
+/app/api/avatars/                 @shiftyp
+/app/me/                          @shiftyp
+/app/api/me/                      @shiftyp
+/app/people/                      @shiftyp
+/app/partner/                     @shiftyp
+/app/api/partner/                 @shiftyp
+
+# How it's built, checked and deployed, with this list and its check. Files at the
+# top of the repo are all in, because a new one can change the build by its name alone
+/*                                @shiftyp
+/*.md
+CLAUDE.md                         @shiftyp
+/.github/                         @shiftyp
+/.devcontainer/                   @shiftyp
+/.vscode/                         @shiftyp
+/.claude/                         @shiftyp
+/worker/                          @shiftyp
+/scripts/                         @shiftyp

@@ -17,6 +17,7 @@ Closes #
 - [ ] New or changed behaviour has tests
 - [ ] New or changed UI has stories, checked in light and dark, at desktop and mobile widths
 - [ ] Schema change? Followed `docs/migrations.md` and added the `schema change` label
+- [ ] Protected code? What `node scripts/protected-code.mjs` found is in here, with why this needs it
 - [ ] New events are in `lib/events/catalog.ts`, with no personal data in properties
 - [ ] Architecture or stack decision? Added an ADR in `docs/adr/`
 - [ ] Docs updated where commands, setup or conventions changed
