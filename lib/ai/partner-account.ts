@@ -166,7 +166,7 @@ export async function usesStaffBackend(db: Db, userId: string): Promise<boolean>
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, routerKeys: { select: { routerId: true } } } });
   if (!user || !rolesOf(user).includes("FELLOW")) return false;
   const owners = await ownersOfKeys(db, user.routerKeys.map(({ routerId }) => routerId));
-  return [...owners.values()].some((owner) => ownerFor(owner, userId) === "STAFF");
+  return [...owners.values()].map((owner) => ownerFor(owner, userId)).some((kind) => kind === "STAFF");
 }
 
 /**
