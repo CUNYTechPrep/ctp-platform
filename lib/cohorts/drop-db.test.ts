@@ -12,7 +12,12 @@ import { linkKey, listKeyHolders } from "../ai/router-keys";
 import { setKeyState } from "../ai/stop-router-key";
 import type { CodeUse } from "../ai/code-use";
 import { hasHelpUse } from "../ai/help-use";
+import type { AuthInstance } from "../auth/create-auth";
+import { loadSession, viewerOf } from "../auth/session";
 import type { Db } from "../auth/store";
+import { newAvatarKey } from "../avatars/keys";
+import { readAvatar } from "../avatars/service";
+import { memoryAvatarStore } from "../avatars/store";
 import { createAdapter } from "../db";
 import { canReadSubmission, fellowPlace, inProgram, loadHomeworkViewer, placeToTalk } from "../homework/access";
 import { loadHomeworkFeed } from "../homework/feed";
@@ -26,10 +31,15 @@ import type { StaffRole } from "../permissions";
 import { listDirectory } from "../profiles/service";
 import { rolesOf, type Role } from "../roles";
 import { dropFellow, undoDrop } from "./drop";
+import { isHiddenByDrop } from "./dropped";
 import { fellowsOfPartner } from "./partners";
 import { finishCohort } from "./close";
 import { listCohorts, loadCohort, setMember, setTrack } from "./service";
 import { inSemester, twoSemesters, withTracks, nowTeaches } from "../dev-data/test-cohort";
+
+// The session file reads the request with these. Here the request is made up.
+vi.mock("next/headers", () => ({ headers: vi.fn() }));
+vi.mock("next/navigation", () => ({ forbidden: vi.fn(), redirect: vi.fn() }));
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -40,6 +50,7 @@ const ids: Record<string, string> = {};
 const login = (name: string) => `drop-${name}-${RUN}`;
 const now = new Date("2027-03-10T17:00:00Z");
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
+const pictures = memoryAvatarStore();
 let cohortId = "";
 let other = "";
 let friday = { id: "", name: "", slug: "", cohortId: "", semesterId: "", track: "WEB_DEV" as const, mayAnswer: true };
@@ -66,12 +77,20 @@ const key = async (name: string, holder: string, is: "active" | "paused" | "off"
 };
 const states = (...names: string[]) => names.map((name) => state.get(`${name}-${RUN}`));
 const viewer = async (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: login(name) }, now);
-const reader = async (name: string) => ({ id: ids[name]!, githubLogin: login(name), roles: rolesOf(await db.user.findUniqueOrThrow({ where: { id: ids[name]! } })), staffRoles: [] as StaffRole[], extraPermissions: [] });
+const reader = async (name: string) => ({ id: ids[name]!, githubLogin: login(name), roles: rolesOf(await db.user.findUniqueOrThrow({ where: { id: ids[name]! } })), staffRoles: [] as StaffRole[], extraPermissions: [], dropped: await isHiddenByDrop(db, ids[name]!, now) });
 const opens = async (name: string | null, whose: string) => {
   const { publicId } = await db.profile.findUniqueOrThrow({ where: { userId: ids[whose]! } });
   return (await openProfile(db, name ? await reader(name) : null, publicId)) !== null;
 };
-const inDirectory = async (name: string) => (await listDirectory(db, { userId: ids[name]!, roles: (await reader(name)).roles }, { q: RUN }, now)).rows.map(({ user }) => user.name.replace(` ${RUN}`, ""));
+const inDirectory = async (name: string) => (await listDirectory(db, { userId: ids[name]!, ...(await reader(name)) }, { q: RUN }, now)).rows.map(({ user }) => user.name.replace(` ${RUN}`, ""));
+/** What the request of someone signed in gets, with their row as Better Auth hands it over. */
+const session = async (name: string) => {
+  const user = await db.user.findUniqueOrThrow({ where: { id: ids[name]! } });
+  const auth = { api: { getSession: async () => ({ session: { id: "made-up" }, user }) } } as unknown as AuthInstance;
+  return (await loadSession(auth, db, new Headers({ cookie: "better-auth.session_token=made-up" })))!;
+};
+const PICTURE = newAvatarKey("image/png", randomUUID());
+const seesPicture = async (name: string | null) => (await readAvatar(db, pictures, PICTURE, viewerOf(name ? await session(name) : null))) !== null;
 
 beforeAll(async () => {
   const make = async (name: string, role: Role, staffRoles: StaffRole[] = [], extraRoles: Role[] = []) =>
@@ -83,6 +102,10 @@ beforeAll(async () => {
   await db.user.update({ where: { id: ids.helper! }, data: nowTeaches("TA") });
   await make("both", "ALUMNI", [], ["FELLOW"]);
   await make("pat", "EPL_PARTNER");
+  // Shared with members only, and with a picture.
+  await make("quiet", "MENTOR");
+  await db.profile.update({ where: { userId: ids.quiet! }, data: { visibility: "PLATFORM", avatarKey: PICTURE } });
+  await pictures.put(PICTURE, new Uint8Array([1]), "image/png");
   const cohort = (name: string) => db.cohort.create({ data: { name: `${name} ${RUN}`, ...twoSemesters(`${name}-${RUN}`) } });
   [cohortId, other] = [(await cohort("drops")).id, (await cohort("others")).id];
   await db.partnerCohort.create({ data: { cohortId, userId: ids.pat! } });
@@ -164,6 +187,15 @@ describe("while someone is dropped", () => {
     expect((await db.profile.findUniqueOrThrow({ where: { userId: ids.ana! } })).visibility).toBe("PUBLIC");
   });
 
+  it("they see of others what a visitor sees, and their own", async () => {
+    expect([await opens("ana", "quiet"), await opens(null, "quiet"), await opens("bo", "quiet")]).toEqual([false, false, true]);
+    expect([await opens("ana", "bo"), await opens("ana", "ana")]).toEqual([true, true]);
+    expect([await inDirectory("ana"), await inDirectory("bo")].map((names) => names.includes("quiet"))).toEqual([false, true]);
+    const { user } = await session("ana");
+    expect([user.dropped, (await session("bo")).user.dropped, (await session("web")).user.dropped]).toEqual([true, false, false]);
+    expect([await seesPicture("ana"), await seesPicture("bo"), await seesPicture(null)]).toEqual([false, true, false]);
+  });
+
   it("they read what they turned in, and nothing else of homework is open", async () => {
     const mine = await viewer("ana");
     expect(fellowPlace(mine)).toBeNull();
@@ -214,6 +246,7 @@ describe("what another role gives", () => {
     expect(await drop("both")).toEqual({ ok: true, keys: 1, stillPaused: 0 });
     expect(await opens(null, "both")).toBe(true);
     expect(await inDirectory("bo")).toContain("both");
+    expect([(await session("both")).user.dropped, await opens("both", "quiet")]).toEqual([false, true]);
   });
 
   it("stays for a TA, with the keys", async () => {
@@ -221,7 +254,7 @@ describe("what another role gives", () => {
     expect((await loadCohort(db, (await reader("manager")), `drops-${RUN}`, { shows: "members", now }))!.members.filter(({ keepsKeys }) => keepsKeys).map(({ id }) => id)).toContain(ids.helper);
     expect(await drop("helper", "admin")).toEqual({ ok: true, keys: 0, stillPaused: 0, kept: 1 });
     expect(states("helper")).toEqual(["active"]);
-    expect(await opens(null, "helper")).toBe(true);
+    expect([await opens(null, "helper"), await opens("helper", "quiet")]).toEqual([true, true]);
     const mine = await viewer("helper");
     expect(mine.places.map(({ role, dropped }) => [role, dropped])).toEqual([["TA", undefined]]);
     expect(inProgram(["FELLOW"], mine)).toBe(true);
@@ -231,10 +264,10 @@ describe("what another role gives", () => {
     await key("moved", "moved");
     await db.cohortMembership.create({ data: { userId: ids.moved!, cohortId: other, role: "FELLOW" } });
     expect(await drop("moved")).toEqual({ ok: true, keys: 0, stillPaused: 0, kept: 1 });
-    expect([await opens(null, "moved"), states("moved")[0]]).toEqual([true, "active"]);
+    expect([await opens(null, "moved"), await opens("moved", "quiet"), states("moved")[0]]).toEqual([true, true, "active"]);
     // Once that one is over too, the drop counts.
     await db.cohort.update({ where: { id: other }, data: { endsOn: new Date("2026-06-01") } });
-    expect(await opens(null, "moved")).toBe(false);
+    expect([await opens(null, "moved"), await opens("moved", "quiet")]).toEqual([false, false]);
   });
 });
 
@@ -245,6 +278,7 @@ describe("undoing a drop", () => {
     expect(await undo("ana")).toEqual({ ok: true, keys: 1, stillPaused: 1 });
     expect(states("one", "two", "held", "gone")).toEqual(["active", "paused", "paused", "off"]);
     expect([await opens(null, "ana"), (await inDirectory("bo")).includes("ana")]).toEqual([true, true]);
+    expect([(await session("ana")).user.dropped, await opens("ana", "quiet"), (await inDirectory("ana")).includes("quiet"), await seesPicture("ana")]).toEqual([false, true, true, true]);
     expect(fellowPlace(await viewer("ana"))).toMatchObject({ sectionName: "Friday" });
     const feed = await loadHomeworkFeed(db, await viewer("ana"), ids.ana!, now);
     expect([feed?.todo.length, feed?.items[0]?.shared]).toEqual([1, { note: "Good" }]);

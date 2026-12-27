@@ -35,4 +35,4 @@ export type TeamInput = z.infer<typeof teamSchema>;
 export const teamMemberSchema = z.strictObject({ teamId: id, userId: id, member: z.boolean() });
 
 /** What a partner who's linked to a team sees of it. The page, the form and the help say the same. */
-export const PARTNER_SEES = "the team's name, its project with its links, and the names of who's on it now";
+export const PARTNER_SEES = "the team's name, its project with its links, and the names of who's on it now, with the pictures and profiles that members can open";
