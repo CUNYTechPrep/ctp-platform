@@ -1,30 +1,30 @@
 // The one way to post to Slack (docs/slack.md).
 //
-//   await postToSlack("events", { text: "Two new RSVPs for demo night.", path: "/events/demo-night" });
+//   await postToSlack("events", { text: "The new cohort has 40 fellows now.", path: "/admin/cohorts" });
 //
 // It posts to a team's own channel, and that's all it can do: it reads nothing, writes to no person,
 // and tags nobody. It never throws, so a post that doesn't work never breaks the request.
 
 import { consumeRateLimit, createMemoryStore, type KeyValueStore } from "../auth/rate-limit";
-import { safeNextPath } from "../auth/redirect";
 import { kvFromEnv } from "../auth/runtime";
-import { isPractice, keepSent } from "../dev-sent";
+import { canShowSent, isPractice, keepSent } from "../dev-sent";
 import { readRuntimeEnv, stringVar, type RuntimeEnv } from "../env";
 import { logError, slackCode } from "../observability/log";
 import { looksLike } from "../observability/private";
+import { pageLink } from "../page-link";
 import { readChannels, SLACK_TEAMS, type SlackTeam } from "./teams";
 
 export type SlackMessage = {
   /** Plain text. No names, no email addresses and nothing a fellow wrote: everyone in the channel sees it. */
   text: string;
-  /** A page of the platform to link to, like /events/demo-night. */
+  /** A page of the platform to link to, from the list in lib/page-link.ts. */
   path?: string;
 };
 
 /**
  * Why nothing was posted:
  * - off: Slack isn't set up, or this team has no channel.
- * - message: the text is empty, too long, or has an address, a link or a key in it, or the path isn't a page of ours.
+ * - message: the text is empty, too long, or has an address, a link or a key in it, or the path isn't a page in lib/page-link.ts.
  * - too many: the team posted as often as it can this hour.
  * - slack: Slack said no, or didn't answer.
  */
@@ -48,9 +48,9 @@ export function slackBody(channel: string, { text, path }: SlackMessage, origin:
   const said = typeof text === "string" ? quiet(text.trim()) : "";
   if (!said || said.length > MOST_CHARACTERS) return null;
   if (said.split(/\s+/).some((word) => ["email", "link", "key"].includes(looksLike(word)))) return null;
-  const page = path === undefined ? null : safeNextPath(path, "");
-  if (page === "" || page?.startsWith("/api/")) return null;
-  const link = page === null ? null : escape(new URL(page, origin).href.replaceAll("|", "%7C"));
+  const page = path === undefined ? null : pageLink(path, origin);
+  if (path !== undefined && page === null) return null;
+  const link = page === null ? null : escape(page);
   return {
     channel,
     // For a notification on a phone. The blocks are what people read.
@@ -87,7 +87,7 @@ export async function postToSlack(
       return no("too many");
     }
     if (practice) {
-      await keepSent(kept, "slack", { team, text: body.blocks[0]!.text.text, link: message.path ?? null });
+      if (canShowSent(env)) await keepSent(kept, "slack", { team, text: body.blocks[0]!.text.text, link: message.path ?? null });
       return { posted: true };
     }
 

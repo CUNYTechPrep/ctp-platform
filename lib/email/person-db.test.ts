@@ -41,12 +41,12 @@ afterAll(() => db.$disconnect());
 describe("an email to a person", () => {
   it("goes to their address, which never comes back", async () => {
     const ana = await person();
-    const result = await go({ userId: ana.id, ...HELLO, path: "/events/demo-night" });
+    const result = await go({ userId: ana.id, ...HELLO, path: "/me/badges" });
     expect(result).toEqual({ sent: true });
     const [message] = send.mock.calls[0]!;
     expect(message).toMatchObject({ to: ana.email, subject: HELLO.subject });
-    for (const words of ["Your RSVP is in.\n\nSee you there.\n\nhttps://", "https://platform.example/events/demo-night", "because you have an account"]) expect(message.text).toContain(words);
-    expect(message.html).toContain('href="https://platform.example/events/demo-night"');
+    for (const words of ["Your RSVP is in.\n\nSee you there.\n\nhttps://", "https://platform.example/me/badges", "because you have an account"]) expect(message.text).toContain(words);
+    expect(message.html).toContain('href="https://platform.example/me/badges"');
   });
 
   it("is plain text, also in the HTML", async () => {
@@ -122,6 +122,9 @@ describe("an email to a person", () => {
   it("only gets kept on your own computer", async () => {
     const [ana, store] = [await person(), createMemoryStore()];
     expect(await go({ userId: ana.id, ...HELLO }, { env: { ...LIVE, DEV_OUTBOX: "1" }, store })).toEqual({ sent: true });
+    expect(await readSent(store, "email")).toEqual([]);
+    const here = { BETTER_AUTH_URL: "http://localhost:8787", DATABASE_URL: "postgresql://a:b@localhost:5432/c" };
+    expect(await go({ userId: ana.id, ...HELLO }, { env: { ...LIVE, ...here, DEV_OUTBOX: "1" }, store })).toEqual({ sent: true });
     expect(send).not.toHaveBeenCalled();
     expect(await readSent(store, "email")).toEqual([expect.objectContaining({ to: ana.email, subject: HELLO.subject })]);
   });
@@ -141,6 +144,7 @@ describe("what an email may say", () => {
     ["a page of another site", { ...HELLO, path: "https://example.org" }],
     ["a page of another site without saying so", { ...HELLO, path: "//example.org" }],
     ["an address that isn't a page", { ...HELLO, path: "/api/me" }],
+    ["a page with something after it", { ...HELLO, path: "/me?to=x" }],
   ] as [string, Omit<PersonEmail, "userId">][])("not with %s", (_name, email) => expect(checkedEmail(email, "https://platform.example")).toBeNull());
 
   it.each(["See you at 5 p.m. on May 15.", "Bring a laptop, e.g. with Node.js 22.19. It's $3.50.", "Open index.html, then notes.pdf.", "Wait... what? Yes/no.", "It's in C12, Spring. Come by."])("but with %s", (text) => {

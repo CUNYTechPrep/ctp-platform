@@ -25,11 +25,11 @@ afterEach(() => {
 describe("a post", () => {
   it("goes to the team's own channel, with a link to a page of the platform", async () => {
     const fetcher = answer({ ok: true });
-    expect(await postToSlack("events", { ...HELLO, path: "/events/demo-night?tab=rsvps" }, { env: LIVE, store, fetcher })).toEqual({ posted: true });
+    expect(await postToSlack("events", { ...HELLO, path: "/admin/cohorts" }, { env: LIVE, store, fetcher })).toEqual({ posted: true });
     const [address, init] = fetcher.mock.calls[0]!;
     expect(address).toBe("https://slack.com/api/chat.postMessage");
     expect(init).toMatchObject({ method: "POST", redirect: "manual", headers: { authorization: `Bearer ${TOKEN}` } });
-    expect(JSON.parse(init!.body as string)).toMatchObject({ channel: "C0EVENTS00", blocks: [{ text: { type: "plain_text", text: HELLO.text } }, { text: { type: "mrkdwn", text: "<https://platform.example/events/demo-night?tab=rsvps|Open it on the platform>" } }] });
+    expect(JSON.parse(init!.body as string)).toMatchObject({ channel: "C0EVENTS00", blocks: [{ text: { type: "plain_text", text: HELLO.text } }, { text: { type: "mrkdwn", text: "<https://platform.example/admin/cohorts|Open it on the platform>" } }] });
   });
 
   it("can't tag anyone or make a link of its own", () => {
@@ -49,15 +49,12 @@ describe("a post", () => {
     ["links to another site", { ...HELLO, path: "https://example.org" }],
     ["links to another site without saying so", { ...HELLO, path: "//example.org" }],
     ["links to an address that isn't a page", { ...HELLO, path: "/api/me" }],
+    ["links to a page with something after it", { ...HELLO, path: "/me?to=x" }],
+    ["could leave its link", { ...HELLO, path: "/x|hey> <!channel>" }],
   ])("doesn't go out when it %s", async (_name, message) => {
     const fetcher = answer({ ok: true });
     expect(await postToSlack("events", message, { env: LIVE, store, fetcher })).toEqual({ posted: false, why: "message" });
     expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("can't leave its link, whatever is in the path", () => {
-    const { blocks } = slackBody("C0EVENTS00", { ...HELLO, path: "/x|hey> <!channel>" }, "https://platform.example")!;
-    expect(blocks[1]!.text.text).toMatch(/^<https:\/\/platform\.example\/x%7Chey[^<>|]*\|Open it on the platform>$/);
   });
 
   it("is off without a token, without a channel, and for a team that isn't one", async () => {
@@ -88,6 +85,9 @@ describe("a post", () => {
   it("only gets kept on your own computer, also with a token", async () => {
     const fetcher = answer({ ok: true });
     expect(await postToSlack("matching", { ...HELLO, path: "/me" }, { env: { ...LIVE, DEV_OUTBOX: "1" }, store, fetcher })).toEqual({ posted: true });
+    expect(await readSent(store, "slack")).toEqual([]);
+    const here = { BETTER_AUTH_URL: "http://localhost:8787", DATABASE_URL: "postgresql://a:b@localhost:5432/c" };
+    await postToSlack("matching", { ...HELLO, path: "/me" }, { env: { ...LIVE, ...here, DEV_OUTBOX: "1" }, store, fetcher });
     expect(fetcher).not.toHaveBeenCalled();
     expect(await readSent(store, "slack")).toEqual([expect.objectContaining({ team: "matching", text: HELLO.text, link: "/me" })]);
   });

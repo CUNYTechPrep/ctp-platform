@@ -8,10 +8,10 @@ Every feature emails people with one function. Sign-in links and invitations hav
 import { emailPerson } from "@/lib/email/person";
 
 await emailPerson(db, {
-  userId: rsvp.userId,
-  subject: "You're in for demo night",
-  text: "Your RSVP is in.\n\nSee you on May 15.",
-  path: "/events/demo-night",
+  userId: award.userId,
+  subject: "You have a new badge",
+  text: "Your mentor gave you a badge.\n\nIt's on your badges page.",
+  path: "/me/badges",
 });
 ```
 
@@ -19,7 +19,7 @@ await emailPerson(db, {
 - **`text` is plain text,** 5,000 characters at most. An empty line starts a new paragraph.
 - **Put in nothing that someone else typed:** no name, title or message from a form. Anyone could then write to people in CTP's name. Say what happened in your own words, and link to the page.
 - **No web addresses in the text,** also without `https://`, because mail apps turn them into links. Any word with a dot in the middle counts, except for files like `index.html`.
-- **`path` is optional,** and it's a page of the platform. It becomes a button under the text.
+- **`path` is optional,** and it's a page of the platform from the list in `lib/page-link.ts`, with nothing after it. A new page of yours goes in that list once it exists. It becomes a button under the text.
 - **Leave private things on the platform.** An inbox can be shared or forwarded. Say that there's feedback, and link to the page, which asks who's there.
 - **Call it after your transaction, never inside one.** It has a transaction of its own to count, and an email can't be taken back.
 - **It never throws.** You get `{ sent: true }`, or `{ sent: false, why }`:
@@ -28,7 +28,7 @@ await emailPerson(db, {
 | --- | --- |
 | `off` | Email isn't set up here |
 | `nobody` | There's no such person, or they left, were dropped or can't sign in now. It doesn't say which |
-| `message` | The subject or the text is empty, too long, or has an email address, a web address or a key in it. Or the path isn't a page of ours |
+| `message` | The subject or the text is empty, too long, or has an email address, a web address or a key in it. Or the path isn't in the list |
 | `too many` | They got 5 emails from features in 24 hours, or everyone together got 400 |
 | `email` | The email service said no, or something went wrong. The log says more: `email.person.not_sent` |
 

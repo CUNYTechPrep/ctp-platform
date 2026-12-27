@@ -7,19 +7,19 @@ The platform can post to a team's Slack channel. That's all the bot does: it rea
 ```ts
 import { postToSlack } from "@/lib/slack/post";
 
-await postToSlack("events", { text: "Demo night has 40 RSVPs now.", path: "/events/demo-night" });
+await postToSlack("events", { text: "The new cohort has 40 fellows now.", path: "/admin/cohorts" });
 ```
 
 - **The first part is your team:** `admin`, `showcase`, `partners`, `events` or `matching`. It goes to that team's channel. You never see a channel's id or the token.
 - **`text` is plain text,** 2,000 characters at most. Bold, tags and emoji codes show up as you typed them.
-- **`path` is optional,** and it's a page of the platform. It becomes a link under the text.
+- **`path` is optional,** and it's a page of the platform from the list in `lib/page-link.ts`, with nothing after it. A new page of yours goes in that list once it exists. It becomes a link under the text.
 - **Everyone in the channel reads it.** So no names, no email addresses, and nothing a fellow wrote or turned in. Say how many, or link to the page, which asks who's there.
 - **It never throws.** You get `{ posted: true }`, or `{ posted: false, why }`:
 
 | `why` | What it means |
 | --- | --- |
 | `off` | Slack isn't set up here, or your team has no channel yet |
-| `message` | The text is empty, too long, or has an email address, a link or a key in it. Or the path isn't a page of ours |
+| `message` | The text is empty, too long, or has an email address, a link or a key in it. Or the path isn't in the list |
 | `too many` | Your team posted 30 times this hour |
 | `slack` | Slack said no, or didn't answer in 3 seconds. The log says more: `slack.post.refused` |
 
