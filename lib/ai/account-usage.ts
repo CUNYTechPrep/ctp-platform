@@ -15,6 +15,7 @@ import type { Db } from "../auth/store";
 import { rolesOf } from "../roles";
 import type { Router } from "./create-router-key";
 import { ask, nextToKeys } from "./router-change";
+import { logError } from "../observability/log";
 
 export const FEWEST_FELLOWS = 5;
 const MONTHS_BEFORE = 3;
@@ -49,7 +50,7 @@ async function readReport(router: Router | null, backend: string, from: string, 
     }
     return reportSchema.parse(await response.json());
   } catch {
-    console.error("classroom router: no use of an account, because it didn't answer in time or not in its format");
+    logError("classroom router: no use of an account, because it didn't answer in time or not in its format");
     return null;
   }
 }

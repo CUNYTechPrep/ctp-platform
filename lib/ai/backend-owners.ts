@@ -14,6 +14,7 @@ import type { Router } from "./create-router-key";
 import { canOwn, readOwners } from "./owner-rows";
 import { checkChange, makeChange, nextToKeys, type Refused, type SaveResult } from "./router-change";
 import { accountIdSchema, NOT_SET_UP, NOT_YOUR_BACKEND, problemWithOwner, readBackends, toBackends } from "./router-backends";
+import { logError } from "../observability/log";
 
 export const ownerSchema = z.strictObject({
   backend: accountIdSchema,
@@ -101,7 +102,7 @@ export async function setOwner(db: Db, router: Router | null, { actor, check = f
     for (const { routerId } of gone) await recordBackendOf(db, routerId, null);
     if (!kept) return { ok: false, status: 409, message: "They can't own a backend anymore since just now, so this one needs an owner. Pick someone else." };
   } catch {
-    console.error("router backends: the router has the new owner's settings, but our own record of the owner isn't saved");
+    logError("router backends: the router has the new owner's settings, but our own record of the owner isn't saved");
     return { ok: false, status: 503, message: "The classroom router did it, but we couldn't save who the owner is. Reload the page and save it again." };
   }
   return { ...result, ...stops };

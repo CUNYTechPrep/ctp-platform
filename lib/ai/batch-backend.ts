@@ -17,6 +17,7 @@ import { readOwners } from "./owner-rows";
 import { platformKeyOf } from "./platform-key";
 import { checkChange, makeChange, nextToKeys } from "./router-change";
 import { accountWith, mayGiveKeys, mayTakeKey, NOT_SET_UP, NOT_YOUR_BACKEND, readBackends, toBackends, type Ok } from "./router-backends";
+import { logError } from "../observability/log";
 
 type Give = { actorId: string; who: Who; userIds: readonly string[]; /** Null for the usual ones. */ backend: string | null; note?: string; check: boolean; now?: Date };
 type Planned = BatchPlan & { keys: string[]; /** Every key of theirs that isn't off, also one past its last day. */ linked: string[] };
@@ -93,7 +94,7 @@ export async function giveBackend(db: Db, router: Router | null, give: Give, rea
     if (after.state !== "ok") throw new Error("the router didn't say which keys moved");
     await recordBackendsOf(db, new Map(changing.flatMap(({ linked }) => linked).map((id) => [id, accountWith(after, id)])));
   } catch {
-    console.error("router backends: the router moved several keys, but our own record of it didn't");
+    logError("router backends: the router moved several keys, but our own record of it didn't");
     return { ok: false, status: 503, message: "The classroom router did it, but we couldn't save our own note of it. Reload the page and save it again." };
   }
   return { ok: true, people, warnings: saved.warnings };

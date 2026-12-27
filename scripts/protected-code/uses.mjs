@@ -49,6 +49,14 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   /** Names a file gives to what it imports, for what the exports above can't tell. */
   const imported = new Map();
 
+  /** Names that say it's about a person: every field with a mark of its own, the texts in a private table, and these. */
+  const PRIVATE = new Set(["name", "message", "email", "login", "githubLogin"]);
+  for (const [name, { access, fields }] of marks) {
+    for (const [field, mark] of fields) if (mark.access === "private") PRIVATE.add(field);
+    if (access === "private") for (const [field, { type }] of tables.get(name)?.fields ?? []) if (["String", "Json"].includes(type) && !/(^id|Id)$/.test(field)) PRIVATE.add(field);
+  }
+  for (const word of ["status", "action"]) PRIVATE.delete(word);
+
   const kindOf = ({ path, name }) => {
     const rule = owners.protectedBy(path);
     if (rule.open.has(name) || (rule.open.has("*") && name !== "*")) return "open";
@@ -153,6 +161,60 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const around = (node, how, text = textOf(node), what = "") => {
     if (SPREADS.has(how)) spreadFrom(node, (how === "sends" ? textOf(node.expression ?? node) : text).replace(/ ?([.?]+) ?/g, "$1"));
     add(node, { kind: "around", how, what, text });
+  };
+
+  // --- Logs ----------------------------------------------------------------
+  //
+  // Only logError() writes to the log, and its types keep a text out. So this looks for a
+  // console by itself, and for ways around those types. In a protected file too: its change needs
+  // a yes anyway, and this says what to look at.
+
+  const LOG = "lib/observability/log.ts";
+  const LOOKED_AT = new Set(["rowId", "errorKind", "errorCode", "routeName"]);
+  const addLog = (node, how, what, text) => {
+    const file = node.getSourceFile();
+    if (!/^(app|components|lib|worker)\/|^instrumentation\./.test(file.fileName) || file.fileName.startsWith("lib/observability/") || STORY.test(file.fileName)) return;
+    // The console of someone's browser isn't a log of ours.
+    if (how === "console" && file.statements.some((each) => ts.isExpressionStatement(each) && ts.isStringLiteral(each.expression) && each.expression.text === "use client")) return;
+    uses.push({ path: file.fileName, line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1, kind: "log", how, what, text });
+  };
+  const isWritten = (node) => (ts.isParenthesizedExpression(node) ? isWritten(node.expression) : ts.isConditionalExpression(node) ? isWritten(node.whenTrue) && isWritten(node.whenFalse) : ts.isStringLiteralLike(node));
+  const checkLog = (node) => {
+    let at = node;
+    while (ts.isPropertyAccessExpression(at.parent) && at.parent.name === at) at = at.parent;
+    const call = at.parent;
+    // An import, or the name in the file that makes it.
+    if (ts.isImportSpecifier(call) || ts.isExportSpecifier(call)) return;
+    if (!ts.isCallExpression(call) || call.expression !== at) return addLog(node, "hides", "", textOf(callAround(node)));
+    const text = textOf(call);
+    const [what, fields] = call.arguments;
+    const statement = ts.findAncestor(call, ts.isStatement) ?? call;
+    if (/@ts-(ignore|expect-error)/.test(statement.getFullText()) || /@ts-nocheck/.test(node.getSourceFile().text)) addLog(call, "hides", "", text);
+    if (!what || !isWritten(what)) addLog(call, "hides", "", text);
+    if (!fields) return;
+    let hides = false;
+    const names = new Set();
+    const look = (each, isLookedAt = false) => {
+      if ((ts.isAsExpression(each) && each.type.getText() !== "const") || ts.isTypeAssertionExpression(each) || ts.isSpreadAssignment(each)) hides = true;
+      if (ts.isPropertyAssignment(each)) {
+        if (ts.isComputedPropertyName(each.name)) hides = true;
+        return look(each.initializer, isLookedAt);
+      }
+      if (ts.isShorthandPropertyAssignment(each)) return look(each.name, isLookedAt);
+      if (ts.isCallExpression(each) && LOOKED_AT.has(each.expression.getText())) return each.arguments.forEach((argument) => look(argument, true));
+      if (ts.isPropertyAccessExpression(each) && PRIVATE.has(each.name.text)) names.add(each.name.text);
+      if (ts.isElementAccessExpression(each) && ts.isStringLiteralLike(each.argumentExpression) && PRIVATE.has(each.argumentExpression.text)) names.add(each.argumentExpression.text);
+      if (ts.isIdentifier(each) && !ts.isPropertyAccessExpression(each.parent) && PRIVATE.has(each.text)) names.add(each.text);
+      if (!isLookedAt && (ts.isIdentifier(each) || ts.isPropertyAccessExpression(each) || ts.isCallExpression(each)) && each.text !== "undefined" && checker.getTypeAtLocation(ts.isShorthandPropertyAssignment(each.parent) ? each.parent : each).flags & ts.TypeFlags.Any) {
+        const value = ts.isShorthandPropertyAssignment(each.parent) ? checker.getTypeOfSymbolAtLocation(symbolAt(each) ?? checker.getSymbolAtLocation(each), each) : null;
+        if (!value || value.flags & ts.TypeFlags.Any) hides = true;
+      }
+      ts.forEachChild(each, (child) => look(child, isLookedAt));
+    };
+    if (ts.isObjectLiteralExpression(fields)) fields.properties.forEach((each) => look(each));
+    else hides = true;
+    for (const name of names) addLog(call, "field", name, text);
+    if (hides) addLog(call, "hides", "", text);
   };
 
   // --- Checks --------------------------------------------------------------
@@ -413,6 +475,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   };
   const globalName = (node, name, symbol) => {
     if (name === "fetch") addFetch(node);
+    else if (name === "console") addLog(node, "console", "", textOf(callAround(node)));
     else if (REACHES_OUT.has(name)) around(callAround(node), "outside");
     else if (RUNS_TEXT.has(name)) around(callAround(node), "text");
     else if (RAW_HTML.has(name) || (name === "write" && symbol?.parent?.name === "Document")) {
@@ -484,6 +547,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   /** A name, wherever it's written: `x`, `y.x`, `y["x"]` or `const { x } = y`. */
   const visitName = (node, name, symbol, object) => {
     const thing = protectedThing(symbol);
+    if (thing?.path === LOG && thing.name === "logError") checkLog(node);
     if (thing) {
       if (thing.name !== "*") return addProtected(node, thing, symbol);
       const up = node.parent;

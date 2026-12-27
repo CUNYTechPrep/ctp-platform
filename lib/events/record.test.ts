@@ -96,7 +96,7 @@ describe("recordEventSafely", () => {
     };
     const ok = await recordEventSafely(writer, "core.profile.viewed", { properties: { viewerRole: null } });
     expect(ok).toBe(false);
-    const logged = error.mock.calls.flat().join(" ");
+    const logged = JSON.stringify(error.mock.calls);
     expect(logged).toContain("core.profile.viewed");
     expect(logged).not.toContain("someone@example.com");
     error.mockRestore();

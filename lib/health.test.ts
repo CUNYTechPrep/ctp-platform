@@ -40,7 +40,7 @@ describe("GET /api/health", () => {
     const res = await GET(new Request(url("?check=db")));
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ ok: false, db: "down" });
-    expect(errorSpy).toHaveBeenCalledWith("health: database check failed", "Error");
+    expect(errorSpy).toHaveBeenCalledWith({ message: "health: database check failed", error: "Error" });
     expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("secret");
   });
 });

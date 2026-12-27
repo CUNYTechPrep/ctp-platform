@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { withRunnerHeaders } from "../scripts/runner-assets/plugin";
-import { keepOutOfSearch, ROBOTS_HEADER, ROBOTS_RULE } from "./robots";
+import { keepAddressPrivate, keepOutOfSearch, ROBOTS_HEADER, ROBOTS_RULE } from "./robots";
 
 /** robots.txt as groups: who each one is for, and its rules in order. */
 function groups(text: string) {
@@ -59,4 +59,9 @@ describe("robots.txt", () => {
     expect(new Set(agents).size).toBe(agents.length);
     expect(readFileSync("public/robots.txt", "utf8")).not.toMatch(/^sitemap/im);
   });
+});
+
+it("tells the next page only the site, and leaves a stricter rule as it is", () => {
+  expect(keepAddressPrivate(new Response("hello")).headers.get("Referrer-Policy")).toBe("strict-origin");
+  expect(keepAddressPrivate(new Response("hello", { headers: { "Referrer-Policy": "no-referrer" } })).headers.get("Referrer-Policy")).toBe("no-referrer");
 });

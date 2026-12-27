@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { stringVar, type RuntimeEnv } from "../env";
 import type { Period, Used } from "./tokens";
+import { logError } from "../observability/log";
 
 const TIMEOUT_MS = 5_000;
 
@@ -36,13 +37,13 @@ async function read<Row extends Omit<z.infer<typeof counts>, "model">>(env: Runt
     const response = await fetcher(`${url.replace(/\/keys$/, "/usage")}?days=${days}&by=${by}&limit=5000`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      console.error(`classroom router: no usage, status ${response.status}`);
+      logError("classroom router: no usage", { status: response.status });
       return { state: "unavailable" };
     }
     const { rows, more = false } = z.object({ rows: z.array(schema), more: z.boolean().optional() }).parse(await response.json());
     return { state: "ok", more, rows: rows.filter((row) => all || row.tokens_in + row.tokens_out > 0) };
   } catch {
-    console.error("classroom router: no usage, because it didn't answer in time or not in its format");
+    logError("classroom router: no usage, because it didn't answer in time or not in its format");
     return { state: "unavailable" };
   }
 }

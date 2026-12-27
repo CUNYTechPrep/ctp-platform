@@ -9,6 +9,7 @@ import { createAuth, type AuthInstance } from "./create-auth";
 import { localSignInOn } from "./local-sign-in";
 import { createKvStore, type KeyValueStore } from "./rate-limit";
 import type { Db } from "./store";
+import { logError } from "../observability/log";
 
 let warnedNoKv = false;
 
@@ -20,7 +21,7 @@ export function kvFromEnv(env: RuntimeEnv): KeyValueStore | null {
   }
   if (!warnedNoKv) {
     warnedNoKv = true;
-    console.warn("auth: AUTH_KV is not bound; magic-link rate limits use memory for this isolate only");
+    logError("auth: AUTH_KV is not bound; magic-link rate limits use memory for this isolate only");
   }
   return null;
 }

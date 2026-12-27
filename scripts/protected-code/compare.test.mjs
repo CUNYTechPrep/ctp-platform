@@ -51,6 +51,10 @@ model Rsvp {
   "lib/db.ts": `import { PrismaClient } from "../generated/prisma/client";
 export async function withDb<T>(fn: (db: PrismaClient) => Promise<T>): Promise<T> { return fn(new PrismaClient()); }
 export const resolveDatabaseUrl = async () => "";`,
+  "lib/observability/log.ts": `export type CheckedText = string & { readonly checked: true };
+export const rowId = (id: unknown) => id as CheckedText | null;
+export const errorKind = (error: unknown) => null as CheckedText | null;
+export function logError(what: string, fields?: Record<string, unknown>, error?: unknown): void { console.error(what, fields, error); }`,
   "lib/env.ts": `export const readRuntimeEnv = async (): Promise<Record<string, unknown>> => ({});`,
   "lib/email.ts": `export type MailMessage = { to: string; subject: string; text: string };
 export interface Mailer { send(message: MailMessage): Promise<void>; }
@@ -451,5 +455,55 @@ describe("ways around the list", () => {
   it("adds a page to public/", () => expect(said({ "public/hello.html": "<script>1</script>" })).toContain("could run"));
   it.each([".github/CODEOWNERS", ".github/workflows/new.yml", "scripts/protected-code/compare.mjs", "package.json", "vite.config.ts", "postcss.config.mjs", "tsconfig.json", "proxy.ts", "lib/events/CLAUDE.md"])("changes %s", (path) => {
     expect(said({ [path]: "{}" })).toContain(`Protected files it changes\n  ${path}`);
+  });
+});
+
+describe("what goes into a log", () => {
+  const LOGS = `import { errorKind, logError, rowId } from "@/lib/observability/log";\n`;
+  const inLog = (line, before = "") => ({ [NEW]: `${LOGS}export async function save(person: { id: string; email: string; name: string; phone: string }, response: Response, text: string, body: any) {\n  ${before}${line}\n}` });
+
+  it.each([
+    ["a fixed text", `logError("rsvp: not saved");`],
+    ["with a number, an id and the error", `try { await response.text(); } catch (error) { logError("rsvp: not saved", { status: response.status, auditEntry: rowId(person.id), error: errorKind(error) }, error); }`],
+    ["one of two fixed texts", `logError(response.ok ? "rsvp: late" : "rsvp: not saved", { reason: "the class is over" });`],
+  ])("needs nobody: %s", (_name, line) => expect(said(inLog(line))).toBe(""));
+
+  it("needs nobody for the console of a browser, a script or a test", () => {
+    expect(said({ "app/events/list.tsx": `"use client";\nexport const show = () => console.error("no");`, "lib/events/new.test.ts": `console.error("no");` })).toBe("");
+  });
+
+  it.each([
+    ["a console by itself", `console.error("not saved");`],
+    ["another console", `console.log(person.email);`],
+    ["a console with another name", `const { warn } = console; warn(text);`],
+    ["a console from the global object", `globalThis.console.info(text);`],
+  ])("finds %s", (_name, line) => expect(said(inLog(line))).toContain("writes to the log by itself, and not with logError"));
+
+  it.each([
+    ["a protected field", `logError("rsvp: not saved", { reason: person.phone });`, "phone"],
+    ["a name", `logError("rsvp: not saved", { reason: person.name });`, "name"],
+    ["a field by its text", `logError("rsvp: not saved", { reason: person["email"] });`, "email"],
+    ["a field taken out first", `const { email } = person; logError("rsvp: not saved", { reason: email });`, "email"],
+    ["a field that goes in as an id", `logError("rsvp: not saved", { auditEntry: rowId(person.email) });`, "email"],
+    ["the text of an error", `try { await response.text(); } catch (error) { logError("rsvp: not saved", { reason: (error as Error).message }); }`, "message"],
+  ])("finds %s", (_name, line, field) => expect(said(inLog(line))).toContain(`puts ${field} in a log`));
+
+  it.each([
+    ["a cast", `logError("rsvp: not saved", { reason: text as never });`],
+    ["any", `logError("rsvp: not saved", { reason: body.words });`],
+    ["any by a short name", `const reason = body.words; logError("rsvp: not saved", { reason });`],
+    ["a text with something filled in", "logError(`rsvp: not saved for ${text}`);"],
+    ["a text from somewhere else", `logError(text);`],
+    ["fields from somewhere else", `const all = { reason: text }; logError("rsvp: not saved", all);`],
+    ["fields that are spread", `logError("rsvp: not saved", { ...person });`],
+    ["a comment that turns the types off", `\n  // @ts-expect-error it's fine\n  logError("rsvp: not saved", { reason: text });`],
+    ["the function under another name", `const log = logError as any; log(text);`],
+    ["a call from a distance", `logError.call(null, text as never);`],
+  ])("finds a way around the types: %s", (_name, line) => expect(said(inLog(line))).toContain("hides from the types what goes in a log"));
+
+  it("says it in a protected file too", () => {
+    const found = said({ "lib/auth/session.ts": (text) => `${LOGS}${text}\nexport const tell = (person: { email: string }) => logError("no", { reason: person.email });` });
+    expect(found).toContain("puts email in a log");
+    expect(found).toContain("Protected files it changes");
   });
 });

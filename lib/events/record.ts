@@ -13,6 +13,7 @@
 import { looksPersonal } from "../analytics/personal-fields";
 import { EVENT_CATALOG, isCatalogued, type EventName, type EventProperties } from "./catalog";
 import { parseEventName } from "./names";
+import { logError } from "../observability/log";
 
 /** A JSON object, the shape event properties are stored in. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -117,8 +118,8 @@ export async function recordEventSafely<N extends EventName>(
     await recordEvent(db, name, input);
     return true;
   } catch (error) {
-    const kind = error instanceof EventError ? error.message : "database error";
-    console.error(`event not recorded: ${name} (${kind})`);
+    const event: EventName = name;
+    logError("event not recorded", { event, reason: error instanceof EventError ? "it isn't like the catalog says" : "database error" });
     return false;
   }
 }

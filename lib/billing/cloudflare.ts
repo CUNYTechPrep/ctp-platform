@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { stringVar, type RuntimeEnv } from "../env";
 import { lastDayBefore, type BillingMonth } from "./months";
+import { logError } from "../observability/log";
 
 const TIMEOUT_MS = 10_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,7 +64,7 @@ function toBill(answer: z.infer<typeof chargeSchema>[], month: BillingMonth): Cl
   const ours = charges.filter(isWorkersAi);
   const currencies = new Set(ours.map(({ BillingCurrency }) => BillingCurrency));
   if (currencies.size > 1) throw new Error("more than one currency");
-  if (charges.length > 0 && ours.length === 0) console.warn(`cloudflare billing: no charge for Workers AI among ${[...new Set(charges.map(({ ServiceName, ServiceFamilyName }) => `${ServiceFamilyName ?? ""}/${ServiceName}`.slice(0, 80)))].slice(0, 30).join(", ")}`);
+  if (charges.length > 0 && ours.length === 0) logError("cloudflare billing: none of the charges is for Workers AI, so its name may have changed", { count: charges.length });
   const starts = charges.map(({ ChargePeriodStart }) => time(ChargePeriodStart));
   const ends = charges.map(({ ChargePeriodEnd }) => time(ChargePeriodEnd));
   const latest = answer.map(({ BillingPeriodStart }) => time(BillingPeriodStart)).sort((a, b) => b - a)[0];

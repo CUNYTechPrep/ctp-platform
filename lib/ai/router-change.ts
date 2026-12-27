@@ -8,6 +8,7 @@ import type { Db } from "../auth/store";
 import { backendName, type Fit } from "./backends";
 import type { Router } from "./create-router-key";
 import { writeAudits } from "../admin/write-audit";
+import { logError, rowId } from "../observability/log";
 
 export type Refused = { ok: false; status: 403 | 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true };
 export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[]; /** Whose keys don't use the backend anymore, after a new owner. */ stops?: string[] } | Refused;
@@ -71,7 +72,7 @@ export async function checkChange(router: Router, { address, body, problems }: P
     }
     return done(warningsIn(z.looseObject({ check: z.literal(true) }).parse(await response.json())));
   } catch {
-    console.error("classroom router: no clear answer about what a change would do");
+    logError("classroom router: no clear answer about what a change would do");
     return { ok: false, status: 502, message: "The classroom router didn't say what this would do. Try again in a moment." };
   }
 }
@@ -89,21 +90,21 @@ export async function makeChange(db: Db, router: Router, { address, body, audit,
   try {
     asked = (await write(actions.asked)).map(({ id }) => id);
   } catch {
-    console.error("classroom router: a change wasn't sent, because it couldn't be written down");
+    logError("classroom router: a change wasn't sent, because it couldn't be written down");
     return { ok: false, status: 503, message: "We couldn't write this change down, so nothing changed. Try again in a moment." };
   }
   const record = async (action: string) => {
     try {
       await write(action, asked);
     } catch {
-      console.error(`classroom router: ${action} couldn't be written down, for audit entry ${asked.join(", ")}`);
+      logError("classroom router: a change couldn't be written down", { auditEntries: asked.flatMap((id) => rowId(id) ?? []) });
     }
   };
   let warnings: Fit[];
   try {
     const response = await ask(router, address, 10_000, fetcher, body);
     if (!response.ok) {
-      console.error(`classroom router: nothing changed, status ${response.status}`);
+      logError("classroom router: nothing changed", { status: response.status });
       const refusal = await refusalOf(response, problems);
       if (!refusal) throw new Error("no clear answer");
       await record(actions.refused);
@@ -113,7 +114,7 @@ export async function makeChange(db: Db, router: Router, { address, body, audit,
     check(answer);
     warnings = warningsIn(answer);
   } catch {
-    console.error("classroom router: no clear answer about a change");
+    logError("classroom router: no clear answer about a change");
     return { ok: false, status: 502, message: "We couldn't tell if that worked. Reload the page to see how it is now." };
   }
   await record(actions.changed);
