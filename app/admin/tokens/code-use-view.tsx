@@ -5,7 +5,7 @@ import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { badgeVariants } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse, type ModelKey } from "@/lib/ai/code-use";
+import { dayInUtc, dollars, isShared, monthQuota, perLimits, type CodeSpend, type CodeUse, type ModelKey } from "@/lib/ai/code-use";
 import { lastDay, stopped, works } from "@/lib/ai/key-dates";
 import { ownLimits, type RouterLimit, type TokenLimit } from "@/lib/ai/limit-names";
 import { paceInWords } from "@/lib/ai/near-limit";
@@ -37,8 +37,8 @@ export function CodeUseView({ use, people, all = true, called = "the keys you ma
         </div>
         {canCreate && <CreateKey people={people.filter((person) => person.as !== null && person.mine)} now={now} checks={checks} room={room} />}
       </div>
-      {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} people={people} all={all} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
-      {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} people={people} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
+      {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} others={use.models} people={people} all={all} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
+      {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} all={[...use.keys, ...use.models]} people={people} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
     </section>
   );
 }
@@ -50,6 +50,17 @@ const holderOf = (people: KeyHolder[], routerId: string) => people.find(({ keys 
 
 /** Keys that don't work anymore stay in the tables, under the ones that do. */
 const stoppedLast = (a: ModelKey, b: ModelKey, now: Date) => Number(works(b, now)) - Number(works(a, now));
+
+/** The key as its owner knows it, and that it shares its limits. The numbers of such a key are for all of them. */
+function KeyWords({ of: key, who, shared }: { of: ModelKey; who: KeyHolder | null; shared: boolean }) {
+  const name = who?.names?.[key.id];
+  return (
+    <>
+      {name && <span className="block break-words">{name}</span>}
+      {shared && <span className="block text-sm font-normal whitespace-normal text-muted-foreground">Shares its limits with their other keys, so this is what they used together.</span>}
+    </>
+  );
+}
 
 /** Only for a key with a limit that isn't the one for every key, and then which ones. */
 function OwnLimits({ of: { parts, prompt }, general }: { of: ModelKey; /** The limits for every key, when we have them. */ general: RouterLimit[] | null }) {
@@ -80,8 +91,9 @@ function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number
 }
 
 /** The keys for the other models. They have a limit for each part, and no total. */
-function ModelKeys({ keys, people, now, canStop, nobodys, prompt, limits }: { keys: ModelKey[]; people: KeyHolder[]; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
+function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }: { keys: ModelKey[]; /** Also the ones for Claude Code. */ all: ModelKey[]; people: KeyHolder[]; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
   const rows = keys.map((key) => ({ key, who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || (a.who?.name ?? "").localeCompare(b.who?.name ?? "") || a.key.name.localeCompare(b.key.name));
+  const shared = (key: ModelKey) => isShared(key, all);
   const note = claudeNote(keys.flatMap(({ parts }) => parts ?? []));
   return (
     <div className="mt-4 grid min-w-0 gap-3">
@@ -113,13 +125,14 @@ function ModelKeys({ keys, people, now, canStop, nobodys, prompt, limits }: { ke
                   <TableCell>
                     {key.name} <span className="text-muted-foreground">{stopped(key, now)}</span>
                     {environment && <span className="mt-1 block"><span className={badgeVariants({ variant: "outline" })}>{ENVIRONMENT_LABELS[environment]}</span></span>}
+                    <KeyWords of={key} who={who} shared={shared(key)} />
                     <OwnLimits of={key} general={limits} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
                   <TableCell className="space-x-2 text-right whitespace-nowrap">
                     {mine && <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people.filter(({ mine }) => mine)}/>}
-                    {mine && prompt && key.prompt && key.state !== "off" && <PromptLimitButton routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
-                      {mine && limits && key.parts && key.state !== "off" && <KeyLimitsButton routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
+                    {mine && prompt && key.prompt && key.state !== "off" && <PromptLimitButton shared={shared(key)} routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
+                      {mine && limits && key.parts && key.state !== "off" && <KeyLimitsButton shared={shared(key)} routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
                     {mine && canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who && (environment ? `The ${ENVIRONMENT_LABELS[environment].toLowerCase()} site of the team ${who.name}` : who.name)} />}
                   </TableCell>
                 </TableRow>
@@ -134,9 +147,10 @@ function ModelKeys({ keys, people, now, canStop, nobodys, prompt, limits }: { ke
   );
 }
 
-function Keys({ keys, people, all, now, canStop, nobodys, prompt, limits }: { keys: CodeSpend[]; people: KeyHolder[]; all: boolean; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
+function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt, limits }: { keys: CodeSpend[]; /** The ones that aren't for Claude Code. */ others: ModelKey[]; people: KeyHolder[]; all: boolean; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
   // What's left of a key that doesn't work can't be used, but what it used counts.
-  const everyone = monthQuota({ used: keys.reduce((all, { used }) => all + used, 0), limit: keys.reduce((all, key) => all + (works(key, now) ? key.limit : key.used), 0) }, now);
+  const counted = perLimits(keys, now);
+  const everyone = monthQuota({ used: counted.reduce((all, { used }) => all + used, 0), limit: counted.reduce((all, key) => all + (works(key, now) ? key.limit : key.used), 0) }, now);
   const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || share(b.key) - share(a.key) || b.key.used - a.key.used);
   return (
     <>
@@ -169,7 +183,7 @@ function Keys({ keys, people, all, now, canStop, nobodys, prompt, limits }: { ke
                       <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
                         <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${share(key) * 100}%` }} />
                       </span>
-                      <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}<OwnLimits of={key} general={limits} /></span>
+                      <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}<KeyWords of={key} who={who} shared={isShared(key, [...keys, ...models])} /><OwnLimits of={key} general={limits} /></span>
                       {warning && (
                         <span className="flex items-center gap-1.5 text-sm font-medium">
                           <TriangleAlert aria-hidden="true" className="size-4 shrink-0" /> {warning}
@@ -182,8 +196,8 @@ function Keys({ keys, people, all, now, canStop, nobodys, prompt, limits }: { ke
                     <TableCell className="text-right tabular-nums">{dollars(!on || quota.warning === "out" ? quota.used : quota.projected)}</TableCell>
                     <TableCell className="space-x-2 text-right whitespace-nowrap">
                       {(who?.mine ?? nobodys) && <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" who={who} people={people.filter(({ mine }) => mine)} />}
-                      {(who?.mine ?? nobodys) && prompt && key.prompt && key.state !== "off" && <PromptLimitButton routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
-                      {(who?.mine ?? nobodys) && limits && key.parts && key.state !== "off" && <KeyLimitsButton routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
+                      {(who?.mine ?? nobodys) && prompt && key.prompt && key.state !== "off" && <PromptLimitButton shared={isShared(key, [...keys, ...models])} routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
+                      {(who?.mine ?? nobodys) && limits && key.parts && key.state !== "off" && <KeyLimitsButton shared={isShared(key, [...keys, ...models])} routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
                       {(who?.mine ?? nobodys) && canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
                     </TableCell>
                   </TableRow>

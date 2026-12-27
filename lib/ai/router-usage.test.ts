@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readRouterDays, readRouterUsage, type RouterDayRow } from "./router-usage";
+import { readKeyUse, readRouterDays, readRouterUsage, type RouterDayRow } from "./router-usage";
 import { sumUsed } from "./tokens";
 import { graphOfDays } from "./usage-days";
 
@@ -59,6 +59,17 @@ describe("readRouterUsage", () => {
 it("adds up what was reported, with the prompts it's about", () => {
   const used = (tokensCached: number | null, cachedOf: number) => ({ requests: 1, tokensIn: 100, tokensOut: 10, tokensCached, tokensStored: null, cachedOf, people: 0 });
   expect(sumUsed([used(50, 100), used(null, 0)])).toMatchObject({ requests: 2, tokensIn: 200, tokensCached: 50, cachedOf: 100, tokensStored: null });
+});
+
+describe("one key", () => {
+  it("has its sums and the last day it was used, from a request for that key alone", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ rows: [row({ day: "2027-03-01" }), row({ day: "2027-03-09" }), row({ day: "2027-03-04" })] }));
+    expect(await readKeyUse(env, "aaaaaaaa", fetcher)).toEqual({ requests: 6, tokens: 330, lastDay: "2027-03-09" });
+    expect(String(fetcher.mock.calls[0]![0])).toContain("key=aaaaaaaa");
+    expect(await readKeyUse(env, "aaaaaaaa", async () => Response.json({ rows: [] }))).toEqual({ requests: 0, tokens: 0, lastDay: null });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await readKeyUse(env, "aaaaaaaa", async () => new Response("", { status: 500 }))).toBeNull();
+  });
 });
 
 describe("each day", () => {

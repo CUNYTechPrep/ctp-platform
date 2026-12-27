@@ -1,0 +1,268 @@
+// People making their own router keys, against the local Postgres (DATABASE_URL) and a made-up router.
+// Every fixture has a per-run suffix and is removed in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import type { Role } from "../../generated/prisma-node/enums";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import type { CodeUse, ModelKey } from "./code-use";
+import { createRouterKey } from "./create-router-key";
+import { createOwnKey, loadNewKey, loadOwnKeys, newOwnKeySchema, turnOffOwnKey, whyNoMore } from "./own-keys";
+import { hasOwnKeys, sharedRefusal } from "./router-keys";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the own keys tests (see .env)");
+
+const RUN = randomUUID().slice(0, 6);
+const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = prisma as unknown as Db;
+const NAMES = ["ana", "ben", "cy", "dropped", "left", "alum", "ta", "partner", "staff"] as const;
+type Who = (typeof NAMES)[number];
+const people = {} as Record<Who, string>;
+let cohortId = "", semesterId = "", sectionId = "", teamId = "";
+const SECRET = "sk-made-up-secret-part";
+const maker = { url: "https://router.example/admin/keys", token: "made-up-create" };
+const stopper = { ...maker, token: "made-up-pause" };
+
+/** A small router: it makes keys, shares limits, and turns keys off. */
+function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false }: { sharing?: boolean; status?: number; ignoresSharing?: boolean } = {}) {
+  const keys = new Map<string, ModelKey & { scopes: string[] }>();
+  const asked: { url: string; body: Record<string, unknown>; token: string | null }[] = [];
+  let next = 0;
+  const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input);
+    const body = JSON.parse(String(init?.body ?? "{}")) as { name: string; scopes?: string[]; expires?: string | null; shares_with?: string; state?: "off" };
+    asked.push({ url, body, token: new Headers(init?.headers).get("authorization") });
+    const id = /\/keys\/([^/]+)\/state$/.exec(url)?.[1];
+    if (id) {
+      keys.set(id, { ...keys.get(id)!, state: "off" });
+      return Response.json({ id, state: body.state });
+    }
+    if (status !== 201) return Response.json(status === 409 ? { error: { code: "over_backend_limit" }, over: [{ backend: "anthropic:main", over: 5 }] } : {}, { status });
+    const made = `${RUN}-${next++}-${randomUUID().slice(0, 4)}`;
+    const shares = body.shares_with && !ignoresSharing ? (keys.get(body.shares_with)?.shares ?? body.shares_with) : undefined;
+    const scopes = body.scopes ?? ["generate"];
+    keys.set(made, { id: made, name: body.name, scopes, ...(shares ? { shares } : {}), ...(body.expires ? { expires: body.expires } : {}), parts: [{ name: scopes[0] === "code" ? "code" : "generate", used: 1, limit: 3, unit: "usd", period: "month" }] });
+    return Response.json({ id: made, key: SECRET, scopes, ...(shares ? { shares } : {}), ...(body.expires ? { expires: body.expires } : {}) }, { status: 201 });
+  });
+  const use = async (): Promise<CodeUse> => ({ state: "ok", ...(sharing ? { sharing: true as const } : {}), keys: [], models: [...keys.values()] });
+  return { keys, asked, fetcher, use, routers: { maker, stopper, readUse: use } };
+}
+const make = (router: ReturnType<typeof madeUpRouter>, who: Who, name = "Laptop", team?: "PRODUCTION" | "STAGING") => createOwnKey(db, router.routers, { userId: people[who], name, kind: team ? "MODELS" : "CODE", ...(team ? { team: { id: teamId, environment: team } } : {}) }, router.fetcher);
+const rowsOf = (who: Who) => db.routerKey.findMany({ where: { userId: people[who] }, orderBy: { createdAt: "asc" } });
+const later = async () => {
+  await db.routerKey.deleteMany({ where: { OR: [{ userId: { in: Object.values(people) } }, { teamId }] } });
+  await db.auditLog.deleteMany({ where: { OR: [{ actorId: { in: Object.values(people) } }, { targetId: teamId }] } });
+};
+let logged: string[] = [];
+
+beforeAll(async () => {
+  const cohort = await db.cohort.create({ data: { name: `Own ${RUN}`, slug: `own-${RUN}`, startsOn: new Date("2026-08-31"), semesters: { create: [{ term: "SPRING", slug: `own-${RUN}-spring`, startsOn: new Date("2026-09-01") }] } }, select: { id: true, semesters: { select: { id: true } } } });
+  [cohortId, semesterId] = [cohort.id, cohort.semesters[0]!.id];
+  sectionId = (await db.section.create({ data: { cohortId, semesterId, name: "Friday", slug: `own-${RUN}`, track: "WEB_DEV" } })).id;
+  teamId = (await db.team.create({ data: { name: `Owls ${RUN}`, cohortId, semesterId, track: "WEB_DEV" } })).id;
+  const roles: Partial<Record<Who, Role>> = { alum: "ALUMNI", ta: "TA", partner: "EPL_PARTNER", staff: "STAFF" };
+  for (const who of NAMES) {
+    const role = roles[who] ?? "FELLOW";
+    people[who] = (await db.user.create({ data: { name: `${who} ${RUN}`, email: `own-${who}-${RUN}@ctp-test.example`, role, ...(who === "ta" ? { teachingTracks: { create: { ta: ["WEB_DEV"] } } } : {}) } })).id;
+    if (role === "FELLOW" || role === "ALUMNI") await db.cohortMembership.create({ data: { userId: people[who], cohortId, role, ...(who === "dropped" ? { droppedAt: new Date() } : {}) } });
+  }
+  await db.sectionMember.create({ data: { sectionId, userId: people.ta, githubLogin: `own-ta-${RUN}`, role: "TA" } });
+  for (const who of ["ana", "ben", "dropped", "left", "alum"] as const) await db.teamMember.create({ data: { teamId, userId: people[who], ...(who === "left" ? { leftAt: new Date() } : {}) } });
+});
+afterAll(async () => {
+  await later();
+  await db.cohort.delete({ where: { id: cohortId } });
+  await db.user.deleteMany({ where: { id: { in: Object.values(people) } } });
+  await prisma.$disconnect();
+});
+beforeEach(() => {
+  logged = [];
+  for (const way of ["error", "warn", "log", "info"] as const) vi.spyOn(console, way).mockImplementation((...parts: unknown[]) => void logged.push(parts.map(String).join(" ")));
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  expect(logged.join()).not.toMatch(/sk-|made-up/);
+  await later();
+});
+
+describe("making a key", () => {
+  it("gives it once, and keeps only its id and the name they gave it", async () => {
+    const router = madeUpRouter();
+    expect(await make(router, "ana")).toEqual({ ok: true, key: SECRET, name: "Laptop", expires: expect.stringMatching(/-05-16T04:00:00/) });
+    const [row] = await rowsOf("ana");
+    expect(row).toMatchObject({ name: "Laptop", kind: "CODE" });
+    const log = await db.auditLog.findMany({ where: { actorId: people.ana } });
+    expect(log.map(({ action }) => action).sort()).toEqual(["router_key.create_asked", "router_key.created", "router_key.given"]);
+    expect(log.find(({ action }) => action === "router_key.created")).toMatchObject({ targetId: people.ana, metadata: { own: true, label: "Laptop" } });
+    expect(JSON.stringify([row, log, await loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: true })])).not.toContain("sk-");
+    // The router puts key names in its logs, so theirs isn't in it.
+    expect(JSON.stringify(router.asked)).not.toMatch(/Laptop|ana/);
+  });
+
+  it("shares the limits of the ones they have, whoever made the first", async () => {
+    const router = madeUpRouter();
+    expect(await createRouterKey(db, maker, { actorId: people.staff, userId: people.ana, kind: "CODE", lastDay: null }, router.fetcher)).toMatchObject({ ok: true });
+    const first = [...router.keys.keys()][0]!;
+    for (const name of ["Laptop", "Desktop"]) expect(await make(router, "ana", name)).toMatchObject({ ok: true });
+    expect(router.asked.map(({ body }) => body.shares_with)).toEqual([undefined, first, first]);
+    const { own } = await loadOwnKeys(db, people.ana, { readUse: router.use, readKeyUse: async () => null, canMake: true });
+    expect(own.keys.map(({ name }) => name)).toEqual(["Claude Code", "Laptop", "Desktop"]);
+    expect(own.limits).toEqual([{ names: ["Claude Code", "Laptop", "Desktop"], parts: [expect.objectContaining({ name: "code" })] }]);
+    // One that shares can't go to someone else.
+    expect(await sharedRefusal(db, { routerId: first, userId: people.ben }, router.use)).toContain("shares its limits");
+    expect(await sharedRefusal(db, { routerId: first, userId: people.ana }, router.use)).toBeNull();
+  });
+
+  it("goes on using the backend of the first one, also in our record", async () => {
+    const router = madeUpRouter();
+    await make(router, "ana");
+    const [first] = [...router.keys.keys()];
+    await db.backendKey.create({ data: { backend: `anthropic:o${RUN}`, routerId: first!, userId: people.ana, fellow: true, addedAt: new Date() } });
+    await make(router, "ana", "Desktop");
+    expect((await db.backendKey.findMany({ where: { backend: `anthropic:o${RUN}`, removedAt: null } })).map(({ routerId }) => routerId).sort()).toEqual([...router.keys.keys()].sort());
+    await db.backendKey.deleteMany({ where: { backend: `anthropic:o${RUN}` } });
+  });
+
+  it("stops at five that work, and turning one off makes room without new limits", async () => {
+    const router = madeUpRouter();
+    for (let i = 0; i < 5; i++) expect(await make(router, "ana", `Key ${i}`)).toMatchObject({ ok: true });
+    expect(await make(router, "ana")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("5 working keys") });
+    const [row] = await rowsOf("ana");
+    expect(await turnOffOwnKey(db, router.routers, { userId: people.ana, id: row!.id }, router.fetcher)).toEqual({ ok: true });
+    expect(await make(router, "ana", "Sixth")).toMatchObject({ ok: true });
+    expect(router.asked.at(-1)!.body.shares_with).toBe(row!.routerId);
+    expect(await loadNewKey(db, people.ana, null, { readUse: router.use, canMake: true })).toBeNull();
+  });
+
+  it("makes one for two requests at once", async () => {
+    const router = madeUpRouter();
+    const answers = await Promise.all([make(router, "cy", "One"), make(router, "cy", "Two"), make(router, "cy", "Three")]);
+    expect(answers.filter(({ ok }) => ok)).toHaveLength(1);
+    expect(await rowsOf("cy")).toHaveLength(1);
+  });
+
+  it("lets nobody have a second one while the router is too old for shared limits", async () => {
+    const router = madeUpRouter({ sharing: false });
+    expect(await make(router, "ana")).toMatchObject({ ok: true });
+    expect(await make(router, "ana", "Two")).toMatchObject({ ok: false, message: expect.stringContaining("one key") });
+    // Turning it off isn't a way to a new budget.
+    const [row] = await rowsOf("ana");
+    await turnOffOwnKey(db, router.routers, { userId: people.ana, id: row!.id }, router.fetcher);
+    expect(await make(router, "ana", "Two")).toMatchObject({ ok: false, status: 409 });
+    expect(router.asked.filter(({ url }) => url === maker.url)).toHaveLength(1);
+  });
+
+  it("turns a key off again that didn't get the shared limits, and doesn't show it", async () => {
+    const router = madeUpRouter({ ignoresSharing: true });
+    await make(router, "ana");
+    const second = await make(router, "ana", "Two");
+    expect(second).toMatchObject({ ok: false, status: 409 });
+    expect(JSON.stringify(second)).not.toContain("sk-");
+    expect([...router.keys.values()].map(({ state }) => state)).toEqual([undefined, "off"]);
+    expect(await rowsOf("ana")).toHaveLength(1);
+  });
+
+  it("isn't a way around a paused key, or around a router that doesn't answer", async () => {
+    const router = madeUpRouter();
+    await make(router, "ana");
+    const [row] = await rowsOf("ana");
+    router.keys.set(row!.routerId, { ...router.keys.get(row!.routerId)!, state: "paused" });
+    expect(await make(router, "ana", "Two")).toMatchObject({ ok: false, message: expect.stringContaining("paused") });
+    expect(await turnOffOwnKey(db, router.routers, { userId: people.ana, id: row!.id }, router.fetcher)).toMatchObject({ ok: false, message: expect.stringContaining("paused") });
+    expect(whyNoMore([row!], { state: "unavailable" }, new Date())).toContain("isn't answering");
+  });
+
+  it("says nothing about money or backends when there's no room", async () => {
+    const full = await make(madeUpRouter({ status: 409 }), "ana");
+    expect(full).toEqual({ ok: false, status: 409, message: "There's no room for one more key right now. Ask staff." });
+    for (const status of [403, 429, 500]) {
+      const refused = await make(madeUpRouter({ status }), "ben");
+      expect(refused).toMatchObject({ ok: false, message: expect.any(String) });
+      expect(JSON.stringify(refused)).not.toMatch(/anthropic|usd|\$|over/i);
+    }
+    expect(await rowsOf("ben")).toEqual([]);
+  });
+
+  it("stops after ten in a day", async () => {
+    const router = madeUpRouter();
+    for (let i = 0; i < 10; i++) {
+      expect(await make(router, "ana", `Key ${i}`)).toMatchObject({ ok: true });
+      const last = (await rowsOf("ana")).at(-1)!;
+      await turnOffOwnKey(db, router.routers, { userId: people.ana, id: last.id }, router.fetcher);
+    }
+    expect(await make(router, "ana")).toMatchObject({ ok: false, message: expect.stringContaining("10 keys in a day") });
+  });
+
+  it("takes only a name and a kind, and for a team only the models", () => {
+    const good = { name: " Laptop ", kind: "CODE" };
+    expect(newOwnKeySchema.parse(good).name).toBe("Laptop");
+    const team = { id: "t", environment: "PRODUCTION" };
+    expect(newOwnKeySchema.safeParse({ ...good, kind: "MODELS", team }).success).toBe(true);
+    for (const more of [{ name: "" }, { name: "x".repeat(31) }, { name: "sk-something" }, { name: "a\nb" }, { team }, { userId: "someone" }, { lastDay: null }, { shares_with: "a" }, { kind: "ADMIN" }]) expect(newOwnKeySchema.safeParse({ ...good, ...more }).success).toBe(false);
+  });
+});
+
+describe("who can", () => {
+  it("make a key: fellows, TAs, instructors and staff, for themselves", async () => {
+    for (const who of ["ta", "staff"] as const) expect(await make(madeUpRouter(), who)).toMatchObject({ ok: true });
+    for (const who of ["dropped", "alum", "partner"] as const) {
+      const router = madeUpRouter();
+      expect(await make(router, who)).toMatchObject({ ok: false });
+      expect(router.fetcher).not.toHaveBeenCalled();
+      expect(await hasOwnKeys(db, people[who])).toBe(false);
+    }
+    expect(await hasOwnKeys(db, people.cy)).toBe(true);
+  });
+
+  it("make one for a team: only whoever is on it now", async () => {
+    const router = madeUpRouter();
+    expect(await make(router, "ana", "Vercel", "PRODUCTION")).toMatchObject({ ok: true, expires: null });
+    expect(await make(router, "ben", "Preview", "STAGING")).toMatchObject({ ok: true });
+    expect(router.asked[1]!.body.shares_with).toBe([...router.keys.keys()][0]);
+    const calls = router.fetcher.mock.calls.length;
+    for (const who of ["cy", "left", "dropped", "alum", "ta", "staff"] as const) {
+      expect(await make(router, who, "Mine", "STAGING")).toMatchObject({ ok: false });
+      expect(await loadNewKey(db, people[who], teamId, { readUse: router.use, canMake: true })).toBeNull();
+    }
+    expect(router.fetcher.mock.calls).toHaveLength(calls);
+    expect(await db.routerKey.findMany({ where: { teamId }, orderBy: { createdAt: "asc" }, select: { name: true, environment: true, userId: true } })).toEqual([{ name: "Vercel", environment: "PRODUCTION", userId: null }, { name: "Preview", environment: "STAGING", userId: null }]);
+  });
+
+  it("gets no team key when they leave the team while it's being made", async () => {
+    const router = madeUpRouter();
+    const slow = vi.fn<typeof fetch>(async (...args) => {
+      if (String(args[0]) === maker.url) await db.teamMember.updateMany({ where: { teamId, userId: people.ben }, data: { leftAt: new Date() } });
+      return router.fetcher(...args);
+    });
+    const result = await createOwnKey(db, router.routers, { userId: people.ben, name: "Late", kind: "MODELS", team: { id: teamId, environment: "STAGING" } }, slow);
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect([...router.keys.values()].map(({ state }) => state)).toEqual(["off"]);
+    expect(await db.routerKey.count({ where: { teamId } })).toBe(0);
+    await db.teamMember.updateMany({ where: { teamId, userId: people.ben }, data: { leftAt: null } });
+  });
+
+  it("see and turn off a key: its owner, and for a team's whoever is on it now", async () => {
+    const router = madeUpRouter();
+    await make(router, "ana");
+    await make(router, "ana", "Vercel", "PRODUCTION");
+    const [[mine], [ours]] = await Promise.all([rowsOf("ana"), db.routerKey.findMany({ where: { teamId } })]);
+    const asked = router.fetcher.mock.calls.length;
+    for (const who of ["ben", "cy", "ta", "staff"] as const) expect(await turnOffOwnKey(db, router.routers, { userId: people[who], id: mine!.id }, router.fetcher)).toMatchObject({ ok: false, status: 404 });
+    for (const who of ["cy", "left", "dropped", "ta", "staff"] as const) expect(await turnOffOwnKey(db, router.routers, { userId: people[who], id: ours!.id }, router.fetcher)).toMatchObject({ ok: false, status: 404 });
+    expect(router.fetcher.mock.calls).toHaveLength(asked);
+    const load = (who: Who) => loadOwnKeys(db, people[who], { readUse: router.use, readKeyUse: async () => ({ requests: 1, tokens: 2, lastDay: "2027-03-01" }), canMake: true });
+    const ben = await load("ben");
+    expect([ben.own.keys, ben.teams.map(({ keys }) => keys.map(({ name }) => name))]).toEqual([[], [["Vercel"]]]);
+    // Never the router's ids or its names for them.
+    expect(JSON.stringify(ben)).not.toContain(ours!.routerId);
+    for (const who of ["left", "dropped", "cy"] as const) expect((await load(who)).teams).toEqual([]);
+    expect(await turnOffOwnKey(db, router.routers, { userId: people.ben, id: ours!.id }, router.fetcher)).toEqual({ ok: true });
+    expect(await db.auditLog.findFirst({ where: { action: "router_key.turned_off", targetId: ours!.routerId } })).toMatchObject({ actorId: people.ben });
+    expect(router.asked.at(-1)!.token).toBe(`Bearer ${stopper.token}`);
+  });
+});

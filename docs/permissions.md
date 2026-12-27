@@ -64,7 +64,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 | --- | --- | --- |
 | Homework ([homework.md](homework.md#who-sees-what)) | Every section of the track, and publishes | Reads every section of the track, and answers in their own |
 | Badges and teams | Of the fellows they teach now, on `/teaching/badges` and `/teaching/teams` | no |
-| Router keys | Their own. Sees that a team has a key, and if it's on | Their own |
+| Router keys | Their own, on `/me/keys`. Sees that a team has a key, and if it's on | Their own, on `/me/keys` |
 | Admin pages, the list of accounts, private profiles | no | no |
 
 - **Who makes someone one:** whoever has `web_dev.staff` or `data_science.staff`, for that track (`lib/admin/teaching.ts`). `people.others` isn't enough. Nobody gives it to themselves

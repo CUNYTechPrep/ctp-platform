@@ -251,6 +251,12 @@ export async function changeBackends(db: Db, router: Router | null, { actorId, w
   try {
     if ("platform" in change && change.platform) await pickPlatformKey(db, change.platform.routerId);
     for (const [routerId, backend] of Object.entries(keys)) await recordBackendOf(db, routerId, backend);
+    // Keys that share their limits move together, so the rest of the same person or team can have moved too.
+    const holder = "routerId" in change ? await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true, teamId: true } }) : null;
+    const others = holder && "routerId" in change ? await db.routerKey.findMany({ where: { userId: holder.userId, teamId: holder.teamId, routerId: { not: change.routerId } }, select: { routerId: true } }) : [];
+    const after = others.length > 0 ? await readBackends(router, fetcher) : null;
+    if (after && after.state !== "ok") throw new Error("the router didn't say which keys moved");
+    for (const { routerId } of others) await recordBackendOf(db, routerId, after ? accountWith(after, routerId) : null);
   } catch {
     console.error("router backends: the router changed, but our own record of it didn't");
     return { ok: false, status: 503, message: "The classroom router did it, but we couldn't save our own note of it. Reload the page and save it again." };

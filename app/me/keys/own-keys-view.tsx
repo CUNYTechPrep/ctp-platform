@@ -1,0 +1,104 @@
+import Link from "next/link";
+
+import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
+import { badgeVariants } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
+import type { OwnKey, OwnKeys } from "@/lib/ai/own-keys";
+
+import { TurnOff } from "./turn-off";
+
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+const count = (value: number) => Math.round(value).toLocaleString("en-US");
+
+function useInWords({ use }: OwnKey): string {
+  if (use === null) return "What it did isn't available right now.";
+  if (use.lastDay === null) return "Not used in the last 30 days.";
+  return `Last used ${DAY.format(new Date(`${use.lastDay}T00:00:00Z`))}. In the last 30 days: ${count(use.requests)} ${use.requests === 1 ? "request" : "requests"}, ${count(use.tokens)} tokens.`;
+}
+
+function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
+  const { id, name, kind, environment, stopped, lastDay, canTurnOff } = item;
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
+      <div className="grid min-w-0 gap-1">
+        <p className="flex flex-wrap items-center gap-2 font-medium break-words">
+          {name}
+          <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Claude Code" : "Models"}</span>
+          {stopped && <span className="font-normal text-muted-foreground">{stopped}</span>}
+        </p>
+        <p className="text-sm text-muted-foreground">{useInWords(item)}{!stopped && lastDay && lastDay !== "No last day" && ` It works until ${lastDay}.`}</p>
+      </div>
+      {canTurnOff && <TurnOff id={id} name={name} team={team} />}
+    </li>
+  );
+}
+
+const works = ({ stopped }: OwnKey) => stopped === null || stopped === "is paused";
+
+function Keys({ title, about, of: { team, keys, limits, whyNot }, id }: { title: string; about: string; of: OwnKeys; id: string }) {
+  const [there, gone] = [keys.filter(works), keys.filter((key) => !works(key))];
+  const note = claudeNote(limits.flatMap(({ parts }) => parts));
+  return (
+    <section aria-labelledby={id} className="grid min-w-0 gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 id={id} className="font-heading text-xl font-semibold">{title}</h2>
+          <p className="max-w-prose text-sm text-muted-foreground">{about}</p>
+        </div>
+        {!whyNot && (
+          <Button asChild>
+            <Link href={team ? `/me/keys/new?team=${encodeURIComponent(team.id)}` : "/me/keys/new"}>New key{team && <span className="sr-only"> for {team.name}</span>}</Link>
+          </Button>
+        )}
+      </div>
+      {whyNot && <p className="text-sm">{whyNot}</p>}
+      {there.length > 0 ? (
+        <ul aria-label={title} className="divide-y divide-border rounded-lg border border-border">
+          {there.map((key) => <KeyRow key={key.id} item={key} team={team?.name ?? null} />)}
+        </ul>
+      ) : (
+        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">No keys yet.</p>
+      )}
+      {there.some(({ partner }) => partner) && (
+        <p className="max-w-prose text-sm text-muted-foreground">
+          An EPL partner owns the model backend {there.length === 1 ? "this key uses" : "some of these keys use"}.{" "}
+          <Link href="/docs/token-use#when-a-partner-owns-the-backend" className="text-link underline underline-offset-4">What they can see</Link>
+        </p>
+      )}
+      {limits.map(({ names, parts }) => (
+        <div key={names.join()} className="grid min-w-0 gap-3">
+          <div>
+            <h3 className="font-heading text-base font-semibold">{limits.length > 1 ? `Limits of ${new Intl.ListFormat("en").format(names)}` : "Limits"}</h3>
+            {names.length > 1 && <p className="text-sm text-muted-foreground">These keys share one set of limits, so this is what they used together.</p>}
+          </div>
+          <KeyUse parts={parts} whose={new Intl.ListFormat("en").format(names)} />
+        </div>
+      ))}
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
+      {gone.length > 0 && (
+        <details className="text-sm">
+          <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground">{gone.length === 1 ? "1 key that doesn't work anymore" : `${gone.length} keys that don't work anymore`}</summary>
+          <ul aria-label={`${title} that don't work anymore`} className="mt-3 divide-y divide-border rounded-lg border border-border">
+            {gone.map((key) => <KeyRow key={key.id} item={key} team={team?.name ?? null} />)}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** Someone's own keys, and the ones of each team they're on. A key itself is never here: it's shown once, when it's made. */
+export function OwnKeysView({ own, teams }: { own: OwnKeys; teams: OwnKeys[] }) {
+  return (
+    <div className="grid min-w-0 gap-10">
+      <Keys id="own-keys" title="Your keys" of={own} about="For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. All of them share one set of limits." />
+      {teams.map((keys) => keys.team && (
+        <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />
+      ))}
+      <p className="text-sm">
+        <Link href="/docs/token-use#your-keys" className="text-link underline underline-offset-4">How keys work, and what to do when one gets out</Link>
+      </p>
+    </div>
+  );
+}

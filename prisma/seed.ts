@@ -439,6 +439,9 @@ async function seedRouterKeys(): Promise<number> {
   const fellows = await db.user.findMany({ where: { email: { endsWith: "@example.com" }, role: Role.FELLOW }, select: { id: true, githubLogin: true }, orderBy: { email: "asc" } });
   const mayaFirst = fellows.sort((a, b) => Number(b.githubLogin === "example-maya-okafor") - Number(a.githubLogin === "example-maya-okafor")).slice(0, 6);
   await db.routerKey.createMany({ data: mayaFirst.map(({ id: userId }, index) => ({ routerId: `0000000${index + 1}`, kind: RouterKeyKind.CODE, userId })), skipDuplicates: true });
+  // A second one for Maya, which shares the limits of the first and so its backend.
+  const maya = mayaFirst.find(({ githubLogin }) => githubLogin === "example-maya-okafor");
+  if (maya) await db.routerKey.createMany({ data: [{ routerId: "0000000b", kind: RouterKeyKind.MODELS, name: "Practice project", userId: maya.id }], skipDuplicates: true });
   return mayaFirst.length;
 }
 
@@ -450,9 +453,11 @@ async function seedBackends(partnerId: string, staffId: string): Promise<number>
   const backend = "anthropic:abc";
   await db.backendOwner.createMany({ data: [{ backend, userId: partnerId, kind: "PARTNER" }, { backend: "anthropic:own", userId: staffId, kind: "STAFF" }], skipDuplicates: true });
   if ((await db.backendKey.count({ where: { backend } })) > 0) return 0;
-  const keys = await db.routerKey.findMany({ where: { routerId: { in: ["00000001", "00000002", "00000003", "00000004", "00000005", "00000006"] } }, select: { routerId: true, userId: true } });
+  const keys = await db.routerKey.findMany({ where: { routerId: { in: ["00000001", "00000002", "00000003", "00000004", "00000005", "00000006", "0000000b"] } }, orderBy: { routerId: "asc" }, select: { routerId: true, userId: true } });
   const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
-  await db.backendKey.createMany({ data: keys.map(({ routerId, userId }, index) => ({ backend, routerId, userId, fellow: true, addedAt: day(100 - index * 3), removedAt: ["00000001", "00000003"].includes(routerId) ? null : day(3 + index) })) });
+  const second = keys.find(({ routerId }) => routerId === "0000000b");
+  if (second) await db.backendKey.create({ data: { backend, routerId: second.routerId, userId: second.userId, fellow: true, addedAt: day(20) } });
+  await db.backendKey.createMany({ data: keys.filter((key) => key !== second).map(({ routerId, userId }, index) => ({ backend, routerId, userId, fellow: true, addedAt: day(100 - index * 3), removedAt: ["00000001", "00000003"].includes(routerId) ? null : day(3 + index) })) });
   return keys.length;
 }
 
