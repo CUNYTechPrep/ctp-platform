@@ -98,6 +98,32 @@ export async function sharesWithFor(db: Db, owner: KeyOwner, use: CodeUse): Prom
   const there = new Set([...use.keys, ...use.models].map(({ id }) => id));
   return (keys.find(({ routerId }) => there.has(routerId)) ?? keys[0]!).routerId;
 }
+
+/** Longer than the router and we take to make a key. Without an answer by then there's none to wait for. */
+const STILL_MAKING = 60_000;
+type Tx = Prisma.TransactionClient;
+export const ofOwner = (owner: KeyOwner) => ("teamId" in owner ? { targetType: "team", targetId: owner.teamId } : { targetType: "user", targetId: owner.userId });
+
+/** What came of each of these requests for a key. Undefined for one without an answer. */
+export async function answersTo(tx: Tx, asks: readonly { id: string }[]): Promise<(id: string) => { action: string; routerId?: string } | undefined> {
+  const answers = asks.length === 0 ? [] : await tx.auditLog.findMany({ where: { action: { in: ["router_key.created", "router_key.create_refused"] }, OR: asks.map(({ id }) => ({ metadata: { path: ["asked"], equals: id } })) }, select: { action: true, metadata: true } });
+  const read = answers.map(({ action, metadata }) => ({ action, ...(metadata as { asked?: string; routerId?: string }) }));
+  return (id) => read.find(({ asked }) => asked === id);
+}
+
+/**
+ * Why this owner can't get a key at this moment, or null. Only while nobody else can get one, so two requests at once
+ * wait for each other here. A second key has to know the first one, or it gets limits of its own.
+ */
+export async function notNow(tx: Tx, owner: KeyOwner, seen: readonly string[], now: Date): Promise<Refusal | null> {
+  const rows = await tx.routerKey.findMany({ where: owner, select: { routerId: true } });
+  if (rows.length !== seen.length || rows.some(({ routerId }) => !seen.includes(routerId))) return { ok: false, status: 409, message: "Somebody changed these keys just now. Reload the page and look again." };
+  const asks = await tx.auditLog.findMany({ where: { action: "router_key.create_asked", ...ofOwner(owner), createdAt: { gt: new Date(now.getTime() - STILL_MAKING) } }, select: { id: true } });
+  const answerTo = await answersTo(tx, asks);
+  const making = asks.map(({ id }) => answerTo(id)).some((answer) => !(answer && (answer.action === "router_key.create_refused" || rows.some(({ routerId }) => routerId === answer.routerId))));
+  return making ? { ok: false, status: 409, message: "Another key is being made right now. Try again in a minute." } : null;
+}
+
 export const SHARING_UNKNOWN = { ok: false, status: 503, message: "The classroom router didn't say which keys they have, so no key was made. Try again in a minute." } as const;
 
 export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, kind, lastDay, sharesWith = null, first: before, own }: { actorId: string; kind: KeyKind; lastDay: string | null; /** From sharesWithFor(). */ sharesWith?: string | null; /** Whether there can be one more. It's asked right before the request is written down, while nobody else can get a key. */ first?: (tx: Prisma.TransactionClient) => Promise<Refusal | null>; own?: OwnKeyRules } & ForWho, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
@@ -153,7 +179,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // Without the limits of their other keys it would double what they can use.
   const wrong = sharesWith !== null && !made.shared;
   try {
-    linked = !(own && wrong) && (await linkKey(db, { actorId, routerId: made.id, kind, userId, team: asked, ...(own ? { own: { name: own.name, refusal: own.last } } : {}) })).ok;
+    linked = !wrong && (await linkKey(db, { actorId, routerId: made.id, kind, userId, team: asked, ...(own ? { own: { name: own.name, refusal: own.last } } : {}) })).ok;
     // Staff closed the account while the router made the key. Nobody should have this one.
     if (!linked && userId !== null && stopper && (await db.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === "CLOSED" && (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher)).ok) {
       return { ok: false, status: 409, message: "Their account was removed just now, so the new key was turned off again." };
@@ -162,10 +188,11 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
     console.error("router keys: a new key isn't linked to its owner");
   }
   // Nobody saw this one yet, so it can go again. A key that isn't in their list is one they couldn't turn off.
-  if (own && !linked) {
-    const off = await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher);
-    if (!off.ok) console.error("router keys: a new key that nobody got couldn't be turned off");
-    return { ok: false, status: 409, message: "Something changed while the key was made, so you didn't get one. Reload the page and try again." };
+  if (wrong || (own && !linked)) {
+    const off = (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher).catch(() => null))?.ok === true;
+    if (!off) console.error("router keys: a new key that nobody got couldn't be turned off");
+    if (own) return { ok: false, status: 409, message: `Something changed while the key was made, so you didn't get one. ${off ? "Reload the page and try again." : "We couldn't turn it off either, so tell staff before you try again."}` };
+    return { ok: false, status: 502, message: `The classroom router made a key with limits of its own, so nobody got it. ${off ? "We turned it off again. Check the router's settings." : `We couldn't turn it off. It's called ${name}: look for it in the table in a minute, and turn it off there.`}` };
   }
   if (sharesWith && linked) await sameBackend(db, made.id, sharesWith);
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };
@@ -176,9 +203,11 @@ type ForWho = { userId: string; team?: undefined } | { userId: null; team: z.inf
 /** Makes a key that staff asked for. It spends the same limits as the ones this person or team has. */
 export async function createStaffKey(db: Db, { maker, stopper, readUse }: { maker: Router | null; stopper: Router | null; readUse: () => Promise<CodeUse> }, asked: { actorId: string; kind: KeyKind; lastDay: string | null } & ForWho, fetcher: typeof fetch = fetch): Promise<CreateResult> {
   const owner: KeyOwner = asked.userId === null ? { teamId: asked.team.id } : { userId: asked.userId };
-  const sharesWith = await sharesWithFor(db, owner, await readUse());
+  const [rows, use] = await Promise.all([db.routerKey.findMany({ where: owner, select: { routerId: true } }), readUse()]);
+  const sharesWith = await sharesWithFor(db, owner, use);
   if (sharesWith === "unknown") return SHARING_UNKNOWN;
-  return createRouterKey(db, maker, { ...asked, sharesWith }, fetcher, stopper);
+  const seen = rows.map(({ routerId }) => routerId);
+  return createRouterKey(db, maker, { ...asked, sharesWith, first: (tx) => notNow(tx, owner, seen, new Date()) }, fetcher, stopper);
 }
 
 /** A key that shares its limits also uses the backend they're spent on, so our record has it from today on. */

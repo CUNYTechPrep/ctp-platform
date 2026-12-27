@@ -96,14 +96,18 @@ export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new
 export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for Claude Code is for one person." } as const;
 export const NO_TEAM = { ok: false, status: 404, message: "There's no such team." } as const;
 
-/** Why a key can't leave whoever has it: it shares its limits with their other keys, and would go on spending those. */
+const SHARING_NOT_SAID = "The classroom router didn't say if this key shares its limits with others, so it stays where it is. Try again in a minute.";
+/** Why a key can't leave whoever has it: it shares its limits with their other keys, and would go on spending those. `readUse` has to ask the router now. */
 export async function sharedRefusal(db: Db, { routerId, userId, team }: Pick<z.infer<typeof linkKeySchema>, "routerId" | "userId" | "team">, readUse: () => Promise<CodeUse>): Promise<string | null> {
   const key = await db.routerKey.findUnique({ where: { routerId }, select: { userId: true, teamId: true } });
   if (!key || (key.userId === userId && key.teamId === (team?.id ?? null))) return null;
   const use = await readUse();
+  // Without a router, or with one that's too old for it, no key shares its limits.
+  if (use.state === "off" || (use.state === "ok" && !use.sharing)) return null;
   const all = use.state === "ok" ? [...use.keys, ...use.models] : [];
   const one = all.find(({ id }) => id === routerId);
-  return one && isShared(one, all) ? `This key shares its limits with the other keys of its ${key.teamId ? "team" : "owner"}, so nobody else can have it. Turn it off, and make a new one for whoever needs it.` : null;
+  if (!one) return SHARING_NOT_SAID;
+  return isShared(one, all) ? `This key shares its limits with the other keys of its ${key.teamId ? "team" : "owner"}, so nobody else can have it. Turn it off, and make a new one for whoever needs it.` : null;
 }
 
 /** Gives a key to a person or a team, moves it to another one, or with neither takes it off whoever has it. */

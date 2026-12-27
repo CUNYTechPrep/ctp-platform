@@ -1,5 +1,5 @@
 import { withPermission } from "@/lib/admin/staff-request";
-import { getCodeUse } from "@/lib/ai/classroom-router-usage";
+import { readCodeUse } from "@/lib/ai/classroom-router-usage";
 import { checkNewKey, createKeySchema, createStaffKey, keyMaker, newKeyKindSchema, routerWith } from "@/lib/ai/create-router-key";
 import { forgetRouter, isCheck, notChecked, refusalResponse, routerCanCheck, saveResponse } from "@/lib/ai/router-answer";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
@@ -28,9 +28,10 @@ export async function POST(request: Request) {
     const owner = team ? { userId: null, team } : { userId: userId! };
     const refusal = team ? await teamRefusal(db, who, team.id) : await keyRefusal(db, who, userId);
     if (refusal) return errorResponse(403, "forbidden", refusal);
-    const result = await createStaffKey(db, { maker: router, stopper: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readUse: getCodeUse }, { actorId, ...key, ...owner });
-    if (!result.ok) return refusalResponse(result);
+    const result = await createStaffKey(db, { maker: router, stopper: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readUse: () => readCodeUse(env) }, { actorId, ...key, ...owner });
+    // Also when it went wrong, because there can be a key to look for in the table.
     forgetRouter();
+    if (!result.ok) return refusalResponse(result);
     return jsonResponse({ key: result.key, linked: result.linked, recorded: result.recorded, expires: result.expires }, 201);
   });
 }

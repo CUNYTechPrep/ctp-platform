@@ -9,7 +9,7 @@ import type { Db } from "../auth/store";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { keysOnPartners } from "./backend-keys";
 import { limitsOf, type CodeUse, type ModelKey } from "./code-use";
-import { createRouterKey, SHARING_UNKNOWN, sharesWithFor, type KeyOwner, type Router } from "./create-router-key";
+import { answersTo, createRouterKey, notNow, ofOwner, SHARING_UNKNOWN, sharesWithFor, type KeyOwner, type Router } from "./create-router-key";
 import { lastDay, nextMiddleOfMay, stopped, works } from "./key-dates";
 import { KEY_NAME_MAX, MOST_KEYS, type KeyEnvironment } from "./key-owner";
 import type { KeyPart } from "./limit-names";
@@ -23,8 +23,6 @@ type Reads = Db | Prisma.TransactionClient;
 /** The router makes only so many keys a day for everyone together, so one person can't use them up. */
 const MOST_A_DAY = 10;
 const DAY = 24 * 60 * 60 * 1000;
-/** Longer than the router and we take to make a key. Without an answer by then there's none to wait for. */
-const STILL_MAKING = 60_000;
 
 export const newOwnKeySchema = z
   .strictObject({
@@ -64,26 +62,15 @@ export function whyNoMore(rows: readonly Row[], use: CodeUse, now: Date): string
   return rows.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).length >= MOST_KEYS ? MOST : null;
 }
 
-const ofOwner = (owner: KeyOwner) => ("teamId" in owner ? { targetType: "team", targetId: owner.teamId } : { targetType: "user", targetId: owner.userId });
-
 /** What has to hold when the request is written down. Two requests at once wait for each other here, so together they can't get more than there can be. */
 async function oneMore(tx: Prisma.TransactionClient, { actorId, owner, seen, now }: { actorId: string; owner: KeyOwner; /** The keys that whyNoMore() looked at. */ seen: readonly string[]; now: Date }): Promise<Refusal | null> {
   const refusal = await mayMake(tx, actorId, "teamId" in owner ? owner.teamId : null);
   if (refusal) return refusal;
-  const rows = await tx.routerKey.findMany({ where: owner, select: { routerId: true } });
-  if (rows.length !== seen.length || rows.some(({ routerId }) => !seen.includes(routerId))) return no(409, "Somebody changed these keys just now. Reload the page and look again.");
-  const today = { action: "router_key.create_asked", createdAt: { gt: new Date(now.getTime() - DAY) } };
-  const asks = await tx.auditLog.findMany({ where: { ...today, OR: [{ actorId, metadata: { path: ["own"], equals: true } }, ofOwner(owner)] }, select: { id: true, actorId: true, targetId: true, createdAt: true } });
-  if (asks.length === 0) return null;
-  const answers = await tx.auditLog.findMany({ where: { action: { in: ["router_key.created", "router_key.create_refused"] }, OR: asks.map(({ id }) => ({ metadata: { path: ["asked"], equals: id } })) }, select: { action: true, metadata: true } });
-  const answerTo = (id: string) => answers.map(({ action, metadata }) => ({ action, ...(metadata as { asked?: string; routerId?: string }) })).find(({ asked }) => asked === id);
-  const mine = ofOwner(owner).targetId;
-  const making = asks.some(({ id, targetId, createdAt }) => {
-    const answer = answerTo(id);
-    return targetId === mine && now.getTime() - createdAt.getTime() < STILL_MAKING && !(answer && (answer.action === "router_key.create_refused" || rows.some(({ routerId }) => routerId === answer.routerId)));
-  });
-  if (making) return no(409, "Another key is being made right now. Try again in a minute.");
-  return asks.filter((ask) => ask.actorId === actorId && answerTo(ask.id)?.action !== "router_key.create_refused").length >= MOST_A_DAY ? no(409, `You made ${MOST_A_DAY} keys in a day. Try again tomorrow, or ask staff.`) : null;
+  const not = await notNow(tx, owner, seen, now);
+  if (not) return not;
+  const asks = await tx.auditLog.findMany({ where: { actorId, action: "router_key.create_asked", createdAt: { gt: new Date(now.getTime() - DAY) }, OR: [{ metadata: { path: ["own"], equals: true } }, ofOwner(owner)] }, select: { id: true } });
+  const answerTo = await answersTo(tx, asks);
+  return asks.filter(({ id }) => answerTo(id)?.action !== "router_key.create_refused").length >= MOST_A_DAY ? no(409, `You made ${MOST_A_DAY} keys in a day. Try again tomorrow, or ask staff.`) : null;
 }
 
 export type OwnKeyResult = { ok: true; key: string; name: string; expires: string | null } | Refused;
