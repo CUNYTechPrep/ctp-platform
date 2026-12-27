@@ -12,14 +12,15 @@ import type { CohortMember, CohortPage } from "@/lib/cohorts/service";
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 
 import { sendCohortChange } from "../send";
-import { RemoveMember } from "./change-cohort";
+import { DropMember, RemoveMember, UndoDrop } from "./change-cohort";
 
 type Track = TrackName | null;
 type Props = { cohort: Pick<CohortPage, "id" | "name">; track: Track; title: string; members: CohortMember[]; /** Where the one who looks may move them. */ moves: Track[]; /** May take people out of the cohort. */ manages: boolean };
 
+const DAY = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
 const moveInWords = (from: Track, to: Track) => (to === null ? `Take out of ${TRACK_LABELS[from!]}` : from === null ? `Put in ${TRACK_LABELS[to]}` : `Move to ${TRACK_LABELS[to]}`);
 
-/** The people of one track, or of none yet. */
+/** The people of one track, of none yet, or the ones who were dropped. */
 export function MemberGroup({ cohort, track, title, members, moves, manages }: Props) {
   const router = useRouter();
   const id = useId();
@@ -72,8 +73,24 @@ export function MemberGroup({ cohort, track, title, members, moves, manages }: P
                 {member.alum && <Badge variant="outline">Alumni</Badge>}
               </div>
               <p className="truncate text-sm text-muted-foreground">{member.email}</p>
+              {member.dropped && (
+                <p className="text-sm text-muted-foreground">
+                  Dropped {DAY.format(member.dropped.at)}
+                  {member.dropped.by && ` by ${member.dropped.by}`}
+                  {member.track && `. Was in ${TRACK_LABELS[member.track]}`}
+                </p>
+              )}
             </div>
-            {manages && !member.adminsOnly && <RemoveMember cohort={cohort} member={member} />}
+            {manages &&
+              !member.adminsOnly &&
+              (member.dropped ? (
+                <UndoDrop cohort={cohort} member={member} />
+              ) : (
+                <div className="flex gap-1">
+                  {!member.alum && <DropMember cohort={cohort} member={member} />}
+                  <RemoveMember cohort={cohort} member={member} />
+                </div>
+              ))}
           </li>
         ))}
       </ul>

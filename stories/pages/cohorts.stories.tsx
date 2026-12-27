@@ -14,10 +14,10 @@ type Story = StoryObj<typeof meta>;
 
 const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
 const person = (id: string, name: string) => ({ id, name, email: `${id}@example.com` });
-const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, track: null, alum: false, notFinishing: null, adminsOnly: false, ...more });
+const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, track: null, alum: false, notFinishing: null, adminsOnly: false, dropped: null, keys: 0, ...more });
 const cohort: CohortPage = {
   id: "spring", slug: "spring-2027", name: "Spring 2027", season: "SPRING", year: 2027, startsOn: "2027-01-25", endsOn: "2027-05-14", when: "now", canFinish: false,
-  members: [member("ana", "Ana Lima"), member("ben", "Ben Cole"), member("maya", "Maya Okafor", { track: "WEB_DEV", publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" }), member("lee", "Lee Tran", { track: "DATA_SCIENCE" }), member("sam", "Sam Ortiz", { track: "DATA_SCIENCE", adminsOnly: true, notFinishing: "admins-only" })],
+  members: [member("ana", "Ana Lima"), member("ben", "Ben Cole"), member("maya", "Maya Okafor", { track: "WEB_DEV", keys: 2, publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" }), member("lee", "Lee Tran", { track: "DATA_SCIENCE" }), member("sam", "Sam Ortiz", { track: "DATA_SCIENCE", adminsOnly: true, notFinishing: "admins-only" })],
   others: [{ id: "daniel", name: "Daniel Park", role: "MENTOR" }],
   partners: [{ ...person("tomas", "Tomas Reyes"), keys: 2 }],
   addable: { people: [person("priya", "Priya Nair"), person("cy", "Cy Park")], partners: [person("rosa", "Rosa Vega")] },
@@ -102,6 +102,25 @@ export const RemovePartner: Story = {
     await expect(ask.getByText(/2 keys of its fellows still use an account they pay for/)).toBeVisible();
     await userEvent.click(ask.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/partners", { cohortId: "spring", userId: "tomas", partner: false }]]));
+  },
+};
+
+/** What a drop does is said before, and someone who was dropped is on their own list. */
+export const Drop: Story = {
+  render: () => <CohortView cohort={{ ...cohort, members: [...cohort.members, member("nia", "Nia Brooks", { track: "DATA_SCIENCE", dropped: { at: new Date("2027-02-19T17:00:00Z"), by: "Carlos Benitez" }, notFinishing: "dropped" })] }} actor={staff("COHORT_MANAGER")} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 3, name: "Dropped (1)" })).toBeVisible();
+    await expect(canvas.getByText("Dropped Feb 19, 2027 by Carlos Benitez. Was in Data science")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Drop Maya Okafor" }));
+    const ask = await dialog();
+    await expect(ask.getByText("Their router keys are paused.")).toBeVisible();
+    await userEvent.click(ask.getByRole("button", { name: "Drop" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/drop", { cohortId: "spring", userId: "maya", drop: true }]]));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Undo drop Nia Brooks" }));
+    await userEvent.click((await dialog()).getByRole("button", { name: "Undo drop" }));
+    await waitFor(() => expect(sent()[1]).toEqual(["/api/admin/cohorts/drop", { cohortId: "spring", userId: "nia", drop: false }]));
   },
 };
 

@@ -29,6 +29,7 @@ const GROUPS = [null, ...TRACKS] as const;
 /** Who is in one cohort, by track, with the ones without a track first. */
 export function CohortView({ cohort, actor }: { cohort: CohortPage; /** What the one who looks may do. */ actor: Who }) {
   const manages = can(actor, "cohorts.manage");
+  const dropped = cohort.members.filter((member) => member.dropped);
   return (
     <div className="flex flex-col gap-10">
       <PageHeader
@@ -58,10 +59,11 @@ export function CohortView({ cohort, actor }: { cohort: CohortPage; /** What the
         )}
         {cohort.members.length === 0 && <p className="text-muted-foreground">Nobody is in this cohort yet.</p>}
         {GROUPS.map((track) => {
-          const members = cohort.members.filter((member) => member.track === track);
+          const members = cohort.members.filter((member) => member.track === track && !member.dropped);
           if (members.length === 0) return null;
           return <MemberGroup key={`${track}-${members.map(({ id }) => id).join()}`} cohort={cohort} track={track} title={track ? TRACK_LABELS[track] : "No track yet"} members={members} moves={GROUPS.filter((to) => mayMoveTrack(actor, track, to))} manages={manages} />;
         })}
+        {dropped.length > 0 && <MemberGroup key={`dropped-${dropped.map(({ id }) => id).join()}`} cohort={cohort} track={null} title="Dropped" members={dropped} moves={[]} manages={manages} />}
       </Section>
       <Section id="partners" title="EPL partners" body="A partner sees by name only the fellows of their cohorts who use the account they pay for. No other fellow can get that account.">
         {manages && <AddToCohort cohort={cohort} what="partner" people={cohort.addable.partners} />}
