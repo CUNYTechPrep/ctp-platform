@@ -313,13 +313,13 @@ says that it isn't set up, and everything else works as before.
 - **`backend_keys`** has from when to when a key used an account, and which person or team had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
 - **An owner's pages** are `/partner`, `/partner/fellows`, `/partner/months` and `/partner/changes`, and each loads only its part. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
-  fellows and teams of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the months before start when
+  fellows and teams of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the past usage start when
   they became the owner (`backend_owners.created_at`). Never an email, a key, what one fellow
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
   404, the same as one that doesn't exist
 - **How much of it is used** comes from `lib/ai/account-usage.ts`, with `CLASSROOM_ROUTER_USAGE_TOKEN` and the router's usage database.
   This month is a share of the monthly limit in steps of 10%. The first look of a day works it out for the days that are over, and
-  `backend_shares` keeps it, so it's the same all day. A month that's over is in whole dollars. Both need at least five fellows
+  `backend_shares` keeps it, so it's the same all day. A month that's over is in tokens in and out, in whole millions, or two digits from 100 million on. Tokens in have what was read from the cache too. Both need at least five fellows
   who used the account in that month. All of that happens on the server, and the page never gets the exact number. Without the
   usage database it says that the numbers aren't available
 - An owner can change one thing, their own limit (`PUT /api/partner/limit`). It's saved also when all keys together could use more, and
