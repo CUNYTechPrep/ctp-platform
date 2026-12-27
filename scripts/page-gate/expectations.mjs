@@ -169,7 +169,7 @@ export const PAGES = {
   "/partner": {
     variants: [
       // The gate has no router, so it says the account can't be reached. The stories have the rest.
-      { name: "the account a partner pays for", path: "/partner", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
+      { name: "the account a partner owns", path: "/partner", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
       // It looks the same as an account that doesn't exist.
       { name: "somebody else's account", path: "/partner?account=anthropic:other", matrix: ["desktop-light"], expect: { ...PARTNERS_ONLY, partner: status(404) } },
     ],
@@ -444,7 +444,7 @@ export const APIS = [
   },
   {
     route: "/api/admin/backend-owners",
-    method: "POST",
+    method: "PUT",
     path: "/api/admin/backend-owners",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },

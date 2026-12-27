@@ -5,21 +5,21 @@ different places, and the page always says which is which. Why: [the record](adr
 
 | On the page | Where it's from |
 | --- | --- |
-| **Billed by Cloudflare** | Cloudflare's [billable usage](https://developers.cloudflare.com/api/billing/usage/methods/get-v1/), by product, for the whole account. `lib/billing/cloudflare.ts` |
+| **Workers AI, billed by Cloudflare** | Cloudflare's [billable usage](https://developers.cloudflare.com/api/billing/usage/methods/get-v1/), only the charges for Workers AI. `lib/billing/cloudflare.ts` |
 | **Anthropic, from each call** | The classroom router's estimate for each call: the tokens that came back with it, at list prices. By account and model. `lib/billing/router.ts` |
-| **Each model backend** | The same answer of the router, added up for every backend: each Anthropic account, Workers AI and ElevenLabs. `lib/billing/router.ts` |
+| **Each model backend** | The same answer of the router, added up for every backend, with its owner and CTP's first: each Anthropic account, Workers AI and ElevenLabs. `lib/billing/router.ts` |
 
 - **Who sees it:** `billing.view`. Admins have it, and an Admin can add it to one person ([permissions.md](permissions.md))
 - **Only whole accounts.** Never by key, person or fellow
 - **This month** is from the 1st until today. The page has the days that Cloudflare's charges are really about, because Cloudflare's invoices
   can start on another day than the 1st
 - **No answer isn't $0.** A source that isn't connected or didn't answer says so, and then there's no total
-- **An account that an EPL partner pays for** has its own table, and isn't in the total
+- **The total has only what CTP owns.** An account of an EPL partner or of someone on staff has its own table, and isn't in it
+- **Only Workers AI from Cloudflare.** Its report is for the whole account, and `isWorkersAi()` leaves out the rest. Cloudflare doesn't document what Workers AI is called there. When there are charges and none looks like it, the page says so, and the log has the names of the products
 - **Workers AI** is on Cloudflare's bill too, so the total has it only from there
 - **ElevenLabs** counts in credits, and is in no dollar amount
 - **A month from before the router kept its numbers** says "Not known", and has no total
 - **A call without its tokens** isn't $0 either. The router then counts a careful guess, up to the most the call could cost, and doesn't say how many of those there are
-- **Not in it:** maybe Cloudflare plans with a fixed price. Cloudflare says its numbers are about what's billed by use
 
 ## Settings
 

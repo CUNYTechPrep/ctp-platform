@@ -16,7 +16,7 @@ Open [Cohorts](/admin/cohorts) and pick one. Admins and Cohort managers can chan
 
 To change the name or the days later, open it and press **Edit**.
 
-- Fall runs until spring's first day, also over the break. Type that day in before spring starts, or the page stays on fall.
+- Fall runs until spring's first day, also over the break. Type that day in before spring starts, or the cohort stays in fall. The page says so when the day is missing.
 - After spring's last day the cohort is over.
 - Only an Admin can give spring a later first day once it has started, or a cohort that's over a later last day.
 
@@ -49,11 +49,17 @@ To close an account for good, [remove it](/docs/removing-accounts).
 
 A fellow has a track for fall and one for spring, so they can switch. Pick the semester above the list. Changing one leaves the other as it is.
 
-New people are under **No track for fall yet** or **No track for spring yet**, at the top. If you're on a track's staff, tick them and press **Put in Web dev** or **Put in Data science**. To take someone out, tick them in the track.
+New people are at the top, under **No track for fall yet** or **Not decided yet** for spring. If you're on a track's staff, tick them and press **Put in Web dev** or **Put in Data science**. To take someone out, tick them in the track.
+
+Spring tracks are decided in January, and nobody gets their fall track by itself. For many people at once:
+
+1. Pick **Spring**, then press **Not decided yet** beside **Show**, to see only the ones without a track.
+2. Tick them, or press **Use a CSV file**. It needs a column called Email and one called Track.
+3. Look over how many go in each track, and press **Set the track**. Whoever has a track already keeps it.
 
 Moving someone from one track to the other takes someone who is staff of both. Or one takes them out, and the other puts them in.
 
-You can put someone in your track for spring before it starts. Until then the staff of both tracks can help them with keys, badges and teams. From spring's first day it's only the staff of their spring track.
+You can put someone in your track or on a team for spring before it starts. Until spring's first day, the staff of their fall track still look after their keys and badges. From that day on it's the staff of their spring track. A fellow who has no spring track by then can be helped by the staff of either.
 
 ## Teams
 
@@ -82,7 +88,7 @@ This list says who else belongs to the cohort. It shows on their profile, and gi
 
 Pick who works with the cohort under **Add an EPL partner**. They need an account first.
 
-- A partner sees by name only the fellows of their cohorts who use the account they pay for.
+- A partner sees by name only the fellows of their cohorts who use the backend they own.
 - Other fellows can't get that account.
 - When the cohort is over or you remove the partner, they stop seeing names. The totals stay.
 - Keys that are still on their backend keep working. Change that on [Model backends](/admin/tokens/backends).

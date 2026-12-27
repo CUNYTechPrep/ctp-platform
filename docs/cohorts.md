@@ -25,8 +25,9 @@ Every cohort has both, and `lib/semesters.ts` has every rule about them.
 | A fellow's track, sections, teams, homework | Being in it, being dropped, becoming an alum, EPL partners, mentors and staff |
 
 - **Running:** a semester runs until the next one of its cohort starts, also over the break. The first one counts before it starts. One without a first day isn't running while the other one has it
-- **Tracks:** a fellow has one for each semester, or none yet (`semester_tracks`). Changing spring never changes fall
-- **Whose fellow someone is:** the staff of their track in the running semester look after them. Before the next one starts, the staff of the track they already have for it can too. From its first day on it's only them. Without a track in the running semester they're for the staff of either. A past semester gives nobody access
+- **Tracks:** a fellow has one for each semester, or none yet (`semester_tracks`). Changing spring never changes fall. Spring's is decided in January: until then it's "Not decided yet", and nothing fills it in from fall. `lib/cohorts/track-file.ts` reads a CSV file with them, in the browser
+- **No first day for spring:** the cohort stays in fall, and its page says so
+- **Whose fellow someone is:** the staff of their track in the running semester look after them. A track or a team that's set early for spring gives its staff nothing before spring's first day (`trackGroups()` in `lib/semesters.ts`). Without a track in the running semester they're for the staff of either. A past semester gives nobody access
 - **TAs and instructors** of fall open its homework until spring starts
 - **Going back to fall** gives fall's staff, TAs and instructors their access again. So once spring has started, only an Admin can give it a later first day
 - **The address** of a semester is what a homework folder and a sections file call it. A new cohort C13 has `c13-fall` and `c13-spring`. `spring-2027` is C12's spring, from before cohorts were a year
@@ -75,7 +76,7 @@ Dropping and finishing share `lib/cohorts/pause-keys.ts`.
 partner sees ([the record](adr/2026-12-27-partners-work-with-cohorts.md)).
 
 - It's picked on the cohort's page only. An invitation or a CSV file for a partner can't have a cohort
-- A partner sees by name the fellows of their cohorts that aren't over, when they use the account the partner pays for. Others count in the totals, without a name
+- A partner sees by name the fellows of their cohorts that aren't over, when they use the account the partner owns. Others count in the totals, without a name
 - Staff can't put another fellow's key on a partner's account (`lib/cohorts/partners.ts`)
 - When a cohort ends, or a partner stops working with it, the partner still sees the totals. Keys that are on their account stay on it, and staff are told how many there are
 - The rows go, with an audit entry for each, when someone loses the role or their account closes

@@ -10,7 +10,7 @@ import { ChangeDialog } from "../change-dialog";
 import { PickBox } from "../pick-box";
 
 /** Which account is the one for Claude Code, the fellows' app keys, batches and the platform itself. */
-export function EditUses({ accounts, uses, keys, platformKey, platformAccount }: { /** Without the ones that a partner pays for. */ accounts: Backend[]; uses: Record<Use, string>; keys: KeyRow[]; platformKey: string | null; platformAccount: string | null }) {
+export function EditUses({ accounts, uses, keys, platformKey, platformAccount }: { /** Only CTP's. */ accounts: Backend[]; uses: Record<Use, string>; keys: KeyRow[]; platformKey: string | null; platformAccount: string | null }) {
   const start = { uses, key: platformKey, account: platformAccount };
   const [picked, setPicked] = useState(start);
   const options = accounts.map((one) => ({ value: one.id, text: backendName(one) }));

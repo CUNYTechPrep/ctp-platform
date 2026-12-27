@@ -268,17 +268,23 @@ says that it isn't set up, and everything else works as before.
   account of its own. With nothing picked it goes with the fellows' app keys.
   It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
   (`lib/ai/platform-key.ts`)
-- **Accounts that a partner pays for** (`partner`) are only for the keys that staff give them. The router keeps them out of
+- **Every account has one owner:** CTP, one person on staff, or one EPL partner. `ownerOf()` in `lib/ai/backends.ts` works it out from the router and
+  `backend_owners`. The router knows only whether an account is CTP's: it has `partner` for every other one, also of someone on staff
+- **An account that isn't CTP's** is only for the keys that are given to it. The router keeps it out of
   everything else, and so does `changeBackends`: before each change it asks the router how things are, and refuses one where the
   platform's own key or everyone would use such an account, also as the one to go on with
-- **Owners** (`backend_owners`) are EPL partners. `lib/ai/backend-owners.ts` is the one reader, and it checks the role, the account's
-  status and with the router that a partner still pays, every time. The rows go, with an audit entry for each, when the partner stops paying,
-  when someone loses the role and when their account closes (`lib/ai/owner-rows.ts`)
+- **Who changes what:** Admins (`router.accounts`) change CTP's and the partners'. Only the owner changes one of someone on staff, also without that
+  permission. An Admin sees it, and can give it another owner. `mayChangeBackend()` and `mayChangeOwner()` say so, and `changeBackends` and `setOwner` ask them on the server
+- **Changing the owner** (`PUT /api/admin/backend-owners`) sends the router the new state first: the old owner's limit goes, and one that isn't CTP's has no failover. With a
+  partner as the new owner, the keys of fellows outside their cohorts go back to the usual accounts. The page shows all of it before it's saved. It's one row for each account, and it counts from that day
+- **`backend_owners`** counts only while the person has the role that goes with its `kind` and an active account. The row goes, with an audit entry, when
+  someone loses the role and when their account closes (`lib/ai/owner-rows.ts`). Then the account needs an owner: it keeps its keys, gets no new ones, and
+  an Admin can only turn it off or give it an owner. Several rows for one account are from before there was one owner, and stay until staff pick one
 - **`backend_keys`** has from when to when a key used an account, and who had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
 - **An owner's page** is `/partner`. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
   fellows of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the months before start when
-  the owner was added (`backend_owners.created_at`). Never an email, a key, what one fellow
+  they became the owner (`backend_owners.created_at`). Never an email, a key, what one fellow
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
   404, the same as one that doesn't exist
 - **How much of it is used** comes from `lib/ai/account-usage.ts`, with `CLASSROOM_ROUTER_USAGE_TOKEN` and the router's usage database.
@@ -290,8 +296,7 @@ says that it isn't set up, and everything else works as before.
   then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
   the same rule as the partner's list. It says that the partner sees their name only when they do
-- The audit log has every change as `router_backend.…`, asked first and then what came of it. Changing owners is one entry, because the
-  router has nothing to do with it
+- The audit log has every change as `router_backend.…`, asked first and then what came of it. A new owner is there with the one before
 
 ### Setting the tokens of a request
 

@@ -7,13 +7,13 @@ import { readRuntimeEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-// PUT /api/admin/router-backends: staff only. Changes one of the router's accounts, which one is used for what,
+// PUT /api/admin/router-backends: Admins, and whoever on staff owns the backend. changeBackends() says who may do what. Changes one of the router's accounts, which one is used for what,
 // or which one a key uses. With ?check=1 it only says what would happen. Every router that knows this address knows that too.
 export async function PUT(request: Request) {
-  return withPermission(request, "router.accounts", async ({ db, actorId }) => {
+  return withPermission(request, "admin.open", async ({ db, actorId, who }) => {
     const parsed = backendsSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Check the name and the amounts. A name has up to 40 letters.");
     const check = isCheck(request);
-    return saveResponse(await changeBackends(db, routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_BACKENDS_TOKEN"), { actorId, check, change: parsed.data }), check);
+    return saveResponse(await changeBackends(db, routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_BACKENDS_TOKEN"), { actorId, who, check, change: parsed.data }), check);
   });
 }

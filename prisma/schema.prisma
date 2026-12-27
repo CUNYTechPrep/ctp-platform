@@ -306,13 +306,21 @@ model RouterKey {
   @@map("router_keys")
 }
 
-/// An EPL partner who pays for one of the classroom router's accounts (docs/ai.md). Read it with lib/ai/backend-owners.ts:
-/// it only counts while the person has the role and an active account.
+/// What the owner of a backend is to CTP. It goes with the role they need to stay its owner.
+enum BackendOwnerKind {
+  STAFF
+  PARTNER
+}
+
+/// Who owns one of the classroom router's accounts, when that isn't CTP (docs/ai.md). Read it with lib/ai/owner-rows.ts:
+/// it only counts while the person has the role and an active account. One row for each backend. Older ones can have
+/// several until staff pick one.
 model BackendOwner {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// The router's id for the account, like anthropic:abc. Never its key.
   backend   String
   userId    String
+  kind      BackendOwnerKind @default(PARTNER)
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -535,7 +543,7 @@ model CohortMembership {
 }
 
 /// Which cohorts an EPL partner works with. It opens nothing by itself: it limits whose names they see and
-/// which fellows can use an account they pay for (lib/cohorts/partners.ts). Apart from cohort_memberships,
+/// which fellows can use an account they own (lib/cohorts/partners.ts). Apart from cohort_memberships,
 /// so an invitation can't write it.
 model PartnerCohort {
   userId    String

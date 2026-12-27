@@ -12,9 +12,9 @@ already works out and keeps what that costs at list prices, for each account and
 ## Decision
 
 - One page, `/admin/tokens/billing`, for one calendar month in UTC.
-- Cloudflare's number comes from its billable usage API, with a token that can only read billing.
+- Cloudflare's number comes from its billable usage API, with a token that can only read billing. The page shows only Workers AI from it, because the report is about the models.
 - Anthropic's number is the sum of the router's estimates. The platform doesn't count anything itself, and it gets no Anthropic key.
-- The names say which one is a bill: "Billed by Cloudflare" and "Anthropic, from each call".
+- The names say which one is a bill: "Workers AI, billed by Cloudflare" and "Anthropic, from each call".
 - A permission of its own, `billing.view`. Admins have it, and it can be added to one person.
 - A source without an answer is never shown as $0.
 
@@ -27,6 +27,7 @@ already works out and keeps what that costs at list prices, for each account and
 
 ### Negative
 
+- Cloudflare doesn't document what Workers AI is called in its report, so we look for the name and say when we didn't find it.
 - The Anthropic number can be a little higher than the real bill: for a call that came back without its tokens, the router counts a careful guess.
 - Cloudflare's invoices can start on another day than the 1st, so the page shows the days that its charges are about.
 - Each look asks both again, and an old month is there for as long as they keep it.
