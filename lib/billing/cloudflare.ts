@@ -1,4 +1,4 @@
-// What Cloudflare bills for the whole account, from its billable usage report (docs/billing.md). Server only: the
+// What Cloudflare bills for Workers AI, from its billable usage report (docs/billing.md). Server only: the
 // token stays here, and it only reads billing. The page checks who's asking.
 
 import { z } from "zod";
@@ -20,10 +20,16 @@ const chargeSchema = z.object({
 });
 const answerSchema = z.object({ success: z.literal(true), result: z.array(chargeSchema).nullable() });
 
+/**
+ * The report is for everything on the account, and only Workers AI goes any further than this file. Cloudflare doesn't
+ * document the name it has there, so both names of a charge are looked at.
+ */
+const isWorkersAi = ({ ServiceName, ServiceFamilyName }: z.infer<typeof chargeSchema>) => [ServiceName, ServiceFamilyName ?? ""].some((name) => /^(cloudflare\s+)?workers[\s_-]*ai\b/i.test(name.trim()));
+
 export type CloudflareBill =
   | { state: "off" }
   | { state: "unavailable" }
-  | { state: "ok"; total: number; currency: string; services: { name: string; cost: number }[]; /** The days that the charges are about, both counted. Null without any charge. */ covers: { from: string; to: string } | null; /** The day of the month on which Cloudflare's invoices start. */ invoiceDay: number | null };
+  | { state: "ok"; total: number; currency: string; /** False when the report has charges, and none of them is for Workers AI. */ found: boolean; /** The days that the report has charges for, both counted. Null without any. */ covers: { from: string; to: string } | null; /** The day of the month on which Cloudflare's invoices start. */ invoiceDay: number | null };
 
 export async function readCloudflareBill(env: RuntimeEnv, month: BillingMonth, fetcher: typeof fetch = fetch): Promise<CloudflareBill> {
   const [account, token] = [stringVar(env, "CLOUDFLARE_BILLING_ACCOUNT_ID"), stringVar(env, "CLOUDFLARE_BILLING_TOKEN")];
@@ -54,21 +60,18 @@ function toBill(answer: z.infer<typeof chargeSchema>[], month: BillingMonth): Cl
   const time = (value: string) => new Date(value).getTime();
   const [start, end] = [time(`${month.from}T00:00:00Z`), time(`${month.to}T00:00:00Z`) + DAY_MS];
   const charges = answer.filter(({ ChargePeriodStart: at }) => time(at) >= start && time(at) < end);
-  const currencies = new Set(charges.map(({ BillingCurrency }) => BillingCurrency));
+  const ours = charges.filter(isWorkersAi);
+  const currencies = new Set(ours.map(({ BillingCurrency }) => BillingCurrency));
   if (currencies.size > 1) throw new Error("more than one currency");
-  const services = new Map<string, number>();
-  for (const { ServiceName, ServiceFamilyName, BilledCost } of charges) {
-    const name = ServiceName.trim() || ServiceFamilyName?.trim() || "Something without a name";
-    services.set(name, (services.get(name) ?? 0) + BilledCost);
-  }
+  if (charges.length > 0 && ours.length === 0) console.warn(`cloudflare billing: no charge for Workers AI among ${[...new Set(charges.map(({ ServiceName, ServiceFamilyName }) => `${ServiceFamilyName ?? ""}/${ServiceName}`.slice(0, 80)))].slice(0, 30).join(", ")}`);
   const starts = charges.map(({ ChargePeriodStart }) => time(ChargePeriodStart));
   const ends = charges.map(({ ChargePeriodEnd }) => time(ChargePeriodEnd));
   const latest = answer.map(({ BillingPeriodStart }) => time(BillingPeriodStart)).sort((a, b) => b - a)[0];
   return {
     state: "ok",
-    total: charges.reduce((sum, { BilledCost }) => sum + BilledCost, 0),
+    total: ours.reduce((sum, { BilledCost }) => sum + BilledCost, 0),
     currency: [...currencies][0] ?? "USD",
-    services: [...services].map(([name, cost]) => ({ name, cost })).sort((a, b) => b.cost - a.cost || a.name.localeCompare(b.name)),
+    found: ours.length > 0,
     covers: charges.length > 0 ? { from: new Date(Math.min(...starts)).toISOString().slice(0, 10), to: lastDayBefore(new Date(Math.max(...ends)).toISOString()) } : null,
     invoiceDay: latest === undefined ? null : new Date(latest).getUTCDate(),
   };

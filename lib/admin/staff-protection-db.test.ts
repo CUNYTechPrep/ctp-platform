@@ -20,6 +20,7 @@ import { adminsOnly, NOT_THEIRS, ONLY_ADMINS } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
 import { changeStaffAccess } from "./staff-service";
 import { takeOffStaff } from "./take-off-staff";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 // Other tests have Admins in the same database. This says that there are none.
 const admins = vi.hoisted(() => ({ nobodyElse: false }));
@@ -59,8 +60,8 @@ beforeAll(async () => {
   await make("owner", "EPL_PARTNER");
   await db.backendOwner.create({ data: { backend: `anthropic:p${RUN}`, userId: ids.owner! } });
   for (const [index, endsOn] of [null, new Date("2020-06-01")].entries()) {
-    const cohort = await db.cohort.create({ data: { name: `Protect ${RUN} ${index}`, slug: `protect-${RUN}-${index}`, season: "SPRING", year: 2097, endsOn } });
-    ids[`section${index}`] = (await db.section.create({ data: { cohortId: cohort.id, name: `Section ${index}`, slug: "friday" } })).id;
+    const cohort = await db.cohort.create({ data: { name: `Protect ${RUN} ${index}`, ...twoSemesters(`protect-${RUN}-${index}`), endsOn } });
+    ids[`section${index}`] = (await db.section.create({ data: { ...inSemester(cohort.id), name: `Section ${index}`, slug: "friday" } })).id;
   }
   const place = (section: string, name: string, connected: boolean) => db.sectionMember.create({ data: { sectionId: ids[section]!, githubLogin: login(name), userId: connected ? ids[name]! : null, role: "TA" } });
   await place("section0", "ta", true);
@@ -85,7 +86,7 @@ afterAll(async () => {
 describe("accounts that only an Admin changes", () => {
   const GUARDED = ["admin", "program", "ta", "waiting-ta", "owner"];
 
-  it("are staff, whoever looks after a section now, and owners of model accounts", async () => {
+  it("are staff, whoever looks after a section now, and owners of model backends", async () => {
     const found = await adminsOnly(db, Object.values(ids), NOW);
     expect(Object.keys(ids).filter((name) => found.has(ids[name]!)).sort()).toEqual([...GUARDED].sort());
     const { rows } = await listPeople(db, { q: RUN });

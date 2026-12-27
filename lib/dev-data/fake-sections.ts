@@ -3,7 +3,7 @@
 // an open week with a due date a few days away, whatever the real calendar says.
 
 import type { SectionsInput } from "../homework/sections";
-import { CURRENT_COHORT_SLUG } from "./fake-people";
+import { HOMEWORK_SEMESTER_SLUG } from "./fake-people";
 
 const HOUR = 60 * 60 * 1000;
 const NEW_YORK_HOUR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "numeric" });
@@ -27,7 +27,7 @@ export function fakeSections({ fellows, tuesdayTa, fridayTa, instructor }: Secti
   };
   const half = (odd: number) => fellows.filter((_, index) => index % 2 === odd).map((github, index) => ({ github, role: "FELLOW" as const, interviewPrep: index % 3 === 0 }));
   return {
-    cohort: CURRENT_COHORT_SLUG,
+    semester: HOMEWORK_SEMESTER_SLUG,
     sections: [
       { name: "Friday 3:00 PM", slug: "friday", classes: classes(5, [15, 0]), members: [...half(0), { github: fridayTa, role: "TA" }, { github: instructor, role: "INSTRUCTOR" }] },
       { name: "Tuesday 6:30 PM", slug: "tuesday", classes: classes(2, [18, 30]), members: [...half(1), { github: tuesdayTa, role: "TA" }, { github: instructor, role: "INSTRUCTOR" }] },

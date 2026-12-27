@@ -5,7 +5,8 @@
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import { goingOn, looksAfter } from "../going-on";
+import { goingOn } from "../going-on";
+import { looksAfter } from "../semesters";
 import { hasRole } from "../roles";
 
 type Reads = Pick<Db, "user"> | Prisma.TransactionClient;

@@ -10,7 +10,7 @@ const meta = {
   title: "Pages/Admin invitation form",
   component: InvitationForm,
   args: {
-    cohorts: [{ id: "c1", name: "Spring 2027 cohort" }],
+    cohorts: [{ id: "c1", name: "C12" }],
     organizations: [{ id: "o1", name: "Partner Co" }],
   },
   parameters: { pathname: "/admin/invitations" },

@@ -26,7 +26,7 @@ export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: Gr
 export async function loadSectionGrid(db: Db, section: ReviewSection, week: number | null, now: Date): Promise<SectionGrid> {
   const [items, classes, members] = await Promise.all([
     db.homeworkItem.findMany({
-      where: { cohort: { sections: { some: { id: section.id } } }, OR: [{ sectionId: null }, { sectionId: section.id }], versions: { some: { publishedAt: { not: null } } } },
+      where: { semesterId: section.semesterId, OR: [{ sectionId: null }, { sectionId: section.id }], versions: { some: { publishedAt: { not: null } } } },
       orderBy: [{ week: "asc" }, { position: "asc" }],
       select: { id: true, slug: true, sectionId: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } },
     }),
@@ -121,7 +121,7 @@ export type ReviewedWork = {
   hints: { tier: number; text: string }[];
 };
 
-const sectionSelect = { id: true, slug: true, cohortId: true, classSessions: { select: { week: true, startsAt: true } } } as const;
+const sectionSelect = { id: true, slug: true, semesterId: true, classSessions: { select: { week: true, startsAt: true } } } as const;
 
 /** One fellow's work, or null when it isn't there or isn't this person's to read. */
 export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissionId: string, now: Date): Promise<ReviewedWork | null> {
@@ -135,15 +135,15 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
       shareFlag: { select: { note: true } },
       version: { select: { title: true, prompt: true, appMap: true } },
-      item: { select: { week: true, kind: true, diagrams: true, cohortId: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
+      item: { select: { week: true, kind: true, diagrams: true, semesterId: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
       user: { select: { name: true, status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
     },
   });
   if (!submission) return null;
   const { item, user, version } = submission;
-  const sections = user.sectionMemberships.map(({ section }) => section).filter(({ cohortId }) => cohortId === item.cohortId);
+  const sections = user.sectionMemberships.map(({ section }) => section).filter(({ semesterId }) => semesterId === item.semesterId);
   const closed = user.status === "CLOSED";
-  const mayRead = (sectionId: string | null) => canReadSubmission(viewer, { userId: submission.userId, authorClosed: closed, cohortId: item.cohortId, sectionId, authorSections: sections });
+  const mayRead = (sectionId: string | null) => canReadSubmission(viewer, { userId: submission.userId, authorClosed: closed, semesterId: item.semesterId, sectionId, authorSections: sections });
   if (!mayRead(item.sectionId)) return null;
 
   const work = toWork(submission);
@@ -163,11 +163,11 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     submittedAt: submission.submittedAt,
     due,
     sectionSlug: section?.slug ?? null,
-    current: item.cohortId === viewer.places[0]?.cohortId,
+    current: item.semesterId === viewer.places[0]?.semesterId,
     drawn: item.diagrams !== "NONE",
     body: work.body,
     claims: work.claims,
-    entries: item.kind === "ENTRY" ? (await loadEntries(db, item.cohortId, submission.userId, mayRead)).filter(({ week }) => week !== item.week) : [],
+    entries: item.kind === "ENTRY" ? (await loadEntries(db, item.semesterId, submission.userId, mayRead)).filter(({ week }) => week !== item.week) : [],
     answers: work.answers,
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))

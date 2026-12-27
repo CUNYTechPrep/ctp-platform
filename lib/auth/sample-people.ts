@@ -4,4 +4,5 @@ export const SAMPLE_PEOPLE = [
   { email: "priya.nair@example.com", name: "Priya Nair", about: "TA, Friday section" },
   { email: "daniel.park@example.com", name: "Daniel Park", about: "TA, Tuesday section" },
   { email: "carlos.benitez@example.com", name: "Carlos Benitez", about: "Instructor and CTP staff" },
+  { email: "tomas.reyes@example.com", name: "Tomas Reyes", about: "EPL partner" },
 ] as const;

@@ -27,6 +27,8 @@ export type SessionUser = {
   /** What they may do as staff. Empty for everyone else. */
   staffRoles: StaffRole[];
   extraPermissions: Permission[];
+  /** Someone on staff who owns a model backend, so they can open the page about it. */
+  ownsBackend: boolean;
   githubLogin: string | null;
 };
 
@@ -56,6 +58,7 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
   const user = result.user as typeof result.user & { role?: unknown; extraRoles?: unknown; githubLogin?: unknown; status?: unknown };
   if (user.status !== "ACTIVE" || typeof user.role !== "string" || !isRole(user.role)) return null;
   const roles = rolesOf({ role: user.role, extraRoles: Array.isArray(user.extraRoles) ? user.extraRoles.filter((role): role is Role => typeof role === "string" && isRole(role)) : [] });
+  const [access, owns] = isOnStaff({ roles }) ? await Promise.all([db.staffAccess.findUnique({ where: { userId: user.id }, ...STAFF_ACCESS }), db.backendOwner.count({ where: { userId: user.id, kind: "STAFF" } })]) : [null, 0];
   const sessionUser: SessionUser = {
     id: user.id,
     name: user.name,
@@ -63,7 +66,8 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
     image: user.image ?? null,
     roles,
     // Better Auth doesn't know about it, so no answer of its own has it.
-    ...storedAccess(isOnStaff({ roles }) ? await db.staffAccess.findUnique({ where: { userId: user.id }, ...STAFF_ACCESS }) : null),
+    ...storedAccess(access),
+    ownsBackend: owns > 0,
     githubLogin: typeof user.githubLogin === "string" ? user.githubLogin : null,
   };
   const profile = await ensureProfile(db, sessionUser);

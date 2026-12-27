@@ -1,12 +1,15 @@
 import Link from "next/link";
 
-import { PageHeader } from "@/components/ctp/page-header";
+import { ProjectLinks } from "@/components/ctp/project-links";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
+import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
+import { TRACK_LABELS, TRACKS, type Who } from "@/lib/permissions";
+import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
 import { USUAL_SIZE } from "@/lib/teams/teams";
 
+import { CohortFrame } from "../cohort-frame";
+import { SemesterSwitch } from "../semester-switch";
 import { AddToTeam, TakeOffTeam } from "./change-team";
 import { TeamDialog } from "./team-dialog";
 
@@ -14,23 +17,20 @@ const DAY = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "A
 const LABELS = { dropped: "Dropped", alum: "Alumni" };
 
 /** The teams of one cohort, by track. Whoever looks after a track changes its teams. */
-export function TeamsView({ page }: { page: TeamsPage }) {
-  const { cohort, teams, mine } = page;
+export function TeamsView({ page, actor }: { page: TeamsPage; /** The one who looks. */ actor: Who }) {
+  const { cohort, term, running, teams, mine } = page;
   return (
-    <div className="flex flex-col gap-10">
-      <PageHeader
-        title={`Teams of ${cohort.name}`}
-        description="Who builds which project together. The staff of a track change its teams, and fellows see their own on their dashboard."
-        actions={
-          <>
-            {mine.length > 0 && <TeamDialog page={page} team={null} />}
-            <Button asChild variant="outline">
-              <Link href={`/admin/cohorts/${cohort.slug}`}>Back to {cohort.name}</Link>
-            </Button>
-          </>
-        }
-      />
-      {teams.length === 0 && <p className="text-muted-foreground">This cohort has no teams yet.</p>}
+    <CohortFrame
+      cohort={cohort}
+      actor={actor}
+      current="/teams"
+      term={term}
+      title={`Teams of ${cohort.name}`}
+      description="Who builds which project together. The staff of a track change its teams, and fellows see their own on their dashboard."
+      actions={mine.length > 0 && <TeamDialog page={page} team={null} />}
+    >
+      <SemesterSwitch path={`/admin/cohorts/${cohort.slug}/teams`} term={term} running={running} />
+      {teams.length === 0 && <p className="text-muted-foreground">There are no teams in {TERM_LABELS[term].toLowerCase()} yet.</p>}
       {TRACKS.filter((track) => teams.some((team) => team.track === track)).map((track) => (
         <section key={track} aria-labelledby={`track-${track}`} className="grid min-w-0 gap-4">
           <h2 id={`track-${track}`} className="font-heading text-xl font-semibold">{TRACK_LABELS[track]}</h2>
@@ -39,12 +39,12 @@ export function TeamsView({ page }: { page: TeamsPage }) {
           </div>
         </section>
       ))}
-    </div>
+    </CohortFrame>
   );
 }
 
 function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
-  const { id, name, track, section, project, projectUrl, members, before, keys } = team;
+  const { id, name, track, section, project, projectUrl, repoUrl, members, partners, before, keys } = team;
   const mine = page.mine.includes(track);
   const free = (page.people[track] ?? []).filter((person) => !members.some((member) => member.id === person.id));
   return (
@@ -53,7 +53,8 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
         <div className="min-w-0">
           <h3 id={`team-${id}`} className="font-heading text-lg font-semibold break-words">{name}</h3>
           <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", project || "No project yet"].join(". ")}</p>
-          {projectUrl && <a href={projectUrl} target="_blank" rel="noreferrer" className="text-sm break-all text-link underline underline-offset-4">{projectUrl}<span className="sr-only"> (opens in a new tab)</span></a>}
+          <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
+          {partners.length > 0 && <p className="text-sm break-words">EPL {partners.length === 1 ? "partner" : "partners"}: {partners.map(({ name }) => name).join(", ")}</p>}
         </div>
         {mine && <TeamDialog page={page} team={team} />}
       </div>
@@ -78,11 +79,11 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
         <div className="grid gap-1 text-sm">
           <h4 id={`keys-${id}`} className="font-medium">Router keys</h4>
           <ul aria-labelledby={`keys-${id}`} className="grid gap-1 text-muted-foreground">
-            {keys.map(({ routerId, person, left }) => (
-              <li key={routerId}>Key {routerId}, in the name of {person}{left && ". They aren't on the team now, so put someone else's name on it"}</li>
+            {keys.map(({ routerId, environment, partner }) => (
+              <li key={routerId}>{ENVIRONMENT_LABELS[environment]}: key {routerId}{partner && ". An EPL partner owns the model backend it uses"}</li>
             ))}
           </ul>
-          <Link href="/admin/tokens/keys" className="w-fit text-link underline underline-offset-4">Change or stop them on Keys</Link>
+          <Link href="/admin/tokens/keys" className="w-fit text-link underline underline-offset-4">See, change or stop them on Keys</Link>
         </div>
       )}
       {before.length > 0 && (

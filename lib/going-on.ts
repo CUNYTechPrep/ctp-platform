@@ -13,6 +13,3 @@ export const goingOn = (now: Date) => ({ OR: [{ endsOn: null }, { endsOn: { gt: 
 export const isoDay = (day: Date) => day.toISOString().slice(0, 10);
 /** The last day has come, in New York. Until then nobody can finish the cohort. */
 export const lastDayCame = ({ endsOn }: { endsOn: Date | null }, now: Date) => endsOn !== null && isoDay(endsOn) <= dayInNewYork(now);
-
-/** The sections someone looks after now, as a TA or an instructor. */
-export const looksAfter = (now: Date) => ({ role: { in: ["TA" as const, "INSTRUCTOR" as const] }, section: { cohort: goingOn(now) } });

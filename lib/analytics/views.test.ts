@@ -20,8 +20,10 @@ const client = new pg.Client({ connectionString: DATABASE_URL });
 const ONE_FELLOW = `
   insert into public.users (id, name, email, role, "updatedAt") values ('views-test', 'Views Test', 'views-test@ctp-test.example', 'FELLOW', now());
   insert into public.profiles (id, "userId", "updatedAt") values ('views-test', 'views-test', now());
-  insert into public.cohorts (id, name, slug, season, year, "updatedAt") values ('views-test', 'Views Test', 'views-test', 'SPRING', 2099, now());
-  insert into public.cohort_memberships (id, "userId", "cohortId", role, track, "updatedAt") values ('views-test', 'views-test', 'views-test', 'FELLOW', 'WEB_DEV', now());
+  insert into public.cohorts (id, name, slug, "updatedAt") values ('views-test', 'Views Test', 'views-test', now());
+  insert into public.semesters (id, "cohortId", term, slug, "updatedAt") values ('views-fall', 'views-test', 'FALL', 'views-fall', now()), ('views-spring', 'views-test', 'SPRING', 'views-spring', now());
+  insert into public.cohort_memberships (id, "userId", "cohortId", role, "updatedAt") values ('views-test', 'views-test', 'views-test', 'FELLOW', now());
+  insert into public.semester_tracks ("membershipId", "semesterId", track, "updatedAt") values ('views-test', 'views-fall', 'DATA_SCIENCE', now()), ('views-test', 'views-spring', 'WEB_DEV', now());
 `;
 
 beforeAll(async () => {
@@ -78,7 +80,10 @@ describe("analytics schema", () => {
 
   it("lets the reader join people and cohort memberships by person_id", async () => {
     const rows = await asReader(async () => (await client.query("select p.role, m.track from analytics.cohort_memberships m join analytics.people p using (person_id) where m.cohort_id = 'views-test'")).rows);
+    // The latest semester's, and once, so nobody is counted in two tracks.
     expect(rows).toEqual([{ role: "FELLOW", track: "WEB_DEV" }]);
+    const tracks = await asReader(async () => (await client.query("select s.term, t.track from analytics.semester_tracks t join analytics.semesters s using (semester_id) where t.cohort_id = 'views-test' order by s.term")).rows);
+    expect(tracks).toEqual([{ term: "FALL", track: "DATA_SCIENCE" }, { term: "SPRING", track: "WEB_DEV" }]);
   });
 
   it("puts a person_id only next to who someone is, never next to what they did or filled in", async () => {
@@ -93,6 +98,7 @@ describe("analytics schema", () => {
       experiment_assignments: "experiment_key unit_type unit_id variant assigned_on first_exposed_on",
       organization_memberships: "person_id organization_id joined_on",
       people: "person_id role roles email_verified has_github joined_on",
+      semester_tracks: "person_id cohort_id semester_id track",
     });
   });
 
@@ -100,7 +106,7 @@ describe("analytics schema", () => {
     const { rows } = await client.query<{ name: string }>(
       `select table_name || '.' || column_name as name
          from information_schema.columns
-        where table_schema = 'analytics' and (data_type like 'timestamp%' or (column_name like '%\\_id' and column_name not in ('person_id', 'unit_id', 'cohort_id', 'organization_id')))`,
+        where table_schema = 'analytics' and (data_type like 'timestamp%' or (column_name like '%\\_id' and column_name not in ('person_id', 'unit_id', 'cohort_id', 'semester_id', 'organization_id')))`,
     );
     // A flag isn't about a person.
     expect(rows.map(({ name }) => name)).toEqual(["feature_flags.updated_at"]);
@@ -110,7 +116,8 @@ describe("analytics schema", () => {
   const fellows = (count: number) => `
     insert into public.users (id, name, email, role, "updatedAt") select 'views-test-' || n, 'Views Test', 'views-test-' || n || '@ctp-test.example', 'FELLOW', now() from generate_series(1, ${count}) n;
     insert into public.profiles (id, "userId", bio, visibility, "updatedAt") select 'views-test-' || n, 'views-test-' || n, case when n <= 3 then 'Hello' end, (case when n = 1 then 'PRIVATE' else 'PLATFORM' end)::"ProfileVisibility", now() from generate_series(1, ${count}) n;
-    insert into public.cohort_memberships (id, "userId", "cohortId", role, track, "updatedAt") select 'views-test-' || n, 'views-test-' || n, 'views-test', 'FELLOW', 'WEB_DEV', now() from generate_series(1, ${count}) n;
+    insert into public.cohort_memberships (id, "userId", "cohortId", role, "updatedAt") select 'views-test-' || n, 'views-test-' || n, 'views-test', 'FELLOW', now() from generate_series(1, ${count}) n;
+    insert into public.semester_tracks ("membershipId", "semesterId", track, "updatedAt") select 'views-test-' || n, 'views-spring', 'WEB_DEV', now() from generate_series(1, ${count}) n;
     insert into public.experiment_assignments (id, "experimentKey", "unitType", "unitId", variant, "firstExposedAt") select 'views-test-' || n, 'views_test', 'PERSON', 'views-test-' || n, 'prompt', (now() at time zone 'utc') - interval '10 days' from generate_series(1, ${count}) n;
     insert into public.events (id, name, module, "actorId", "occurredAt") select 'views-test-' || n, 'core.user.signed_in', 'core', 'views-test-' || n, (now() at time zone 'utc') - interval '9 days' from generate_series(1, 2) n;
   `;

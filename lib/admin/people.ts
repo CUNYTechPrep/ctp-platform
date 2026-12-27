@@ -32,7 +32,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
         createdAt: true,
         profile: { select: { publicId: true } },
         sectionMemberships: MEMBER_ROWS,
-        _count: { select: { routerKeys: { where: { teamId: null } } } },
+        _count: { select: { routerKeys: true } },
         cohortMemberships: { orderBy: { createdAt: "asc" }, select: { droppedAt: true, cohort: { select: { name: true } } } },
       },
     }),
@@ -59,7 +59,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       keys: row._count.routerKeys,
       cohorts: row.cohortMemberships.map((m) => (m.droppedAt ? `${m.cohort.name} (dropped)` : m.cohort.name)),
       /** What staff find on the fellow's private page. Null for everyone who has none. */
-      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReviewSection(input.viewer, { id: place.sectionId, cohortId: place.cohortId }), helpUse: !place.dropped && helpSeen.has(row.id) }),
+      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReviewSection(input.viewer, { id: place.sectionId, semesterId: place.semesterId }), helpUse: !place.dropped && helpSeen.has(row.id) }),
       };
     }),
   };

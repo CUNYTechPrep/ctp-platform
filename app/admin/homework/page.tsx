@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withHomeworkReader } from "@/lib/homework/page-access";
-import { cohortsToPublish, loadManagedItems } from "@/lib/homework/publishing";
+import { semestersToPublish, loadManagedItems } from "@/lib/homework/publishing";
 
 export const metadata: Metadata = { title: "Publish homework | CTP Engineering Platform" };
 
@@ -20,9 +20,9 @@ const number = (value: number) => value.toLocaleString("en-US");
 // Instructors only. Being platform staff is not enough.
 export default async function AdminHomeworkPage() {
   const items = await withHomeworkReader("/admin/homework", async ({ viewer }, db) => {
-    const cohorts = cohortsToPublish(viewer);
-    if (cohorts.length === 0) notFound();
-    return loadManagedItems(db, cohorts);
+    const semesters = semestersToPublish(viewer);
+    if (semesters.length === 0) notFound();
+    return loadManagedItems(db, semesters);
   });
   const drafts = items.filter(({ newest }) => !newest.published).length;
 

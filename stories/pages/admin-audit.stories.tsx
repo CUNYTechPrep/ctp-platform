@@ -9,8 +9,8 @@ const names: AuditNames = {
   people: new Map([["carlos", "Carlos Benitez"], ["priya", "Priya Nair"], ["maya", "Maya Chen"], ["tomas", "Tomas Reyes"]]),
   invitations: new Map(),
   items: new Map([["item", "The longest name on the list (week 1)"]]),
-  sections: new Map([["tue", "Tuesday (Spring 2027)"]]),
-  cohorts: new Map([["spring", "Spring 2027"]]),
+  sections: new Map([["tue", "Tuesday (C12)"]]),
+  cohorts: new Map([["spring", "C12"]]),
   organizations: new Map(),
   keys: new Map([["0000000a", "Maya Chen"]]),
   outcomes: new Map([["asked-1", "happened"], ["asked-2", "refused"]]),
@@ -37,8 +37,8 @@ const areas: AuditArea[] = [
   { value: "track:WEB_DEV", label: "Web dev fellows", group: "Fellows" },
   { value: "track:DATA_SCIENCE", label: "Data science fellows", group: "Fellows" },
   { value: "cohorts", label: "All cohorts", group: "Cohorts" },
-  { value: "cohort:spring", label: "Spring 2027", group: "Cohorts" },
-  { value: "account:anthropic:abc", label: "anthropic:abc", group: "Model accounts" },
+  { value: "cohort:spring", label: "C12", group: "Cohorts" },
+  { value: "account:anthropic:abc", label: "anthropic:abc", group: "Model backends" },
 ];
 const admin = { areas, area: "", all: true };
 
@@ -85,7 +85,7 @@ export const ByModelAccount: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("About")).toHaveValue("account:anthropic:abc");
-    await expect(canvas.getByRole("group", { name: "Model accounts" })).toBeInTheDocument();
+    await expect(canvas.getByRole("group", { name: "Model backends" })).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: "Older" })).toHaveAttribute("href", "/admin/audit?area=account%3Aanthropic%3Aabc&before=1_entry");
     await expect(canvas.getByRole("link", { name: "Clear" })).toBeVisible();
   },
@@ -96,7 +96,7 @@ export const CohortManager: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/You see changes about cohorts\./)).toBeVisible();
-    await expect(within(canvas.getByLabelText("About")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Everything you can see", "All cohorts", "Spring 2027"]);
+    await expect(within(canvas.getByLabelText("About")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Everything you can see", "All cohorts", "C12"]);
     await expect(canvas.getByLabelText("Person")).toHaveAccessibleDescription(/^A name or a GitHub login/);
   },
 };

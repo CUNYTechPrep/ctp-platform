@@ -1,18 +1,26 @@
 ---
 title: Cohorts
-description: Add a cohort, say who is in it and in which track, drop a fellow, pick its EPL partners, and make its fellows alumni at the end.
+description: Add a cohort, say who is in it and in which track each semester, drop a fellow, pick its EPL partners, and make its fellows alumni at the end.
 for: staff
 ---
 
+A cohort is a full year, like C12, with a fall and a spring semester.
+
 Open [Cohorts](/admin/cohorts) and pick one. Admins and Cohort managers can change everything here except tracks. The staff of a track say who's in it.
+
+The menu beside a cohort has its pages: **Fellows**, **Teams**, **EPL partners**, **Mentors and staff**, and **Finish the cohort**. The last one is only for Admins and Cohort managers.
 
 ## Adding a cohort
 
 1. Press **Add a cohort**.
-2. Fill in the name, the season and the year. The days can wait.
+2. Type its name, like C13. The first and last day of fall and spring can wait.
 3. Press **Save**.
 
-To change the name or the days later, open it and press **Edit**. Once a cohort is over, only an Admin can give it a later last day.
+To change the name or the days later, open it and press **Edit**.
+
+- Fall runs until spring's first day, also over the break. Type that day in before spring starts, or the cohort stays in fall. The page says so when the day is missing.
+- After spring's last day the cohort is over.
+- Only an Admin can give spring a later first day once it has started, or a cohort that's over a later last day.
 
 ## Putting people in it
 
@@ -20,7 +28,7 @@ To change the name or the days later, open it and press **Edit**. Once a cohort 
 - **Someone new:** [invite them](/docs/inviting-people) and pick the cohort there.
 - **Added by mistake:** press **Remove**. Their account and their router keys stay as they are.
 
-An Admin has to do this for TAs, instructors and staff.
+An Admin has to do this for TAs and instructors. Mentors and staff have [their own list](#mentors-and-staff).
 
 Every change is in the [audit log](/admin/audit). Cohort managers can open it for cohorts.
 
@@ -33,7 +41,7 @@ Press **Drop** next to their name when they stop with CTP during the cohort. You
 - They can still sign in and read what they turned in. They can't do homework or use Claude's help.
 - If they're also a TA, an alum or something else, they keep what that gives them.
 
-A key that a [team](#teams) owns stays on, because its project uses it. The window says which team. If they shouldn't use it anymore, make the team a new key first, then turn the old one off.
+Their [team's](#teams) keys stay on, because its project uses them. If they know a key and shouldn't use it anymore, [make the team a new one](/docs/tokens#keys) first, then turn the old one off.
 
 They move to **Dropped**, at the end of the list. **Undo drop** brings everything back, with the keys that the drop paused. If a key is still paused after that, resume it on [Keys](/admin/tokens/keys).
 
@@ -41,41 +49,62 @@ To close an account for good, [remove it](/docs/removing-accounts).
 
 ## Tracks
 
-New people are under **No track yet**, at the top. If you're on a track's staff, tick them and press **Put in Web dev** or **Put in Data science**. To take someone out, tick them in the track.
+A fellow has a track for fall and one for spring, so they can switch. Pick the semester above the list. Changing one leaves the other as it is.
+
+New people are at the top, under **No track for fall yet** or **Not decided yet** for spring. If you're on a track's staff, tick them and press **Put in Web dev** or **Put in Data science**. To take someone out, tick them in the track.
+
+Spring tracks are decided in January, and nobody gets their fall track by itself. For many people at once:
+
+1. Pick **Spring**, then press **Not decided yet** beside **Show**, to see only the ones without a track.
+2. Tick them, or press **Use a CSV file**. It needs a column called Email and one called Track.
+3. Look over how many go in each track, and press **Set the track**. Whoever has a track already keeps it.
 
 Moving someone from one track to the other takes someone who is staff of both. Or one takes them out, and the other puts them in.
 
+You can put someone in your track or on a team for spring before it starts. Until spring's first day, the staff of their fall track still look after their keys and badges. From that day on it's the staff of their spring track. A fellow who has no spring track by then can be helped by the staff of either.
+
 ## Teams
 
-A team is fellows of one track who build a project together. Press **Teams** at the top of the cohort's page. The staff of a track add and change its teams.
+A team is fellows of one track who build a project together in one semester. Open **Teams** in the cohort's menu, and pick the semester. The staff of a track add and change its teams.
 
-1. Press **Add a team**. Give it a name and a track. The section, the project and its link can wait.
+1. Press **Add a team**. Give it a name and a track. The section, the project, its link and its GitHub repo can wait.
 2. Under the team, find each fellow by name and press **Add**. Someone can be on more than one team.
-3. If the project is hosted and uses a router key, [give that key to the team](/docs/tokens).
+3. If the project is hosted and uses the models, [create a key for the team](/docs/tokens#keys): one for staging and one for production.
 
-- Fellows see their own teams on their dashboard, with who else is on them.
-- **Take off** ends someone's time on the team. **Who was on it before** keeps the dates.
+- Fellows see their own teams on their dashboard, with who else is on them, and what the team's keys used and have left.
+- **Take off** ends someone's time on the team. It asks you first. **Who was on it before** keeps the dates.
+- **GitHub repo** takes the address of one repo, like `https://github.com/owner/name`. A private repo stays private: only people GitHub lets in can open it.
+- To show a team to an EPL partner, press **Edit** and pick them under **EPL partners who see it**. They see the team's name, its project with its links, and the names of who's on it now, until the cohort is over. They have to be a partner of the cohort first. Its fellows see the partner's name on their dashboard.
 - A team can have more than five people. The page only mentions it.
-- A team stays after its cohort is finished, and its keys keep working.
+- A team stays after its semester and its cohort, and its keys keep working.
+
+## Mentors and staff
+
+**Mentors and staff** in the cohort's menu says who else belongs to it. It shows on their profile, and gives them nothing they couldn't open or change before.
+
+- **Add a mentor** or **Add staff** finds people who have that role already. To give someone a role, use [People](/admin/people).
+- Admins and Cohort managers add and remove mentors. Only an Admin does it for staff.
+- **Remove** takes them off the list, and changes nothing else about their account. Someone with a class in this cohort leaves that first.
 
 ## EPL partners
 
-Pick who works with the cohort under **Add an EPL partner**. They need an account first.
+Open **EPL partners** in the cohort's menu, and pick who works with it under **Add an EPL partner**. They need an account first.
 
-- A partner sees by name only the fellows of their cohorts who use the account they pay for.
-- Other fellows can't get that account.
+- A partner sees by name only the fellows and teams of their cohorts who use the backend they own.
+- Other fellows and teams can't get that account.
 - When the cohort is over or you remove the partner, they stop seeing names. The totals stay.
-- Keys that are still on their account keep working. Change that on [Model accounts](/admin/tokens/backends).
+- Keys that are still on their backend keep working. Change that on [Model backends](/admin/tokens/backends).
 
 ## Finishing a cohort
 
-From the last day on, **Make its fellows alumni** is at the bottom of the page. It also pauses their router keys, except the ones of a team, which hosted projects use.
+From the last day on, open **Finish the cohort** in its menu and press **Make its fellows alumni**. It also pauses their router keys, except the ones of a team, which hosted projects use.
 
 People who were dropped stay dropped.
 
 1. Look over the list, and take away the tick for anyone who should stay a fellow.
 2. Look over **These router keys are paused**. If a team's project uses one, close the window and [give it to the team](/docs/tokens) first.
-3. Press **Make fellows alumni**.
+3. Type the words it shows, like **close cohort c11**.
+4. Press **Make fellows alumni**.
 
 - They keep their account, profile, badges and place in the cohort.
 - If the router doesn't confirm that every key is paused, nobody becomes an alum. Try again in a minute, and it goes on from there.

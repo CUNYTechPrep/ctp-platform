@@ -28,9 +28,9 @@ export const PERMISSIONS = {
   "data_science.staff": "Manage data science staff",
   "staff.manage": "Make someone staff, and give or take staff roles and permissions",
   "keys.staff": "Create, link and stop the router keys of staff, and of nobody in particular",
-  "billing.view": "See the billing report: what Cloudflare bills and what the calls to Anthropic cost",
+  "billing.view": "See the billing report: what Workers AI and the calls to Anthropic cost",
   "router.limits": "Set the limits for every router key",
-  "router.accounts": "Manage model accounts",
+  "router.accounts": "Manage model backends",
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
@@ -100,8 +100,11 @@ export const TRACK_LABELS: Record<TrackName, string> = { WEB_DEV: "Web dev", DAT
 export const fellowsOf = (track: TrackName): Permission => (track === "WEB_DEV" ? "web_dev.fellows" : "data_science.fellows");
 export const staffOf = (track: TrackName): Permission => (track === "WEB_DEV" ? "web_dev.staff" : "data_science.staff");
 
-/** May look after a fellow. Every track they're in has to be one's own. A fellow without a track is for the staff of either. */
-export const canLookAfter = (who: Who, tracks: readonly TrackName[]) => (tracks.length > 0 ? tracks.every((track) => can(who, fellowsOf(track))) : TRACKS.some((track) => can(who, fellowsOf(track))));
+/** May look after a fellow, from trackGroups() in lib/semesters.ts. In every group one of the tracks has to be one's own. A fellow without a track is for the staff of either. */
+export const canLookAfter = (who: Who, groups: readonly (readonly TrackName[])[]) => {
+  const known = groups.filter((group) => group.length > 0);
+  return known.length > 0 ? known.every((group) => group.some((track) => can(who, fellowsOf(track)))) : TRACKS.some((track) => can(who, fellowsOf(track)));
+};
 
 /** In addresses. */
 export const TRACK_SLUGS: Record<TrackName, string> = { WEB_DEV: "web-dev", DATA_SCIENCE: "data-science" };

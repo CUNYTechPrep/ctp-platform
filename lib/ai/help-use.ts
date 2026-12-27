@@ -8,6 +8,8 @@ import type { CodeSpend, CodeUse, ModelKey } from "./code-use";
 import { keysOf, type KeyKind } from "./router-keys";
 import { loadOwnTokens } from "./token-use";
 import type { HomeworkTokens } from "./tokens";
+import type { VoiceItem } from "./voice";
+import { loadVoiceOf } from "./voice-use";
 import { useSeenOf } from "../admin/scope";
 import { can, type Who } from "../permissions";
 
@@ -16,6 +18,7 @@ export type HelpUse = {
   own: boolean;
   limits: DayLimit[];
   tokens: HomeworkTokens[];
+  voice: VoiceItem[];
   /** Their own Claude Code keys. Null without one, "unavailable" without an answer from the router. */
   code: CodeSpend[] | "unavailable" | null;
   /** The same for their keys for the other models. */
@@ -34,7 +37,7 @@ export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: strin
   if (!(await maySeeHelpUse(db, reader, fellowId, now))) return null;
   const place = fellowPlace(await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }, now));
   if (!place) return null;
-  const [limits, tokens, mine] = await Promise.all([loadLimitsToday(db, fellowId, now), loadOwnTokens(db, place.cohortId, fellowId), keysOf(db, fellowId)]);
+  const [limits, tokens, voice, mine] = await Promise.all([loadLimitsToday(db, fellowId, now), loadOwnTokens(db, place.semesterId, fellowId), loadVoiceOf(db, place.semesterId, fellowId), keysOf(db, fellowId)]);
   const use = mine.length > 0 ? await readCodeUse() : null;
   // Only their own keys go on to the page, never the list.
   const own = <Key extends ModelKey>(keys: Key[]) => keys.filter(({ id }) => mine.some(({ routerId }) => routerId === id));
@@ -42,5 +45,5 @@ export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: strin
   const missing = (kind: KeyKind) => (mine.some((key) => key.kind === kind) ? "unavailable" : null);
   const code = found.code.length > 0 ? found.code : missing("CODE");
   const models = found.models.length > 0 ? found.models : missing("MODELS");
-  return { own: reader!.id === fellowId, limits, tokens, code, models };
+  return { own: reader!.id === fellowId, limits, tokens, voice, code, models };
 }

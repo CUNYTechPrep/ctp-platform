@@ -9,7 +9,9 @@ import { openProfile, privatePageFor } from "@/lib/people/private-page";
 import { NO_NAME } from "@/lib/profiles/name";
 import { isHttpUrl } from "@/lib/profiles/validation";
 import { VISIBILITY_SHORT, type ProfileVisibility } from "@/lib/profiles/visibility";
+import { TRACK_LABELS } from "@/lib/permissions";
 import { ROLE_LABELS, rolesOf } from "@/lib/roles";
+import { TERM_LABELS, TERMS, trackIn } from "@/lib/semesters";
 
 import { PublicProfileView } from "./profile-view";
 
@@ -64,7 +66,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       avatarSrc={avatarSrc({ avatarKey: row.avatarKey })}
       skills={row.skills}
       links={links}
-      cohorts={user.cohortMemberships.map((m) => ({ key: m.cohort.slug, name: m.cohort.name, detail: ROLE_LABELS[m.role] }))}
+      cohorts={user.cohortMemberships.map((m) => ({ key: m.cohort.slug, name: m.cohort.name, detail: [ROLE_LABELS[m.role], ...TERMS.flatMap((term) => trackIn(m, term) ? `${TERM_LABELS[term]}: ${TRACK_LABELS[trackIn(m, term)!]}` : [])].join(", ") }))}
       organizations={user.organizationMemberships.map((m) => ({
         key: m.organization.slug,
         name: m.organization.name,

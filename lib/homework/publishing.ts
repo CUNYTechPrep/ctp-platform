@@ -36,8 +36,8 @@ export type ChatTotals = {
   tokens: { averageIn: number; averageOut: number; mostIn: number; mostOut: number } | null;
 };
 
-async function loadChatTotals(db: Db, cohortIds: string[]): Promise<Map<string, ChatTotals>> {
-  const fellows = { item: { cohortId: { in: cohortIds } }, looking: false };
+async function loadChatTotals(db: Db, semesterIds: string[]): Promise<Map<string, ChatTotals>> {
+  const fellows = { item: { semesterId: { in: semesterIds } }, looking: false };
   const [messages, notCovered, tokens] = await Promise.all([
     db.chatMessage.groupBy({ by: ["itemId"], where: { ...fellows, kind: "MESSAGE" }, _count: { _all: true } }),
     db.chatMessage.groupBy({ by: ["itemId"], where: { ...fellows, notCovered: true }, _count: { _all: true } }),
@@ -62,11 +62,11 @@ async function loadChatTotals(db: Db, cohortIds: string[]): Promise<Map<string, 
 const openerSelect = { select: { versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } } as const;
 const titleOf = (opener: { versions: { title: string }[] } | null) => opener?.versions[0]?.title ?? null;
 
-export const cohortsToPublish = (viewer: HomeworkViewer) => [...new Set(newestPlaces(viewer).filter((place) => canPublish(viewer, place.cohortId)).map(({ cohortId }) => cohortId))];
+export const semestersToPublish = (viewer: HomeworkViewer) => [...new Set(newestPlaces(viewer).filter((place) => canPublish(viewer, place.semesterId)).map(({ semesterId }) => semesterId))];
 
-export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<ManagedItem[]> {
+export async function loadManagedItems(db: Db, semesterIds: string[]): Promise<ManagedItem[]> {
   const items = await db.homeworkItem.findMany({
-    where: { cohortId: { in: cohortIds } },
+    where: { semesterId: { in: semesterIds } },
     orderBy: [{ week: "asc" }, { position: "asc" }],
     select: {
       id: true,
@@ -81,7 +81,7 @@ export async function loadManagedItems(db: Db, cohortIds: string[]): Promise<Man
       submissions: { select: { status: true, _count: { select: { hints: true } } } },
     },
   });
-  const chats = await loadChatTotals(db, cohortIds);
+  const chats = await loadChatTotals(db, semesterIds);
   return items.flatMap(({ versions, submissions, section, id, opensAfter, ...item }) => {
     const newest = versions[0];
     if (!newest) return [];
@@ -115,9 +115,9 @@ export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> &
 export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, versionId: string): Promise<VersionPreview | null> {
   const version = await db.homeworkVersion.findUnique({
     where: { id: versionId },
-    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { cohortId: true, week: true, kind: true, sheetHeading: true, interviewPrep: true, opensAfter: openerSelect, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
+    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { semesterId: true, week: true, kind: true, sheetHeading: true, interviewPrep: true, opensAfter: openerSelect, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
   });
-  if (!version || !canPublish(viewer, version.item.cohortId)) return null;
+  if (!version || !canPublish(viewer, version.item.semesterId)) return null;
   return {
     versionId: version.id,
     number: version.number,

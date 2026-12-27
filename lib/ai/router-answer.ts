@@ -10,7 +10,7 @@ import { forgetBackends, getBackends, withNames } from "./router-backends";
 import { readRouterLimits } from "./router-limits";
 import type { Refused, SaveResult } from "./router-change";
 
-const CODES = { 404: "not_found", 409: "conflict", 422: "validation", 502: "unavailable", 503: "unavailable" } as const;
+const CODES = { 403: "forbidden", 404: "not_found", 409: "conflict", 422: "validation", 502: "unavailable", 503: "unavailable" } as const;
 
 /** With the backends that it doesn't fit in, when that's why. */
 export async function refusalResponse(result: Refused): Promise<Response> {
@@ -23,7 +23,7 @@ export async function saveResponse(result: SaveResult, check = false): Promise<R
   if (!check) forgetRouter();
   if (!result.ok) return refusalResponse(result);
   const { warnings } = withNames(result, result.warnings ? await getBackends() : { state: "off" });
-  return jsonResponse({ ok: true, ...(warnings ? { warnings } : {}) });
+  return jsonResponse({ ok: true, ...(warnings ? { warnings } : {}), ...(result.stops ? { stops: result.stops } : {}) });
 }
 
 export function forgetRouter(): void {

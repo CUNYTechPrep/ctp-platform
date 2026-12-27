@@ -12,8 +12,8 @@ export function AccountsLink({ backends }: { backends: Backends }) {
   return (
     <section aria-labelledby="model-accounts" className="mt-12 grid min-w-0 gap-3">
       <div>
-        <h2 id="model-accounts" className="font-heading text-xl font-semibold">Model accounts</h2>
-        <p className="max-w-prose text-muted-foreground">Where the money for the models comes from, how much there is each month, and what uses which account.</p>
+        <h2 id="model-accounts" className="font-heading text-xl font-semibold">Model backends</h2>
+        <p className="max-w-prose text-muted-foreground">Where the money for the models comes from, how much there is each month, and what uses which backend.</p>
       </div>
       {fits.length > 0 && (
         <ul className="grid gap-2 text-sm font-medium">
@@ -26,7 +26,7 @@ export function AccountsLink({ backends }: { backends: Backends }) {
       )}
       <div>
         <Button asChild variant="outline">
-          <Link href={BACKENDS_PAGE}>Open model accounts</Link>
+          <Link href={BACKENDS_PAGE}>Open model backends</Link>
         </Button>
       </div>
     </section>

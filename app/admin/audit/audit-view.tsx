@@ -63,7 +63,7 @@ function Entry({ entry: { at, parts, details, outcome } }: { entry: AuditEntry }
   );
 }
 
-const AREA_GROUPS = ["Fellows", "Cohorts", "Model accounts"] as const;
+const AREA_GROUPS = ["Fellows", "Cohorts", "Model backends"] as const;
 /** What someone who isn't an Admin reads here. */
 const seen = (areas: AuditArea[]) => new Intl.ListFormat("en", { type: "conjunction" }).format([...areas.filter(({ group }) => group === "Fellows").map(({ label }) => label.replace(/^Web|^Data/, (word) => word.toLowerCase())), ...(areas.some(({ group }) => group === "Cohorts") ? ["cohorts"] : [])]);
 
