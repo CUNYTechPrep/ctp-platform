@@ -104,7 +104,8 @@ export async function teamsToPick(db: Db, who: Who): Promise<TeamChoice[]> {
   const mine = tracksOf(who);
   if (mine.length === 0) return [];
   const rows = await db.team.findMany({ where: { track: { in: mine } }, orderBy: [{ cohort: { startsOn: { sort: "desc", nulls: "last" } } }, { cohort: { createdAt: "desc" } }, { semester: { term: "desc" } }, ...byName], select: { id: true, name: true, semester: { select: SEMESTER_NAME } } });
-  return rows.map(({ id, name, semester }) => ({ id, name, cohort: semesterName(semester) }));
+  // The semesters are read a moment after the teams, so one that was just deleted is missing.
+  return rows.flatMap(({ id, name, semester }) => (semester ? [{ id, name, cohort: semesterName(semester) }] : []));
 }
 
 /** Why this person may not give a key to that team, or null. */
