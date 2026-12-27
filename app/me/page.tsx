@@ -26,7 +26,7 @@ export default async function DashboardPage() {
   const { user, profile, viewer, data: { flagged, manages, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, userId, now }) => {
     const [teams, backendNotices, flagged, manages] = await Promise.all([
       teamsOf(db, userId, getCodeUse, getBackends, now),
-      loadBackendNotices(db, userId, { readBackends: getBackends, readUse: getCodeUse }, now),
+      loadBackendNotices(db, userId, getBackends, now),
       flaggedSections(db, viewer),
       teachesNow(db, userId, now),
     ]);

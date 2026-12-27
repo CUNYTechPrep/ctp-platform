@@ -163,18 +163,18 @@ async function loadHistory(db: Db, { backend, since, partnerId, use, now }: Abou
 
 /** For someone's own dashboard: who else than CTP or they themselves owns a backend that one of their keys uses. */
 export type BackendNotices = { /** From when on, and whether a partner can see their name. That's the same rule as the list that the partner gets. */ partner: { since: string | null; named: boolean } | null; staff: boolean; other: boolean };
-export async function loadBackendNotices(db: Db, userId: string, { readBackends, readUse }: { readBackends: () => Promise<Backends>; readUse: () => Promise<CodeUse> }, now = new Date()): Promise<BackendNotices> {
+export async function loadBackendNotices(db: Db, userId: string, readBackends: () => Promise<Backends>, now = new Date()): Promise<BackendNotices> {
   const user = await db.user.findUnique({ where: { id: userId }, select: { routerKeys: { select: { routerId: true } }, backendKeys: { where: { removedAt: null }, orderBy: { addedAt: "asc" }, select: { backend: true, routerId: true, addedAt: true } } } });
   if (!user || user.routerKeys.length === 0) return { partner: null, staff: false, other: false };
-  const use = await readUse();
-  // The router can still list a key there that's off for good.
-  const off = new Set(use.state === "ok" ? [...use.keys, ...use.models].flatMap(({ id, state }) => (state === "off" ? [id] : [])) : []);
-  const told = [...(await ownersToTell(db, userId, user.routerKeys.flatMap(({ routerId }) => (off.has(routerId) ? [] : [routerId])), readBackends))];
-  const partners = told.filter(([, { owner }]) => owner === "PARTNER");
+  const keys = user.routerKeys.map(({ routerId }) => routerId);
+  // One that's off for good doesn't use a backend anymore, also when the router still lists it there.
+  const off = await db.auditLog.findMany({ where: { action: "router_key.turned_off", targetType: "router_key", targetId: { in: keys } }, select: { targetId: true } });
+  const told = [...(await ownersToTell(db, userId, keys.filter((key) => !off.some(({ targetId }) => targetId === key)), readBackends))];
+  const partners = told.filter(([, { owner: kind }]) => kind === "PARTNER");
   const first = user.backendKeys.find((row) => partners.some(([routerId, { backend }]) => row.routerId === routerId && row.backend === backend));
   return {
     partner: partners.length > 0 ? { since: first ? dayOf(first.addedAt) : null, named: (await accountsThatSee(db, partners.map(([, { backend }]) => backend), userId, now)).size > 0 } : null,
-    staff: told.some(([, { owner }]) => owner === "STAFF"),
-    other: told.some(([, { owner }]) => owner === "OTHER"),
+    staff: told.some(([, { owner: kind }]) => kind === "STAFF"),
+    other: told.some(([, { owner: kind }]) => kind === "OTHER"),
   };
 }

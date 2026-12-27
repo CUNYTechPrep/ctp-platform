@@ -339,7 +339,7 @@ describe("which fellows they see", () => {
   };
   const GONE = "someone whose account is gone";
   const move = (who: string, cohortId: string) => db.cohortMembership.updateMany({ where: { userId: people[who]! }, data: { cohortId } });
-  const told = async (who: string) => (await loadBackendNotices(db, people[who]!, { readBackends: () => readBackends(router, served()), readUse: async () => use }, now)).partner;
+  const told = async (who: string) => (await loadBackendNotices(db, people[who]!, () => readBackends(router, served()), now)).partner;
 
   it("are the ones of their cohorts. Others still count, without a name", async () => {
     const before = await names();
@@ -397,14 +397,17 @@ describe("a team's key", () => {
 });
 
 describe("what someone is told about the backend of their key", () => {
-  const notices = (who: string, state?: Backends) => loadBackendNotices(db, people[who]!, { readBackends: async () => state ?? readBackends(router, served()), readUse: async () => use }, now);
+  const notices = (who: string, state?: Backends) => loadBackendNotices(db, people[who]!, async () => state ?? readBackends(router, served()), now);
   const NOTHING = { partner: null, staff: false, other: false };
   it("matches the partner's list", async () => {
     expect(await notices("ana")).toEqual({ ...NOTHING, partner: { since: "2027-01-15", named: true } });
     expect(await notices("ben")).toEqual({ ...NOTHING, partner: { since: null, named: true } });
     expect(await notices("cy")).toEqual({ ...NOTHING, partner: { since: "2027-02-05", named: true } });
     // Without a key of their own there's nothing to say, and neither for one that's off.
-    for (const who of ["staff", "gone", "fay", "di"]) expect(await notices(who)).toEqual(NOTHING);
+    for (const who of ["staff", "gone", "fay"]) expect(await notices(who)).toEqual(NOTHING);
+    const { id } = await writeAudit(db, { actorId: people.staff!, action: "router_key.turned_off", targetType: "router_key", targetId: key("off"), metadata: {} });
+    expect(await notices("di")).toEqual(NOTHING);
+    await db.auditLog.delete({ where: { id } });
   });
 
   it("is for whoever has such a key, also when a partner never sees their name", async () => {

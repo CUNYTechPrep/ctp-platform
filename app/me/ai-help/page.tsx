@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function OwnHelpPage() {
   const { data, frame, now } = await openPage("/me/ai-help", async (db, { reader, userId, now }) => {
-    const [use, backendNotices] = await Promise.all([loadHelpUse(db, reader, userId, now, getCodeUse), loadBackendNotices(db, userId, { readBackends: getBackends, readUse: getCodeUse }, now)]);
+    const [use, backendNotices] = await Promise.all([loadHelpUse(db, reader, userId, now, getCodeUse), loadBackendNotices(db, userId, getBackends, now)]);
     return { use, backendNotices };
   });
   return (
