@@ -25,12 +25,12 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
   const { id } = await params;
   // Set when they came from the list for a review class.
   const review = firstOf((await searchParams).review);
-  const work = await withHomeworkReader(`/homework/review/${encodeURIComponent(id)}`, async ({ viewer }, db) => (await loadReviewedWork(db, viewer, id, new Date())) ?? notFound());
+  const work = await withHomeworkReader(`/homework/review/${encodeURIComponent(id)}`, async ({ viewer, canWork }, db) => ({ ...((await loadReviewedWork(db, viewer, id, new Date())) ?? notFound()), canWork }));
   const when = work.submittedAt ? `Turned in ${formatClassTime(work.submittedAt)}.` : "Not turned in yet. This is their draft so far.";
 
   // The other pages show the newest cohort, so older work has nothing to go back to.
   const fromList = !work.own && work.sectionSlug && (review === "all" || REVIEWS.some(({ week }) => String(week) === review));
-  const back = work.closedId ? { href: `/admin/people/closed/${encodeURIComponent(work.closedId)}`, text: "What's kept of this account" } : !work.current ? null : fromList ? { href: `/homework/share?section=${work.sectionSlug}&review=${review}`, text: "Homework review" } : work.own ? { href: `/homework/week/${work.week}`, text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
+  const back = work.closedId ? { href: `/admin/people/closed/${encodeURIComponent(work.closedId)}`, text: "What's kept of this account" } : !work.current ? null : fromList ? { href: `/homework/share?section=${work.sectionSlug}&review=${review}`, text: "Homework review" } : work.own && !work.canWork ? { href: "/me#homework-feed", text: "Your dashboard" } : work.own ? { href: `/homework/week/${work.week}`, text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
 
   return (
     <div>

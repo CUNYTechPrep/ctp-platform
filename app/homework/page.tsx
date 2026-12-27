@@ -21,10 +21,11 @@ export const dynamic = "force-dynamic";
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
   const picked = firstOf((await searchParams).section);
-  const { place, sections, inSection, canWork, weeks, login, reviews, tokens } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
+  const { place, droppedOut, sections, inSection, canWork, weeks, login, reviews, tokens } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
     const publishes = cohortsToPublish(viewer);
     return {
     place,
+    droppedOut: viewer.droppedOut,
     sections,
     inSection,
     canWork,
@@ -42,8 +43,8 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
         <PageHeader title="Homework" />
         <EmptyState
           icon={<NotebookPen aria-hidden="true" />}
-          title="You're not in a section yet"
-          body={login ? `Homework shows up here once your section has your GitHub login, ${login}. Ask your instructor to check it.` : "Homework is for people who sign in with GitHub. Sign in that way, or ask your instructor."}
+          title={droppedOut ? "You're not in a cohort right now" : "You're not in a section yet"}
+          body={droppedOut ? "What you turned in is on your dashboard." : login ? `Homework shows up here once your section has your GitHub login, ${login}. Ask your instructor to check it.` : "Homework is for people who sign in with GitHub. Sign in that way, or ask your instructor."}
         />
       </div>
     );

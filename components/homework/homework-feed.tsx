@@ -79,7 +79,7 @@ function Group({ title, items, rest }: { title: string; items: FeedItem[]; rest:
 }
 
 /** A fellow's homework: what's still to do, then what's turned in. A page only has it for that fellow and the people who read their work. */
-export function HomeworkFeed({ feed: { own, todo, items } }: { feed: Feed }) {
+export function HomeworkFeed({ feed: { own, todo, items, dropped } }: { feed: Feed }) {
   return (
     <section aria-labelledby="homework-feed" className="grid gap-4">
       <div>
@@ -91,9 +91,9 @@ export function HomeworkFeed({ feed: { own, todo, items } }: { feed: Feed }) {
           {own ? "Nobody but you, your TA and your instructors can see this." : "Nobody but this fellow, their TA and the instructors can see this."}
         </p>
       </div>
-      {todo.length + items.length === 0 && <p className="text-muted-foreground">No homework yet.</p>}
+      {todo.length + items.length === 0 && <p className="text-muted-foreground">{dropped ? "Nothing was turned in." : "No homework yet."}</p>}
       <Group title="To do" items={todo} rest="More to do" />
-      <Group title="Turned in and excuses" items={items} rest="Earlier homework" />
+      <Group title={dropped ? "Turned in" : "Turned in and excuses"} items={items} rest="Earlier homework" />
     </section>
   );
 }

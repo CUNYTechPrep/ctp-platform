@@ -5,7 +5,7 @@
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import { canReadSubmission, fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkViewer } from "./access";
+import { canReadSubmission, loadHomeworkViewer, placeToRead, reviewSections, type HomeworkViewer } from "./access";
 import { openTo, progressOf, type Progress } from "./fellow";
 import type { HomeworkKindName } from "./problem-files";
 import { hasItem } from "./share-state";
@@ -27,7 +27,7 @@ export type FeedItem = {
   /** On an answer that was picked to share in class: the note the fellow has with it. */
   shared: { note: string } | null;
 };
-export type HomeworkFeed = { /** Whether it's the reader's own. */ own: boolean; /** Assigned and not turned in, the first one due first. */ todo: FeedItem[]; /** Turned in or asked about, newest first. */ items: FeedItem[] };
+export type HomeworkFeed = { /** Whether it's the reader's own. */ own: boolean; /** Assigned and not turned in, the first one due first. */ todo: FeedItem[]; /** Turned in or asked about, newest first. */ items: FeedItem[]; /** They were dropped, so nothing is left to do and nothing can change. */ dropped?: boolean };
 
 const EXCUSE = { ASKED: "excuse-asked", APPROVED: "excused", DECLINED: "not-excused" } as const;
 
@@ -36,12 +36,14 @@ async function feedFor(db: Db, viewer: HomeworkViewer, fellowId: string) {
   const own = viewer.userId === fellowId;
   // Most people are neither, so nothing more is looked up for them.
   if (!own && !viewer.places.some(({ role }) => role !== "FELLOW")) return null;
-  const place = fellowPlace(own ? viewer : await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }));
+  const place = placeToRead(own ? viewer : await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }));
   // A closed account is in no section, so it has no feed.
   if (!place) return null;
   const { cohortId, sectionId } = place;
   const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, authorClosed: false, cohortId, sectionId: itemSectionId, authorSections: [{ id: sectionId, cohortId }] });
-  const where: Prisma.HomeworkItemWhereInput = { cohortId, OR: [{ submissions: { some: { userId: fellowId, status: "SUBMITTED" } } }, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] };
+  const turnedIn = { submissions: { some: { userId: fellowId, status: "SUBMITTED" as const } } };
+  // After a drop there's only what they turned in, and nothing is open.
+  const where: Prisma.HomeworkItemWhereInput = { cohortId, ...(place.dropped ? turnedIn : { OR: [turnedIn, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] }) };
   return { own, place, mayRead, where };
 }
 
@@ -86,7 +88,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
     db.homeworkItem.findMany({ where: { ...openTo(place, fellowId), id: { in: rows.map(({ id }) => id) } }, select: { id: true } }),
     own ? [] : reviewSections(db, viewer),
   ]);
-  const opens = new Set(open.map(({ id }) => id));
+  const opens = new Set(place.dropped ? [] : open.map(({ id }) => id));
 
   const todo: FeedItem[] = [];
   // From the last one, so of two at the same moment the later homework is first.
@@ -101,7 +103,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
       const due = dueAt(classes.filter((date) => date.sectionId === itsSection), item.week);
       const late = progressOf({ submission, excuse, due, now }) === "turned-in-late";
       // Someone who doesn't have this homework anymore doesn't see the flag on it either.
-      const shared = submission.shareFlag && hasItem(item.sectionId, [{ id: sectionId }]) ? { note: submission.shareFlag.note } : null;
+      const shared = !place.dropped && submission.shareFlag && hasItem(item.sectionId, [{ id: sectionId }]) ? { note: submission.shareFlag.note } : null;
       return [{ ...about, state: late ? "turned-in-late" : "turned-in", at: submission.submittedAt, href: page ?? `/homework/review/${submission.id}`, shared }];
     }
     const section = sections.find(({ id }) => id === itsSection);
@@ -118,5 +120,5 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
   });
   const time = ({ at }: FeedItem, none: number) => at?.getTime() ?? none;
   // Both sorts keep the order from above for two at the same moment.
-  return { own, todo: todo.sort((a, b) => time(a, Number.MAX_SAFE_INTEGER) - time(b, Number.MAX_SAFE_INTEGER)), items: items.sort((a, b) => time(b, 0) - time(a, 0)) };
+  return { ...(place.dropped ? { dropped: true } : {}), own, todo: todo.sort((a, b) => time(a, Number.MAX_SAFE_INTEGER) - time(b, Number.MAX_SAFE_INTEGER)), items: items.sort((a, b) => time(b, 0) - time(a, 0)) };
 }

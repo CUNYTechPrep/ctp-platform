@@ -6,8 +6,10 @@
 import { cache } from "react";
 import { forbidden } from "next/navigation";
 
+import { isDroppedOut } from "@/lib/cohorts/dropped";
 import { readRuntimeEnv } from "@/lib/env";
 import { inProgram, loadHomeworkViewer } from "@/lib/homework/access";
+import { isOnStaff } from "@/lib/permissions";
 import { runnerChecksOn } from "./runner-checks";
 import { getSession, requireUser, withViewer } from "./session";
 
@@ -15,8 +17,12 @@ import { getSession, requireUser, withViewer } from "./session";
 export const isInProgram = cache(async (): Promise<boolean> => {
   const session = await getSession();
   if (!session) return false;
-  if (inProgram(session.user.roles, null)) return true;
-  return withViewer(async (viewer, db) => viewer !== null && inProgram(viewer.user.roles, await loadHomeworkViewer(db, viewer.user)));
+  if (isOnStaff(session.user)) return true;
+  return withViewer(async (viewer, db) => {
+    if (!viewer) return false;
+    if (viewer.user.roles.includes("FELLOW") && !(await isDroppedOut(db, viewer.user.id))) return true;
+    return inProgram(viewer.user.roles, await loadHomeworkViewer(db, viewer.user));
+  });
 });
 
 /** For the design system: sign-in when signed out, and a 403 for everyone who isn't in the program. */

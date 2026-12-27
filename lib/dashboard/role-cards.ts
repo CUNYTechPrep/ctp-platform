@@ -27,13 +27,16 @@ const CARDS: Record<Role, Omit<RoleCard, "key" | "title">> = {
   EPL_PARTNER: { about: "The Claude account you pay for, and the people in CTP.", links: [{ href: "/partner", text: "Your Claude account" }, DIRECTORY, HELP] },
 };
 
+/** For a fellow who was dropped. */
+const DROPPED: Omit<RoleCard, "key" | "title"> = { about: "You're not in a cohort right now. What you turned in stays here, and you can still read it.", links: [HELP] };
+
 export function roleCards(roles: readonly Role[], viewer: HomeworkViewer): RoleCard[] {
   const places = viewer.places.length > 0 ? newestPlaces(viewer) : [];
   const teaches = places.some(({ role }) => role === "INSTRUCTOR");
   const assists = places.filter(({ role }) => role === "TA");
   const review = { href: "/homework/review", text: "Who turned in what" };
   return [
-    ...roles.map((role) => ({ key: role, title: ROLE_LABELS[role], ...CARDS[role] })),
+    ...roles.map((role) => ({ key: role, title: ROLE_LABELS[role], ...(role === "FELLOW" && viewer.droppedOut ? DROPPED : CARDS[role]) })),
     ...(teaches ? [{ key: "INSTRUCTOR", title: "Instructor", about: "Every section of your cohort.", links: [review, { href: "/admin/homework", text: "Publish homework" }] }] : []),
     ...(assists.length > 0 && !teaches ? [{ key: "TA", title: "TA", about: `The fellows in ${assists.map(({ sectionName }) => sectionName).join(" and ")}.`, links: [review] }] : []),
   ];

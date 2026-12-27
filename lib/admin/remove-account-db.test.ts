@@ -307,7 +307,7 @@ describe("a closed account", () => {
     expect(await upload((looked as { seen: string }).seen)).toMatchObject({ ok: true, saved: true });
     expect(await changeRoles(db, { actorId: ids.staff!, userId: ids.ana!, from: ["FELLOW", "ALUMNI"], to: ["STAFF"], source: "admin" })).toMatchObject({ ok: false, status: 409 });
     expect(await changeBadge(db, { actorId: ids.staff!, userId: ids.ana!, change: { kind: "TPM", give: true } })).toMatchObject({ ok: false, status: 409 });
-    expect(await saveSections(db, sectionsFile())).toEqual({ ok: true, leftOut: [login("ana")], lookedUp: [] });
+    expect(await saveSections(db, sectionsFile())).toEqual({ ok: true, leftOut: [login("ana")], dropped: [], lookedUp: [] });
     expect(await db.sectionMember.count({ where: { githubLogin: login("ana") } })).toBe(0);
     expect(await db.cohortMembership.count({ where: { userId: ids.ana! } })).toBe(0);
   });

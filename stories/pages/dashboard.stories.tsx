@@ -91,3 +91,20 @@ export const Partner: Story = {
     await expect(canvasElement).not.toHaveTextContent(/homework/i);
   },
 };
+
+/** They can read what they turned in, and there's nothing left to do. */
+export const Dropped: Story = {
+  args: {
+    cards: roleCards(["FELLOW"], { ...viewer("FELLOW"), droppedOut: true }),
+    homework: { own: true, dropped: true, todo: [], items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE", state: "turned-in", at: new Date("2027-02-03T17:00:00Z"), href: "/homework/review/a", shared: null }] },
+    agentLogs: null,
+    helpUse: null,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^You're not in a cohort right now/)).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "Homework" })).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: "To do" })).toBeNull();
+    await expect(canvas.getByRole("link", { name: "The longest name on the list" })).toHaveAttribute("href", "/homework/review/a");
+  },
+};
