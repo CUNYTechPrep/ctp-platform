@@ -20,6 +20,7 @@ storage := {
 	"kv_namespaces": "id",
 	"r2_buckets": "bucket_name",
 	"vectorize": "index_name",
+	"analytics_engine_datasets": "dataset",
 }
 
 deny contains msg if {

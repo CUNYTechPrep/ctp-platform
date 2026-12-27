@@ -45,6 +45,14 @@ test_production_with_a_local_bucket if count(after("/env/production/r2_buckets/0
 
 test_one_vectorize_index_for_both if count(after("/env/staging/vectorize/0/index_name", "search")) == 1
 
+test_one_analytics_dataset_for_both if {
+	found := wrangler.deny with input as json.patch(good, [
+		{"op": "add", "path": "/env/staging/analytics_engine_datasets", "value": [{"binding": "USAGE", "dataset": "usage"}]},
+		{"op": "add", "path": "/env/production/analytics_engine_datasets", "value": [{"binding": "USAGE", "dataset": "usage"}]},
+	])
+	count(found) == 1
+}
+
 test_a_second_binding_is_checked_too if count(after("/env/staging/kv_namespaces/-", {"binding": "MORE", "id": "2"})) == 1
 
 test_one_worker_name_for_both if count(after("/env/staging/name", "app")) == 1
