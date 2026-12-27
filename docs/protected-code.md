@@ -97,6 +97,13 @@ await db.user.findMany({ omit: { email: false } }); // everything, and needs Rya
 
 - **So you only need a review when you ask for one.** The types leave them out too, so code that needs an email doesn't build until it says so.
 - **In `omit`, only `true` leaves a field out.** With `undefined`, Prisma gives it back, so the check counts that as asking.
+- **Write out what a query asks for,** right there or in a `const` that nothing changes. When the check can't see it, it asks for a review:
+
+  ```ts
+  const NAMES = { id: true, name: true } satisfies Prisma.UserSelect;
+  await db.user.findMany({ select: NAMES }); // fine
+  await db.user.findMany(args); // needs Ryan when args comes from somewhere else
+  ```
 - **Raw SQL knows nothing about it.** Every new or changed raw query needs Ryan.
 - **A table that's `@protected` as a whole** is as before: each new use needs Ryan.
 - **There's no list to keep.** `pnpm db:generate` takes it from the marks (`scripts/protected-fields.mjs`). `lib/db.ts` has the app's client, and

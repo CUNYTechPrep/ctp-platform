@@ -17,5 +17,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = new URL("../", import.meta.url);
   const fields = protectedFields(readFileSync(new URL(SCHEMA, root), "utf8"));
   mkdirSync(new URL("generated/", root), { recursive: true });
-  writeFileSync(new URL("generated/protected-fields.ts", root), `// Written by scripts/protected-fields.mjs from the marks in prisma/schema.prisma. Don't change it here.\nexport const PROTECTED_FIELDS = ${JSON.stringify(fields, null, 2)} as const;\n`);
+  // Frozen, inside too, so nothing changes it while the app runs.
+  const lines = Object.entries(fields).map(([table, each]) => `  ${table}: Object.freeze(${JSON.stringify(each)} as const),`);
+  writeFileSync(new URL("generated/protected-fields.ts", root), `// Written by scripts/protected-fields.mjs from the marks in prisma/schema.prisma. Don't change it here.\nexport const PROTECTED_FIELDS = Object.freeze({\n${lines.join("\n")}\n});\n`);
 }

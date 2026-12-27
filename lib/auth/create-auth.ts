@@ -91,6 +91,7 @@ const GIVES_BACK = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "fin
 /**
  * Better Auth reads whole accounts, and has no way to name a field. So its own queries on them ask for the email. It's the
  * same connection, and nobody else gets this client. Sessions, sign-in accounts and links have no fields that are left out.
+ * Keep `advanced.database.joins` off: it reads the account through its session, and that comes without the email.
  */
 const withEmails = (db: Db) =>
   db.$extends({
