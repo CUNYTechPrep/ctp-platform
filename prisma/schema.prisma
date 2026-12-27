@@ -1232,7 +1232,7 @@ model ExcuseRequest {
   @@map("excuse_requests")
 }
 
-/// A TA or an instructor picked this answer to share in a homework review class.
+/// A TA or an instructor picked this answer to share in class.
 /// The fellow who wrote it sees the flag and the note. Other fellows don't.
 model ShareFlag {
   id           String   @id @default(cuid())

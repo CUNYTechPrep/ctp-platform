@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
-import { DrawingDemo, HintsDemo, InterviewerDemo } from "@/components/docs/demos";
+import { DrawingDemo, HintsDemo, InterviewerDemo, OneChatDemo } from "@/components/docs/demos";
 import { Stories } from "@/components/docs/story-examples";
 import { ColorTokens, RoleColors, TypeScale } from "@/components/docs/tokens";
 import { ExcuseExample, GridExample, StatusList } from "@/components/docs/examples";
@@ -26,6 +26,7 @@ export const docsComponents = {
   HintsDemo,
   DrawingDemo,
   InterviewerDemo,
+  OneChatDemo,
   Stories,
   ColorTokens,
   RoleColors,

@@ -118,7 +118,7 @@ erDiagram
 | `voice_uses` | That the interviewer read a reply out loud or listened to a question, with its counts: characters and credits, or seconds and an estimated cost. Null is not reported. Never the audio or a word of it. Not in an analytics view. |
 | `ai_tries` | How often someone asked Haiku on their last day of doing so, answered or not: a number and the day. One row for each person, for the limit of tries. Never in an analytics view. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
-| `share_flags` | An answer picked to share in a homework review class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
+| `share_flags` | An answer picked to share in class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
 
 Conventions: ids are `cuid()` strings, except in `router_keys` (a UUID) and `ai_tries` (the person); table names are snake_case plurals
 (`@@map`); most tables have `createdAt`, and `updatedAt` when rows change.

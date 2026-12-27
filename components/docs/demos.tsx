@@ -4,7 +4,7 @@
 // answers written here in place of a server. Nothing in this file may make a
 // request, and nobody's homework goes in it: the snack vote isn't a problem we give.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { DemoPlayer } from "@/components/docs/demo-player";
 import { pause, type Step } from "@/components/docs/demo-steps";
@@ -12,12 +12,15 @@ import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
 import { HintPanel } from "@/components/homework/hint-panel";
 import { InterviewChat } from "@/components/homework/interview-chat";
-import type { Press, Talk } from "@/components/homework/use-interview";
+import { useChatDrawing, type Desk } from "@/components/homework/use-chat-drawing";
+import type { Talk } from "@/components/homework/use-interview";
+import type { KeptChat } from "@/components/homework/use-kept-chat";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Diagram } from "@/lib/homework/diagram";
 import type { HintState } from "@/lib/homework/hints";
-import type { ChatLine, Interview } from "@/lib/homework/interview-state";
+import type { ChatLine, Interview, Say } from "@/lib/homework/interview-state";
+import { mergeChat } from "@/lib/homework/kept-chat";
 
 const THINKING_MS = 700;
 
@@ -91,26 +94,32 @@ const DRAWING_STEPS: Step[] = [
 
 export const DrawingDemo = () => <DemoPlayer title="Describing a drawing" steps={DRAWING_STEPS} scene={DrawingScene} />;
 
-const START: Interview = { hints: [], sent: 0, out: null, common: null, stuck: null, done: null, next: "question", closed: false };
-const REPLIES: Record<Press["action"], { theirs: Pick<ChatLine, "kind" | "text">; reply: Omit<ChatLine, "position"> }> = {
+const START: Interview = { hints: [], sent: 0, out: null, common: null, stuck: null, done: null, closed: false };
+const REPLIES: Record<Say["action"], { theirs: Pick<ChatLine, "kind" | "text">; reply: Omit<ChatLine, "position"> }> = {
   message: { theirs: { kind: "MESSAGE", text: "" }, reply: { kind: "ANSWER", text: "Yes, two snacks can tie. Then give back both of them.", tier: null } },
   stuck: { theirs: { kind: "STUCK", text: "I'm stuck." }, reply: { kind: "HINT", text: HINTS[0]!.text, tier: 1 } },
   done: { theirs: { kind: "DONE", text: "I'm done." }, reply: { kind: "CLOSING", text: "What does your plan do when nobody votes?", tier: null } },
 };
 
+/** It comes after their answer to the first one, and starts from it. */
+const SECOND = { kind: "CLOSING" as const, text: "You count each vote once. What does that cost when the whole school votes?", tier: null };
+
+const LAST = { kind: "CLOSING" as const, text: "That's both of my questions. Thanks for talking it through. Look over your work once more, and turn it in when you're ready.", tier: null };
+
 function InterviewScene() {
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [sending, setSending] = useState(false);
   const sent = lines.filter(({ kind }) => kind === "MESSAGE").length;
+  const asked = lines.filter(({ kind }) => kind === "CLOSING").length;
   const talk: Talk = {
-    interview: { ...START, sent },
+    interview: { ...START, sent, done: asked === 0 ? null : asked < 3 ? "answer" : "finished" },
     lines,
     kept: { lines, ready: true, stays: true, add: () => {}, clear: () => setLines([]) },
     sending,
     problem: null,
     help: null,
     say: async (what) => {
-      const { theirs, reply } = REPLIES[what.action];
+      const { theirs, reply } = what.action === "message" && asked === 2 ? { theirs: REPLIES.message.theirs, reply: LAST } : what.action === "message" && asked === 1 ? { theirs: REPLIES.message.theirs, reply: SECOND } : REPLIES[what.action];
       setSending(true);
       await pause(THINKING_MS);
       setLines((now) => [...now, { ...theirs, text: what.action === "message" ? what.text : theirs.text, position: now.length + 1, tier: null }, { ...reply, position: now.length + 2 }]);
@@ -128,6 +137,57 @@ const INTERVIEW_STEPS: Step[] = [
   { says: "Press Send, and you get an answer about the problem.", press: "Send" },
   { says: "Press I'm stuck for a hint. It's the same four hints, in the same order.", press: "I'm stuck" },
   { says: "Press I'm done for a closing question. This doesn't turn anything in.", press: "I'm done" },
+  { says: "Answer it.", type: "Then nobody wins. I count each vote once and say so", into: "Your message" },
+  { says: "Press Send. The last question comes by itself, and it starts from what you said.", press: "Send" },
+  { says: "Answer that one too.", type: "One look at each vote, so it grows with the school", into: "Your message" },
+  { says: "Press Send. That's the end, and you can still ask something.", press: "Send" },
 ];
+
+const BOTH = "a books table with title. Can a book have two authors?";
+
+function OneChatScene() {
+  const [lines, setLines] = useState<ChatLine[]>([]);
+  const [drawing, setDrawing] = useState(NOTHING_DRAWN);
+  const [sending, setSending] = useState(false);
+  const replace = useRef<((diagram: Diagram, said: string) => void) | null>(null);
+  const kept: KeptChat = { lines, ready: true, stays: true, add: (said) => setLines((now) => mergeChat(now, said)), clear: () => setLines([]) };
+  const desk: Desk = {
+    drawings: [{ key: 0, title: "", diagram: drawing }],
+    open: 0,
+    setOpen: () => {},
+    system: false,
+    ask: async () => {
+      await pause(THINKING_MS);
+      return { changes: [{ ...NOTHING, do: "add_table", table: "books", columns: ["title"] }], leftOut: false };
+    },
+    replace: (_key, diagram, said) => replace.current?.(diagram, said),
+  };
+  const chat = useChatDrawing(desk, { lines, kept, userId: "demo", itemId: "demo" });
+  const say = async (what: Say) => {
+    if (what.action !== "message") return false;
+    setSending(true);
+    await pause(THINKING_MS);
+    const said: ChatLine[] = [{ position: lines.length + 1, kind: "MESSAGE", text: what.text, tier: null }, { position: lines.length + 2, kind: "ANSWER", text: "It can. Some have three.", tier: null }];
+    kept.add(said, true);
+    setSending(false);
+    void chat?.draw(said, 1);
+    return true;
+  };
+  return (
+    <div className="grid gap-6">
+      <InterviewChat title="Example" opening={<p>A library wants to find its books. Draw the tables.</p>} talk={{ interview: { ...START, sent: lines.length / 2 }, lines, kept, sending, problem: null, help: null, say }} changed={false} drawing={chat} />
+      <DiagramEditor initial={NOTHING_DRAWN} kinds={["table"]} label="Example diagram" onChange={setDrawing} onReady={(put) => void (replace.current = put)} />
+    </div>
+  );
+}
+
+const ONE_CHAT_STEPS: Step[] = [
+  { says: "Say what's in your design. You can ask something in the same message.", type: BOTH, into: "Your message" },
+  { says: "Press Send. You get an answer, and what you said is drawn under it.", press: "Send" },
+  { says: "Press Use this, and the table goes in your drawing. Undo takes it back.", press: "Use this" },
+];
+
+/** A design problem with an interviewer: one chat that draws and answers. */
+export const OneChatDemo = () => <DemoPlayer title="Drawing in the interviewer's chat" steps={ONE_CHAT_STEPS} scene={OneChatScene} />;
 
 export const InterviewerDemo = () => <DemoPlayer title="Talking with the interviewer" steps={INTERVIEW_STEPS} scene={InterviewScene} />;

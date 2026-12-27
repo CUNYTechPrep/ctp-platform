@@ -44,12 +44,19 @@ export const Empty: Story = {
 };
 
 export const TwoDiagrams: Story = {
-  parameters: { about: "One drawing. Press Add another diagram for the next one, up to five." },
+  parameters: { about: "One drawing. Press Add another diagram for the next one, up to five. Each has its own tab." },
   args: { initial: [answer] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Add another diagram" }));
-    await expect(canvas.getByRole("region", { name: "Diagram 2" })).toBeInTheDocument();
+    // The new one opens.
+    await expect(canvas.getByRole("tab", { name: /^Diagram 2/ })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getAllByLabelText("Title").filter((box) => box.checkVisibility())).toHaveLength(1);
+    await userEvent.keyboard("{Tab}");
+    canvas.getByRole("tab", { name: /^Diagram 2/ }).focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title}` })).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{ArrowRight}");
     await expect(onChange.mock.lastCall![0]).toHaveLength(2);
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 2" }));
     await expect(onChange.mock.lastCall![0]).toEqual([answer]);
@@ -71,13 +78,15 @@ export const KeepsTheChats: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const second = within(canvas.getByRole("region", { name: "Diagram 2" }));
+    await expect(await canvas.findByText("a pets table")).toBeVisible();
+    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 2: Another way" }));
+    const second = within(canvas.getByRole("tabpanel", { name: "Diagram 2: Another way" }));
     await expect(await second.findByText("a vets table")).toBeVisible();
-    await expect(canvas.getByText("a pets table")).toBeVisible();
     await userEvent.type(second.getByLabelText("What to draw"), "a visits table{Enter}");
     await waitFor(() => expect(keptTexts()).toEqual([["a pets table"], ["a vets table", "a visits table"]]));
 
     // Without the first drawing, the other one is the first, and its chat goes along.
+    await userEvent.click(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title}` }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
     await waitFor(() => expect(keptTexts()).toEqual([["a vets table", "a visits table"]]));
     await expect(canvas.getByText("a vets table")).toBeVisible();

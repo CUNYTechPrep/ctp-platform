@@ -26,6 +26,8 @@ This is a filter and not a lock, except for `program`: those pages answer 403 to
 anyone signed in. Never put a real person, a real homework problem, a hint or a secret in one.
 Link only to pages that the same readers have in their menu. A test checks that.
 
+Running text is `max-w-reading` wide (`app/globals.css`), about 68 characters a line. Demos and examples get the whole column.
+
 ## Examples and demos
 
 A page can use what `components/docs/docs-text.tsx` lists, by name: `<StatusList />`.

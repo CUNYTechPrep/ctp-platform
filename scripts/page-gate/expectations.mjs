@@ -40,7 +40,8 @@ const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
 export const PAGES = {
   "/": {
-    variants: [{ name: "home", path: "/", matrix: ALL_COMBOS, expect: everyone(page()) }],
+    // The sign-in, and there's no home page: a signed-in viewer is sent on to their dashboard.
+    variants: [{ name: "the start of the platform", path: "/", matrix: ALL_COMBOS, expect: { "signed-out": page(), fellow: redirect("/me"), partner: redirect("/me"), staff: redirect("/me") } }],
   },
   "/sign-in": {
     variants: [
@@ -239,9 +240,9 @@ export const PAGES = {
   },
   "/homework/share": {
     variants: [
-      { name: "the next review class", path: "/homework/share", expect: REVIEWERS_ONLY },
-      { name: "what's flagged for week 3", path: "/homework/share?section=friday&review=3", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
-      { name: "a week without a review class", path: "/homework/share?review=5", expect: NOBODY_FINDS_IT },
+      { name: "what's flagged to share", path: "/homework/share", expect: REVIEWERS_ONLY },
+      { name: "flagged interview problems", path: "/homework/share?section=friday&kind=problems", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a link from when the list went by review class", path: "/homework/share?review=3", expect: REVIEWERS_ONLY },
     ],
   },
   "/admin/homework": {
@@ -288,7 +289,7 @@ export const APIS = [
     path: "/api/auth/sign-in/magic-link",
     expect: everyone(status(400)),
   },
-  // The gate sends no form, so this ends on the sign-in page, or on the home page for someone who's signed in.
+  // The gate sends no form, so this ends on the sign-in page, or on the dashboard for someone who's signed in.
   { route: "/api/sign-in-link", method: "POST", path: "/api/sign-in-link", expect: everyone(status(303)) },
   {
     route: "/api/dev/outbox",

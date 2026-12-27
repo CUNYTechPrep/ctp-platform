@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
-import { DrawingDemo, HintsDemo, InterviewerDemo } from "@/components/docs/demos";
+import { DrawingDemo, HintsDemo, InterviewerDemo, OneChatDemo } from "@/components/docs/demos";
 import { DemoPlayer } from "@/components/docs/demo-player";
 
 /** Demos on the help pages never reach a server, so any request at all fails the story. */
@@ -59,9 +59,20 @@ export const Interviewer: Story = {
   play: async ({ canvasElement }) => {
     const kept = JSON.stringify(localStorage);
     const canvas = await stepThrough(canvasElement);
-    await waitFor(() => expect(canvas.getByText("What does your plan do when nobody votes?")).toBeInTheDocument(), { timeout: 3_000 });
+    await waitFor(() => expect(canvas.getByText(/^That's both of my questions/)).toBeInTheDocument(), { timeout: 3_000 });
     await neverAsked();
     // A real chat is kept in the browser. This one isn't.
+    await expect(JSON.stringify(localStorage)).toBe(kept);
+  },
+};
+
+export const OneChat: Story = {
+  render: () => <OneChatDemo />,
+  play: async ({ canvasElement }) => {
+    const kept = JSON.stringify(localStorage);
+    const canvas = await stepThrough(canvasElement);
+    await waitFor(() => expect(within(canvas.getByRole("group", { name: /^Example diagram/ })).getByText("books")).toBeInTheDocument(), { timeout: 3_000 });
+    await neverAsked();
     await expect(JSON.stringify(localStorage)).toBe(kept);
   },
 };

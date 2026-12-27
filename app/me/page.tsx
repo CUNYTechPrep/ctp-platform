@@ -12,6 +12,7 @@ import { badgesOnProfile, isOnLadder } from "@/lib/badges/badges";
 import { roleCards } from "@/lib/dashboard/role-cards";
 import { loadHomeworkViewer } from "@/lib/homework/access";
 import { loadHomeworkFeed } from "@/lib/homework/feed";
+import { flaggedSections } from "@/lib/homework/share";
 import { loadAgentLogs } from "@/lib/homework/load-agent-logs";
 
 import { teamsOf } from "@/lib/teams/service";
@@ -29,17 +30,18 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const { user, profile } = await requireUser(DASHBOARD);
   const now = new Date();
-  const { viewer, homework, agentLogs, helpUse, partnerNotice, rows, cohorts, teams } = await withViewer(async (_session, db) => {
+  const { viewer, homework, agentLogs, helpUse, partnerNotice, rows, cohorts, teams, flagged } = await withViewer(async (_session, db) => {
     const viewer = await loadHomeworkViewer(db, user, now);
-    const [homework, helpUse, partnerNotice, rows, cohorts, teams] = await Promise.all([
+    const [homework, helpUse, partnerNotice, rows, cohorts, teams, flagged] = await Promise.all([
       loadHomeworkFeed(db, viewer, user.id, now),
       loadHelpUse(db, user, user.id, now, getCodeUse),
       loadPartnerNotice(db, user.id, getBackends),
       db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } }),
       db.cohortMembership.findMany({ where: { userId: user.id }, select: { role: true } }),
       teamsOf(db, user.id),
+      flaggedSections(db, viewer),
     ]);
-    return { viewer, homework, helpUse, partnerNotice, rows, cohorts, teams, agentLogs: await loadAgentLogs(db, homework, user.id, now) };
+    return { viewer, homework, helpUse, partnerNotice, rows, cohorts, teams, flagged, agentLogs: await loadAgentLogs(db, homework, user.id, now) };
   });
 
   return (
@@ -50,7 +52,7 @@ export default async function DashboardPage() {
       roles={user.roles}
       signIn={signInWords(user.roles, user.githubLogin)}
       publicId={profile.publicId}
-      cards={roleCards(user.roles, viewer)}
+      cards={roleCards(user.roles, viewer, flagged)}
       badges={badgesOnProfile(rows, { isOwner: true, onLadder: isOnLadder(user.roles, cohorts.map(({ role }) => role)) })}
       homework={homework}
       agentLogs={agentLogs}

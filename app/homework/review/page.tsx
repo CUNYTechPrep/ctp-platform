@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { reviewSections } from "@/lib/homework/access";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { loadSectionGrid } from "@/lib/homework/review";
+import { countFlagged } from "@/lib/homework/share";
 import { weekParam } from "@/lib/homework/weeks";
 
 export const metadata: Metadata = { title: "Who turned in what | CTP Engineering Platform" };
@@ -23,12 +24,13 @@ const link = (section: string, week: number | null) => `/homework/review?section
 export default async function HomeworkReviewPage({ searchParams }: { searchParams: Promise<Search> }) {
   const search = await searchParams;
   const week = weekParam(firstOf(search.week) ?? "");
-  const { sections, grid } = await withHomeworkReader("/homework/review", async ({ viewer }, db) => {
+  const { sections, grid, flagged } = await withHomeworkReader("/homework/review", async ({ viewer }, db) => {
     const sections = await reviewSections(db, viewer);
     const wanted = firstOf(search.section);
     const section = wanted === undefined ? sections[0] : sections.find(({ slug }) => slug === wanted);
     if (!section) notFound();
-    return { sections, grid: await loadSectionGrid(db, section, week, new Date()) };
+    const [grid, flagged] = await Promise.all([loadSectionGrid(db, section, week, new Date()), countFlagged(db, section)]);
+    return { sections, grid, flagged };
   });
   const { section, weeks, columns, rows, excuses } = grid;
   const fellows = rows.filter(({ left }) => !left).length;
@@ -40,7 +42,7 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
         description={`${section.name}: ${fellows} ${fellows === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`}
         actions={
           <Button asChild variant="outline">
-            <Link href={`/homework/share?section=${section.slug}`}>Homework review</Link>
+            <Link href={`/homework/share?section=${section.slug}`}>Flagged to share ({flagged})</Link>
           </Button>
         }
       />
