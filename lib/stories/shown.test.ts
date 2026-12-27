@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { storyOrder } from "../../scripts/stories/plugin";
 
-const PAGE = readFileSync("components/docs/story-examples.tsx", "utf8");
+const PAGE = readFileSync("components/dev-help/story-examples.tsx", "utf8");
 const left = [...PAGE.matchAll(/"!\/(components\/[^"]+)"/g)].map((match) => match[1]!);
 const shown = ["ui", "ctp", "homework"]
   .flatMap((folder) => readdirSync(`components/${folder}`).map((file) => `components/${folder}/${file}`))
@@ -29,7 +29,7 @@ describe("the stories on the design system page", () => {
   });
 
   it("explains each component on one page, above its stories", () => {
-    const pages = readdirSync("content/docs").filter((file) => file.startsWith("design-")).map((file) => readFileSync(`content/docs/${file}`, "utf8"));
+    const pages = readdirSync("content/dev-help/design").map((file) => readFileSync(`content/dev-help/design/${file}`, "utf8"));
     const explained = pages.flatMap((page) =>
       page.split(/^## /m).slice(1).flatMap((part) => {
         const [, words, name] = /^[^\n]+\n+([\s\S]*?)<Stories of="([\w-]+)" \/>/.exec(part) ?? [];
@@ -77,6 +77,6 @@ describe("the stories on the design system page", () => {
   // The people and the homework in a story are made up, but the page is on the real platform.
   it.each(shown)("%s can't save anything, sign anyone out or need Storybook's stand-ins", (file) => {
     const risky = [...parts(file)].filter((part) => part.startsWith(".storybook/") || /\bfetch\(|@\/lib\/auth\/client|\bvitest\/browser\b/.test(readFileSync(part, "utf8")));
-    expect(risky, "Leave this story out in components/docs/story-examples.tsx, or give the component what it calls as a prop").toEqual([]);
+    expect(risky, "Leave this story out in components/dev-help/story-examples.tsx, or give the component what it calls as a prop").toEqual([]);
   });
 });

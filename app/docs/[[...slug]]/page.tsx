@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { DocsNav } from "@/components/docs/docs-nav";
 import { DocsSearch } from "@/components/docs/docs-search";
 import { docsComponents } from "@/components/docs/docs-text";
-import { requireProgram } from "@/lib/auth/program";
 import { requireUser } from "@/lib/auth/session";
 import { loadMenu } from "@/lib/docs/load-menu";
 import { source } from "@/lib/docs/source";
@@ -20,16 +19,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${page?.data.title ?? "Page not found"} | CTP Engineering Platform` };
 }
 
-// The help pages, from content/docs. Everyone signed in can open each one, except the design system. The
+// The help pages, from content/docs. Everyone signed in can open each one. The
 // menu and the search show the ones for them (lib/docs/audience.ts).
 export default async function DocsPage({ params }: Props) {
   const { slug } = await params;
   await requireUser(["/docs", ...(slug ?? [])].join("/"));
   const page = source.getPage(slug);
   if (!page) notFound();
-  // The design system: closed, and not only left out of the menu.
-  const isDesign = page.data.for === "program";
-  if (isDesign) await requireProgram(page.url);
   const [{ body: Body, toc }, menu] = await Promise.all([page.data.load(), loadMenu()]);
   const groups = menu ?? [];
   const isStart = page.url === "/docs";
@@ -37,14 +33,14 @@ export default async function DocsPage({ params }: Props) {
     <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <div className="grid content-start gap-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:p-1">
         <DocsSearch />
-        <DocsNav menu={groups} current={page.url} sections={isDesign ? toc.filter(({ depth }) => depth === 2) : undefined} />
+        <DocsNav menu={groups} current={page.url} />
       </div>
-      <article className={isDesign ? "min-w-0 [&>p]:max-w-prose [&>ul]:max-w-prose" : "min-w-0 max-w-3xl [&>ol]:max-w-reading [&>p]:max-w-reading [&>ul]:max-w-reading"}>
+      <article className="min-w-0 max-w-3xl [&>ol]:max-w-reading [&>p]:max-w-reading [&>ul]:max-w-reading">
         <PageHeader title={page.data.title} className="pb-4" />
         <p className="rounded-lg bg-accent p-4 text-accent-foreground">
           <strong>TL;DR</strong> {page.data.description}
         </p>
-        {!isStart && !isDesign && toc.length > 2 && (
+        {!isStart && toc.length > 2 && (
           <nav aria-label="On this page" className="my-5">
             <p className="text-sm font-semibold">On this page</p>
             <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
