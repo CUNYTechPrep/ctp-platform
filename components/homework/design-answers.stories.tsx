@@ -70,6 +70,7 @@ export const TwoDiagrams: Story = {
 
 /** Any exercise can have both types. The pieces under Palette go by the diagram, and an empty one can still change. */
 export const PickingAType: Story = {
+  tags: ["!design-system"],
   parameters: { about: "A diagram without anything in it can still become the other type. After that, Add another diagram has both." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
