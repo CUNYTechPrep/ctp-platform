@@ -10,6 +10,7 @@
 import type { MailFailure } from "../email";
 import { isCatalogued, type EventName } from "../events/catalog";
 import { isProblem, PROBLEMS, type Problem } from "../problems";
+import { SLACK_TEAMS, type SlackTeam } from "../slack/teams";
 import { looksLike, ROW_ID, withoutText, type PrivateKind } from "./private";
 import type { AppRoutes } from "./usage";
 
@@ -25,6 +26,8 @@ export type RouteName = string & { readonly [checked]: "route" };
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
 const ROUTE_TYPES = ["render", "route", "action", "middleware", "proxy"] as const;
 const LIBRARIES = ["vinext", "Better Auth", "prisma", "unknown"] as const;
+/** What Slack answers when it says no. The rest is "other". */
+const SLACK_CODES = ["not_in_channel", "channel_not_found", "is_archived", "invalid_auth", "token_revoked", "token_expired", "account_inactive", "missing_scope", "no_permission", "restricted_action", "ratelimited", "rate_limited", "invalid_blocks", "msg_too_long", "internal_error", "fatal_error", "service_unavailable", "other"] as const;
 const FAILURES: Record<MailFailure, true> = { daily_limit: true, busy: true, undeliverable: true, not_configured: true, unavailable: true, failed: true };
 
 /** Every field that a log can have, and what fits in it. A new one is added here, with its words. */
@@ -41,8 +44,11 @@ export type LogFields = {
   /** The pattern of a page or a route handler, like /people/[id]. */
   route?: RouteName | null;
   routeType?: (typeof ROUTE_TYPES)[number];
+  slack?: (typeof SLACK_CODES)[number];
   /** The HTTP status of an answer. */
   status?: number | null;
+  /** The platform team whose channel it was. */
+  team?: SlackTeam;
 };
 
 const oneOf = (words: readonly string[]) => (value: unknown) => typeof value === "string" && words.includes(value);
@@ -60,7 +66,9 @@ const FITS: Record<keyof LogFields, (value: unknown) => boolean> = {
   method: oneOf(METHODS),
   route: (value) => oneOf(ourRoutes())(value),
   routeType: oneOf(ROUTE_TYPES),
+  slack: oneOf(SLACK_CODES),
   status: whole(100, 599),
+  team: oneOf(SLACK_TEAMS),
 };
 
 /** The id of a row of ours, or null for anything else. */
@@ -69,6 +77,7 @@ export const rowId = (id: unknown) => (isRowId(id) ? (id as RowId) : null);
 export const routeName = (route: unknown) => (FITS.route(route) ? (route as RouteName) : null);
 /** Every method there is a field for, to find one with. */
 export const methodName = (method: unknown) => METHODS.find((each) => each === method);
+export const slackCode = (code: unknown) => SLACK_CODES.find((each) => each === code) ?? "other";
 export const routeTypeName = (type: unknown) => ROUTE_TYPES.find((each) => each === type);
 
 const output = { write: (line: object) => console.error(line), guarded: false };

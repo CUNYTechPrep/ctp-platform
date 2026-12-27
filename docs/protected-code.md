@@ -45,7 +45,8 @@ goes along: every function that reaches one is protected too, and so is a functi
 - **Reading data doesn't count here.** A function that reads a table is looked at once, when it's written.
 
 Email works like that. There's no function yet that every team may send with, so for now each new kind of email needs Ryan. Once there is one
-in `lib/email/`, it goes on the list as open. Slack has its place in the list too, for when the bot is built.
+in `lib/email/`, it goes on the list as open. Slack works the same way, with `postToSlack()` in
+`lib/slack/` ([slack.md](slack.md)).
 
 ## Marks in the schema
 
