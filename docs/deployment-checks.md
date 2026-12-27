@@ -13,8 +13,8 @@
 | [zizmor](https://docs.zizmor.sh/) | The workflows, for known mistakes | Every push and PR | The repository's **Security** tab. A new one shows on the PR that brings it in |
 | [Scorecard](https://scorecard.dev/) | The whole repository, against a list for open source projects | Every Monday, and when a workflow changes on `main` | The **Security** tab |
 
-You need write access to see the Security tab. The logs only say that a tool ran, since anyone can open those. That's why zizmor's own action
-isn't used, because it prints what it finds.
+You need write access to see the Security tab. The logs only say that a tool ran, since anyone can open those. That's why the
+workflows don't use zizmor's and Scorecard's own actions, because those print what they find. Keep it that way when you change them.
 
 Scorecard can't see the rules on `main`, so skip what it says about branch protection. It doesn't publish our score.
 
@@ -80,6 +80,7 @@ A few things that help:
 ## Each term
 
 - Go through the Security tab. Fix each one, or dismiss it there and say why.
-- Update the tools. Conftest's version is in `scripts/check-policies.mjs` and zizmor's in `.github/workflows/deployment-checks.yml`, each with the
-  `sha256` that belongs to it: `docker buildx imagetools inspect <image>:<version>` shows it.
+- Update the tools. Conftest's version is in `scripts/check-policies.mjs`, zizmor's in
+  `.github/workflows/deployment-checks.yml` and Scorecard's in `.github/workflows/scorecard.yml`, each with the `sha256` that belongs to it:
+  `docker buildx imagetools inspect <image>:<version>` shows it.
 - Read [deploys.md](deploys.md) again, and ask of each sentence with "never" in it: would a check notice?

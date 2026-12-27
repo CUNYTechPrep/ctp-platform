@@ -43,4 +43,4 @@ How to run them and add a rule: [deployment-checks.md](../deployment-checks.md).
 
 - **Tests in Vitest.** No new language, but the rules would sit between the app's tests, and nobody could take the skill along.
 - **zizmor and Scorecard alone.** Neither reads `wrangler.jsonc`.
-- **zizmor's own GitHub Action.** It prints what it finds in a log that everyone can read.
+- **zizmor's and Scorecard's own GitHub Actions.** Both print what they find, in a log that everyone can read.
