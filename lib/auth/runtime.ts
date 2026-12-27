@@ -21,7 +21,7 @@ export function kvFromEnv(env: RuntimeEnv): KeyValueStore | null {
   }
   if (!warnedNoKv) {
     warnedNoKv = true;
-    logError("auth: AUTH_KV is not bound; magic-link rate limits use memory for this isolate only");
+    logError("auth.limits.no_store");
   }
   return null;
 }

@@ -33,7 +33,7 @@ import { signInLinkUrl } from "./sign-in-link";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
 import { invitationIdFromToken, readVerificationEmail } from "./verification";
-import { errorCode, logError } from "../observability/log";
+import { logError } from "../observability/log";
 
 export type CreateAuthOptions = {
   db: Db;
@@ -83,7 +83,7 @@ export function mailerFor(config: AuthConfig, kv: KeyValueStore | null): Mailer 
  */
 export function magicLinkSendError(error: unknown): APIError {
   const mailError = error instanceof MailerError ? error : new MailerError("failed", null);
-  logError("auth: magic-link email not sent", { failure: mailError.failure, code: errorCode(mailError) });
+  logError("auth.email.not_sent", { failure: mailError.failure }, mailError);
   const refusal = emailFailureRefusal(mailError.failure);
   return new APIError(refusal.status, { code: refusal.code, message: refusal.message });
 }

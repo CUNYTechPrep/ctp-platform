@@ -10,7 +10,7 @@ import { GRANT, SENDER, senderMayGive } from "../admin/scope";
 import { invitationLink } from "./link";
 import { statusWhere } from "./status";
 import { writeAudit } from "../admin/write-audit";
-import { errorCode, logError } from "../observability/log";
+import { logError } from "../observability/log";
 
 /** For an open invitation that lets nobody in. */
 const SENDER_CANT = "Whoever sent this invitation can't give that role now. Revoke it and invite them again.";
@@ -76,7 +76,7 @@ export async function emailInvitations(
     } catch (error) {
       const { failure } = error instanceof MailerError ? error : new MailerError("failed", null);
       // The failure and the provider's code only, never the address or the link.
-      logError("invitations: email not sent", { failure, code: errorCode(error) });
+      logError("invitations.email.not_sent", { failure }, error);
       if (failure === "undeliverable") {
         result.failed.push({ id, message: "Email can't be delivered to this address." });
         continue;
@@ -88,7 +88,7 @@ export async function emailInvitations(
     try {
       await writeAudit(db, { actorId, action: "invitation.emailed", targetType: "invitation", targetId: id, metadata: { role, email } });
     } catch {
-      logError("invitations: an email was sent, but its audit row was not saved");
+      logError("invitations.audit.not_saved");
       result.stopped = "The last email went out, but the platform couldn't save that it did. Send the rest in a few minutes.";
       break;
     }

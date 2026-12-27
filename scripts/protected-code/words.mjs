@@ -44,6 +44,7 @@ const AROUND = {
 const LOG = {
   console: ({ text }) => `writes to the log by itself, and not with ${code("logError")}: ${code(tidy(text))}`,
   field: ({ what, text }) => `puts ${code(what)} in a log: ${code(tidy(text))}`,
+  error: ({ what, text }) => `puts ${what ? code(what) : "a text that isn't written out in the code"} in an error, and Cloudflare can keep the whole text of one: ${code(tidy(text))}`,
   hides: ({ text }) => `hides from the types what goes in a log: ${code(tidy(text))}`,
 };
 const SAID = {

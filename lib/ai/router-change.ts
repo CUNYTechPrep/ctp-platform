@@ -72,7 +72,7 @@ export async function checkChange(router: Router, { address, body, problems }: P
     }
     return done(warningsIn(z.looseObject({ check: z.literal(true) }).parse(await response.json())));
   } catch {
-    logError("classroom router: no clear answer about what a change would do");
+    logError("router.change_check.no_answer");
     return { ok: false, status: 502, message: "The classroom router didn't say what this would do. Try again in a moment." };
   }
 }
@@ -90,21 +90,21 @@ export async function makeChange(db: Db, router: Router, { address, body, audit,
   try {
     asked = (await write(actions.asked)).map(({ id }) => id);
   } catch {
-    logError("classroom router: a change wasn't sent, because it couldn't be written down");
+    logError("router.change.not_audited");
     return { ok: false, status: 503, message: "We couldn't write this change down, so nothing changed. Try again in a moment." };
   }
   const record = async (action: string) => {
     try {
       await write(action, asked);
     } catch {
-      logError("classroom router: a change couldn't be written down", { auditEntries: asked.flatMap((id) => rowId(id) ?? []) });
+      logError("router.change.not_finished", { auditEntries: asked.flatMap((id) => rowId(id) ?? []) });
     }
   };
   let warnings: Fit[];
   try {
     const response = await ask(router, address, 10_000, fetcher, body);
     if (!response.ok) {
-      logError("classroom router: nothing changed", { status: response.status });
+      logError("router.change.refused", { status: response.status });
       const refusal = await refusalOf(response, problems);
       if (!refusal) throw new Error("no clear answer");
       await record(actions.refused);
@@ -114,7 +114,7 @@ export async function makeChange(db: Db, router: Router, { address, body, audit,
     check(answer);
     warnings = warningsIn(answer);
   } catch {
-    logError("classroom router: no clear answer about a change");
+    logError("router.change.no_answer");
     return { ok: false, status: 502, message: "We couldn't tell if that worked. Reload the page to see how it is now." };
   }
   await record(actions.changed);

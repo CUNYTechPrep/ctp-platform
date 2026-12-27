@@ -50,7 +50,7 @@ async function readReport(router: Router | null, backend: string, from: string, 
     }
     return reportSchema.parse(await response.json());
   } catch {
-    logError("classroom router: no use of an account, because it didn't answer in time or not in its format");
+    logError("router.account_usage.no_answer");
     return null;
   }
 }

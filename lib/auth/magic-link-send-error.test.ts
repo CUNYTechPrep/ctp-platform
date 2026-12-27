@@ -11,7 +11,7 @@ describe("magicLinkSendError", () => {
     const error = magicLinkSendError(new MailerError("busy", "E_RATE_LIMIT_EXCEEDED"));
     expect(error.statusCode).toBe(429);
     expect(error.body).toMatchObject({ code: "email_busy", message: EMAIL_BUSY_MESSAGE });
-    expect(log.mock.calls).toEqual([[{ message: "auth: magic-link email not sent", failure: "busy", code: "E_RATE_LIMIT_EXCEEDED" }]]);
+    expect(log.mock.calls).toEqual([[expect.objectContaining({ problem: "auth.email.not_sent", failure: "busy", code: "E_RATE_LIMIT_EXCEEDED" })]]);
   });
 
   it("does not log the message of an unexpected error, which may hold the address or link", () => {

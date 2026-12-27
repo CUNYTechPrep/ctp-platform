@@ -1,7 +1,8 @@
 // Vite plugin that gives the Worker the patterns of its own pages and route
 // handlers, as __APP_ROUTES__. lib/observability/usage.ts counts by them, so a new page is
-// counted without adding it to a list.
+// counted without adding it to a list. __APP_VERSION__ is the commit it was built from, for the logs.
 
+import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -19,4 +20,13 @@ export function appRoutes(folder = APP): AppRoutes {
   return { pages: of(/(^|\/)page\.tsx?$/), handlers: of(/(^|\/)route\.tsx?$/) };
 }
 
-export const routes = (): Plugin => ({ name: "ctp:routes", config: () => ({ define: { __APP_ROUTES__: JSON.stringify(appRoutes()) } }) });
+/** The commit: from CI, or from git, or "unknown" in a copy without git. */
+export function appVersion(sha = process.env.GITHUB_SHA): string {
+  try {
+    return (sha || execFileSync("git", ["rev-parse", "HEAD"], { cwd: APP, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })).trim().slice(0, 7);
+  } catch {
+    return "unknown";
+  }
+}
+
+export const routes = (): Plugin => ({ name: "ctp:routes", config: () => ({ define: { __APP_ROUTES__: JSON.stringify(appRoutes()), __APP_VERSION__: JSON.stringify(appVersion()) } }) });

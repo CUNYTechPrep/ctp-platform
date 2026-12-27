@@ -37,13 +37,13 @@ async function read<Row extends Omit<z.infer<typeof counts>, "model">>(env: Runt
     const response = await fetcher(`${url.replace(/\/keys$/, "/usage")}?days=${days}&by=${by}&limit=5000`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      logError("classroom router: no usage", { status: response.status });
+      logError("router.usage.refused", { status: response.status });
       return { state: "unavailable" };
     }
     const { rows, more = false } = z.object({ rows: z.array(schema), more: z.boolean().optional() }).parse(await response.json());
     return { state: "ok", more, rows: rows.filter((row) => all || row.tokens_in + row.tokens_out > 0) };
   } catch {
-    logError("classroom router: no usage, because it didn't answer in time or not in its format");
+    logError("router.usage.no_answer");
     return { state: "unavailable" };
   }
 }

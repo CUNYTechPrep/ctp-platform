@@ -48,12 +48,12 @@ export async function readRouterLimits(router: Router | null, fetcher: typeof fe
     const response = await ask(router, address, 3_000, fetcher);
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      logError("classroom router: no limits", { status: response.status });
+      logError("router.limits.refused", { status: response.status });
       return { state: "unavailable" };
     }
     return { state: "ok", ...toLimits(await response.json()) };
   } catch {
-    logError("classroom router: no limits, because it didn't answer in time or not in its format");
+    logError("router.limits.no_answer");
     return { state: "unavailable" };
   }
 }

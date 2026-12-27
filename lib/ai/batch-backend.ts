@@ -94,7 +94,7 @@ export async function giveBackend(db: Db, router: Router | null, give: Give, rea
     if (after.state !== "ok") throw new Error("the router didn't say which keys moved");
     await recordBackendsOf(db, new Map(changing.flatMap(({ linked }) => linked).map((id) => [id, accountWith(after, id)])));
   } catch {
-    logError("router backends: the router moved several keys, but our own record of it didn't");
+    logError("router.batch.not_saved");
     return { ok: false, status: 503, message: "The classroom router did it, but we couldn't save our own note of it. Reload the page and save it again." };
   }
   return { ok: true, people, warnings: saved.warnings };

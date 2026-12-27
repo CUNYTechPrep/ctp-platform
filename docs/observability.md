@@ -7,7 +7,7 @@ All of it is in Cloudflare's dashboard, under **Workers & Pages**. `ctp-platform
 | Question | Where |
 | --- | --- |
 | Something broke. What, and since when? | The Worker → **Observability → Issues**. The same error is one issue, with a count, the version and the line in our code |
-| What else went wrong around then? | The Worker → **Observability → Logs**. Filter on a field, like `route` or `status`. Kept for seven days |
+| What else went wrong around then? | The Worker → **Observability → Logs**. Filter on a field, like `problem` or `status`. Kept for seven days |
 | Is it slow, or are there more errors than usual? | The Worker → **Metrics** |
 | Which step of a request is slow? | The Worker → **Observability → Traces**, on staging |
 | Which pages and features get used? | [The counts](#which-pages-and-features-get-used) |
@@ -17,24 +17,40 @@ On your own computer there's none of this. Errors are in the terminal, as they a
 
 ## Logging a problem
 
-```ts
-import { errorCode, logError, rowId } from "@/lib/observability/log";
+Give it a name in `lib/problems.ts`, and log it by that name:
 
-logError("classroom router: no backends", { status: response.status });
-logError("the import stopped", { auditEntry: rowId(entry.id), code: errorCode(error) }, error);
+```ts
+import { logError, rowId } from "@/lib/observability/log";
+
+logError("router.backends.refused", { status: response.status });
+logError("events.event.not_saved", { event: "core.profile.viewed" }, error);
 ```
 
-What people type is never logged: no form, search, homework or chat. A log says what happened, where, and how it went.
+Every line in the log is one object, so you can filter on each part:
 
-- **The first text is written out in the code,** so the same problem always reads the same.
-- **A field takes a number, yes or no, a written word, or one of our own ids** through `rowId()`. Any other text doesn't compile. The names of the fields are in `LOG_FIELDS`, and a new one is added there.
-- **An error is logged as its kind, its code and the line it came from.** Its text is left out, because it can quote what someone typed. The line in our code says the rest.
-- **Something private came through all the same?** Then it's left out, and there's a second log: `log: something private was left out`, with where, which field, and what it looked like (`email`, `link`, `key` or `long text`). It never says what it was. Look for those in **Logs** and fix the place.
-- An error that nothing catches is logged by `instrumentation.ts`, with the pattern of the page, like `/people/[id]`. You don't have to do anything for that.
-- What a library writes to the console is left out too, apart from which library and from where.
+| Field | Holds |
+| --- | --- |
+| `problem` | The name, like `router.backends.refused`: the part, the thing, and what went wrong. It never changes |
+| `message` | What that name says, for people |
+| `version` | The commit that was deployed |
+| `error`, `code`, `cause` | The kind of error, like `TypeError`, its code, and what caused it |
+| `stack` | The lines in our own bundle that it went through |
+| The rest | The fields you gave |
+
+What people type is never logged: no form, search, homework or chat.
+
+- **A field has its own words,** or takes a number, a product event, or one of our own ids through `rowId()`. They're in `LogFields` in `lib/observability/log.ts`, and a new field is added there. Another text doesn't compile.
+- **It's looked at again when it runs,** so a cast doesn't help. What doesn't fit is left out, and there's a second log: `log.private.left_out`, with where, which field, and what it looked like (`email`, `link`, `key`, `long text`, `other text` or `not a text`). It never says what it was. Look for those in **Logs** and fix the place.
+- **The text of an error is left out,** because it can quote what someone typed. The line in our code says the rest.
+- **An error that nothing catches** is logged too, with the pattern of the page, like `/people/[id]`. You don't have to do anything for that.
+- **A bare `console` line** of ours or of a library is logged as `log.console.by_itself`, without what it said.
 - An error in someone's browser isn't sent anywhere.
 
-The [Protected code](protected-code.md) check says on a PR when a log has a protected field or a name in it, when code writes to the console by itself, and when something hides from those types, like a cast or `any`.
+The [Protected code](protected-code.md) check says on a PR when:
+
+- code writes to the console by itself. In a client component, only an effect or an event may, because the rest of it runs on the server too
+- a log has a protected field or a name in it, or a cast, `any` or a type guard hides what goes in
+- the text of an error has a protected field in it, or any text that isn't written out in the code. Say what went wrong in fixed words, and give the other error as the `cause`
 
 What it can't see: a private number that goes in as a number, like a score under the name `count`. Reviewers look for that.
 
@@ -68,7 +84,7 @@ Staging's are in `ctp_usage_staging`.
 
 - **No record of each request.** It would have the whole address, the network and the browser. `invocation_logs` is off.
 - **Nothing after the `?`** of an address. So what's private in an address goes there, and never in the path.
-- **No traces in production.** A trace has the address, the browser and the city of a visit, and the GitHub login when staff look one up. Staging has them.
+- **No traces in production.** A trace has the address, the browser and its languages, the name of the network, and the region and the city of a visit, and the GitHub login when staff look one up. Staging has them.
 - A browser tells the next page only which site it came from (`Referrer-Policy`), because a header can end up in a log.
 - An issue can show the path of the request that failed. A path can have an id in it, like a profile's.
 
@@ -90,7 +106,7 @@ Issues is free during its beta. Traces and Issues are both in beta, so names and
 
 Merging this to `main` turns it on for staging, with the next deploy. Production has it after its next deploy.
 
-1. After the staging deploy, open the Worker → **Observability** and see that Logs, Issues and Traces are on.
+1. After the staging deploy, open the Worker → **Observability** and see that Logs, Issues and Traces are on. Then open one log and see that it's an object with `problem` in it.
 2. In **Issues**, add a notification to your email for a new issue.
 3. For the counts: **My Profile → API Tokens → Create Token**, with only **Account → Account Analytics → Read**, for this account. Keep it on your computer. The platform doesn't need it.
 4. Look who else is a member of the Cloudflare account. They can read all of this.

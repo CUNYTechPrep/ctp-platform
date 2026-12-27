@@ -36,7 +36,7 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
   const [url, token] = ["CLASSROOM_ROUTER_USAGE_URL", "CLASSROOM_ROUTER_USAGE_TOKEN"].map((name) => stringVar(env, name));
   if (!url || !token) return { state: "off" };
   if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(url)) {
-    logError("classroom router: CLASSROOM_ROUTER_USAGE_URL has to be an https address, so it's off");
+    logError("router.code_usage.wrong_address");
     return { state: "off" };
   }
   try {
@@ -44,7 +44,7 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
     const response = await fetcher(url, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      logError("classroom router: no Claude Code numbers", { status: response.status });
+      logError("router.code_usage.refused", { status: response.status });
       return { state: "unavailable" };
     }
     const { keys, shared_limits: sharing } = answerSchema.parse(await response.json());
@@ -59,7 +59,7 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
       models: all.flatMap(({ about, scopes }) => (scopes.length > 0 && !scopes.includes("code") ? [about] : [])),
     };
   } catch {
-    logError("classroom router: no Claude Code numbers, because it didn't answer in time or not in its format");
+    logError("router.code_usage.no_answer");
     return { state: "unavailable" };
   }
 }

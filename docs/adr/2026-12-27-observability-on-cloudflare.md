@@ -13,11 +13,13 @@ The repo is public, about 200 people use the platform, and some addresses hold s
 
 We use what the Worker's own platform has: Workers Logs, Issues and metrics in both deployed environments, traces on staging, and Analytics Engine for counts of pages and features.
 
-- One function of our own logs a problem (`lib/observability/log.ts`). Its types take written words, numbers and our own ids, so a text that someone typed doesn't compile. An error is logged without its text. When something private comes through all the same, it's left out, and a log of its own says where.
-- The Protected code check finds a protected field in a log, a console by itself, and ways around those types.
+- One function of our own logs a problem (`lib/observability/log.ts`). It takes the name of a problem from one list (`lib/problems.ts`), and fields that each have their own words, a number or one of our ids. The types say so, and it's looked at again when it runs. An error is logged without its text. When something private comes through all the same, it's left out, and a log of its own says where.
+- Each line is one object with the problem's name and the commit, so the data team's tracer and Cloudflare can both filter on it.
+- Nothing else gets into the log. The Worker takes the place of the console, catches what a request throws, and answers with a plain 500.
+- The Protected code check finds a protected field in a log or in the text of an error, a console by itself, and ways around those types.
 - The Worker counts by the pattern of a page, never by its address or by person.
 - Cloudflare's record of each request is off, and what comes after the `?` is left out. So what's private in an address belongs there, and not in the path.
-- Traces are off in production, because they keep the address, the browser and the city of a visit.
+- Traces are off in production, because they keep the address, the browser, the network and the city of a visit.
 
 ## Consequences
 

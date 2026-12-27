@@ -47,7 +47,7 @@ function settingsFrom(env: RuntimeEnv): Settings | null {
   if (!url || !key || !model) return null;
   // The key and what a fellow wrote go to this address.
   if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(url)) {
-    logError("classroom router: CLASSROOM_ROUTER_URL has to be an https address, so it's off");
+    logError("router.chat.wrong_address");
     return null;
   }
   return { url: `${url.replace(/\/+$/, "")}/chat/completions`, key, model };
@@ -100,7 +100,7 @@ export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: numbe
     }
     if (!response?.ok) {
       // The status only. The body could repeat what a fellow wrote.
-      logError("classroom router: no answer to use", { status: response?.status ?? null });
+      logError("router.chat.no_answer", { status: response?.status ?? null });
       await drop(response);
       return { ok: false, reason: "unavailable", tokensIn: 0, tokensOut: 0 };
     }

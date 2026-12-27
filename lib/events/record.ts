@@ -119,7 +119,8 @@ export async function recordEventSafely<N extends EventName>(
     return true;
   } catch (error) {
     const event: EventName = name;
-    logError("event not recorded", { event, reason: error instanceof EventError ? "it isn't like the catalog says" : "database error" });
+    if (error instanceof EventError) logError("events.event.refused", { event });
+    else logError("events.event.not_saved", { event }, error);
     return false;
   }
 }

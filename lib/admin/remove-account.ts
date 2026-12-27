@@ -120,7 +120,7 @@ async function deletePicture(pictures: AvatarStore | null, key: string): Promise
     await pictures.delete(key);
     return true;
   } catch {
-    logError("remove account: a picture's file couldn't be deleted");
+    logError("people.picture.not_deleted");
     return false;
   }
 }
