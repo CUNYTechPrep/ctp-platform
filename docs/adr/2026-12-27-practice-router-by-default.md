@@ -1,7 +1,7 @@
 # A practice router by default on your own computer
 
-- Status: Proposed
-- Date: 2026-12-27
+- **Status:** Proposed
+- **Date:** 2026-12-27
 
 ## Context
 
