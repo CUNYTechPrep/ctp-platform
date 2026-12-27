@@ -55,6 +55,8 @@ shows them, with **Connection pooling** on and off.
    not create staging as a child of the production branch: a child branch
    copies every real person into a database fellows can reach. Note its two
    connection strings.
+3. Before real people are in production: how far back it can go, protection,
+   snapshots and one practice run ([restore.md](restore.md#before-real-people-are-in-it)).
 
 ### Cloudflare
 
