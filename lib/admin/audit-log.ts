@@ -116,7 +116,7 @@ async function loadNames(db: Db, rows: AuditRow[]): Promise<AuditNames> {
     db.invitation.findMany({ where: among(targets("invitation")), select: { id: true, email: true, githubLogin: true } }),
     db.homeworkItem.findMany({ where: among([...targets("homework_item"), ...inFields("itemId")]), select: { id: true, week: true, slug: true, versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } }),
     db.section.findMany({ where: among([...targets("section"), ...inFields("sectionId", "sections")]), select: { ...nameOnly, cohort: { select: { name: true } } } }),
-    db.cohort.findMany({ where: among(inFields("cohortId", "cohorts")), select: nameOnly }),
+    db.cohort.findMany({ where: among([...targets("cohort"), ...inFields("cohortId", "cohorts")]), select: nameOnly }),
     db.organization.findMany({ where: among(inFields("organizationId", "organizations")), select: nameOnly }),
     db.routerKey.findMany({ where: { routerId: { in: targets("router_key") } }, select: { routerId: true, user: { select: { name: true, email: true } } } }),
     loadOutcomes(db, rows.filter(({ action }) => isAsking(action))),
