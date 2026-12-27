@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { changeRoles, loadWho } from "../admin/roles";
-import { badgeRefusal } from "../admin/scope";
+import { badgeRefusal, keyRefusal, OTHER_TRACK, useSeenOf } from "../admin/scope";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { createInvitation } from "../invitations/service";
@@ -184,7 +184,7 @@ describe("a fellow who switches tracks", () => {
   const move = (actor: string, from: TrackName | null, to: TrackName | null, term: TermName) => setTrack(db, { ...by(actor, "year"), term, userIds: [ids.ana!], from, to });
   const mayChangeBadges = async (actor: string, at: Date) => (await badgeRefusal(db, await who(actor), ids.ana!, at)) === null;
 
-  it("keeps the track of fall, and is with the staff of both until spring starts", async () => {
+  it("stays with the staff of the fall track until spring starts, however early the new one is set", async () => {
     await cohort("year");
     const { id } = cohorts.year!;
     await db.semester.update({ where: { cohortId_term: { cohortId: id, term: "SPRING" } }, data: { startsOn: new Date("2094-11-01") } });
@@ -195,7 +195,12 @@ describe("a fellow who switches tracks", () => {
     expect(await move("web", null, "WEB_DEV", "SPRING")).toEqual({ ok: true });
     expect((await page("year")).members.map(({ tracks }) => tracks)).toEqual([{ FALL: "DATA_SCIENCE", SPRING: "WEB_DEV" }]);
     // The day before, and in the break. Then the day that spring starts in New York.
-    for (const at of [now, dayBefore]) expect([await mayChangeBadges("web", at), await mayChangeBadges("data", at)]).toEqual([true, true]);
+    for (const at of [now, dayBefore]) {
+      expect([await mayChangeBadges("web", at), await mayChangeBadges("data", at)]).toEqual([false, true]);
+      expect([await keyRefusal(db, await who("web"), ids.ana!, at), await keyRefusal(db, await who("data"), ids.ana!, at)]).toEqual([OTHER_TRACK, null]);
+      expect([[...(await useSeenOf(db, await who("web"), [ids.ana!], at))], [...(await useSeenOf(db, await who("data"), [ids.ana!], at))]]).toEqual([[], [ids.ana]]);
+    }
+    expect([await keyRefusal(db, await who("web"), ids.ana!, spring), await keyRefusal(db, await who("data"), ids.ana!, spring)]).toEqual([null, OTHER_TRACK]);
     expect([await mayChangeBadges("web", spring), await mayChangeBadges("data", spring)]).toEqual([true, false]);
     expect(await entries("cohort.track_changed", ids.ana!)).toContainEqual({ actorId: ids.web, metadata: { cohortId: id, term: "SPRING", from: null, to: "WEB_DEV" } });
   });
@@ -207,8 +212,13 @@ describe("a fellow who switches tracks", () => {
   });
 
   it("is with the staff of either track without one for the semester that's running", async () => {
+    const roles = await accountRoles("ana");
     expect(await move("web", "WEB_DEV", null, "SPRING")).toEqual({ ok: true });
+    // Nobody copies the one from fall. Until spring, nothing about them changes.
+    expect((await page("year")).members.map(({ tracks }) => tracks)).toEqual([{ FALL: "DATA_SCIENCE", SPRING: null }]);
+    expect([await mayChangeBadges("web", dayBefore), await mayChangeBadges("data", dayBefore)]).toEqual([false, true]);
     expect([await mayChangeBadges("web", spring), await mayChangeBadges("data", spring)]).toEqual([true, true]);
+    expect(await accountRoles("ana")).toEqual(roles);
     await db.cohortMembership.deleteMany({ where: { userId: ids.ana!, cohortId: cohorts.year!.id } });
     await put("ana", "now", "WEB_DEV");
   });

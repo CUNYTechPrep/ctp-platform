@@ -70,7 +70,7 @@ export const Manager: Story = {
   render: () => <CohortView cohort={cohort} term="SPRING" closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["No track for spring yet (2)", "Web dev (1)", "Data science (2)"]);
+    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["Not decided yet (2)", "Web dev (1)", "Data science (2)"]);
     await expect(canvas.queryByRole("checkbox")).toBeNull();
     // Only an Admin can take a TA out.
     await expect(canvas.queryByRole("button", { name: "Remove Sam Ortiz" })).toBeNull();
@@ -118,6 +118,7 @@ export const Fall: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["No track for fall yet (4)", "Web dev (1)"]);
     await expect(canvas.getAllByText("Spring: Data science")).toHaveLength(2);
+    await expect(canvas.getAllByText("Spring: Not decided yet")).toHaveLength(2);
     await expect(canvas.getByRole("link", { name: "Spring, now" })).toHaveAttribute("href", "/admin/cohorts/c12?semester=spring");
     await expect(canvas.getByRole("link", { name: "Fall" })).toHaveAttribute("aria-current", "page");
   },
@@ -133,11 +134,39 @@ export const TrackStaff: Story = {
     await expect(canvas.queryByRole("checkbox", { name: "Lee Tran" })).toBeNull();
     const put = canvas.getByRole("button", { name: "Put in Web dev" });
     await expect(put).toBeDisabled();
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Everyone in No track for spring yet" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Everyone in Not decided yet" }));
     await userEvent.click(canvas.getByRole("checkbox", { name: "Ben Cole" }));
     await userEvent.click(put);
     await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/track", { cohortId: "c12", term: "SPRING", userIds: ["ana"], from: null, to: "WEB_DEV" }]]));
     await expect(canvas.getByRole("button", { name: "Take out of Web dev" })).toBeDisabled();
+  },
+};
+
+/** Spring tracks are decided in January. The page can show only the fellows without one, and a CSV file can set them. */
+export const OnlyUndecided: Story = {
+  render: () => <CohortView cohort={{ ...cohort, running: "FALL" }} term="SPRING" onlyUndecided closing={null} actor={staff("WEB_DEV", "DATA_SCIENCE")} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Not decided yet (2)" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("link", { name: "Everyone (5)" })).toHaveAttribute("href", "/admin/cohorts/c12?semester=spring");
+    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["Not decided yet (2)"]);
+    await userEvent.click(canvas.getByRole("button", { name: "Use a CSV file" }));
+    const ask = await dialog();
+    const file = ask.getByLabelText("CSV file");
+    await userEvent.upload(file, new File(["Name\nAna"], "names.csv", { type: "text/csv" }));
+    await expect(await ask.findByText("The file needs a column called Email and one called Track.")).toBeInTheDocument();
+    await userEvent.upload(file, new File(["Email,Track\nana@example.com,Web dev\nben@example.com,Data science\nmaya@example.com,Web dev\n"], "tracks.csv", { type: "text/csv" }));
+    await expect(await ask.findByText("Line 4, maya@example.com: They aren't on this list")).toBeInTheDocument();
+    await userEvent.click(ask.getByRole("button", { name: "Set the track of 2 fellows" }));
+    await waitFor(() => expect(sent().map(([, change]) => change)).toEqual([{ cohortId: "c12", term: "SPRING", userIds: ["ana"], from: null, to: "WEB_DEV" }, { cohortId: "c12", term: "SPRING", userIds: ["ben"], from: null, to: "DATA_SCIENCE" }]));
+  },
+};
+
+/** Without spring's first day the switch never comes, so the page says it. */
+export const NoSpringDate: Story = {
+  render: () => <CohortView cohort={{ ...cohort, running: "FALL", semesters: cohort.semesters.map((one) => (one.term === "SPRING" ? { ...one, startsOn: null } : one)) }} term="FALL" closing={NO_KEYS} actor={staff("COHORT_MANAGER")} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("note")).toHaveTextContent(/^Spring has no first day yet.*Press Edit to set it\.$/);
   },
 };
 
@@ -147,7 +176,7 @@ export const RemovePartner: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Remove Tomas Reyes" }));
     const ask = await dialog();
-    await expect(ask.getByText(/2 keys of its fellows still use a backend they pay for/)).toBeVisible();
+    await expect(ask.getByText(/2 keys of its fellows still use a backend they own/)).toBeVisible();
     await userEvent.click(ask.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/partners", { cohortId: "c12", userId: "tomas", partner: false }]]));
   },

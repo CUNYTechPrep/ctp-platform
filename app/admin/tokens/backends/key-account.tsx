@@ -18,7 +18,7 @@ export function GiveKey({ backend, name, keys }: { backend: string; name: string
     <ChangeDialog
       trigger={<Button variant="outline" size="sm" disabled={keys.length === 0}>Add key<span className="sr-only"> to {name}</span></Button>}
       title={`Add a key to ${name}`}
-      description="Everything the key does on Claude is then paid from this backend."
+      description="Everything the key does on Claude then uses this backend."
       url={URL}
       body={key ? { routerId: key.id, backend } : null}
       done="Key added"

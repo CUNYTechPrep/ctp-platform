@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/ctp/page-header";
 import { SideMenu } from "@/components/ctp/side-menu";
 import { Button } from "@/components/ui/button";
-import { can, type Permission } from "@/lib/permissions";
+import { can, type Permission, type Who } from "@/lib/permissions";
 
 /** Every page about tokens, and what someone needs for it. Each page checks that itself. This is only for the menu. */
 export const TOKENS_PAGES = [
@@ -18,12 +18,16 @@ export const TOKENS_PAGES = [
 ] as const satisfies { url: string; title: string; needs: Permission }[];
 export type TokensPath = (typeof TOKENS_PAGES)[number]["url"];
 
+/** An owner on staff can open the backends page too, without the permission for all of them. */
+const inMenu = (who: Props["who"], { url, needs }: (typeof TOKENS_PAGES)[number]) => can(who, needs) || (url === "/admin/tokens/backends" && who.ownsBackend === true);
+type Props = { /** The menu only has what they may open. */ who: Who & { ownsBackend?: boolean }; current: TokensPath; title: string; description: string; children: ReactNode };
+
 /** The menu on the left, folded up above the page on a phone, and the page beside it. */
-export function TokensFrame({ who, current, title, description, children }: { /** The menu only has what they may open. */ who: Parameters<typeof can>[0]; current: TokensPath; title: string; description: string; children: ReactNode }) {
+export function TokensFrame({ who, current, title, description, children }: Props) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-10">
       <div className="lg:sticky lg:top-24 lg:self-start">
-        <SideMenu label="Tokens" folded="All tokens pages" menu={[{ name: "Tokens", pages: TOKENS_PAGES.filter(({ needs }) => can(who, needs)) }]} current={current} />
+        <SideMenu label="Tokens" folded="All tokens pages" menu={[{ name: "Tokens", pages: TOKENS_PAGES.filter((page) => inMenu(who, page)) }]} current={current} />
       </div>
       <div className="min-w-0">
         <PageHeader

@@ -13,7 +13,7 @@ export const USE_ORDER = Object.keys(USE_NAMES) as Use[];
 
 export type Unit = "usd" | "credits";
 /** Only an account at Anthropic has these. */
-export type Account = { /** An EPL partner pays for it. */ partner: boolean; /** The router's ids of the keys that staff gave it. */ keys: string[]; failover: string | null; failoverMax: number | null; failoverReady: boolean };
+export type Account = { /** Someone else than CTP owns it. The router calls all of these a partner's: only keys that were given it use it. */ partner: boolean; /** The router's ids of the keys that staff gave it. */ keys: string[]; failover: string | null; failoverMax: number | null; failoverReady: boolean };
 export type Backend = {
   id: string;
   name: string | null;
@@ -48,6 +48,32 @@ export const MAIN_ACCOUNT = "anthropic:main";
 const NAMES: Record<string, string> = { [MAIN_ACCOUNT]: "Main Claude account", "workers-ai": "Workers AI", elevenlabs: "ElevenLabs" };
 /** Without a name from staff, the part of the id that says which one it is. */
 export const backendName = ({ id, name }: { id: string; name?: string | null }) => name ?? NAMES[id] ?? `Claude account ${id.split(":")[1] ?? id}`;
+/** Someone who owns a backend, or could. */
+export type OwnerPerson = { id: string; name: string; /** Their email. It tells two people with one name apart. */ handle: string; kind: "STAFF" | "PARTNER" };
+export type OwnerRow = OwnerPerson & { backend: string; /** False without the role or with a suspended account. Then they don't count as its owner. */ active: boolean };
+/** Every backend has one owner. SEVERAL is from before that, until staff pick one. NONE is one that isn't CTP's, and whose owner left. */
+export type OwnedBy = { kind: "CTP" } | { kind: "STAFF" | "PARTNER"; person: OwnerPerson } | { kind: "SEVERAL"; people: OwnerPerson[] } | { kind: "NONE" };
+
+/** What the router says and what we know together. A backend that everyone can use is always CTP's. */
+export function ownerOf({ id, account }: Pick<Backend, "id" | "account">, rows: readonly OwnerRow[]): OwnedBy {
+  if (!account?.partner) return { kind: "CTP" };
+  const people = rows.filter(({ backend, active }) => backend === id && active).map(({ id, name, handle, kind }): OwnerPerson => ({ id, name, handle, kind }));
+  const [person] = people;
+  return !person ? { kind: "NONE" } : people.length === 1 ? { kind: person.kind, person } : { kind: "SEVERAL", people };
+}
+export const OWNER_KINDS = { STAFF: "CTP staff", PARTNER: "EPL partner" } as const;
+export const ownerText = (owned: OwnedBy) => (owned.kind === "CTP" ? "CTP" : owned.kind === "NONE" ? "Needs an owner" : owned.kind === "SEVERAL" ? new Intl.ListFormat("en", { type: "conjunction" }).format(owned.people.map(({ name }) => name)) : `${owned.person.name}, ${OWNER_KINDS[owned.kind]}`);
+/** Which owner a page showed, so nobody changes one they haven't seen. */
+export const ownerMark = (owned: OwnedBy) => ("person" in owned ? `${owned.kind} ${owned.person.id}` : "people" in owned ? owned.people.map(({ id }) => id).sort().join() : owned.kind);
+
+/** `admin` has router.accounts. */
+export type BackendActor = { id: string; admin: boolean };
+const isTheirs = (actor: BackendActor, owned: OwnedBy) => owned.kind === "STAFF" && owned.person.id === actor.id;
+/** May change its limits and its keys. A backend of someone on staff is only for them to change. */
+export const mayChangeBackend = (actor: BackendActor, owned: OwnedBy) => (owned.kind === "STAFF" ? isTheirs(actor, owned) : owned.kind !== "NONE" && actor.admin);
+export const mayChangeOwner = (actor: BackendActor, owned: OwnedBy) => actor.admin || isTheirs(actor, owned);
+export const maySeeBackend = (actor: BackendActor, owned: OwnedBy) => actor.admin || isTheirs(actor, owned);
+
 export const unitOf = (id: string): Unit => (id === "elevenlabs" ? "credits" : "usd");
 
 /** How all keys together fit in a backend after a change. "over" and "no_monthly_limit" stop the change. */

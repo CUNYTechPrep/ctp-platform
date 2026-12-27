@@ -100,6 +100,8 @@ async function personWhere(db: Db, person: string, emails: boolean): Promise<{ w
     where: {
       OR: [
         { actorId: { in: ids } },
+        // Being made the owner of a backend, or not being it anymore. It's about the backend, so they aren't its target.
+        ...ids.flatMap((id) => ["fromUsers", "toUsers"].map((side) => ({ action: { startsWith: "router_backend.owner_change" }, metadata: { path: [side], array_contains: [id] } }))),
         // The text itself, because the id of an account that's gone is still in its entries.
         ...to("user", [...ids, person]),
         ...to("invitation", invitations.map(({ id }) => id)),
@@ -149,10 +151,11 @@ async function loadNames(db: Db, rows: AuditRow[]): Promise<AuditNames> {
   const targets = (type: string) => rows.filter(({ targetType }) => targetType === type).map(({ targetId }) => targetId);
   const all = rows.map(({ metadata }) => fieldsOf(metadata));
   const inFields = (one: string, many?: string) => all.flatMap((fields) => [...(textIn(fields, one) ? [textIn(fields, one)!] : []), ...(many ? textsIn(fields, many) : [])]);
+  const owners = all.flatMap((fields) => [...textsIn(fields, "fromUsers"), ...textsIn(fields, "toUsers")]);
   const among = (ids: string[]) => ({ id: { in: [...new Set(ids)] } });
   const nameOnly = { id: true, name: true } as const;
   const [people, invitations, items, sections, cohorts, organizations, keys, outcomes, asked] = await Promise.all([
-    db.user.findMany({ where: among([...rows.flatMap(({ actorId }) => actorId ?? []), ...targets("user")]), select: { id: true, name: true, email: true } }),
+    db.user.findMany({ where: among([...rows.flatMap(({ actorId }) => actorId ?? []), ...targets("user"), ...owners]), select: { id: true, name: true, email: true } }),
     db.invitation.findMany({ where: among(targets("invitation")), select: { id: true, email: true, githubLogin: true } }),
     db.homeworkItem.findMany({ where: among([...targets("homework_item"), ...inFields("itemId")]), select: { id: true, week: true, slug: true, versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } }),
     db.section.findMany({ where: among([...targets("section"), ...inFields("sectionId", "sections")]), select: { ...nameOnly, cohort: { select: { name: true } } } }),

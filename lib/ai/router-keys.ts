@@ -10,7 +10,7 @@ import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, fellowsOf, TRACKS, type Who } from "../permissions";
 import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
-import { payingPartnersAccount, recordNewHolder } from "./backend-keys";
+import { ownedAccountOf, recordNewHolder } from "./backend-keys";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { writeAudits } from "../admin/write-audit";
 
@@ -111,8 +111,9 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
       const refusal = await refusalFor(tx, userId);
       if (refusal) return refusal;
     }
-    const paying = taken ? await payingPartnersAccount(tx, routerId) : null;
-    if (paying && (team ? await isTeamOffCohort(tx, paying, team.id) : userId && (await isOffCohort(tx, paying, userId)))) return { ok: false, status: 409, message: `An EPL partner pays for what this key uses, and this ${team ? "team" : "fellow"} isn't in one of their cohorts. On the Model backends page, give the key back to the usual backends first.` };
+    const owned = taken ? await ownedAccountOf(tx, routerId) : null;
+    if (owned?.staff && owned.staff !== actorId) return { ok: false, status: 409, message: "This key uses the model backend of someone on staff. They have to take it off their backend first." };
+    if (owned && !owned.staff && (team ? await isTeamOffCohort(tx, owned.backend, team.id) : userId && (await isOffCohort(tx, owned.backend, userId)))) return { ok: false, status: 409, message: `This key uses the backend of an EPL partner, and this ${team ? "team" : "fellow"} isn't in one of their cohorts. On the Model backends page, give the key back to the usual backends first.` };
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";
     const owner = { userId, teamId: team?.id ?? null, environment };

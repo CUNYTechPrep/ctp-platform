@@ -1,26 +1,24 @@
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Badge } from "@/components/ui/badge";
-import type { Owner, Partner } from "@/lib/ai/backend-owners";
-import { backendName, fitInWords, fitOf, USE_NAMES, USE_ORDER, useInText, type Backend, type Backends } from "@/lib/ai/backends";
+import { backendName, fitInWords, fitOf, mayChangeBackend, mayChangeOwner, maySeeBackend, ownerOf, ownerText, USE_NAMES, USE_ORDER, useInText, type Backend, type BackendActor, type Backends, type OwnerPerson, type OwnerRow } from "@/lib/ai/backends";
 import { dayInUtc } from "@/lib/ai/code-use";
 import { limitAmount } from "@/lib/ai/limit-names";
 import { keyText, type KeyRow } from "@/lib/ai/router-key-rows";
 
 import { EditBackend } from "./edit-backend";
 import { GiveKey, TakeKeyOff } from "./key-account";
-import { AddOwner, TakeOwnerOff } from "./owners";
+import { ChangeOwner, TurnOff } from "./owner";
 import { EditUses } from "./edit-uses";
 
-type Props = { keys: KeyRow[]; owners: Owner[]; partners: Partner[]; /** The router's id of the platform's own key, when staff picked it. */ platformKey: string | null };
+type Props = { keys: KeyRow[]; /** Who owns the ones that aren't CTP's. */ owners: OwnerRow[]; /** Everyone who can own one. */ people: OwnerPerson[]; /** Who's looking. */ actor: BackendActor; /** The router's id of the platform's own key, when staff picked it. */ platformKey: string | null };
 
 const WHY = {
   off: "The backends aren't set up here yet. They need a token of the classroom router, and a router that has them. Everything else works as before.",
   unavailable: "The classroom router didn't answer, so the backends aren't available. Their limits still hold. Try again in a minute.",
 };
 
-/** Where the money for the models goes: each account, how much it has, and what uses it. */
+/** Where the money for the models goes: each account, whose it is, how much it has, and what uses it. An owner who isn't an Admin sees only their own. */
 export function BackendsView({ backends: use, ...rest }: Props & { backends: Backends }) {
   return (
     <div className="flex flex-col gap-8">
@@ -32,13 +30,16 @@ export function BackendsView({ backends: use, ...rest }: Props & { backends: Bac
 /** The account that a key has of its own, or null. */
 const accountOf = (backends: Backend[], key: string | null) => (key && backends.find(({ account }) => account?.keys.includes(key))) || null;
 
-function Accounts({ backends, uses, keys, owners, partners, platformKey }: Props & { backends: Backend[]; uses: Extract<Backends, { state: "ok" }>["uses"] }) {
+function Accounts({ backends, uses, keys, platformKey, ...rest }: Props & { backends: Backend[]; uses: Extract<Backends, { state: "ok" }>["uses"] }) {
   const named = (id: string) => backendName(backends.find((backend) => backend.id === id) ?? { id });
   const own = accountOf(backends, platformKey);
   const platform = keys.find(({ id }) => id === platformKey);
+  const { owners, actor } = rest;
+  const shown = backends.filter((backend) => maySeeBackend(actor, ownerOf(backend, owners)));
+  const several = shown.filter((backend) => ownerOf(backend, owners).kind === "SEVERAL").map(backendName);
   return (
     <>
-      <section aria-labelledby="account-uses" className="grid min-w-0 gap-3">
+      {actor.admin && (<section aria-labelledby="account-uses" className="grid min-w-0 gap-3">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 id="account-uses" className="font-heading text-xl font-semibold">What uses which backend</h2>
@@ -54,15 +55,22 @@ function Accounts({ backends, uses, keys, owners, partners, platformKey }: Props
             {platformKey === null ? <span className="text-muted-foreground">Nobody said which key it is, so it goes with the fellows&apos; app keys.</span> : <>{own ? named(own.id) : `${named(uses.claude)}, with the fellows' app keys`} <span className="text-muted-foreground">(key {platform?.name ?? platformKey})</span></>}
           </UseRow>
         </dl>
-      </section>
+      </section>)}
       <section aria-labelledby="accounts" className="grid min-w-0 gap-4">
         <div>
           <h2 id="accounts" className="font-heading text-xl font-semibold">Backends</h2>
           <p className="max-w-prose text-muted-foreground">Months are in UTC. The use is what the classroom router counted, so a bill can be a little different.</p>
         </div>
+        {several.length > 0 && (
+          <p className="flex max-w-prose items-start gap-2 text-sm font-medium">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>A backend has one owner now, and {new Intl.ListFormat("en", { type: "conjunction" }).format(several)} {several.length === 1 ? "has" : "have"} more. Nobody was removed. Pick one with Change owner.</span>
+          </p>
+        )}
+        {shown.length === 0 && <p className="text-muted-foreground">You don&apos;t own a backend right now.</p>}
         <ul className="grid min-w-0 gap-4">
-          {backends.map((backend) => (
-            <AccountCard key={backend.id} backend={backend} backends={backends} keys={keys} owners={owners.filter((owner) => owner.backend === backend.id)} partners={partners} platformKey={platformKey} />
+          {shown.map((backend) => (
+            <AccountCard key={backend.id} {...rest} backend={backend} backends={backends} keys={keys} platformKey={platformKey} />
           ))}
         </ul>
       </section>
@@ -85,7 +93,11 @@ const Fact = ({ name, children, more }: { name: string; children: ReactNode; mor
   </div>
 );
 
-function AccountCard({ backend, backends, keys, owners, partners, platformKey }: { backend: Backend; backends: Backend[]; keys: KeyRow[]; owners: Owner[]; partners: Partner[]; platformKey: string | null }) {
+function AccountCard({ backend, backends, keys, owners, people, actor, platformKey }: Props & { backend: Backend; backends: Backend[] }) {
+  const owned = ownerOf(backend, owners);
+  const changes = mayChangeBackend(actor, owned);
+  const partners = owned.kind === "PARTNER" || owned.kind === "SEVERAL";
+  const off = owned.kind === "NONE" && backend.limit === 0;
   const { id, unit, ready, uses, limit, ownerLimit, holds, used, runsOut, account, keysTotal, withFailover, warn } = backend;
   const name = backendName(backend);
   const heading = `account-${id.replace(":", "-")}`;
@@ -105,20 +117,29 @@ function AccountCard({ backend, backends, keys, owners, partners, platformKey }:
               {ready ? "Its secret is set" : "Its secret isn't set, so nothing can use it"}
             </span>
             <span>In the router: {id}</span>
-            {account?.partner && <Badge variant="secondary">An EPL partner pays</Badge>}
           </div>
         </div>
-        <EditBackend backend={backend} others={backends.filter((other) => other.account && !other.account.partner && other.ready && other.id !== id)} />
+        <div className="flex flex-wrap gap-2">
+          {owned.kind === "NONE" && actor.admin && !off && <TurnOff backend={backend} />}
+          {account && mayChangeOwner(actor, owned) && <ChangeOwner backend={backend} owned={owned} people={people} />}
+          {changes && <EditBackend backend={backend} partner={partners} others={backends.filter((other) => other.account && !other.account.partner && other.ready && other.id !== id)} />}
+        </div>
       </div>
+      {owned.kind === "NONE" && (
+        <p className="flex items-start gap-2 text-sm font-medium">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> {off ? "It needs an owner, and it's turned off." : "It needs an owner. The keys it has go on using it, and it gets no new ones until then."}
+        </p>
+      )}
       {fit && (
         <p className="flex items-start gap-2 text-sm font-medium">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> {fitInWords(fit)}
         </p>
       )}
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Fact name="Owner" more={owned.kind === "STAFF" && !changes ? "Only they can change it" : undefined}>{ownerText(owned)}</Fact>
         <Fact name="Used this month" more={runsOut ? (holds !== null && used >= holds ? "That's all of it" : `Runs out around ${dayInUtc(new Date(runsOut))} at this pace`) : undefined}>{limitAmount(used, unit)}</Fact>
-        <Fact name="CTP's limit a month" more={held(limit)}>{amount(limit)}</Fact>
-        {(account?.partner || ownerLimit !== null) && <Fact name="The owner's limit a month" more={held(ownerLimit)}>{amount(ownerLimit)}</Fact>}
+        <Fact name={partners ? "CTP's limit a month" : "Limit a month"} more={held(limit)}>{amount(limit)}</Fact>
+        {(partners || ownerLimit !== null) && <Fact name="The owner's limit a month" more={held(ownerLimit)}>{amount(ownerLimit)}</Fact>}
         <Fact name="What all keys could use" more={holds === null ? undefined : `Warns from ${warn}%`}>{keysTotal === null ? "No end" : `${limitAmount(keysTotal, unit)} a month`}</Fact>
         {account && !account.partner && (
           <Fact name="When it's full" more={failover && (account.failoverMax !== null ? `Up to ${amount(account.failoverMax)} a month` : "Without a limit for that")}>
@@ -127,31 +148,21 @@ function AccountCard({ backend, backends, keys, owners, partners, platformKey }:
         )}
       </dl>
       {withFailover !== null && withFailover !== holds && <p className="text-sm text-muted-foreground">With the failover it has {amount(withFailover)} a month.</p>}
-      <p className="text-sm">{uses.length > 0 ? `It's the usual backend for ${new Intl.ListFormat("en", { type: "conjunction" }).format(USE_ORDER.filter((use) => uses.includes(use)).map(useInText))}.` : account ? "Only keys that staff gave this backend use it." : `${id === "elevenlabs" ? "Speech uses" : "The models that aren't Claude use"} it.`}</p>
+      <p className="text-sm">{uses.length > 0 ? `It's the usual backend for ${new Intl.ListFormat("en", { type: "conjunction" }).format(USE_ORDER.filter((use) => uses.includes(use)).map(useInText))}.` : account ? "Only the keys that were given to it use it." : `${id === "elevenlabs" ? "Speech uses" : "The models that aren't Claude use"} it.`}</p>
       {account && (
-        <div className="grid min-w-0 gap-6 border-t border-border pt-4 md:grid-cols-2">
-          <People title={`Keys with this backend${account.keys.length > 0 ? ` (${account.keys.length})` : ""}`} none="No key has it as its own." action={ready && <GiveKey backend={id} name={name} keys={keys.filter((key) => key.works && !account.keys.includes(key.id) && !(account.partner && key.id === platformKey))} />}>
+        <div className="border-t border-border pt-4">
+          <People title={`Keys with this backend${account.keys.length > 0 ? ` (${account.keys.length})` : ""}`} none="No key has it as its own." action={ready && changes && <GiveKey backend={id} name={name} keys={keys.filter((key) => key.works && !account.keys.includes(key.id) && !(account.partner && key.id === platformKey))} />}>
             {account.keys.map((key) => {
               const row = keys.find((one) => one.id === key);
               const text = row ? keyText(row) : `Key ${key}`;
               return (
-                <Line key={key} action={<TakeKeyOff routerId={key} keyName={text} name={name} />}>
+                <Line key={key} action={(changes || (owned.kind === "NONE" && actor.admin)) && <TakeKeyOff routerId={key} keyName={text} name={name} />}>
                   {text}
                   {row && !row.works && <span className="text-muted-foreground"> (doesn&apos;t work now)</span>}
                 </Line>
               );
             })}
           </People>
-          {account.partner && (
-            <People title="Owners" none="Nobody yet, so no partner can see this backend." action={<AddOwner backend={id} name={name} partners={partners.filter((partner) => !owners.some((owner) => owner.id === partner.id))} />}>
-              {owners.map((owner) => (
-                <Line key={owner.id} action={<TakeOwnerOff backend={id} userId={owner.id} who={owner.name} name={name} />}>
-                  {owner.name}
-                  {!owner.active && <span className="block text-muted-foreground">Their account is suspended, so they can&apos;t open it</span>}
-                </Line>
-              ))}
-            </People>
-          )}
         </div>
       )}
     </li>

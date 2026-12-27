@@ -36,7 +36,7 @@ export type DashboardViewProps = {
   homework: Feed | null;
   agentLogs: AgentLogsFor | null;
   helpUse: HelpUse | null;
-  /** An EPL partner pays for their key. */
+  /** An EPL partner owns the backend their key uses. */
   /** The teams they're on. */
   teams?: OwnTeam[];
   partnerNotice?: { since: string | null; named: boolean } | null;

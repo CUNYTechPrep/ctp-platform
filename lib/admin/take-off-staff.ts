@@ -108,7 +108,7 @@ export async function takeOffStaff(db: Db, { router, now }: { router: Router | n
       const places = await tx.sectionMember.findMany({ where: await looksAfterAny(tx, userId, last.githubLogin), select: { id: true, sectionId: true, role: true } });
       await tx.sectionMember.deleteMany({ where: { id: { in: places.map(({ id }) => id) } } });
       await writeAudits(tx, places.map(({ sectionId, role }) => ({ actorId, action: "section.member_removed", targetType: "user", targetId: userId, metadata: { sectionId, role } })));
-      await endOwners(tx, actorId, { userId: { in: [userId] } });
+      await endOwners(tx, actorId, { userId: { in: [userId] }, kind: "STAFF" });
       await revokeInvitations(tx, actorId, { invitedById: userId }, now);
       await writeRoles(tx, { actorId, source: "admin", changes: [{ userId, from, to }] });
       return { ok: true, saved: true, leaves: last.leaves, seen };

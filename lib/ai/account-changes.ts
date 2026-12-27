@@ -6,7 +6,7 @@
 
 import type { Db } from "../auth/store";
 import { accountScope } from "../admin/audit-scopes";
-import { fieldsOf, textIn } from "../admin/audit-words";
+import { fieldsOf, textIn, textsIn } from "../admin/audit-words";
 import { NO_NAME } from "../profiles/name";
 import { dollars } from "./code-use";
 
@@ -22,6 +22,7 @@ const SETTINGS = "router_backend.changed";
 const OWN_LIMIT = "router_backend.owner_limit_changed";
 const ADDED = "router_backend.owner_added";
 const REMOVED = "router_backend.owner_removed";
+const CHANGED = "router_backend.owner_changed";
 
 /** Undefined when there's nothing about it in the entry. */
 const amountIn = (fields: Record<string, unknown>, name: string) => (fields[name] === null || typeof fields[name] === "number" ? (fields[name] as number | null) : undefined);
@@ -30,22 +31,24 @@ const setTo = (whose: string, amount: number | null) => (amount === null ? `took
 /** `since` is when the reader became an owner. What was before isn't for them. */
 export async function loadAccountChanges(db: Db, account: string, { userId, since }: { userId: string; since: Date }): Promise<ChangeAt[]> {
   const rows = await db.auditLog.findMany({
-    where: { scopes: { has: accountScope(account) }, createdAt: { gte: since }, OR: [{ action: { in: [SETTINGS, OWN_LIMIT] }, targetType: "router_backend", targetId: account }, { action: { in: [ADDED, REMOVED] }, targetType: "user", metadata: { path: ["backend"], equals: account } }] },
+    where: { scopes: { has: accountScope(account) }, createdAt: { gte: since }, OR: [{ action: { in: [SETTINGS, OWN_LIMIT, CHANGED] }, targetType: "router_backend", targetId: account }, { action: { in: [ADDED, REMOVED] }, targetType: "user", metadata: { path: ["backend"], equals: account } }] },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: MOST,
     select: { action: true, actorId: true, targetId: true, metadata: true, createdAt: true },
   });
-  const owners = [...new Set(rows.flatMap(({ action, actorId, targetId }) => (action === OWN_LIMIT ? (actorId ?? []) : action === SETTINGS ? [] : targetId)))];
+  const owners = [...new Set(rows.flatMap(({ action, actorId, targetId }) => (action === OWN_LIMIT ? (actorId ?? []) : action === SETTINGS || action === CHANGED ? [] : targetId)))];
   const people = new Map((await db.user.findMany({ where: { id: { in: owners }, status: { not: "CLOSED" } }, select: { id: true, name: true } })).map(({ id, name }) => [id, name.trim() || NO_NAME]));
   const owner = (id: string | null, you: string) => (id === userId ? you : (people.get(id ?? "") ?? "an owner whose account is gone"));
   const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
   return rows.flatMap(({ action, actorId, targetId, metadata, createdAt: at }): ChangeAt[] => {
     const fields = fieldsOf(metadata);
+    // Who had it before isn't for them.
+    if (action === CHANGED) return textsIn(fields, "toUsers").includes(userId) ? [{ at, kind: "owners", text: "CTP made you the owner" }] : [];
     if (action === ADDED) return [{ at, kind: "owners", text: `CTP made ${owner(targetId, "you")} an owner` }];
     if (action === REMOVED) return [{ at, kind: "owners", text: `CTP removed ${owner(targetId, "you")} as an owner` }];
     if (action === OWN_LIMIT) {
       const amount = amountIn(fields, "limit");
-      return amount === undefined ? [] : [{ at, kind: "limits", text: `${capital(owner(actorId, "you"))} ${setTo("the owners'", amount)}` }];
+      return amount === undefined ? [] : [{ at, kind: "limits", text: `${capital(owner(actorId, "you"))} ${setTo("the owner's", amount)}` }];
     }
     const set = fieldsOf(fields.set);
     const [amount, name] = [amountIn(set, "limit"), textIn(set, "name")];

@@ -135,7 +135,7 @@ export function RemovePartner({ cohort, partner }: { cohort: Cohort; partner: Co
       doing="Removing..."
       name={name}
       title={`${name} doesn't work with ${cohort.name} anymore?`}
-      body={<p>{`They stop seeing the names of its fellows.${keys === 0 ? "" : ` ${keys === 1 ? "One key" : `${keys} keys`} of its fellows still ${keys === 1 ? "uses" : "use"} a backend they pay for, and ${keys === 1 ? "keeps" : "keep"} doing so. You can change that on the Model backends page.`}`}</p>}
+      body={<p>{`They stop seeing the names of its fellows.${keys === 0 ? "" : ` ${keys === 1 ? "One key" : `${keys} keys`} of its fellows still ${keys === 1 ? "uses" : "use"} a backend they own, and ${keys === 1 ? "keeps" : "keep"} doing so. You can change that on the Model backends page.`}`}</p>}
       onYes={async () => {
         const sent = await sendCohortChange("/partners", { cohortId: cohort.id, userId: partner.id, partner: false }, `${name} doesn't work with ${cohort.name} anymore`);
         if (sent.ok) router.refresh();

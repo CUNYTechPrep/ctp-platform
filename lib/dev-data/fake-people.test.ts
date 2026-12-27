@@ -51,6 +51,10 @@ describe("generateFakePeople", () => {
     }
   });
 
+  it("has a few of each track whose spring track isn't decided yet", () => {
+    for (const track of ["WEB_DEV", "DATA_SCIENCE"] as const) expect(people.filter(({ cohort }) => cohort?.track === track && cohort.undecided).length).toBeGreaterThan(0);
+  });
+
   it("puts partners at an organization and outside cohorts", () => {
     for (const person of people.filter((p) => p.role === "EPL_PARTNER")) {
       expect(person.organization).not.toBeNull();

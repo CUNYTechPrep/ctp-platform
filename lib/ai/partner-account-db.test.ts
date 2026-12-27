@@ -1,4 +1,4 @@
-// What an EPL partner sees of the account they pay for, and what never leaves the server, against the local
+// What an EPL partner sees of the account they own, and what never leaves the server, against the local
 // Postgres (DATABASE_URL). Fixtures have a per-run suffix and are removed in afterAll.
 
 import "dotenv/config";
@@ -127,7 +127,7 @@ describe("who gets in", () => {
     for (const who of ["staff", "ana"]) expect(await load(who)).toEqual({ state: "none" });
   });
 
-  it("ends with the role, the account, or when no partner pays", async () => {
+  it("ends with the role, the account, or when it's CTP's", async () => {
     for (const change of [{ role: "ALUMNI" }, { status: "CLOSED" }, { status: "SUSPENDED" }] as const) {
       await db.user.update({ where: { id: people.pat! }, data: change });
       expect(await load("pat", MINE)).toEqual({ state: "not-theirs" });
@@ -291,16 +291,18 @@ describe("the changes to the limits and the owners", () => {
     await write("2027-03-05", { actorId: staff, action: "router_key.limits_changed", targetType: "router_key", targetId: key("ana"), metadata: { limits: { usd: 66 } } });
     await write("2027-03-05", { actorId: staff, action: "router_backend.changed", targetType: "router_backend", targetId: THEIRS, metadata: { set: { limit: 77, failover: MINE } } });
     await write("2027-03-05", { actorId: staff, action: "router_backend.owner_added", targetType: "user", targetId: people.new!, metadata: { backend: THEIRS } });
+    await write("2027-03-06", { actorId: staff, action: "router_backend.owner_changed", ...mine, metadata: { from: "PARTNER", fromUsers: [people.quinn!], to: "PARTNER", toUsers: [pat], keys: 0 } });
+    await write("2027-03-06", { actorId: staff, action: "router_backend.owner_changed", ...mine, metadata: { from: "PARTNER", fromUsers: [pat], to: "CTP", toUsers: [], keys: 0 } });
 
-    const limits = ["2027-03-03 Late took away the owners' limit", "2027-03-02 You set the owners' limit to $40.00 a month", "2027-03-01 CTP set its limit to $60.00 a month"];
+    const limits = ["2027-03-03 Late took away the owner's limit", "2027-03-02 You set the owner's limit to $40.00 a month", "2027-03-01 CTP set its limit to $60.00 a month"];
     expect(await changes("limits")).toEqual(limits);
-    expect(await changes("owners")).toEqual(["2027-03-04 CTP made late an owner"]);
+    expect(await changes("owners")).toEqual(["2027-03-06 CTP made you the owner", "2027-03-04 CTP made late an owner"]);
     expect(await changes("name")).toEqual(["2027-03-01 CTP named the account Example partner"]);
     expect((await changes("fellows")).every((change) => / CTP (added|removed) /.test(change))).toBe(true);
     const all = await changes();
     expect(all).toEqual(expect.arrayContaining(limits));
     expect(all).toEqual([...all].sort((a, b) => b.slice(0, 10).localeCompare(a.slice(0, 10))));
-    for (const hidden of ["staff", "33", "44", "55", "66", "77", "$11"]) expect(all.join()).not.toContain(hidden);
+    for (const hidden of ["staff", "quinn", "33", "44", "55", "66", "77", "$11"]) expect(all.join()).not.toContain(hidden);
     expect(await changes("limits", "quinn")).toEqual(["2027-03-05 CTP set its limit to $77.00 a month"]);
   });
 });

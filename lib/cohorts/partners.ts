@@ -1,5 +1,5 @@
 // Which cohorts an EPL partner works with (`partner_cohorts`). Being in one shows a partner nothing by itself. It
-// limits: of the fellows and teams who use an account they pay for, a partner sees only the ones of their cohorts, and only a
+// limits: of the fellows and teams who use an account they own, a partner sees only the ones of their cohorts, and only a
 // fellow or a team of their cohorts can get that account. A cohort that's over doesn't count anymore.
 // Server only.
 
@@ -28,11 +28,11 @@ export async function cohortsOfPartner(db: Reads, partnerId: string, now: Date):
 
 /** The accounts among these with an owner who may see this fellow by name. */
 export async function accountsThatSee(db: Reads, backends: readonly string[], userId: string, now: Date): Promise<Set<string>> {
-  const rows = await db.backendOwner.findMany({ where: { backend: { in: [...backends] }, user: { ...isPartner(), partnerCohorts: { some: { cohort: withFellow(userId, now) } } } }, select: { backend: true } });
+  const rows = await db.backendOwner.findMany({ where: { backend: { in: [...backends] }, kind: "PARTNER", user: { ...isPartner(), partnerCohorts: { some: { cohort: withFellow(userId, now) } } } }, select: { backend: true } });
   return new Set(rows.map(({ backend }) => backend));
 }
 
-/** Whether this person is a fellow who's in no cohort of whoever pays for the account. A TA or staff isn't in one, and staff decide about them. */
+/** Whether this person is a fellow who's in no cohort of the partner who owns the account. A TA or staff isn't in one, and staff decide about them. */
 export async function isOffCohort(db: Reads, backend: string, userId: string, now = new Date()): Promise<boolean> {
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true } });
   return user !== null && rolesOf(user).includes("FELLOW") && !(await accountsThatSee(db, [backend], userId, now)).has(backend);
@@ -44,9 +44,9 @@ export async function teamsInCohortsOf(db: Reads, partnerId: string, teamIds: re
   return new Set(rows.map(({ id }) => id));
 }
 
-/** Whether this team is in no cohort of whoever pays for the account. */
+/** Whether this team is in no cohort of the partner who owns the account. */
 export async function isTeamOffCohort(db: Reads, backend: string, teamId: string, now = new Date()): Promise<boolean> {
-  const owners = { backend, user: { ...isPartner(), partnerCohorts: { some: { cohort: { ...goingOn(now), teams: { some: { id: teamId } } } } } } };
+  const owners = { backend, kind: "PARTNER" as const, user: { ...isPartner(), partnerCohorts: { some: { cohort: { ...goingOn(now), teams: { some: { id: teamId } } } } } } };
   return (await db.backendOwner.count({ where: owners })) === 0;
 }
 

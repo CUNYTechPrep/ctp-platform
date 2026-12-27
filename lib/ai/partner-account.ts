@@ -1,4 +1,4 @@
-// What an EPL partner sees of the account they pay for, and what a fellow is told about it.
+// What an EPL partner sees of the account they own, and what a fellow is told about it.
 //
 // A partner gets the account's limits, a rounded share of its use (lib/ai/account-usage.ts) and the names of
 // the fellows and teams of their own cohorts who use it (lib/cohorts/partners.ts). Never an email, a key's id or name, an exact amount of this month, how much one person
@@ -133,8 +133,8 @@ async function loadPeople(db: Db, backend: Backend, use: CodeUse, { partnerId, s
 }
 
 /**
- * For the fellow's own page: whether a partner pays for their key, from when, and whether a partner can see their
- * name. It's the same rule as the list that the partner gets. Null when no partner pays.
+ * For the fellow's own page: whether a partner owns the backend that their key uses, from when, and whether a partner can see their
+ * name. It's the same rule as the list that the partner gets. Null when no partner owns it.
  */
 export async function loadPartnerNotice(db: Db, userId: string, readBackends: () => Promise<Backends>, now = new Date()): Promise<{ since: string | null; named: boolean } | null> {
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, routerKeys: { select: { routerId: true } }, backendKeys: { where: { removedAt: null }, orderBy: { addedAt: "asc" }, select: { backend: true, routerId: true, fellow: true, addedAt: true } } } });
@@ -144,11 +144,12 @@ export async function loadPartnerNotice(db: Db, userId: string, readBackends: ()
   if (backends.state !== "ok") {
     // Without the router, our own record is the best there is.
     const rows = user.backendKeys.filter(({ fellow }) => fellow || isFellow);
-    const owned = await db.backendOwner.findMany({ where: { backend: { in: rows.map(({ backend }) => backend) } }, select: { backend: true } });
+    const owned = await db.backendOwner.findMany({ where: { backend: { in: rows.map(({ backend }) => backend) }, kind: "PARTNER" }, select: { backend: true } });
     const mine = rows.filter(({ backend }) => owned.some((one) => one.backend === backend));
     return mine[0] ? { since: dayOf(mine[0].addedAt), named: (await accountsThatSee(db, mine.map(({ backend }) => backend), userId, now)).size > 0 } : null;
   }
-  const seen = backends.backends.flatMap(({ id, account }) => (account?.partner ? user.routerKeys.filter(({ routerId }) => account.keys.includes(routerId)).map(({ routerId }) => ({ id, row: user.backendKeys.find((row) => row.backend === id && row.routerId === routerId) ?? null })) : []));
+  const partners = new Set((await db.backendOwner.findMany({ where: { kind: "PARTNER" }, select: { backend: true } })).map(({ backend }) => backend));
+  const seen = backends.backends.flatMap(({ id, account }) => (account?.partner && partners.has(id) ? user.routerKeys.filter(({ routerId }) => account.keys.includes(routerId)).map(({ routerId }) => ({ id, row: user.backendKeys.find((row) => row.backend === id && row.routerId === routerId) ?? null })) : []));
   if (!seen.some(({ row }) => row?.fellow || isFellow)) return null;
   const first = seen.flatMap(({ row }) => (row ? [row.addedAt] : [])).sort((a, b) => a.getTime() - b.getTime())[0];
   return { since: first ? dayOf(first) : null, named: (await accountsThatSee(db, seen.map(({ id }) => id), userId, now)).size > 0 };

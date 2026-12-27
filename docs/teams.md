@@ -24,7 +24,7 @@ them on `/partner/teams`.
 
 - **What they see:** the team's name, its semester, its project with its links, and the names of who's on it now. `teamsOfPartner()` picks those fields, and nothing else leaves the server
 - **What they don't:** homework, AI use, emails, private profiles, keys, or who was on it before. A name isn't a link to a profile
-- **What stays the same:** who pays for a backend, who owns a key, and the rounded spending on `/partner`
+- **What stays the same:** who owns a backend, who owns a key, and the rounded spending on `/partner`
 - **When it holds:** every request checks the role, the open account, the place in the cohort, and that the cohort isn't over
 - **When it ends:** with the place in the cohort, which ends with the role or the account. The database deletes the link then, so it doesn't come back with the place
 - Fellows see the partner's name with their team, and what the partner sees

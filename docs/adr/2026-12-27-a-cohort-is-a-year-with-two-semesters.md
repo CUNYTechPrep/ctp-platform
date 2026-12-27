@@ -27,7 +27,8 @@ A cohort always has two rows in `semesters`, fall and spring, each with its own 
 ### Positive
 
 - Someone who was in data science in fall and is in web dev in spring is one fellow with both.
-- The staff of the new track can set someone up in the break: their team, their badges, their router keys.
+- A track or a team can be set before its semester starts. The staff of the new track look after the fellow only from its first day, and until then the staff of the old one do.
+- Spring tracks are decided in January. Nothing copies the one from fall, and a fellow without one is for the staff of either track once spring starts.
 - Last semester's TA doesn't keep the homework of fellows who aren't theirs anymore.
 
 ### Negative
