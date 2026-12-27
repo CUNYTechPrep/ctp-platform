@@ -25,14 +25,17 @@ function parse(value: string | undefined): URL | null {
   }
 }
 
-export function localSignInOn(env: RuntimeEnv): boolean {
-  if (env.LOCAL_SIGN_IN !== "1" || stringVar(env, "RESEND_API_KEY") || env.AI || env.VECTORIZE) return false;
+/** Whether the app and its database are both on this computer or in your Codespace. No header of a request counts, only the app's own settings. */
+export function onThisComputer(env: RuntimeEnv): boolean {
+  if (stringVar(env, "RESEND_API_KEY") || env.AI || env.VECTORIZE) return false;
   const [app, database] = [parse(stringVar(env, "BETTER_AUTH_URL")), parse(stringVar(env, "DATABASE_URL"))];
   if (!app || !database) return false;
   // ?host= in the address of a database would win over the host in front.
   const localDatabase = isThisComputer(database.hostname) && !database.searchParams.has("host") && !database.searchParams.has("hostaddr");
   return localDatabase && (isThisComputer(app.hostname) || (app.protocol === "https:" && app.hostname.endsWith(".app.github.dev")));
 }
+
+export const localSignInOn = (env: RuntimeEnv): boolean => env.LOCAL_SIGN_IN === "1" && onThisComputer(env);
 
 /** A session for one of the made-up people, and the cookie Better Auth would set for it. Null for anyone else. */
 export async function signInAsSample(db: Db, env: RuntimeEnv, email: string, now = new Date()): Promise<string | null> {
