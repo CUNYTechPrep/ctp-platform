@@ -243,9 +243,9 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 - **Limits** next to a key sets limits for that one, with a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/limits`. The audit log gets
   `router_key.limits_change_asked`, and then `router_key.limits_changed` or `router_key.limits_change_refused`
 
-### The model accounts
+### The model backends
 
-`/admin/tokens/backends` has the router's backends: its accounts at Anthropic, Workers AI and ElevenLabs. The router
+`/admin/tokens/backends` has the router's model backends: its accounts at Anthropic, Workers AI and ElevenLabs. The router
 counts what each one spent, holds the limits, and compares them with what all keys together could spend. The platform
 has no copy of any of it, and never an Anthropic key. The names, limits and amounts are only in the router.
 
@@ -257,7 +257,7 @@ says that it isn't set up, and everything else works as before.
   takes all keys together over an account gets a 409 (`over_backend_limit`) from the router, and nobody can get past it. A lower
   limit of the account itself is always saved, with a warning. The same holds for a limit for every key or one key, for **Create key** and
   for resuming a key (`lib/ai/router-change.ts`)
-- **What uses which account:** Claude Code (`claude_code`), the fellows' app keys (`claude`) and batches (`batch`). The platform's own key
+- **What uses which backend:** Claude Code (`claude_code`), the fellows' app keys (`claude`) and batches (`batch`). The platform's own key
   is one key among the others, so staff pick which one it is, and `platform_key` keeps its id. Then it can have an
   account of its own. With nothing picked it goes with the fellows' app keys.
   It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
@@ -281,7 +281,7 @@ says that it isn't set up, and everything else works as before.
   who used the account in that month. All of that happens on the server, and the page never gets the exact number. Without the
   usage database it says that the numbers aren't available
 - An owner can change one thing, their own limit (`PUT /api/partner/limit`). It's saved also when all keys together could use more, and
-  then the page tells them to contact CTP. The accounts page shows staff how far over it is
+  then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
   the same rule as the partner's list. It says that the partner sees their name only when they do
 - The audit log has every change as `router_backend.…`, asked first and then what came of it. Changing owners is one entry, because the

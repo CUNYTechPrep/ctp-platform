@@ -25,7 +25,7 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `keys.staff` | Create, link and stop the router keys of staff, and of nobody in particular |
 | `billing.view` | See the billing report: what Cloudflare bills and what the calls to Anthropic cost |
 | `router.limits` | Set the limits for every router key |
-| `router.accounts` | Manage model accounts |
+| `router.accounts` | Manage model backends |
 
 Only people with the Staff role have any. Everyone on staff can open the admin pages, and see everyone with an account and
 every profile. The rest comes from their **staff roles**, which add up:
@@ -41,7 +41,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 - **A fellow's track** in a semester is changed by the staff of the track they leave and the one they join. `mayMoveTrack()` says so
 - **What one person used** of Claude's help or with their keys is for that person, the staff who handle their keys, and Admins. Everyone with `tokens.view` sees what the whole platform used. `useSeenOf()` in `lib/admin/scope.ts` and `lib/ai/keys-seen.ts` pick what goes to a page
 - **The audit log** shows each reader what they look after ([data-model.md](data-model.md#who-reads-what)). `audit.view` on its own, without a track or cohorts, shows nothing
-- **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model account. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
+- **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model backend. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
 - **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `audit.all`, `router.limits` and `router.accounts` come only with Admin
 - **The billing report** ([billing.md](billing.md)) can be added to one person on its own. It has sums for whole accounts, and nothing about one person
 - **Nobody gives themselves more**, and there's always an Admin. Anyone can give up something of their own
@@ -53,7 +53,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 ## Taking someone off staff
 
 Take away the tick at Staff, under **Change** on `/admin/people`. It first shows what they lose, and then takes all of it in one step:
-staff roles and permissions, sections they look after, router keys (turned off for good), model accounts they own, and open invitations they
+staff roles and permissions, sections they look after, router keys (turned off for good), model backends they own, and open invitations they
 sent. `lib/admin/take-off-staff.ts` is the only code that takes the Staff role away. When the router doesn't confirm a key, they
 stay on staff, and running it again goes on from there. Removing an account ends the same things.
 

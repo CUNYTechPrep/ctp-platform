@@ -178,16 +178,16 @@ async function problemWith(db: Db, now: Extract<Backends, { state: "ok" }>, chan
   const uses = "uses" in change ? { ...now.uses, ...change.uses } : now.uses;
   const platform = "platform" in change ? change.platform : undefined;
   const own = platform ? platform.backend : "routerId" in change && change.routerId === key ? change.backend : accountOf(key);
-  if (partnersFor(backends, uses, own).some((id) => !before.includes(id))) return { ok: false, status: 409, message: "An EPL partner pays for that account, so it's only for keys that staff give it. The platform's own key can't use it, and neither can everyone. Nothing changed." };
+  if (partnersFor(backends, uses, own).some((id) => !before.includes(id))) return { ok: false, status: 409, message: "An EPL partner pays for that backend, so it's only for keys that staff give it. The platform's own key can't use it, and neither can everyone. Nothing changed." };
   if (platform && (await db.routerKey.findUnique({ where: { routerId: platform.routerId }, select: { id: true } }))) return { ok: false, status: 409, message: "That key belongs to someone. Pick one that nobody has. Nothing changed." };
   if ("routerId" in change && change.backend !== null && now.backends.find(({ id }) => id === change.backend)?.account?.partner) {
     const holder = await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true } });
-    if (holder && (await isOffCohort(db, change.backend, holder.userId))) return { ok: false, status: 409, message: "This fellow isn't in a cohort of the EPL partner who pays for that account. Say on the Cohorts page which cohorts the partner works with. Nothing changed." };
+    if (holder && (await isOffCohort(db, change.backend, holder.userId))) return { ok: false, status: 409, message: "This fellow isn't in a cohort of the EPL partner who pays for that backend. Say on the Cohorts page which cohorts the partner works with. Nothing changed." };
   }
   return null;
 }
 
-export const NOT_SET_UP = { ok: false, status: 503, message: "Changing the accounts isn't set up yet." } as const;
+export const NOT_SET_UP = { ok: false, status: 503, message: "Changing the backends isn't set up yet." } as const;
 
 export async function changeBackends(db: Db, router: Router | null, { actorId, check = false, change }: { actorId: string; check?: boolean; change: BackendsChange }, fetcher: typeof fetch = fetch): Promise<SaveResult> {
   const address = nextToKeys(router, "backends");
@@ -197,11 +197,11 @@ export async function changeBackends(db: Db, router: Router | null, { actorId, c
   const moves = !("set" in change) || change.set.partner !== undefined || change.set.failover !== undefined;
   const now = moves ? await readBackends(router, fetcher) : null;
   if (now) {
-    if (now.state !== "ok") return { ok: false, status: 503, message: "The classroom router didn't say how the accounts are now, so nothing changed. Try again in a moment." };
+    if (now.state !== "ok") return { ok: false, status: 503, message: "The classroom router didn't say how the backends are now, so nothing changed. Try again in a moment." };
     const problem = await problemWith(db, now, change);
     if (problem) return problem;
   }
-  const request = { address, body, problems: { 400: "The classroom router didn't take this. An account that a partner pays for can't be the one for everyone, a failover, or have one. Nothing changed.", 404: "The classroom router doesn't have that key." } };
+  const request = { address, body, problems: { 400: "The classroom router didn't take this. A backend that a partner pays for can't be the one for everyone, a failover, or have one. Nothing changed.", 404: "The classroom router doesn't have that key." } };
   if (check) return checkChange(router, request, fetcher);
   if ("set" in change && change.set.partner && now?.state === "ok" && !now.backends.find(({ id }) => id === change.backend)?.account?.partner) {
     // It starts without owners, also when the end of the last time couldn't be saved.

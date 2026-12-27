@@ -38,7 +38,7 @@ export const mayChangeRoles = (who: Who, from: readonly Role[], to: readonly Rol
 
 export const ONLY_ADMINS = "Only an Admin can change this account.";
 
-/** The accounts among these that only an Admin may change or remove: anyone on staff, a TA or an instructor now, or the owner of a model account. */
+/** The accounts among these that only an Admin may change or remove: anyone on staff, a TA or an instructor now, or the owner of a model backend. */
 export async function adminsOnly(db: Reads, userIds: readonly string[], now: Date): Promise<Set<string>> {
   const users = await db.user.findMany({
     where: { id: { in: [...userIds] } },

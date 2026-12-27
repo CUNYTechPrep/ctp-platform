@@ -90,7 +90,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("someone who owns a model account", () => {
+describe("someone who owns a model backend", () => {
   it("isn't an owner anymore, and it's written down", async () => {
     await make("owner", "EPL_PARTNER", { githubLogin: null });
     await db.backendOwner.create({ data: { backend: `anthropic:r${RUN}`, userId: ids.owner! } });

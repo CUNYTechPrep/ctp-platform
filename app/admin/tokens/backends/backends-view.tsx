@@ -16,8 +16,8 @@ import { EditUses } from "./edit-uses";
 type Props = { keys: KeyRow[]; owners: Owner[]; partners: Partner[]; /** The router's id of the platform's own key, when staff picked it. */ platformKey: string | null };
 
 const WHY = {
-  off: "The accounts aren't set up here yet. They need a token of the classroom router, and a router that has them. Everything else works as before.",
-  unavailable: "The classroom router didn't answer, so the accounts aren't available. Their limits still hold. Try again in a minute.",
+  off: "The backends aren't set up here yet. They need a token of the classroom router, and a router that has them. Everything else works as before.",
+  unavailable: "The classroom router didn't answer, so the backends aren't available. Their limits still hold. Try again in a minute.",
 };
 
 /** Where the money for the models goes: each account, how much it has, and what uses it. */
@@ -41,8 +41,8 @@ function Accounts({ backends, uses, keys, owners, partners, platformKey }: Props
       <section aria-labelledby="account-uses" className="grid min-w-0 gap-3">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 id="account-uses" className="font-heading text-xl font-semibold">What uses which account</h2>
-            <p className="max-w-prose text-muted-foreground">These are for every key that has no account of its own.</p>
+            <h2 id="account-uses" className="font-heading text-xl font-semibold">What uses which backend</h2>
+            <p className="max-w-prose text-muted-foreground">These are for every key that has no backend of its own.</p>
           </div>
           <EditUses accounts={backends.filter(({ account, ready }) => account && !account.partner && ready)} uses={uses} keys={keys} platformKey={platformKey} platformAccount={own?.id ?? null} />
         </div>
@@ -57,7 +57,7 @@ function Accounts({ backends, uses, keys, owners, partners, platformKey }: Props
       </section>
       <section aria-labelledby="accounts" className="grid min-w-0 gap-4">
         <div>
-          <h2 id="accounts" className="font-heading text-xl font-semibold">Accounts</h2>
+          <h2 id="accounts" className="font-heading text-xl font-semibold">Backends</h2>
           <p className="max-w-prose text-muted-foreground">Months are in UTC. The use is what the classroom router counted, so a bill can be a little different.</p>
         </div>
         <ul className="grid min-w-0 gap-4">
@@ -127,10 +127,10 @@ function AccountCard({ backend, backends, keys, owners, partners, platformKey }:
         )}
       </dl>
       {withFailover !== null && withFailover !== holds && <p className="text-sm text-muted-foreground">With the failover it has {amount(withFailover)} a month.</p>}
-      <p className="text-sm">{uses.length > 0 ? `It's the usual account for ${new Intl.ListFormat("en", { type: "conjunction" }).format(USE_ORDER.filter((use) => uses.includes(use)).map(useInText))}.` : account ? "Only keys that staff gave this account use it." : `${id === "elevenlabs" ? "Speech uses" : "The models that aren't Claude use"} it.`}</p>
+      <p className="text-sm">{uses.length > 0 ? `It's the usual backend for ${new Intl.ListFormat("en", { type: "conjunction" }).format(USE_ORDER.filter((use) => uses.includes(use)).map(useInText))}.` : account ? "Only keys that staff gave this backend use it." : `${id === "elevenlabs" ? "Speech uses" : "The models that aren't Claude use"} it.`}</p>
       {account && (
         <div className="grid min-w-0 gap-6 border-t border-border pt-4 md:grid-cols-2">
-          <People title={`Keys with this account${account.keys.length > 0 ? ` (${account.keys.length})` : ""}`} none="No key has it as its own." action={ready && <GiveKey backend={id} name={name} keys={keys.filter((key) => key.works && !account.keys.includes(key.id) && !(account.partner && key.id === platformKey))} />}>
+          <People title={`Keys with this backend${account.keys.length > 0 ? ` (${account.keys.length})` : ""}`} none="No key has it as its own." action={ready && <GiveKey backend={id} name={name} keys={keys.filter((key) => key.works && !account.keys.includes(key.id) && !(account.partner && key.id === platformKey))} />}>
             {account.keys.map((key) => {
               const row = keys.find((one) => one.id === key);
               const text = row ? keyText(row) : `Key ${key}`;
@@ -143,7 +143,7 @@ function AccountCard({ backend, backends, keys, owners, partners, platformKey }:
             })}
           </People>
           {account.partner && (
-            <People title="Owners" none="Nobody yet, so no partner can see this account." action={<AddOwner backend={id} name={name} partners={partners.filter((partner) => !owners.some((owner) => owner.id === partner.id))} />}>
+            <People title="Owners" none="Nobody yet, so no partner can see this backend." action={<AddOwner backend={id} name={name} partners={partners.filter((partner) => !owners.some((owner) => owner.id === partner.id))} />}>
               {owners.map((owner) => (
                 <Line key={owner.id} action={<TakeOwnerOff backend={id} userId={owner.id} who={owner.name} name={name} />}>
                   {owner.name}

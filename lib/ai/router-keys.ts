@@ -106,7 +106,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, teamId 
       const refusal = await refusalFor(tx, userId);
       if (refusal) return refusal;
       const paying = await payingPartnersAccount(tx, routerId);
-      if (paying && (await isOffCohort(tx, paying, userId))) return { ok: false, status: 409, message: "An EPL partner pays for what this key uses, and this fellow isn't in one of their cohorts. On the Model accounts page, give the key back to the usual accounts first." };
+      if (paying && (await isOffCohort(tx, paying, userId))) return { ok: false, status: 409, message: "An EPL partner pays for what this key uses, and this fellow isn't in one of their cohorts. On the Model backends page, give the key back to the usual backends first." };
     }
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";

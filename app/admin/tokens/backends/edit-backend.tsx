@@ -17,7 +17,7 @@ const USUAL_WARN = 80;
 const startOf = ({ name, limit, warn, account }: Backend) => ({ name: name ?? "", limit: fromAmount(limit), warn: String(warn), partner: account?.partner ?? false, failover: account?.failover ?? null, failoverMax: fromAmount(account?.failoverMax ?? null) });
 
 /** The name, the limits and the failover of one account. */
-export function EditBackend({ backend, others }: { backend: Backend; /** The accounts it can go on with. */ others: Backend[] }) {
+export function EditBackend({ backend, others }: { backend: Backend; /** The backends it can go on with. */ others: Backend[] }) {
   const { id, unit, account, ownerLimit } = backend;
   const start = startOf(backend);
   const [typed, setTyped] = useState(start);
@@ -65,19 +65,19 @@ export function EditBackend({ backend, others }: { backend: Backend; /** The acc
           <div className="grid gap-1.5">
             <Label htmlFor="backend-name">Name</Label>
             <Input id="backend-name" autoComplete="off" maxLength={40} value={typed.name} placeholder={backendName({ id })} onChange={(event) => set({ name: event.target.value })} disabled={busy} aria-describedby="backend-name-about" />
-            <p id="backend-name-about" className="text-sm text-muted-foreground">Staff see it, and a partner who pays for the account.</p>
+            <p id="backend-name-about" className="text-sm text-muted-foreground">Staff see it, and a partner who pays for the backend.</p>
           </div>
-          <AmountBox id="backend-limit" label={typed.partner ? "CTP's limit" : "Limit"} unit={words} about={typed.partner ? "Empty is no limit. The owner can set one too, and the lower one holds." : "Empty is no limit. When it's reached, everything on this account stops until the 1st."} value={typed.limit} onChange={(limit) => set({ limit })} rules={max} busy={busy} />
+          <AmountBox id="backend-limit" label={typed.partner ? "CTP's limit" : "Limit"} unit={words} about={typed.partner ? "Empty is no limit. The owner can set one too, and the lower one holds." : "Empty is no limit. When it's reached, everything on this backend stops until the 1st."} value={typed.limit} onChange={(limit) => set({ limit })} rules={max} busy={busy} />
           <AmountBox id="backend-warn" label="Warn from" unit="percent" about="When all keys together could use this much of the limit." value={typed.warn} onChange={(warn) => set({ warn })} rules={{ min: 1, max: 100 }} placeholder={String(USUAL_WARN)} busy={busy} />
           {account && (
             <Label className="flex min-h-9 items-center gap-2 font-normal">
-              <Checkbox checked={typed.partner} onCheckedChange={(checked) => set({ partner: checked === true })} disabled={busy} /> An EPL partner pays for this account
+              <Checkbox checked={typed.partner} onCheckedChange={(checked) => set({ partner: checked === true })} disabled={busy} /> An EPL partner pays for this backend
             </Label>
           )}
           {account && !typed.partner && (
             <>
               <PickBox id="backend-failover" label="When it's full" value={typed.failover} onChange={(id) => set({ failover: id })} none="It stops" options={others.map((one) => ({ value: one.id, text: `Go on with ${backendName(one)}` }))} busy={busy} />
-              {failover && <AmountBox id="backend-failover-max" label="At most for that" unit={words} about="Empty is no limit of its own. Then the other account needs a limit, or it doesn't count as room for the keys." value={typed.failoverMax} onChange={(failoverMax) => set({ failoverMax })} rules={max} busy={busy} />}
+              {failover && <AmountBox id="backend-failover-max" label="At most for that" unit={words} about="Empty is no limit of its own. Then the other backend needs a limit, or it doesn't count as room for the keys." value={typed.failoverMax} onChange={(failoverMax) => set({ failoverMax })} rules={max} busy={busy} />}
             </>
           )}
         </>

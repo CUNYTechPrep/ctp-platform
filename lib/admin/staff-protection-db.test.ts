@@ -86,7 +86,7 @@ afterAll(async () => {
 describe("accounts that only an Admin changes", () => {
   const GUARDED = ["admin", "program", "ta", "waiting-ta", "owner"];
 
-  it("are staff, whoever looks after a section now, and owners of model accounts", async () => {
+  it("are staff, whoever looks after a section now, and owners of model backends", async () => {
     const found = await adminsOnly(db, Object.values(ids), NOW);
     expect(Object.keys(ids).filter((name) => found.has(ids[name]!)).sort()).toEqual([...GUARDED].sort());
     const { rows } = await listPeople(db, { q: RUN });

@@ -32,7 +32,7 @@ export const AUDIT_KINDS = {
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
-  backends: { label: "Model accounts", starts: ["router_backend."] },
+  backends: { label: "Model backends", starts: ["router_backend."] },
   other: { label: "Everything else", starts: [] },
 } as const satisfies Record<string, { label: string; starts: readonly string[] }>;
 export type AuditKind = keyof typeof AUDIT_KINDS;
@@ -166,7 +166,7 @@ const accountUses = ({ fields }: About) => {
   return [
     ...Object.entries(USE_NAMES).flatMap(([use, label]) => detail(label, accountName(textIn(uses, use)))),
     ...detail("The platform's own key", notAKey(textIn(platform, "routerId"))),
-    ...detail("Its account", platform.routerId ? (platform.backend === null ? "The usual one" : accountName(textIn(platform, "backend"))) : null),
+    ...detail("Its backend", platform.routerId ? (platform.backend === null ? "The usual one" : accountName(textIn(platform, "backend"))) : null),
   ];
 };
 const keyAccount = (about: About) => [...detail("Account", about.fields.backend === null ? "The usual ones" : accountName(textIn(about.fields, "backend"))), ...holder(about)];
@@ -272,14 +272,14 @@ const WORDS: Record<string, Words> = {
   "router_backend.change_asked": { say: did("asked the router to change"), details: accountSettings },
   "router_backend.changed": { say: did("changed"), details: accountSettings },
   "router_backend.change_refused": { say: ({ target }) => [" couldn't change ", target, ", because the router refused"], details: accountSettings },
-  "router_backend.uses_change_asked": { say: () => [" asked the router to change which account is used for what"], details: accountUses },
-  "router_backend.uses_changed": { say: () => [" changed which account is used for what"], details: accountUses },
-  "router_backend.uses_change_refused": { say: () => [" couldn't change which account is used for what, because the router refused"], details: accountUses },
-  "router_backend.key_change_asked": { say: did("asked the router to change the account of"), details: keyAccount },
-  "router_backend.key_changed": { say: did("changed the account of"), details: keyAccount },
-  "router_backend.key_change_refused": { say: ({ target }) => [" couldn't change the account of ", target, ", because the router refused"], details: keyAccount },
-  "router_backend.owner_added": { say: ({ target }) => [" made ", target, " an owner of a model account"], details: ofAccount },
-  "router_backend.owner_removed": { say: ({ target }) => [" removed ", target, " as an owner of a model account"], details: ofAccount },
+  "router_backend.uses_change_asked": { say: () => [" asked the router to change which backend is used for what"], details: accountUses },
+  "router_backend.uses_changed": { say: () => [" changed which backend is used for what"], details: accountUses },
+  "router_backend.uses_change_refused": { say: () => [" couldn't change which backend is used for what, because the router refused"], details: accountUses },
+  "router_backend.key_change_asked": { say: did("asked the router to change the backend of"), details: keyAccount },
+  "router_backend.key_changed": { say: did("changed the backend of"), details: keyAccount },
+  "router_backend.key_change_refused": { say: ({ target }) => [" couldn't change the backend of ", target, ", because the router refused"], details: keyAccount },
+  "router_backend.owner_added": { say: ({ target }) => [" made ", target, " an owner of a model backend"], details: ofAccount },
+  "router_backend.owner_removed": { say: ({ target }) => [" removed ", target, " as an owner of a model backend"], details: ofAccount },
   "router_backend.owner_limit_change_asked": { say: ({ target }) => [" asked the router to change the owner's limit of ", target], details: ownerLimit },
   "router_backend.owner_limit_changed": { say: ({ target }) => [" changed the owner's limit of ", target], details: ownerLimit },
   "router_backend.owner_limit_change_refused": { say: ({ target }) => [" couldn't change the owner's limit of ", target, ", because the router refused"], details: ownerLimit },
@@ -325,7 +325,7 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
     case "router_key":
       return notAKey(targetId) ? `the key ${targetId}` : "a key";
     case "router_backend":
-      return account(targetId) ? backendName({ id: targetId }) : "a model account";
+      return account(targetId) ? backendName({ id: targetId }) : "a model backend";
     default:
       // The id of something unknown could be anything, so only what kind of thing it is.
       return isName(targetType) && targetType !== "router_limits" && targetType !== "router_backends" ? `${/^[aeiou]/i.test(targetType) ? "an" : "a"} ${spaced(targetType)}` : "";

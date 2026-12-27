@@ -147,7 +147,7 @@ export const RemovePartner: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Remove Tomas Reyes" }));
     const ask = await dialog();
-    await expect(ask.getByText(/2 keys of its fellows still use an account they pay for/)).toBeVisible();
+    await expect(ask.getByText(/2 keys of its fellows still use a backend they pay for/)).toBeVisible();
     await userEvent.click(ask.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/partners", { cohortId: "c12", userId: "tomas", partner: false }]]));
   },

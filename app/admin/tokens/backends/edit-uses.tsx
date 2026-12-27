@@ -25,14 +25,14 @@ export function EditUses({ accounts, uses, keys, platformKey, platformAccount }:
   const body = { ...(changed.length > 0 ? { uses: Object.fromEntries(changed.map((use) => [use, picked.uses[use]])) } : {}), ...(platform ? { platform: { routerId: picked.key, backend: account } } : {}) };
   const changes = [
     ...changed.map((use) => `${USE_NAMES[use]}: ${named(picked.uses[use])}`),
-    ...(platform ? [`The platform's own key is ${keyName(picked.key!)}, on ${account ? named(account) : "the account of the fellows' app keys"}`] : []),
-    ...(platform && platformKey && picked.key !== platformKey ? [`${keyName(platformKey)} goes back to the usual account`] : []),
+    ...(platform ? [`The platform's own key is ${keyName(picked.key!)}, on ${account ? named(account) : "the backend of the fellows' app keys"}`] : []),
+    ...(platform && platformKey && picked.key !== platformKey ? [`${keyName(platformKey)} goes back to the usual backend`] : []),
   ];
 
   return (
     <ChangeDialog
       trigger={<Button variant="outline" disabled={accounts.length === 0}>Change</Button>}
-      title="What uses which account"
+      title="What uses which backend"
       description="A change is for new requests. Claude Code forgets what it was thinking when it moves, and nothing else is lost. A batch that's running stays where it is."
       url="/api/admin/router-backends"
       body={Object.keys(body).length > 0 ? body : null}

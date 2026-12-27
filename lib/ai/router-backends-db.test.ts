@@ -264,7 +264,7 @@ describe("the owners", () => {
     try {
       expect(await give()).toEqual({ ok: true });
       // Ben isn't in the cohort, and someone who isn't a fellow is for staff to decide about.
-      expect(await onPaid("ben")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Model accounts page") });
+      expect(await onPaid("ben")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Model backends page") });
       expect(await onPaid("ta")).toEqual({ ok: true });
       expect(await onPaid("ana")).toEqual({ ok: true });
       await db.cohort.update({ where: { id: cohort.id }, data: { endsOn: new Date("2026-01-01") } });

@@ -195,7 +195,7 @@ reader gets. `lib/admin/audit-log.ts` puts it in every query, also for a search 
 | --- | --- | --- |
 | `track:WEB_DEV`, `track:DATA_SCIENCE` | The badges, roles, keys and track of that track's fellows. Someone without a track has both. Homework and sections are web dev's | The staff of the track |
 | `cohorts` and `cohort:<id>` | Cohorts: who is in them, their partners, drops, and inviting fellows | Whoever has `cohorts.manage` |
-| `account:<id>` | A model account: its settings and owners, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
+| `account:<id>` | A model backend: its settings and owners, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
 | None | Staff roles, router limits, keys of staff, and everything from before there were scopes | Admins |
 
 What someone does with their own work or profile isn't in it. `lib/admin/audit-log.ts` looks the names

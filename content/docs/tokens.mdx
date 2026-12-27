@@ -12,7 +12,7 @@ Tokens are pieces of words, and they're what the platform pays for. **Out** cost
 - **Usage** has what the keys used, for each model, person or key.
 - **Keys** has who has which key. Create one there, or stop one.
 - **Limits** has how much one key can use.
-- **Model accounts** has [who pays for what](/docs/model-accounts).
+- **Model backends** has [who pays for what](/docs/model-accounts).
 - **Billing** has what Cloudflare bills and what the calls to Anthropic cost. You see it if an Admin gave you that.
 - **Homework AI** has the help from Claude in the homework.
 
@@ -96,7 +96,7 @@ Fellows see the limits of their own keys on their dashboard, and can't change th
 
 When the classroom router doesn't answer, the list has no boxes. It shows what the keys say about their limits, if that's there.
 
-If an account can't pay for what all keys could then spend, nothing is saved, and you see how far over it would go. See [model accounts](/docs/model-accounts).
+If a backend can't pay for what all keys could then spend, nothing is saved, and you see how far over it would go. See [model backends](/docs/model-accounts).
 
 **Claude models, for the whole month** is the most a key can spend on chat with the Claude models in a month. The other one is for an hour.
 
@@ -121,6 +121,6 @@ For Claude Code keys and for summaries, the count is an estimate. A prompt close
 - Pick a month at the top. This month goes from the 1st until now, and the page always says which days it has.
 - **Billed by Cloudflare** is Cloudflare's own number, for everything CTP has there. A plan with a fixed price may not be in it.
 - **Anthropic, from each call** isn't a bill. It's the tokens that came back with each call, at Anthropic's list prices. For a call that came back without its tokens, it's a guess on the high side. So the real bill can be a little different.
-- An account that an EPL partner pays for has its own table, and isn't in the sums at the top.
+- A backend that an EPL partner pays for has its own table, and isn't in the sums at the top.
 - **Not connected** means a setting is missing. **Not available** means there was no answer just now. Neither one means $0.
 - Other companies, such as the one for speech, aren't in it.

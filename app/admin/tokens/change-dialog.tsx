@@ -84,7 +84,7 @@ export function ChangeDialog({ trigger, title, description, url, body, done, cha
                 <li key={index}>{change}</li>
               ))}
             </ul>
-            <div role="status">{checked.ok && checked.warnings.length === 0 && !failed && <p className="text-sm text-muted-foreground">All keys together fit in every account that has a limit.</p>}</div>
+            <div role="status">{checked.ok && checked.warnings.length === 0 && !failed && <p className="text-sm text-muted-foreground">All keys together fit in every backend that has a limit.</p>}</div>
             <AnswerNote answer={failed ?? checked} link={link} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => { setChecked(null); setFailed(null); }} disabled={busy}>Back</Button>

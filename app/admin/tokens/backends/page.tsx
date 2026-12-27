@@ -13,7 +13,7 @@ import { readRuntimeEnv } from "@/lib/env";
 import { TokensFrame } from "../tokens-frame";
 import { BackendsView } from "./backends-view";
 
-export const metadata: Metadata = { title: "Model accounts | Tokens | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Model backends | Tokens | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export default async function BackendsPage() {
     readBackends(router),
   ]);
   return (
-    <TokensFrame who={user} current="/admin/tokens/backends" title="Model accounts" description="Where the money for Claude and the other models comes from, how much there is each month, and what uses it.">
+    <TokensFrame who={user} current="/admin/tokens/backends" title="Model backends" description="Where the money for Claude and the other models comes from, how much there is each month, and what uses it.">
       <BackendsView backends={backends} keys={toKeyRows(use, people, now)} owners={owners} partners={partners} platformKey={platformKey} />
     </TokensFrame>
   );

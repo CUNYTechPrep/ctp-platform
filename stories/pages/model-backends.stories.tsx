@@ -6,7 +6,7 @@ import { BackendsView } from "@/app/admin/tokens/backends/backends-view";
 import type { Backend, Backends } from "@/lib/ai/backends";
 import type { KeyRow } from "@/lib/ai/router-key-rows";
 
-const meta = { title: "Pages/ModelAccounts", parameters: { layout: "padded" } } satisfies Meta;
+const meta = { title: "Pages/ModelBackends", parameters: { layout: "padded" } } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -50,7 +50,7 @@ export const Staff: Story = {
     await expect(partner.getByText("Key 9")).toBeVisible();
     await expect(partner.getByText("Pat Rivers")).toBeVisible();
     await expect(card(canvasElement, "Main Claude account").queryByText("Owners")).toBeNull();
-    await expect(card(canvasElement, "Main Claude account").getByText("It's the usual account for Claude Code and fellows' app keys.")).toBeVisible();
+    await expect(card(canvasElement, "Main Claude account").getByText("It's the usual backend for Claude Code and fellows' app keys.")).toBeVisible();
     await expect(card(canvasElement, "Claude account gone").getByText("Its secret isn't set, so nothing can use it")).toBeVisible();
     await expect(card(canvasElement, "ElevenLabs").getByText("50,000 credits")).toBeVisible();
   },
@@ -129,7 +129,7 @@ export const Uses: Story = {
       await pick("The platform's own key", "Example second account");
       await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
       await expect(await screen.findByRole("list", { name: "What changes" })).toHaveTextContent("Claude Code: Example second accountThe platform's own key is models-4, on Example second account");
-      await expect(screen.getByText("All keys together fit in every account that has a limit.")).toBeVisible();
+      await expect(screen.getByText("All keys together fit in every backend that has a limit.")).toBeVisible();
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(bodies(send)[1]).toEqual(["/api/admin/router-backends", { uses: { claude_code: "anthropic:second" }, platform: { routerId: "4", backend: "anthropic:second" } }]));
     } finally {
@@ -178,6 +178,6 @@ export const Link: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
-    await expect(canvas.getByRole("link", { name: "Open model accounts" })).toHaveAttribute("href", "/admin/tokens/backends");
+    await expect(canvas.getByRole("link", { name: "Open model backends" })).toHaveAttribute("href", "/admin/tokens/backends");
   },
 };

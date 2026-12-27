@@ -18,7 +18,7 @@ export function GiveKey({ backend, name, keys }: { backend: string; name: string
     <ChangeDialog
       trigger={<Button variant="outline" size="sm" disabled={keys.length === 0}>Add key<span className="sr-only"> to {name}</span></Button>}
       title={`Add a key to ${name}`}
-      description="Everything the key does on Claude is then paid from this account."
+      description="Everything the key does on Claude is then paid from this backend."
       url={URL}
       body={key ? { routerId: key.id, backend } : null}
       done="Key added"
@@ -37,7 +37,7 @@ export function TakeKeyOff({ routerId, keyName, name }: { routerId: string; keyN
     <ChangeDialog
       trigger={<Button variant="ghost" size="sm">Remove<span className="sr-only"> {keyName} from {name}</span></Button>}
       title={`Remove ${keyName}?`}
-      description={`It still works, and uses the same accounts as everyone else instead of ${name}.`}
+      description={`It still works, and uses the same backends as everyone else instead of ${name}.`}
       url={URL}
       body={{ routerId, backend: null }}
       done="Key removed"

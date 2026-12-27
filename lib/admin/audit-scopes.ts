@@ -1,4 +1,4 @@
-// What each entry of the audit log is about: a track's fellows, a cohort, a model account. It's saved with the
+// What each entry of the audit log is about: a track's fellows, a cohort, a model backend. It's saved with the
 // entry, as it was then. Whoever reads the log gets the entries of what they look after, and an Admin gets all.
 // An entry without any is for Admins. So are the ones from before this was saved.
 //

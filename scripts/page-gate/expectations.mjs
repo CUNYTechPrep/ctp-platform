@@ -173,7 +173,7 @@ export const PAGES = {
   },
   "/admin/tokens/backends": {
     // The gate has no router, so the page says that it isn't set up. The stories have the rest.
-    variants: [{ name: "model accounts", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
+    variants: [{ name: "model backends", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
   },
   "/admin/tokens/usage": {
     variants: [

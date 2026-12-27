@@ -51,7 +51,7 @@ function kindWhere(kind: AuditKind): Prisma.AuditLogWhereInput {
   return kind === "other" ? { NOT: { OR: starts(Object.values(AUDIT_KINDS).flatMap((each) => each.starts)) } } : { OR: starts(AUDIT_KINDS[kind].starts) };
 }
 
-export type AuditArea = { value: string; label: string; group: "Fellows" | "Cohorts" | "Model accounts" };
+export type AuditArea = { value: string; label: string; group: "Fellows" | "Cohorts" | "Model backends" };
 /** What the reader looks after, to filter by. Everything they can read is in one of these, except for an Admin. */
 async function areasOf(db: Db, who: Who): Promise<AuditArea[]> {
   const reach = reachOf(who);
@@ -63,7 +63,7 @@ async function areasOf(db: Db, who: Who): Promise<AuditArea[]> {
     ...tracks,
     ...(has(COHORTS) ? [{ value: COHORTS, label: "All cohorts", group: "Cohorts" as const }] : []),
     ...cohorts.map(({ id, name }): AuditArea => ({ value: cohortScope(id), label: name, group: "Cohorts" })),
-    ...accounts.map((id): AuditArea => ({ value: accountScope(id), label: backendName({ id }), group: "Model accounts" })),
+    ...accounts.map((id): AuditArea => ({ value: accountScope(id), label: backendName({ id }), group: "Model backends" })),
   ];
 }
 

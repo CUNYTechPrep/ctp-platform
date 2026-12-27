@@ -1,5 +1,5 @@
 // Taking someone off staff. It's the only way to do that, because the Staff role isn't all they have: also
-// their staff roles, the sections they look after, their router keys, model accounts and open invitations.
+// their staff roles, the sections they look after, their router keys, model backends and open invitations.
 //
 // The page asks twice, like a CSV upload. The first time nothing is saved, and the answer says what goes, with a
 // fingerprint of that (`seen`). The second time the page sends it along, and nothing is saved if it's different now.
@@ -32,7 +32,7 @@ export type StaffLeaves = {
   /** Where they're a TA or an instructor. */
   sections: { name: string; cohort: string; role: SectionRole }[];
   keys: number;
-  /** How many model accounts they own. */
+  /** How many model backends they own. */
   accounts: number;
   /** The open invitations they sent. */
   invitations: { who: string; role: Role }[];

@@ -46,10 +46,10 @@ type Result = { ok: true } | { ok: false; status: 404 | 409 | 503; message: stri
 export async function setOwner(db: Db, router: Router | null, { actorId, backend, userId, owner }: { actorId: string } & z.infer<typeof ownerSchema>, fetcher: typeof fetch = fetch): Promise<Result> {
   if (owner) {
     const now = await readBackends(router, fetcher);
-    if (now.state !== "ok") return { ok: false, status: 503, message: "The classroom router didn't answer, so we can't tell if a partner pays for this account. Try again in a moment." };
+    if (now.state !== "ok") return { ok: false, status: 503, message: "The classroom router didn't answer, so we can't tell if a partner pays for this backend. Try again in a moment." };
     const account = now.backends.find(({ id }) => id === backend)?.account;
-    if (!account) return { ok: false, status: 404, message: "The classroom router doesn't have that account." };
-    if (!account.partner) return { ok: false, status: 409, message: "Say first that a partner pays for this account." };
+    if (!account) return { ok: false, status: 404, message: "The classroom router doesn't have that backend." };
+    if (!account.partner) return { ok: false, status: 409, message: "Say first that a partner pays for this backend." };
   }
   return db.$transaction(async (tx): Promise<Result> => {
     // Their roles can't change until this is done.
