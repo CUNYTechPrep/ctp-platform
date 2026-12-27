@@ -1,6 +1,6 @@
 # Haiku answers through the classroom router, and the platform checks every reply
 
-- **Status:** Proposed. The TPM brief asks the router from a script of its own since [A scheduled GitHub Actions script writes the TPM brief](2026-12-23-tpm-brief-from-github-actions.md).
+- **Status:** Accepted. The TPM brief asks the router from a script of its own since [A scheduled GitHub Actions script writes the TPM brief](2026-12-23-tpm-brief-from-github-actions.md).
 - **Date:** 2026-12-22
 
 ## Context

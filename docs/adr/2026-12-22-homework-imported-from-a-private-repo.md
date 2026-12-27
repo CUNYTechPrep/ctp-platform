@@ -1,6 +1,6 @@
 # Homework lives in the database, imported from a private repo, with made-up examples here
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-22
 
 ## Context

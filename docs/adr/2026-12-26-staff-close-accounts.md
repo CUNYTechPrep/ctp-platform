@@ -1,6 +1,6 @@
 # Staff remove an account by closing it, and the work stays for staff
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 
 ## Context
