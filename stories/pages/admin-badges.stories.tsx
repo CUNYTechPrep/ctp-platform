@@ -84,8 +84,10 @@ export const GivesALevel: Story = {
     await expect(post.spy).not.toHaveBeenCalled();
 
     await userEvent.click(dialog.getByRole("button", { name: "FE2" }));
+    await expect(dialog.getByRole("button", { name: "Give FE2" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "Led two reviews");
     await userEvent.click(dialog.getByRole("button", { name: "Give FE2" }));
-    await waitFor(() => expect(sent()).toEqual([{ userId: "omar", change: { kind: "LEVEL", from: 1, to: 2 } }]));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "omar", change: { kind: "LEVEL", from: 1, to: 2 }, note: "Led two reviews" }]));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(routerMock.refresh).toHaveBeenCalled();
   },
@@ -97,7 +99,7 @@ export const TakesARoleBadgeAway: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Take away DevOps" }));
     await expect(dialog.getByRole("heading", { name: "Take the DevOps badge away from Maya Okafor?" })).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Take DevOps away" }));
-    await waitFor(() => expect(sent()).toEqual([{ userId: "maya", change: { kind: "DEVOPS", give: false } }]));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "maya", change: { kind: "DEVOPS", give: false }, note: "" }]));
   },
 };
 

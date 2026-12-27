@@ -4,8 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { saysWhy } from "@/lib/admin/audit-note";
 import { LEVELS, levelLabel, ROLE_BADGES, roleBadgeLabel, type BadgeChange, type Badges, type Level } from "@/lib/badges/badges";
 
 /** How a change is said in the question, on the button and when it's done. */
@@ -31,13 +33,14 @@ export function ChangeBadges({ userId, name, badges, isFellow, moveTo }: { userI
   const [open, setOpen] = useState(false);
   const [change, setChange] = useState<BadgeChange | null>(null);
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState("");
   const words = change && inWords(change, name);
 
   async function save() {
     if (!change || !words) return;
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/badges", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId, change }) });
+      const response = await fetch("/api/admin/badges", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId, change, note: why }) });
       if (response.ok) {
         toast.success(words.done);
       } else {
@@ -60,7 +63,10 @@ export function ChangeBadges({ userId, name, badges, isFellow, moveTo }: { userI
       open={open}
       onOpenChange={(next) => {
         if (busy) return;
-        if (next) setChange(moveTo ? { kind: "LEVEL", from: badges.level, to: moveTo } : null);
+        if (next) {
+          setChange(moveTo ? { kind: "LEVEL", from: badges.level, to: moveTo } : null);
+          setWhy("");
+        }
         setOpen(next);
       }}
     >
@@ -80,11 +86,12 @@ export function ChangeBadges({ userId, name, badges, isFellow, moveTo }: { userI
               <DialogTitle>{words.title}</DialogTitle>
               <DialogDescription>{words.effect} The audit log keeps who did this and when.</DialogDescription>
             </DialogHeader>
+            <WhyBox value={why} onChange={setWhy} needed={change?.kind === "LEVEL"} disabled={busy} />
             <DialogFooter className="gap-2">
               <Button variant="ghost" onClick={() => (moveTo ? setOpen(false) : setChange(null))} disabled={busy}>
                 Go back
               </Button>
-              <Button onClick={() => void save()} disabled={busy}>
+              <Button onClick={() => void save()} disabled={busy || !saysWhy(why, change?.kind === "LEVEL")}>
                 {busy ? "Saving..." : words.button}
               </Button>
             </DialogFooter>

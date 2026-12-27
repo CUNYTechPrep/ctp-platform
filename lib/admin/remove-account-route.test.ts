@@ -12,7 +12,7 @@ vi.mock("@/lib/avatars/runtime", () => ({ avatarStoreFromEnv: async () => null }
 vi.mock("@/lib/admin/remove-account", async (original) => ({ ...(await original<object>()), removeAccount }));
 
 const ORIGIN = "https://platform.example";
-const send = (roles: Role[] | null, body: unknown = { userId: "ana" }, origin = ORIGIN) => {
+const send = (roles: Role[] | null, body: unknown = { userId: "ana", note: " Asked us to " }, origin = ORIGIN) => {
   session.roles = roles;
   return POST(new Request(`${ORIGIN}/api/admin/people/remove`, { method: "POST", headers: { origin }, body: JSON.stringify(body) }));
 };
@@ -26,11 +26,11 @@ describe("POST /api/admin/people/remove", () => {
     expect((await send(["STAFF"], undefined, "https://elsewhere.example")).status).toBe(403);
     expect(removeAccount).not.toHaveBeenCalled();
     expect((await send(["ALUMNI", "STAFF"])).status).toBe(200);
-    expect(removeAccount).toHaveBeenCalledWith({}, expect.anything(), { actorId: "me", userId: "ana" });
+    expect(removeAccount).toHaveBeenCalledWith({}, expect.anything(), { actorId: "me", userId: "ana", note: "Asked us to" });
   });
 
   it("takes one person and nothing else", async () => {
-    for (const body of [{}, { userId: "" }, { userId: "ana", actorId: "someone" }, null]) expect((await send(["STAFF"], body)).status).toBe(422);
+    for (const body of [{}, { userId: "", note: "Asked us to" }, { userId: "ana" }, { userId: "ana", note: "." }, { userId: "ana", note: "Asked us to", actorId: "someone" }, null]) expect((await send(["STAFF"], body)).status).toBe(422);
     expect(removeAccount).not.toHaveBeenCalled();
   });
 

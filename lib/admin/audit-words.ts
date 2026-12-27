@@ -21,7 +21,7 @@ export type AuditPart = string | AuditPerson;
 export type AuditDetail = { label: string; value: string };
 /** What came of something that was asked of the router. "unknown" is when there's no second entry. */
 export type AuditOutcome = "happened" | "refused" | "unknown";
-export type AuditEntry = { id: string; at: Date; parts: AuditPart[]; details: AuditDetail[]; outcome: AuditOutcome | null };
+export type AuditEntry = { id: string; at: Date; parts: AuditPart[]; details: AuditDetail[]; outcome: AuditOutcome | null; /** Why, as they typed it. */ note: string | null };
 
 /** The kinds in the filter, and how their actions start. */
 export const AUDIT_KINDS = {
@@ -41,7 +41,7 @@ export const AUDIT_KINDS = {
 export type AuditKind = keyof typeof AUDIT_KINDS;
 export const isAuditKind = (value: string): value is AuditKind => Object.hasOwn(AUDIT_KINDS, value);
 
-export type AuditRow = { id: string; actorId: string | null; action: string; targetType: string; targetId: string; metadata: unknown; createdAt: Date };
+export type AuditRow = { id: string; actorId: string | null; action: string; targetType: string; targetId: string; metadata: unknown; note?: string | null; createdAt: Date };
 /** The names behind the ids. An id that isn't in it is of something that's gone. */
 export type AuditNames = {
   people: ReadonlyMap<string, string>;
@@ -260,6 +260,7 @@ const WORDS: Record<string, Words> = {
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
+  "homework.solution_imported": { say: did("saved another solution for"), details: version, nobody: "The homework import" },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
   "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
   "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
@@ -385,6 +386,7 @@ export function toAuditEntry(row: AuditRow, names: AuditNames): AuditEntry {
     parts: [who, ...parts],
     details: [...details, ...detail("Asked", asked && auditTime(asked))],
     outcome: isAsking(row.action) ? (names.outcomes.get(row.id) ?? "unknown") : null,
+    note: row.note ?? null,
   };
 }
 

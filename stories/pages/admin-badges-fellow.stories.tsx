@@ -96,9 +96,12 @@ export const MovesUpALevel: Story = {
     await expect(post.spy).not.toHaveBeenCalled();
 
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Move to FE2" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Give FE2" }));
+    // A level needs a few words about why, also from this button.
+    await expect(await screen.findByRole("button", { name: "Give FE2" })).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "Led two reviews");
+    await userEvent.click(screen.getByRole("button", { name: "Give FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(JSON.parse(String((post.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body))).toEqual({ userId: "maya", change: { kind: "LEVEL", from: 1, to: 2 } });
+    await expect(JSON.parse(String((post.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body))).toEqual({ userId: "maya", change: { kind: "LEVEL", from: 1, to: 2 }, note: "Led two reviews" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await expect(routerMock.refresh).toHaveBeenCalled();
   },

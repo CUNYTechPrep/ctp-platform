@@ -273,7 +273,7 @@ describe("after a fellow moves to the other section", () => {
     const own = (await logs("ana"))!;
     expect(own.userId).toBe(ids.ana);
     expect(own.homework.map(({ title }) => title).sort()).toEqual(["code", "design", "friday-only", "other"]);
-    expect(own.homework.find(({ title }) => title === "code")).toMatchObject({ itemId: items.code!.id, week: 1, href: "/homework/week/1/code", system: false });
+    expect(own.homework.find(({ title }) => title === "code")).toMatchObject({ itemId: items.code!.id, week: 1, href: "/homework/week/1/code", type: "tables" });
     expect(own.entry).toEqual({ title: "entry", href: "/homework/week/1/entry" });
     for (const reader of ["bo", "cy", "frita", "tuta", "teacher", "staff", "partner"]) expect(await logs(reader), reader).toBeNull();
   });

@@ -20,8 +20,9 @@ import { loadWho, lockFor, NOT_STAFF_NOW, otherAdmins } from "./roles";
 import { adminsOnly, PEOPLE_PERMISSIONS, removeRefusal } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
 import { fellowScopes, writeAudit } from "./write-audit";
+import { auditNoteSchema } from "./audit-note";
 
-export const removeAccountSchema = z.object({ userId: z.string().min(1).max(64) }).strict();
+export const removeAccountSchema = z.object({ userId: z.string().min(1).max(64), note: auditNoteSchema }).strict();
 
 export type RemoveResult = { ok: true; /** The profile doesn't have it anymore, but the file couldn't be deleted. */ pictureLeft: boolean } | Stopped;
 
@@ -30,7 +31,7 @@ export const closedMetadataSchema = z.object({ keys: z.number(), cohorts: z.arra
 
 const STILL = "The account is still open.";
 
-export async function removeAccount(db: Db, { router, pictures, now }: { router: Router | null; pictures: AvatarStore | null; now: Date }, { actorId, userId }: { actorId: string; userId: string }, fetcher: typeof fetch = fetch): Promise<RemoveResult> {
+export async function removeAccount(db: Db, { router, pictures, now }: { router: Router | null; pictures: AvatarStore | null; now: Date }, { actorId, userId, note }: { actorId: string; userId: string; note?: string }, fetcher: typeof fetch = fetch): Promise<RemoveResult> {
   if (actorId === userId) return { ok: false, status: 409, message: "You can't remove your own account. Ask someone else on staff." };
   const user = await db.user.findUnique({ where: { id: userId }, select: { status: true, role: true, extraRoles: true } });
   if (!user) return { ok: false, status: 404, message: "There's no such account." };
@@ -43,12 +44,12 @@ export async function removeAccount(db: Db, { router, pictures, now }: { router:
   const keys = await turnKeysOff(db, router, { actorId, userId, still: STILL }, fetcher);
   if (!keys.ok) return keys;
 
-  const closed = await db.$transaction((tx) => close(tx, { actorId, userId, off: keys.off, now }), { timeout: 20_000 });
+  const closed = await db.$transaction((tx) => close(tx, { actorId, userId, off: keys.off, now, note }), { timeout: 20_000 });
   if (!closed.ok) return closed;
   return { ok: true, pictureLeft: closed.avatarKey !== null && !(await deletePicture(pictures, closed.avatarKey)) };
 }
 
-async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }: { actorId: string; userId: string; off: string[]; now: Date }): Promise<{ ok: true; avatarKey: string | null } | Stopped> {
+async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now, note }: { actorId: string; userId: string; off: string[]; now: Date; note?: string }): Promise<{ ok: true; avatarKey: string | null } | Stopped> {
   // The same lock as linkKey, and before the one on the accounts as it does. So a key is linked before this
   // and found here, or after this and refused.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
@@ -107,7 +108,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
     sections: user.sectionMemberships.map(({ sectionId }) => sectionId),
     organizations: user.organizationMemberships.map(({ organizationId }) => organizationId),
   };
-  await writeAudit(tx, { actorId, action: "user.closed", targetType: "user", targetId: userId, metadata }, tracks);
+  await writeAudit(tx, { actorId, action: "user.closed", targetType: "user", targetId: userId, metadata, note }, tracks);
   return { ok: true, avatarKey: user.profile?.avatarKey ?? null };
 }
 

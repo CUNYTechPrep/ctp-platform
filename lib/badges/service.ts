@@ -22,7 +22,7 @@ export type ChangeResult = { ok: true } | { ok: false; status: 404 | 409; messag
 const CHANGED_MEANWHILE = "Their badges changed since you opened this page. It shows the latest now, so look again.";
 
 /** Makes one change and writes it to the audit log, or does neither. */
-export async function changeBadge(db: Db, { actorId, userId, change }: { actorId: string; userId: string; change: BadgeChange }): Promise<ChangeResult> {
+export async function changeBadge(db: Db, { actorId, userId, change, note }: { actorId: string; userId: string; change: BadgeChange; note?: string }): Promise<ChangeResult> {
   return db.$transaction(async (tx): Promise<ChangeResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     // The audit row needs the actor's row too, so both are locked, in the order lib/admin/roles.ts does it.
@@ -51,6 +51,7 @@ export async function changeBadge(db: Db, { actorId, userId, change }: { actorId
       targetType: "user",
       targetId: userId,
       metadata: change.kind === "LEVEL" ? { badge: kind, from: levelLabel(change.from), to: levelLabel(change.to) } : { badge: kind },
+      note,
     });
     return { ok: true };
   });

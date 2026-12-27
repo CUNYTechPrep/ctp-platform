@@ -48,34 +48,25 @@ export const SignedIn: Story = {
     await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toHaveAttribute("href", "/homework");
     // The current section is marked for assistive tech.
     await expect(within(canvasElement).getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
-    // On the live site, the design system is in the help pages.
-    await expect(within(canvasElement).queryByRole("link", { name: "Design System" })).toBeNull();
+    // A deployed platform doesn't have the development help.
+    await expect(within(canvasElement).queryByRole("link", { name: "Development help" })).toBeNull();
     await expect(within(canvasElement).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/docs");
   },
 };
 
-/** On your own computer the design system has a link of its own, and only that one is current there. */
-export const InTheDesignSystem: Story = {
-  args: { inProgram: true, showDesign: true, isMember: true },
-  parameters: { pathname: "/docs/design-ctp" },
+/** On your own computer the development help has a link of its own, and only that one is current there. */
+export const InTheDevelopmentHelp: Story = {
+  args: { inProgram: true, showDevHelp: true, isMember: true },
+  parameters: { pathname: "/dev-help/design/ctp" },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "Design System" })).toHaveAttribute("aria-current", "page");
+    await expect(within(canvasElement).getByRole("link", { name: "Development help" })).toHaveAttribute("aria-current", "page");
     await expect(within(canvasElement).getByRole("link", { name: "Help" })).not.toHaveAttribute("aria-current");
-  },
-};
-
-/** On the live site it's one of the help pages. */
-export const InTheDesignSystemLive: Story = {
-  args: { inProgram: true, isMember: true },
-  parameters: { pathname: "/docs/design-ctp" },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
   },
 };
 
 /** The whole name fits next to the buttons and the links, on the narrowest phone too. */
 export const OnAPhone: Story = {
-  args: { inProgram: true, showDesign: true, isMember: true, userMenu: maya },
+  args: { inProgram: true, showDevHelp: true, isMember: true, userMenu: maya },
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const { innerWidth, innerHeight } = window;

@@ -5,7 +5,7 @@
 //     pnpm homework:import ../homework-problems --send            saves drafts
 //
 // Folders without a problem.md are skipped, so a half-written week can wait.
-// Solutions are checked here and never sent.
+// Solutions run against the tests here, because the platform never runs code. Then they go along, for TAs and instructors only.
 
 import { resolve } from "node:path";
 
@@ -38,7 +38,7 @@ if (args.includes("--send")) {
   const { HOMEWORK_IMPORT_URL: url, HOMEWORK_IMPORT_TOKEN: token } = process.env;
   if (!url || !token) stop({ "--send": ["Set HOMEWORK_IMPORT_URL (the platform's address) and HOMEWORK_IMPORT_TOKEN."] });
   const target = new URL("/api/admin/homework/import", url);
-  // The token and the hints would cross the network for anyone to read.
+  // The token, the hints and the solutions would cross the network for anyone to read.
   if (target.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)) stop({ [url]: ["Use an https:// address."] });
   const response = await fetch(target, {
     method: "POST",
@@ -48,5 +48,5 @@ if (args.includes("--send")) {
   const body = (await response.json().catch(() => ({}))) as { message?: string; errors?: Record<string, string[]>; problems?: { slug: string; week: number; version: number; change: string }[] };
   if (!response.ok) stop(body.errors ?? { [url]: [body.message ?? `The platform answered ${response.status}.`] });
   for (const { slug, week, version, change } of body.problems ?? []) console.log(`week ${week} ${slug}: ${change}, version ${version}`);
-  console.log("New versions are drafts. Fellows see them once an instructor publishes them.");
+  console.log("New versions are drafts. They go out when each section's class starts, unless an instructor picks another time.");
 }

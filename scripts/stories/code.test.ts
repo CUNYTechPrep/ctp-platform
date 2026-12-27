@@ -50,7 +50,7 @@ export const Two: Story = { tags: ["!design-system"] };`);
 });
 
 describe("the code of every example on the design system pages", () => {
-  const left = [...readFileSync("components/docs/story-examples.tsx", "utf8").matchAll(/"!\/(components\/[^"]+)"/g)].map((match) => match[1]!);
+  const left = [...readFileSync("components/dev-help/story-examples.tsx", "utf8").matchAll(/"!\/(components\/[^"]+)"/g)].map((match) => match[1]!);
   const files = ["ui", "ctp", "homework"].flatMap((folder) => readdirSync(`components/${folder}`).map((file) => `components/${folder}/${file}`)).filter((file) => file.endsWith(".stories.tsx") && !left.includes(file));
 
   it.each(files)("%s is code that someone can use", (file) => {

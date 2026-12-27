@@ -678,6 +678,8 @@ model AuditLog {
   targetType String
   targetId   String
   metadata   Json?
+  /// Why, in the words of who did it (lib/admin/audit-note.ts). Only the audit log page shows it. It's never in the platform's own logs.
+  note       String?
   /// What it's about, to say who can read it (lib/admin/audit-scopes.ts). Without any it's for Admins.
   scopes     String[] @default([])
   createdAt  DateTime @default(now())
@@ -801,6 +803,8 @@ enum DiagramPieces {
   NONE
   TABLES
   ALL
+  /// Who does what, in order.
+  SEQUENCE
 }
 
 enum CodeLanguage {
@@ -984,6 +988,7 @@ model HomeworkVersion {
   starters     StarterCode[]
   testCases    TestCase[]
   staffNotes   HomeworkStaffNotes?
+  solution     HomeworkSolution?
   submissions  Submission[]
   publications HomeworkPublication[]
 
@@ -1061,6 +1066,21 @@ model TestCase {
 
   @@unique([versionId, position])
   @@map("test_cases")
+}
+
+/// How a problem can be solved, for its TAs and instructors. lib/homework/solutions.ts is the one reader.
+/// Never load it from a version, and never send it to a fellow or to the router.
+model HomeworkSolution {
+  versionId  String   @id
+  typescript String?
+  python     String?
+  /// Markdown.
+  notes      String?
+  updatedAt  DateTime @updatedAt
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("homework_solutions")
 }
 
 /// STAFF ONLY. Never select this from code behind a fellow's page

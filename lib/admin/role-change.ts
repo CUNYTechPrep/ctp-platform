@@ -6,6 +6,7 @@ import { z } from "zod";
 import { canCombine, methodsFor } from "../auth/policy";
 import { ROLES, type Role } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
+import { auditNoteSchema } from "./audit-note";
 
 /** A change says what the page showed, so nobody undoes a change they haven't seen. A cohort and an organization are only ever added. */
 export const roleChangeSchema = z
@@ -15,11 +16,15 @@ export const roleChangeSchema = z
     to: z.array(z.enum(ROLES)).min(1, "Everyone needs at least one role.").max(ROLES.length),
     cohortId: z.string().trim().max(64).default(""),
     organizationId: z.string().trim().max(64).default(""),
+    note: auditNoteSchema,
   })
   .strict();
 export type RoleChange = z.input<typeof roleChangeSchema>;
 
 export const sameRoles = (a: readonly Role[], b: readonly Role[]) => new Set(a).size === new Set(b).size && a.every((role) => b.includes(role));
+
+/** Whether someone becomes staff or leaves it. The audit log needs a note for that. */
+export const changesStaff = ({ from, to }: { from: readonly Role[]; to: readonly Role[] }) => from.includes("STAFF") !== to.includes("STAFF");
 
 export const CANNOT_COMBINE = "EPL partners sign in only by email link, and fellows and staff only with GitHub. So one account can't have both.";
 

@@ -1,7 +1,7 @@
 # CTP Engineering Platform
 
 The CUNY Tech Prep engineering platform: sign-in and roles, profiles, badges and the
-directory, homework, staff tools, help pages and the design system. An App Router app
+directory, homework, staff tools and help pages. An App Router app
 that builds and runs on Cloudflare Workers.
 
 ## Stack
@@ -17,7 +17,7 @@ Sign-in (GitHub and magic links, role policy) is set up: see `docs/auth.md`.
 Profiles, the member directory, avatars (Cloudflare R2) and the staff invitation
 admin are set up: see `docs/profiles.md`.
 Homework (problems, hints, the interviewer, turning in and the TA's grid) is described in `docs/homework.md`.
-The help pages at `/docs`, with the design system, are in `content/docs`: see `docs/help-pages.md`.
+The help pages at `/docs` are in `content/docs`. On your own computer there's also development help at `/dev-help`: the files in `docs/`, and the design system. See `docs/help-pages.md`.
 Claude's help, router keys and token use are described in `docs/ai.md`.
 The page-error gate that runs in `pnpm build` is described in `docs/page-error-gate.md`.
 Storybook stories (every component and the presentational parts of the pages) run as browser tests in light and dark, with accessibility checks and interaction tests: see `docs/storybook.md`.

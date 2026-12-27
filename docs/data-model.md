@@ -52,6 +52,7 @@ erDiagram
   sections ||--o{ homework_publications : "has"
   homework_versions ||--o{ test_cases : "is checked by"
   homework_versions ||--o| homework_staff_notes : "staff only"
+  homework_versions ||--o| homework_solutions : "solved by"
   homework_items ||--o{ submissions : "answered by"
   users ||--o{ submissions : "writes"
   submissions ||--o{ code_drafts : "keeps"
@@ -81,7 +82,7 @@ erDiagram
   organization_memberships { text id PK text userId FK text organizationId FK text title }
   partner_cohorts { text userId PK text cohortId PK }
   invitations { text id PK text email text githubLogin text githubId enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
-  audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata text scopes }
+  audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata text note text scopes }
 ```
 
 ## Tables
@@ -116,6 +117,7 @@ erDiagram
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
+| `homework_solutions` | How a version can be solved. Only TAs and instructors see it, through `lib/homework/solutions.ts`. |
 | `homework_dates`, `homework_publications` | When a week or an item goes out in a section, in place of the start of its class, and the versions that are out in one section only or went out before a date changed. [homework.md](homework.md#when-it-goes-out) has the rule. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |
 | `submissions`, `code_drafts`, `design_answers`, `hints` | One fellow's work on one item, a draft per language, their drawings, and the hints they were given. |
@@ -195,8 +197,21 @@ When you add something that staff, a TA, an instructor or the platform changes f
 4. Give it words in `lib/admin/audit-words.ts`, with the fields to show. A test fails for an action
    without them. The page shows such an action too, with the names of its fields and not their values,
    because nobody has checked what's in them.
+5. Does it need a reason? Ask for a note (`WhyBox`), take it with `auditNoteSchema`, refuse the change in the route without it
+   (`saysWhy()` in `lib/admin/audit-note.ts`), and pass it as `note`. It goes on one entry, the asked one for another service.
+   Add it to `lib/admin/audit-note-routes.test.ts`.
+6. Say in `lib/admin/audit-scopes.ts` what it's about, or it's for Admins only.
 
-5. Say in `lib/admin/audit-scopes.ts` what it's about, or it's for Admins only.
+### Notes
+
+`note` is why, in the words of who did it. It's plain text, up to 300 characters, and only the audit log page shows it, to whoever may read
+the entry. It's never in `metadata`, in a log line, in an event or in what the router gets. What scripts, CSV files and the platform
+write has none.
+
+| | Changes |
+| --- | --- |
+| Needed | Dropping a fellow, removing an account, a level up or down, turning off a key for good, any change of a limit, the Staff role, staff roles and single permissions |
+| Can be left out | Undoing a drop, role badges, pausing a key, a track |
 
 ### Who reads what
 

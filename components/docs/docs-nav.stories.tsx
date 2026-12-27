@@ -54,6 +54,17 @@ export const Searching: Story = {
   },
 };
 
+/** The development help has its own pages, so it has its own search. */
+export const SearchingDevelopmentHelp: Story = {
+  render: () => <DocsSearch development />,
+  play: async ({ canvasElement }) => {
+    search.mockImplementation(async () => Response.json([{ id: "1", url: "/dev-help/auth", content: "Auth and sign-in", type: "page" }]));
+    await userEvent.type(within(canvasElement).getByLabelText("Search development help"), "auth");
+    await expect(await within(canvasElement).findByRole("link", { name: "Auth and sign-in" })).toBeVisible();
+    await expect(search).toHaveBeenLastCalledWith("/api/dev-help-search?query=auth");
+  },
+};
+
 export const NothingFound: Story = {
   render: () => <DocsSearch />,
   play: async ({ canvasElement }) => {

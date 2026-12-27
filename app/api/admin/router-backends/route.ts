@@ -1,3 +1,4 @@
+import { NOTE_NEEDED, saysWhy } from "@/lib/admin/audit-note";
 import { withPermission } from "@/lib/admin/staff-request";
 import { routerWith } from "@/lib/ai/create-router-key";
 import { isCheck, saveResponse } from "@/lib/ai/router-answer";
@@ -14,6 +15,7 @@ export async function PUT(request: Request) {
     const parsed = backendsSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Check the name and the amounts. A name has up to 40 letters.");
     const check = isCheck(request);
+    if ("set" in parsed.data && !saysWhy(parsed.data.note, !check && (parsed.data.set.limit !== undefined || parsed.data.set.failoverMax !== undefined))) return errorResponse(422, "validation", NOTE_NEEDED);
     return saveResponse(await changeBackends(db, routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_BACKENDS_TOKEN"), { actorId, who, check, change: parsed.data }), check);
   });
 }

@@ -9,12 +9,14 @@ import { AppMap } from "@/components/homework/app-map";
 import { InlineCode } from "@/components/homework/inline-code";
 import { ProblemText } from "@/components/homework/problem-text";
 import { PublishButton } from "@/components/homework/publish-button";
+import { SolutionBox } from "@/components/homework/solution-box";
 import { Badge } from "@/components/ui/badge";
 import { ownType } from "@/lib/homework/diagram-types";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
 import { withHomeworkReader } from "@/lib/homework/page-access";
 import { loadVersionPreview } from "@/lib/homework/publishing";
+import { loadSolution } from "@/lib/homework/solutions";
 
 export const metadata: Metadata = { title: "Homework preview | CTP Engineering Platform" };
 
@@ -22,8 +24,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminHomeworkPreviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const version = await withHomeworkReader(`/admin/homework/${encodeURIComponent(id)}`, async ({ viewer }, db) => (await loadVersionPreview(db, viewer, id)) ?? notFound());
-  const { code, staffNotes } = version;
+  const version = await withHomeworkReader(`/admin/homework/${encodeURIComponent(id)}`, async ({ viewer }, db) => ({ ...((await loadVersionPreview(db, viewer, id)) ?? notFound()), solution: await loadSolution(db, viewer, id) }));
+  const { code, staffNotes, solution } = version;
   const drawn = ownType(version.diagrams);
 
   return (
@@ -40,6 +42,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
         <div className="grid min-w-0 content-start gap-6">
           <ProblemText>{version.prompt}</ProblemText>
           {version.appMap && <AppMap map={version.appMap} />}
+          {solution && <SolutionBox {...solution} />}
         </div>
         <div className="grid min-w-0 content-start gap-8">
           {version.kind !== "TICK" && (

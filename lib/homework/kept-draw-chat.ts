@@ -5,7 +5,8 @@
 import type { Drawn } from "./describe-drawing";
 import { MAX_DESCRIPTION_CHARS } from "./design-limits";
 import type { DrawnHere } from "./interview-state";
-import { PIECE_KINDS, SYSTEM_CHANGE_KINDS, type TableChange } from "./table-changes";
+import { DIAGRAM_TYPES, type DiagramType } from "./diagram-types";
+import { PIECE_KINDS, SEQUENCE_CHANGE_KINDS, SYSTEM_CHANGE_KINDS, type TableChange } from "./table-changes";
 
 export type DrawMessage = {
   text: string;
@@ -13,7 +14,9 @@ export type DrawMessage = {
   answer: Drawn | { problem: string } | null;
   /** What became of the changes. */
   state: "open" | "used" | "not-used" | "undone";
-  /** Whether it was about a system, and not only tables. Older messages don't say. */
+  /** The type of the diagram it was about. Older messages don't say. */
+  type?: DiagramType;
+  /** On messages from before `type`: whether it was about a system, and not only tables. */
   system?: boolean;
 };
 
@@ -31,15 +34,16 @@ const isOneOf = (list: readonly string[], value: unknown) => typeof value === "s
 
 const isChange = (value: unknown): value is TableChange =>
   isObject(value) &&
-  isOneOf(SYSTEM_CHANGE_KINDS, value.do) &&
+  isOneOf([...SYSTEM_CHANGE_KINDS, ...SEQUENCE_CHANGE_KINDS], value.do) &&
   [value.table, value.to, value.label, value.from_column, value.to_column].every(isText) &&
   Array.isArray(value.columns) &&
   value.columns.every(isText) &&
   (value.piece === undefined || isOneOf(PIECE_KINDS, value.piece)) &&
-  (value.both_ways === undefined || typeof value.both_ways === "boolean");
+  [value.both_ways, value.reply].every((is) => is === undefined || typeof is === "boolean") &&
+  [value.number, value.new_number].every((is) => is === undefined || Number.isInteger(is));
 
 const isAnswer = (value: unknown) => value === null || (isObject(value) && (isText(value.problem) || (Array.isArray(value.changes) && value.changes.every(isChange))));
-const isOutcome = (value: unknown): value is Pick<DrawMessage, "answer" | "state" | "system"> => isObject(value) && (value.system === undefined || typeof value.system === "boolean") && isOneOf(["open", "used", "not-used", "undone"], value.state) && isAnswer(value.answer);
+const isOutcome = (value: unknown): value is Pick<DrawMessage, "answer" | "state" | "type" | "system"> => isObject(value) && (value.type === undefined || isOneOf(DIAGRAM_TYPES, value.type)) && (value.system === undefined || typeof value.system === "boolean") && isOneOf(["open", "used", "not-used", "undone"], value.state) && isAnswer(value.answer);
 const isMessage = (value: unknown): value is DrawMessage => isObject(value) && isText(value.text) && value.text !== "" && isOutcome(value);
 const isPlace = (value: unknown) => value === null || (Number.isInteger(value) && (value as number) >= 0);
 /** The same, for what a line in the chat with the interviewer has under it. */

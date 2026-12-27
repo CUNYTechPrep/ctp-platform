@@ -2,8 +2,6 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 
 import { DrawingDemo, HintsDemo, InterviewerDemo, OneChatDemo } from "@/components/docs/demos";
-import { Stories } from "@/components/docs/story-examples";
-import { ColorTokens, RoleColors, TypeScale } from "@/components/docs/tokens";
 import { ExcuseExample, GridExample, StatusList } from "@/components/docs/examples";
 
 function TextLink({ href = "", ...rest }: ComponentProps<"a">) {
@@ -27,8 +25,4 @@ export const docsComponents = {
   DrawingDemo,
   InterviewerDemo,
   OneChatDemo,
-  Stories,
-  ColorTokens,
-  RoleColors,
-  TypeScale,
 };

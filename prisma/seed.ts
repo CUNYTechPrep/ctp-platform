@@ -640,8 +640,8 @@ async function seedClosedAccount(staffId: string): Promise<void> {
   await db.user.upsert({ where: { id }, update: closed, create: { id, emailVerified: true, ...closed } });
   await db.auditLog.upsert({
     where: { id: "seed-closed-account-entry" },
-    update: {},
-    create: { id: "seed-closed-account-entry", actorId: staffId, action: "user.closed", targetType: "user", targetId: id, metadata: { keys: 0, cohorts: [], sections: [], organizations: [] } },
+    update: { note: "Asked us to close it." },
+    create: { id: "seed-closed-account-entry", actorId: staffId, action: "user.closed", targetType: "user", targetId: id, metadata: { keys: 0, cohorts: [], sections: [], organizations: [] }, note: "Asked us to close it." },
   });
   const item = await db.homeworkItem.findFirst({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, slug: "library-hold" }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
   if (!item?.versions[0]) return;

@@ -17,8 +17,11 @@ export function menuFor(nodes: readonly MenuNode[], pages: readonly DocsPageInfo
     const page = node.type === "page" ? theirs.get(node.url ?? "") : undefined;
     if (page) groups.at(-1)!.pages.push({ url: page.url, title: page.title, description: page.description });
   }
-  return groups.filter((group) => group.pages.length > 0);
+  return menuOf(groups);
 }
+
+/** Without the headings that have nothing under them. */
+export const menuOf = (groups: MenuGroup[]): MenuGroup[] => groups.filter((group) => group.pages.length > 0);
 
 export type Found = { id: string; url: string; content: string; type: string };
 

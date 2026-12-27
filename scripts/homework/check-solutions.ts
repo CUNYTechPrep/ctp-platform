@@ -8,8 +8,7 @@ import { matchesExpected } from "../../lib/runner/compare";
 import { formatValue } from "../../lib/runner/format";
 import type { RunnerError, TestResult } from "../../lib/runner/protocol";
 import { compileTypeScript } from "../../lib/runner/typescript";
-import type { ParsedProblem } from "../../lib/homework/problem-files";
-import type { FolderOnDisk } from "./read-folder";
+import type { ParsedProblem, ProblemFolder } from "../../lib/homework/problem-files";
 
 type PythonHarness = { load(source: string): string; call(name: string, args: string, expected: string): string };
 
@@ -46,7 +45,7 @@ function checkPython(harness: PythonHarness, problem: ParsedProblem, source: str
 }
 
 /** Problems with the solutions, by folder. Empty when every solution passes every test. */
-export async function checkSolutions(folders: { disk: FolderOnDisk; problem: ParsedProblem }[]): Promise<Record<string, string[]>> {
+export async function checkSolutions(folders: { disk: ProblemFolder; problem: ParsedProblem }[]): Promise<Record<string, string[]>> {
   const code = folders.filter(({ problem }) => problem.starters !== null);
   const out: Record<string, string[]> = {};
   if (code.length === 0) return out;
@@ -56,7 +55,7 @@ export async function checkSolutions(folders: { disk: FolderOnDisk; problem: Par
   const harness = (pyodide.runPython(readFileSync(harnessFile, "utf8")) as (emit: () => void) => PythonHarness)(() => {});
 
   for (const { disk, problem } of code) {
-    const { typescript, python } = disk.solutions;
+    const { typescript = null, python = null } = problem.solution ?? {};
     const errors = [
       ...(typescript === null ? ["There's no staff/solution.ts to check the tests with."] : await checkTypeScript(problem, typescript)),
       ...(python === null ? ["There's no staff/solution.py to check the tests with."] : checkPython(harness, problem, python)),

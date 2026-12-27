@@ -51,6 +51,10 @@ export const Flagged: Story = {
     await expect(canvas.getByRole("status")).toHaveTextContent("Flagged to share in class.");
     await expect(canvas.getByRole("button", { name: "Save the note" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("button", { name: "Take the flag off" }));
+    const ask = within(await within(document.body).findByRole("dialog", { name: "Take the flag off?" }));
+    await expect(ask.getByText("This deletes your note for Maya Okafor too. Nobody can bring it back.")).toBeInTheDocument();
+    await expect(onSend).not.toHaveBeenCalled();
+    await userEvent.click(ask.getByRole("button", { name: "Take it off" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledWith("work", null));
   },
 };

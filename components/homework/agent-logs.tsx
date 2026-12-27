@@ -111,15 +111,15 @@ const CANT_OPEN = "Homework you can't open now";
 
 function ChatRow({ log, homework }: { log: KeptChatLog; homework: LogHomework | undefined }) {
   const { label, icon } = KIND[log.kind];
-  const system = homework?.system ?? false;
-  const turns = useMemo(() => turnsOf(log, system), [log, system]);
+  const type = homework?.type ?? "tables";
+  const turns = useMemo(() => turnsOf(log, type), [log, type]);
   const title = homework?.title ?? CANT_OPEN;
   const which = log.kind === "drawing" && log.number ? `, diagram ${log.number}` : "";
   const sent = turns.filter(({ theirs }) => theirs).length;
 
   function download() {
     const now = new Date();
-    saveText(log.kind === "interview" ? chatFile({ title, system, lines: log.lines, now }) : drawingChatFile({ title: `${title}${which}`, turns: log.messages.map((message) => ({ said: message.text, reply: replyLines(message, system) })), now }));
+    saveText(log.kind === "interview" ? chatFile({ title, type, lines: log.lines, now }) : drawingChatFile({ title: `${title}${which}`, turns: log.messages.map((message) => ({ said: message.text, reply: replyLines(message, type) })), now }));
   }
 
   return (

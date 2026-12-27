@@ -89,6 +89,111 @@ export const PickingAType: Story = {
   },
 };
 
+const photo: DesignAnswer = {
+  title: "Uploading a photo",
+  diagram: {
+    type: "sequence",
+    nodes: ["Visitor", "Server", "Photo storage"].map((label) => ({ id: label, position: { x: 0, y: 0 }, data: { label, kind: "box" as const } })),
+    edges: [
+      { id: "1", source: "Visitor", target: "Server", label: "sends a photo" },
+      { id: "2", source: "Server", target: "Server", label: "shrinks it" },
+      { id: "3", source: "Server", target: "Photo storage", label: "saves both sizes" },
+      { id: "4", source: "Server", target: "Visitor", label: "a link to the photo", reply: true },
+    ],
+  },
+  explanation: "The visitor waits for the link, so a big photo makes them wait longer.",
+};
+const stepsOf = (canvas: ReturnType<typeof within>) => within(canvas.getByRole("list", { name: /^What happens, in order\. / })).getAllByRole("listitem").map((step) => step.textContent);
+const pickFrom = async (box: HTMLElement, name: string) => {
+  await userEvent.click(box);
+  await userEvent.click(await within(document.body).findByRole("option", { name }));
+  // The list is closed for good a moment later.
+  await waitFor(() => expect(getComputedStyle(document.body).pointerEvents).not.toBe("none"));
+};
+
+export const ASequence: Story = {
+  parameters: { about: "A sequence: who takes part is across the top, and what happens first is at the top. Click an arrow to change it, or use the arrow buttons in the list to change the order. A dashed arrow is a reply." },
+  args: { type: "sequence", initial: [photo] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(stepsOf(canvas)).toEqual(["1. Visitor to Server, “sends a photo”", "2. Server to itself, “shrinks it”", "3. Server to Photo storage, “saves both sizes”", "4. Server to Visitor, a reply, “a link to the photo”"]);
+    // The button keeps the focus, so pressing it again moves the same one on.
+    canvas.getByRole("button", { name: "Move arrow 4 up" }).focus();
+    await userEvent.keyboard("{Enter}{Enter}");
+    await expect(canvas.getByRole("button", { name: "Move arrow 2 up" })).toHaveFocus();
+    await expect(onChange.mock.lastCall![0][0]!.diagram.edges.map(({ id }) => id)).toEqual(["1", "4", "2", "3"]);
+    await userEvent.keyboard("{Enter}");
+    // It's the first one now, so there's only down left.
+    await expect(canvas.getByRole("button", { name: "Move arrow 1 down" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Move Photo storage to the left" }));
+    await expect(onChange.mock.lastCall![0][0]!.diagram.nodes.map(({ id }) => id)).toEqual(["Visitor", "Photo storage", "Server"]);
+  },
+};
+
+/** From an empty one, with only the forms. */
+export const DrawingASequence: Story = {
+  tags: ["!design-system"],
+  args: { type: "sequence" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const name = canvas.getByRole("textbox", { name: "A person, a page, a server…" });
+    await userEvent.type(name, "Visitor{Enter}Server{Enter}server{Enter}");
+    await expect(canvas.getByRole("alert")).toHaveTextContent("There's already one called server.");
+    const add = within(canvas.getByRole("form", { name: /^Add what happens next/ }));
+    await expect(add.getByRole("button", { name: "Add arrow" })).toBeDisabled();
+    await pickFrom(add.getByRole("combobox", { name: "From" }), "Visitor");
+    await pickFrom(add.getByRole("combobox", { name: "To" }), "Server");
+    await userEvent.type(add.getByRole("textbox", { name: "What it says (optional)" }), "sends a photo{Enter}");
+    await expect(stepsOf(canvas)).toEqual(["1. Visitor to Server, “sends a photo”"]);
+    await userEvent.click(canvas.getByRole("button", { name: "Change arrow 1" }));
+    const change = within(await canvas.findByRole("form", { name: /^Change arrow 1/ }));
+    await pickFrom(change.getByRole("combobox", { name: "To" }), "Visitor");
+    await userEvent.click(change.getByRole("checkbox", { name: "It's a reply (dashed)" }));
+    // Going on to something else keeps it.
+    await userEvent.click(canvas.getByRole("button", { name: "Change Server" }));
+    await expect(stepsOf(canvas)).toEqual(["1. Visitor to itself, a reply, “sends a photo”"]);
+    const rename = canvas.getByRole("textbox", { name: "Name" });
+    await expect(rename).toHaveFocus();
+    await userEvent.clear(rename);
+    await userEvent.type(rename, "API{Enter}");
+    await expect(canvas.getByRole("button", { name: "Change API" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove Visitor" }));
+    await expect(onChange.mock.lastCall![0]).toMatchObject([{ diagram: { type: "sequence", nodes: [{ data: { label: "API" } }], edges: [] } }]);
+  },
+};
+
+const sequenceStep = (change: Partial<TableChange> & Pick<TableChange, "do" | "table" | "to">): TableChange => ({ columns: [], label: "", from_column: "", to_column: "", ...change });
+
+/** Saying it in the chat, and taking it back. */
+export const ASequenceByChat: Story = {
+  tags: ["!design-system"],
+  args: { type: "sequence", initial: [photo], onDescribe: drawsInTurn([[sequenceStep({ do: "add_arrow", table: "Server", to: "Server", label: "checks the size", number: 2 }), sequenceStep({ do: "remove_arrow", table: "Server", to: "Photo storage", number: 4 })]]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/The visitor sends a photo to the server\./i)).toBeVisible();
+    await userEvent.type(canvas.getByRole("textbox", { name: "What to draw" }), "before arrow 2 the server checks the size, and remove arrow 3{Enter}");
+    await expect(await canvas.findByText("Add an arrow from Server to itself, as number 2: “checks the size”")).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "How it would look" })).toHaveTextContent("2. Server to itself: checks the size");
+    await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
+    await expect(onChange.mock.lastCall![0][0]!.diagram).toMatchObject({ type: "sequence", edges: [{ label: "sends a photo" }, { label: "checks the size" }, { label: "shrinks it" }, { reply: true }] });
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await expect(onChange.mock.lastCall![0][0]!.diagram.edges).toEqual(photo.diagram.edges);
+  },
+};
+
+/** The way a TA reads it. */
+export const ASequenceToRead: Story = {
+  tags: ["!design-system"],
+  render: () => <DesignAnswerView answers={[photo]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("group", { name: photo.title })).toHaveTextContent("Taking part, from left to right: Visitor, Server, Photo storage.");
+    await userEvent.click(canvas.getByRole("button", { name: `See it bigger: ${photo.title}` }));
+    const dialog = await within(document.body).findByRole("dialog");
+    await expect(dialog).toHaveTextContent("4. Server to Visitor, a reply: a link to the photo");
+  },
+};
+
 const KEY = "ctp-drawing-chat:me:story";
 const addTable = (table: string, columns: string[]): TableChange => ({ do: "add_table", table, columns, to: "", label: "", from_column: "", to_column: "" });
 const said = (table: string, state: "used" | "undone") => ({ text: `a ${table} table`, state, answer: { changes: [addTable(table, ["id", "name"])], leftOut: false } });

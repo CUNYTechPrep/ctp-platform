@@ -8,7 +8,7 @@ import type { SeenWork } from "./work-changes";
 export type ChatLine = { position: number; kind: ChatKind; text: string; /** For a hint: 1 to 4. */ tier: number | null; /** What came of a message that said what to draw. Only their browser has it, with the reply it goes under. */ drawn?: DrawnHere; /** On a line of theirs: what changed in their work since the one before it, in words. */ changed?: string[]; /** Their work at that line. Only on the last one, to find the next changes. */ seen?: SeenWork };
 
 /** `drawing` is which of their drawings, from 0. Null once they removed it. */
-export type DrawnHere = Pick<DrawMessage, "answer" | "state" | "system"> & { drawing: number | null };
+export type DrawnHere = Pick<DrawMessage, "answer" | "state" | "type" | "system"> & { drawing: number | null };
 
 /** When a message is about one of a few diagrams, and nobody can tell which. */
 export const WHICH_DIAGRAM = "Which diagram do you mean? Say its number or its title.";

@@ -23,7 +23,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const OneClick: Story = {
+/** Approving is one press. Not approving asks first. */
+export const Answers: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("I was away for a family thing.")).toBeVisible();
@@ -32,6 +33,9 @@ export const OneClick: Story = {
     // An answer can still change.
     await userEvent.click(canvas.getByText("Answered (2)"));
     await userEvent.click(canvas.getByRole("button", { name: "Don't approve Theo Brandt, Which plants are thirsty?" }));
+    const ask = within(await within(document.body).findByRole("dialog", { name: "Don't approve this for Theo Brandt?" }));
+    await expect(onAnswer).toHaveBeenCalledTimes(1);
+    await userEvent.click(ask.getByRole("button", { name: "Don't approve" }));
     await waitFor(() => expect(onAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ id: "b" }), false));
   },
 };

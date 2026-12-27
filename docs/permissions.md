@@ -42,7 +42,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 - **Whose fellow:** the track they have in the semester that's running, and before the next one starts the one they already have for that too ([cohorts.md](cohorts.md#semesters)). It takes the staff of every cohort they're in. A cohort that's over doesn't count. A fellow without a track is for the staff of either
 - **A fellow's track** in a semester is changed by the staff of the track they leave and the one they join. `mayMoveTrack()` says so
 - **What one person used** of Claude's help or with their keys is for that person, the staff who handle their keys, and Admins. Everyone with `tokens.view` sees what the whole platform used. `useSeenOf()` in `lib/admin/scope.ts` and `lib/ai/keys-seen.ts` pick what goes to a page
-- **The audit log** shows each reader what they look after ([data-model.md](data-model.md#who-reads-what)). `audit.view` on its own, without a track or cohorts, shows nothing
+- **The audit log** shows each reader what they look after ([data-model.md](data-model.md#who-reads-what)). `audit.view` on its own, without a track or cohorts, shows nothing. Changing a staff role or a permission needs a note that says why ([notes](data-model.md#notes))
 - **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model backend. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
 - **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `audit.all`, `router.limits` and `router.accounts` come only with Admin
 - **The billing report** ([billing.md](billing.md)) can be added to one person on its own. It has sums for whole accounts, and nothing about one person
@@ -62,7 +62,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 
 | | Instructor | TA |
 | --- | --- | --- |
-| Homework ([homework.md](homework.md#who-sees-what)) | Every section of the track, sets when it goes out, and publishes | Reads every section of the track, and answers in their own |
+| Homework ([homework.md](homework.md#who-sees-what)) | Every section of the track and its solutions, sets when it goes out, and publishes | Reads every section of the track and its solutions, and answers in their own |
 | Badges and teams | Of the fellows they teach now, on `/teaching/badges` and `/teaching/teams`. With their weekly entries | no. They read entries in the grid |
 | Router keys | Their own, on `/me/keys`. Sees that a team has a key, and if it's on | Their own, on `/me/keys` |
 | Admin pages, the list of accounts, private profiles | no | no |

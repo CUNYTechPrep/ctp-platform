@@ -46,7 +46,7 @@ const isText = (value: unknown): value is string => typeof value === "string";
 const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText);
 const isMaybe = (value: unknown, is: string) => value === undefined || typeof value === is;
 const isPiece = (value: unknown) => isObject(value) && isText(value.id) && isText(value.label) && DIAGRAM_KINDS.some((kind) => kind === value.kind) && isTexts(value.columns) && isTexts(value.keys);
-const isArrow = (value: unknown) => isObject(value) && isText(value.source) && isText(value.target) && isMaybe(value.sourceColumn, "string") && isMaybe(value.targetColumn, "string") && isMaybe(value.label, "string") && isMaybe(value.bothWays, "boolean");
+const isArrow = (value: unknown) => isObject(value) && isText(value.source) && isText(value.target) && isMaybe(value.sourceColumn, "string") && isMaybe(value.targetColumn, "string") && isMaybe(value.label, "string") && isMaybe(value.bothWays, "boolean") && isMaybe(value.reply, "boolean");
 const isSeenDiagram = (value: unknown) => isObject(value) && (value.at === null || Number.isInteger(value.at)) && (value.type === undefined || DIAGRAM_TYPES.some((type) => type === value.type)) && isText(value.title) && isText(value.words) && Array.isArray(value.pieces) && value.pieces.every(isPiece) && Array.isArray(value.arrows) && value.arrows.every(isArrow);
 /** Anything can be in a browser's storage. */
 export const isSeenWork = (value: unknown): value is SeenWork => isObject(value) && isText(value.words) && Array.isArray(value.diagrams) && value.diagrams.every(isSeenDiagram);
@@ -99,7 +99,34 @@ function arrowChanges(before: SeenDiagram, now: SeenDiagram): string[] {
   ];
 }
 
-const FOR: Record<DiagramType, string> = { tables: "tables", system: "a system" };
+const FOR: Record<DiagramType, string> = { tables: "tables", system: "a system", sequence: "a sequence" };
+
+/** What happens in a sequence, where the order counts and the same arrow can be there twice. */
+function sequenceChanges(before: SeenDiagram, now: SeenDiagram): string[] {
+  const [old, here] = [new Map(before.pieces.map(({ id, label }) => [id, label])), new Map(now.pieces.map(({ id, label }) => [id, label]))];
+  const inWords = ({ source, target, label, reply }: Arrow) => `${here.get(source) ?? old.get(source) ?? source} to ${source === target ? "itself" : (here.get(target) ?? old.get(target) ?? target)}${reply ? ", a reply" : ""}${label ? `: ${label}` : ""}`;
+  /** What's in the first list and not in the second, counting how often. */
+  const without = (list: string[], other: string[]) => {
+    const left = [...other];
+    return list.map((line) => {
+      const at = left.indexOf(line);
+      if (at === -1) return true;
+      left.splice(at, 1);
+      return false;
+    });
+  };
+  const was = before.arrows.filter(({ source, target }) => here.has(source) && here.has(target)).map(inWords);
+  const is = now.arrows.map(inWords);
+  const [gone, fresh] = [without(was, is), without(is, was)];
+  const across = (pieces: Piece[], other: Map<string, string>) => pieces.filter(({ id }) => other.has(id)).map(({ id }) => id).join("\n");
+  const moved = was.filter((_, at) => !gone[at]).join("\n") !== is.filter((_, at) => !fresh[at]).join("\n");
+  return [
+    ...(across(before.pieces, here) === across(now.pieces, old) ? [] : [`From left to right it's ${now.pieces.map(({ label }) => label).join(", ")} now`]),
+    ...is.flatMap((line, at) => (fresh[at] ? [`Added as number ${at + 1}: ${line}`] : [])),
+    ...was.flatMap((line, at) => (gone[at] ? [`Removed the arrow ${line}`] : [])),
+    ...(moved ? [`Put the arrows in another order: ${is.map((line, at) => `${at + 1}. ${line}`).join("; ")}`] : []),
+  ];
+}
 
 function diagramChanges(before: SeenDiagram, now: SeenDiagram): string[] {
   const old = new Map(before.pieces.map((piece) => [piece.id, piece]));
@@ -108,7 +135,7 @@ function diagramChanges(before: SeenDiagram, now: SeenDiagram): string[] {
     ...(before.title === now.title ? [] : [now.title ? `It's called ${now.title} now` : `It isn't called ${before.title} anymore`]),
     ...before.pieces.filter(({ id }) => !now.pieces.some((piece) => piece.id === id)).map((piece) => `Removed ${nameOf(piece)}`),
     ...now.pieces.flatMap((piece) => (old.has(piece.id) ? pieceChanges(old.get(piece.id)!, piece) : [added(piece)])),
-    ...arrowChanges(before, now),
+    ...(now.type === "sequence" ? sequenceChanges(before, now) : arrowChanges(before, now)),
     ...(before.words === now.words ? [] : ["Changed the explanation"]),
   ];
 }

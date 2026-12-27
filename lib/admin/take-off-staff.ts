@@ -25,8 +25,9 @@ import { loadWho, lockFor, otherAdmins, writeRoles } from "./roles";
 import { changeRefusal } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
 import { writeAudits } from "./write-audit";
+import { auditNoteSchema } from "./audit-note";
 
-export const takeOffStaffSchema = roleChangeSchema.pick({ userId: true, from: true, to: true }).extend({ /** Null to only ask what goes. */ seen: z.string().max(64).nullable() }).strict();
+export const takeOffStaffSchema = roleChangeSchema.pick({ userId: true, from: true, to: true }).extend({ /** Null to only ask what goes. */ seen: z.string().max(64).nullable(), note: auditNoteSchema }).strict();
 
 /** What someone loses with the Staff role. */
 export type StaffLeaves = {
@@ -95,7 +96,7 @@ async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, 
   return { ok: true, leaves, githubLogin: user.githubLogin, seen: createHash("sha256").update(JSON.stringify({ leaves, to })).digest("hex") };
 }
 
-export async function takeOffStaff(db: Db, { router, now }: { router: Router | null; now: Date }, { seen, ...asked }: Asked & { seen: string | null }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
+export async function takeOffStaff(db: Db, { router, now }: { router: Router | null; now: Date }, { seen, note, ...asked }: Asked & { seen: string | null; note?: string }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
   const { actorId, userId, from, to } = asked;
   const first = await look(db, asked, now);
   if (!first.ok || seen === null) return first.ok ? { ok: true, saved: false, leaves: first.leaves, seen: first.seen } : first;
@@ -123,7 +124,7 @@ export async function takeOffStaff(db: Db, { router, now }: { router: Router | n
       await writeAudits(tx, places.map(({ sectionId, role }) => ({ actorId, action: "section.member_removed", targetType: "user", targetId: userId, metadata: { sectionId, role } })));
       await endOwners(tx, actorId, { userId: { in: [userId] }, kind: "STAFF" });
       await revokeInvitations(tx, actorId, { invitedById: userId }, now);
-      await writeRoles(tx, { actorId, source: "admin", changes: [{ userId, from, to }] });
+      await writeRoles(tx, { actorId, source: "admin", note, changes: [{ userId, from, to }] });
       return { ok: true, saved: true, leaves: last.leaves, seen };
     },
     { timeout: 20_000 },

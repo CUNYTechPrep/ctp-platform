@@ -40,8 +40,8 @@ const meta = {
     logs: {
       userId: WHO,
       homework: [
-        { itemId: "name", week: 1, title: "The longest name on the list", href: "/homework/week/1/longest-name", system: false },
-        { itemId: "vet", week: 2, title: "Tables for a vet's office", href: "/homework/week/2/vet-office", system: false },
+        { itemId: "name", week: 1, title: "The longest name on the list", href: "/homework/week/1/longest-name", type: "tables" },
+        { itemId: "vet", week: 2, title: "Tables for a vet's office", href: "/homework/week/2/vet-office", type: "tables" },
       ],
       entry: { title: "Self-advocacy, week 2", href: "/homework/week/2/self-advocacy-2" },
     },
