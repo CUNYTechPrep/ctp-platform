@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { tokenAmount, type PromptLimit, type TokenLimit } from "@/lib/ai/limit-names";
 
 /** Lets one key send longer prompts than the others. An empty box is the limit for every key. */
-export function PromptLimitButton({ routerId, keyName, prompt, general }: { routerId: string; keyName: string; prompt: PromptLimit; /** The one for every key. */ general: TokenLimit }) {
+export function PromptLimitButton({ routerId, keyName, prompt, general, shared = false }: { /** It holds for the other keys of the same owner too. */ shared?: boolean; routerId: string; keyName: string; prompt: PromptLimit; /** The one for every key. */ general: TokenLimit }) {
   const router = useRouter();
   const start = prompt.own === null ? "" : String(prompt.own);
   const [open, setOpen] = useState(false);
@@ -60,7 +60,7 @@ export function PromptLimitButton({ routerId, keyName, prompt, general }: { rout
         <DialogHeader>
           <DialogTitle>Prompt limit of key {keyName}</DialogTitle>
           <DialogDescription>
-            One prompt can have {tokenAmount(prompt.limit)} now. Every key can send {tokenAmount(general.value)}. Longer prompts cost a lot more, so raise it only for a key that needs it.
+            One prompt can have {tokenAmount(prompt.limit)} now. Every key can send {tokenAmount(general.value)}. Longer prompts cost a lot more, so raise it only for a key that needs it.{shared && " It holds for all the keys of its owner, because they share their limits."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => void save(event)} noValidate className="grid gap-4">

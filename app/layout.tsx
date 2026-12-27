@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   title: "CTP Engineering Platform",
   description: "CUNY Tech Prep engineering platform: core and design system.",
   robots: { index: false, follow: false },
+  icons: { icon: "/favicon.ico", apple: "/apple-touch-icon.png" },
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

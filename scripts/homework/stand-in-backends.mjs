@@ -9,7 +9,13 @@ const finite = (value) => (Number.isFinite(value) ? value : null);
 /** The lower one of staff's limit and the owner's. */
 const holdsOf = ({ limit = null, owner_limit = null }) => finite(Math.min(infinite(limit), infinite(owner_limit)));
 
-export function makeBackends({ keys, limitOf }) {
+export function makeBackends({ keys: every, limitOf }) {
+  /** Keys that share their limits spend them once, with everything that any of them can do. */
+  const keys = () => every().filter(({ shares }) => !shares).map((key) => {
+    const all = [key, ...every().filter(({ shares }) => shares === key.id)];
+    return { ...key, scopes: [...new Set(all.filter(({ state }) => state !== "off").flatMap(({ scopes }) => scopes))], state: all.every(({ state }) => state === "off") ? "off" : undefined };
+  });
+  const first = (id) => every().find((key) => key.id === id)?.shares ?? id;
   let state = {
     backends: {
       "anthropic:main": { limit: 150, warn: 80, failover: "anthropic:ctp", failover_max: 50 },
@@ -76,7 +82,8 @@ export function makeBackends({ keys, limitOf }) {
       state.backends[id] = { ...state.backends[id], ...change };
     }
     for (const [use, id] of Object.entries(uses)) state.uses[use] = id ?? "anthropic:main";
-    for (const [key, id] of Object.entries(assigned)) {
+    for (const [asked, id] of Object.entries(assigned)) {
+      const key = first(asked);
       if (id !== null && !keys().some((one) => one.id === key)) return 404;
       if (id === null) delete state.assigned[key];
       else state.assigned[key] = id;
@@ -95,7 +102,7 @@ export function makeBackends({ keys, limitOf }) {
       const out = holds === null ? Infinity : start + ((now - start) * holds) / used[id];
       return {
         ...all[id], id, name, unit: id === "elevenlabs" ? "credits" : "usd", ready: true, uses: USES.filter((use) => state.uses[use] === id), limit, owner_limit, holds, warn: warn ?? 80, used: used[id], runs_out: out < end ? new Date(out).toISOString() : null,
-        ...(isAccount(id) ? { partner, keys: Object.keys(state.assigned).filter((key) => state.assigned[key] === id), failover, failover_max, failover_ready: failover !== null } : {}),
+        ...(isAccount(id) ? { partner, keys: every().map((key) => key.id).filter((key) => state.assigned[first(key)] === id), failover, failover_max, failover_ready: failover !== null } : {}),
       };
     });
     return { backends: list, uses: state.uses, changed: null };

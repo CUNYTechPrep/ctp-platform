@@ -13,6 +13,8 @@ export type DrawMessage = {
   answer: Drawn | { problem: string } | null;
   /** What became of the changes. */
   state: "open" | "used" | "not-used" | "undone";
+  /** Whether it was about a system, and not only tables. Older messages don't say. */
+  system?: boolean;
 };
 
 /** A place for one drawing's chat. */
@@ -37,7 +39,7 @@ const isChange = (value: unknown): value is TableChange =>
   (value.both_ways === undefined || typeof value.both_ways === "boolean");
 
 const isAnswer = (value: unknown) => value === null || (isObject(value) && (isText(value.problem) || (Array.isArray(value.changes) && value.changes.every(isChange))));
-const isOutcome = (value: unknown): value is Pick<DrawMessage, "answer" | "state"> => isObject(value) && isOneOf(["open", "used", "not-used", "undone"], value.state) && isAnswer(value.answer);
+const isOutcome = (value: unknown): value is Pick<DrawMessage, "answer" | "state" | "system"> => isObject(value) && (value.system === undefined || typeof value.system === "boolean") && isOneOf(["open", "used", "not-used", "undone"], value.state) && isAnswer(value.answer);
 const isMessage = (value: unknown): value is DrawMessage => isObject(value) && isText(value.text) && value.text !== "" && isOutcome(value);
 const isPlace = (value: unknown) => value === null || (Number.isInteger(value) && (value as number) >= 0);
 /** The same, for what a line in the chat with the interviewer has under it. */

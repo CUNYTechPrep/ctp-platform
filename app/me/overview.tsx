@@ -21,7 +21,7 @@ export type OverviewProps = {
   cards: RoleCard[];
   /** The teams they're on. */
   teams?: OwnTeam[];
-  /** An EPL partner owns the backend their key uses, and they have no page for their AI help to say it on. */
+  /** An EPL partner owns the backend their key uses. It's on the page for their AI help too. */
   partnerNotice?: { since: string | null; named: boolean } | null;
 };
 

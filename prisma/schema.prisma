@@ -311,6 +311,8 @@ model RouterKey {
   /// The id the router gave the key.
   routerId         String          @unique
   kind             RouterKeyKind
+  /// What its owner calls it, like "Laptop". Null for a key that staff made.
+  name             String?
   /// Whose it is, when a person owns it. A key has one owner: a person or a team. The database checks that.
   userId           String?
   /// A drop paused it, so undoing the drop resumes it. Any other change to the key takes this away.
