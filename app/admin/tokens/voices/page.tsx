@@ -8,7 +8,7 @@ import { readRuntimeEnv } from "@/lib/env";
 import { TokensFrame } from "../tokens-frame";
 import { VoicesView } from "./voices-view";
 
-export const metadata: Metadata = { title: "Voices | Tokens | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Voices | AI | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

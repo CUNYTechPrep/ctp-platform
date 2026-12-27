@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { auditNoteSchema } from "../admin/audit-note";
 import type { Db } from "../auth/store";
+import { logError } from "../observability/log";
 import type { Router } from "./create-router-key";
 import { ask, makeChange, nextToKeys, type SaveResult } from "./router-change";
 import { MAX_VOICES, sameList, voiceListSchema, type AccountVoices, type RouterVoices, type VoiceList } from "./voice-list";
@@ -30,13 +31,13 @@ export async function readRouterVoices(router: Router | null, fetcher: typeof fe
       await response.body?.cancel().catch(() => {});
       // A router from before there was a list to set.
       if (response.status === 404) return { state: "off" };
-      console.error(`classroom router: no voices, status ${response.status}`);
+      logError("router.voices.refused", { status: response.status });
       return { state: "unavailable" };
     }
     const { voices, default: usual, set, setting, max } = answerSchema.parse(await response.json());
     return { state: "ok", voices, default: usual, set, own: setting, max: Math.min(max, MAX_VOICES) };
   } catch {
-    console.error("classroom router: no voices, because it didn't answer in time or not in its format");
+    logError("router.voices.no_answer");
     return { state: "unavailable" };
   }
 }
@@ -71,7 +72,7 @@ export async function readAccountVoices(router: Router | null, fetcher: typeof f
     const plain = (name: string) => name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 100) || "No name";
     return { state: "ok", more, voices: voices.filter(({ id }) => /^[A-Za-z0-9]{10,40}$/.test(id)).map(({ id, name, sample }) => ({ id, name: plain(name), sample: sampleFrom(sample, router) })) };
   } catch {
-    console.error("classroom router: no voices of the account, because it didn't answer in time or not in its format");
+    logError("router.account_voices.no_answer");
     return { state: "failed" };
   }
 }

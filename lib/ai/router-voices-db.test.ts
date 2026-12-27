@@ -1,6 +1,7 @@
 // The voices of apps, against the local Postgres (DATABASE_URL) and a made-up router.
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PrismaClient } from "../../generated/prisma-node/client";
@@ -31,7 +32,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   logged = [];
-  vi.spyOn(console, "error").mockImplementation((line: string) => void logged.push(line));
+  vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => void logged.push(inspect(parts)));
 });
 afterEach(async () => {
   vi.restoreAllMocks();
