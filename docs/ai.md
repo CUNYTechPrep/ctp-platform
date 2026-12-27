@@ -268,6 +268,20 @@ says that it isn't set up, and everything else works as before.
   when someone loses the role and when their account closes (`lib/ai/owner-rows.ts`)
 - **`backend_keys`** has from when to when a key used an account, and who had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
+- **An owner's page** is `/partner`. `lib/ai/partner-account.ts` decides what goes there: the account's limits, the names of the
+  fellows who use it, and from `backend_keys` the days on which they were added and removed. That and the months before start when
+  the owner was added (`backend_owners.created_at`). Never an email, a key, what one fellow
+  spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
+  404, the same as one that doesn't exist
+- **How much of it is used** comes from `lib/ai/account-usage.ts`, with `CLASSROOM_ROUTER_USAGE_TOKEN` and the router's usage database.
+  This month is a share of the monthly limit in steps of 10%. The first look of a day works it out for the days that are over, and
+  `backend_shares` keeps it, so it's the same all day. A month that's over is in whole dollars. Both need at least five fellows
+  who used the account in that month. All of that happens on the server, and the page never gets the exact number. Without the
+  usage database it says that the numbers aren't available
+- An owner can change one thing, their own limit (`PUT /api/partner/limit`). It's saved also when all keys together could use more, and
+  then the page tells them to contact CTP. The accounts page shows staff how far over it is
+- **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
+  the same rule as the partner's list
 - The audit log has every change as `router_backend.…`, asked first and then what came of it. Changing owners is one entry, because the
   router has nothing to do with it
 

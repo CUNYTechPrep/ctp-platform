@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { loadHelpUse } from "@/lib/ai/help-use";
+import { loadPartnerNotice } from "@/lib/ai/partner-account";
+import { getBackends } from "@/lib/ai/router-backends";
 import { signInWords } from "@/lib/auth/policy";
 import { DASHBOARD } from "@/lib/auth/redirect";
 import { requireUser, withViewer } from "@/lib/auth/session";
@@ -25,15 +27,16 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const { user, profile } = await requireUser(DASHBOARD);
   const now = new Date();
-  const { viewer, homework, agentLogs, helpUse, rows, cohorts } = await withViewer(async (_session, db) => {
+  const { viewer, homework, agentLogs, helpUse, partnerNotice, rows, cohorts } = await withViewer(async (_session, db) => {
     const viewer = await loadHomeworkViewer(db, user, now);
-    const [homework, helpUse, rows, cohorts] = await Promise.all([
+    const [homework, helpUse, partnerNotice, rows, cohorts] = await Promise.all([
       loadHomeworkFeed(db, viewer, user.id, now),
       loadHelpUse(db, user, user.id, now, getCodeUse),
+      loadPartnerNotice(db, user.id, getBackends),
       db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } }),
       db.cohortMembership.findMany({ where: { userId: user.id }, select: { role: true } }),
     ]);
-    return { viewer, homework, helpUse, rows, cohorts, agentLogs: await loadAgentLogs(db, homework, user.id, now) };
+    return { viewer, homework, helpUse, partnerNotice, rows, cohorts, agentLogs: await loadAgentLogs(db, homework, user.id, now) };
   });
 
   return (
@@ -49,6 +52,7 @@ export default async function DashboardPage() {
       homework={homework}
       agentLogs={agentLogs}
       helpUse={helpUse}
+      partnerNotice={partnerNotice}
       now={now}
     />
   );

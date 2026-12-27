@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { PartnerNotice } from "@/components/ctp/partner-notice";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { PageHeader } from "@/components/ctp/page-header";
 import { UserAvatar } from "@/components/ctp/user-avatar";
@@ -33,11 +34,13 @@ export type DashboardViewProps = {
   homework: Feed | null;
   agentLogs: AgentLogsFor | null;
   helpUse: HelpUse | null;
+  /** The EPL partner who pays for their key can see their name. */
+  partnerNotice?: { since: string | null } | null;
   now: Date;
 };
 
 /** Everything that's private to the person who's signed in. What others see of them is on their profile. */
-export function DashboardView({ name, email, avatarSrc, roles, signIn, publicId, cards, badges, homework, agentLogs, helpUse, now }: DashboardViewProps) {
+export function DashboardView({ name, email, avatarSrc, roles, signIn, publicId, cards, badges, homework, agentLogs, helpUse, partnerNotice, now }: DashboardViewProps) {
   const parts = [
     ...(homework ? [{ href: "#homework-feed", text: "Homework" }] : []),
     ...(helpUse ? [{ href: "#ai-help", text: "Your AI help" }] : []),
@@ -112,6 +115,7 @@ export function DashboardView({ name, email, avatarSrc, roles, signIn, publicId,
       )}
 
       {homework && <HomeworkFeed feed={homework} />}
+      {partnerNotice && <PartnerNotice since={partnerNotice.since} />}
       {helpUse && <HelpUseSection use={helpUse} now={now} />}
       {agentLogs && <AgentLogs logs={agentLogs} />}
       {badges.length > 0 && (

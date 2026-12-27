@@ -9,28 +9,33 @@ import { PROFILES } from "./config.mjs";
 const SIGNED_IN_ONLY = {
   "signed-out": redirect("/sign-in"),
   fellow: page(),
+  partner: page(),
   staff: page(),
 };
 
 const STAFF_ONLY = {
   "signed-out": redirect("/sign-in"),
   fellow: status(403),
+  partner: status(403),
   staff: page(),
 };
 
 /** The design system: fellows and staff, and TAs and instructors (lib/auth/program.ts has tests for those). */
-const PROGRAM_ONLY = { "signed-out": redirect("/sign-in"), fellow: page(), staff: page() };
+const PROGRAM_ONLY = { "signed-out": redirect("/sign-in"), fellow: page(), partner: status(403), staff: page() };
 
 /** Homework: for people in a section (the seeded fellow and staff are). Nobody else learns that it exists. */
 const SECTION_ONLY = {
   "signed-out": redirect("/sign-in"),
   fellow: page(),
+  partner: status(404),
   staff: page(),
 };
 
 /** Homework of a whole section: the seeded staff account is the instructor. */
-const REVIEWERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(404), staff: page() };
-const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404), staff: status(404) };
+const REVIEWERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: page() };
+/** An EPL partner's own page. Staff have theirs under /admin. */
+const PARTNERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(403), partner: page(), staff: status(403) };
+const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) };
 
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
 export const PAGES = {
@@ -44,7 +49,7 @@ export const PAGES = {
         path: "/sign-in",
         matrix: ["desktop-dark", "mobile-light"],
         // A signed-in viewer is sent on to their dashboard (AFTER_SIGN_IN in lib/auth/redirect.ts).
-        expect: { "signed-out": page(), fellow: redirect("/me"), staff: redirect("/me") },
+        expect: { "signed-out": page(), fellow: redirect("/me"), partner: redirect("/me"), staff: redirect("/me") },
       },
     ],
   },
@@ -58,7 +63,7 @@ export const PAGES = {
   "/sign-in/confirm": {
     variants: [
       { name: "finish signing in", path: "/sign-in/confirm?token=gate&callbackURL=%2F", matrix: ["desktop-dark", "mobile-light"], expect: everyone(page()) },
-      { name: "finish signing in, without a token", path: "/sign-in/confirm", expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/sign-in"), staff: redirect("/sign-in") } },
+      { name: "finish signing in, without a token", path: "/sign-in/confirm", expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/sign-in"), partner: redirect("/sign-in"), staff: redirect("/sign-in") } },
     ],
   },
   "/me": {
@@ -68,7 +73,7 @@ export const PAGES = {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
   "/people/me": {
-    variants: [{ name: "my own profile", path: "/people/me", expect: { "signed-out": redirect("/sign-in"), fellow: redirect(`/people/${PROFILES.maya}`), staff: redirect(`/people/${PROFILES.carlos}`) } }],
+    variants: [{ name: "my own profile", path: "/people/me", expect: { "signed-out": redirect("/sign-in"), fellow: redirect(`/people/${PROFILES.maya}`), partner: redirect(`/people/${PROFILES.partner}`), staff: redirect(`/people/${PROFILES.carlos}`) } }],
   },
   "/people/[id]": {
     variants: [
@@ -82,20 +87,20 @@ export const PAGES = {
         // PLATFORM: hidden from signed-out visitors (404, not 403).
         name: "platform profile (owner is the fellow)",
         path: `/people/${PROFILES.maya}`,
-        expect: { "signed-out": status(404), fellow: page(), staff: page() },
+        expect: { "signed-out": status(404), fellow: page(), partner: page(), staff: page() },
       },
       {
-        // PRIVATE: owner (Tomas) and staff only.
-        name: "private profile (owner is Tomas)",
-        path: `/people/${PROFILES.tomas}`,
-        expect: { "signed-out": status(404), fellow: status(404), staff: page() },
+        // PRIVATE: owner (the partner) and staff only.
+        name: "private profile (owner is the partner)",
+        path: `/people/${PROFILES.partner}`,
+        expect: { "signed-out": status(404), fellow: status(404), partner: page(), staff: page() },
       },
     ],
   },
   "/people/[id]/private": {
     // Staff see a fellow's AI help here, and the seeded staff account is also an instructor.
     variants: [
-      { name: "a fellow's homework and AI help", path: `/people/${PROFILES.maya}/private`, matrix: ALL_COMBOS, expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/me"), staff: page() } },
+      { name: "a fellow's homework and AI help", path: `/people/${PROFILES.maya}/private`, matrix: ALL_COMBOS, expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/me"), partner: status(404), staff: page() } },
       { name: "someone who isn't a fellow", path: `/people/${PROFILES.daniel}/private`, expect: NOBODY_FINDS_IT },
     ],
   },
@@ -135,6 +140,14 @@ export const PAGES = {
       { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
     ],
   },
+  "/partner": {
+    variants: [
+      // The gate has no router, so it says the account can't be reached. The stories have the rest.
+      { name: "the account a partner pays for", path: "/partner", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
+      // It looks the same as an account that doesn't exist.
+      { name: "somebody else's account", path: "/partner?account=anthropic:other", matrix: ["desktop-light"], expect: { ...PARTNERS_ONLY, partner: status(404) } },
+    ],
+  },
   "/admin/tokens/backends": {
     // The gate has no router, so the page says that it isn't set up. The stories have the rest.
     variants: [{ name: "model accounts", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
@@ -156,10 +169,11 @@ export const PAGES = {
     ],
   },
   "/homework": {
+    // Homework isn't for a partner at all.
     variants: [
-      { name: "homework", path: "/homework", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
-      { name: "the section staff picked", path: "/homework?section=tuesday", expect: SIGNED_IN_ONLY },
-      { name: "a section that isn't there", path: "/homework?section=gate-nothing", expect: { ...SIGNED_IN_ONLY, staff: status(404) } },
+      { name: "homework", path: "/homework", matrix: ALL_COMBOS, expect: { ...SIGNED_IN_ONLY, partner: status(404) } },
+      { name: "the section staff picked", path: "/homework?section=tuesday", expect: { ...SIGNED_IN_ONLY, partner: status(404) } },
+      { name: "a section that isn't there", path: "/homework?section=gate-nothing", expect: { ...SIGNED_IN_ONLY, partner: status(404), staff: status(404) } },
     ],
   },
   "/homework/week/[week]": {
@@ -212,8 +226,9 @@ export const PAGES = {
       { name: "help, drawing", path: "/docs/drawings", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
+      { name: "help, for EPL partners", path: "/docs/partner-account", matrix: ["desktop-light"], expect: SIGNED_IN_ONLY },
       ...["design-system", "design-basics", "design-ctp", "design-homework"].map((name) => ({ name: `help, ${name}`, path: `/docs/${name}`, matrix: ALL_COMBOS, expect: PROGRAM_ONLY })),
-      { name: "help page that isn't there", path: "/docs/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), fellow: status(404), staff: status(404) } },
+      { name: "help page that isn't there", path: "/docs/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) } },
     ],
   },
   "/design-system/code-runner": {
@@ -230,7 +245,7 @@ export const PAGES = {
 
 /** Route handlers, one entry per method. */
 export const APIS = [
-  { route: "/api/docs-search", method: "GET", path: "/api/docs-search?query=hint", expect: { "signed-out": status(401), fellow: status(200), staff: status(200) } },
+  { route: "/api/docs-search", method: "GET", path: "/api/docs-search?query=hint", expect: { "signed-out": status(401), fellow: status(200), partner: status(200), staff: status(200) } },
   { route: "/api/health", method: "GET", path: "/api/health", expect: everyone(status(200)) },
   { route: "/runner/frame", method: "GET", path: "/runner/frame", expect: everyone(status(200)) },
   { route: "/api/auth/[...all]", method: "GET", path: "/api/auth/get-session", expect: everyone(status(200)) },
@@ -266,105 +281,112 @@ export const APIS = [
     route: "/api/admin/invitations",
     method: "POST",
     path: "/api/admin/invitations",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     route: "/api/admin/invitations/[id]/revoke",
     method: "POST",
     path: "/api/admin/invitations/gate-nobody/revoke",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(404) },
   },
   {
     route: "/api/admin/invitations/import",
     method: "POST",
     path: "/api/admin/invitations/import",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     route: "/api/me/badges",
     method: "PUT",
     path: "/api/me/badges",
-    expect: { "signed-out": status(401), fellow: status(422), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
   {
     route: "/api/admin/people/roles",
     method: "POST",
     path: "/api/admin/people/roles",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so nobody's account is removed.
     route: "/api/admin/people/remove",
     method: "POST",
     path: "/api/admin/people/remove",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     route: "/api/admin/badges",
     method: "POST",
     path: "/api/admin/badges",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     route: "/api/admin/router-keys",
     method: "POST",
     path: "/api/admin/router-keys",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so no limit changes.
     route: "/api/admin/router-limits",
     method: "PUT",
     path: "/api/admin/router-limits",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no limit changes. Staff can't set an owner's limit either.
+    route: "/api/partner/limit",
+    method: "PUT",
+    path: "/api/partner/limit",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(422), staff: status(403) },
   },
   {
     // The gate sends no body, so no account changes.
     route: "/api/admin/router-backends",
     method: "PUT",
     path: "/api/admin/router-backends",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     route: "/api/admin/backend-owners",
     method: "POST",
     path: "/api/admin/backend-owners",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so no key's limits change.
     route: "/api/admin/router-keys/limits",
     method: "PUT",
     path: "/api/admin/router-keys/limits",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so no key's limit changes.
     route: "/api/admin/router-keys/prompt-limit",
     method: "PUT",
     path: "/api/admin/router-keys/prompt-limit",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so no key is stopped.
     route: "/api/admin/router-keys/state",
     method: "POST",
     path: "/api/admin/router-keys/state",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so no key is made.
     route: "/api/admin/router-keys/create",
     method: "POST",
     path: "/api/admin/router-keys/create",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // The gate sends no body, so nobody is emailed.
     route: "/api/admin/invitations/email",
     method: "POST",
     path: "/api/admin/invitations/email",
-    expect: { "signed-out": status(401), fellow: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
     // With no link in the body, it goes to the sign-in page.
@@ -385,74 +407,74 @@ export const APIS = [
     route: "/api/homework/items/[id]/draft",
     method: "PUT",
     path: "/api/homework/items/gate-nothing/draft",
-    expect: { "signed-out": status(401), fellow: status(400), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(400), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/items/[id]/hints",
     method: "POST",
     path: "/api/homework/items/gate-nothing/hints",
-    expect: { "signed-out": status(401), fellow: status(422), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/items/[id]/chat",
     method: "POST",
     path: "/api/homework/items/gate-nothing/chat",
-    expect: { "signed-out": status(401), fellow: status(400), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(400), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/items/[id]/submit",
     method: "POST",
     path: "/api/homework/items/gate-nothing/submit",
-    expect: { "signed-out": status(401), fellow: status(422), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/items/[id]/excuse",
     method: "POST",
     path: "/api/homework/items/gate-nothing/excuse",
-    expect: { "signed-out": status(401), fellow: status(422), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/items/[id]/log",
     method: "POST",
     path: "/api/homework/items/gate-nothing/log",
-    expect: { "signed-out": status(401), fellow: status(400), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(400), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/items/[id]/drawing",
     method: "POST",
     path: "/api/homework/items/gate-nothing/drawing",
-    expect: { "signed-out": status(401), fellow: status(400), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(400), partner: status(404), staff: status(404) },
   },
   {
     // The gate sends no body, and only someone who looks after a section gets far enough for that to matter.
     route: "/api/homework/excuses/[id]",
     method: "POST",
     path: "/api/homework/excuses/gate-nothing",
-    expect: { "signed-out": status(401), fellow: status(404), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {
     route: "/api/homework/submissions/[id]/share",
     method: "POST",
     path: "/api/homework/submissions/gate-nothing/share",
-    expect: { "signed-out": status(401), fellow: status(404), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {
     route: "/api/admin/homework/versions/[id]/publish",
     method: "POST",
     path: "/api/admin/homework/versions/gate-nothing/publish",
-    expect: { "signed-out": status(401), fellow: status(404), staff: status(404) },
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/me/profile",
     method: "PUT",
     path: "/api/me/profile",
-    expect: { "signed-out": status(401), fellow: status(422), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
   {
     route: "/api/me/avatar",
     method: "POST",
     path: "/api/me/avatar",
-    expect: { "signed-out": status(401), fellow: status(400), staff: status(400) },
+    expect: { "signed-out": status(401), fellow: status(400), partner: status(400), staff: status(400) },
   },
   {
     route: "/api/me/avatar",
@@ -461,6 +483,7 @@ export const APIS = [
     expect: {
       "signed-out": status(401),
       fellow: skip("would clear the seeded account's picture; the avatar tests cover this route"),
+      partner: skip("would clear the seeded account's picture; the avatar tests cover this route"),
       staff: skip("would clear the seeded account's picture; the avatar tests cover this route"),
     },
   },

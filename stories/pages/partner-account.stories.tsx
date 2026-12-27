@@ -1,0 +1,122 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+
+import { PartnerView } from "@/app/partner/partner-view";
+import { PartnerNotice } from "@/components/ctp/partner-notice";
+import type { PartnerAccount } from "@/lib/ai/partner-account";
+
+const meta = { title: "Pages/PartnerAccount", parameters: { layout: "padded" } } satisfies Meta;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const account: PartnerAccount = {
+  id: "anthropic:abc", name: "Example partner", share: { state: "ok", percent: 40 }, months: [{ month: "2027-02", dollars: 1034 }, { month: "2027-01", dollars: null }], ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false, others: 1,
+  fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }, { name: "Ben Cole", since: null }],
+  history: [{ day: "2027-03-11", name: "Cy Park", added: false }, { day: "2027-03-03", name: "Cy Park", added: true }, { day: "2027-03-02", name: "Ana Ruiz", added: true }],
+};
+const page = { state: "ok" as const, account, accounts: [{ id: account.id, name: account.name }] };
+const answer = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
+
+/** The account's sums and limits, and names without amounts. */
+export const Owner: Story = {
+  render: () => <PartnerView page={page} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Used this month").parentElement).toHaveTextContent("Used this month40%Of the monthly limit, up to yesterday");
+    await expect(canvas.getByText("February 2027").parentElement).toHaveTextContent("About $1,034");
+    await expect(canvas.getByText("January 2027").parentElement).toHaveTextContent("Not enough use to show");
+    await expect(canvas.getByText("This one holds").parentElement).toHaveTextContent("Your limit$40.00");
+    const fellows = canvas.getByRole("list", { name: "Fellows who use it" });
+    await expect(fellows).toHaveTextContent("Ana RuizAdded Mar 2, 2027Ben ColeWe don't have the date");
+    await expect(fellows).not.toHaveTextContent("$");
+    await expect(within(canvas.getByRole("list", { name: "Added and removed" })).getAllByRole("listitem")[0]).toHaveTextContent("Cy Park was removedMar 11, 2027");
+    // There's one account, so nothing to pick.
+    await expect(canvas.queryByRole("link", { name: "Example partner" })).toBeNull();
+  },
+};
+
+/** A limit that's lower than the keys add up to is saved, and it says what that means and whom to ask. */
+export const LowerLimit: Story = {
+  render: () => <PartnerView page={page} />,
+  play: async ({ canvasElement }) => {
+    const send = spyOn(window, "fetch").mockImplementation(answer({ ok: true, tooLow: true }));
+    const canvas = within(canvasElement);
+    try {
+      const box = canvas.getByRole("textbox", { name: "Dollars a month" });
+      await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.clear(box);
+      await userEvent.type(box, "lots");
+      await expect(box).toBeInvalid();
+      await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.clear(box);
+      await userEvent.type(box, "20{Enter}");
+      const status = await canvas.findByRole("status");
+      await waitFor(() => expect(status).toHaveTextContent("Saved. Your limit is $20.00 a month now."));
+      await expect(status).toHaveTextContent("spending stops there. Please contact CTP to adjust the limits of the keys.");
+      await expect(send).toHaveBeenCalledExactlyOnceWith("/api/partner/limit", expect.objectContaining({ method: "PUT", body: '{"account":"anthropic:abc","limit":20}' }));
+      send.mockImplementation(answer({ ok: true, tooLow: false }));
+      await userEvent.clear(box);
+      await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(status).toHaveTextContent("You have no limit of your own now."));
+      await expect(status).not.toHaveTextContent("contact CTP");
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
+
+export const NotSaved: Story = {
+  render: () => <PartnerView page={{ ...page, account: { ...account, share: { state: "unavailable" }, months: null } }} />,
+  play: async ({ canvasElement }) => {
+    const send = spyOn(window, "fetch").mockImplementation(answer({ message: "We can't reach the account right now, so nothing changed. Try again in a minute." }, 503));
+    const canvas = within(canvasElement);
+    try {
+      await userEvent.type(canvas.getByRole("textbox", { name: "Dollars a month" }), "5{Enter}");
+      await expect(await canvas.findByRole("alert")).toHaveTextContent("nothing changed");
+      await expect(canvas.queryByText(/^Saved/)).toBeNull();
+      await expect(canvas.getByText("These numbers aren't available right now.")).toBeVisible();
+      await expect(canvas.getByText("Not available")).toBeVisible();
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
+
+/** Fewer than five fellows used it, so there are no numbers. */
+export const TooFew: Story = {
+  render: () => <PartnerView page={{ ...page, account: { ...account, share: { state: "few" }, months: [] } }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("There isn't enough use yet to show")).toBeVisible();
+    await expect(canvas.queryByText(/%$/)).toBeNull();
+    await expect(canvas.getByText("No full month yet.")).toBeVisible();
+  },
+};
+
+/** Two accounts to pick from, and one that's used up. */
+export const TwoAccounts: Story = {
+  render: () => <PartnerView page={{ ...page, account: { ...account, share: { state: "ok", percent: 100 }, tooLow: true, fellows: [], history: [], others: 0 }, accounts: [...page.accounts, { id: "anthropic:second", name: "Example second account" }] }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Example second account" })).toHaveAttribute("href", "/partner?account=anthropic%3Asecond");
+    await expect(canvas.getByText("All of it")).toBeVisible();
+    await expect(canvas.getByText(/Spending stops at \$40.00 a month. Contact CTP/)).toBeVisible();
+    await expect(canvas.getByText("No fellow uses it right now.")).toBeVisible();
+  },
+};
+
+export const NoAccount: Story = { render: () => <PartnerView page={{ state: "none" }} /> };
+export const NoAnswer: Story = { render: () => <PartnerView page={{ state: "unavailable" }} /> };
+
+/** On the fellow's own profile. */
+export const FellowIsTold: Story = {
+  render: () => (
+    <div className="grid gap-4">
+      <PartnerNotice since="2027-03-02" />
+      <PartnerNotice since={null} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
+  },
+};

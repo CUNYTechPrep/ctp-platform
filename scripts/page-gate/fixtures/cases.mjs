@@ -19,6 +19,7 @@ export const FIXTURE_PAGES = {
     "signed-out": redirect("/sign-in"),
     fellow: status(403),
     staff: status(403),
+    partner: status(403),
   }),
 };
 

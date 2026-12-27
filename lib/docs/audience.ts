@@ -17,6 +17,8 @@ export const AUDIENCES = [
   /** TAs and instructors. */
   "reviewers",
   "instructors",
+  /** EPL partners. */
+  "partners",
   /** CTP staff, who invite people. */
   "staff",
   /** Fellows, staff, TAs and instructors: the design system. The one audience whose pages are also closed to everyone else (app/docs). */
@@ -29,6 +31,7 @@ export function audiencesOf(roles: readonly Role[], viewer: HomeworkViewer): Rea
   if (roles.length === 0) return mine;
   mine.add("members");
   if (roles.includes("STAFF")) mine.add("staff");
+  if (roles.includes("EPL_PARTNER")) mine.add("partners");
   // The newest cohort only, as on the homework pages.
   const places = new Set<SectionRole>(viewer.places.length > 0 ? newestPlaces(viewer).map((place) => place.role) : []);
   if (places.size > 0) mine.add("homework");

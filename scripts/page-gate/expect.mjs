@@ -2,7 +2,7 @@
 // says what one viewer should get from one route: a page that loads, a refusal
 // with a specific HTTP status, a redirect, or a deliberate skip with a reason.
 
-export const VIEWER_IDS = ["signed-out", "fellow", "staff"];
+export const VIEWER_IDS = ["signed-out", "fellow", "partner", "staff"];
 
 /** The page loads: HTTP 200, no redirect, no not-found page. */
 export const page = () => ({ kind: "page" });
