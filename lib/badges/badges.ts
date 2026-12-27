@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import type { Role } from "../roles";
+import { auditNoteSchema } from "../admin/audit-note";
 
 /** Every fellow starts at the first one, so it's never given. They can still show it. */
 export const LEVELS = [1, 2, 3, 4] as const;
@@ -65,6 +66,7 @@ export const badgeChangeSchema = z.object({
     z.object({ kind: z.literal("LEVEL"), from: level, to: level }).refine(({ from, to }) => from !== to, "Pick another level."),
     z.object({ kind: z.enum(ROLE_BADGES), give: z.boolean() }),
   ]),
+  note: auditNoteSchema,
 });
 export type BadgeChange = z.infer<typeof badgeChangeSchema>["change"];
 

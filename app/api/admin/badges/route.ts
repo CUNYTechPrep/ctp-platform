@@ -1,3 +1,4 @@
+import { NOTE_NEEDED, saysWhy } from "@/lib/admin/audit-note";
 import { badgeRefusal } from "@/lib/admin/managers";
 import { withManager } from "@/lib/admin/staff-request";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
   return withManager(request, async ({ db, actorId, manager }) => {
     const parsed = badgeChangeSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Pick a badge to give or take away.");
+    if (!saysWhy(parsed.data.note, parsed.data.change.kind === "LEVEL")) return errorResponse(422, "validation", NOTE_NEEDED);
     const refusal = await badgeRefusal(db, manager, parsed.data.userId);
     if (refusal) return errorResponse(403, "forbidden", refusal);
     const result = await changeBadge(db, { actorId, ...parsed.data });

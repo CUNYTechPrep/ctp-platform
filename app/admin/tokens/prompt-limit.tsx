@@ -4,10 +4,12 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { saysWhy } from "@/lib/admin/audit-note";
 import { tokenAmount, type PromptLimit, type TokenLimit } from "@/lib/ai/limit-names";
 
 /** Lets one key send longer prompts than the others. An empty box is the limit for every key. */
@@ -17,16 +19,17 @@ export function PromptLimitButton({ routerId, keyName, prompt, general, shared =
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState(start);
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState("");
   const text = typed.trim();
   const value = Number(text);
   const problem = text === "" || (Number.isInteger(value) && value > general.value && value <= general.max) ? null : `Type a whole number over ${general.value.toLocaleString("en-US")}, up to ${general.max.toLocaleString("en-US")}.`;
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (busy || problem || text === start) return;
+    if (busy || problem || text === start || !saysWhy(why)) return;
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/router-keys/prompt-limit", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ routerId, tokens: text === "" ? null : value }) });
+      const response = await fetch("/api/admin/router-keys/prompt-limit", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ routerId, tokens: text === "" ? null : value, note: why }) });
       if (response.ok) {
         toast.success("Prompt limit saved", { description: "It can take a minute until this table follows." });
         setOpen(false);
@@ -47,7 +50,10 @@ export function PromptLimitButton({ routerId, keyName, prompt, general, shared =
       open={open}
       onOpenChange={(next) => {
         if (busy) return;
-        if (next) setTyped(start);
+        if (next) {
+          setTyped(start);
+          setWhy("");
+        }
         setOpen(next);
       }}
     >
@@ -71,8 +77,9 @@ export function PromptLimitButton({ routerId, keyName, prompt, general, shared =
               {problem ?? "Leave it empty for the same limit as every key."}
             </p>
           </div>
+          <WhyBox value={why} onChange={setWhy} needed disabled={busy} />
           <div>
-            <Button type="submit" disabled={busy || problem !== null || text === start}>
+            <Button type="submit" disabled={busy || problem !== null || text === start || !saysWhy(why)}>
               {busy ? "Saving..." : "Save"}
             </Button>
           </div>

@@ -139,7 +139,7 @@ export async function loadAuditLog(db: Db, who: Who, { person, kind, area: asked
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: AUDIT_PAGE_SIZE + 1,
-    select: { id: true, actorId: true, action: true, targetType: true, targetId: true, metadata: true, createdAt: true },
+    select: { id: true, actorId: true, action: true, targetType: true, targetId: true, metadata: true, note: true, createdAt: true },
   });
   const shown = rows.slice(0, AUDIT_PAGE_SIZE);
   const names = await loadNames(db, shown);

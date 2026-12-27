@@ -36,8 +36,9 @@ export const Remove: Story = {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Remove Sam Ortiz" }));
     const dialog = await within(document.body).findByRole("dialog");
     await waitFor(() => expect(dialog).toBeVisible());
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Why?" }), "Left the program");
     await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(sent()).toEqual([{ userId: "sam", from: { staffRoles: ["WEB_DEV"], extraPermissions: [] }, to: { staffRoles: [], extraPermissions: [] } }]));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "sam", from: { staffRoles: ["WEB_DEV"], extraPermissions: [] }, to: { staffRoles: [], extraPermissions: [] }, note: "Left the program" }]));
   },
 };
 
@@ -48,8 +49,9 @@ export const Add: Story = {
     await userEvent.click(canvas.getByRole("combobox", { name: "Someone on staff" }));
     await userEvent.click(await within(document.body).findByRole("option", { name: /Lee Tran/ }));
     // The page is hidden from screen readers until the list has closed.
-    await userEvent.click(await canvas.findByRole("button", { name: "Add" }));
-    await waitFor(() => expect(sent()).toEqual([{ userId: "lee", from: { staffRoles: ["DATA_SCIENCE"], extraPermissions: [] }, to: { staffRoles: ["WEB_DEV", "DATA_SCIENCE"], extraPermissions: [] } }]));
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Why?" }), "Teaches both tracks");
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "lee", from: { staffRoles: ["DATA_SCIENCE"], extraPermissions: [] }, to: { staffRoles: ["WEB_DEV", "DATA_SCIENCE"], extraPermissions: [] }, note: "Teaches both tracks" }]));
   },
 };
 

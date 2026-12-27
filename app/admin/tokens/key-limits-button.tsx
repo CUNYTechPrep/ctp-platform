@@ -23,6 +23,7 @@ export function KeyLimitsButton({ routerId, keyName, parts, general, shared = fa
   const limits = Object.fromEntries(changed.map(({ name }) => [name, toAmount(typed[name] ?? "")]));
   return (
     <ChangeDialog
+      why
       trigger={<Button variant="outline" size="sm">Limits<span className="sr-only"> of key {keyName}</span></Button>}
       title={`Limits of key ${keyName}`}
       description={`${shared ? "For all the keys of its owner together, because they share their limits" : "For this key alone"}, in place of the limits for every key. Leave a box empty for those.`}

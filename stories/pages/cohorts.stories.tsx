@@ -150,7 +150,16 @@ export const TrackStaff: Story = {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Ben Cole" }));
     await userEvent.click(put);
     await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/track", { cohortId: "c12", term: "SPRING", userIds: ["ana"], from: null, to: "WEB_DEV" }]]));
-    await expect(canvas.getByRole("button", { name: "Take out of Web dev" })).toBeDisabled();
+    // Whoever has a track is asked about first, and can be left where they are.
+    const out = canvas.getByRole("button", { name: "Take out of Web dev" });
+    await expect(out).toBeDisabled();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Maya Okafor" }));
+    await userEvent.click(out);
+    const ask = within(await within(document.body).findByRole("dialog", { name: "Take Maya Okafor out of Web dev?" }));
+    await expect(sent()).toHaveLength(1);
+    await userEvent.type(ask.getByRole("textbox", { name: "Why? You can leave this empty" }), "Wrong list");
+    await userEvent.click(ask.getByRole("button", { name: "Take out" }));
+    await waitFor(() => expect(sent()[1]).toEqual(["/api/admin/cohorts/track", { cohortId: "c12", term: "SPRING", userIds: ["maya"], from: "WEB_DEV", to: null, note: "Wrong list" }]));
   },
 };
 
@@ -204,12 +213,14 @@ export const Drop: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Drop Maya Okafor" }));
     const ask = await dialog();
     await expect(ask.getByText("Their router keys are paused.")).toBeVisible();
+    await expect(ask.getByRole("button", { name: "Drop" })).toBeDisabled();
+    await userEvent.type(ask.getByRole("textbox", { name: "Why?" }), "Took a full-time job");
     await userEvent.click(ask.getByRole("button", { name: "Drop" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/drop", { cohortId: "c12", userId: "maya", drop: true }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/drop", { cohortId: "c12", userId: "maya", drop: true, note: "Took a full-time job" }]]));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "Undo drop Nia Brooks" }));
     await userEvent.click((await dialog()).getByRole("button", { name: "Undo drop" }));
-    await waitFor(() => expect(sent()[1]).toEqual(["/api/admin/cohorts/drop", { cohortId: "c12", userId: "nia", drop: false }]));
+    await waitFor(() => expect(sent()[1]).toEqual(["/api/admin/cohorts/drop", { cohortId: "c12", userId: "nia", drop: false, note: "" }]));
   },
 };
 

@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { saysWhy } from "@/lib/admin/audit-note";
 
 import { AnswerNote } from "./answer-note";
 import { closeListFirst } from "./owner-box";
@@ -29,15 +31,18 @@ type Props = {
   onOpen?: () => void;
   /** Whether a warning links to the page with the accounts. */
   link?: boolean;
+  /** The audit log needs a note for this one. */
+  why?: boolean;
   /** The boxes. */
   children?: (busy: boolean) => ReactNode;
 };
 
 /** Changes something in the classroom router in two steps: first the router says what it would do, and then it's saved. */
-export function ChangeDialog({ trigger, title, description, url, body, done, changes, more, onOpen, link, children }: Props) {
+export function ChangeDialog({ trigger, title, description, url, body, done, changes, more, onOpen, link, why = false, children }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
   /** There from the second step on. */
   const [checked, setChecked] = useState<Answer | null>(null);
   const [failed, setFailed] = useState<Answer | null>(null);
@@ -53,7 +58,7 @@ export function ChangeDialog({ trigger, title, description, url, body, done, cha
 
   async function save() {
     setBusy(true);
-    const answer = await sendChange(url, body);
+    const answer = await sendChange(url, why ? { ...(body as object), note } : body);
     setBusy(false);
     if (answer.ok) {
       setOpen(false);
@@ -67,7 +72,10 @@ export function ChangeDialog({ trigger, title, description, url, body, done, cha
       open={open}
       onOpenChange={(next) => {
         if (busy) return;
-        if (next) onOpen?.();
+        if (next) {
+          onOpen?.();
+          setNote("");
+        }
         setChecked(null);
         setFailed(null);
         setOpen(next);
@@ -88,10 +96,11 @@ export function ChangeDialog({ trigger, title, description, url, body, done, cha
             </ul>
             <div role="status">{checked.ok && checked.warnings.length === 0 && !failed && <p className="text-sm text-muted-foreground">All keys together fit in every backend that has a limit.</p>}</div>
             <AnswerNote answer={failed ?? checked} link={link} />
+            {checked.ok && why && <WhyBox value={note} onChange={setNote} needed disabled={busy} autoFocus />}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => { setChecked(null); setFailed(null); }} disabled={busy}>Back</Button>
               {/* Focus was on the button that's gone now. */}
-              {checked.ok && <Button type="button" autoFocus onClick={() => void save()} disabled={busy}>{busy ? "Saving..." : "Save"}</Button>}
+              {checked.ok && <Button type="button" autoFocus={!why} onClick={() => void save()} disabled={busy || !saysWhy(note, why)}>{busy ? "Saving..." : "Save"}</Button>}
             </DialogFooter>
           </div>
         ) : (
