@@ -33,7 +33,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 | Staff role | What it's for |
 | --- | --- |
 | Admin | Staff roles, router limits, accounts that pay, removed accounts, the keys of staff, the billing report, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
-| Web dev staff, Data science staff | The badges and router keys of that track's fellows, and what the audit log has about them |
+| Web dev staff, Data science staff | The badges, router keys and teams of that track's fellows, and what the audit log has about them |
 | Program staff | Mentors, alumni and partners |
 | Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)), and what the audit log has about cohorts |
 
