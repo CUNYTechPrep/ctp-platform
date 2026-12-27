@@ -106,7 +106,7 @@ invitation, however it was created, and the database enforces them:
   login or doesn't answer, no invitation is made.
 - `expiresAt` is required. Set `revokedAt` to revoke.
 - It works only while whoever sent it could still give that role ([permissions.md](permissions.md)). Another open one for the same person still counts.
-- `cohortId` and `organizationId` are optional. They create memberships when the invitation is accepted.
+- `cohortId` and `organizationId` are optional. They create memberships when the invitation is accepted. An EPL partner's invitation can't have a cohort ([cohorts.md](cohorts.md)).
 
 ### Invitation emails
 

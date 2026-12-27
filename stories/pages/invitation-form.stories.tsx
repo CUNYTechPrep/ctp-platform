@@ -41,6 +41,8 @@ export const BlockedForPartner: Story = {
     await expect(await canvas.findByText("This invitation cannot be created")).toBeVisible();
     await expect(canvas.getByText(/Add the email address for this invitation/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Create invitation" })).toBeDisabled();
+    // A partner's cohorts are picked on the Cohorts page.
+    await expect(canvas.queryByLabelText(/^Cohort/)).toBeNull();
 
     // Adding the email fixes it.
     await userEvent.type(canvas.getByLabelText("Email"), "partner@example.org");

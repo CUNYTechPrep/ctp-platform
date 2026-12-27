@@ -38,7 +38,7 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
   const cohortId = values.cohortId || null;
   const organizationId = values.organizationId || null;
 
-  const problem = await placementProblem(db, { cohortId, organizationId });
+  const problem = await placementProblem(db, { role, cohortId, organizationId });
   if (problem) return { ok: false, status: 400, message: problem };
 
   return db.$transaction(async (tx): Promise<ImportResult> => {
