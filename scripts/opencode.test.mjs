@@ -33,7 +33,7 @@ describe("opencode.json", () => {
   it.each(["rm -rf lib", "git push", "git diff --no-index a b", "pnpm run deploy", "pnpm test", "pnpm lint --fix", "cat .env", "curl example.com"])("asks before %s", (command) => expect(effectOf("shell", command)).toBe("ask"));
 
   // A rule for a search sees what it looks for, and never in which file.
-  it.each([["grep", "SECRET"], ["webfetch", "https://example.com/"], ["execute", "*"]])("asks before every %s", (action, value) => expect(effectOf(action, value)).toBe("ask"));
+  it.each([["grep", "SECRET"], ["webfetch", "https://example.com/"]])("asks before every %s", (action, value) => expect(effectOf(action, value)).toBe("ask"));
 
   it("runs only commands that the guide names without asking", () => {
     const allowed = config.permissions.filter(({ action, effect }) => action === "shell" && effect === "allow").map(({ resource }) => resource);

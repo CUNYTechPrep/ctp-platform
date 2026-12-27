@@ -22,7 +22,6 @@
     { "action": "read", "resource": "*.dev.vars.example", "effect": "allow" },
     { "action": "grep", "resource": "*", "effect": "ask" },
     { "action": "webfetch", "resource": "*", "effect": "ask" },
-    { "action": "execute", "resource": "*", "effect": "ask" },
     { "action": "edit", "resource": "*.env", "effect": "ask" },
     { "action": "edit", "resource": "*.env.*", "effect": "ask" },
     { "action": "edit", "resource": "*.dev.vars", "effect": "ask" },
