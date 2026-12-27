@@ -64,7 +64,7 @@ export const PAGES = {
   },
   "/invite/[token]": {
     // The form that links had before. It goes on to /invite.
-    variants: [{ name: "old invitation link", path: "/invite/gate-nothing", expect: everyone(redirect("/sign-in")) }],
+    variants: [{ name: "old invitation link", path: "/invite/gate-nothing", expect: everyone(redirect("/invite")) }],
   },
   "/sign-in/confirm": {
     variants: [
