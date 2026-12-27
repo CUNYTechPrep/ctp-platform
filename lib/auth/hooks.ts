@@ -305,7 +305,8 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
       }
 
       if (claimed && invitation) {
-        if (invitation.cohortId) {
+        // An invitation from before partners had their own list could still have a cohort.
+        if (invitation.cohortId && decision.role !== "EPL_PARTNER") {
           await tx.cohortMembership.upsert({
             where: { userId_cohortId: { userId: input.userId, cohortId: invitation.cohortId } },
             update: { role: decision.role },

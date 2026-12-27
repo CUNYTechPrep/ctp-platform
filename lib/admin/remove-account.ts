@@ -13,6 +13,7 @@ import { endOwners } from "../ai/owner-rows";
 import type { Router } from "../ai/create-router-key";
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { AvatarStore } from "../avatars/store";
+import { endPartnerCohorts } from "../cohorts/partners";
 import { rolesOf } from "../roles";
 import { endStaffAccess, keysOf, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
 import { loadWho, lockFor, NOT_STAFF_NOW, otherAdmins } from "./roles";
@@ -86,6 +87,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
   await endOwners(tx, actorId, { userId: { in: [userId] } });
+  await endPartnerCohorts(tx, actorId, [userId]);
   await tx.cohortMembership.deleteMany({ where: { userId } });
   await tx.organizationMembership.deleteMany({ where: { userId } });
   // Also a place that was given to their GitHub account and isn't connected yet.

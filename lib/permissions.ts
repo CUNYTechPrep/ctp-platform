@@ -15,6 +15,7 @@ export const PERMISSIONS = {
   "people.others": "Invite mentors, alumni and partners, change their roles and remove their accounts",
   "people.fellows": "Invite and add fellows, and remove their accounts",
   "people.closed": "Read what's kept of a removed account",
+  "cohorts.manage": "Add and finish cohorts, and say who is in them",
   "profiles.all": "See every profile, also private ones",
   "help.view": "See what AI help the fellows they look after used",
   "tokens.view": "See what the platform used, and the keys they look after",
@@ -52,11 +53,11 @@ const TRACK_STAFF: readonly Permission[] = ["help.view", "tokens.view", "audit.v
 
 /** An Admin doesn't look after the fellows of a track. That takes the track's own role. */
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
-  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "keys.staff", "router.limits", "router.accounts"],
+  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "keys.staff", "router.limits", "router.accounts"],
   WEB_DEV: ["web_dev.fellows", ...TRACK_STAFF],
   DATA_SCIENCE: ["data_science.fellows", ...TRACK_STAFF],
   PROGRAM: ["people.others"],
-  COHORT_MANAGER: ["people.fellows"],
+  COHORT_MANAGER: ["people.fellows", "cohorts.manage"],
 };
 
 /** These come only with the Admin role and can't be added to one person. */

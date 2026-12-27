@@ -4,7 +4,7 @@
 import type { Prisma } from "../../generated/prisma/client";
 import { forGitHubAccount, type Db } from "../auth/store";
 import { goingOn, looksAfter } from "../going-on";
-import { can, canLookAfter, STAFF_ACCESS, storedAccess, type Permission, type TrackName, type Who } from "../permissions";
+import { can, canLookAfter, fellowsOf, STAFF_ACCESS, storedAccess, type Permission, type TrackName, type Who } from "../permissions";
 import { ROLES, rolesOf, type Role } from "../roles";
 
 type Reads = Db | Prisma.TransactionClient;
@@ -22,6 +22,9 @@ export const TRACK_FELLOWS = ["web_dev.fellows", "data_science.fellows"] as cons
 
 /** May look at who works with a track. */
 export const TRACK_PEOPLE = [...TRACK_FELLOWS, "web_dev.staff", "data_science.staff"] as const satisfies readonly Permission[];
+
+/** May look at the cohorts. The staff of a track say who's in it, and `cohorts.manage` is for the rest. */
+export const COHORT_PEOPLE = ["cohorts.manage", ...TRACK_FELLOWS] as const satisfies readonly Permission[];
 
 export const canAny = (who: Who, permissions: readonly Permission[]) => permissions.some((permission) => can(who, permission));
 
@@ -64,6 +67,9 @@ export const senderMayGive = ({ role, invitedBy }: { role: Role; invitedBy: Pris
 
 /** Where someone is a fellow now. A cohort that's over doesn't count. */
 export const fellowPlaces = (now: Date) => ({ where: { role: "FELLOW", cohort: goingOn(now) }, select: { track: true } }) satisfies Prisma.User$cohortMembershipsArgs;
+/** May move a fellow from one track to another, or null for none: it takes the staff of each track that's left or joined. */
+export const mayMoveTrack = (who: Who, from: TrackName | null, to: TrackName | null) => from !== to && [from, to].every((track) => track === null || can(who, fellowsOf(track)));
+
 const ofPerson = (now: Date) => ({ role: true, extraRoles: true, cohortMemberships: fellowPlaces(now) }) satisfies Prisma.UserSelect;
 
 /** The tracks someone is a fellow in now. */

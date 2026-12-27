@@ -133,6 +133,7 @@ model User {
   codeKey                 CodeKey?
   routerKeys              RouterKey[]
   ownsBackends            BackendOwner[]
+  partnerCohorts          PartnerCohort[]
   backendKeys             BackendKey[]
 
   @@map("users")
@@ -373,6 +374,7 @@ model Cohort {
   updatedAt DateTime  @updatedAt
 
   memberships   CohortMembership[]
+  partners      PartnerCohort[]
   invitations   Invitation[]
   sections      Section[]
   homeworkItems HomeworkItem[]
@@ -396,6 +398,22 @@ model CohortMembership {
   @@unique([userId, cohortId])
   @@index([cohortId])
   @@map("cohort_memberships")
+}
+
+/// Which cohorts an EPL partner works with. It opens nothing by itself: it limits whose names they see and
+/// which fellows can use an account they pay for (lib/cohorts/partners.ts). Apart from cohort_memberships,
+/// so an invitation can't write it.
+model PartnerCohort {
+  userId    String
+  cohortId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cohort Cohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+
+  @@id([userId, cohortId])
+  @@index([cohortId])
+  @@map("partner_cohorts")
 }
 
 model Organization {

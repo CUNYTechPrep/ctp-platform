@@ -1,0 +1,120 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { CohortView } from "../../app/admin/cohorts/[slug]/cohort-view";
+import { CohortsView } from "../../app/admin/cohorts/cohorts-view";
+import type { CohortMember, CohortPage, CohortRow } from "../../lib/cohorts/service";
+import type { StaffRole, Who } from "../../lib/permissions";
+
+const post = createFetchStub(() => jsonResponse({ ok: true, slug: "fall-2027" }));
+const meta = { title: "Pages/Cohorts", parameters: { pathname: "/admin/cohorts" }, beforeEach: post.install } satisfies Meta;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
+const person = (id: string, name: string) => ({ id, name, email: `${id}@example.com` });
+const member = (id: string, name: string, more: Partial<CohortMember> = {}): CohortMember => ({ ...person(id, name), publicId: null, track: null, alum: false, notFinishing: null, adminsOnly: false, ...more });
+const cohort: CohortPage = {
+  id: "spring", slug: "spring-2027", name: "Spring 2027", season: "SPRING", year: 2027, startsOn: "2027-01-25", endsOn: "2027-05-14", when: "now", canFinish: false,
+  members: [member("ana", "Ana Lima"), member("ben", "Ben Cole"), member("maya", "Maya Okafor", { track: "WEB_DEV", publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" }), member("lee", "Lee Tran", { track: "DATA_SCIENCE" }), member("sam", "Sam Ortiz", { track: "DATA_SCIENCE", adminsOnly: true, notFinishing: "admins-only" })],
+  others: [{ id: "daniel", name: "Daniel Park", role: "MENTOR" }],
+  partners: [{ ...person("tomas", "Tomas Reyes"), keys: 2 }],
+  addable: { people: [person("priya", "Priya Nair"), person("cy", "Cy Park")], partners: [person("rosa", "Rosa Vega")] },
+};
+const over: CohortPage = { ...cohort, name: "Spring 2026", when: "over", canFinish: true, startsOn: "2026-01-26", endsOn: "2026-05-15", members: [...cohort.members, member("omar", "Omar Haddad", { alum: true, notFinishing: "alum", track: "WEB_DEV" }), member("ida", "Ida Berg", { notFinishing: "other-cohort" })] };
+const rows: CohortRow[] = [
+  { slug: "spring-2027", name: "Spring 2027", startsOn: "2027-01-25", endsOn: "2027-05-14", when: "now", people: 63, tracks: { WEB_DEV: 34, DATA_SCIENCE: 26 }, noTrack: 3, partners: 1 },
+  { slug: "spring-2026", name: "Spring 2026", startsOn: "2026-01-26", endsOn: "2026-05-15", when: "over", people: 8, tracks: { WEB_DEV: 5, DATA_SCIENCE: 3 }, noTrack: 0, partners: 0 },
+];
+const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
+const dialog = async () => {
+  const found = await within(document.body).findByRole("dialog");
+  await waitFor(() => expect(found).toBeVisible());
+  return within(found);
+};
+
+export const Every: Story = {
+  render: () => <CohortsView cohorts={rows} manages />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Spring 2027" })).toHaveAttribute("href", "/admin/cohorts/spring-2027");
+    await userEvent.click(canvas.getByRole("button", { name: "Add a cohort" }));
+    const form = await dialog();
+    await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Fall 2027");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(form.getByRole("combobox", { name: "Season" })).toHaveAccessibleDescription("Pick a season.");
+    await expect(form.getByRole("textbox", { name: "Year" })).toHaveAccessibleDescription("Type a year.");
+    await expect(sent()).toEqual([]);
+    await userEvent.click(form.getByRole("combobox", { name: "Season" }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: "Fall" }));
+    await userEvent.type(await form.findByRole("textbox", { name: "Year" }), "2027");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts", { id: null, name: "Fall 2027", season: "FALL", year: 2027, startsOn: "", endsOn: "" }]]));
+  },
+};
+
+export const None: Story = { render: () => <CohortsView cohorts={[]} manages={false} /> };
+
+/** Someone who looks after cohorts sees who has no track, and leaves tracks to their staff. */
+export const Manager: Story = {
+  render: () => <CohortView cohort={cohort} actor={staff("COHORT_MANAGER")} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["No track yet (2)", "Web dev (1)", "Data science (2)"]);
+    await expect(canvas.queryByRole("checkbox")).toBeNull();
+    // Only an Admin can take a TA out.
+    await expect(canvas.queryByRole("button", { name: "Remove Sam Ortiz" })).toBeNull();
+    const box = canvas.getByRole("combobox", { name: "Add someone" });
+    await userEvent.type(box, "priya");
+    await userEvent.click(await canvas.findByRole("option", { name: "Priya Nair, priya@example.com" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add to the cohort" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/members", { cohortId: "spring", userId: "priya", member: true }]]));
+    await waitFor(() => expect(box).toHaveValue(""));
+    await expect(canvas.getByText("You can do this from the last day on.")).toBeVisible();
+  },
+};
+
+/** The staff of a track put people in it and take them out, and see the rest. */
+export const TrackStaff: Story = {
+  render: () => <CohortView cohort={cohort} actor={staff("WEB_DEV")} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /Remove|Edit|Add|alumni/ })).toBeNull();
+    // Data science isn't theirs.
+    await expect(canvas.queryByRole("checkbox", { name: "Lee Tran" })).toBeNull();
+    const put = canvas.getByRole("button", { name: "Put in Web dev" });
+    await expect(put).toBeDisabled();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Everyone in No track yet" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Ben Cole" }));
+    await userEvent.click(put);
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/track", { cohortId: "spring", userIds: ["ana"], from: null, to: "WEB_DEV" }]]));
+    await expect(canvas.getByRole("button", { name: "Take out of Web dev" })).toBeDisabled();
+  },
+};
+
+/** Keys that stay on a partner's account are said before the partner goes. */
+export const RemovePartner: Story = {
+  render: () => <CohortView cohort={cohort} actor={staff("ADMIN")} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Remove Tomas Reyes" }));
+    const ask = await dialog();
+    await expect(ask.getByText(/2 keys of its fellows still use an account they pay for/)).toBeVisible();
+    await userEvent.click(ask.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/partners", { cohortId: "spring", userId: "tomas", partner: false }]]));
+  },
+};
+
+export const Finish: Story = {
+  render: () => <CohortView cohort={over} actor={staff("COHORT_MANAGER")} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Make its fellows alumni" }));
+    const ask = await dialog();
+    await expect(ask.getByText("Sam Ortiz: Only an Admin can change their account")).toBeVisible();
+    await expect(ask.getByText("Ida Berg: They're a fellow in another cohort now")).toBeVisible();
+    await expect(ask.queryByRole("checkbox", { name: "Omar Haddad" })).toBeNull();
+    await userEvent.click(ask.getByRole("checkbox", { name: "Ben Cole" }));
+    await userEvent.click(ask.getByRole("button", { name: "Make 3 fellows alumni" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "spring", userIds: ["ana", "maya", "lee"] }]]));
+  },
+};

@@ -29,3 +29,9 @@ export async function recordNewHolder(tx: Prisma.TransactionClient, routerId: st
   const open = await tx.backendKey.findFirst({ where: { routerId, removedAt: null }, select: { backend: true } });
   if (open) await recordBackendIn(tx, routerId, open.backend);
 }
+
+/** The account this key uses by our own record, when an EPL partner owns it. */
+export async function payingPartnersAccount(tx: Prisma.TransactionClient, routerId: string): Promise<string | null> {
+  const open = await tx.backendKey.findFirst({ where: { routerId, removedAt: null }, select: { backend: true } });
+  return open && (await tx.backendOwner.count({ where: { backend: open.backend } })) > 0 ? open.backend : null;
+}

@@ -34,6 +34,15 @@ describe("an entry in words", () => {
     expect(read(row("user.role_changed", { from: "GUEST", to: "FELLOW", source: "invitation" }, { actorId: "ana" })).details).toContain("After: Fellow");
   });
 
+  it("says what happened to a cohort, and to the people in it", () => {
+    const cohort = { targetType: "cohort", targetId: "spring" };
+    const spring = { name: "Spring 2027", startsOn: "2027-01-25", endsOn: null };
+    expect(read(row("cohort.changed", { cohortId: "spring", from: { ...spring, startsOn: null }, to: spring }, cohort))).toMatchObject({ says: "Carlos Benitez changed the cohort Spring 2027", details: ["Before: Spring 2027, No dates yet", "After: Spring 2027, From Jan 25, 2027"] });
+    expect(read(row("cohort.finished", { cohortId: "spring", people: 12 }, cohort))).toMatchObject({ says: "Carlos Benitez made the fellows of Spring 2027 alumni", details: ["How many: 12"] });
+    expect(read(row("cohort.track_changed", { cohortId: "spring", from: null, to: "DATA_SCIENCE" }))).toMatchObject({ says: "Carlos Benitez changed the track of Ana Lima", details: ["Before: None", "After: Data science", "Cohort: Spring 2027"] });
+    expect(read(row("cohort.partner_removed", { cohortId: "gone" })).details).toEqual(["Cohort: One that's gone"]);
+  });
+
   it("names the platform, a script or an account that's gone", () => {
     expect(says(row("homework.imported", { version: 2 }, { actorId: null, targetType: "homework_item", targetId: "item" }))).toBe("The homework import saved a draft of The longest name (week 1)");
     expect(says(row("section.member_added", { sectionId: "tue", role: "TA" }, { actorId: null, targetType: "github_login", targetId: "ana-codes" }))).toBe("The sections script put ana-codes (on GitHub, without an account then) in a section");

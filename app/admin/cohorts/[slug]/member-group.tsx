@@ -1,0 +1,82 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import type { CohortMember, CohortPage } from "@/lib/cohorts/service";
+import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
+
+import { sendCohortChange } from "../send";
+import { RemoveMember } from "./change-cohort";
+
+type Track = TrackName | null;
+type Props = { cohort: Pick<CohortPage, "id" | "name">; track: Track; title: string; members: CohortMember[]; /** Where the one who looks may move them. */ moves: Track[]; /** May take people out of the cohort. */ manages: boolean };
+
+const moveInWords = (from: Track, to: Track) => (to === null ? `Take out of ${TRACK_LABELS[from!]}` : from === null ? `Put in ${TRACK_LABELS[to]}` : `Move to ${TRACK_LABELS[to]}`);
+
+/** The people of one track, or of none yet. */
+export function MemberGroup({ cohort, track, title, members, moves, manages }: Props) {
+  const router = useRouter();
+  const id = useId();
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const picks = moves.length > 0;
+  const pick = (userId: string, on: boolean) =>
+    setPicked((now) => {
+      const next = new Set(now);
+      if (on) next.add(userId);
+      else next.delete(userId);
+      return next;
+    });
+
+  async function move(to: Track) {
+    setBusy(true);
+    const people = picked.size === 1 ? members.find((member) => picked.has(member.id))!.name : `${picked.size} people`;
+    const sent = await sendCohortChange("/track", { cohortId: cohort.id, userIds: [...picked], from: track, to }, to ? `Put ${people} in ${TRACK_LABELS[to]}` : `Took ${people} out of ${TRACK_LABELS[track!]}`);
+    setBusy(false);
+    if (sent.ok || sent.stale) router.refresh();
+  }
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-border">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/50 px-4 py-3">
+        <h3 id={`${id}-title`} className="font-heading font-semibold">
+          {title} <span className="font-normal text-muted-foreground">({members.length})</span>
+        </h3>
+        {picks && (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex items-center gap-2">
+              <Checkbox id={`${id}-all`} checked={picked.size === members.length ? true : picked.size > 0 ? "indeterminate" : false} onCheckedChange={(on) => setPicked(new Set(on === true ? members.map((member) => member.id) : []))} disabled={busy} />
+              <Label htmlFor={`${id}-all`}>Everyone<span className="sr-only"> in {title}</span></Label>
+            </span>
+            {moves.map((to) => (
+              <Button key={to ?? "none"} size="sm" variant={to === null ? "outline" : "default"} disabled={busy || picked.size === 0} onClick={() => void move(to)}>
+                {moveInWords(track, to)}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+      <ul aria-labelledby={`${id}-title`} className="divide-y divide-border">
+        {members.map((member) => (
+          <li key={member.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+            {picks && <Checkbox aria-label={member.name} checked={picked.has(member.id)} onCheckedChange={(on) => pick(member.id, on === true)} disabled={busy} />}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 font-medium">
+                {member.publicId ? <Link href={`/people/${member.publicId}`} className="underline-offset-4 hover:underline">{member.name}</Link> : member.name}
+                {member.alum && <Badge variant="outline">Alumni</Badge>}
+              </div>
+              <p className="truncate text-sm text-muted-foreground">{member.email}</p>
+            </div>
+            {manages && !member.adminsOnly && <RemoveMember cohort={cohort} member={member} />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

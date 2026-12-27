@@ -71,7 +71,7 @@ export async function createInvitation(
     return { ok: false, status: 400, message: check.errors[0] ?? "This invitation cannot be created.", errors: check.errors };
   }
 
-  const problem = await placementProblem(db, { cohortId, organizationId });
+  const problem = await placementProblem(db, { role: values.role, cohortId, organizationId });
   if (problem) return { ok: false, status: 400, message: problem };
 
   const found = githubLogin ? await findGitHub(githubLogin) : null;

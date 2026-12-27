@@ -8,7 +8,8 @@
 import { backendName, USE_NAMES } from "../ai/backends";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
-import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES } from "../permissions";
+import { daysInWords } from "../cohorts/cohorts";
+import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
@@ -22,6 +23,7 @@ export type AuditEntry = { id: string; at: Date; parts: AuditPart[]; details: Au
 export const AUDIT_KINDS = {
   people: { label: "Roles and accounts", starts: ["user."] },
   invitations: { label: "Invitations", starts: ["invitation."] },
+  cohorts: { label: "Cohorts and tracks", starts: ["cohort."] },
   badges: { label: "Badges", starts: ["badge."] },
   homework: { label: "Homework", starts: ["homework."] },
   answers: { label: "Excuses and answers to share", starts: ["excuse.", "share_flag."] },
@@ -77,7 +79,7 @@ const roleWord = (role: string) => (isRole(role) ? ROLE_LABELS[role] : null);
 const SECTION_ROLES: Record<string, string> = { FELLOW: "Fellow", TA: "TA", INSTRUCTOR: "Instructor" };
 const EXCUSES: Record<string, string> = { ASKED: "Asked", APPROVED: "Excused", DECLINED: "Not excused" };
 const KEY_KINDS: Record<string, string> = { CODE: "Claude Code", MODELS: "Models" };
-const SOURCES: Record<string, string> = { csv: "A CSV file", invitation: "Their invitation", bootstrap: "The list of first staff in the settings" };
+const SOURCES: Record<string, string> = { csv: "A CSV file", invitation: "Their invitation", bootstrap: "The list of first staff in the settings", cohort: "The end of a cohort" };
 const METHODS: Record<string, string> = { github: "GitHub", "magic-link": "A link in an email" };
 const wordFrom = (words: Record<string, string>, value: string | null) => (value !== null && Object.hasOwn(words, value) ? words[value]! : null);
 
@@ -173,6 +175,14 @@ const keyLimits = (about: About) => [
 const ofAccount = ({ fields }: About) => detail("Account", accountName(textIn(fields, "backend")));
 const ownerLimit = ({ fields }: About) => detail("Limit a month", dollarsOrNone(fields, "limit"));
 
+const track = (fields: Fields, name: string) => (fields[name] === null ? "None" : wordFrom(TRACK_LABELS, textIn(fields, name)));
+const dayIn = (fields: Fields, name: string) => (/^\d{4}-\d\d-\d\d$/.test(textIn(fields, name) ?? "") ? textIn(fields, name) : null);
+/** The name and days of a cohort, as they were saved. */
+const cohortAs = (fields: Fields, name: string) => {
+  const saved = fieldsOf(fields[name]);
+  return textIn(saved, "name") && `${textIn(saved, "name")}, ${daysInWords(dayIn(saved, "startsOn"), dayIn(saved, "endsOn"))}`;
+};
+
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
@@ -200,6 +210,14 @@ const WORDS: Record<string, Words> = {
   "invitation.emailed": { say: did("emailed the invitation to"), details: invitation },
   "invitation.revoked": { say: did("revoked the invitation of"), details: invitation },
   "invitation.accepted": { say: did("accepted the invitation for"), details: (about) => [...invitation(about), ...detail("Signed in with", wordFrom(METHODS, textIn(about.fields, "method")))] },
+  "cohort.created": { say: did("added the cohort"), details: ({ fields }) => detail("As", cohortAs(fields, "to")) },
+  "cohort.changed": { say: did("changed the cohort"), details: ({ fields }) => beforeAfter(cohortAs(fields, "from"), cohortAs(fields, "to")) },
+  "cohort.finished": { say: ({ target }) => [" made the fellows of ", target, " alumni"], details: ({ fields }) => detail("How many", numberIn(fields, "people")?.toString()) },
+  "cohort.member_added": { say: ({ target }) => [" put ", target, " in a cohort"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
+  "cohort.member_removed": { say: ({ target }) => [" took ", target, " out of a cohort"], details: (about) => [...places(about), ...detail("Track", track(about.fields, "track")), ...detail("Was", roles(about.fields, "role"))] },
+  "cohort.track_changed": { say: did("changed the track of"), details: (about) => [...beforeAfter(track(about.fields, "from"), track(about.fields, "to")), ...places(about)] },
+  "cohort.partner_added": { say: ({ target }) => [" said that ", target, " works with a cohort"], details: places },
+  "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
@@ -285,6 +303,8 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return names.items.get(targetId) ?? "homework that's gone";
     case "section":
       return names.sections.get(targetId) ?? "one that's gone";
+    case "cohort":
+      return names.cohorts.get(targetId) ?? "a cohort that's gone";
     case "router_key":
       return notAKey(targetId) ? `the key ${targetId}` : "a key";
     case "router_backend":

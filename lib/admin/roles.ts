@@ -5,6 +5,7 @@
 import type { Prisma } from "../../generated/prisma/client";
 import { endOwners } from "../ai/owner-rows";
 import type { Db } from "../auth/store";
+import { endPartnerCohorts } from "../cohorts/partners";
 import { placementProblem } from "../invitations/placement";
 import { can, STAFF_ACCESS, storedAccess, type Permission, type Who } from "../permissions";
 import { hasRole, rolesOf, storedRoles, type Role } from "../roles";
@@ -12,7 +13,7 @@ import { adminsOnly, changeRefusal, mayGiveRole, NOT_THEIRS, PEOPLE_PERMISSIONS 
 import { signsOut, roleChangeProblem, sameRoles } from "./role-change";
 
 type Tx = Prisma.TransactionClient;
-export type RoleSource = "admin" | "csv";
+export type RoleSource = "admin" | "csv" | "cohort";
 
 /**
  * Holds these accounts until the transaction ends, so two changes can't cross. Then it
@@ -49,7 +50,9 @@ export async function writeRoles(tx: Tx, { actorId, source, changes }: { actorId
   }
   for (const [key, ids] of groups) await tx.user.updateMany({ where: { id: { in: ids } }, data: JSON.parse(key) as ReturnType<typeof storedRoles> });
   await tx.session.deleteMany({ where: { userId: { in: changes.filter(({ from, to }) => signsOut(from, to)).map(({ userId }) => userId) } } });
-  await endOwners(tx, actorId, { userId: { in: changes.filter(({ to }) => !to.includes("EPL_PARTNER")).map(({ userId }) => userId) } });
+  const noPartners = changes.filter(({ to }) => !to.includes("EPL_PARTNER")).map(({ userId }) => userId);
+  await endOwners(tx, actorId, { userId: { in: noPartners } });
+  await endPartnerCohorts(tx, actorId, noPartners);
   await tx.auditLog.createMany({
     data: changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source } })),
   });
@@ -81,7 +84,9 @@ export async function changeRoles(
   const { actorId, userId, from, to, source } = input;
   const cohortId = input.cohortId || null;
   const organizationId = input.organizationId || null;
-  const wrongPlace = await placementProblem(db, { cohortId, organizationId });
+  // The place is for the role that was just added.
+  const role = to.find((each) => !from.includes(each)) ?? (to.length > 0 ? storedRoles(to).role : "FELLOW");
+  const wrongPlace = await placementProblem(db, { role, cohortId, organizationId });
   if (wrongPlace) return { ok: false, status: 400, message: wrongPlace };
 
   return db.$transaction(async (tx): Promise<RoleChangeResult> => {
@@ -100,8 +105,6 @@ export async function changeRoles(
     if (now.includes("STAFF") && !to.includes("STAFF")) return { ok: false, status: 409, message: "Look at what they lose with the Staff role first. Reload the page and try again." };
 
     const changed = !sameRoles(now, to);
-    // The place is for the role that was just added.
-    const role = to.find((each) => !now.includes(each)) ?? storedRoles(to).role;
     if ((cohortId || organizationId) && !mayGiveRole(who, role)) return { ok: false, status: 403, message: NOT_THEIRS };
     if (changed) await writeRoles(tx, { actorId, source, changes: [{ userId, from: now, to }] });
     const placed = await placePeople(tx, { actorId, userIds: [userId], role, cohortId, organizationId });

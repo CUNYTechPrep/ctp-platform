@@ -25,6 +25,8 @@ erDiagram
   users ||--o{ badges : "has now"
   users ||--o{ router_keys : "has"
   cohorts ||--o{ cohort_memberships : "has"
+  cohorts ||--o{ partner_cohorts : "works with"
+  users ||--o{ partner_cohorts : "works with"
   cohorts ||--o{ invitations : "offers seat in"
   organizations ||--o{ organization_memberships : "has"
   organizations ||--o{ invitations : "offers seat at"
@@ -61,6 +63,7 @@ erDiagram
   cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track }
   organizations { text id PK text slug UK enum kind text websiteUrl }
   organization_memberships { text id PK text userId FK text organizationId FK text title }
+  partner_cohorts { text userId PK text cohortId PK }
   invitations { text id PK text email text githubLogin text githubId enum role text cohortId FK text organizationId FK text invitedById FK timestamp acceptedAt timestamp revokedAt }
   audit_logs { text id PK text actorId FK text action text targetType text targetId json metadata }
 ```
@@ -88,6 +91,7 @@ erDiagram
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
+| `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a cohort, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |

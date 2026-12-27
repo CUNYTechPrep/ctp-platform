@@ -1,5 +1,7 @@
 "use client";
 
+import { useFormContext, useWatch } from "react-hook-form";
+
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -13,6 +15,9 @@ export type Option = { id: string; name: string };
 // What an invitation gives: role, end date, cohort and organization. Used by the
 // form for one person and the one for a CSV file, inside their <Form>.
 export function GrantFields({ cohorts, organizations, gives = ROLES }: { cohorts: Option[]; organizations: Option[]; /** The roles they can pick from. */ gives?: readonly Role[] }) {
+  const { setValue } = useFormContext();
+  // Staff pick a partner's cohorts on the Cohorts page, because they decide whose names the partner sees.
+  const isPartner = useWatch({ name: "role" }) === "EPL_PARTNER";
   return (
     <>
       <FormField
@@ -20,7 +25,13 @@ export function GrantFields({ cohorts, organizations, gives = ROLES }: { cohorts
         render={({ field }) => (
           <FormItem>
             <FormLabel>Role</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value ?? ""}>
+            <Select
+              value={field.value ?? ""}
+              onValueChange={(role) => {
+                field.onChange(role);
+                if (role === "EPL_PARTNER") setValue("cohortId", "");
+              }}
+            >
               <FormControl>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Choose a role" />
@@ -61,30 +72,32 @@ export function GrantFields({ cohorts, organizations, gives = ROLES }: { cohorts
           </FormItem>
         )}
       />
-      <FormField
-        name="cohortId"
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>Cohort (optional)</FormLabel>
-            <Select onValueChange={(value) => field.onChange(value === NONE ? "" : value)} value={field.value || NONE}>
-              <FormControl>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="No cohort" />
-                </SelectTrigger>
-              </FormControl>
-              <SelectContent>
-                <SelectItem value={NONE}>No cohort</SelectItem>
-                {cohorts.map((cohort) => (
-                  <SelectItem key={cohort.id} value={cohort.id}>
-                    {cohort.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FormMessage />
-          </FormItem>
-        )}
-      />
+      {!isPartner && (
+        <FormField
+          name="cohortId"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Cohort (optional)</FormLabel>
+              <Select onValueChange={(value) => field.onChange(value === NONE ? "" : value)} value={field.value || NONE}>
+                <FormControl>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="No cohort" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value={NONE}>No cohort</SelectItem>
+                  {cohorts.map((cohort) => (
+                    <SelectItem key={cohort.id} value={cohort.id}>
+                      {cohort.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
       <FormField
         name="organizationId"
         render={({ field }) => (

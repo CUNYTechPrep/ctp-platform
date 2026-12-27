@@ -1,11 +1,12 @@
 // What an EPL partner sees of the account they pay for, and what a fellow is told about it.
 //
 // A partner gets the account's limits, a rounded share of its use (lib/ai/account-usage.ts) and the names of
-// the fellows who use it. Never an email, a key's id or name, an exact amount of this month, how much one person
+// the fellows of their own cohorts who use it (lib/cohorts/partners.ts). Never an email, a key's id or name, an exact amount of this month, how much one person
 // spent or could spend, or anything from the audit log. All of that is left out here, before anything goes to a page.
 // Server only.
 
 import type { Db } from "../auth/store";
+import { accountsThatSee, cohortsOfPartner, fellowsOfPartner } from "../cohorts/partners";
 import { NO_NAME } from "../profiles/name";
 import { rolesOf } from "../roles";
 import { loadMonths, loadShare, type FinishedMonth, type Share } from "./account-usage";
@@ -34,8 +35,11 @@ export type PartnerAccount = {
   holds: number | null;
   /** All keys together could use more than the limit. How much more is for staff. */
   tooLow: boolean;
+  /** The cohorts they work with now. */
+  cohorts: string[];
+  /** Only the fellows of those cohorts. */
   fellows: PartnerFellow[];
-  /** People who aren't fellows, like a TA, and keys that aren't linked to anyone. */
+  /** Everyone else: a TA, a fellow of another cohort, and keys that aren't linked to anyone. */
   others: number;
   /** The newest first. */
   history: PartnerEvent[];
@@ -66,13 +70,13 @@ export async function loadPartnerPage(db: Db, { userId, account: picked }: { use
   const backend = picked ? mine.find(({ id }) => id === picked) : mine[0];
   const since = backend && owned.since.get(backend.id);
   if (!backend || !since) return { state: picked ? "not-theirs" : "none" };
-  const [share, months, people] = await Promise.all([loadShare(db, usage, { backend: backend.id, limit: backend.holds, now }, fetcher), loadMonths(db, usage, { backend: backend.id, since, now }, fetcher), loadPeople(db, backend, use, since, now)]);
+  const [share, months, people, cohorts] = await Promise.all([loadShare(db, usage, { backend: backend.id, limit: backend.holds, now }, fetcher), loadMonths(db, usage, { backend: backend.id, since, now }, fetcher), loadPeople(db, backend, use, { partnerId: userId, since, now }), cohortsOfPartner(db, userId, now)]);
   const { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over } = backend;
-  return { state: "ok", account: { id, name: backendName(backend), share, months, ctpLimit, ownLimit, holds, tooLow: over > 0, ...people }, accounts: mine.map((one) => ({ id: one.id, name: backendName(one) })) };
+  return { state: "ok", account: { id, name: backendName(backend), share, months, ctpLimit, ownLimit, holds, tooLow: over > 0, cohorts, ...people }, accounts: mine.map((one) => ({ id: one.id, name: backendName(one) })) };
 }
 
 /** `since` is when the reader became an owner. What was over by then isn't for them. */
-async function loadPeople(db: Db, backend: Backend, use: CodeUse, since: Date, now: Date): Promise<Pick<PartnerAccount, "fellows" | "others" | "history">> {
+async function loadPeople(db: Db, backend: Backend, use: CodeUse, { partnerId, since, now }: { partnerId: string; since: Date; now: Date }): Promise<Pick<PartnerAccount, "fellows" | "others" | "history">> {
   const { off, expired } = ends(use, now);
   const keys = (backend.account?.keys ?? []).filter((key) => !off.has(key) && !expired.has(key));
   const [holders, open, rows] = await Promise.all([
@@ -80,12 +84,13 @@ async function loadPeople(db: Db, backend: Backend, use: CodeUse, since: Date, n
     db.backendKey.findMany({ where: { backend: backend.id, routerId: { in: keys }, removedAt: null }, select: { routerId: true, userId: true, fellow: true, addedAt: true } }),
     db.backendKey.findMany({ where: { backend: backend.id, fellow: true, OR: [{ removedAt: null }, { removedAt: { gte: since } }] }, orderBy: [{ addedAt: "desc" }, { id: "desc" }], take: MOST_HISTORY, select: { routerId: true, addedAt: true, removedAt: true, user: person } }),
   ]);
+  const theirs = await fellowsOfPartner(db, partnerId, [...holders, ...rows].flatMap(({ user }) => user?.id ?? []), now);
   const fellows = new Map<string, PartnerFellow>();
   const others = new Set<string>();
   for (const key of keys) {
     const user = holders.find(({ routerId }) => routerId === key)?.user;
     const row = open.find(({ routerId, userId }) => routerId === key && userId === user?.id);
-    if (!user || !(row?.fellow || rolesOf(user).includes("FELLOW"))) {
+    if (!user || !theirs.has(user.id) || !(row?.fellow || rolesOf(user).includes("FELLOW"))) {
       others.add(user?.id ?? key);
       continue;
     }
@@ -94,6 +99,8 @@ async function loadPeople(db: Db, backend: Backend, use: CodeUse, since: Date, n
     fellows.set(user.id, { name: nameOf(user), since: days[0] ?? null });
   }
   const history = rows
+    // Someone whose account is gone has no name here anymore, and no cohort to ask about.
+    .filter(({ user }) => !user || user.status === "CLOSED" || theirs.has(user.id))
     .flatMap(({ routerId, addedAt, removedAt, user }) => {
       const name = nameOf(user);
       const until = removedAt ?? expired.get(routerId);
@@ -107,10 +114,10 @@ async function loadPeople(db: Db, backend: Backend, use: CodeUse, since: Date, n
 }
 
 /**
- * For the fellow's own page: whether a partner can see their name, and from when. It's the same rule as the list
- * that the partner gets. Null when no partner can.
+ * For the fellow's own page: whether a partner pays for their key, from when, and whether a partner can see their
+ * name. It's the same rule as the list that the partner gets. Null when no partner pays.
  */
-export async function loadPartnerNotice(db: Db, userId: string, readBackends: () => Promise<Backends>): Promise<{ since: string | null } | null> {
+export async function loadPartnerNotice(db: Db, userId: string, readBackends: () => Promise<Backends>, now = new Date()): Promise<{ since: string | null; named: boolean } | null> {
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, routerKeys: { select: { routerId: true } }, backendKeys: { where: { removedAt: null }, orderBy: { addedAt: "asc" }, select: { backend: true, routerId: true, fellow: true, addedAt: true } } } });
   if (!user || user.routerKeys.length === 0) return null;
   const isFellow = rolesOf(user).includes("FELLOW");
@@ -119,11 +126,11 @@ export async function loadPartnerNotice(db: Db, userId: string, readBackends: ()
     // Without the router, our own record is the best there is.
     const rows = user.backendKeys.filter(({ fellow }) => fellow || isFellow);
     const owned = await db.backendOwner.findMany({ where: { backend: { in: rows.map(({ backend }) => backend) } }, select: { backend: true } });
-    const row = rows.find(({ backend }) => owned.some((one) => one.backend === backend));
-    return row ? { since: dayOf(row.addedAt) } : null;
+    const mine = rows.filter(({ backend }) => owned.some((one) => one.backend === backend));
+    return mine[0] ? { since: dayOf(mine[0].addedAt), named: (await accountsThatSee(db, mine.map(({ backend }) => backend), userId, now)).size > 0 } : null;
   }
-  const seen = backends.backends.flatMap(({ id, account }) => (account?.partner ? user.routerKeys.filter(({ routerId }) => account.keys.includes(routerId)).map(({ routerId }) => user.backendKeys.find((row) => row.backend === id && row.routerId === routerId) ?? null) : []));
-  if (!seen.some((row) => row?.fellow || isFellow)) return null;
-  const first = seen.flatMap((row) => (row ? [row.addedAt] : [])).sort((a, b) => a.getTime() - b.getTime())[0];
-  return { since: first ? dayOf(first) : null };
+  const seen = backends.backends.flatMap(({ id, account }) => (account?.partner ? user.routerKeys.filter(({ routerId }) => account.keys.includes(routerId)).map(({ routerId }) => ({ id, row: user.backendKeys.find((row) => row.backend === id && row.routerId === routerId) ?? null })) : []));
+  if (!seen.some(({ row }) => row?.fellow || isFellow)) return null;
+  const first = seen.flatMap(({ row }) => (row ? [row.addedAt] : [])).sort((a, b) => a.getTime() - b.getTime())[0];
+  return { since: first ? dayOf(first) : null, named: (await accountsThatSee(db, seen.map(({ id }) => id), userId, now)).size > 0 };
 }

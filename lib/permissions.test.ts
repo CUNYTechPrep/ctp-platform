@@ -1,14 +1,14 @@
 import { globSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { KEY_PERMISSIONS, PEOPLE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "./admin/scope";
+import { COHORT_PEOPLE, KEY_PERMISSIONS, PEOPLE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "./admin/scope";
 import { ALL_PERMISSIONS, can, EVERY_STAFF_ACCESS, PERMISSIONS } from "./permissions";
 import { ROLES } from "./roles";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const NAMES = new Set<string>(ALL_PERMISSIONS);
 /** Any one of these is enough to come in, and then lib/admin/scope.ts decides for whom. */
-const LISTS: Record<string, readonly string[]> = { PEOPLE_PERMISSIONS, KEY_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE };
+const LISTS: Record<string, readonly string[]> = { COHORT_PEOPLE, PEOPLE_PERMISSIONS, KEY_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE };
 
 describe("can", () => {
   const all = EVERY_STAFF_ACCESS;
