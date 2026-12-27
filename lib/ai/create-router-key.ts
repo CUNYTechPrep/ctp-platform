@@ -85,6 +85,8 @@ export type OwnKeyRules = {
   name: string;
   /** Whether they still may, when the key is there. */
   last: (tx: Prisma.TransactionClient) => Promise<Refusal | null>;
+  /** What the key needs before they get it, by the router's id. When that doesn't work, the key is turned off again. */
+  finish?: (routerId: string) => Promise<Refused | null>;
 };
 
 /**
@@ -140,7 +142,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // The router puts key names in its logs, so there's no name of a person or a team in it. It's in our record too, so a
   // key without a clear answer can be found in the router.
   const name = `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
-  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}, tx: Db | Prisma.TransactionClient = db) => writeAudit(tx, { actorId, action, ...(team && asked ? { targetType: "team", targetId: team.id } : { targetType: "user", targetId: userId! }), metadata: { kind, name, lastDay, ...(team && asked ? { team: team.name, environment: asked.environment } : {}), ...(own ? { own: true, label: own.name } : {}), ...more } });
+  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null; limits?: "shared" | "own" } = {}, tx: Db | Prisma.TransactionClient = db) => writeAudit(tx, { actorId, action, ...(team && asked ? { targetType: "team", targetId: team.id } : { targetType: "user", targetId: userId! }), metadata: { kind, name, lastDay, limits: sharesWith ? "shared" : "own", ...(team && asked ? { team: team.name, environment: asked.environment } : {}), ...(own ? { own: true, label: own.name } : {}), ...more } });
   // Written down before the router is asked, so there's no key without a record of who asked for it.
   let entry: string;
   try {
@@ -156,7 +158,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
     logError("router keys: no key was made, because it couldn't be written down");
     return { ok: false, status: 503, message: "We couldn't write this down, so no key was made. Try again in a moment." };
   }
-  const record = async (action: string, more: { routerId?: string; expires?: string | null } = {}) => {
+  const record = async (action: string, more: { routerId?: string; expires?: string | null; limits?: "shared" | "own" } = {}) => {
     try {
       await write(action, { asked: entry, ...more });
       return true;
@@ -175,7 +177,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   if (made.made === "unknown") return { ok: false, status: 502, message: "We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again." };
 
   // From here on there is a key, and nobody can see it a second time. So whatever goes wrong, they get it.
-  const recorded = await record("router_key.created", { routerId: made.id, expires: made.expires });
+  const recorded = await record("router_key.created", { routerId: made.id, expires: made.expires, limits: made.shared ? "shared" : "own" });
   let linked = false;
   // Without the limits of their other keys it would double what they can use.
   const wrong = sharesWith !== null && !made.shared;
@@ -194,6 +196,16 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
     if (!off) logError("router keys: a new key that nobody got couldn't be turned off");
     if (own) return { ok: false, status: 409, message: `Something changed while the key was made, so you didn't get one. ${off ? "Reload the page and try again." : "We couldn't turn it off either, so tell staff before you try again."}` };
     return { ok: false, status: 502, message: `The classroom router made a key with limits of its own, so nobody got it. ${off ? "We turned it off again. Check the router's settings." : `We couldn't turn it off. It's called ${name}: look for it in the table in a minute, and turn it off there.`}` };
+  }
+  const NO_LIMITS: Refused = { ok: false, status: 503, message: "We couldn't set the limits of this key, so you didn't get one." };
+  // That took a moment. Whoever gets the key still has to be its owner, and to be allowed the limits it has now.
+  const stillTheirs = async (rules: OwnKeyRules): Promise<Refused | null> =>
+    (await db.routerKey.findFirst({ where: { routerId: made.id, userId, teamId: team?.id ?? null }, select: { id: true } })) ? db.$transaction(rules.last) : { ok: false, status: 409, message: "Something changed while the key was made, so you didn't get one. Reload the page and try again." };
+  const unfinished = own?.finish ? await own.finish(made.id).then((not) => not ?? stillTheirs(own)).catch(() => NO_LIMITS) : null;
+  if (unfinished) {
+    const off = (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher).catch(() => null))?.ok === true;
+    if (!off) console.error("router keys: a new key without its limits couldn't be turned off");
+    return { ...unfinished, message: off ? unfinished.message : `${unfinished.message} We couldn't turn it off either. Turn it off in your list, or tell staff when it isn't there.` };
   }
   if (sharesWith && linked) await sameBackend(db, made.id, sharesWith);
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };

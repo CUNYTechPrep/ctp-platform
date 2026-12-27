@@ -27,6 +27,7 @@ const leaves: StaffLeaves = {
   invitations: [{ who: "ada@example.org", role: "MENTOR" }, { who: "@example-new-fellow", role: "FELLOW" }],
 };
 const takesOff = createFetchStub(() => jsonResponse({ ok: true, leaves, seen: "made-up" }));
+const staysTa = createFetchStub(() => jsonResponse({ ok: true, leaves: { ...leaves, sections: [], keys: 0, stays: { sections: ["Friday, C12"], keys: 2 } }, seen: "made-up" }));
 const lastAdmin = createFetchStub(() => jsonResponse({ error: "conflict", message: LAST_ADMIN }, 409));
 
 const createdAt = new Date("2027-01-25");
@@ -194,6 +195,20 @@ export const TakesSomeoneOffStaff: Story = {
     await waitFor(() => expect((takesOff.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown)).toEqual([{ ...change, seen: null }, { ...change, seen: "made-up", note: "Left in June" }]));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(routerMock.refresh).toHaveBeenCalled();
+  },
+};
+
+/** They stay a TA, so their keys go on working as they are. */
+export const TakesATaOffStaff: Story = {
+  args: { list: { total: 1, page: 1, pageSize: 50, rows: [row("ines", "Ines Duarte", ["STAFF", "TA"], "ACTIVE", 2)] } },
+  beforeEach: staysTa.install,
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Ines Duarte");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Staff" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await dialog.findByRole("heading", { name: "Take Ines Duarte off staff?" })).toBeVisible();
+    await expect(dialog.getByText("No router key.")).toBeVisible();
+    await expect(dialog.getByText(/^2 router keys of their own, with the limits they have now\./)).toHaveTextContent("separate limits");
   },
 };
 
