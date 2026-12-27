@@ -4,7 +4,7 @@ import { readTurnstile } from "./config";
 import { localSignInOn } from "./local-sign-in";
 import { SAMPLE_PEOPLE } from "./sample-people";
 
-/** What the sign-in choices need from the server, on /sign-in and on the home page. */
+/** What the sign-in choices need from the server, on /sign-in and on /. */
 export async function signInOptions() {
   const env = await readRuntimeEnv();
   return { samples: localSignInOn(env) ? SAMPLE_PEOPLE : undefined, turnstileSiteKey: readTurnstile(env)?.siteKey };
