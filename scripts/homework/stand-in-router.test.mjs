@@ -108,6 +108,9 @@ describe("the practice router", () => {
     const as = (host) => new Promise((resolve, reject) => httpRequest({ host: "127.0.0.1", port: router.port, path: "/admin/keys", headers: { host, authorization: "Bearer practice" } }, (response) => (response.resume(), resolve(response.statusCode))).on("error", reject).end());
     expect(await as("evil.example")).toBe(403);
     expect(await as(`localhost:${router.port}`)).toBe(200);
+    // What a web page can send without asking.
+    for (const path of ["/admin/keys", "/admin/limits", "/admin/backends", "/admin/usage"]) expect((await fetch(`http://127.0.0.1:${router.port}${path}`)).status).toBe(401);
+    expect((await fetch(`http://127.0.0.1:${router.port}/admin/keys/00000001/state`, { method: "POST", body: '{"state":"off"}' })).status).toBe(401);
   });
 });
 

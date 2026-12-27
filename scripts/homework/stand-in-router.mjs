@@ -181,8 +181,9 @@ async function answer(request, response) {
   for await (const chunk of request) if ((body += chunk).length > MOST) return response.writeHead(413).end("{}");
   response.setHeader("content-type", "application/json");
   const { pathname: path, searchParams } = new URL(request.url, "http://localhost");
+  // A web page can't send this without asking first, and gets no answer to that.
+  if (path.startsWith("/admin/") && !request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
   if (["GET", "POST"].includes(request.method) && path === "/admin/keys") {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     if (request.method === "GET") return response.end(JSON.stringify({ shared_limits: true, keys: KEYS.map((each) => {
       const { prompt: _prompt, own: _own, secret: _secret, ...key } = each;
       return { ...key, ...(key.scopes.includes("code") ? { code_usd_used_this_month: first(each).code_usd_used_this_month ?? 0, code_usd_per_month: limitOf(first(each), "code") } : {}), budgets: budgetsOf(each), prompt_tokens: promptOf(first(each)) };
@@ -198,7 +199,6 @@ async function answer(request, response) {
     return change(request, response, add, () => (searchParams.get("check") === "1" ? {} : { id, name, scopes, expires, ...more, key: secret }));
   }
   if (request.method === "GET" && path === "/admin/usage" && !searchParams.has("from")) {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     // Workers AI, which runs one of these, doesn't say what it put in its cache. The oldest key has no counts at all.
     const usage = (key, model, i) => ({ key: key.name, key_id: key.id, model, requests: 40 + i * 13, tokens_in: 90_000 + i * 21_000, tokens_out: 9_000 + i * 1_700, ...(i === 0 ? { cached_read: null, cached_read_of: 0 } : { cached_read: 20_000 + i * 9_000, cached_read_of: 90_000 + i * 21_000 }), ...(model === "code" || i === 0 ? { cached_write: null, cached_write_of: 0 } : { cached_write: 3_000 + i * 500, cached_write_of: 90_000 + i * 21_000 }) });
     // One key, day by day. A new one did nothing yet.
@@ -222,7 +222,6 @@ async function answer(request, response) {
     ] }));
   }
   if (["GET", "PUT"].includes(request.method) && path === "/admin/limits") {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const asked = request.method === "PUT" ? JSON.parse(body) : {};
     const changes = [[LIMITS, asked.limits], [TOKENS, asked.tokens]].flatMap(([list, part]) => Object.entries(part ?? {}).map(([name, value]) => ({ list, name, value })));
     if (changes.some(({ list, name, value }) => !list[name] || (value !== null && (value > list[name].max || value < (list[name].min ?? 0))))) return response.writeHead(400).end("{}");
@@ -233,16 +232,13 @@ async function answer(request, response) {
     return change(request, response, apply, () => ({ limits: LIMITS, tokens: TOKENS, changed: null }));
   }
   if (["GET", "PUT"].includes(request.method) && path === "/admin/backends") {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     return request.method === "GET" ? response.end(JSON.stringify(backends.show())) : change(request, response, () => backends.set(JSON.parse(body)), backends.show);
   }
   if (request.method === "GET" && path === "/admin/usage") {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     return response.end(JSON.stringify(usageReport(searchParams)));
   }
   const alone = /^\/admin\/keys\/(\w+)\/limits$/.exec(path);
   if (request.method === "PUT" && alone) {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const { limits } = JSON.parse(body);
     if (Object.entries(limits).some(([name, value]) => !LIMITS[name] || (value !== null && (value < 0 || value > LIMITS[name].max)))) return response.writeHead(400).end("{}");
     const key = () => { const asked = KEYS.find(({ id }) => id === alone[1]); return asked && first(asked); };
@@ -256,7 +252,6 @@ async function answer(request, response) {
   }
   const longer = /^\/admin\/keys\/(\w+)\/prompt-limit$/.exec(path);
   if (request.method === "PUT" && longer) {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const { tokens: own } = JSON.parse(body);
     if (own !== null && !(own > TOKENS.prompt.value && own <= TOKENS.prompt.max)) return response.writeHead(400).end("{}");
     const asked = KEYS.find(({ id }) => id === longer[1]);
@@ -267,7 +262,6 @@ async function answer(request, response) {
   }
   const stop = /^\/admin\/keys\/(\w+)\/state$/.exec(path);
   if (request.method === "POST" && stop) {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const key = KEYS.find(({ id }) => id === stop[1]);
     if (!key) return response.writeHead(404).end("{}");
     const { state } = JSON.parse(body);
