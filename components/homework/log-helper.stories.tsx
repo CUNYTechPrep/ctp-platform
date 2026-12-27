@@ -114,7 +114,7 @@ export const KeptInTheBrowser: Story = {
   },
 };
 
-/** The helper still works, and says that the session isn't on their profile. */
+/** The helper still works, and says that the session isn't on their dashboard. */
 export const BrowserIsFull: Story = {
   tags: ["!design-system"],
   args: { keeps: true, userId: WHO },

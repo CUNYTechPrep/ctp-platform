@@ -10,7 +10,7 @@ import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { ROLES } from "../roles";
 import type { CodeUse } from "./code-use";
-import { loadHelpUse } from "./help-use";
+import { hasHelpUse, loadHelpUse } from "./help-use";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the help use tests (see .env)");
@@ -23,7 +23,12 @@ const ids = { ana: "", ben: "", cohort: "", item: "" };
 const spend = (id: string, used: number) => ({ id: `${RUN}-${id}`, name: `code-${id}`, used, limit: 10 });
 const model = (id: string) => ({ id: `${RUN}-${id}`, name: `models-${id}`, parts: [{ name: "image" as const, used: 0.5, limit: 3, unit: "usd" as const, period: "month" as const }] });
 const router = vi.fn(async (): Promise<CodeUse> => ({ state: "ok", keys: [spend("ana", 4), spend("ana2", 2), spend("ben", 1)], models: [model("models"), model("ben-models")] }));
-const load = (reader: Parameters<typeof loadHelpUse>[1], fellowId = ids.ana, read = router) => loadHelpUse(db, reader, fellowId, NOW, read);
+const load = async (reader: Parameters<typeof loadHelpUse>[1], fellowId = ids.ana, read = router) => {
+  const found = await loadHelpUse(db, reader, fellowId, NOW, read);
+  // The link on the profile goes by this one, so the two have to agree in every case here.
+  expect(await hasHelpUse(db, reader, fellowId, NOW)).toBe(found !== null);
+  return found;
+};
 
 beforeAll(async () => {
   for (const name of ["ana", "ben"] as const) ids[name] = (await db.user.create({ data: { name, email: `help-${name}-${RUN}@ctp-test.example`, role: "FELLOW" } })).id;
@@ -40,7 +45,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("what a fellow used, on their profile", () => {
+describe("what a fellow used", () => {
   it("is there for the fellow, with their own numbers", async () => {
     const use = await load({ id: ids.ana, roles: ["FELLOW"] });
     expect(use).toMatchObject({ own: true, tokens: [{ title: "A small problem", used: { tokensIn: 400, tokensOut: 40 } }], code: [{ id: `${RUN}-ana`, used: 4 }, { id: `${RUN}-ana2`, used: 2 }] });
@@ -65,7 +70,7 @@ describe("what a fellow used, on their profile", () => {
     expect(await load(null)).toBeNull();
   });
 
-  it("isn't on the profile of someone in no section", async () => {
+  it("has nothing for someone in no section", async () => {
     expect(await load({ id: ids.ben, roles: ["FELLOW"] }, ids.ben)).toBeNull();
   });
 

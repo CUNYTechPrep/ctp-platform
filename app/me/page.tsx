@@ -1,49 +1,55 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import { PageHeader } from "@/components/ctp/page-header";
-import { RoleBadges } from "@/components/ctp/role-badge";
-import { UserAvatar } from "@/components/ctp/user-avatar";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireUser } from "@/lib/auth/session";
+import { getCodeUse } from "@/lib/ai/classroom-router-usage";
+import { loadHelpUse } from "@/lib/ai/help-use";
+import { signInWords } from "@/lib/auth/policy";
+import { DASHBOARD } from "@/lib/auth/redirect";
+import { requireUser, withViewer } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
+import { badgesOnProfile, isOnLadder } from "@/lib/badges/badges";
+import { roleCards } from "@/lib/dashboard/role-cards";
+import { loadHomeworkViewer } from "@/lib/homework/access";
+import { loadHomeworkFeed } from "@/lib/homework/feed";
+import { loadAgentLogs } from "@/lib/homework/load-agent-logs";
+
+import { DashboardView } from "./dashboard-view";
 
 export const metadata: Metadata = {
-  title: "Your account | CTP Engineering Platform",
+  title: "Your dashboard | CTP Engineering Platform",
 };
 
 export const dynamic = "force-dynamic";
 
-export default async function MePage() {
-  const { user, profile } = await requireUser("/me");
-  const displayName = user.name.trim() || user.email;
+// Everything private about the person who's signed in, and only ever theirs: there's no id
+// in the address. What others see is on /people/[id] (docs/profiles.md).
+export default async function DashboardPage() {
+  const { user, profile } = await requireUser(DASHBOARD);
+  const now = new Date();
+  const { viewer, homework, agentLogs, helpUse, rows, cohorts } = await withViewer(async (_session, db) => {
+    const viewer = await loadHomeworkViewer(db, user, now);
+    const [homework, helpUse, rows, cohorts] = await Promise.all([
+      loadHomeworkFeed(db, viewer, user.id, now),
+      loadHelpUse(db, user, user.id, now, getCodeUse),
+      db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } }),
+      db.cohortMembership.findMany({ where: { userId: user.id }, select: { role: true } }),
+    ]);
+    return { viewer, homework, helpUse, rows, cohorts, agentLogs: await loadAgentLogs(db, homework, user.id, now) };
+  });
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader title="Your account" description="The account you are signed in with, and your profile." />
-      <Card className="max-w-xl">
-        <CardHeader>
-          <CardTitle>Signed in as</CardTitle>
-          <CardDescription>Your profile is what other members see. Your account is how you sign in.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex items-center gap-4">
-          <UserAvatar name={displayName} image={avatarSrc({ avatarKey: profile.avatarKey }, user.image)} size="lg" />
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="font-medium">{displayName}</p>
-            <p className="truncate text-sm text-muted-foreground">{user.email}</p>
-            <RoleBadges roles={user.roles} />
-          </div>
-        </CardContent>
-        <CardFooter className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link href="/me/profile">Edit your profile</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href={`/people/${profile.publicId}`}>View your profile</Link>
-          </Button>
-        </CardFooter>
-      </Card>
-    </div>
+    <DashboardView
+      name={user.name.trim() || user.email}
+      email={user.email}
+      avatarSrc={avatarSrc({ avatarKey: profile.avatarKey }, user.image)}
+      roles={user.roles}
+      signIn={signInWords(user.roles, user.githubLogin)}
+      publicId={profile.publicId}
+      cards={roleCards(user.roles, viewer)}
+      badges={badgesOnProfile(rows, { isOwner: true, onLadder: isOnLadder(user.roles, cohorts.map(({ role }) => role)) })}
+      homework={homework}
+      agentLogs={agentLogs}
+      helpUse={helpUse}
+      now={now}
+    />
   );
 }

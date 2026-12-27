@@ -18,7 +18,7 @@ export function BadgePicture({ badge, className }: { badge: BadgeToSee; classNam
   );
 }
 
-/** The badges someone has, in the order given. A hidden one says so, for its owner. */
+/** The badges someone has, in the order given. */
 export function FellowBadges({ badges, size = "large", className }: { badges: BadgeToSee[]; size?: "small" | "large"; className?: string }) {
   if (badges.length === 0) return null;
   const large = size === "large";
@@ -28,7 +28,6 @@ export function FellowBadges({ badges, size = "large", className }: { badges: Ba
         <li key={badge.kind} className={cn("flex items-center", large ? "w-24 flex-col gap-1 text-center text-sm font-medium" : "gap-1.5 text-sm")}>
           <BadgePicture badge={badge} className={large ? "size-20" : "size-7"} />
           <span>{badge.label}</span>
-          {badge.shown ? null : <span className="text-xs font-normal text-muted-foreground">Only you see this</span>}
         </li>
       ))}
     </ul>

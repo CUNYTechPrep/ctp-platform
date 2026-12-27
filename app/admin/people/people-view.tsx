@@ -91,9 +91,16 @@ export function PeopleView({ list, q, closed = false, pageCount, myId }: { list:
                         What&apos;s kept<span className="sr-only"> of {person.name.trim() || person.email}</span>
                       </Link>
                     ) : person.publicId ? (
-                      <Link href={`/people/${person.publicId}`} className="text-link underline-offset-4 hover:underline">
-                        View profile
-                      </Link>
+                      <div className="flex flex-col gap-1">
+                        <Link href={`/people/${person.publicId}`} className="text-link underline-offset-4 hover:underline">
+                          View profile<span className="sr-only"> of {person.name.trim() || person.email}</span>
+                        </Link>
+                        {person.privatePage && (
+                          <Link href={`/people/${person.publicId}/private`} className="text-link underline-offset-4 hover:underline">
+                            {person.privatePage}<span className="sr-only"> of {person.name.trim() || person.email}</span>
+                          </Link>
+                        )}
+                      </div>
                     ) : (
                       <span className="text-muted-foreground">None yet</span>
                     )}
