@@ -178,7 +178,8 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 - The router has one total for the month, so the graph is a straight line at the average pace
 - `/admin/tokens/usage` is from `lib/ai/router-usage.ts`: a `GET` with the same token to `/admin/usage`, next to
   the list of keys. It shows tokens in and out, and what was read from the cache and put there, by model, person or key.
-  `lib/ai/usage-table.ts` filters and sorts it, and keeps the choices in the address. `/admin/tokens` asks for the same by day
+  `lib/ai/usage-table.ts` filters and sorts it, and keeps the choices in the address. A name in the table links to what's in
+  it: a model or a person by key, and a key by model. A filter gives the same address. `/admin/tokens` asks for the same by day
 - The router gives null for a cached count that the model's provider didn't report, and in `cached_read_of` the tokens in that
   came with one. The page says "Not reported" for null, and counts the share only from `cached_read_of`. An older router
   has no `cached_read_of`, so a 0 from it is "Not reported" too

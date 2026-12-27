@@ -260,7 +260,8 @@ export const PAGES = {
   "/admin/tokens/usage": {
     variants: [
       { name: "usage", path: "/admin/tokens/usage", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "choices that aren't there", path: "/admin/tokens/usage?days=gate&by=gate&model=gate&person=gate&key=gate&sort=gate&order=gate", expect: STAFF_ONLY },
+      { name: "choices that aren't there", path: "/admin/tokens/usage?days=30&model=gate&person=gate&key=gate", expect: STAFF_ONLY },
+      { name: "what the boxes send", path: "/admin/tokens/usage?days=gate&by=gate&model=gate&person=&key=&sort=gate&order=gate", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens/usage") } },
     ],
   },
   "/admin/tokens/keys": { variants: [{ name: "keys", path: "/admin/tokens/keys", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
