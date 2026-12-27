@@ -12,6 +12,7 @@ const answers: DesignAnswer[] = [
   {
     title: "Following a short link",
     diagram: {
+      type: "system",
       nodes: [node("Browser", { kind: "browser" }), node("API"), node("Click log", { kind: "database" })],
       edges: [{ id: "1", source: "Browser", target: "API", label: "asks for /abc" }],
     },
@@ -23,7 +24,7 @@ const answers: DesignAnswer[] = [
 it("puts drawings into words, with what isn't connected, and no positions", () => {
   expect(describeWork(work({ answers }))).toBe(
     [
-      "Diagram 1: Following a short link",
+      "Diagram 1 (system): Following a short link",
       "Boxes: Browser (browser), API (server), Click log (database)",
       "- Browser to API: asks for /abc",
       "Not connected: Click log",

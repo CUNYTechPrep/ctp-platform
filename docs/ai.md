@@ -163,7 +163,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 - `/admin/tokens/billing` adds up the same estimates for each account at Anthropic, next to what Cloudflare bills: [billing.md](billing.md)
 - The pages about tokens share a menu, in `app/admin/tokens/tokens-frame.tsx`. A new page goes there, and checks for itself who may open it
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
-  `expires`, `state`, `budgets` and `prompt_tokens`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
+  `expires`, `state`, `shares`, `budgets` and `prompt_tokens`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
   `code_usd_per_month`
 - `budgets` has what the key used of each part and its limit now. The pages show only the parts in the key's `scopes`,
   and the hourly limit for Claude when one of them is text or images. A `limit` of null is no limit. When a part is
@@ -187,7 +187,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 
 Staff press **Create key** on `/admin/tokens/keys`, and pick a person, a last day and a kind: `CODE` for Claude Code, or `MODELS`
 for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
-create-only token, and links the new key to them. Somebody can have more than one.
+create-only token, and links the new key to them. Somebody can have more than one, and they share their limits (see below).
 
 - The key is in the answer to that one request, and staff see it once. It's never saved or logged
 - `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router
@@ -209,6 +209,24 @@ create-only token, and links the new key to them. Somebody can have more than on
   answers 429, and staff see that there's no new key for now
 - The platform can't delete a key. Turn it off instead
 - Without `CLASSROOM_ROUTER_CREATE_TOKEN` there's no button
+
+### Keys that people make themselves
+
+`/me/keys` has the keys of whoever is signed in and of the teams they're on, and `/me/keys/new` makes one. `lib/ai/own-keys.ts` has the rules, and
+[the record](adr/2026-12-27-people-make-their-own-keys.md) says why.
+
+- **Who:** fellows, TAs, instructors and staff for themselves. For a team, a fellow who's on it now and wasn't dropped. It's checked before the
+  router is asked, and again in the transaction that links the key. A key that can't be linked is turned off, and nobody sees it
+- **Shared limits:** a new key sends `shares_with`, the router's id of the first key of that person or team. The router says `shared_limits: true` in its
+  list when it knows that. An older one doesn't, and then nobody can make a second key here. A key without the `shares` we asked for is turned off
+- **How many:** `MOST_KEYS` working ones, and ten new ones in a day. The router's own cap for a day is for everyone together
+- **A paused key** stops them from making a new one, and from turning that key off. Otherwise they could go around staff
+- **Shown once:** the key is in the answer to `POST /api/me/keys` and then only in that page's memory. The page asks before they leave
+- **Turning one off** is `POST /api/me/keys/off`, with our UUID. The router's id never goes to the page
+- They pick a name, which staff see too. The router never gets it. Removing the account takes the names away
+- Refusals don't say which backend is full or by how much. That's for staff
+- A key that shares its limits also uses the backend of the first one, so `backend_keys` gets a row for it. When staff move one, all of them move
+- When you count money, count each set of limits once: `perLimits()` in `lib/ai/code-use.ts`
 
 ### Pausing a key, or turning it off
 

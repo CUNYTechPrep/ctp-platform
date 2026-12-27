@@ -1,5 +1,6 @@
 // The pages of someone's own dashboard, and which of them they have. app/me/open-page.ts asks this for each page too.
 
+import { hasOwnKeys } from "../ai/router-keys";
 import type { Db } from "../auth/store";
 import { badgesOnProfile, isOnLadder, type BadgeToSee } from "../badges/badges";
 import { fellowPlace, loadHomeworkViewer, placeToRead, type HomeworkViewer } from "../homework/access";
@@ -9,6 +10,7 @@ const PAGES = [
   { url: "/me", title: "Overview" },
   { url: "/me/homework", title: "Homework" },
   { url: "/me/ai-help", title: "AI help" },
+  { url: "/me/keys", title: "Keys" },
   { url: "/me/agent-logs", title: "Agent logs" },
   { url: "/me/badges", title: "Badges" },
 ] as const;
@@ -19,9 +21,9 @@ export type Dashboard = { viewer: HomeworkViewer; /** All of theirs, also the on
 const OLD_PARTS = { "homework-feed": "/me/homework", "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/badges" } as const satisfies Record<string, DashboardPath>;
 
 /** A fellow who was dropped still reads what they turned in. The help and the logs are for one who's in a section now. */
-export function pagesFor(viewer: HomeworkViewer, badges: readonly BadgeToSee[]): DashboardPages {
+export function pagesFor(viewer: HomeworkViewer, badges: readonly BadgeToSee[], /** They have a router key, or could have one. */ keys = false): DashboardPages {
   const fellow = fellowPlace(viewer) !== null;
-  const has: Record<DashboardPath, boolean> = { "/me": true, "/me/homework": placeToRead(viewer) !== null, "/me/ai-help": fellow, "/me/agent-logs": fellow, "/me/badges": badges.length > 0 };
+  const has: Record<DashboardPath, boolean> = { "/me": true, "/me/homework": placeToRead(viewer) !== null, "/me/ai-help": fellow, "/me/keys": keys, "/me/agent-logs": fellow, "/me/badges": badges.length > 0 };
   return PAGES.filter(({ url }) => has[url]);
 }
 
@@ -31,11 +33,12 @@ export const hasPage = (pages: DashboardPages, path: DashboardPath) => pages.som
 export const oldParts = (pages: DashboardPages) => Object.fromEntries(Object.entries(OLD_PARTS).filter(([, path]) => hasPage(pages, path)));
 
 export async function loadDashboard(db: Db, user: { id: string; githubLogin: string | null; roles: readonly Role[] }, now: Date): Promise<Dashboard> {
-  const [viewer, rows, cohorts] = await Promise.all([
+  const [viewer, rows, cohorts, keys] = await Promise.all([
     loadHomeworkViewer(db, user, now),
     db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } }),
     db.cohortMembership.findMany({ where: { userId: user.id }, select: { role: true } }),
+    hasOwnKeys(db, user.id),
   ]);
   const badges = badgesOnProfile(rows, { isOwner: true, onLadder: isOnLadder(user.roles, cohorts.map(({ role }) => role)) });
-  return { viewer, badges, pages: pagesFor(viewer, badges) };
+  return { viewer, badges, pages: pagesFor(viewer, badges, keys) };
 }

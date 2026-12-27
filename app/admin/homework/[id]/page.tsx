@@ -11,7 +11,7 @@ import { ProblemText } from "@/components/homework/problem-text";
 import { PublishButton } from "@/components/homework/publish-button";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { Badge } from "@/components/ui/badge";
-import { allowedKinds } from "@/lib/homework/design-answers";
+import { ownType } from "@/lib/homework/diagram-types";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
 import { withHomeworkReader } from "@/lib/homework/page-access";
@@ -26,6 +26,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
   const { id } = await params;
   const version = await withHomeworkReader(`/admin/homework/${encodeURIComponent(id)}`, async ({ viewer }, db) => ({ ...((await loadVersionPreview(db, viewer, id)) ?? notFound()), solution: await loadSolution(db, viewer, id) }));
   const { code, staffNotes, solution } = version;
+  const drawn = ownType(version.diagrams);
 
   return (
     <div>
@@ -54,7 +55,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               userId=""
               updatedAt={null}
               mode="look"
-              drawing={version.diagrams === "NONE" ? null : { answers: [], kinds: allowedKinds(version.diagrams) }}
+              drawing={drawn && { answers: [], type: drawn }}
               body=""
               maxLength={MAX_ANSWER_CHARS}
               repo={version.kind === "REPO"}

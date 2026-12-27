@@ -53,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 export const OnATeam: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} teams={[{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", partner: true, stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", partner: false, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }]} />
+      <Overview {...maya} teams={[{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", name: null, shares: false, partner: true, stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", name: null, shares: false, partner: false, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }]} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -77,7 +77,7 @@ export const OnATeam: Story = {
 export const Fellow: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} />
+      <Overview {...maya} partnerNotice={{ since: "2027-03-02", named: true }} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -89,6 +89,8 @@ export const Fellow: Story = {
     const menu = within(canvas.getAllByRole("navigation", { name: "Your dashboard" })[0]!);
     await expect(menu.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/me", "/me/homework", "/me/ai-help", "/me/agent-logs", "/me/badges"]);
     await expect(menu.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    // What a partner sees of them is on the first page, and not only with their AI help.
+    await expect(canvas.getByText(/An EPL partner owns the model backend your key uses\. They can see your name/)).toBeVisible();
   },
 };
 
@@ -152,8 +154,8 @@ export const SeveralRoles: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Staff", "Instructor"]);
     await expect(canvas.getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
-    await expect(canvas.queryByRole("navigation", { name: "Your dashboard" })).toBeNull();
     await expect(canvas.getByRole("link", { name: "Flagged to share, Friday 3:00 PM (2)" })).toBeVisible();
+    await expect(canvas.queryByRole("navigation", { name: "Your dashboard" })).toBeNull();
   },
 };
 

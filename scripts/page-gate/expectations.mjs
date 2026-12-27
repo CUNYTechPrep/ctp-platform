@@ -41,7 +41,8 @@ const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
 export const PAGES = {
   "/": {
-    variants: [{ name: "home", path: "/", matrix: ALL_COMBOS, expect: everyone(page()) }],
+    // The sign-in, and there's no home page: a signed-in viewer is sent on to their dashboard.
+    variants: [{ name: "the start of the platform", path: "/", matrix: ALL_COMBOS, expect: { "signed-out": page(), fellow: redirect("/me"), partner: redirect("/me"), staff: redirect("/me") } }],
   },
   "/sign-in": {
     variants: [
@@ -75,6 +76,9 @@ export const PAGES = {
   "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
   "/me/badges": { variants: [{ name: "my badges", path: "/me/badges", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART }] },
+  // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
+  "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
+  "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
@@ -348,7 +352,7 @@ export const APIS = [
     path: "/api/auth/sign-in/magic-link",
     expect: everyone(status(400)),
   },
-  // The gate sends no form, so this ends on the sign-in page, or on the home page for someone who's signed in.
+  // The gate sends no form, so this ends on the sign-in page, or on the dashboard for someone who's signed in.
   { route: "/api/sign-in-link", method: "POST", path: "/api/sign-in-link", expect: everyone(status(303)) },
   {
     route: "/api/dev/outbox",
@@ -397,6 +401,18 @@ export const APIS = [
     route: "/api/me/badges",
     method: "PUT",
     path: "/api/me/badges",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/me/keys",
+    method: "POST",
+    path: "/api/me/keys",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/me/keys/off",
+    method: "POST",
+    path: "/api/me/keys/off",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
   {

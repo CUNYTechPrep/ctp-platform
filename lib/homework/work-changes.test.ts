@@ -86,3 +86,10 @@ it("reads back only what it kept", () => {
   for (const odd of [null, {}, { words: "", diagrams: [{}] }, { ...seen, diagrams: [{ ...seen.diagrams[0], pieces: [{ id: "a" }] }] }, { ...seen, diagrams: [{ ...seen.diagrams[0], arrows: [{ source: 1 }] }] }]) expect(isSeenWork(odd)).toBe(false);
   for (const odd of ["Added", [1], ["x".repeat(MAX_CHANGE_CHARS + 1)], Array(MAX_CHANGES + 2).fill("a")]) expect(isChanges(odd)).toBe(false);
 });
+
+it("says what a new diagram is for, and when an empty one becomes the other type", () => {
+  const typed = (type: "tables" | "system") => ({ type, nodes: [], edges: [] });
+  expect(workChanges(seeWork(drawn(typed("tables"))), seeWork(drawn(typed("tables"), typed("system"))))).toEqual(["Added Diagram 2, for a system"]);
+  expect(workChanges(seeWork(drawn(typed("tables"))), seeWork(drawn(typed("system"))))).toEqual(["It's for a system now"]);
+  expect(workChanges(seeWork(drawn({ nodes: [], edges: [] })), seeWork(drawn(typed("system"))))).toEqual([]);
+});
