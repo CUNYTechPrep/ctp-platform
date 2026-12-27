@@ -2,7 +2,7 @@
 // client from withDb(); nothing here caches a client.
 
 import type { PrismaClient } from "../../generated/prisma/client";
-import { SENDER, senderMayGive } from "../admin/scope";
+import { GRANT, SENDER, senderMayGive } from "../admin/scope";
 import type { Role } from "../roles";
 import type { UserStatus } from "./policy";
 
@@ -99,10 +99,9 @@ export async function findOpenInvitation(
       OR: matches,
     },
     orderBy: { createdAt: "asc" },
-    select: { id: true, role: true, cohortId: true, organizationId: true, invitedBy: SENDER },
+    select: { id: true, ...GRANT, cohortId: true, organizationId: true, invitedBy: SENDER },
   });
   const found = open.find(senderMayGive);
   if (!found) return null;
-  const { invitedBy: _, ...invitation } = found;
-  return invitation;
+  return { id: found.id, role: found.role, cohortId: found.cohortId, organizationId: found.organizationId };
 }

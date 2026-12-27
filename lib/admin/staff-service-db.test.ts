@@ -10,7 +10,8 @@ import { createAdapter } from "../db";
 import { permissionsOf, storedAccess, type StaffAccess, type StaffRole, type TrackName, type Who } from "../permissions";
 import type { Role } from "../roles";
 import { changeRoles, loadWho } from "./roles";
-import { badgeRefusal, keyRefusal, NOT_THEIRS, OTHER_TRACK, routerKeyRefusal } from "./scope";
+import { badgeRefusal } from "./managers";
+import { keyRefusal, NOT_THEIRS, OTHER_TRACK, routerKeyRefusal } from "./scope";
 import { changeStaffAccess } from "./staff-service";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 
@@ -54,7 +55,7 @@ afterAll(async () => {
 describe("whose fellow it is", () => {
   it("goes by every track they're in now, not one that's over, and nobody's track is anyone's", async () => {
     const [me, ds, none] = [await who("me"), await who("ds"), await who("new")];
-    const badges = async (someone: Who) => Object.fromEntries(await Promise.all(["web", "data", "moved", "none", "both"].map(async (name) => [name, (await badgeRefusal(db, someone, ids[name]!)) === null])));
+    const badges = async (someone: Who) => Object.fromEntries(await Promise.all(["web", "data", "moved", "none", "both"].map(async (name) => [name, (await badgeRefusal(db, { ...someone, teaches: [] }, ids[name]!)) === null])));
     expect(await badges(me)).toEqual({ web: true, data: false, moved: false, none: true, both: false });
     expect(await badges(ds)).toEqual({ web: false, data: true, moved: true, none: true, both: false });
     expect(await badges(none)).toEqual({ web: false, data: false, moved: false, none: false, both: false });

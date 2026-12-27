@@ -4,7 +4,7 @@ import { sectionsSchema } from "../homework/sections";
 import { currentWeek, dueAt } from "../homework/weeks";
 import { fakeSections } from "./fake-sections";
 
-const people = { fellows: ["a", "b", "c"], fridayTa: "f", tuesdayTa: "t", instructor: "i" };
+const people = { fellows: ["a", "b", "c"], fridayTas: ["f"], tuesdayTas: ["t"], instructors: ["i", "j"] };
 
 describe("fakeSections", () => {
   it.each(["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"])("has week 2 open on %s, due on the right weekday", (day) => {
@@ -29,6 +29,6 @@ describe("fakeSections", () => {
 
   it("splits the fellows between the two sections", () => {
     const { sections } = fakeSections(people, new Date());
-    expect(sections.map(({ members }) => members.map(({ github }) => github))).toEqual([["a", "c", "f", "i"], ["b", "t", "i"]]);
+    expect(sections.map(({ members }) => members.map(({ github }) => github))).toEqual([["a", "c", "f", "i", "j"], ["b", "t", "i", "j"]]);
   });
 });

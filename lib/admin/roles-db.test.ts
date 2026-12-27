@@ -1,6 +1,7 @@
 // Changing somebody's roles, against the local Postgres. Everything it makes has a
 // per-run suffix and is removed at the end.
 
+import { NO_EXTRAS } from "../invitations/extras";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -143,7 +144,7 @@ describe("what somebody with two roles gets", () => {
 });
 
 describe("an invitation for someone who has an account", () => {
-  const invite = (values: { email?: string; githubLogin?: string }) => createInvitation(db, { actorId: staff, now: new Date(), findGitHub: async (name) => ({ ok: true, account: { id: `made-up-${name}`, login: name, name: null } }), values: { email: "", githubLogin: "", role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14, ...values } });
+  const invite = (values: { email?: string; githubLogin?: string }) => createInvitation(db, { actorId: staff, now: new Date(), findGitHub: async (name) => ({ ok: true, account: { id: `made-up-${name}`, login: name, name: null } }), values: { email: "", githubLogin: "", role: "MENTOR", cohortId: "", organizationId: "", expiresInDays: 14, ...NO_EXTRAS, ...values } });
 
   it("isn't made. The answer names the account, found by email or by GitHub login", async () => {
     const id = await make("known", "ALUMNI");

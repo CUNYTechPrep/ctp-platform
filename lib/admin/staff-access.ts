@@ -1,6 +1,6 @@
 // Who may change whose staff roles and permissions. Pure: the pages show it and the server decides by it.
 
-import { can, EXTRA_PERMISSIONS, fellowsOf, STAFF_ROLE_LABELS, STAFF_ROLES, staffOf, TRACK_LABELS, TRACKS, type Permission, type StaffAccess, type StaffRole, type TrackName, type Who } from "../permissions";
+import { can, EXTRA_PERMISSIONS, fellowsOf, keysFor, STAFF_ROLE_LABELS, STAFF_ROLES, staffOf, TRACK_LABELS, TRACKS, type Permission, type StaffAccess, type StaffRole, type TrackName, type Who } from "../permissions";
 
 type Item = StaffRole | Permission;
 const itemsOf = ({ staffRoles, extraPermissions }: StaffAccess): Item[] => [...staffRoles, ...extraPermissions];
@@ -21,7 +21,7 @@ export function accessInWords({ staffRoles, extraPermissions }: StaffAccess): st
 }
 
 /** What the staff of a track can give and take there. Not managing itself: only an Admin passes that on. */
-const ofTrack = (track: TrackName): Item[] => [track, fellowsOf(track)];
+const ofTrack = (track: TrackName): Item[] => [track, fellowsOf(track), keysFor(track)];
 
 export const NEEDS_SOMEONE_ELSE = "You can't give yourself more. Ask someone else.";
 export const LAST_ADMIN = "There has to be an Admin. Make someone else one first.";
@@ -45,4 +45,4 @@ export function accessProblem({ actor, from, to, isSelf, otherAdmins }: { actor:
 
 /** What someone has after they join or leave a track. Managing its staff is left as it is. */
 export const withTrack = ({ staffRoles, extraPermissions }: StaffAccess, track: TrackName) => tidyAccess({ staffRoles: [...staffRoles, track], extraPermissions });
-export const withoutTrack = ({ staffRoles, extraPermissions }: StaffAccess, track: TrackName) => tidyAccess({ staffRoles: staffRoles.filter((role) => role !== track), extraPermissions: extraPermissions.filter((permission) => permission !== fellowsOf(track)) });
+export const withoutTrack = ({ staffRoles, extraPermissions }: StaffAccess, track: TrackName) => tidyAccess({ staffRoles: staffRoles.filter((role) => role !== track), extraPermissions: extraPermissions.filter((permission) => permission !== fellowsOf(track) && permission !== keysFor(track)) });

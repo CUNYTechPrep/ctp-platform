@@ -4,11 +4,12 @@ import { z } from "zod";
 
 import type { Db } from "../auth/store";
 import { isOffCohort, isTeamOffCohort } from "../cohorts/partners";
-import { droppedOut, droppedOutAmong, isDroppedOut } from "../cohorts/dropped";
+import { droppedOut, droppedOutAmong, isDroppedOut, teachesOrHelps } from "../cohorts/dropped";
+import { placesThatCount, storedTeaching, TEACHING } from "../teaching";
 import { looksAfter, SEMESTER_NAME, semesterName } from "../semesters";
 import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
-import { can, fellowsOf, TRACKS, type Who } from "../permissions";
+import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
 import { ownedAccountOf, recordNewHolder } from "./backend-keys";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
@@ -39,7 +40,7 @@ const active = { status: "ACTIVE" } as const;
  * Who can get a key: fellows, staff, and whoever is a TA or an instructor now. Alumni, mentors and
  * partners can't by that role alone. It's the same rule as `inProgram` in lib/homework/access.ts.
  */
-export const canHaveKey = (now: Date) => ({ ...active, OR: [{ ...hasRole("FELLOW"), NOT: droppedOut(now) }, hasRole("STAFF"), { role: { not: null }, sectionMemberships: { some: looksAfter(now) } }] });
+export const canHaveKey = (now: Date) => ({ ...active, OR: [{ ...hasRole("FELLOW"), NOT: droppedOut(now) }, hasRole("STAFF"), teachesOrHelps(now)] });
 
 /** Everyone who can get a key, and whoever still has one from before. After them the teams, also without a key when the one who looks may give them one. */
 export async function listKeyHolders(db: Db, now = new Date(), who: Who | null = null): Promise<KeyHolder[]> {
@@ -47,14 +48,16 @@ export async function listKeyHolders(db: Db, now = new Date(), who: Who | null =
     db.user.findMany({
       where: { OR: [canHaveKey(now), { routerKeys: { some: {} } }] },
       orderBy: [{ name: "asc" }, { id: "asc" }],
-      select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true } }, cohortMemberships: fellowPlaces(now), sectionMemberships: { where: looksAfter(now), select: { role: true } } },
+      select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true } }, cohortMemberships: fellowPlaces(now), teachingTracks: TEACHING, sectionMemberships: { where: looksAfter(now), select: { role: true, section: { select: { semesterId: true, track: true } } } } },
     }),
     listTeams(db, who),
   ]);
   const dropped = await droppedOutAmong(db, rows.map(({ id }) => id), now);
-  const people = rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships: sections, ...user }): KeyHolder => {
+  const people = rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships, teachingTracks, ...user }): KeyHolder => {
     const roles = rolesOf(user);
-    const section = roles.length === 0 ? null : sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
+    // A section deleted while this reads can be gone already.
+    const sections = placesThatCount(sectionMemberships.filter(({ section: there }) => there), storedTeaching(roles, teachingTracks), ({ role, section: { semesterId, track } }) => ({ role, semesterId, track }));
+    const section = sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
     const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") && !dropped.has(id) ? "Fellow" : null));
     return { id, name, handle: githubLogin ?? email, as, mine: who !== null && mayHandleKeys(who, roles, cohortMemberships, now) === null, keys: routerKeys.map(({ routerId }) => routerId) };
   });
@@ -63,7 +66,7 @@ export async function listKeyHolders(db: Db, now = new Date(), who: Who | null =
 
 /** The newest cohort first. */
 async function listTeams(db: Db, who: Who | null): Promise<KeyHolder[]> {
-  const mine = TRACKS.filter((track) => who !== null && can(who, fellowsOf(track)));
+  const mine = TRACKS.filter((track) => who !== null && can(who, keysFor(track)));
   const rows = await db.team.findMany({
     where: { OR: [{ keys: { some: {} } }, { track: { in: mine } }] },
     orderBy: [{ cohort: { startsOn: { sort: "desc", nulls: "last" } } }, { cohort: { createdAt: "desc" } }, { semester: { term: "desc" } }, { name: "asc" }, { id: "asc" }],

@@ -10,7 +10,7 @@ import type { Role } from "../../generated/prisma-node/enums";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { keysOf, linkKey, linkKeySchema, listKeyHolders, type KeyKind } from "./router-keys";
-import { inSemester, twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router key tests (see .env)");
@@ -25,7 +25,7 @@ const rowOf = (routerId: string) => db.routerKey.findUnique({ where: { routerId 
 
 beforeAll(async () => {
   for (const [name, role] of [["staff", "STAFF"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["both", "STAFF"], ["alum", "ALUMNI"], ["mentor", "MENTOR"], ["partner", "EPL_PARTNER"], ["ta", "ALUMNI"], ["oldTa", "ALUMNI"]] as [keyof typeof people, Role][]) {
-    people[name] = (await db.user.create({ data: { name: `Key ${name} ${RUN}`, email: `key-${name}-${RUN}@ctp-test.example`, role, extraRoles: name === "both" ? ["FELLOW"] : [] } })).id;
+    people[name] = (await db.user.create({ data: { name: `Key ${name} ${RUN}`, email: `key-${name}-${RUN}@ctp-test.example`, role, extraRoles: name === "both" ? ["FELLOW"] : [], ...(name === "ta" || name === "oldTa" ? teaches("TA") : {}) } })).id;
   }
   const section = (name: "ta" | "oldTa", endsOn: Date) =>
     db.cohort.create({ data: { name: `${name} ${RUN}`, ...twoSemesters(`${name.toLowerCase()}-${RUN}`), endsOn, sections: { create: { semesterId: inSemester(`${name.toLowerCase()}-${RUN}`).semesterId, name: "Friday", slug: "friday", members: { create: { githubLogin: `${name.toLowerCase()}-${RUN}`, role: "TA", userId: people[name] } } } } } });

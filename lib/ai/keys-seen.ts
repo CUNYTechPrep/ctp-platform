@@ -2,7 +2,7 @@
 // the ones they handle: of the fellows and teams they look after, and with keys.staff those of staff and of nobody.
 // The pages use this on the server, so the others never reach the browser.
 
-import { can, fellowsOf, TRACKS, type Who } from "../permissions";
+import { can, keysFor, TRACKS, type Who } from "../permissions";
 import type { CodeUse } from "./code-use";
 import type { KeyHolder } from "./key-owner";
 import type { RouterUsage } from "./router-usage";
@@ -11,7 +11,7 @@ export type KeysSeen = { /** Whether that's every key. */ all: boolean; /** What
 
 /** Only right for someone whose keys are all of one track, or of both. A single permission can give someone others. */
 function calledBy(who: Who): string {
-  const tracks = TRACKS.filter((track) => can(who, fellowsOf(track))).length;
+  const tracks = TRACKS.filter((track) => can(who, keysFor(track))).length;
   return can(who, "keys.staff") || tracks === 0 ? "the keys you manage" : tracks === 1 ? "your track's keys" : "your tracks' keys";
 }
 

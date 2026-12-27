@@ -29,7 +29,7 @@ import { dropFellow, undoDrop } from "./drop";
 import { fellowsOfPartner } from "./partners";
 import { finishCohort } from "./close";
 import { listCohorts, loadCohort, setMember, setTrack } from "./service";
-import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters, withTracks, nowTeaches } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -42,7 +42,7 @@ const now = new Date("2027-03-10T17:00:00Z");
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
 let cohortId = "";
 let other = "";
-let friday = { id: "", name: "", slug: "", cohortId: "", semesterId: "" };
+let friday = { id: "", name: "", slug: "", cohortId: "", semesterId: "", track: "WEB_DEV" as const, mayAnswer: true };
 let submissionId = "";
 
 /** The keys as the router has them. Asking for one in `broken` gets no clear answer. */
@@ -80,6 +80,7 @@ beforeAll(async () => {
   await make("manager", "STAFF", ["COHORT_MANAGER"]);
   await make("web", "STAFF", ["WEB_DEV"]);
   for (const name of ["ana", "bo", "helper", "moved"]) await make(name, "FELLOW");
+  await db.user.update({ where: { id: ids.helper! }, data: nowTeaches("TA") });
   await make("both", "ALUMNI", [], ["FELLOW"]);
   await make("pat", "EPL_PARTNER");
   const cohort = (name: string) => db.cohort.create({ data: { name: `${name} ${RUN}`, ...twoSemesters(`${name}-${RUN}`) } });
@@ -89,7 +90,7 @@ beforeAll(async () => {
   await saveSections(db, file());
   for (const name of ["ana", "bo", "helper", "ta"].filter((each) => ids[each])) await viewer(name);
   const section = await db.section.findFirstOrThrow({ where: { cohortId } });
-  friday = { id: section.id, name: section.name, slug: section.slug, ...inSemester(cohortId) };
+  friday = { id: section.id, name: section.name, slug: section.slug, track: "WEB_DEV", mayAnswer: true, ...inSemester(cohortId) };
   const item = await db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 1, position: 1, slug: "names", kind: "WRITING", sheetHeading: "names", versions: { create: { number: 1, title: "Names", prompt: "Say it", contentHash: "names", publishedAt: new Date("2027-02-01") } } }, include: { versions: true } });
   const open = await db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 2, position: 1, slug: "open", kind: "WRITING", sheetHeading: "open", versions: { create: { number: 1, title: "Open", prompt: "Say it", contentHash: "open", publishedAt: new Date("2027-02-01") } } } });
   expect(open.id).toBeTruthy();
@@ -173,7 +174,7 @@ describe("while someone is dropped", () => {
     expect(feed!.items).toHaveLength(1);
     expect(await loadAgentLogs(db, feed, ids.ana!, now)).toBeNull();
     expect(await hasHelpUse(db, await reader("ana"), ids.ana!, now)).toBe(false);
-    expect(canReadSubmission(mine, { userId: ids.ana!, authorClosed: false, semesterId: inSemester(cohortId).semesterId, sectionId: null, authorSections: [] })).toBe(true);
+    expect(canReadSubmission(mine, { userId: ids.ana!, authorClosed: false, semesterId: inSemester(cohortId).semesterId, track: "WEB_DEV", sectionId: null, authorSections: [] })).toBe(true);
   });
 
   it("they aren't on the lists of the class, and their TA can still read their work", async () => {

@@ -1,6 +1,7 @@
 // Removing an account, against the local Postgres and a made-up router. Everything it
 // makes has a per-run suffix and is removed at the end.
 
+import { NO_EXTRAS } from "../invitations/extras";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +31,7 @@ import { listPeople } from "./people";
 import { removeAccount } from "./remove-account";
 import { changeRoles } from "./roles";
 import { EVERY_STAFF_ACCESS } from "../permissions";
-import { inSemester, twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters, nowTeaches } from "../dev-data/test-cohort";
 
 const ADMIN = { roles: ["STAFF" as const], ...EVERY_STAFF_ACCESS };
 const url = process.env.DATABASE_URL;
@@ -199,7 +200,7 @@ describe("a closed account", () => {
   const work: Record<string, string> = {};
   const pictures = memoryAvatarStore();
   const AVATAR = "avatars/made-up.png";
-  const totals = async () => ({ platform: await loadPlatformTokens(db, ADMIN, 7, LATER), homework: await loadHomeworkTokens(db, [cohortId]) });
+  const totals = async () => ({ platform: await loadPlatformTokens(db, ADMIN, 7, LATER), homework: await loadHomeworkTokens(db, [{ semesterId: inSemester(cohortId).semesterId, track: "WEB_DEV" }]) });
   let before: Awaited<ReturnType<typeof totals>>;
   let publicId = "";
   const sectionsFile = () =>
@@ -218,6 +219,8 @@ describe("a closed account", () => {
   beforeAll(async () => {
     await make("ana", "FELLOW", { extraRoles: ["ALUMNI"] });
     for (const name of ["ben", "ta", "teacher", "mentor"]) await make(name, name === "ben" ? "FELLOW" : name === "teacher" ? "STAFF" : "MENTOR");
+    await db.user.update({ where: { id: ids.ta! }, data: nowTeaches("TA") });
+    await db.user.update({ where: { id: ids.teacher! }, data: nowTeaches("INSTRUCTOR") });
     const ana = ids.ana!;
     publicId = (await db.profile.update({ where: { userId: ana }, data: { avatarKey: AVATAR } })).publicId;
     await pictures.put(AVATAR, new Uint8Array([1]), "image/png");
@@ -297,7 +300,7 @@ describe("a closed account", () => {
   });
 
   it("isn't invited again, and gets no role, badge or section", async () => {
-    const values = { role: "MENTOR" as const, cohortId: "", organizationId: "", expiresInDays: 14 };
+    const values = { role: "MENTOR" as const, cohortId: "", organizationId: "", expiresInDays: 14, ...NO_EXTRAS };
     for (const target of [{ email: mail("ana"), githubLogin: "" }, { email: "", githubLogin: login("ana") }, { email: mail("ben"), githubLogin: login("ana") }]) {
       const result = await createInvitation(db, { actorId: ids.staff!, values: { ...values, ...target }, now: NOW, findGitHub: async (name) => ({ ok: true, account: { id: `made-up-${name}`, login: name, name: null } }) });
       expect(result).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("account was removed") });
@@ -309,7 +312,7 @@ describe("a closed account", () => {
     expect(await upload((looked as { seen: string }).seen)).toMatchObject({ ok: true, saved: true });
     expect(await changeRoles(db, { actorId: ids.staff!, userId: ids.ana!, from: ["FELLOW", "ALUMNI"], to: ["STAFF"], source: "admin" })).toMatchObject({ ok: false, status: 409 });
     expect(await changeBadge(db, { actorId: ids.staff!, userId: ids.ana!, change: { kind: "TPM", give: true } })).toMatchObject({ ok: false, status: 409 });
-    expect(await saveSections(db, sectionsFile())).toEqual({ ok: true, leftOut: [login("ana")], dropped: [], lookedUp: [] });
+    expect(await saveSections(db, sectionsFile())).toEqual({ ok: true, leftOut: [login("ana")], dropped: [], lookedUp: [], withoutRole: [] });
     expect(await db.sectionMember.count({ where: { githubLogin: login("ana") } })).toBe(0);
     expect(await db.cohortMembership.count({ where: { userId: ids.ana! } })).toBe(0);
   });
@@ -317,7 +320,7 @@ describe("a closed account", () => {
   it("is in no list or picker, and has no profile page", async () => {
     expect(await findProfile(db, publicId)).toBeNull();
     expect((await listDirectory(db, { userId: ids.staff!, roles: ["STAFF"] }, { q: `ana ${RUN}` })).rows).toEqual([]);
-    expect((await listBadgeHolders(db, { q: `ana ${RUN}` })).rows).toEqual([]);
+    expect((await listBadgeHolders(db, { q: `ana ${RUN}`, manager: { ...ADMIN, teaches: [] } })).rows).toEqual([]);
     expect(JSON.stringify(await loadHelpers(db, inSemester(cohortId), ids.ben!))).not.toContain(`ana ${RUN}`);
     expect((await listPeople(db, { q: `ana ${RUN}` })).rows).toEqual([]);
     expect((await listPeople(db, { q: `ana ${RUN}`, closed: true })).rows).toMatchObject([{ id: ids.ana, status: "CLOSED" }]);
