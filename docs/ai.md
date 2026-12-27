@@ -194,6 +194,8 @@ create-only token, and links the new key to them. Somebody can have more than on
   and the last day (null for none). If that can't be written, no key is made. Then `router_key.created`, with the
   key's id and the end the router gave it, or `router_key.create_refused`. Without one of those, the answer was
   unclear, or the database stopped. Staff still get a key that was made, and see what's missing
+- One owner gets one new key at a time, whoever asks. Before `create_asked` is written, `notNow()` looks for a key that's still being made
+- A key that didn't get the limits of their other ones is turned off again, and nobody sees it. When that fails too, staff see its name in the router
 - Fellows, staff, and TAs and instructors of a cohort that's still going can have a key. Nobody else can, and
   the server checks it (`lib/ai/router-keys.ts`)
 - The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
@@ -225,6 +227,8 @@ create-only token, and links the new key to them. Somebody can have more than on
 - **Turning one off** is `POST /api/me/keys/off`, with our UUID. The router's id never goes to the page
 - They pick a name, which staff see too. The router never gets it. Removing the account takes the names away
 - Refusals don't say which backend is full or by how much. That's for staff
+- **A key that shares can't go to someone else.** `sharedRefusal()` asks the router at that moment, and not the list that pages keep for a minute.
+  When the router doesn't answer, or doesn't list the key, it stays where it is. One that's not in the list can still be taken off its owner
 - A key that shares its limits also uses the backend of the first one, so `backend_keys` gets a row for it. When staff move one, all of them move
 - When you count money, count each set of limits once: `perLimits()` in `lib/ai/code-use.ts`
 
