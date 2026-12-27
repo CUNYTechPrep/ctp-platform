@@ -258,13 +258,13 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
     if (person.cohort) {
       const cohortId = cohortIds[person.cohort.slug];
       const data = { role: Role[person.cohort.role] };
-      const { track, fallTrack = track } = waiting.has(person.email) ? { track: null } : person.cohort;
+      const { track, fallTrack = track, undecided } = waiting.has(person.email) ? { track: null } : person.cohort;
       const { id } = await db.cohortMembership.upsert({
         where: { userId_cohortId: { userId: user.id, cohortId } },
         update: data,
         create: { userId: user.id, cohortId, ...data, droppedAt: person.email === dropped ? new Date() : null },
       });
-      await seedTracks(id, cohortId, { FALL: fallTrack && Track[fallTrack], SPRING: track && Track[track] });
+      await seedTracks(id, cohortId, { FALL: fallTrack && Track[fallTrack], SPRING: undecided || !track ? null : Track[track] });
     }
 
     if (person.organization) {
