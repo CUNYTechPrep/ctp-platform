@@ -847,12 +847,14 @@ model Section {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  cohort        Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  semester      Semester        @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  cohort        Cohort                @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester      Semester              @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
   members       SectionMember[]
   classSessions ClassSession[]
   homeworkItems HomeworkItem[]
   teams         Team[]
+  homeworkDates HomeworkDate[]
+  publications  HomeworkPublication[]
 
   @@unique([semesterId, slug])
   @@index([cohortId])
@@ -944,6 +946,7 @@ model HomeworkItem {
   drawingAsks DrawingAsk[]
   voiceUses   VoiceUse[]
   chat        ChatMessage[]
+  dates       HomeworkDate[]
 
   @@unique([semesterId, slug])
   @@index([semesterId, week])
@@ -972,19 +975,60 @@ model HomeworkVersion {
   interviewerOn Boolean       @default(false)
   /// Hash of the imported files, so an unchanged problem gets no new version.
   contentHash   String
-  /// Null until an instructor publishes it. Fellows never see an unpublished version.
+  /// Published by hand for every section. For one section it's in homework_publications, and most
+  /// homework goes out by itself. lib/homework/out.ts decides what's out, so don't ask this column.
   publishedAt   DateTime?
   createdAt     DateTime      @default(now())
 
-  item        HomeworkItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  starters    StarterCode[]
-  testCases   TestCase[]
-  staffNotes  HomeworkStaffNotes?
-  submissions Submission[]
+  item         HomeworkItem          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  starters     StarterCode[]
+  testCases    TestCase[]
+  staffNotes   HomeworkStaffNotes?
+  submissions  Submission[]
+  publications HomeworkPublication[]
 
   @@unique([itemId, number])
   @@index([itemId, publishedAt])
   @@map("homework_versions")
+}
+
+/// When homework goes out in a section, in place of the start of that week's class.
+/// It's about a whole week or about one item, and the one about the item counts more.
+model HomeworkDate {
+  id        String    @id @default(cuid())
+  sectionId String
+  /// This or itemId, never both. The database checks it.
+  week      Int?
+  itemId    String?
+  /// It waits until an instructor picks a time or publishes it.
+  held      Boolean   @default(false)
+  /// Null when it's held, and only then.
+  goesOutAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  section Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  item    HomeworkItem? @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, week])
+  @@unique([sectionId, itemId])
+  @@index([itemId])
+  @@map("homework_dates")
+}
+
+/// A version that's out in a section, because an instructor published it there, or because it went
+/// out by itself and the date changed afterwards. What's out stays out.
+model HomeworkPublication {
+  versionId   String
+  sectionId   String
+  publishedAt DateTime
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  section Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@id([versionId, sectionId])
+  @@index([sectionId])
+  @@map("homework_publications")
 }
 
 /// The partial solution, one per language.

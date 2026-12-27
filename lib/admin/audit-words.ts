@@ -10,6 +10,7 @@ import { ENVIRONMENT_LABELS } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
+import { formatClassTime } from "../homework/weeks";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
@@ -109,6 +110,11 @@ const several = (label: string, names: ReadonlyMap<string, string>, ids: string[
 const invitation = (about: About) => [...detail("Role", roles(about.fields, "role")), ...places(about)];
 const version = ({ fields }: About) => detail("Version", numberIn(fields, "version")?.toString());
 const homework = ({ fields, names }: About) => detail("Homework", nameOf(names.items, textIn(fields, "itemId"), "One that's gone"));
+const goesOut = (about: About) => {
+  const when = textIn(about.fields, "when");
+  const time = when !== null && when !== "hold" && when !== "usual" && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null;
+  return [...detail("Week", numberIn(about.fields, "week")?.toString()), ...homework(about), ...detail("Goes out", when === "hold" ? "Held back" : when === "usual" ? "At the usual time" : time)];
+};
 const section = ({ fields, names }: About) => detail("Section", nameOf(names.sections, textIn(fields, "sectionId"), "One that's gone"));
 const prep = ({ fields }: About) => detail("Interview prep", fields.interviewPrep === true ? "Yes" : fields.interviewPrep === false ? "No" : null);
 const sectionRole = (fields: Fields, name: string) => wordFrom(SECTION_ROLES, textIn(fields, name));
@@ -255,7 +261,8 @@ const WORDS: Record<string, Words> = {
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
-  "homework.published": { say: did("published"), details: version, nobody: "The platform or someone whose account is gone" },
+  "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
+  "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
   "excuse.approved": { say: ({ target }) => [" excused ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "excuse.declined": { say: ({ target }) => [" didn't excuse ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },

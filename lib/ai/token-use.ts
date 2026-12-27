@@ -2,6 +2,7 @@
 // reply. What anyone wrote isn't in the database, and nothing here says what
 // a request was about.
 
+import { titlesFor } from "../homework/out";
 import type { Db } from "../auth/store";
 import { useSeenOf } from "../admin/scope";
 import type { TrackName, Who } from "../permissions";
@@ -32,10 +33,11 @@ const SUMS = `count(*)::int AS requests, sum("tokensIn")::float8 AS "tokensIn", 
 const toUsed = ({ requests, tokensIn, tokensOut, tokensCached, tokensStored, cachedOf, people }: Used): Used => ({ requests, tokensIn, tokensOut, tokensCached, tokensStored, cachedOf, people });
 const mostFirst = <T extends { used: Used }>(rows: T[]) => rows.sort((a, b) => total(b.used) - total(a.used));
 
-/** `published` leaves out the title of a draft, for fellows. */
-export async function titlesOf(db: Db, ids: string[], published = false) {
-  const items = await db.homeworkItem.findMany({ where: { id: { in: ids } }, select: { id: true, week: true, position: true, versions: { where: published ? { publishedAt: { not: null } } : {}, orderBy: { number: "desc" }, take: 1, select: { title: true } } } });
-  return new Map(items.map(({ id, week, position, versions }) => [id, { week, position, title: versions[0]?.title ?? "Untitled" }]));
+/** With `userId`, only what's out for that person, so a fellow never sees the title of a draft. */
+export async function titlesOf(db: Db, ids: string[], userId: string | null = null) {
+  const items = await db.homeworkItem.findMany({ where: { id: { in: ids } }, select: { id: true, week: true, position: true, versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } });
+  const shown = userId === null ? null : await titlesFor(db, userId, ids, new Date());
+  return new Map(items.map(({ id, week, position, versions }) => [id, { week, position, title: (shown ? shown(id) : versions[0]?.title) ?? "Untitled" }]));
 }
 
 const NOTHING: Used = { requests: 0, tokensIn: 0, tokensOut: 0, tokensCached: null, tokensStored: null, cachedOf: 0, people: 0 };
@@ -94,7 +96,7 @@ async function countHomework(db: Db, where: readonly { semesterId: string; track
     SELECT GROUPING(feature)::int AS by, feature, "itemId", ${SUMS}
     FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, where?.map(({ semesterId, track }) => (track ? `${semesterId} ${track}` : semesterId)) ?? null, userId);
   const items = rows.filter(({ by }) => by === 1);
-  const titles = await titlesOf(db, items.map(({ itemId }) => itemId!), userId !== null);
+  const titles = await titlesOf(db, items.map(({ itemId }) => itemId!), userId);
   const place = ({ itemId }: Row) => titles.get(itemId!)!;
   return items
     .sort((a, b) => place(a).week - place(b).week || place(a).position - place(b).position)

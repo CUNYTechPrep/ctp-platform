@@ -1,11 +1,12 @@
 // Saves checked problems as draft versions. All of them or none: one transaction.
-// Nothing here publishes, so an import never changes what a fellow sees.
+// Nothing here publishes, so an import never changes what a fellow sees now. A draft goes out at its time (out.ts).
 
 import { createHash } from "node:crypto";
 
 import type { Db } from "../auth/store";
 import { lockCohort, LONG_WRITE } from "./long-write";
 import type { TrackName } from "../permissions";
+import { loadOutPerSection } from "./out";
 import type { ParsedProblem } from "./problem-files";
 import { writeAudit } from "../admin/write-audit";
 
@@ -39,7 +40,7 @@ function pairProblem(first: InPair, second: InPair): string | null {
   return null;
 }
 
-export async function importProblems(db: Db, problems: ParsedProblem[]): Promise<ImportResult> {
+export async function importProblems(db: Db, problems: ParsedProblem[], now = new Date()): Promise<ImportResult> {
   const errors: string[] = [];
   const semesters = new Map((await db.semester.findMany({ where: { slug: { in: problems.map((p) => p.semesterSlug) } }, include: { sections: true } })).map((semester) => [semester.slug, semester]));
   for (const problem of problems) {
@@ -66,9 +67,10 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
           where: { semesterId_slug: { semesterId: semester.id, slug: problem.slug } },
           include: { opensAfter: { select: { slug: true } }, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
         });
-        const published = existing?.versions.some(({ publishedAt }) => publishedAt !== null) ?? false;
+        // Out in one section is enough: from then on it has to stay the same homework for everyone.
+        const published = existing !== null && (existing.versions.some(({ publishedAt }) => publishedAt !== null) || (await loadOutPerSection(tx, existing.id, now)).some(({ out }) => out !== null));
         if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter)) {
-          throw new ImportRefused(`${problem.slug} is already published in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after or who gets it.`);
+          throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after or who gets it.`);
         }
         const latest = existing?.versions[0];
         if (latest?.contentHash === hash) {

@@ -5,6 +5,7 @@
 import type { Db } from "../auth/store";
 import { canAnswerFor, type HomeworkPlace, type HomeworkViewer } from "./access";
 import { openTo } from "./fellow";
+import { loadOut } from "./out";
 import { lockFellow } from "./hints";
 import { writeAudit } from "../admin/write-audit";
 
@@ -18,7 +19,8 @@ export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, rea
   return db.$transaction(async (tx) => {
     // Turning in takes the same lock, so a reason can't be left on work that's in.
     await lockFellow(tx, userId);
-    const item = await tx.homeworkItem.findFirst({ where: { ...openTo(place, userId), id: itemId }, select: { submissions: { where: { userId }, select: { status: true } } } });
+    const out = await loadOut(tx, place, now, { id: itemId });
+    const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId }] }, select: { submissions: { where: { userId }, select: { status: true } } } });
     if (!item) return "missing";
     if (item.submissions[0]?.status === "SUBMITTED") return "turned-in";
     const asked = { reason, status: "ASKED", askedAt: now, decidedById: null, decidedAt: null } as const;

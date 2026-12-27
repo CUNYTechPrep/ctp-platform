@@ -23,6 +23,27 @@ export function formatClassTime(date: Date): string {
   return DUE.format(date).replace(/\u202f/g, " ");
 }
 
+const PARTS = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** What a date and time box shows for a moment: the clock in New York, as "2027-02-05T15:00". */
+export function toNewYorkClock(date: Date): string {
+  const part = Object.fromEntries(PARTS.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${part.year}-${part.month}-${part.day}T${part.hour}:${part.minute}`;
+}
+
+/**
+ * The moment of a time on the clock in New York. Null for something else, and for the hour that's
+ * skipped in March. The hour that comes twice in November is the first one.
+ */
+export function fromNewYorkClock(clock: string): Date | null {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(clock)) return null;
+  for (const hours of [4, 5]) {
+    const date = new Date(Date.parse(`${clock}Z`) + hours * 60 * 60 * 1000);
+    if (!Number.isNaN(date.getTime()) && toNewYorkClock(date) === clock) return date;
+  }
+  return null;
+}
+
 /** The week in an address, or null when it isn't a plain number. */
 export function weekParam(value: string): number | null {
   return /^[1-9]\d?$/.test(value) ? Number(value) : null;

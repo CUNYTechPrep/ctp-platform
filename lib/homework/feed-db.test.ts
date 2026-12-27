@@ -173,6 +173,8 @@ describe("what's still to do", () => {
     const add = (slug: string, rest: { opensAfterId?: string; interviewPrep?: boolean }, publishedAt: Date | null) =>
       db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 1, position: 9, slug, kind: "CODE", sheetHeading: slug, ...rest, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt } } } });
     const added = [await add("part-2", { opensAfterId: items.code!.id }, day(1)), await add("prep", { interviewPrep: true }, day(1)), await add("draft", {}, null)];
+    // Without this it would go out with the class of week 1.
+    await db.homeworkDate.createMany({ data: (await db.section.findMany({ where: { cohortId }, select: { id: true } })).map(({ id }) => ({ sectionId: id, itemId: added[2]!.id, held: true })) });
     try {
       for (const reader of ["ana", "teacher"]) expect(await todo(reader)).toEqual(["code: past-due", "design: past-due", "entry: past-due", "other: past-due", "friday-only: past-due"]);
       await submit("code", day(3));
