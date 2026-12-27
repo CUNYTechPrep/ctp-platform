@@ -17,10 +17,12 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `use.everyone` | See what everyone used, whatever their track |
 | `audit.view` | Read the audit log of the tracks and cohorts they manage |
 | `audit.all` | Read the whole audit log |
-| `web_dev.fellows` | Manage web dev fellows: badges, router keys, tracks and teams |
-| `web_dev.staff` | Manage web dev staff |
-| `data_science.fellows` | Manage data science fellows: badges, router keys, tracks and teams |
-| `data_science.staff` | Manage data science staff |
+| `web_dev.fellows` | Manage web dev fellows: badges, tracks and teams |
+| `web_dev.keys` | Create, link and stop the router keys of web dev fellows and teams |
+| `web_dev.staff` | Manage web dev staff, instructors and TAs |
+| `data_science.fellows` | Manage data science fellows: badges, tracks and teams |
+| `data_science.keys` | Create, link and stop the router keys of data science fellows and teams |
+| `data_science.staff` | Manage data science staff, instructors and TAs |
 | `staff.manage` | Make someone staff, and give or take staff roles and permissions |
 | `keys.staff` | Create, link and stop the router keys of staff, and of nobody in particular |
 | `billing.view` | See the billing report: what Workers AI and the calls to Anthropic cost |
@@ -46,16 +48,37 @@ every profile. The rest comes from their **staff roles**, which add up:
 - **The billing report** ([billing.md](billing.md)) can be added to one person on its own. It has sums for whole accounts, and nothing about one person
 - **Nobody gives themselves more**, and there's always an Admin. Anyone can give up something of their own
 - **Someone with `web_dev.staff` or `data_science.staff`** adds and removes that track's staff on `/admin/tracks/web-dev` or `/admin/tracks/data-science`, and can't pass that on
-- **An invitation** gives its role only while whoever sent it could still give that role. Staff see on `/admin/invitations` when one doesn't work anymore
+- **An invitation** gives what it says only while whoever sent it could still give all of it. Staff see on `/admin/invitations` when one doesn't work anymore
+- **An invitation for staff** can come with staff roles and single permissions, and only an Admin picks those. It can change until it's accepted, and whoever changed it last counts as its sender. The email and the page before sign-in only say "Staff"
 - **Only staff see staff roles.** They're in a table of their own, `staff_access`, which counts only with the Staff role. To everyone else it's "Staff". Don't send them to a page that others can open
-- **Someone new on staff** has no staff roles until an Admin picks them. The first staff, from `BOOTSTRAP_STAFF_GITHUB_LOGINS`, get Admin and both tracks
+- **Someone new on staff** has only the staff roles from their invitation, or none until an Admin picks them. The first staff, from `BOOTSTRAP_STAFF_GITHUB_LOGINS`, get Admin and both tracks
+
+## Instructors and TAs
+
+`INSTRUCTOR` and `TA` are account roles, next to `STAFF`. They have no permissions. What they open takes two things at once:
+
+1. The role in a track: `teaching_tracks` has the tracks, and it counts only with the role (`lib/teaching.ts`).
+2. A place in a section of that track, in the semester that's running.
+
+| | Instructor | TA |
+| --- | --- | --- |
+| Homework ([homework.md](homework.md#who-sees-what)) | Every section of the track, and publishes | Reads every section of the track, and answers in their own |
+| Badges and teams | Of the fellows they teach now, on `/teaching/badges` and `/teaching/teams` | no |
+| Router keys | Their own. Sees that a team has a key, and if it's on | Their own |
+| Admin pages, the list of accounts, private profiles | no | no |
+
+- **Who makes someone one:** whoever has `web_dev.staff` or `data_science.staff`, for that track (`lib/admin/teaching.ts`). `people.others` isn't enough. Nobody gives it to themselves
+- **The sections file gives no role.** A place without the role opens nothing, and the script and the track page say who still needs it
+- **A fellow** in the same semester and track has no place that counts as a TA or an instructor, so they never see classmates' work
+- **What an instructor may change** is asked in `lib/admin/managers.ts`: `managesFellow()` and `managesTeams()`. Every route that changes something asks it
+- **Someone who is staff too** has both, and each check looks at its own
 
 ## Taking someone off staff
 
 Take away the tick at Staff, under **Change** on `/admin/people`. It first shows what they lose, and then takes all of it in one step:
 staff roles and permissions, sections they look after, router keys (turned off for good), model backends they own, and open invitations they
 sent. `lib/admin/take-off-staff.ts` is the only code that takes the Staff role away. When the router doesn't confirm a key, they
-stay on staff, and running it again goes on from there. Removing an account ends the same things.
+stay on staff, and running it again goes on from there. Someone who stays an instructor or a TA keeps those sections and their own keys. Removing an account ends the same things.
 
 ## When there's no Admin
 
@@ -72,7 +95,8 @@ If nobody on staff can sign in at all, use the [bootstrap list](auth.md#bootstra
 
 - **A page:** `await requirePermission("/admin/audit", "audit.view")`. Signed-out visitors go to the sign-in page, and everyone else gets a 403
 - **A route:** `withPermission(request, TRACK_FELLOWS, async ({ db, actorId, who }) => ...)` in `lib/admin/staff-request.ts`. Any one of a list is enough to come in. It also checks that the request came from our own pages
-- **For one person, invitation or key:** ask `lib/admin/scope.ts`, like `badgeRefusal(db, who, userId)`. Coming in isn't enough
+- **A route that instructors use too:** `withManager(request, ...)`, and then `badgeRefusal(db, manager, userId)` or `managesTeams()`
+- **For one person, invitation or key:** ask `lib/admin/scope.ts`, like `keyRefusal(db, who, userId)`. Coming in isn't enough
 - **Anywhere else:** `can(user, "router.limits")`, for example to leave out a button. Hiding a button is never the check
 - **A change to someone else's account:** `lockFor(tx, PEOPLE_PERMISSIONS, actorId, ids)` looks again inside the transaction, because someone may have just lost it. These changes wait for each other. If you also need the `router_keys` lock, take that one first
 
@@ -87,5 +111,5 @@ that looks for `"STAFF"` to decide what someone may do.
 
 ## What this isn't for
 
-- **Homework** goes by section: fellow, TA or instructor ([homework.md](homework.md#who-sees-what)). The homework pages under `/admin` and publishing use that. Importing problems has a token of its own
+- **Homework** goes by section and track: fellow, TA or instructor ([homework.md](homework.md#who-sees-what)). The homework pages under `/admin` and publishing use that. Importing problems has a token of its own
 - **A model backend of someone on staff or of a partner** goes by who its owner is, also for an Admin ([ai.md](ai.md#the-model-backends))

@@ -9,7 +9,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 | What the browser may send | `lib/teams/teams.ts` |
 | Tables | `teams`, `team_members`, `team_partners`, `router_keys.teamId`, `router_keys.environment` |
 
-- **Who changes them:** the staff of the team's track. Whoever can open the cohort reads them, without the keys
+- **Who changes them:** the staff of the team's track, and its instructors while its semester is running, on `/teaching/teams`. Whoever can open the cohort reads them, without the keys
 - **Who can be on one:** a fellow or an alum of the cohort who's in the team's track that semester and wasn't dropped. More than one team is fine, and more than five people only gets a note
 - **The semester:** it's picked when the team is added, and doesn't change. When the semester is past, the same staff still see the team and its keys
 - **Taking someone off** asks first, with their name and the team's

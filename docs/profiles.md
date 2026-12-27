@@ -104,8 +104,8 @@ The fellow's homework and AI help, for the people who look after them. `lib/peop
 
 | Reader | Homework | AI help |
 | --- | --- | --- |
-| Their TA, and the instructors of their cohort | yes | no |
-| The staff of their track, and Admins | only as their TA or instructor | yes |
+| The TAs and the instructors of their track | yes | no |
+| The staff of their track, and Admins | only when they also teach it | yes |
 | The fellow | on their dashboard, where the page sends them | on their dashboard |
 | Anyone else | 404 | 404 |
 
