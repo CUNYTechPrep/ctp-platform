@@ -4,9 +4,7 @@ import { randomUUID } from "node:crypto";
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { permissionsOf, storedAccess, type StaffAccess, type StaffRole, type TrackName, type Who } from "../permissions";
 import type { Role } from "../roles";
 import { changeRoles, loadWho } from "./roles";
@@ -17,8 +15,8 @@ import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const ids: Record<string, string> = {};
 const has = (...staffRoles: StaffRole[]): StaffAccess => ({ staffRoles, extraPermissions: [] });

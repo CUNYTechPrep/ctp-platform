@@ -87,6 +87,20 @@ export function magicLinkSendError(error: unknown, log: (line: string) => void =
   return new APIError(refusal.status, { code: refusal.code, message: refusal.message });
 }
 
+const GIVES_BACK = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "create", "update", "upsert", "delete"]);
+/**
+ * Better Auth reads whole accounts, and has no way to name a field. So its own queries on them ask for the email. It's the
+ * same connection, and nobody else gets this client. Sessions, sign-in accounts and links have no fields that are left out.
+ */
+const withEmails = (db: Db) =>
+  db.$extends({
+    query: {
+      user: {
+        $allOperations: ({ args, operation, query }) => query(GIVES_BACK.has(operation) && !("select" in args && args.select) ? ({ ...args, omit: { email: false } } as typeof args) : args),
+      },
+    },
+  });
+
 export function createAuth(options: CreateAuthOptions) {
   const { db, config } = options;
   const now = options.now ?? (() => new Date());
@@ -117,7 +131,7 @@ export function createAuth(options: CreateAuthOptions) {
     basePath: "/api/auth",
     // The page and this request still have to share one address, so no other site gets in.
     ...(options.openedAtAnyAddress ? { trustedOrigins: (request?: Request) => (request ? [new URL(request.url).origin] : []) } : {}),
-    database: prismaAdapter(db, { provider: "postgresql" }),
+    database: prismaAdapter(withEmails(db), { provider: "postgresql" }),
     socialProviders: github,
     plugins: [
       // Runs before our hooks, so a request without the check counts toward no limit.

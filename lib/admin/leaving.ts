@@ -4,12 +4,11 @@
 import type { Prisma } from "../../generated/prisma/client";
 import type { Router } from "../ai/create-router-key";
 import { setKeyState } from "../ai/stop-router-key";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { statusWhere } from "../invitations/status";
 import { storedAccess } from "../permissions";
 import { writeAudit, writeAudits } from "./write-audit";
 
-type Tx = Prisma.TransactionClient;
 
 export type Stopped = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
 

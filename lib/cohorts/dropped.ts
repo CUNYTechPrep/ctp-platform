@@ -4,14 +4,14 @@
 // Every query about it is made here. Nothing is stored apart from the drop itself (`droppedAt`).
 
 import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { goingOn } from "../going-on";
 import { TRACKS } from "../permissions";
 import { semesterNow } from "../semesters";
 import { hasRole } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
 
-type Reads = Pick<Db, "user"> | Prisma.TransactionClient;
+type Reads = Pick<Db, "user"> | Tx;
 
 /** A place as a fellow that counts now. */
 export const activePlace = (now: Date) => ({ role: "FELLOW" as const, droppedAt: null, cohort: goingOn(now) });

@@ -5,12 +5,10 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import type { CodeUse } from "../ai/code-use";
 import { linkKey } from "../ai/router-keys";
 import { setKeyState } from "../ai/stop-router-key";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import type { StaffRole, Who } from "../permissions";
 import { rolesOf, type Role } from "../roles";
 import { finishCohort, loadClosing, resumeAfterReopening } from "./close";
@@ -19,8 +17,8 @@ import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const now = new Date("2093-06-10T17:00:00Z");
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };

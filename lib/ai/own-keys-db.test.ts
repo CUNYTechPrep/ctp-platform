@@ -5,10 +5,8 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import type { Role } from "../../generated/prisma-node/enums";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import type { CodeUse, ModelKey } from "./code-use";
 import { createRouterKey, createStaffKey } from "./create-router-key";
 import { createOwnKey, loadNewKey, loadOwnKeys, newOwnKeySchema, turnOffOwnKey, whyNoMore } from "./own-keys";
@@ -18,8 +16,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the own keys tests (see .env)");
 
 const RUN = randomUUID().slice(0, 6);
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const NAMES = ["ana", "ben", "cy", "dropped", "left", "alum", "ta", "partner", "staff"] as const;
 type Who = (typeof NAMES)[number];
 const people = {} as Record<Who, string>;

@@ -6,10 +6,8 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import type { Role } from "../../generated/prisma-node/enums";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import type { BadgeChange } from "./badges";
 import { changeBadge, listBadgeHolders, setBadgeShown } from "./service";
 
@@ -17,8 +15,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the badge tests (see .env)");
 
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const ids: string[] = [];
 let staff = "";
 
@@ -28,7 +26,7 @@ async function person(label: string, role: Role = "FELLOW") {
   return id;
 }
 const change = (userId: string, wanted: BadgeChange) => changeBadge(db, { actorId: staff, userId, change: wanted });
-const held = async (userId: string) => (await db.badge.findMany({ where: { userId }, orderBy: { kind: "asc" } })).map(({ kind, level }) => [kind, level]);
+const held = async (userId: string) => (await db.badge.findMany({ where: { userId }, orderBy: { kind: "asc" }, select: { kind: true, level: true } })).map(({ kind, level }) => [kind, level]);
 const logged = async (userId: string) => (await db.auditLog.findMany({ where: { targetId: userId }, orderBy: { createdAt: "asc" } })).map(({ actorId, action, metadata }) => ({ actorId, action, metadata }));
 
 beforeAll(async () => {
@@ -99,7 +97,7 @@ describe("changing badges", () => {
 });
 
 describe("showing a badge", () => {
-  const shown = async (userId: string) => (await db.badge.findMany({ where: { userId }, orderBy: { kind: "asc" } })).map((badge) => badge.shown);
+  const shown = async (userId: string) => (await db.badge.findMany({ where: { userId }, orderBy: { kind: "asc" }, select: { shown: true } })).map((badge) => badge.shown);
 
   it("is off for a new badge, and each has its own switch", async () => {
     const fellow = await person("shown");
@@ -122,7 +120,7 @@ describe("showing a badge", () => {
     expect(await setBadgeShown(db, { userId: fellow, badge: "FE2", shown: false })).toBe(false);
     expect(await shown(fellow)).toEqual([true]);
     await change(fellow, { kind: "LEVEL", from: 3, to: 1 });
-    expect(await db.badge.findMany({ where: { userId: fellow } })).toMatchObject([{ level: 1, shown: true }]);
+    expect(await db.badge.findMany({ where: { userId: fellow }, omit: { level: false } })).toMatchObject([{ level: 1, shown: true }]);
 
     const hidden = await person("promoted-hidden");
     await change(hidden, { kind: "LEVEL", from: 1, to: 2 });
@@ -147,7 +145,7 @@ describe("showing FE1", () => {
     expect(await held(fellow)).toEqual([]);
     await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: true });
     expect(await change(fellow, { kind: "LEVEL", from: 1, to: 2 })).toEqual({ ok: true });
-    expect(await db.badge.findMany({ where: { userId: fellow } })).toMatchObject([{ level: 2, shown: true }]);
+    expect(await db.badge.findMany({ where: { userId: fellow }, omit: { level: false } })).toMatchObject([{ level: 2, shown: true }]);
     // From a page that was open before.
     expect(await setBadgeShown(db, { userId: fellow, badge: "FE1", shown: true })).toBe(false);
     expect(await held(fellow)).toEqual([["LEVEL", 2]]);

@@ -4,7 +4,6 @@
 
 import type { z } from "zod";
 
-import type { Prisma } from "../../generated/prisma/client";
 import { lockManager, managesTeams, type Manager } from "../admin/managers";
 import { NOT_STAFF_NOW } from "../admin/roles";
 import { OTHER_TEAM, OTHER_TRACK } from "../admin/scope";
@@ -14,7 +13,7 @@ import { keysOnPartners } from "../ai/backend-keys";
 import { lastDay, stopped } from "../ai/key-dates";
 import type { KeyEnvironment } from "../ai/key-owner";
 import type { KeyPart } from "../ai/limit-names";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { lockCohort, type CohortPerson, type CohortResult } from "../cohorts/service";
 import { isPartner } from "../cohorts/partners";
 import { goingOn } from "../going-on";
@@ -23,7 +22,7 @@ import { rolesOf } from "../roles";
 import { runningTerm, SEMESTER_NAME, semesterName, termToShow, type TermName } from "../semesters";
 import type { TeamInput, teamMemberSchema } from "./teams";
 
-type Reads = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 type By<T> = { actorId: string; now?: Date } & T;
 
 const no = (status: 403 | 404 | 409, message: string) => ({ ok: false, status, message }) as const;

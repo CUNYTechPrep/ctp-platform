@@ -5,15 +5,13 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { listPeople } from "../admin/people";
 import { createRouterKey } from "../ai/create-router-key";
 import { linkKey, listKeyHolders } from "../ai/router-keys";
 import { setKeyState } from "../ai/stop-router-key";
 import type { CodeUse } from "../ai/code-use";
 import { hasHelpUse } from "../ai/help-use";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { canReadSubmission, fellowPlace, inProgram, loadHomeworkViewer, placeToTalk } from "../homework/access";
 import { loadHomeworkFeed } from "../homework/feed";
 import { loadAgentLogs } from "../homework/load-agent-logs";
@@ -33,8 +31,8 @@ import { inSemester, twoSemesters, withTracks, nowTeaches } from "../dev-data/te
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const ids: Record<string, string> = {};
 const login = (name: string) => `drop-${name}-${RUN}`;

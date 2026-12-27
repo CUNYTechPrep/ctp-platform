@@ -8,11 +8,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { FindGitHubAccount } from "../auth/github-account";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { canAnswerFor, canPublish, canReadSubmission, canReviewSection, loadHomeworkViewer, reviewSections, type HomeworkViewer } from "./access";
 import { importProblems } from "./import";
 import { parseProblems, type ParsedProblem } from "./problem-files";
@@ -26,8 +24,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework in
 
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `homework-${RUN}`;
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const login = (name: string) => `hw-${name}-${RUN}`;
 

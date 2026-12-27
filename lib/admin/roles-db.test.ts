@@ -6,11 +6,9 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import type { Role } from "../../generated/prisma-node/enums";
 import { createAuth } from "../auth/create-auth";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { loadHomeworkViewer } from "../homework/access";
 import { createInvitation } from "../invitations/service";
 import { listDirectory } from "../profiles/service";
@@ -21,8 +19,8 @@ import { EVERY_STAFF_ACCESS } from "../permissions";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const email = (name: string) => `roles-${name}-${RUN}@ctp-test.example`;
 const ours = { email: { endsWith: `-${RUN}@ctp-test.example` } };

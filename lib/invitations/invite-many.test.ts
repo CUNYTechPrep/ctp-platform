@@ -6,7 +6,8 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient, type Prisma } from "../../generated/prisma-node/client";
+import { type Prisma } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { Role } from "../../generated/prisma-node/enums";
 import type { AuthConfig } from "../auth/config";
 import { createAuth } from "../auth/create-auth";
@@ -14,7 +15,6 @@ import { AFTER_SIGN_IN } from "../auth/redirect";
 import { createMemoryStore } from "../auth/rate-limit";
 import type { Db } from "../auth/store";
 import { createSignInPath } from "../auth/verification";
-import { createAdapter } from "../db";
 import { rolesOf } from "../roles";
 import { MailerError, type MailMessage, type Mailer } from "../email";
 import { importPeople } from "./import";
@@ -31,8 +31,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the invitation 
 const BASE = "http://localhost:8787";
 const RUN = randomUUID().slice(0, 8);
 const DOMAIN = "ctp-test.example";
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 
 const config: AuthConfig = {
   secret: "test-secret-for-invitation-links-0123456789-abcdef",

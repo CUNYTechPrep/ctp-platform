@@ -4,8 +4,7 @@
 
 import { z } from "zod";
 
-import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { stringVar, type RuntimeEnv } from "../env";
 import { stopsAfter } from "./key-dates";
 import { setKeyState } from "./stop-router-key";
@@ -83,7 +82,7 @@ export type OwnKeyRules = {
   /** What they call it. */
   name: string;
   /** Whether they still may, when the key is there. */
-  last: (tx: Prisma.TransactionClient) => Promise<Refusal | null>;
+  last: (tx: Tx) => Promise<Refusal | null>;
 };
 
 /**
@@ -101,7 +100,6 @@ export async function sharesWithFor(db: Db, owner: KeyOwner, use: CodeUse): Prom
 
 /** Longer than the router and we take to make a key. Without an answer by then there's none to wait for. */
 const STILL_MAKING = 60_000;
-type Tx = Prisma.TransactionClient;
 export const ofOwner = (owner: KeyOwner) => ("teamId" in owner ? { targetType: "team", targetId: owner.teamId } : { targetType: "user", targetId: owner.userId });
 
 /** What came of each of these requests for a key. Undefined for one without an answer. */
@@ -126,7 +124,7 @@ export async function notNow(tx: Tx, owner: KeyOwner, seen: readonly string[], n
 
 export const SHARING_UNKNOWN = { ok: false, status: 503, message: "The classroom router didn't say which keys they have, so no key was made. Try again in a minute." } as const;
 
-export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, kind, lastDay, sharesWith = null, first: before, own }: { actorId: string; kind: KeyKind; lastDay: string | null; /** From sharesWithFor(). */ sharesWith?: string | null; /** Whether there can be one more. It's asked right before the request is written down, while nobody else can get a key. */ first?: (tx: Prisma.TransactionClient) => Promise<Refusal | null>; own?: OwnKeyRules } & ForWho, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
+export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, kind, lastDay, sharesWith = null, first: before, own }: { actorId: string; kind: KeyKind; lastDay: string | null; /** From sharesWithFor(). */ sharesWith?: string | null; /** Whether there can be one more. It's asked right before the request is written down, while nobody else can get a key. */ first?: (tx: Tx) => Promise<Refusal | null>; own?: OwnKeyRules } & ForWho, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
   const expires = lastDay === null ? null : stopsAfter(lastDay, new Date());
   if (lastDay !== null && !expires) return { ok: false, status: 422, message: "Pick a last day from today on, and not more than five years away." };
@@ -139,7 +137,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // The router puts key names in its logs, so there's no name of a person or a team in it. It's in our record too, so a
   // key without a clear answer can be found in the router.
   const name = `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
-  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}, tx: Db | Prisma.TransactionClient = db) => writeAudit(tx, { actorId, action, ...(team && asked ? { targetType: "team", targetId: team.id } : { targetType: "user", targetId: userId! }), metadata: { kind, name, lastDay, ...(team && asked ? { team: team.name, environment: asked.environment } : {}), ...(own ? { own: true, label: own.name } : {}), ...more } });
+  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}, tx: Db | Tx = db) => writeAudit(tx, { actorId, action, ...(team && asked ? { targetType: "team", targetId: team.id } : { targetType: "user", targetId: userId! }), metadata: { kind, name, lastDay, ...(team && asked ? { team: team.name, environment: asked.environment } : {}), ...(own ? { own: true, label: own.name } : {}), ...more } });
   // Written down before the router is asked, so there's no key without a record of who asked for it.
   let entry: string;
   try {

@@ -5,17 +5,15 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { limitsSchema, promptLimitSchema, readRouterLimits, savePromptLimit, saveRouterLimits } from "./router-limits";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router limit tests (see .env)");
 
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
 const code = { value: 10, default: 10, set: false, max: 90, unit: "usd", period: "month" };
 const good = { limits: { vision: { ...code, value: null, default: null }, code, "from-later": code }, changed: null };

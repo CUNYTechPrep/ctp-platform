@@ -4,9 +4,7 @@ import { randomUUID } from "node:crypto";
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { importPeople } from "../invitations/import";
 import { emailInvitations } from "../invitations/send";
 import { listEmailableInvitations, listInvitations } from "../invitations/service";
@@ -31,8 +29,8 @@ vi.mock("./roles", async (original) => {
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const NOW = new Date();
 const mail = (name: string) => `${name}-${RUN}@ctp-test.example`;

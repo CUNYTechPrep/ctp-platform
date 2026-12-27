@@ -5,10 +5,8 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import type { Role } from "../../generated/prisma-node/enums";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { createKeySchema, createRouterKey, keyMaker } from "./create-router-key";
 import { linkKey, type KeyKind } from "./router-keys";
 
@@ -16,8 +14,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router key tests (see .env)");
 
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const people: Record<"staff" | "ana" | "ben" | "cy" | "mentor", string> = { staff: "", ana: "", ben: "", cy: "", mentor: "" };
 const env = { CLASSROOM_ROUTER_USAGE_URL: "https://router.example/admin/keys", CLASSROOM_ROUTER_CREATE_TOKEN: "made-up-token" };
 const router = keyMaker(env);

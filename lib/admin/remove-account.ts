@@ -8,10 +8,9 @@
 
 import { z } from "zod";
 
-import type { Prisma } from "../../generated/prisma/client";
 import { endOwners } from "../ai/owner-rows";
 import type { Router } from "../ai/create-router-key";
-import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
+import { forGitHubAccount, gitHubIdsOf, type Db, type Tx } from "../auth/store";
 import type { AvatarStore } from "../avatars/store";
 import { endPartnerCohorts } from "../cohorts/partners";
 import { rolesOf } from "../roles";
@@ -49,7 +48,7 @@ export async function removeAccount(db: Db, { router, pictures, now }: { router:
   return { ok: true, pictureLeft: closed.avatarKey !== null && !(await deletePicture(pictures, closed.avatarKey)) };
 }
 
-async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now, note }: { actorId: string; userId: string; off: string[]; now: Date; note?: string }): Promise<{ ok: true; avatarKey: string | null } | Stopped> {
+async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: string; userId: string; off: string[]; now: Date; note?: string }): Promise<{ ok: true; avatarKey: string | null } | Stopped> {
   // The same lock as linkKey, and before the one on the accounts as it does. So a key is linked before this
   // and found here, or after this and refused.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;

@@ -12,7 +12,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
 import type { Router } from "../ai/create-router-key";
 import { endOwners } from "../ai/owner-rows";
-import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
+import { forGitHubAccount, gitHubIdsOf, type Db, type Tx } from "../auth/store";
 import { statusWhere } from "../invitations/status";
 import { STAFF_ACCESS, storedAccess, type StaffAccess } from "../permissions";
 import { teachesOrHelps } from "../cohorts/dropped";
@@ -50,11 +50,11 @@ const refused = (status: Stopped["status"], message: string): Stopped => ({ ok: 
 type Asked = { actorId: string; userId: string; from: Role[]; to: Role[] };
 
 /** Every place as a TA or an instructor, also one that was given to their GitHub account and isn't connected yet. */
-const looksAfterAny = async (db: Db | Prisma.TransactionClient, userId: string, githubLogin: string | null) =>
+const looksAfterAny = async (db: Db | Tx, userId: string, githubLogin: string | null) =>
   ({ role: { in: [...TEACHING_ROLES] }, OR: [{ userId }, ...forGitHubAccount({ githubLogin, githubIds: await gitHubIdsOf(db, userId) }).map((match) => ({ ...match, userId: null }))] }) satisfies Prisma.SectionMemberWhereInput;
 
 /** Everything that goes, or why it can't be done. */
-async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, to }: Asked, now: Date): Promise<{ ok: true; leaves: StaffLeaves; seen: string; githubLogin: string | null } | Stopped> {
+async function look(db: Db | Tx, { actorId, userId, from, to }: Asked, now: Date): Promise<{ ok: true; leaves: StaffLeaves; seen: string; githubLogin: string | null } | Stopped> {
   const user = await db.user.findUnique({
     where: { id: userId },
     select: {

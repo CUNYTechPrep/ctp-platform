@@ -2,13 +2,12 @@
 
 import { z } from "zod";
 
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { isOffCohort, isTeamOffCohort } from "../cohorts/partners";
 import { droppedOut, droppedOutAmong, isDroppedOut, teachesOrHelps } from "../cohorts/dropped";
 import { placesThatCount, storedTeaching, TEACHING } from "../teaching";
 import { looksAfter, SEMESTER_NAME, semesterName } from "../semesters";
 import { hasRole, rolesOf } from "../roles";
-import type { Prisma } from "../../generated/prisma/client";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { isShared, type CodeUse } from "./code-use";
@@ -112,7 +111,7 @@ export async function sharedRefusal(db: Db, { routerId, userId, team }: Pick<z.i
 }
 
 /** Gives a key to a person or a team, moves it to another one, or with neither takes it off whoever has it. */
-export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Prisma.TransactionClient) => Promise<Refusal | null> } }): Promise<LinkResult> {
+export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Tx) => Promise<Refusal | null> } }): Promise<LinkResult> {
   return db.$transaction(async (tx): Promise<LinkResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;

@@ -26,9 +26,9 @@ anywhere else.
 | A check that's gone, weaker or later | `requirePermission()` becomes `requireUser()`, or the `if (!session)` after `loadSession()` goes |
 | A route, server action or page with data that asks nobody who they are | A new `route.ts` without `withPermission()` or `loadSession()` |
 | A function around protected code, and each new call of it | `askForIdea()` that calls `getRouter()`. See [Wrappers](#wrappers) |
-| A protected table or field, also in a filter | `db.submission.findMany()`, `where: { email }`, or a role written straight into `db.user` |
+| A protected table or field, also in a filter | `db.submission.findMany()`, `select: { email: true }`, `where: { email }`, or a role written straight into `db.user` |
 | A mark in the schema that goes, or gets weaker | `@protected` becomes `@protected write` |
-| A way around the list | `process.env`, `fetch()` to another site, raw SQL, `eval`, HTML put in by hand |
+| A way around the list | `process.env`, `fetch()` to another site, raw SQL, a database client of your own, `eval`, HTML put in by hand |
 
 These need nobody: adding a check, everything the list calls `open`, types, tests, and `fetch()` to our own routes with the
 address written out.
@@ -84,10 +84,29 @@ change a table or a field, go over this list:
 A test fails for a table with no mark, and for a field with a name like `email`, `token`, `reason` or `note` that isn't `@protected`. If that one is
 fine for everyone, `/// @open: why` above it says so. Marks are only comments, so they never make a migration.
 
+### Queries leave them out
+
+A field with `/// @protected` of its own never comes back from a query, unless the query names it. That's also so through another table, in a
+transaction, and for what `create` and `update` give back.
+
+```ts
+await db.user.findMany(); // no emails
+await db.user.findMany({ select: { name: true, email: true } }); // needs Ryan
+await db.user.findMany({ omit: { email: false } }); // everything, and needs Ryan
+```
+
+- **So you only need a review when you ask for one.** The types leave them out too, so code that needs an email doesn't build until it says so.
+- **In `omit`, only `true` leaves a field out.** With `undefined`, Prisma gives it back, so the check counts that as asking.
+- **Raw SQL knows nothing about it.** Every new or changed raw query needs Ryan.
+- **A table that's `@protected` as a whole** is as before: each new use needs Ryan.
+- **There's no list to keep.** `pnpm db:generate` takes it from the marks (`scripts/protected-fields.mjs`). `lib/db.ts` has the app's client, and
+  `lib/db-node.ts` the one for scripts, the seed and tests. Don't make another one.
+- **In a transaction,** the type is `Tx` from `lib/db.ts`, and not `Prisma.TransactionClient`, which still has every field.
+
 ## When your PR is red
 
 1. Read the comment. It links each line it means.
-2. Can you do without it? Often there's an open way: `listDirectory()` in place of `db.profile`, or a `select` without `email`.
+2. Can you do without it? Often there's an open way: `listDirectory()` in place of `db.profile`, or a query that doesn't ask for `email`.
 3. If you need it, say why in the PR. The review is asked for by itself.
 4. Another push after the approval needs another look, so finish first and then ask.
 
