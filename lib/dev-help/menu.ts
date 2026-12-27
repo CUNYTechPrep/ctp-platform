@@ -12,7 +12,7 @@ const doc = (name: string) => addressOf(`docs/${name}.md`);
 
 const GROUPS: { name: string | null; pages: Listed[] }[] = [
   { name: null, pages: [DEV_HELP] },
-  { name: "Start here", pages: ["local", "github-workflow", "storybook", "page-error-gate", "help-pages"].map(doc) },
+  { name: "Start here", pages: ["local", "github-workflow", "opencode", "storybook", "page-error-gate", "help-pages"].map(doc) },
   { name: "Design system", pages: [design(""), design("/basics"), design("/ctp"), design("/homework"), { name: doc("design-system"), title: "How it's built" }] },
   { name: "People and access", pages: ["auth", "permissions", "profiles", "cohorts"].map(doc) },
   { name: "Homework and AI", pages: ["homework", "code-runner", "ai", "billing"].map(doc) },

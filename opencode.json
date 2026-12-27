@@ -1,0 +1,37 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "ctp/code",
+  "share": "disabled",
+  "providers": {
+    "ctp": {
+      "name": "CTP",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "{env:CTP_CODING_URL}", "apiKey": "{env:CTP_CODING_KEY}" },
+      "models": {
+        "code": { "modelID": "code", "name": "CTP coding", "limit": { "context": 104096, "input": 100000, "output": 4096 } }
+      }
+    }
+  },
+  "permissions": [
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": "*.env.*", "effect": "deny" },
+    { "action": "read", "resource": "*.dev.vars", "effect": "deny" },
+    { "action": "read", "resource": "*.dev.vars.*", "effect": "deny" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+    { "action": "read", "resource": "*.dev.vars.example", "effect": "allow" },
+    { "action": "edit", "resource": "*.env", "effect": "ask" },
+    { "action": "edit", "resource": "*.env.*", "effect": "ask" },
+    { "action": "edit", "resource": "*.dev.vars", "effect": "ask" },
+    { "action": "edit", "resource": "*.dev.vars.*", "effect": "ask" },
+    { "action": "edit", "resource": "*package.json", "effect": "ask" },
+    { "action": "edit", "resource": "*opencode.json", "effect": "ask" },
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status", "effect": "allow" },
+    { "action": "shell", "resource": "git diff", "effect": "allow" },
+    { "action": "shell", "resource": "git diff --staged", "effect": "allow" },
+    { "action": "shell", "resource": "git log --oneline -20", "effect": "allow" },
+    { "action": "shell", "resource": "pnpm typecheck", "effect": "allow" },
+    { "action": "shell", "resource": "pnpm lint", "effect": "allow" }
+  ]
+}
