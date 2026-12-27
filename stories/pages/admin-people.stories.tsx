@@ -315,7 +315,7 @@ const batch: BatchChoices = {
   backends: [
     { id: "anthropic:main", name: "Main Claude account", why: null },
     { id: "anthropic:second", name: "Second account", why: null },
-    { id: "anthropic:example", name: "Example account", why: "Only its owner can change it: Sam Example, CTP staff." },
+    { id: "anthropic:example", name: "Example account", why: "It needs an owner first." },
   ],
   tracks: ["WEB_DEV", "DATA_SCIENCE"],
   term: "FALL",

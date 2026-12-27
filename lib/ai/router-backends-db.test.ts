@@ -307,16 +307,15 @@ describe("the owner", () => {
     }
   });
 
-  it("on staff is the only one who changes it, and an Admin can give it to someone else", async () => {
+  it("on staff is the only one who changes it, and an Admin can add keys or give it to someone else", async () => {
     await own("STAFF", "ta");
     const limit = { backend: ABC, set: { limit: 5 } };
     const by = (id: string, who: Who, body: unknown, fetcher = paid()) => changeBackends(db, router, { actorId: id, who, change: backendsSchema.parse(body) }, fetcher);
     const plain: Who = { roles: ["STAFF"], staffRoles: [], extraPermissions: [] };
-    for (const body of [limit, { routerId: KEY, backend: ABC }]) {
-      const fetcher = paid();
-      expect(await change(body, fetcher)).toMatchObject({ ok: false, status: 403 });
-      expect(puts(fetcher)).toEqual([]);
-    }
+    const fetcher = paid();
+    expect(await change(limit, fetcher)).toMatchObject({ ok: false, status: 403 });
+    expect(puts(fetcher)).toEqual([]);
+    expect(await change({ routerId: KEY, backend: ABC }, paid())).toEqual({ ok: true });
     expect(await change({ routerId: OTHER, backend: null }, paid({ keys: [OTHER] }))).toMatchObject({ ok: false, status: 403 });
     expect(await change({ platform: { routerId: OTHER, backend: null } }, paid({ keys: [OTHER] }))).toMatchObject({ ok: false, status: 403 });
     expect(await by(people.ta!, plain, limit)).toEqual({ ok: true });

@@ -1,6 +1,6 @@
 // What someone on staff can change for several people at once. Only for the page: every change is checked again. Server only.
 
-import { backendName, mayChangeBackend, maySeeBackend, ownerOf, ownerText, type Backends } from "../ai/backends";
+import { backendName, maySeeBackend, ownerOf, type Backends } from "../ai/backends";
 import { readOwners } from "../ai/owner-rows";
 import type { Db } from "../auth/store";
 import { goingOn } from "../going-on";
@@ -18,7 +18,7 @@ export async function batchChoices(db: Db, { who, userId, backends, now = new Da
   ]);
   const seen = backends?.state === "ok" ? backends.backends.flatMap((one) => (one.account ? [{ one, owned: ownerOf(one, owners) }] : [])).filter(({ owned }) => maySeeBackend(actor, owned)) : [];
   return {
-    backends: seen.length === 0 ? null : seen.map(({ one, owned }) => ({ id: one.id, name: backendName(one), why: !one.ready ? "It has no key in the router yet." : owned.kind === "NONE" ? "It needs an owner first." : mayChangeBackend(actor, owned) ? null : `Only its owner can change it: ${ownerText(owned)}.` })),
+    backends: seen.length === 0 ? null : seen.map(({ one, owned }) => ({ id: one.id, name: backendName(one), why: !one.ready ? "It has no key in the router yet." : owned.kind === "NONE" ? "It needs an owner first." : null })),
     tracks,
     term: cohort ? termToShow(cohort.semesters, now) : "SPRING",
     // The semester is read a moment after the team, so one that was just deleted is missing.

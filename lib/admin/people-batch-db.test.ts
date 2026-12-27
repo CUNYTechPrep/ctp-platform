@@ -187,12 +187,12 @@ describe("a model backend for several people", () => {
     expect(await db.backendKey.count({ where: { routerId: { endsWith: RUN } } })).toBe(0);
   });
 
-  it("keeps the backend of someone on staff for its owner, also from an Admin", async () => {
-    expect(await give("admin", ADMIN, ["ana"], ZED)).toMatchObject({ ok: false, status: 403 });
+  it("lets an Admin put keys on the backend of someone on staff, and only its owner take them off", async () => {
+    expect(skips(await give("admin", ADMIN, ["ana", "dee"], ZED, { check: true }))).toEqual({ ana: null, dee: null });
     expect(await give("web", staff(["WEB_DEV"]), ["dee"], CTP)).toMatchObject({ ok: false, status: 403 });
     expect(await give("admin", ADMIN, ["ana"], LOST)).toMatchObject({ ok: false, status: 409 });
     expect(await give("admin", ADMIN, ["ana"], `anthropic:n${RUN}`)).toMatchObject({ ok: false, status: 403 });
-    expect(puts()).toEqual([]);
+    expect(puts().filter(({ check }) => !check)).toEqual([]);
     // Its owner adds the ones whose keys they handle, and doesn't read who else has one.
     const result = await give("data", staff(["DATA_SCIENCE"]), ["ana", "ben", "dee", "web"], ZED);
     expect(skips(result)).toEqual({ ana: null, ben: null, dee: "Only the staff of this fellow's track can do this.", web: "Your staff roles don't cover this." });
@@ -259,7 +259,7 @@ describe("what they can pick", () => {
   it("shows an Admin why a backend can't be picked, and the staff of a track only what's theirs", async () => {
     const all = await batchChoices(db, { who: ADMIN, userId: ids.admin!, backends: await backendsNow() });
     const why = Object.fromEntries(all.backends!.map((one) => [one.id, one.why]));
-    expect(why).toMatchObject({ [CTP]: null, [PAT]: null, [LOST]: "It needs an owner first.", [ZED]: `Only its owner can change it: data ${RUN}, CTP staff.` });
+    expect(why).toMatchObject({ [CTP]: null, [PAT]: null, [LOST]: "It needs an owner first.", [ZED]: null });
     expect([all.tracks, all.teams]).toEqual([[], []]);
     const data = await batchChoices(db, { who: staff(["DATA_SCIENCE"]), userId: ids.data!, backends: await backendsNow() });
     expect(data.backends).toEqual([{ id: ZED, name: "Zed's", why: null }]);

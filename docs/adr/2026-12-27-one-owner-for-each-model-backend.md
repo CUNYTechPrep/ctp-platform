@@ -12,6 +12,7 @@ A backend could have a mark that an EPL partner pays for it, and then a list of 
 ## Decision
 
 - Every backend has one owner: CTP, one person on staff, or one EPL partner. Pages, help and the audit log say "owner", and not who pays.
+- Changed the same day: Admins can also put keys on a backend of someone on staff ([the record](2026-12-27-admins-add-keys-to-staff-backends.md)).
 - Admins manage CTP's and the partners' backends. Only the person who owns it changes one of someone on staff. An Admin can only see it, and give it another owner.
 - The router stays as it is. It knows only whether a backend is CTP's (`partner`), and that rule already keeps every other one away from everyone's keys. Who the owner is stays in `backend_owners`, now with `kind`.
 - When an owner leaves, the backend needs an owner. It keeps its keys, because a project shouldn't stop without anyone deciding it. It gets no new ones.

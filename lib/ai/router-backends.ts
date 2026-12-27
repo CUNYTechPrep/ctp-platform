@@ -13,7 +13,7 @@ import { can, type Who } from "../permissions";
 import { recordBackendOf } from "./backend-keys";
 import { readOwners } from "./owner-rows";
 import { pickPlatformKey, platformKeyOf } from "./platform-key";
-import { backendName, mayChangeBackend, ownerOf, USE_ORDER, type Backend, type BackendActor, type Backends, type Fit, type OwnerRow, type Use } from "./backends";
+import { backendName, mayAddKeys, mayChangeBackend, ownerOf, USE_ORDER, type Backend, type BackendActor, type Backends, type Fit, type OwnerRow, type Use } from "./backends";
 import { routerWith, type Router } from "./create-router-key";
 import { ask, checkChange, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 import { routerIdSchema } from "./router-keys";
@@ -214,7 +214,7 @@ export function mayTakeKey(now: Ok, rows: readonly OwnerRow[], actor: BackendAct
 export function mayGiveKeys(now: Ok, rows: readonly OwnerRow[], actor: BackendActor, backend: string): Refused | null {
   const to = ownerIn(now, rows, backend);
   if (to.kind === "NONE") return actor.admin ? NEEDS_OWNER : NOT_YOUR_BACKEND;
-  return mayChangeBackend(actor, to) ? null : NOT_YOUR_BACKEND;
+  return mayAddKeys(actor, to) ? null : NOT_YOUR_BACKEND;
 }
 
 export type Ok = Extract<Backends, { state: "ok" }>;
