@@ -1,6 +1,6 @@
 # Teams
 
-Fellows of one track of a cohort who build a project together. Staff change them on `/admin/cohorts/<cohort>/teams`, and
+Fellows of one track who build a project together in one semester of a cohort. Staff change them on `/admin/cohorts/<cohort>/teams`, and
 fellows see their own on their dashboard. Why it works like this: [the record](adr/2026-12-27-teams-own-router-keys.md).
 
 | Part | Where |
@@ -10,7 +10,8 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 | Tables | `teams`, `team_members`, `router_keys.teamId` |
 
 - **Who changes them:** the staff of the team's track. Whoever can open the cohort reads them, without the keys
-- **Who can be on one:** a fellow or an alum of the cohort, in the team's track, who wasn't dropped. More than one team is fine, and more than five people only gets a note
+- **Who can be on one:** a fellow or an alum of the cohort who's in the team's track that semester and wasn't dropped. More than one team is fine, and more than five people only gets a note
+- **The semester:** it's picked when the team is added, and doesn't change. When the semester is past, the same staff still see the team and its keys
 - **History:** leaving sets `leftAt`, and coming back is a new row
 - **Dropped:** they stay in the list with a label for staff, and leave their teammates' dashboards. Undoing the drop brings them back
 

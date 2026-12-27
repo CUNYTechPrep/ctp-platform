@@ -1,18 +1,36 @@
 # Cohorts
 
-A cohort has a name, a season, a year, a first and a last day, and people. Staff look after them on `/admin/cohorts`.
-Everything that changes one is in `lib/cohorts/service.ts`.
+A cohort is a full year, like C12, with a fall and a spring semester ([why](adr/2026-12-27-a-cohort-is-a-year-with-two-semesters.md)).
+Staff look after them on `/admin/cohorts`. Everything that changes one is in `lib/cohorts/service.ts`.
 
 | Who | What they can do |
 | --- | --- |
-| Admin, Cohort manager (`cohorts.manage`) | Add a cohort, change its name and days, put people in it and take them out, pick its EPL partners, drop a fellow, make its fellows alumni |
+| Admin, Cohort manager (`cohorts.manage`) | Add a cohort, change its name and days, put fellows and mentors in it and take them out, pick its EPL partners, drop a fellow, make its fellows alumni |
+| Admin (`staff.manage`) | Put staff in it and take them out |
 | Web dev staff, Data science staff | Put people in their own track and take them out of it (`mayMoveTrack()` in `lib/admin/scope.ts`) |
 
-- **Over** is a cohort after its last day, on the calendar in New York (`lib/going-on.ts`). Only an Admin gives one that's over a later last day
-- **People** come in without a track. The track's staff put them in it, several at once. It all happens or none of it does
-- **TAs, instructors and staff** can be put in a cohort or taken out of it by an Admin only. Someone with a class in the cohort leaves that first
+- **Over** is a cohort after spring's last day, on the calendar in New York (`lib/going-on.ts`). Only an Admin gives one that's over a later last day
+- **Fellows** come in without a track. The track's staff put them in it, several at once. It all happens or none of it does
+- **TAs and instructors** can be put in a cohort or taken out of it by an Admin only. Someone with a class in the cohort leaves that first
+- **Mentors and staff** have a list of their own. Only someone who has the role can be added as one. The place shows on their profile, and nothing they can open or change depends on it. Everyone else who looks at the page reads the list
 - **Alumni** keep the place and the track they had as a fellow. Staff can add an alum from before the platform to a cohort that's over
 - **Finishing** a cohort makes the fellows staff pick alumni, from its last day on. Someone who was dropped stays dropped, and someone who's a fellow in another cohort that's going on stays a fellow. Their router keys are paused, except a team's
+
+## Semesters
+
+Every cohort has both, and `lib/semesters.ts` has every rule about them.
+
+| Belongs to a semester | Belongs to the cohort |
+| --- | --- |
+| A fellow's track, sections, teams, homework | Being in it, being dropped, becoming an alum, EPL partners, mentors and staff |
+
+- **Running:** a semester runs until the next one of its cohort starts, also over the break. The first one counts before it starts. One without a first day isn't running while the other one has it
+- **Tracks:** a fellow has one for each semester, or none yet (`semester_tracks`). Changing spring never changes fall
+- **Whose fellow someone is:** the staff of their track in the running semester look after them. Before the next one starts, the staff of the track they already have for it can too. From its first day on it's only them. Without a track in the running semester they're for the staff of either. A past semester gives nobody access
+- **TAs and instructors** of fall open its homework until spring starts
+- **Going back to fall** gives fall's staff, TAs and instructors their access again. So once spring has started, only an Admin can give it a later first day
+- **The address** of a semester is what a homework folder and a sections file call it. A new cohort C13 has `c13-fall` and `c13-spring`. `spring-2027` is C12's spring, from before cohorts were a year
+- **On a page,** `?semester=fall` or `?semester=spring` picks one. Without it, it's the running one
 
 ## Dropping a fellow
 
