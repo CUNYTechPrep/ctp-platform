@@ -11,7 +11,7 @@ gets lost, everything stops. But a second key had limits of its own, so it doubl
 ## Decision
 
 - Fellows, TAs, instructors and staff make their own keys on their dashboard. Everyone on a team makes its keys.
-- All keys of one person share one set of limits, and all keys of one team share another. The router does the counting. Staff set the limits once.
+- All keys of one person share one set of limits (staff can choose otherwise: [the record](2026-12-27-staff-keys-with-their-own-limits.md)), and all keys of one team share another. The router does the counting. Staff set the limits once.
 - A key is shown once, on the page that makes it. The platform keeps its id and the name its owner gave it, never the key.
 - One person or team has at most five working keys.
 - Someone can turn off their own keys, and anyone on a team the team's. Pausing, resuming and setting limits stay with staff.
