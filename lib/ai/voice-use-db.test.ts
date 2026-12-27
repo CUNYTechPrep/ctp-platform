@@ -25,6 +25,7 @@ beforeAll(async () => {
   for (const name of ["ana", "ben", "tia"] as const) ids[name] = (await prisma.user.create({ data: { name, email: `voice-${name}-${RUN}@example.com` } })).id;
   ids.cohort = (await prisma.cohort.create({ data: { ...twoSemesters(`voice-${RUN}`), name: `voice ${RUN}` } })).id;
   ids.item = (await prisma.homeworkItem.create({ data: { ...inSemester(ids.cohort), slug: `voice-${RUN}`, week: 3, position: 1, kind: "CODE", sheetHeading: "Voice", versions: { create: { number: 1, title: "Out loud", prompt: "", contentHash: RUN, publishedAt: NOW } } } })).id;
+  await prisma.section.create({ data: { ...inSemester(ids.cohort), name: "Friday", slug: `voice-${RUN}` } });
   await save(ids.ana, { kind: "REPLY", characters: 200, credits: 100 });
   await save(ids.ana, { kind: "QUESTION", seconds: 30, estUsd: 0.02 });
   // 11 PM the day before, in New York. The router said nothing about the cost.
