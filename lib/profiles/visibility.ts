@@ -1,5 +1,4 @@
-// Who may view a profile. Pure TypeScript (no Prisma, no Better Auth) so the rule
-// is unit tested in one place. Every read of a profile goes through this rule or
+// Who may view a profile. No database here, so the rule is unit tested in one place. Every read of a profile goes through this rule or
 // through visibleProfilesWhere(), which must agree with it (see visibility.test.ts):
 // the profile page, the directory query, the avatar route and the admin pages.
 //
@@ -9,7 +8,10 @@
 // - PUBLIC: anyone, including signed-out visitors.
 // - PLATFORM: everyone who's signed in. An account without a role isn't (session.ts).
 // - PRIVATE: only the owner and staff.
+// - A fellow who was dropped: only the owner and staff, whatever they picked (lib/cohorts/dropped.ts).
 
+import type { Prisma } from "../../generated/prisma/client";
+import { hiddenByDrop } from "../cohorts/dropped";
 import type { Role } from "../roles";
 import { isOnStaff } from "../permissions";
 
@@ -32,11 +34,12 @@ export const VISIBILITY_SHORT: Record<ProfileVisibility, string> = {
 /** The viewer: null for a signed-out visitor. */
 export type Viewer = { userId: string; roles: readonly Role[] } | null;
 
-export type ProfileOwner = { userId: string; visibility: ProfileVisibility };
+export type ProfileOwner = { userId: string; visibility: ProfileVisibility; /** They were dropped: isHiddenByDrop(). */ dropped: boolean };
 
 export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
   if (viewer && viewer.userId === profile.userId) return true;
   if (isOnStaff(viewer)) return true;
+  if (profile.dropped) return false;
   switch (profile.visibility) {
     case "PUBLIC":
       return true;
@@ -52,15 +55,9 @@ export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
  * same rule as canViewProfile, written as a query. visibility.test.ts checks
  * the two agree for every viewer and visibility.
  */
-export function visibleProfilesWhere(viewer: Viewer): {
-  OR?: Array<{ visibility: { in: ProfileVisibility[] } } | { userId: string }>;
-} {
+export function visibleProfilesWhere(viewer: Viewer, now: Date): Prisma.ProfileWhereInput {
   if (isOnStaff(viewer)) return {};
   const visibilities: ProfileVisibility[] = ["PUBLIC"];
   if (viewer && viewer.roles.length > 0) visibilities.push("PLATFORM");
-  const clauses: Array<{ visibility: { in: ProfileVisibility[] } } | { userId: string }> = [
-    { visibility: { in: visibilities } },
-  ];
-  if (viewer) clauses.push({ userId: viewer.userId });
-  return { OR: clauses };
+  return { OR: [{ visibility: { in: visibilities }, user: { NOT: hiddenByDrop(now) } }, ...(viewer ? [{ userId: viewer.userId }] : [])] };
 }

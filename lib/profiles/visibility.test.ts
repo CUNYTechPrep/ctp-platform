@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { hiddenByDrop } from "../cohorts/dropped";
 import { ROLES } from "../roles";
-import { canViewProfile, visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
+import { canViewProfile, visibleProfilesWhere, type ProfileOwner, type ProfileVisibility, type Viewer } from "./visibility";
 
 const OTHER = "user-other";
 const OWNER = "user-owner";
@@ -15,12 +16,18 @@ const viewers: Array<{ name: string; viewer: Viewer }> = [
   { name: "owner as FELLOW", viewer: { userId: OWNER, roles: ["FELLOW"] } },
 ];
 
+const now = new Date("2027-03-10T17:00:00Z");
+
 /** Evaluates a visibleProfilesWhere() filter against one profile, as the database would. */
-function matchesWhere(where: ReturnType<typeof visibleProfilesWhere>, profile: { userId: string; visibility: ProfileVisibility }) {
+function matchesWhere(where: ReturnType<typeof visibleProfilesWhere>, profile: ProfileOwner) {
   if (!where.OR) return true;
-  return where.OR.some((clause) =>
-    "userId" in clause ? clause.userId === profile.userId : clause.visibility.in.includes(profile.visibility),
-  );
+  type Clause = { userId: string } | { visibility: { in: ProfileVisibility[] }; user: { NOT: unknown } };
+  return (where.OR as Clause[]).some((clause) => {
+    if ("userId" in clause) return clause.userId === profile.userId;
+    // What hiddenByDrop() finds is in lib/cohorts/drop-db.test.ts.
+    expect(clause.user).toEqual({ NOT: hiddenByDrop(now) });
+    return clause.visibility.in.includes(profile.visibility) && !profile.dropped;
+  });
 }
 
 describe("canViewProfile", () => {
@@ -39,22 +46,30 @@ describe("canViewProfile", () => {
     ["staff sees PLATFORM", { userId: OTHER, roles: ["STAFF"] }, "PLATFORM", true],
     ["owner sees own PRIVATE", { userId: OWNER, roles: ["FELLOW"] }, "PRIVATE", true],
   ])("%s", (_name, viewer, visibility, expected) => {
-    expect(canViewProfile(viewer, { userId: OWNER, visibility })).toBe(expected);
+    expect(canViewProfile(viewer, { userId: OWNER, visibility, dropped: false })).toBe(expected);
+  });
+
+  it("a dropped fellow's profile is for them and staff, whatever they picked", () => {
+    for (const visibility of VISIBILITIES) {
+      const profile = { userId: OWNER, visibility, dropped: true };
+      expect(viewers.filter(({ viewer }) => canViewProfile(viewer, profile)).map(({ name }) => name)).toEqual(["STAFF (other)", "owner without a role", "owner as FELLOW"]);
+    }
   });
 
   it("directory filter agrees with canViewProfile for every viewer, visibility and owner", () => {
     for (const { name, viewer } of viewers) {
       for (const visibility of VISIBILITIES) {
         for (const profileUserId of [OWNER, OTHER]) {
-          const profile = { userId: profileUserId, visibility };
-          const expected = canViewProfile(viewer, profile);
-          expect(matchesWhere(visibleProfilesWhere(viewer), profile), `${name} / ${visibility} / owner=${profileUserId}`).toBe(expected);
+          for (const dropped of [false, true]) {
+            const profile = { userId: profileUserId, visibility, dropped };
+            expect(matchesWhere(visibleProfilesWhere(viewer, now), profile), `${name} / ${visibility} / owner=${profileUserId} / ${dropped}`).toBe(canViewProfile(viewer, profile));
+          }
         }
       }
     }
   });
 
   it("staff directory filter has no restriction", () => {
-    expect(visibleProfilesWhere({ userId: OTHER, roles: ["STAFF"] })).toEqual({});
+    expect(visibleProfilesWhere({ userId: OTHER, roles: ["STAFF"] }, now)).toEqual({});
   });
 });

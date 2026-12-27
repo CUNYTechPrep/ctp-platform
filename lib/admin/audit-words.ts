@@ -215,6 +215,8 @@ const WORDS: Record<string, Words> = {
   "cohort.finished": { say: ({ target }) => [" made the fellows of ", target, " alumni"], details: ({ fields }) => detail("How many", numberIn(fields, "people")?.toString()) },
   "cohort.member_added": { say: ({ target }) => [" put ", target, " in a cohort"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
   "cohort.member_removed": { say: ({ target }) => [" took ", target, " out of a cohort"], details: (about) => [...places(about), ...detail("Track", track(about.fields, "track")), ...detail("Was", roles(about.fields, "role"))] },
+  "cohort.dropped": { say: ({ target }) => [" dropped ", target, " from a cohort"], details: (about) => [...places(about), ...detail("Router keys paused", numberIn(about.fields, "keys")?.toString())] },
+  "cohort.drop_undone": { say: ({ target }) => [" took back that ", target, " was dropped"], details: places },
   "cohort.track_changed": { say: did("changed the track of"), details: (about) => [...beforeAfter(track(about.fields, "from"), track(about.fields, "to")), ...places(about)] },
   "cohort.partner_added": { say: ({ target }) => [" said that ", target, " works with a cohort"], details: places },
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },

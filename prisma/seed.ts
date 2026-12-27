@@ -226,6 +226,8 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
   const people = generateFakePeople();
   // Two who came in without a track, so staff have someone to put in one.
   const waiting = new Set(people.filter(({ cohort }) => cohort?.track === "DATA_SCIENCE" && cohort.role === "FELLOW").slice(0, 2).map(({ email }) => email));
+  // One who was dropped. They're in no section, so nothing they turned in is missing.
+  const dropped = people.filter(({ cohort }) => cohort?.track === "DATA_SCIENCE" && cohort.role === "FELLOW")[2]?.email;
   for (const person of people) {
     const role = Role[person.role];
     const user = await db.user.upsert({
@@ -261,7 +263,7 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
       await db.cohortMembership.upsert({
         where: { userId_cohortId: { userId: user.id, cohortId } },
         update: data,
-        create: { userId: user.id, cohortId, ...data },
+        create: { userId: user.id, cohortId, ...data, droppedAt: person.email === dropped ? new Date() : null },
       });
     }
 

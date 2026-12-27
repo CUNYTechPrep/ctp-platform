@@ -10,7 +10,7 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `people.others` | Invite mentors, alumni and partners, change their roles and remove their accounts |
 | `people.fellows` | Invite and add fellows, and remove their accounts |
 | `people.closed` | Read what's kept of a removed account |
-| `cohorts.manage` | Add and finish cohorts, and say who is in them |
+| `cohorts.manage` | Add and finish cohorts, say who is in them, and drop fellows |
 | `profiles.all` | See every profile, also private ones |
 | `help.view` | See what AI help the fellows they look after used |
 | `tokens.view` | See what the platform used, and the keys they look after |
@@ -33,7 +33,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 | Admin | Staff roles, router limits, accounts that pay, removed accounts, the keys of staff. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
 | Web dev staff, Data science staff | The badges and router keys of that track's fellows |
 | Program staff | Mentors, alumni and partners |
-| Cohort manager | Cohorts: their days, who is in them and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)) |
+| Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)) |
 
 - **Whose fellow:** the tracks they're in now, and it takes the staff of every one of them. A cohort that's over doesn't count. A fellow without a track is for the staff of either
 - **A fellow's track** is changed by the staff of the track they leave and the one they join. `mayMoveTrack()` says so

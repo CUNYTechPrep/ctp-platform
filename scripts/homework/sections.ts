@@ -44,5 +44,6 @@ else {
   console.log("Saved.");
   if (result.lookedUp.length > 0) console.log("New GitHub accounts. Check that these are the right people:");
   for (const { login, name } of result.lookedUp) console.log(`  ${login}: ${name ?? "no name on GitHub"}`);
+  if (result.dropped.length > 0) console.log(`Not changed, because they were dropped from the cohort: ${result.dropped.join(", ")}`);
   if (result.leftOut.length > 0) console.log(`Left out, because staff removed their account: ${result.leftOut.join(", ")}`);
 }

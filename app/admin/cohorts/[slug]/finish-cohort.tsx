@@ -11,7 +11,7 @@ import type { CohortPage, NotFinishing } from "@/lib/cohorts/service";
 
 import { sendCohortChange } from "../send";
 
-const WHY: Record<Exclude<NotFinishing, "alum">, string> = { "other-cohort": "They're a fellow in another cohort now", "admins-only": "Only an Admin can change their account" };
+const WHY: Record<Exclude<NotFinishing, "alum">, string> = { dropped: "They were dropped", "other-cohort": "They're a fellow in another cohort now", "admins-only": "Only an Admin can change their account" };
 
 /** Makes the fellows alumni. Staff look over the list first, and can leave people out. */
 export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members } }: { cohort: Pick<CohortPage, "id" | "name" | "endsOn" | "canFinish" | "members"> }) {

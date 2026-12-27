@@ -60,7 +60,7 @@ erDiagram
   verifications { text id PK text identifier timestamp expiresAt }
   profiles { text id PK text userId UK uuid publicId UK enum visibility text[] skills }
   cohorts { text id PK text slug UK enum season int year date startsOn date endsOn }
-  cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track }
+  cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track timestamp droppedAt text droppedById FK }
   organizations { text id PK text slug UK enum kind text websiteUrl }
   organization_memberships { text id PK text userId FK text organizationId FK text title }
   partner_cohorts { text userId PK text cohortId PK }
@@ -84,7 +84,7 @@ erDiagram
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
 | `code_keys` | Replaced by `router_keys`. Nothing reads it, and a later migration removes it. |
 | `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
-| `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). |
+| `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). `droppedAt` and `droppedById` say that a fellow was dropped ([cohorts.md](cohorts.md#dropping-a-fellow)). |
 | `organizations` | Employers, EPL partners, universities, nonprofits. |
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
 | `invitations` | How staff grant roles. See below. |

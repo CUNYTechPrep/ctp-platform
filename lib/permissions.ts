@@ -15,7 +15,7 @@ export const PERMISSIONS = {
   "people.others": "Invite mentors, alumni and partners, change their roles and remove their accounts",
   "people.fellows": "Invite and add fellows, and remove their accounts",
   "people.closed": "Read what's kept of a removed account",
-  "cohorts.manage": "Add and finish cohorts, and say who is in them",
+  "cohorts.manage": "Add and finish cohorts, say who is in them, and drop fellows",
   "profiles.all": "See every profile, also private ones",
   "help.view": "See what AI help the fellows they look after used",
   "tokens.view": "See what the platform used, and the keys they look after",

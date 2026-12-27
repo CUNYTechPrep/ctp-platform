@@ -90,6 +90,9 @@ function sectionChanges(sectionId: string, before: SavedSection | null, after: S
  *
  * Whoever had their account removed stays out, also when they are in the file. `leftOut` has their logins.
  *
+ * A fellow who was dropped from the cohort keeps the place they had, which only lets them read their old work. They
+ * don't get another one, and `dropped` has the logins of the ones who are in the file.
+ *
  * With `findGitHub`, each login is looked up once, and the place stays with that GitHub account from then on.
  * `lookedUp` has the new ones, so an instructor can see that they're the right people. Without it, as for
  * made-up people, a place goes by the login.
@@ -98,7 +101,7 @@ export async function saveSections(
   db: Db,
   input: SectionsInput,
   { mayRemove, findGitHub }: { mayRemove?: readonly string[]; findGitHub?: FindGitHubAccount } = {},
-): Promise<{ ok: true; leftOut: string[]; lookedUp: GitHubAccount[] } | { ok: false; message: string }> {
+): Promise<{ ok: true; leftOut: string[]; dropped: string[]; lookedUp: GitHubAccount[] } | { ok: false; message: string }> {
   const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
   if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
   const fellows = input.sections.flatMap(({ members }) => members.filter(({ role }) => role === "FELLOW").map(({ github }) => github));
@@ -139,10 +142,13 @@ export async function saveSections(
     return users.find(({ githubLogin, accounts }) => (githubId ? accounts.some(({ accountId }) => accountId === githubId) : githubLogin === login));
   };
   const leftOut = logins.filter((login) => userOf(login)?.status === "CLOSED");
+  const droppedIds = (await db.cohortMembership.findMany({ where: { cohortId: cohort.id, droppedAt: { not: null } }, select: { userId: true } })).map(({ userId }) => userId);
+  const isDropped = ({ github, role }: { github: string; role: SectionRole }) => role === "FELLOW" && droppedIds.includes(userOf(github)?.id ?? "");
+  const dropped = input.sections.flatMap(({ members }) => members.filter(isDropped).map(({ github }) => github));
   await db.$transaction(async (tx) => {
     const changes: Prisma.AuditLogCreateManyInput[] = [];
     for (const { name, slug: sectionSlug, classes, members: inFile } of input.sections) {
-      const members = inFile.filter(({ github }) => !leftOut.includes(github));
+      const members = inFile.filter((member) => !leftOut.includes(member.github) && !isDropped(member));
       const before = await tx.section.findUnique({ where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
       const section = await tx.section.upsert({
         where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } },
@@ -153,7 +159,7 @@ export async function saveSections(
       for (const { week, startsAt } of classes) {
         await tx.classSession.upsert({ where: { sectionId_week: { sectionId: section.id, week } }, update: { startsAt }, create: { sectionId: section.id, week, startsAt } });
       }
-      await tx.sectionMember.deleteMany({ where: { sectionId: section.id, githubLogin: { notIn: members.map(({ github }) => github), ...(mayRemove && { in: [...mayRemove] }) } } });
+      await tx.sectionMember.deleteMany({ where: { sectionId: section.id, OR: [{ role: { not: "FELLOW" } }, { userId: null }, { userId: { notIn: droppedIds } }], githubLogin: { notIn: members.map(({ github }) => github), ...(mayRemove && { in: [...mayRemove] }) } } });
       for (const { github: githubLogin, role, interviewPrep } of members) {
         const values = { role, interviewPrep: interviewPrep ?? false, userId: userOf(githubLogin)?.id, githubId: githubIds.get(githubLogin) };
         await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: values, create: { sectionId: section.id, githubLogin, ...values } });
@@ -163,5 +169,5 @@ export async function saveSections(
     }
     if (changes.length > 0) await tx.auditLog.createMany({ data: changes });
   }, LONG_WRITE);
-  return { ok: true, leftOut, lookedUp };
+  return { ok: true, leftOut, dropped, lookedUp };
 }

@@ -11,12 +11,12 @@ import { hasRole, rolesOf } from "../roles";
 type Reads = Db | Prisma.TransactionClient;
 
 /** A cohort that's going on, with this person as one of its fellows. */
-const withFellow = (userId: string, now: Date) => ({ ...goingOn(now), memberships: { some: { userId, role: "FELLOW" as const } } });
+const withFellow = (userId: string, now: Date) => ({ ...goingOn(now), memberships: { some: { userId, role: "FELLOW" as const, droppedAt: null } } });
 const isPartner = () => ({ status: "ACTIVE" as const, ...hasRole("EPL_PARTNER") });
 
 /** The ones among these whom the partner may see by name. */
 export async function fellowsOfPartner(db: Reads, partnerId: string, userIds: readonly string[], now: Date): Promise<Set<string>> {
-  const rows = await db.cohortMembership.findMany({ where: { userId: { in: [...userIds] }, role: "FELLOW", cohort: { ...goingOn(now), partners: { some: { userId: partnerId, user: isPartner() } } } }, select: { userId: true } });
+  const rows = await db.cohortMembership.findMany({ where: { userId: { in: [...userIds] }, role: "FELLOW", droppedAt: null, cohort: { ...goingOn(now), partners: { some: { userId: partnerId, user: isPartner() } } } }, select: { userId: true } });
   return new Set(rows.map(({ userId }) => userId));
 }
 

@@ -9,11 +9,13 @@
 // Alumni, mentors and partners have no homework, their own from before included, unless
 // they look after a section of a cohort that's still going. A TA can be an alum or a
 // mentor: there's no account role for TAs.
+// Whoever was dropped from a cohort (lib/cohorts/dropped.ts) can only read what they turned in there.
 // Anyone else gets a 404, so the page never says that the work exists.
 
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
+import { isDroppedOut } from "../cohorts/dropped";
 import { isGoingOn } from "../going-on";
 import { rolesOf, type Role } from "../roles";
 import { can, STAFF_ACCESS, storedAccess } from "../permissions";
@@ -21,7 +23,7 @@ import { can, STAFF_ACCESS, storedAccess } from "../permissions";
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string };
 /** `places` starts with the newest cohort. */
-export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole })[]; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** May read what's kept of closed accounts (`people.closed`). It opens nothing else. */ isStaff?: boolean };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole; /** They were dropped from this cohort. It opens only what they turned in. */ dropped?: boolean })[]; /** Dropped, and not a fellow anywhere else. */ droppedOut?: boolean; /** An alum, a mentor or a partner, and not also a fellow or staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** May read what's kept of closed accounts (`people.closed`). It opens nothing else. */ isStaff?: boolean };
 
 const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER"];
 
@@ -34,18 +36,19 @@ export async function loadHomeworkViewer(db: Db, user: { id: string; githubLogin
     const theirs = forGitHubAccount({ githubLogin: user.githubLogin.toLowerCase(), githubIds: await gitHubIdsOf(db, user.id) });
     await db.sectionMember.updateMany({ where: { OR: theirs, userId: null }, data: { userId: user.id } });
   }
-  const [account, rows] = await Promise.all([
+  const [account, rows, dropped] = await Promise.all([
     // Looked up here, so no page can forget it.
     db.user.findUnique({ where: { id: user.id }, select: { role: true, extraRoles: true, staffAccess: STAFF_ACCESS } }),
     db.sectionMember.findMany({ where: { userId: user.id }, ...MEMBER_ROWS }),
+    isDroppedOut(db, user.id, now),
   ]);
-  const viewer = viewerFrom(user.id, account && rolesOf(account), rows, now);
+  const viewer = { ...viewerFrom(user.id, account && rolesOf(account), rows, now), ...(dropped ? { droppedOut: true } : {}) };
   return account && can({ roles: rolesOf(account), ...storedAccess(account.staffAccess) }, "people.closed") ? { ...viewer, isStaff: true } : viewer;
 }
 
 /** What loadHomeworkViewer reads of someone's sections. For a list of people, so it needn't ask for each one. */
 export const MEMBER_ROWS = {
-  select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true, cohort: { select: { endsOn: true } } } } },
+  select: { role: true, section: { select: { id: true, name: true, slug: true, cohortId: true, cohort: { select: { endsOn: true, memberships: { where: { droppedAt: { not: null } }, select: { userId: true } } } } } } },
   orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { cohort: { season: "desc" } } }, { section: { slug: "asc" } }],
 } satisfies Prisma.SectionMemberFindManyArgs;
 
@@ -56,20 +59,23 @@ export function viewerFrom(userId: string, roles: readonly Role[] | null, rows: 
   return {
     userId,
     onlyReviews,
-    places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId })),
+    places: theirs.map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId, ...(role === "FELLOW" && section.cohort.memberships.some((dropped) => dropped.userId === userId) ? { dropped: true } : {}) })),
   };
 }
 
 /** Their places in the newest cohort they're in. The pages show that one, so last year's fellow can be this year's TA. */
 export const newestPlaces = ({ places }: HomeworkViewer) => places.filter(({ cohortId }) => cohortId === places[0]!.cohortId);
 
-export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => newestPlaces(viewer).find(({ role }) => role === "FELLOW") ?? null;
+/** Where they do homework. Everything a fellow can do starts with this, so there's none for whoever was dropped. */
+export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => newestPlaces(viewer).find(({ role, dropped }) => role === "FELLOW" && !dropped) ?? null;
+/** The same, also when they were dropped there. Only to read what they turned in. */
+export const placeToRead = (viewer: HomeworkViewer) => newestPlaces(viewer).find(({ role }) => role === "FELLOW") ?? null;
 
 /** By one of their account roles alone. The other roles have to look after a section. */
 const IN_PROGRAM: readonly Role[] = ["FELLOW", "STAFF"];
 
-/** Whether someone is in the program now (lib/auth/program.ts). `viewer` is null when their sections aren't loaded. */
-export const inProgram = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places"> | null) => roles.some((role) => IN_PROGRAM.includes(role)) || (roles.length > 0 && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
+/** Whether someone is in the program now (lib/auth/program.ts). */
+export const inProgram = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places" | "droppedOut"> | null) => roles.some((role) => IN_PROGRAM.includes(role) && !(role === "FELLOW" && viewer?.droppedOut)) || (roles.length > 0 && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
 
 /** May read what fellows of this section turned in. */
 export function canReviewSection(viewer: HomeworkViewer, section: { id: string; cohortId: string }): boolean {

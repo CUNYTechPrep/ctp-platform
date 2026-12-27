@@ -1,7 +1,7 @@
 // Staff's list of every account. Changing roles is in roles.ts, and removing an account in remove-account.ts.
 
 import type { Db } from "../auth/store";
-import { canReviewSection, fellowPlace, MEMBER_ROWS, viewerFrom, type HomeworkViewer } from "../homework/access";
+import { canReviewSection, MEMBER_ROWS, placeToRead, viewerFrom, type HomeworkViewer } from "../homework/access";
 import { privatePageLabel } from "../people/private-page";
 import { can, STAFF_ACCESS, storedAccess, type Who } from "../permissions";
 import { rolesOf } from "../roles";
@@ -33,7 +33,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
         profile: { select: { publicId: true } },
         sectionMemberships: MEMBER_ROWS,
         _count: { select: { routerKeys: true } },
-        cohortMemberships: { orderBy: { createdAt: "asc" }, select: { cohort: { select: { name: true } } } },
+        cohortMemberships: { orderBy: { createdAt: "asc" }, select: { droppedAt: true, cohort: { select: { name: true } } } },
       },
     }),
   ]);
@@ -44,7 +44,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
     page,
     pageSize: PEOPLE_PAGE_SIZE,
     rows: rows.map((row) => {
-      const place = fellowPlace(viewerFrom(row.id, rolesOf(row), row.sectionMemberships, new Date()));
+      const place = placeToRead(viewerFrom(row.id, rolesOf(row), row.sectionMemberships, new Date()));
       return {
       id: row.id,
       name: row.name,
@@ -57,9 +57,9 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       createdAt: row.createdAt,
       publicId: row.profile?.publicId ?? null,
       keys: row._count.routerKeys,
-      cohorts: row.cohortMemberships.map((m) => m.cohort.name),
+      cohorts: row.cohortMemberships.map((m) => (m.droppedAt ? `${m.cohort.name} (dropped)` : m.cohort.name)),
       /** What staff find on the fellow's private page. Null for everyone who has none. */
-      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReviewSection(input.viewer, { id: place.sectionId, cohortId: place.cohortId }), helpUse: helpSeen.has(row.id) }),
+      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReviewSection(input.viewer, { id: place.sectionId, cohortId: place.cohortId }), helpUse: !place.dropped && helpSeen.has(row.id) }),
       };
     }),
   };

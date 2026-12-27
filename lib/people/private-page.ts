@@ -6,6 +6,7 @@
 import type { Db } from "../auth/store";
 import type { CodeUse } from "../ai/code-use";
 import { hasHelpUse, loadHelpUse, type HelpUse } from "../ai/help-use";
+import { isHiddenByDrop } from "../cohorts/dropped";
 import { loadHomeworkViewer } from "../homework/access";
 import { hasHomeworkFeed, loadHomeworkFeed, type HomeworkFeed } from "../homework/feed";
 import { findProfile } from "../profiles/service";
@@ -17,9 +18,11 @@ export type Reader = { id: string; githubLogin: string | null } & Who;
 /** The profile at this address, or null for a reader who may not open it. The private page asks this too, so it's never open to someone who can't open the profile. */
 export async function openProfile(db: Db, reader: Reader | null, publicId: string) {
   const row = await findProfile(db, publicId);
-  if (!row || !canViewProfile(reader && { userId: reader.id, roles: reader.roles }, row)) return null;
+  if (!row) return null;
+  const dropped = await isHiddenByDrop(db, row.userId);
+  if (!canViewProfile(reader && { userId: reader.id, roles: reader.roles }, { ...row, dropped })) return null;
   if (row.user.status !== "ACTIVE" && !isOnStaff(reader)) return null;
-  return row;
+  return { ...row, dropped };
 }
 
 /** Names the parts this reader finds there. Null without any. */

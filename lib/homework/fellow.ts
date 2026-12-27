@@ -4,6 +4,7 @@
 import type { Prisma } from "../../generated/prisma/client";
 import type { ExcuseStatus, SubmissionStatus } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
+import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import { canViewProfile } from "../profiles/visibility";
 import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
@@ -203,12 +204,14 @@ const helperSelect = { id: true, name: true, status: true, githubLogin: true, pr
  * Fellows can type any name themselves.
  */
 export async function loadHelpers(db: Db, cohortId: string, userId: string): Promise<{ name: string; section: string }[]> {
-  const rows = await db.sectionMember.findMany({ where: { role: "FELLOW", section: { cohortId } }, select: { githubLogin: true, user: { select: helperSelect }, section: { select: { name: true } } } });
+  const rows = await db.sectionMember.findMany({ where: { role: "FELLOW", section: { cohortId }, ...stillHere(cohortId) }, select: { githubLogin: true, user: { select: helperSelect }, section: { select: { name: true } } } });
   // Someone who signed in and hasn't opened their homework yet isn't linked to their place, and can still have a private profile.
   const accounts = await db.user.findMany({ where: { githubLogin: { in: rows.flatMap(({ user, githubLogin }) => (user ? [] : [githubLogin])) } }, select: helperSelect });
+  const dropped = await db.user.findMany({ where: { id: { in: accounts.map(({ id }) => id) }, NOT: notDroppedFrom(cohortId) }, select: { githubLogin: true } });
   const fellows = rows
+    .filter(({ githubLogin }) => !dropped.some((one) => one.githubLogin === githubLogin))
     .map((row) => ({ ...row, user: row.user ?? accounts.find((account) => account.githubLogin === row.githubLogin) }))
-    .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, roles: ["FELLOW"] }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM" })))
+    .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, roles: ["FELLOW"] }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM", dropped: false })))
     .map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name }));
   const sameName = (one: (typeof fellows)[number]) => fellows.filter(({ name, section }) => name === one.name && section === one.section).length > 1;
   return fellows

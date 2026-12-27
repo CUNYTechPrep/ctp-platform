@@ -74,7 +74,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       // The owner sees the page as others do, so without the ones they haven't chosen to show.
       badges={badgesOnProfile(user.badges, { isOwner: false, onLadder: false })}
       privatePage={privatePage === null ? null : { href: `/people/${row.publicId}/private`, text: privatePage }}
-      visibilityNote={isOwner ? VISIBILITY_SHORT[row.visibility as ProfileVisibility] : null}
+      visibilityNote={isOwner ? VISIBILITY_SHORT[row.dropped ? "PRIVATE" : (row.visibility as ProfileVisibility)] : null}
     />
   );
 }

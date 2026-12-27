@@ -1,6 +1,7 @@
 // What a TA or an instructor reads: a section's grid, and one fellow's work.
 
 import type { Db } from "../auth/store";
+import { stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
 import { canReadSubmission, canReviewSection, type HomeworkViewer, type ReviewSection } from "./access";
 import type { DesignAnswer } from "./design-answers";
@@ -30,7 +31,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
       select: { id: true, slug: true, sectionId: true, week: true, sheetHeading: true, interviewPrep: true, opensAfterId: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { title: true } } },
     }),
     db.classSession.findMany({ where: { sectionId: section.id }, select: { week: true, startsAt: true } }),
-    db.sectionMember.findMany({ where: { sectionId: section.id, role: "FELLOW" }, select: { id: true, githubLogin: true, userId: true, interviewPrep: true, user: { select: { name: true } } } }),
+    db.sectionMember.findMany({ where: { sectionId: section.id, role: "FELLOW", ...stillHere(section.cohortId) }, select: { id: true, githubLogin: true, userId: true, interviewPrep: true, user: { select: { name: true } } } }),
   ]);
   const shown = items.filter((item) => week === null || item.week === week);
   const columns = shown.map((item) => ({ itemId: item.id, slug: item.slug, week: item.week, interviewPrep: item.interviewPrep, title: item.versions[0]!.title, sheetHeading: item.sheetHeading, due: dueAt(classes, item.week) }));
