@@ -21,10 +21,10 @@ other app table in production, even as a developer.
 | What | Count | Source |
 | --- | --- | --- |
 | Hand-written users, one per role (the page-error gate and Storybook sign in as these) | 5 | `prisma/seed.ts` |
-| Web dev fellows in Spring 2027 | 44 | `lib/dev-data/fake-people.ts` |
-| Data science fellows in Spring 2027 | 16 | same |
-| Mentors in Spring 2027 | 12 | same |
-| Alumni from Spring 2026, some at a seeded employer | 10 | same |
+| Web dev fellows in C12, in spring | 44 | `lib/dev-data/fake-people.ts` |
+| Data science fellows in C12, in spring. A few of all these switched tracks after fall | 16 | same |
+| Mentors in C12 | 12 | same |
+| Alumni from C11, some at a seeded employer | 10 | same |
 | Staff | 3 | same |
 | EPL partners at the seeded partner organizations | 4 | same |
 | A removed account (`status = CLOSED`) with one piece of homework | 1 | `prisma/seed.ts` |
@@ -76,12 +76,14 @@ what people did and filled in, as counts ([why](adr/2026-12-26-counts-in-analyti
 | View | What it holds | Left out |
 | --- | --- | --- |
 | `analytics.people` | `person_id`, role (the main one), roles (all of them), whether the email is verified, whether a GitHub account is linked, the day they joined. Accounts that staff removed aren't in it | name, email, GitHub login, picture, whether an account is suspended |
-| `analytics.cohorts` | id, slug, name, season, year, first and last day | nothing (no people) |
-| `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, track, the day they joined | nothing personal |
+| `analytics.cohorts` | id, slug, name, first and last day of the year | nothing (no people) |
+| `analytics.semesters` | `semester_id`, `cohort_id`, term (`FALL` or `SPRING`), slug, first and last day | nothing (no people) |
+| `analytics.cohort_memberships` | `person_id`, `cohort_id`, role, the day they joined, and the track of the latest semester they have one in, so nobody counts twice | nothing personal |
+| `analytics.semester_tracks` | `person_id`, `cohort_id`, `semester_id`, track: a row for each semester someone has a track in | nothing personal |
 | `analytics.organizations` | id, slug, name, kind | nothing (companies, not people) |
 | `analytics.organization_memberships` | `person_id`, `organization_id`, the day they joined | job title |
 | `analytics.event_counts` | for each day, event name and main role: how many events, and by how many people. The role is empty for visitors who aren't signed in. See [events.md](events.md) | who did it, to what, the properties, the time of day |
-| `analytics.profile_counts` | for each cohort, role and track with at least five people: how many have a headline, bio, picture, skills, LinkedIn, GitHub link and website (`has_…`), and how many profiles are public, platform or private (`is_…`) | anybody's own profile |
+| `analytics.profile_counts` | for each cohort, role and track (of the latest semester) with at least five people: how many have a headline, bio, picture, skills, LinkedIn, GitHub link and website (`has_…`), and how many profiles are public, platform or private (`is_…`) | anybody's own profile |
 | `analytics.experiment_assignments` | experiment key, unit type, `unit_id` (a person id or a random visitor id), variant, the days they were assigned and first exposed. See [experiments.md](experiments.md) | nothing personal |
 | `analytics.experiment_results` | for each experiment, variant, event name and number of days (7, 14 or 28): how many people, how many of them did it in the days after they first met the experiment, and the mean and standard deviation | who did it. A variant with fewer than five people whose days are over |
 | `analytics.feature_flags` | each flag's key, state, rollout share, roles and when it last changed | the free-text description |

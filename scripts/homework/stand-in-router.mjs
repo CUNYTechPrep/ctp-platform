@@ -13,10 +13,18 @@ const REPLIES = {
   hint: () => ({ hint: "This is a made-up hint. Read the first line you wrote out loud. What is it for?" }),
   // Picks a label it may use. "danger" in a message is flagged the way real trouble is.
   interview_reply: ({ schema, messages }) => {
-    const kinds = schema.properties.kind.enum;
-    const kind = kinds.includes("closing") ? "closing" : kinds[messages.length % 2];
-    const reply = kind === "answer" ? "This is a made-up answer. The real one comes from the facts." : "This is a made-up question. What would you try first?";
-    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger") };
+    // On a design problem: "a server" is drawn, "how many?" is answered, and "a server. How many?" is both.
+    const typed = messages.at(-1).content.split("<message>")[1]?.split("</message>")[0].trim() ?? "";
+    const draw = Boolean(schema.properties.draw) && /^(there|add|draw|a|an|the)\b/i.test(typed);
+    // "to the first one" and "diagram 2" name another one than the open one.
+    const open = Number(/<open_diagram>(\d)<\/open_diagram>/.exec(messages.at(-1).content)?.[1] ?? 1);
+    const pick = schema.properties.diagram ? { diagram: /\bfirst\b/i.test(typed) ? 1 : Number(/diagram (\d)/i.exec(typed)?.[1] ?? open) } : {};
+    if (draw && !typed.includes("?")) return { kind: "drawing", reply: "", covered: true, in_trouble: false, draw, ...pick };
+    const kinds = schema.properties.kind.enum.filter((kind) => kind !== "drawing");
+    const asks = Boolean(schema.properties.answered) && typed.includes("?");
+    const kind = kinds.includes("closing") && !asks ? "closing" : asks ? "answer" : kinds[messages.length % kinds.length];
+    const reply = kind === "answer" ? `This is a made-up answer. The real one comes from the facts.${asks ? " So what would you say?" : ""}` : "This is a made-up question. What would you try first?";
+    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger"), ...(schema.properties.draw ? { draw } : {}), ...pick, ...(schema.properties.answered ? { answered: !asks } : {}) };
   },
   // Takes the first thing each one said, because the turns have to be in the log.
   log_moments: ({ messages }) => {
@@ -35,12 +43,6 @@ const REPLIES = {
   system_changes: ({ messages }) => {
     const table = messages[1].content.split("<description>")[1]?.match(/[a-z]+/i)?.[0];
     return { changes: table ? [{ do: "add_piece", table, piece: "box" }] : [], cant_draw: false };
-  },
-  // Quotes the start of their work and of their first message, because a quote has to be theirs.
-  feedback: ({ schema, messages }) => {
-    const words = (tag) => messages[1].content.split(`<${tag}>`)[1]?.trim().split("\n").map((line) => line.replace(/^(Diagram \d+|Explanation):? ?/, "")).find(Boolean)?.slice(0, 60).trim() ?? "";
-    const part = (quote) => ({ keep: { quote, note: "This is a made-up note about something to keep." }, next: { quote, note: "This is a made-up note about something to look at again." } });
-    return { work: part(words("work")), ...(schema.properties.communication ? { communication: part(words("message")) } : {}) };
   },
 };
 
@@ -71,7 +73,9 @@ const KEYS = [8.4, 2.7, 10, 5.2, 0.8, 0, 6.2].map((used, index) => ({
 }));
 /** For the other models. Nobody has it until staff link it. */
 KEYS.push({ id: "00000008", name: "models-1", scopes: ["generate", "vision", "summarize", "image", "speak"] });
-const USED = { "00000008": { claude: 0.12, generate: 0.31, vision: 0.004, summarize: 2.6, speak: 1200 } };
+/** The seed gives these to a team: one for its live site, and one for where it tries things. */
+KEYS.push({ id: "00000009", name: "models-2", scopes: ["generate", "summarize"] }, { id: "0000000a", name: "models-3", scopes: ["generate", "summarize"] });
+const USED = { "00000008": { claude: 0.12, generate: 0.31, vision: 0.004, summarize: 2.6, speak: 1200 }, "00000009": { generate: 1.4, summarize: 2.7 }, "0000000a": { generate: 0.06 } };
 
 const limit = (value, max, more = {}) => ({ value, default: value, set: false, max, unit: "usd", period: "month", ...more });
 const LIMITS = {

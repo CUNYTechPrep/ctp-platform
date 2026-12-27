@@ -1,5 +1,5 @@
 // Taking someone off staff. It's the only way to do that, because the Staff role isn't all they have: also
-// their staff roles, the sections they look after, their router keys, model accounts and open invitations.
+// their staff roles, the sections they look after, their router keys, model backends and open invitations.
 //
 // The page asks twice, like a CSV upload. The first time nothing is saved, and the answer says what goes, with a
 // fingerprint of that (`seen`). The second time the page sends it along, and nothing is saved if it's different now.
@@ -16,6 +16,7 @@ import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import { statusWhere } from "../invitations/status";
 import { STAFF_ACCESS, storedAccess, type StaffAccess } from "../permissions";
 import { rolesOf, type Role } from "../roles";
+import { SEMESTER_NAME, semesterName } from "../semesters";
 import { endStaffAccess, keysOf, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
 import { roleChangeProblem, roleChangeSchema, sameRoles } from "./role-change";
 import { loadWho, lockFor, otherAdmins, writeRoles } from "./roles";
@@ -31,7 +32,7 @@ export type StaffLeaves = {
   /** Where they're a TA or an instructor. */
   sections: { name: string; cohort: string; role: SectionRole }[];
   keys: number;
-  /** How many model accounts they own. */
+  /** How many model backends they own. */
   accounts: number;
   /** The open invitations they sent. */
   invitations: { who: string; role: Role }[];
@@ -73,10 +74,10 @@ async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, 
   if (problem) return refused(409, problem);
   const access = storedAccess(user.staffAccess);
   if (access.staffRoles.includes("ADMIN") && user.status === "ACTIVE" && (await otherAdmins(db, userId)) === 0) return refused(409, LAST_ADMIN);
-  const sections = await db.sectionMember.findMany({ where: await looksAfterAny(db, userId, user.githubLogin), orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { name: "asc" } }], select: { role: true, section: { select: { name: true, cohort: { select: { name: true } } } } } });
+  const sections = await db.sectionMember.findMany({ where: await looksAfterAny(db, userId, user.githubLogin), orderBy: [{ section: { cohort: { startsOn: { sort: "desc", nulls: "last" } } } }, { section: { semester: { term: "desc" } } }, { section: { name: "asc" } }], select: { role: true, section: { select: { name: true, semester: { select: SEMESTER_NAME } } } } });
   const leaves: StaffLeaves = {
     access,
-    sections: sections.map(({ role, section }) => ({ role, name: section.name, cohort: section.cohort.name })),
+    sections: sections.map(({ role, section }) => ({ role, name: section.name, cohort: semesterName(section.semester) })),
     keys: user._count.routerKeys,
     accounts: user._count.ownsBackends,
     invitations: user.invitationsSent.map(({ email, githubLogin, role }) => ({ who: email ?? `@${githubLogin}`, role })),
@@ -107,7 +108,7 @@ export async function takeOffStaff(db: Db, { router, now }: { router: Router | n
       const places = await tx.sectionMember.findMany({ where: await looksAfterAny(tx, userId, last.githubLogin), select: { id: true, sectionId: true, role: true } });
       await tx.sectionMember.deleteMany({ where: { id: { in: places.map(({ id }) => id) } } });
       await writeAudits(tx, places.map(({ sectionId, role }) => ({ actorId, action: "section.member_removed", targetType: "user", targetId: userId, metadata: { sectionId, role } })));
-      await endOwners(tx, actorId, { userId: { in: [userId] } });
+      await endOwners(tx, actorId, { userId: { in: [userId] }, kind: "STAFF" });
       await revokeInvitations(tx, actorId, { invitedById: userId }, now);
       await writeRoles(tx, { actorId, source: "admin", changes: [{ userId, from, to }] });
       return { ok: true, saved: true, leaves: last.leaves, seen };

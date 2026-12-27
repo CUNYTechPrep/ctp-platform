@@ -92,6 +92,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   const tracks = await fellowScopes(tx, userId);
   await tx.cohortMembership.deleteMany({ where: { userId } });
   await tx.organizationMembership.deleteMany({ where: { userId } });
+  await tx.teamMember.updateMany({ where: { userId, leftAt: null }, data: { leftAt: now } });
   // Also a place that was given to their GitHub account and isn't connected yet.
   await tx.sectionMember.deleteMany({ where: { OR: [{ userId }, ...theirGitHub.map((match) => ({ ...match, userId: null }))] } });
 

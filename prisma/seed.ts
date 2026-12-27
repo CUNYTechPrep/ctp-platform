@@ -30,6 +30,7 @@ import type { Db } from "../lib/auth/store";
 import { createAdapter } from "../lib/db";
 import {
   CURRENT_COHORT_SLUG,
+  HOMEWORK_SEMESTER_SLUG,
   FAKE_ORGANIZATIONS,
   PAST_COHORT_SLUG,
   generateFakePeople,
@@ -52,8 +53,9 @@ import {
   OrganizationKind,
   ProfileVisibility,
   Role,
+  KeyEnvironment,
   RouterKeyKind,
-  Season,
+  Term,
   Track,
   UserStatus,
 } from "../generated/prisma-node/enums";
@@ -256,15 +258,14 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
 
     if (person.cohort) {
       const cohortId = cohortIds[person.cohort.slug];
-      const data = {
-        role: Role[person.cohort.role],
-        track: person.cohort.track && !waiting.has(person.email) ? Track[person.cohort.track] : null,
-      };
-      await db.cohortMembership.upsert({
+      const data = { role: Role[person.cohort.role] };
+      const { track, fallTrack = track, undecided } = waiting.has(person.email) ? { track: null } : person.cohort;
+      const { id } = await db.cohortMembership.upsert({
         where: { userId_cohortId: { userId: user.id, cohortId } },
         update: data,
         create: { userId: user.id, cohortId, ...data, droppedAt: person.email === dropped ? new Date() : null },
       });
+      await seedTracks(id, cohortId, { FALL: fallTrack && Track[fallTrack], SPRING: undecided || !track ? null : Track[track] });
     }
 
     if (person.organization) {
@@ -349,6 +350,41 @@ async function seedBadges(): Promise<number> {
   return badges.length;
 }
 
+/** Two made-up web dev teams and one of data science in spring, and one of web dev in fall. Maya is on the first and the last, and someone left the first. */
+async function seedTeams(cohortId: string, /** Follows the first team. */ partnerId: string): Promise<number> {
+  const fellows = await db.cohortMembership.findMany({ where: { cohortId, role: Role.FELLOW, droppedAt: null, user: { email: { endsWith: "@example.com" } } }, orderBy: { user: { email: "asc" } }, select: { userId: true, tracks: { select: { track: true, semester: { select: { term: true } } } }, user: { select: { githubLogin: true } } } });
+  const section = await db.section.findFirst({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, slug: "friday" }, select: { id: true } });
+  const semesters = await db.semester.findMany({ where: { cohortId }, select: { id: true, term: true } });
+  const inTrack = (term: Term, track: Track) => fellows.filter(({ tracks }) => tracks.some((one) => one.semester.term === term && one.track === track));
+  const mayaFirst = (people: typeof fellows) => people.sort((a, b) => Number(b.user.githubLogin === "example-maya-okafor") - Number(a.user.githubLogin === "example-maya-okafor"));
+  const web = mayaFirst(inTrack("SPRING", "WEB_DEV"));
+  const data = inTrack("SPRING", "DATA_SCIENCE");
+  const teams = [
+    { name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5), partner: true },
+    { name: "Paper Boats", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9) },
+    { name: "Slow Trains", term: "SPRING" as const, track: "DATA_SCIENCE" as const, sectionId: null, project: "Which subway delays cost students the most time", projectUrl: null, people: data.slice(0, 4) },
+    { name: "Lost Umbrellas", term: "FALL" as const, track: "WEB_DEV" as const, sectionId: null, project: "Find what you left on the train", projectUrl: null, people: mayaFirst(inTrack("FALL", "WEB_DEV")).slice(0, 4) },
+  ];
+  const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
+  for (const { people, name, term, partner = false, ...team } of teams) {
+    const semesterId = semesters.find((one) => one.term === term)!.id;
+    const { id: teamId } = await db.team.upsert({ where: { semesterId_name: { semesterId, name } }, update: {}, create: { cohortId, semesterId, name, ...team } });
+    if (partner) await db.teamPartner.upsert({ where: { teamId_userId: { teamId, userId: partnerId } }, update: {}, create: { teamId, userId: partnerId, cohortId } });
+    if ((await db.teamMember.count({ where: { teamId } })) > 0) continue;
+    await db.teamMember.createMany({ data: people.map(({ userId }, index) => ({ teamId, userId, joinedAt: day(20), leftAt: name === "Night Owls" && index === 4 ? day(6) : null })) });
+  }
+  return teams.length;
+}
+
+/** Two keys for the models that only `pnpm homework:router` knows, for the hosted project of the Night Owls. */
+async function seedTeamKeys(): Promise<number> {
+  const team = await db.team.findFirst({ where: { name: "Night Owls", cohort: { slug: "c12" } }, select: { id: true } });
+  if (!team) return 0;
+  const keys = [{ routerId: "00000009", environment: KeyEnvironment.PRODUCTION }, { routerId: "0000000a", environment: KeyEnvironment.STAGING }];
+  await db.routerKey.createMany({ data: keys.map((key) => ({ ...key, kind: RouterKeyKind.MODELS, teamId: team.id })), skipDuplicates: true });
+  return keys.length;
+}
+
 /** Claude Code keys that only `pnpm homework:router` knows, Maya's first. */
 async function seedRouterKeys(): Promise<number> {
   const fellows = await db.user.findMany({ where: { email: { endsWith: "@example.com" }, role: Role.FELLOW }, select: { id: true, githubLogin: true }, orderBy: { email: "asc" } });
@@ -359,11 +395,11 @@ async function seedRouterKeys(): Promise<number> {
 
 /**
  * The made-up partner account of `pnpm homework:router`: the seeded EPL partner owns it, and two of the
- * fellows' keys use it. Four others did until a few days ago.
+ * fellows' keys use it. Four others did until a few days ago. Someone on staff owns another one.
  */
-async function seedBackends(partnerId: string): Promise<number> {
+async function seedBackends(partnerId: string, staffId: string): Promise<number> {
   const backend = "anthropic:abc";
-  await db.backendOwner.createMany({ data: [{ backend, userId: partnerId }], skipDuplicates: true });
+  await db.backendOwner.createMany({ data: [{ backend, userId: partnerId, kind: "PARTNER" }, { backend: "anthropic:own", userId: staffId, kind: "STAFF" }], skipDuplicates: true });
   if ((await db.backendKey.count({ where: { backend } })) > 0) return 0;
   const keys = await db.routerKey.findMany({ where: { routerId: { in: ["00000001", "00000002", "00000003", "00000004", "00000005", "00000006"] } }, select: { routerId: true, userId: true } });
   const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
@@ -379,10 +415,10 @@ async function seedBackends(partnerId: string): Promise<number> {
 async function seedHomework(): Promise<number> {
   const people = await db.user.findMany({
     where: { email: { endsWith: "@example.com" }, githubLogin: { not: null } },
-    select: { role: true, githubLogin: true, cohortMemberships: { select: { track: true, cohort: { select: { slug: true } } } } },
+    select: { role: true, githubLogin: true, cohortMemberships: { select: { tracks: { select: { track: true, semester: { select: { slug: true } } } } } } },
     orderBy: { email: "asc" },
   });
-  const isWebDevFellow = (person: (typeof people)[number]) => person.role === "FELLOW" && person.cohortMemberships.some(({ track, cohort }) => track === "WEB_DEV" && cohort.slug === COHORT_SLUG);
+  const isWebDevFellow = (person: (typeof people)[number]) => person.role === "FELLOW" && person.cohortMemberships.some(({ tracks }) => tracks.some(({ track, semester }) => track === "WEB_DEV" && semester.slug === HOMEWORK_SEMESTER_SLUG));
   const maya = "example-maya-okafor";
   const fellows = people.filter(isWebDevFellow).map(({ githubLogin }) => githubLogin!).filter((login) => login !== maya);
   const sections = fakeSections({ fellows: [maya, ...fellows], fridayTa: "example-priya-nair", tuesdayTa: "example-daniel-park", instructor: "example-carlos-benitez" }, new Date());
@@ -406,6 +442,7 @@ async function seedHomework(): Promise<number> {
   }
 
   await seedSubmissions(maya, madeUp);
+  await seedVoice();
   return result.problems.length;
 }
 
@@ -424,11 +461,11 @@ const SEED_DRAWING = {
  */
 async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
   const [items, members] = await Promise.all([
-    db.homeworkItem.findMany({ where: { cohort: { slug: COHORT_SLUG }, week: 1, slug: { in: ["longest-name", "thirsty-plants", "library-hold"] } }, orderBy: { position: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, include: { starters: true } } } }),
-    db.sectionMember.findMany({ where: { role: "FELLOW", githubLogin: { in: madeUp }, section: { slug: "friday", cohort: { slug: COHORT_SLUG } } }, orderBy: { githubLogin: "asc" } }),
+    db.homeworkItem.findMany({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, week: 1, slug: { in: ["longest-name", "thirsty-plants", "library-hold"] } }, orderBy: { position: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, include: { starters: true } } } }),
+    db.sectionMember.findMany({ where: { role: "FELLOW", githubLogin: { in: madeUp }, section: { slug: "friday", semester: { slug: HOMEWORK_SEMESTER_SLUG } } }, orderBy: { githubLogin: "asc" } }),
   ]);
   const people = await db.user.findMany({ where: { githubLogin: { in: members.map(({ githubLogin }) => githubLogin) } }, select: { id: true, githubLogin: true } });
-  const due = await db.classSession.findFirstOrThrow({ where: { week: 2, section: { slug: "friday", cohort: { slug: COHORT_SLUG } } } });
+  const due = await db.classSession.findFirstOrThrow({ where: { week: 2, section: { slug: "friday", semester: { slug: HOMEWORK_SEMESTER_SLUG } } } });
   const day = 24 * 60 * 60 * 1000;
   const others = people.filter(({ githubLogin }) => githubLogin !== maya).sort((a, b) => a.githubLogin!.localeCompare(b.githubLogin!));
 
@@ -453,7 +490,7 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
   };
 
   const writeDrawing = async (id: string, userId: string, submittedAt: Date) => {
-    const item = await db.homeworkItem.findFirst({ where: { cohort: { slug: COHORT_SLUG }, slug: "vet-office", diagrams: { not: "NONE" } }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
+    const item = await db.homeworkItem.findFirst({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, slug: "vet-office", diagrams: { not: "NONE" } }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
     if (!item?.versions[0] || (await db.submission.findFirst({ where: { itemId: item.id, userId, id: { not: id } } }))) return;
     const work = { status: "SUBMITTED" as const, submittedAt };
     await db.submission.upsert({ where: { id }, update: work, create: { id, itemId: item.id, userId, versionId: item.versions[0].id, ...work } });
@@ -489,6 +526,21 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
   }
 }
 
+/** Made-up counts for the voice part of the Homework AI page. Always in the last days, so there's something to see. */
+async function seedVoice(): Promise<void> {
+  const work = await db.submission.findMany({ where: { id: { in: ["seed-submission-maya-1", "seed-submission-maya-2", "seed-submission-other-1"] } }, orderBy: { id: "asc" }, select: { itemId: true, userId: true } });
+  const rows = work.flatMap(({ itemId, userId }, person) =>
+    Array.from({ length: 6 - person }, (_, index) => {
+      const id = `seed-voice-${person}-${index}`;
+      const createdAt = new Date(Date.now() - (index + 1) * 20 * 60 * 60 * 1000);
+      // One came back without its cost.
+      const counts = index % 2 === 0 ? { kind: "QUESTION" as const, seconds: 7 + index * 3, estUsd: index === 4 ? null : 0.0001 } : { kind: "REPLY" as const, characters: 180 + index * 35, credits: 90 + index * 18 };
+      return { id, itemId, userId, createdAt, ...counts };
+    }),
+  );
+  for (const { id, ...row } of rows) await db.voiceUse.upsert({ where: { id }, update: row, create: { id, ...row } });
+}
+
 /** Someone whose account staff removed, so the Closed list on the People page has somebody in it. */
 async function seedClosedAccount(staffId: string): Promise<void> {
   const id = "seed-closed-account";
@@ -499,33 +551,37 @@ async function seedClosedAccount(staffId: string): Promise<void> {
     update: {},
     create: { id: "seed-closed-account-entry", actorId: staffId, action: "user.closed", targetType: "user", targetId: id, metadata: { keys: 0, cohorts: [], sections: [], organizations: [] } },
   });
-  const item = await db.homeworkItem.findFirst({ where: { cohort: { slug: COHORT_SLUG }, slug: "library-hold" }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
+  const item = await db.homeworkItem.findFirst({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, slug: "library-hold" }, select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } } });
   if (!item?.versions[0]) return;
   const work = { status: "SUBMITTED" as const, submittedAt: new Date("2027-01-30T17:00:00Z"), body: "Pressing Hold puts the person on a list for that book, and the next one in line gets a note." };
   await db.submission.upsert({ where: { id: "seed-submission-closed" }, update: work, create: { id: "seed-submission-closed", itemId: item.id, versionId: item.versions[0].id, userId: id, ...work } });
 }
 
+type SeedSemester = { slug: string; startsOn: string; endsOn: string };
+/** A cohort is a year, with a fall and a spring semester. */
+async function seedCohort({ name, slug }: { name: string; slug: string }, fall: SeedSemester, spring: SeedSemester): Promise<{ id: string }> {
+  const data = { name, startsOn: new Date(fall.startsOn), endsOn: new Date(spring.endsOn) };
+  const cohort = await db.cohort.upsert({ where: { slug }, update: data, create: { slug, ...data }, select: { id: true } });
+  for (const [term, { slug: address, startsOn, endsOn }] of [[Term.FALL, fall], [Term.SPRING, spring]] as const) {
+    const days = { startsOn: new Date(startsOn), endsOn: new Date(endsOn) };
+    await db.semester.upsert({ where: { cohortId_term: { cohortId: cohort.id, term } }, update: days, create: { cohortId: cohort.id, term, slug: address, ...days } });
+  }
+  return cohort;
+}
+
+/** The track someone has in each semester of a cohort. Without one they have none. */
+async function seedTracks(membershipId: string, cohortId: string, tracks: Record<Term, Track | null>): Promise<void> {
+  for (const { id: semesterId, term } of await db.semester.findMany({ where: { cohortId }, select: { id: true, term: true } })) {
+    const track = tracks[term];
+    if (track === null) await db.semesterTrack.deleteMany({ where: { membershipId, semesterId } });
+    else await db.semesterTrack.upsert({ where: { membershipId_semesterId: { membershipId, semesterId } }, update: { track }, create: { membershipId, semesterId, track } });
+  }
+}
+
 async function main(): Promise<void> {
   await assertNoRealPeoplesDatabase();
 
-  const cohort = await db.cohort.upsert({
-    where: { slug: COHORT_SLUG },
-    update: {
-      name: "Spring 2027",
-      season: Season.SPRING,
-      year: 2027,
-      startsOn: new Date("2027-01-25"),
-      endsOn: new Date("2027-05-14"),
-    },
-    create: {
-      name: "Spring 2027",
-      slug: COHORT_SLUG,
-      season: Season.SPRING,
-      year: 2027,
-      startsOn: new Date("2027-01-25"),
-      endsOn: new Date("2027-05-14"),
-    },
-  });
+  const cohort = await seedCohort({ name: "C12", slug: COHORT_SLUG }, { slug: "c12-fall", startsOn: "2026-08-31", endsOn: "2026-12-18" }, { slug: HOMEWORK_SEMESTER_SLUG, startsOn: "2027-01-25", endsOn: "2027-05-14" });
 
   const employer = await db.organization.upsert({
     where: { slug: EMPLOYER_SLUG },
@@ -582,18 +638,19 @@ async function main(): Promise<void> {
     });
   }
 
-  // Cohort memberships: fellow and mentor in Spring 2027, staff as cohort staff.
+  // Cohort memberships: fellow and mentor in C12, staff as cohort staff.
   const cohortMemberships = [
     { userId: users.fellow.id, role: Role.FELLOW, track: Track.WEB_DEV },
     { userId: users.mentor.id, role: Role.MENTOR, track: null },
     { userId: users.staff.id, role: Role.STAFF, track: null },
   ];
   for (const m of cohortMemberships) {
-    await db.cohortMembership.upsert({
+    const { id } = await db.cohortMembership.upsert({
       where: { userId_cohortId: { userId: m.userId, cohortId: cohort.id } },
-      update: { role: m.role, track: m.track },
-      create: { userId: m.userId, cohortId: cohort.id, role: m.role, track: m.track },
+      update: { role: m.role },
+      create: { userId: m.userId, cohortId: cohort.id, role: m.role },
     });
+    await seedTracks(id, cohort.id, { FALL: m.track, SPRING: m.track });
   }
 
   // The partner works with the current cohort.
@@ -614,7 +671,7 @@ async function main(): Promise<void> {
     });
   }
 
-  // One pending invitation: a new fellow, by email, for Spring 2027. Fixed id keeps it idempotent.
+  // One pending invitation: a new fellow, by email, for C12. Fixed id keeps it idempotent.
   // Each run resets it to pending with an expiry 30 days out, so it stays usable as dev data.
   const now = new Date();
   const invitationExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -634,27 +691,18 @@ async function main(): Promise<void> {
     create: { id: INVITATION_ID, ...invitationData },
   });
 
-  const pastCohortData = {
-    name: "Spring 2026",
-    season: Season.SPRING,
-    year: 2026,
-    startsOn: new Date("2026-01-26"),
-    endsOn: new Date("2026-05-15"),
-  };
-  const pastCohort = await db.cohort.upsert({
-    where: { slug: PAST_COHORT_SLUG },
-    update: pastCohortData,
-    create: { slug: PAST_COHORT_SLUG, ...pastCohortData },
-  });
+  const pastCohort = await seedCohort({ name: "C11", slug: PAST_COHORT_SLUG }, { slug: "c11-fall", startsOn: "2025-09-02", endsOn: "2025-12-19" }, { slug: "spring-2026", startsOn: "2026-01-26", endsOn: "2026-05-15" });
 
   const fakePeople = await seedFakePeople({ [COHORT_SLUG]: cohort.id, [PAST_COHORT_SLUG]: pastCohort.id });
 
   const badges = await seedBadges();
   const routerKeys = await seedRouterKeys();
-  const backendKeys = await seedBackends(users.epl.id);
+  const backendKeys = await seedBackends(users.epl.id, users.staff.id);
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);
+  const teams = await seedTeams(cohort.id, users.epl.id);
+  const teamKeys = await seedTeamKeys();
 
   const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
   console.log("seed ok:", {
@@ -663,9 +711,11 @@ async function main(): Promise<void> {
     generatedPeople: fakePeople,
     badges,
     routerKeys,
+    teamKeys,
     backendKeys,
     sampleEvents,
     homework,
+    teams,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),
     pendingInvitations: await db.invitation.count({
       where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },

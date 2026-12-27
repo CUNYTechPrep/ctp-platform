@@ -39,11 +39,11 @@ async function feedFor(db: Db, viewer: HomeworkViewer, fellowId: string) {
   const place = placeToRead(own ? viewer : await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }));
   // A closed account is in no section, so it has no feed.
   if (!place) return null;
-  const { cohortId, sectionId } = place;
-  const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, authorClosed: false, cohortId, sectionId: itemSectionId, authorSections: [{ id: sectionId, cohortId }] });
+  const { semesterId, sectionId } = place;
+  const mayRead = (itemSectionId: string | null) => canReadSubmission(viewer, { userId: fellowId, authorClosed: false, semesterId, sectionId: itemSectionId, authorSections: [{ id: sectionId, semesterId }] });
   const turnedIn = { submissions: { some: { userId: fellowId, status: "SUBMITTED" as const } } };
   // After a drop there's only what they turned in, and nothing is open.
-  const where: Prisma.HomeworkItemWhereInput = { cohortId, ...(place.dropped ? turnedIn : { OR: [turnedIn, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] }) };
+  const where: Prisma.HomeworkItemWhereInput = { semesterId, ...(place.dropped ? turnedIn : { OR: [turnedIn, { excuses: { some: { userId: fellowId } } }, openTo(place, fellowId)] }) };
   return { own, place, mayRead, where };
 }
 
@@ -61,7 +61,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
   const feed = await feedFor(db, viewer, fellowId);
   if (!feed) return null;
   const { own, place, mayRead, where } = feed;
-  const { cohortId, sectionId } = place;
+  const { semesterId, sectionId } = place;
 
   const rows = (
     await db.homeworkItem.findMany({
@@ -84,7 +84,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
   if (rows.length === 0 && !mayRead(null)) return null;
 
   const [classes, open, sections] = await Promise.all([
-    db.classSession.findMany({ where: { section: { cohortId } }, select: { sectionId: true, week: true, startsAt: true } }),
+    db.classSession.findMany({ where: { section: { semesterId } }, select: { sectionId: true, week: true, startsAt: true } }),
     db.homeworkItem.findMany({ where: { ...openTo(place, fellowId), id: { in: rows.map(({ id }) => id) } }, select: { id: true } }),
     own ? [] : reviewSections(db, viewer),
   ]);

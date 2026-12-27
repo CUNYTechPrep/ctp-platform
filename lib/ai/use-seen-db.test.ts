@@ -17,6 +17,7 @@ import type { Role } from "../roles";
 import type { CodeUse } from "./code-use";
 import { hasHelpUse, loadHelpUse } from "./help-use";
 import type { RouterDays, RouterUsage } from "./router-usage";
+import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the token page tests (see .env)");
@@ -77,15 +78,16 @@ beforeAll(async () => {
     await db.routerKey.createMany({ data: [{ routerId: keyOf(name), kind: "CODE", userId: ids[name] }, { routerId: `${keyOf(name)}-models`, kind: "MODELS", userId: ids[name] }] });
     for (const [index, track] of tracks.entries()) {
       const slug = `seen-${index}-${RUN}`;
-      const cohort = await db.cohort.upsert({ where: { slug }, update: {}, create: { name: slug, slug, season: "SPRING", year: 2090 + index } });
+      const cohort = await db.cohort.upsert({ where: { slug }, update: {}, create: { name: slug, ...twoSemesters(slug) } });
       if (!cohorts.includes(cohort.id)) cohorts.push(cohort.id);
-      await db.cohortMembership.create({ data: { userId: ids[name], cohortId: cohort.id, role: "FELLOW", track } });
+      await db.cohortMembership.create({ data: { userId: ids[name], cohortId: cohort.id, role: "FELLOW", ...withTracks(cohort.id, { SPRING: track }) } });
     }
   }
-  await db.section.create({ data: { cohortId: cohorts[0]!, name: "Friday", slug: "friday", members: { create: FELLOWS.map((name) => ({ githubLogin: `${name}-${RUN}`, role: "FELLOW" as const, userId: ids[name]! })) } } });
-  item = (await db.homeworkItem.create({ data: { cohortId: cohorts[0]!, slug: `seen-${RUN}`, week: 1, position: 1, kind: "CODE", sheetHeading: "Seen", versions: { create: { number: 1, title: "A small problem", prompt: "", contentHash: RUN, publishedAt: new Date() } } } })).id;
+  await db.section.create({ data: { ...inSemester(cohorts[0]!), name: "Friday", slug: "friday", members: { create: FELLOWS.map((name) => ({ githubLogin: `${name}-${RUN}`, role: "FELLOW" as const, userId: ids[name]! })) } } });
+  item = (await db.homeworkItem.create({ data: { ...inSemester(cohorts[0]!), slug: `seen-${RUN}`, week: 1, position: 1, kind: "CODE", sheetHeading: "Seen", versions: { create: { number: 1, title: "A small problem", prompt: "", contentHash: RUN, publishedAt: new Date() } } } })).id;
   // A lot, so they're among the ten who used the most whatever else is in the database.
   await db.logRead.createMany({ data: FELLOWS.map((name) => ({ itemId: item, userId: ids[name]!, tokensIn: 900_000_000, tokensOut: 1 })) });
+  await db.voiceUse.createMany({ data: FELLOWS.flatMap((name) => Array.from({ length: 200 }, () => ({ itemId: item, userId: ids[name]!, kind: "REPLY" as const, characters: 1 }))) });
 });
 afterAll(async () => {
   await db.homeworkItem.deleteMany({ where: { id: item } });

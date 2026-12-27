@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { HomeworkTokenRows } from "@/components/homework/token-table";
+import { VoiceNote, VoiceTable } from "@/components/homework/voice-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -26,7 +27,7 @@ const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dat
 const KEY_KIND = { CODE: "Claude Code", MODELS: "Other models" } as const;
 
 /** What's kept of a removed account. Staff only. */
-export function ClosedAccountView({ account: { name, email, githubLogin, roles, closed, places, keys, work, tokens } }: { account: ClosedAccount }) {
+export function ClosedAccountView({ account: { name, email, githubLogin, roles, closed, places, keys, work, tokens, voice } }: { account: ClosedAccount }) {
   const used = tokens.reduce((sum, item) => sum + total(item.used), 0);
   return (
     <div className="flex flex-col gap-8">
@@ -92,6 +93,12 @@ export function ClosedAccountView({ account: { name, email, githubLogin, roles, 
       <Section id="kept-tokens" title="Claude's help">
         <p className="text-muted-foreground">{used === 0 ? "They used none on homework." : `${Math.round(used).toLocaleString("en-US")} tokens on homework. It counts tokens, never what they wrote.`}</p>
         {used > 0 && <HomeworkTokenRows items={tokens} />}
+        {voice.length > 0 && (
+          <>
+            <VoiceTable label="Voice for each piece of homework" first="Homework" people={false} rows={voice.map(({ itemId, title, week, used }) => ({ key: itemId, name: title, more: `Week ${week}`, used }))} />
+            <VoiceNote missing={voice.some(({ used }) => used.missing)} />
+          </>
+        )}
       </Section>
       <Section id="kept-keys" title="Router keys">
         {keys.length === 0 ? (

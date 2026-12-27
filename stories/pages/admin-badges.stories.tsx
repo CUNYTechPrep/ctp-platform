@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ComponentProps } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -10,9 +11,9 @@ import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their badges changed since you opened this page." }, 409));
 
-const cohorts = ["Spring 2027"];
-const rows = [
-  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const] },
+const cohorts = ["C12"];
+const rows: ComponentProps<typeof BadgesView>["list"]["rows"] = [
+  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: [["WEB_DEV" as const]] },
   { id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [] },
   { id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [], tracks: [] },
 ];
@@ -101,7 +102,7 @@ export const ChangedMeanwhile: Story = {
 
 /** Web dev staff see a data science fellow's badges and can't change them. */
 export const AnotherTrack: Story = {
-  args: { actor: { roles: ["STAFF"], staffRoles: ["ADMIN", "WEB_DEV"], extraPermissions: [] }, list: { total: 2, page: 1, rows: [rows[0]!, { ...rows[1]!, tracks: ["DATA_SCIENCE"] }] } },
+  args: { actor: { roles: ["STAFF"], staffRoles: ["ADMIN", "WEB_DEV"], extraPermissions: [] }, list: { total: 2, page: 1, rows: [rows[0]!, { ...rows[1]!, tracks: [["DATA_SCIENCE"]] }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();

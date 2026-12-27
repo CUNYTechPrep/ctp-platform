@@ -114,7 +114,7 @@ export const TooMuch: Story = {
       await userEvent.type(canvas.getByRole("textbox", { name: "Claude Code" }), "40");
       await userEvent.click(canvas.getByRole("button", { name: "Save limits" }));
       await expect(await screen.findByRole("alert")).toHaveTextContent("so that's $20.00 too much");
-      await expect(screen.getByRole("link", { name: "See the accounts and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");
+      await expect(screen.getByRole("link", { name: "See the backends and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");
       await expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
       await expect(send).toHaveBeenCalledExactlyOnceWith("/api/admin/router-limits?check=1", expect.anything());
       send.mockImplementation(async () => new Response(JSON.stringify({ ok: true, warnings: [{ ...over[0], kind: "near" }] })));

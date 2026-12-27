@@ -21,16 +21,16 @@ import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
 import { lockCohort } from "./long-write";
-import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
+import { semestersToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
-import { flagToShare, loadFlagged } from "./share";
-import { REVIEWS } from "./share-state";
+import { countFlagged, flaggedSections, flagToShare, loadFlagged } from "./share";
 import { saveSections, sectionsSchema } from "./sections";
 import { turnIn } from "./turn-in";
 import { startOfDayInNewYork } from "./weeks";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -76,7 +76,7 @@ const later = (ms: number) => new Date(BEFORE_DUE.getTime() + ms);
 const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
 
 beforeAll(async () => {
-  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
   const classes = [WEEK_1, WEEK_2].map((date, index) => ({ week: index + 1, startsAt: date.toISOString() }));
   await saveSections(
     db,
@@ -529,7 +529,7 @@ describe("the weekly entry", () => {
   });
 
   it("lists the fellows in every section who may have helped, without staff or themselves", async () => {
-    const named = async () => (await loadHelpers(db, cohortId, people.cy!.id)).map(({ name, section }) => `${name}, ${section}`);
+    const named = async () => (await loadHelpers(db, inSemester(cohortId), people.cy!.id)).map(({ name, section }) => `${name}, ${section}`);
     // One who never signed in has only a login.
     expect(await named()).toEqual(["ana, Friday", "bo, Friday", `new-${RUN}, Tuesday`]);
     await db.user.update({ where: { id: people.bo!.id }, data: { name: "ana" } });
@@ -541,7 +541,7 @@ describe("the weekly entry", () => {
   });
 
   it("leaves out who the directory hides, also before they open their homework", async () => {
-    const named = async () => (await loadHelpers(db, cohortId, people.cy!.id)).map(({ name }) => name);
+    const named = async () => (await loadHelpers(db, inSemester(cohortId), people.cy!.id)).map(({ name }) => name);
     const late = await db.user.create({ data: { name: "late", role: "FELLOW", email: `late-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `new-${RUN}` } });
     try {
       expect(await named()).toEqual(["ana", "bo", "late"]);
@@ -748,19 +748,19 @@ describe("sharing an answer in class", () => {
     return (await db.submission.findFirstOrThrow({ where: { userId: people[who]!.id, item: { slug } } })).id;
   };
   const flag = async (who: string, id: string, note: string | null) => flagToShare(db, await viewerOf(who), id, note);
-  const flagged = async (who: string, week: number | null, slug = "tuesday") => {
+  const flagged = async (who: string, kind: "CODE" | "WRITING" | null, slug = "tuesday") => {
     const section = (await reviewSections(db, await viewerOf(who))).find((candidate) => candidate.slug === slug)!;
-    return loadFlagged(db, section, REVIEWS.find((review) => review.week === week) ?? null);
+    return loadFlagged(db, section, kind);
   };
 
-  it("lists it for its review class, and tells the fellow with the note", async () => {
+  it("lists it for the class, and tells the fellow with the note", async () => {
     const id = await turnedIn("cy", "longest-name");
     expect(await flag("ta", id, "Your loop")).toBe("saved");
-    expect(await flagged("ta", 3)).toEqual([{ submissionId: id, fellow: "cy", left: false, week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
-    expect([await flagged("ta", 4), await flagged("teacher", 3, "friday")]).toEqual([[], []]);
-    expect((await problem("cy", "longest-name"))!.shared).toEqual({ note: "Your loop", review: { week: 3, at: null } });
+    expect(await flagged("ta", "CODE")).toEqual([{ submissionId: id, fellow: "cy", left: false, week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
+    expect([await flagged("ta", "WRITING"), await flagged("teacher", "CODE", "friday")]).toEqual([[], []]);
+    expect((await problem("cy", "longest-name"))!.shared).toEqual({ note: "Your loop" });
     expect((await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE))[0]!.items.map(({ shared }) => shared)).toEqual([true, false, false, false]);
-    expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", week: 3, left: false } });
+    expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", left: false } });
 
     // The instructor changes the note, and then takes the flag off.
     expect(await flag("teacher", id, "Your test names")).toBe("saved");
@@ -776,7 +776,21 @@ describe("sharing an answer in class", () => {
     ]);
     expect(await flagged("ta", null)).toEqual([]);
     expect((await problem("cy", "longest-name"))!.shared).toBeNull();
-    expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ share: { note: null, week: 3 } });
+    expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ share: { note: null } });
+  });
+
+  it("puts the one flagged last first, and counts them for whoever teaches the section", async () => {
+    const [first, second] = [await turnedIn("cy", "longest-name"), await turnedIn("cy", "thirsty-plants")];
+    await flag("ta", second, "");
+    await flag("ta", first, "");
+    await db.shareFlag.update({ where: { submissionId: second }, data: { createdAt: new Date("2026-01-01") } });
+    expect((await flagged("ta", null)).map(({ submissionId }) => submissionId)).toEqual([first, second]);
+    const [section] = await reviewSections(db, await viewerOf("ta"));
+    expect(await countFlagged(db, section!)).toBe(2);
+    const sections = async (who: string) => (await flaggedSections(db, await viewerOf(who))).map(({ slug, count }) => [slug, count]);
+    expect([await sections("ta"), await sections("teacher"), await sections("cy")]).toEqual([[["tuesday", 2]], [["tuesday", 2]], []]);
+    const { rows } = await loadSectionGrid(db, section!, null, BEFORE_DUE);
+    expect(rows.flatMap(({ cells }) => cells.filter((cell) => cell.flagged).map(({ submissionId }) => submissionId)).sort()).toEqual([first, second].sort());
   });
 
   it("stays when the fellow changes the work before it's due", async () => {
@@ -784,7 +798,7 @@ describe("sharing an answer in class", () => {
     await flag("ta", id, "");
     const { updatedAt } = await db.submission.findUniqueOrThrow({ where: { id } });
     await saved("cy", "longest-name", { expectedUpdatedAt: updatedAt.toISOString(), language: "python", code: { python: "better" } }, later(5000));
-    expect(await flagged("ta", 3)).toMatchObject([{ submissionId: id, note: "" }]);
+    expect(await flagged("ta", "CODE")).toMatchObject([{ submissionId: id, note: "" }]);
   });
 
   it("is for the staff who can read the work, and only once it's turned in", async () => {
@@ -792,7 +806,7 @@ describe("sharing an answer in class", () => {
     expect([await flag("cy", cys, "me"), await flag("bo", anas, "x"), await flag("ta", anas, "x"), await flag("teacher", "nothing", "x")]).toEqual(["missing", "missing", "missing", "missing"]);
     await flag("teacher", anas, "for ana");
     expect(await flag("ta", anas, null)).toBe("missing");
-    expect(await flagged("teacher", 3, "friday")).toMatchObject([{ fellow: "ana", note: "for ana" }]);
+    expect(await flagged("teacher", "CODE", "friday")).toMatchObject([{ fellow: "ana", note: "for ana" }]);
     // Neither the fellow's own page of the work nor another fellow's homework says anything about it.
     expect(await loadReviewedWork(db, await viewerOf("ana"), anas, BEFORE_DUE)).toMatchObject({ own: true, share: null });
     expect((await problem("bo", "longest-name"))!.shared).toBeNull();
@@ -830,9 +844,9 @@ describe("publishing", () => {
   it("lists drafts and what fellows see now, for the instructor only", async () => {
     await importProblems(db, [{ ...problems.find(({ slug }) => slug === "coat-check")!, prompt: "A new prompt." }]);
     const teacher = await viewerOf("teacher");
-    expect(cohortsToPublish(teacher)).toEqual([cohortId]);
-    expect(cohortsToPublish(await viewerOf("ta"))).toEqual([]);
-    const item = (await loadManagedItems(db, [cohortId])).find(({ title }) => title === "Coat check")!;
+    expect(semestersToPublish(teacher)).toEqual([inSemester(cohortId).semesterId]);
+    expect(semestersToPublish(await viewerOf("ta"))).toEqual([]);
+    const item = (await loadManagedItems(db, [inSemester(cohortId).semesterId])).find(({ title }) => title === "Coat check")!;
     expect(item).toMatchObject({ newest: { number: 2, published: false }, live: 1, turnedIn: 0, hintsGiven: 0 });
 
     const preview = await loadVersionPreview(db, teacher, item.newest.versionId);
@@ -877,7 +891,7 @@ it("publishing waits for an import that is still going, and joining the cohort d
   let publishing: Promise<string> | undefined;
   await db.$transaction(async (tx) => {
     await lockCohort(tx, cohortId);
-    const joins = db.section.create({ data: { cohortId, name: "Joins", slug: "joins-meanwhile" } }).then(({ id }) => db.section.delete({ where: { id } })).then(() => "joined");
+    const joins = db.section.create({ data: { ...inSemester(cohortId), name: "Joins", slug: "joins-meanwhile" } }).then(({ id }) => db.section.delete({ where: { id } })).then(() => "joined");
     expect(await Promise.race([joins, new Promise((resolve) => setTimeout(resolve, 2_000, "waiting"))])).toBe("joined");
     publishing = publishVersion(db, result.problems[0]!.versionId, null);
     expect(await Promise.race([publishing, new Promise((resolve) => setTimeout(resolve, 150, "waiting"))])).toBe("waiting");
@@ -887,8 +901,8 @@ it("publishing waits for an import that is still going, and joining the cohort d
 
 describe("a second cohort", () => {
   it("shows last semester's fellow the section they're a TA of now, and keeps their old work readable", async () => {
-    const next = await db.cohort.create({ data: { name: `next-${RUN}`, slug: `next-${RUN}`, season: "FALL", year: 2099 } });
-    const { id } = await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `cy-${RUN}`, userId: people.cy!.id, role: "TA" } } } });
+    const next = await db.cohort.create({ data: { name: `next-${RUN}`, ...twoSemesters(`next-${RUN}`) } });
+    const { id } = await db.section.create({ data: { ...inSemester(next.id), name: "Friday", slug: "friday", members: { create: { githubLogin: `cy-${RUN}`, userId: people.cy!.id, role: "TA" } } } });
     try {
       const cy = await viewerOf("cy");
       expect(fellowPlace(cy)).toBeNull();

@@ -14,7 +14,7 @@ import { MAX_WHO_CHARS, toClaims, type Claims, type Entry } from "./entry";
 import type { Excuse } from "./excuse-state";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
-import { reviewOf, type SharedAnswer } from "./share-state";
+import type { SharedAnswer } from "./share-state";
 import { currentWeek, dueAt, type ClassDate } from "./weeks";
 import { toWork, workSelect } from "./work";
 
@@ -46,7 +46,7 @@ export function canStillChange(status: SubmissionStatus | null, due: Date | null
 /** What is out in this section. Staff see all of it. */
 export const outIn = (place: HomeworkPlace) =>
   ({
-    cohortId: place.cohortId,
+    semesterId: place.semesterId,
     OR: [{ sectionId: null }, { sectionId: place.sectionId }],
     versions: { some: { publishedAt: { not: null } } },
   }) satisfies Prisma.HomeworkItemWhereInput;
@@ -56,7 +56,7 @@ const workOf = (userId: string, everything: boolean) => (everything ? { id: { in
 
 /** Leaves out interview prep's items for a fellow who isn't on it. */
 const meantFor = (place: HomeworkPlace, userId: string) =>
-  ({ OR: [{ interviewPrep: false }, { cohort: { sections: { some: { id: place.sectionId, members: { some: { userId, role: "FELLOW", interviewPrep: true } } } } } }] }) satisfies Prisma.HomeworkItemWhereInput;
+  ({ OR: [{ interviewPrep: false }, { semester: { sections: { some: { id: place.sectionId, members: { some: { userId, role: "FELLOW", interviewPrep: true } } } } } }] }) satisfies Prisma.HomeworkItemWhereInput;
 
 /**
  * What this fellow can open. Every page and route about a fellow's own work asks
@@ -187,9 +187,9 @@ export function toProblemCode(version: VersionRow, language: RunnerLanguage): Pr
 }
 
 /** The weekly entries someone turned in, newest first. When somebody else reads them, `mayRead` is asked about each one, by the section its item is for. */
-export async function loadEntries(db: Db, cohortId: string, userId: string, mayRead: (sectionId: string | null) => boolean = () => true): Promise<Entry[]> {
+export async function loadEntries(db: Db, semesterId: string, userId: string, mayRead: (sectionId: string | null) => boolean = () => true): Promise<Entry[]> {
   const rows = await db.submission.findMany({
-    where: { userId, status: "SUBMITTED", item: { cohortId, kind: "ENTRY" } },
+    where: { userId, status: "SUBMITTED", item: { semesterId, kind: "ENTRY" } },
     orderBy: { item: { week: "desc" } },
     select: { id: true, claims: true, item: { select: { week: true, sectionId: true } } },
   });
@@ -203,8 +203,8 @@ const helperSelect = { id: true, name: true, status: true, githubLogin: true, pr
  * GitHub login too. Someone with a private profile or a suspended account isn't in here, the same as in the directory.
  * Fellows can type any name themselves.
  */
-export async function loadHelpers(db: Db, cohortId: string, userId: string): Promise<{ name: string; section: string }[]> {
-  const rows = await db.sectionMember.findMany({ where: { role: "FELLOW", section: { cohortId }, ...stillHere(cohortId) }, select: { githubLogin: true, user: { select: helperSelect }, section: { select: { name: true } } } });
+export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<HomeworkPlace, "cohortId" | "semesterId">, userId: string): Promise<{ name: string; section: string }[]> {
+  const rows = await db.sectionMember.findMany({ where: { role: "FELLOW", section: { semesterId }, ...stillHere(cohortId) }, select: { githubLogin: true, user: { select: helperSelect }, section: { select: { name: true } } } });
   // Someone who signed in and hasn't opened their homework yet isn't linked to their place, and can still have a private profile.
   const accounts = await db.user.findMany({ where: { githubLogin: { in: rows.flatMap(({ user, githubLogin }) => (user ? [] : [githubLogin])) } }, select: helperSelect });
   const dropped = await db.user.findMany({ where: { id: { in: accounts.map(({ id }) => id) }, NOT: notDroppedFrom(cohortId) }, select: { githubLogin: true } });
@@ -247,7 +247,6 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
   ]);
 
   const language = submission?.language ?? lastUsed?.language;
-  const review = reviewOf(item.kind, item.week);
   return {
     itemId: item.id,
     versionId: version.id,
@@ -262,8 +261,8 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     due: dueAt(classes, item.week),
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
-    shared: submission?.shareFlag ? { note: submission.shareFlag.note, review: review && { week: review.week, at: classes.find(({ week }) => week === review.week)?.startsAt ?? null } } : null,
-    entries: item.kind === "ENTRY" && !everything ? (await loadEntries(db, place.cohortId, userId)).filter((entry) => entry.week !== item.week) : [],
+    shared: submission?.shareFlag ? { note: submission.shareFlag.note } : null,
+    entries: item.kind === "ENTRY" && !everything ? (await loadEntries(db, place.semesterId, userId)).filter((entry) => entry.week !== item.week) : [],
     work: submission && {
       status: submission.status,
       submittedAt: submission.submittedAt,

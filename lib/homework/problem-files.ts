@@ -20,7 +20,7 @@ export const IMPORT_FILES = ["problem.md", "starter.ts", "starter.py", "map.json
 export type ProblemFolder = { folder: string; files: Record<string, string> };
 
 export type ParsedProblem = {
-  cohortSlug: string;
+  semesterSlug: string;
   week: number;
   position: number;
   slug: string;
@@ -253,7 +253,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   const errors: string[] = [];
   const place = FOLDER.exec(folder);
   if (!place) return { ok: false, errors: [`"${folder}" should look like spring-2027/week-01/01-longest-name.`] };
-  const [, cohortSlug, weekText, positionText, slug] = place as unknown as [string, string, string, string, string];
+  const [, semesterSlug, weekText, positionText, slug] = place as unknown as [string, string, string, string, string];
 
   for (const name of Object.keys(files)) {
     if (!(IMPORT_FILES as readonly string[]).includes(name)) errors.push(`${name} can't be imported.${name.startsWith("staff/solution") ? " Solutions stay in the private repo." : ""}`);
@@ -327,7 +327,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   return {
     ok: true,
     problem: {
-      cohortSlug,
+      semesterSlug,
       week,
       position,
       slug,
@@ -362,14 +362,14 @@ export function parseProblems(folders: ProblemFolder[]): { ok: true; problems: P
       continue;
     }
     const { problem } = result;
-    const { cohortSlug, week, position, slug, sectionSlug } = problem;
-    const inCohort = seen.filter((other) => other.problem.cohortSlug === cohortSlug);
+    const { semesterSlug, week, position, slug, sectionSlug } = problem;
+    const inSemester = seen.filter((other) => other.problem.semesterSlug === semesterSlug);
     // Two sections can each have their own problem in the same spot.
-    const sameSpot = inCohort.find(({ problem: other }) => other.week === week && other.position === position && (other.sectionSlug === null || sectionSlug === null || other.sectionSlug === sectionSlug));
-    const sameName = inCohort.find(({ problem: other }) => other.slug === slug);
+    const sameSpot = inSemester.find(({ problem: other }) => other.week === week && other.position === position && (other.sectionSlug === null || sectionSlug === null || other.sectionSlug === sectionSlug));
+    const sameName = inSemester.find(({ problem: other }) => other.slug === slug);
     const shares = [
-      ...(sameSpot ? [`It shares ${cohortSlug} week ${week} position ${position} with ${sameSpot.folder}.`] : []),
-      ...(sameName ? [`It shares ${cohortSlug} name "${slug}" with ${sameName.folder}.`] : []),
+      ...(sameSpot ? [`It shares ${semesterSlug} week ${week} position ${position} with ${sameSpot.folder}.`] : []),
+      ...(sameName ? [`It shares ${semesterSlug} name "${slug}" with ${sameName.folder}.`] : []),
     ];
     if (shares.length > 0) errors.set(folder, shares);
     seen.push({ folder, problem });

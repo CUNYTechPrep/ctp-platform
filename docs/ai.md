@@ -84,7 +84,7 @@ Read** to the token.
 
 ## The classroom router
 
-Homework hints, the interviewer, its feedback, the AI log helper and describing a drawing ask Haiku through CTP's classroom router, which keeps the
+Homework hints, the interviewer, the AI log helper and describing a drawing ask Haiku through CTP's classroom router, which keeps the
 provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
 code in the app that asks it for text, in OpenAI's chat format, for Claude too. The TPM brief has a script of its own ([tpm-brief.md](tpm-brief.md)).
 
@@ -136,6 +136,12 @@ described drawing asks Haiku, before it's asked, and never gives one back. At 15
 other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
 Hints from **Get a hint** have no tries to give back, so their own limit is enough. **I'm stuck** in the chat takes a try.
 
+**Voice** is on the same pages, and in no sum of tokens. `saveVoiceUse` in `lib/ai/voice-use.ts` saves one row in `voice_uses`
+for each reply read out loud and each question asked out loud, with the numbers the router reported: characters and credits, or
+seconds of audio and an estimated cost. Call it once the router answered, with what it said, and leave out what it didn't say.
+That's null and shows as "Not reported". It never takes the audio or the words. `loadPlatformVoice` and `loadVoiceOf` count them, with the
+same rules about who sees what as for tokens.
+
 ### What Claude Code spent
 
 Fellows code with an agent on a router key of their own, with a budget for each calendar month
@@ -166,7 +172,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
   this list, the create-only one makes keys, the pause-only one stops them, and the limits one sets the limits. None can do anything else. They go in a
   header, from the server, never in the address
-- Staff say on `/admin/tokens/keys` which key is whose. `router_keys` has a UUID of ours and
+- Staff say on `/admin/tokens/keys` which person or team owns which key. `router_keys` has a UUID of ours and
   the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
 - With a setting missing, or no answer in 3 seconds, the pages say the numbers aren't available
 - The router has one total for the month, so the graph is a straight line at the average pace
@@ -209,7 +215,8 @@ create-only token, and links the new key to them. Somebody can have more than on
 **Stop** on `/admin/tokens/keys` works on every key the router has, also one that isn't linked to anyone.
 `lib/ai/stop-router-key.ts` sends a `POST` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/state` with the pause-only token.
 
-- `paused` can be resumed, but not for a fellow who was dropped from their cohort. A drop pauses keys the same way ([cohorts.md](cohorts.md#dropping-a-fellow)). `off` is for good: only the router's admin token can turn the key on again
+- `paused` can be resumed, but not for a fellow who was dropped from their cohort. A drop and finishing a cohort pause keys the same way ([cohorts.md](cohorts.md#router-keys-at-the-end)). `router_keys` remembers which of the two it was, until anything else changes the key. `off` is for good: only the router's admin token can turn the key on again
+- A key can be a team's instead of a person's. The staff of the team's track stop it, and nothing that happens to someone on the team does ([teams.md](teams.md#a-teams-key))
 - Nothing is deleted. The key stays in the router's list and usage reports, in our tables and in `router_keys`, and
   what it used still counts. An expired key is the same
 - `audit_logs` gets `router_key.change_asked` before the router is asked, and if that can't be written, nothing is sent and
@@ -242,9 +249,9 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 - **Limits** next to a key sets limits for that one, with a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/limits`. The audit log gets
   `router_key.limits_change_asked`, and then `router_key.limits_changed` or `router_key.limits_change_refused`
 
-### The model accounts
+### The model backends
 
-`/admin/tokens/backends` has the router's backends: its accounts at Anthropic, Workers AI and ElevenLabs. The router
+`/admin/tokens/backends` has the router's model backends: its accounts at Anthropic, Workers AI and ElevenLabs. The router
 counts what each one spent, holds the limits, and compares them with what all keys together could spend. The platform
 has no copy of any of it, and never an Anthropic key. The names, limits and amounts are only in the router.
 
@@ -256,22 +263,28 @@ says that it isn't set up, and everything else works as before.
   takes all keys together over an account gets a 409 (`over_backend_limit`) from the router, and nobody can get past it. A lower
   limit of the account itself is always saved, with a warning. The same holds for a limit for every key or one key, for **Create key** and
   for resuming a key (`lib/ai/router-change.ts`)
-- **What uses which account:** Claude Code (`claude_code`), the fellows' app keys (`claude`) and batches (`batch`). The platform's own key
+- **What uses which backend:** Claude Code (`claude_code`), the fellows' app keys (`claude`) and batches (`batch`). The platform's own key
   is one key among the others, so staff pick which one it is, and `platform_key` keeps its id. Then it can have an
   account of its own. With nothing picked it goes with the fellows' app keys.
   It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
   (`lib/ai/platform-key.ts`)
-- **Accounts that a partner pays for** (`partner`) are only for the keys that staff give them. The router keeps them out of
+- **Every account has one owner:** CTP, one person on staff, or one EPL partner. `ownerOf()` in `lib/ai/backends.ts` works it out from the router and
+  `backend_owners`. The router knows only whether an account is CTP's: it has `partner` for every other one, also of someone on staff
+- **An account that isn't CTP's** is only for the keys that are given to it. The router keeps it out of
   everything else, and so does `changeBackends`: before each change it asks the router how things are, and refuses one where the
   platform's own key or everyone would use such an account, also as the one to go on with
-- **Owners** (`backend_owners`) are EPL partners. `lib/ai/backend-owners.ts` is the one reader, and it checks the role, the account's
-  status and with the router that a partner still pays, every time. The rows go, with an audit entry for each, when the partner stops paying,
-  when someone loses the role and when their account closes (`lib/ai/owner-rows.ts`)
-- **`backend_keys`** has from when to when a key used an account, and who had the key. The router says which key uses which account now.
+- **Who changes what:** Admins (`router.accounts`) change CTP's and the partners'. Only the owner changes one of someone on staff, also without that
+  permission. An Admin sees it, and can give it another owner. `mayChangeBackend()` and `mayChangeOwner()` say so, and `changeBackends` and `setOwner` ask them on the server
+- **Changing the owner** (`PUT /api/admin/backend-owners`) sends the router the new state first: the old owner's limit goes, and one that isn't CTP's has no failover. With a
+  partner as the new owner, the keys of fellows and teams outside their cohorts go back to the usual accounts. The page shows all of it before it's saved. It's one row for each account, and it counts from that day
+- **`backend_owners`** counts only while the person has the role that goes with its `kind` and an active account. The row goes, with an audit entry, when
+  someone loses the role and when their account closes (`lib/ai/owner-rows.ts`). Then the account needs an owner: it keeps its keys, gets no new ones, and
+  an Admin can only turn it off or give it an owner. Several rows for one account are from before there was one owner, and stay until staff pick one
+- **`backend_keys`** has from when to when a key used an account, and which person or team had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
-- **An owner's page** is `/partner`. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
-  fellows of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the months before start when
-  the owner was added (`backend_owners.created_at`). Never an email, a key, what one fellow
+- **An owner's pages** are `/partner`, `/partner/fellows`, `/partner/months` and `/partner/changes`, and each loads only its part. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
+  fellows and teams of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the months before start when
+  they became the owner (`backend_owners.created_at`). Never an email, a key, what one fellow
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
   404, the same as one that doesn't exist
 - **How much of it is used** comes from `lib/ai/account-usage.ts`, with `CLASSROOM_ROUTER_USAGE_TOKEN` and the router's usage database.
@@ -280,11 +293,10 @@ says that it isn't set up, and everything else works as before.
   who used the account in that month. All of that happens on the server, and the page never gets the exact number. Without the
   usage database it says that the numbers aren't available
 - An owner can change one thing, their own limit (`PUT /api/partner/limit`). It's saved also when all keys together could use more, and
-  then the page tells them to contact CTP. The accounts page shows staff how far over it is
+  then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
   the same rule as the partner's list. It says that the partner sees their name only when they do
-- The audit log has every change as `router_backend.…`, asked first and then what came of it. Changing owners is one entry, because the
-  router has nothing to do with it
+- The audit log has every change as `router_backend.…`, asked first and then what came of it. A new owner is there with the one before
 
 ### Setting the tokens of a request
 

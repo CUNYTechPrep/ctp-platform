@@ -4,7 +4,7 @@ import type { SectionRole } from "../../generated/prisma/enums";
 import type { HomeworkViewer } from "../homework/access";
 import { audiencesOf } from "./audience";
 
-const place = (role: SectionRole, cohortId = "new") => ({ role, cohortId, sectionId: `${cohortId}-${role}`, sectionName: "Friday", sectionSlug: "friday" });
+const place = (role: SectionRole, cohortId = "new") => ({ role, cohortId, semesterId: cohortId, sectionId: `${cohortId}-${role}`, sectionName: "Friday", sectionSlug: "friday" });
 const viewer = (...places: HomeworkViewer["places"]): HomeworkViewer => ({ userId: "me", places });
 
 describe("audiencesOf", () => {

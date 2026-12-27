@@ -30,6 +30,7 @@ import { listPeople } from "./people";
 import { removeAccount } from "./remove-account";
 import { changeRoles } from "./roles";
 import { EVERY_STAFF_ACCESS } from "../permissions";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const ADMIN = { roles: ["STAFF" as const], ...EVERY_STAFF_ACCESS };
 const url = process.env.DATABASE_URL;
@@ -68,7 +69,7 @@ const viewer = async (name: string) => loadHomeworkViewer(db, { id: ids[name]!, 
 beforeAll(async () => {
   await make("staff", "STAFF");
   await make("other-staff", "STAFF");
-  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
 });
 beforeEach(() => {
   asked = [];
@@ -89,7 +90,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("someone who owns a model account", () => {
+describe("someone who owns a model backend", () => {
   it("isn't an owner anymore, and it's written down", async () => {
     await make("owner", "EPL_PARTNER", { githubLogin: null });
     await db.backendOwner.create({ data: { backend: `anthropic:r${RUN}`, userId: ids.owner! } });
@@ -235,7 +236,7 @@ describe("a closed account", () => {
 
     for (const [slug, kind, sectionId] of [["code", "CODE", null], ["friday-only", "WRITING", friday.id], ["excused", "WRITING", null], ["entry-1", "ENTRY", null], ["entry-2", "ENTRY", null]] as const) {
       const position = Object.keys(items).length + 1;
-      const item = await db.homeworkItem.create({ data: { cohortId, sectionId, week: 1, position, slug, kind, sheetHeading: slug, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: new Date("2027-01-01") } } }, include: { versions: true } });
+      const item = await db.homeworkItem.create({ data: { ...inSemester(cohortId), sectionId, week: 1, position, slug, kind, sheetHeading: slug, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: new Date("2027-01-01") } } }, include: { versions: true } });
       items[slug] = { id: item.id, versionId: item.versions[0]!.id };
     }
     const turnIn = async (name: string, slug: string) => (await db.submission.create({ data: { userId: ids[name]!, itemId: items[slug]!.id, versionId: items[slug]!.versionId, status: "SUBMITTED", submittedAt: new Date("2027-02-01"), body: "What they wrote" } })).id;
@@ -275,7 +276,8 @@ describe("a closed account", () => {
   it("is in the audit log without a name or an address", async () => {
     const entry = await db.auditLog.findFirstOrThrow({ where: { action: "user.closed", targetId: ids.ana! } });
     expect(entry).toMatchObject({ actorId: ids.staff, metadata: { keys: 1, cohorts: [cohortId], sections: [expect.any(String)], organizations: [] } });
-    expect(JSON.stringify(entry.metadata)).not.toContain(RUN);
+    // The test's cohort has an id with this in it.
+    expect(JSON.stringify({ ...(entry.metadata as object), cohorts: [] })).not.toContain(RUN);
   });
 
   it("can't sign in by GitHub, by email link, or with an invitation", async () => {
@@ -316,7 +318,7 @@ describe("a closed account", () => {
     expect(await findProfile(db, publicId)).toBeNull();
     expect((await listDirectory(db, { userId: ids.staff!, roles: ["STAFF"] }, { q: `ana ${RUN}` })).rows).toEqual([]);
     expect((await listBadgeHolders(db, { q: `ana ${RUN}` })).rows).toEqual([]);
-    expect(JSON.stringify(await loadHelpers(db, cohortId, ids.ben!))).not.toContain(`ana ${RUN}`);
+    expect(JSON.stringify(await loadHelpers(db, inSemester(cohortId), ids.ben!))).not.toContain(`ana ${RUN}`);
     expect((await listPeople(db, { q: `ana ${RUN}` })).rows).toEqual([]);
     expect((await listPeople(db, { q: `ana ${RUN}`, closed: true })).rows).toMatchObject([{ id: ids.ana, status: "CLOSED" }]);
   });

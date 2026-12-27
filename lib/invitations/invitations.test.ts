@@ -13,6 +13,7 @@ import type { FindGitHubAccount } from "../auth/github-account";
 import type { Db } from "../auth/store";
 import { createInvitation, listInvitations, revokeInvitation } from "./service";
 import { invitationSchema, type InvitationInput } from "./schema";
+import { twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the invitation integration tests (see .env)");
@@ -51,7 +52,7 @@ async function auditFor(invitationId: string) {
 beforeAll(async () => {
   const staff = await db.user.create({ data: { name: `Invite Staff ${RUN}`, email: email("staff"), role: Role.STAFF, staffAccess: { create: EVERY_STAFF_ACCESS }, emailVerified: true } });
   staffId = staff.id;
-  const cohort = await db.cohort.create({ data: { name: `Invite Cohort ${RUN}`, slug: `invite-cohort-${RUN}`, season: "SPRING", year: 2099 } });
+  const cohort = await db.cohort.create({ data: { name: `Invite Cohort ${RUN}`, ...twoSemesters(`invite-cohort-${RUN}`) } });
   cohortId = cohort.id;
   const org = await db.organization.create({ data: { name: `Invite Org ${RUN}`, slug: `invite-org-${RUN}`, kind: "EMPLOYER" } });
   orgId = org.id;

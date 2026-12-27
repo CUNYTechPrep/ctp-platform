@@ -6,6 +6,7 @@ import { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { hiddenByDrop } from "../cohorts/dropped";
 import { hasRole, rolesOf, type Role } from "../roles";
+import { PLACE_TRACKS } from "../semesters";
 import type { ProfileInput } from "./validation";
 import { profileData } from "./validation";
 import { visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
@@ -118,7 +119,7 @@ export async function findProfile(db: Db, publicId: string) {
           badges: { where: { shown: true }, select: { kind: true, level: true, shown: true } },
           cohortMemberships: {
             orderBy: { createdAt: "asc" },
-            select: { role: true, track: true, cohort: { select: { name: true, slug: true } } },
+            select: { role: true, tracks: PLACE_TRACKS.tracks, cohort: { select: { name: true, slug: true } } },
           },
           organizationMemberships: {
             orderBy: { createdAt: "asc" },

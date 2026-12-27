@@ -23,18 +23,27 @@ erDiagram
   users ||--o{ invitations : "accepts (acceptedBy)"
   users ||--o{ audit_logs : "acts in"
   users ||--o{ badges : "has now"
-  users ||--o{ router_keys : "has"
+  users |o--o{ router_keys : "owns"
+  cohorts ||--o{ semesters : "has two"
   cohorts ||--o{ cohort_memberships : "has"
+  cohort_memberships ||--o{ semester_tracks : "has a track in"
+  semesters ||--o{ semester_tracks : "has"
   cohorts ||--o{ partner_cohorts : "works with"
   users ||--o{ partner_cohorts : "works with"
   cohorts ||--o{ invitations : "offers seat in"
   organizations ||--o{ organization_memberships : "has"
   organizations ||--o{ invitations : "offers seat at"
 
-  cohorts ||--o{ sections : "meets as"
+  semesters ||--o{ teams : "has"
+  teams ||--o{ team_members : "has"
+  users ||--o{ team_members : "is on"
+  teams ||--o{ team_partners : "is seen by"
+  partner_cohorts ||--o{ team_partners : "has"
+  teams |o--o{ router_keys : "owns"
+  semesters ||--o{ sections : "meets as"
   sections ||--o{ section_members : "has"
   sections ||--o{ class_sessions : "meets on"
-  cohorts ||--o{ homework_items : "gets"
+  semesters ||--o{ homework_items : "gets"
   homework_items ||--o{ homework_versions : "says"
   homework_items |o--o{ homework_items : "opens after"
   homework_versions ||--o{ test_cases : "is checked by"
@@ -59,8 +68,10 @@ erDiagram
   accounts { text id PK text providerId text accountId text userId FK }
   verifications { text id PK text identifier timestamp expiresAt }
   profiles { text id PK text userId UK uuid publicId UK enum visibility text[] skills }
-  cohorts { text id PK text slug UK enum season int year date startsOn date endsOn }
-  cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track timestamp droppedAt text droppedById FK }
+  cohorts { text id PK text slug UK date startsOn date endsOn }
+  semesters { text id PK text cohortId FK enum term text slug UK date startsOn date endsOn }
+  semester_tracks { text membershipId PK text semesterId PK enum track }
+  cohort_memberships { text id PK text userId FK text cohortId FK enum role timestamp droppedAt text droppedById FK }
   organizations { text id PK text slug UK enum kind text websiteUrl }
   organization_memberships { text id PK text userId FK text organizationId FK text title }
   partner_cohorts { text userId PK text cohortId PK }
@@ -77,31 +88,37 @@ erDiagram
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
-| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person can have more than one. A paused, expired or turned off key keeps its row. Not in an analytics view. |
-| `backend_owners` | Which EPL partners pay for which of the router's accounts. Only counts while they have the role and an active account, and while the router says that a partner pays: read it with `lib/ai/backend-owners.ts`. Not in an analytics view. |
-| `backend_keys` | From when to when a router key used an account of its own, and who had it. Not in an analytics view. |
+| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). A paused, expired or turned off key keeps its row. Not in an analytics view. |
+| `backend_owners` | Who owns which of the router's accounts, when that isn't CTP: someone on staff or an EPL partner (`kind`). Only counts while they have the role and an active account, and while the router says that it isn't CTP's: read it with `lib/ai/owner-rows.ts` and `ownerOf()`. Not in an analytics view. |
+| `backend_keys` | From when to when a router key used an account of its own, and which person (`userId`) or team (`teamId`) had it. Not in an analytics view. |
 | `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
 | `code_keys` | Replaced by `router_keys`. Nothing reads it, and a later migration removes it. |
-| `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
-| `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). `droppedAt` and `droppedById` say that a fellow was dropped ([cohorts.md](cohorts.md#dropping-a-fellow)). |
+| `cohorts` | A program cohort, a full year like C12. `slug` is unique. `startsOn` and `endsOn` are the first day of its first semester and the last day of spring. Nothing reads `season` and `year`, and a later migration removes them. |
+| `semesters` | The fall and the spring of a cohort, each with its days. `slug` is what homework folders and sections files call it. See [cohorts.md](cohorts.md#semesters). |
+| `semester_tracks` | The track of one place in one semester. No row is no track yet. |
+| `cohort_memberships` | A user's role in one cohort. Nothing reads `track` here, and a later migration removes it. Unique per (user, cohort). `droppedAt` and `droppedById` say that a fellow was dropped ([cohorts.md](cohorts.md#dropping-a-fellow)). |
 | `organizations` | Employers, EPL partners, universities, nonprofits. |
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
 | `invitations` | How staff grant roles. See below. |
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
+| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
+| `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
+| `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
-| `sections`, `section_members`, `class_sessions` | A class group of a cohort, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
-| `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
+| `sections`, `section_members`, `class_sessions` | A class group of a semester, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
+| `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |
 | `submissions`, `code_drafts`, `design_answers`, `hints` | One fellow's work on one item, a draft per language, their drawings, and the hints they were given. |
 | `chat_messages` | Each line of a chat with the interviewer, without its words. A TA's or an instructor's own try is marked (`looking`) and never counted with the fellows'. |
 | `log_reads` | That Haiku read an AI log for a fellow's weekly entry, and its tokens. The log isn't saved. |
 | `drawing_asks` | That Haiku drew tables a fellow described, and its tokens. What they typed isn't saved. |
+| `voice_uses` | That the interviewer read a reply out loud or listened to a question, with its counts: characters and credits, or seconds and an estimated cost. Null is not reported. Never the audio or a word of it. Not in an analytics view. |
 | `ai_tries` | How often someone asked Haiku on their last day of doing so, answered or not: a number and the day. One row for each person, for the limit of tries. Never in an analytics view. |
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
-| `share_flags` | An answer picked to share in a homework review class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
+| `share_flags` | An answer picked to share in class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
 
 Conventions: ids are `cuid()` strings, except in `router_keys` (a UUID) and `ai_tries` (the person); table names are snake_case plurals
 (`@@map`); most tables have `createdAt`, and `updatedAt` when rows change.
@@ -182,7 +199,7 @@ reader gets. `lib/admin/audit-log.ts` puts it in every query, also for a search 
 | --- | --- | --- |
 | `track:WEB_DEV`, `track:DATA_SCIENCE` | The badges, roles, keys and track of that track's fellows. Someone without a track has both. Homework and sections are web dev's | The staff of the track |
 | `cohorts` and `cohort:<id>` | Cohorts: who is in them, their partners, drops, and inviting fellows | Whoever has `cohorts.manage` |
-| `account:<id>` | A model account: its settings and owners, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
+| `account:<id>` | A model backend: its settings and owner, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
 | None | Staff roles, router limits, keys of staff, and everything from before there were scopes | Admins |
 
 What someone does with their own work or profile isn't in it. `lib/admin/audit-log.ts` looks the names

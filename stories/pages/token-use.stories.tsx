@@ -5,6 +5,7 @@ import { HomeworkUseView } from "@/app/admin/tokens/homework-use-view";
 import { HelpUseSection } from "@/components/homework/help-use";
 import { TokenTable } from "@/components/homework/token-table";
 import type { PlatformTokens, Used } from "@/lib/ai/tokens";
+import { NO_VOICE, type PlatformVoice, type VoiceUsed } from "@/lib/ai/voice";
 import { quotaOf } from "@/lib/homework/quota";
 
 const used = (tokensIn: number, tokensOut: number, requests: number, people: number): Used => ({ tokensIn, tokensOut, tokensCached: Math.round(tokensIn / 4), tokensStored: Math.round(tokensIn / 50), cachedOf: tokensIn, requests, people });
@@ -31,7 +32,17 @@ const tokens: PlatformTokens = {
   ],
 };
 
-const meta = { title: "Pages/TokenUse", component: HomeworkUseView, args: { tokens, period: 30 }, parameters: { layout: "padded" } } satisfies Meta<typeof HomeworkUseView>;
+const spoke = (replies: number, questions: number, people: number, more: Partial<VoiceUsed> = {}): VoiceUsed => ({ replies, characters: replies * 240, credits: replies * 120, questions, seconds: questions * 11, estUsd: questions * 0.0001, missing: false, people, ...more });
+const voice: PlatformVoice = {
+  all: spoke(64, 71, 6, { missing: true }),
+  tries: 5,
+  days: [{ day: "2027-03-30", used: spoke(40, 44, 6) }, { day: "2027-03-29", used: spoke(24, 27, 3, { estUsd: null, missing: true }) }],
+  items: [{ itemId: "b", week: 1, title: "Tables for a vet's office", used: spoke(64, 71, 6, { missing: true }) }],
+  people: [{ userId: "1", name: "Maya Okafor", used: spoke(30, 28, 1) }, { userId: "2", name: null, used: spoke(0, 9, 1, { estUsd: null, missing: true }) }],
+};
+const noVoice: PlatformVoice = { all: NO_VOICE, tries: 0, days: [], items: [], people: [] };
+
+const meta = { title: "Pages/TokenUse", component: HomeworkUseView, args: { tokens, voice, period: 30 }, parameters: { layout: "padded" } } satisfies Meta<typeof HomeworkUseView>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -52,19 +63,38 @@ export const Platform: Story = {
   },
 };
 
-/** The staff of one track, when none of the people they look after used any. */
-export const OneTrack: Story = {
-  args: { tokens: { ...tokens, people: [] }, all: false },
+/** In units of its own, next to the tokens. What nobody reported isn't 0, and none of it can be. */
+export const Voice: Story = {
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("Nobody you look after used any.")).toBeVisible();
-    await expect(within(canvasElement).getByText(/^Up to ten of the people you look after/)).toBeVisible();
+    const canvas = within(canvasElement);
+    const section = within(canvas.getByRole("region", { name: "Voice" }));
+    await expect(section.getByText("15,360 characters read, 7,680 credits")).toBeVisible();
+    await expect(section.getByText("13 minutes of audio, it cost less than $0.01")).toBeVisible();
+    await expect(section.getByText(/^5 of these were TAs and instructors/)).toBeVisible();
+    const cells = (label: string) => within(section.getByRole("region", { name: label })).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell").map(({ textContent }) => textContent));
+    await expect(cells("Voice for each day")[1]).toEqual(["24", "5,760", "2,880", "27", "5", "Not reported", "3"]);
+    await expect(cells("Voice for each person")[1]).toEqual(["0", "0", "0", "9", "1.7", "Not reported"]);
+    await expect(section.getByText(/Those are left out of the sums/)).toBeVisible();
+    // The tokens are the same as without it.
+    await expect(canvas.getByText("673,700")).toBeVisible();
+  },
+};
+
+/** The staff of one track, when none of the fellows they manage used any. */
+export const OneTrack: Story = {
+  args: { tokens: { ...tokens, people: [] }, voice: { ...voice, people: [] }, all: false },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("No fellow you manage used any.")).toBeVisible();
+    await expect(within(canvasElement).getByText("No fellow you manage used it.")).toBeVisible();
+    await expect(within(canvasElement).getByText(/^Up to ten of the fellows you manage/)).toBeVisible();
   },
 };
 
 export const NothingUsed: Story = {
-  args: { tokens: { all: none, days: days.map(({ day }) => ({ day, used: none, features: {} })), features: [], items: [], people: [] } },
+  args: { tokens: { all: none, days: days.map(({ day }) => ({ day, used: none, features: {} })), features: [], items: [], people: [] }, voice: noVoice },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("Nothing used yet")).toBeVisible();
+    await expect(within(canvasElement).getByText("Nobody used voice in the last 30 days.")).toBeVisible();
   },
 };
 
@@ -94,7 +124,7 @@ const limits = [limit("Interviewer messages", 60, every(12, 9)), limit("Drawings
 
 /** On a fellow's own dashboard. Each limit for today: fine, too fast, nearly out, and out. */
 export const OnTheirDashboard: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: true, limits, tokens: OWN, models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10 }] }} />,
+  render: () => <HelpUseSection now={now} use={{ own: true, limits, tokens: OWN, voice: [{ itemId: "a", week: 1, title: "Which plants are thirsty?", used: spoke(6, 7, 1) }], models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10 }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 2, name: "Your AI help" })).toBeVisible();
@@ -106,14 +136,14 @@ export const OnTheirDashboard: Story = {
     await expect(says[3]).toContain("That's all of it.");
     await expect(says[4]).toMatch(/\$8\.40 of \$10\.00 used, \$1\.60 left.*Close to running out\. It starts over on Apr 1\./);
     // It has no numbers of the others.
-    await expect(canvas.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Homework", "Interviewer", "Hints", "Total"]);
+    await expect(canvas.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Homework", "Interviewer", "Hints", "Total", "Homework", "Voice replies", "Characters read", "Credits", "Spoken questions", "Minutes of audio", "Estimated cost"]);
     await expect(canvas.getByText(/4,400 so far/)).toBeVisible();
   },
 };
 
 /** For staff, on a fellow's private page. Nothing used yet, and no answer from the router: never a zero for that. */
 export const ForStaff: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: false, limits: [limit("Interviewer messages", 60, []), limit("Hints", 12, [])], tokens: [], code: "unavailable", models: "unavailable" }} />,
+  render: () => <HelpUseSection now={now} use={{ own: false, limits: [limit("Interviewer messages", 60, []), limit("Hints", 12, [])], tokens: [], voice: [], code: "unavailable", models: "unavailable" }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("heading", { level: 2, name: "AI help" })).toBeVisible();
     await expect(within(canvasElement).getAllByText(/These numbers aren't available right now\./)).toHaveLength(2);
@@ -125,7 +155,7 @@ export const NothingOnTheHomeworkPage: Story = { render: () => <TokenTable items
 
 /** Each key has a budget of its own, so each has a graph with its name. */
 export const FellowWithTwoKeys: Story = {
-  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10, expires: "2098-05-16T04:00:00.000Z", prompt: { limit: 90_000, own: 90_000 } }, { id: "2", name: "code-2", used: 1, limit: 10, state: "paused" }] }} />,
+  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], voice: [], models: null, code: [{ id: "1", name: "code-1", used: 8.4, limit: 10, expires: "2098-05-16T04:00:00.000Z", prompt: { limit: 90_000, own: 90_000 } }, { id: "2", name: "code-2", used: 1, limit: 10, state: "paused" }] }} />,
   play: async ({ canvasElement }) => {
     const [first, second] = within(canvasElement).getAllByRole("figure");
     await expect(first).toHaveTextContent(/Key code-1.*\$8\.40 of \$10\.00/);
@@ -145,6 +175,7 @@ export const FellowWithModelKeys: Story = {
         own: true,
         limits: [],
         tokens: [],
+        voice: [],
         code: null,
         models: [
           { id: "6", name: "models-6", expires: "2098-05-16T04:00:00.000Z", prompt: { limit: 60_000, own: null }, parts: [{ name: "claude", used: 0.12, limit: 0.8, unit: "usd", period: "hour" }, { name: "generate", used: 0.31, limit: null, unit: "usd", period: "month" }, { name: "image", used: 3, limit: 3, unit: "usd", period: "month" }, { name: "speak", used: 1200, limit: 9000, unit: "credits", period: "month" }] },

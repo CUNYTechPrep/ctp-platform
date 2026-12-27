@@ -4,6 +4,7 @@ import Link from "next/link";
 import { claudeNote, KeyLimits } from "@/components/ctp/key-limits";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { HomeworkTokenRows } from "@/components/homework/token-table";
+import { VoiceNote, VoiceTable } from "@/components/homework/voice-table";
 import { dayInUtc, dollars, monthQuota } from "@/lib/ai/code-use";
 import type { HelpUse } from "@/lib/ai/help-use";
 import { standing } from "@/lib/ai/key-dates";
@@ -25,7 +26,7 @@ const PromptLine = ({ prompt, name }: { prompt?: PromptLimit; /** Of the key, wh
   );
 
 /** What a fellow used of Claude's help and what's left. A page only has it for that fellow and staff. */
-export function HelpUseSection({ use: { own, limits, tokens, code, models }, now }: { use: HelpUse; now: Date }) {
+export function HelpUseSection({ use: { own, limits, tokens, voice, code, models }, now }: { use: HelpUse; now: Date }) {
   const all = tokens.reduce((sum, { used }) => sum + total(used), 0);
   const months = code !== null && code !== "unavailable" ? code.map((key) => ({ key, quota: monthQuota(key, now) })) : [];
   return (
@@ -121,6 +122,17 @@ export function HelpUseSection({ use: { own, limits, tokens, code, models }, now
         </div>
         {tokens.length > 0 && <HomeworkTokenRows items={tokens} />}
       </div>
+
+      {voice.length > 0 && (
+        <div className="grid min-w-0 gap-3">
+          <div>
+            <h3 className="font-heading text-base font-semibold">Voice for homework</h3>
+            <p className="max-w-prose text-sm text-muted-foreground">Replies that were read out loud, and questions asked out loud. They aren&apos;t in the tokens.</p>
+          </div>
+          <VoiceTable label="Voice for each piece of homework" first="Homework" people={false} rows={voice.map(({ itemId, title, week, used }) => ({ key: itemId, name: title, more: `Week ${week}`, used }))} />
+          <VoiceNote missing={voice.some(({ used }) => used.missing)} />
+        </div>
+      )}
     </section>
   );
 }

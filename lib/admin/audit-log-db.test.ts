@@ -12,6 +12,7 @@ import { createAdapter } from "../db";
 import type { StaffRole, Who } from "../permissions";
 import { AUDIT_PAGE_SIZE, loadAuditLog, toAuditFilters } from "./audit-log";
 import { writeAudit, writeAudits, type AuditWrite } from "./write-audit";
+import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the audit log tests (see .env)");
@@ -124,7 +125,7 @@ describe("what each reader gets", () => {
   beforeAll(async () => {
     for (const [name, email] of [["wes", "wes"], ["dia", "dia"], ["nora", "nora"], ["al", "hidden-address"]]) ids[name!] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `${email}-${RUN}@ctp-test.example`, role: name === "al" ? "ALUMNI" : "FELLOW" } })).id;
     const make = async (slug: string, fellows: [string, "WEB_DEV" | "DATA_SCIENCE" | null][], endsOn: Date | null = null) =>
-      (cohort[slug] = (await db.cohort.create({ data: { name: `${slug} ${RUN}`, slug: `${slug}-${RUN}`, season: "SPRING", year: 2097, endsOn, memberships: { create: fellows.map(([who, track]) => ({ userId: ids[who]!, role: "FELLOW" as const, track })) } } })).id);
+      (cohort[slug] = (await db.cohort.create({ data: { name: `${slug} ${RUN}`, ...twoSemesters(`${slug}-${RUN}`), endsOn, memberships: { create: fellows.map(([who, track]) => ({ userId: ids[who]!, role: "FELLOW" as const, ...withTracks(`${slug}-${RUN}`, { SPRING: track }) })) } } })).id);
     await make("now", [["wes", "WEB_DEV"], ["dia", "DATA_SCIENCE"], ["nora", null]]);
     await make("over", [["al", "WEB_DEV"]], new Date("2020-01-01"));
     await db.routerKey.create({ data: { routerId: `wes-${RUN}`, kind: "CODE", userId: ids.wes! } });
@@ -190,9 +191,9 @@ describe("what each reader gets", () => {
   });
 
   it("goes by what was true then", async () => {
-    await db.cohortMembership.updateMany({ where: { userId: ids.wes! }, data: { track: "DATA_SCIENCE" } });
+    await db.semesterTrack.updateMany({ where: { membership: { userId: ids.wes! } }, data: { track: "DATA_SCIENCE" } });
     expect((await as(staff("WEB_DEV"))).ids).toEqual(WEB);
-    await db.cohortMembership.updateMany({ where: { userId: ids.wes! }, data: { track: "WEB_DEV" } });
+    await db.semesterTrack.updateMany({ where: { membership: { userId: ids.wes! } }, data: { track: "WEB_DEV" } });
   });
 
   it("writes many at once with what each is about", async () => {

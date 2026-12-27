@@ -27,7 +27,9 @@ import { listDirectory } from "../profiles/service";
 import { rolesOf, type Role } from "../roles";
 import { dropFellow, undoDrop } from "./drop";
 import { fellowsOfPartner } from "./partners";
-import { finishCohort, listCohorts, loadCohort, setMember, setTrack } from "./service";
+import { finishCohort } from "./close";
+import { listCohorts, loadCohort, setMember, setTrack } from "./service";
+import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -40,7 +42,7 @@ const now = new Date("2027-03-10T17:00:00Z");
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
 let cohortId = "";
 let other = "";
-let friday = { id: "", name: "", slug: "", cohortId: "" };
+let friday = { id: "", name: "", slug: "", cohortId: "", semesterId: "" };
 let submissionId = "";
 
 /** The keys as the router has them. Asking for one in `broken` gets no clear answer. */
@@ -80,16 +82,16 @@ beforeAll(async () => {
   for (const name of ["ana", "bo", "helper", "moved"]) await make(name, "FELLOW");
   await make("both", "ALUMNI", [], ["FELLOW"]);
   await make("pat", "EPL_PARTNER");
-  const cohort = (name: string) => db.cohort.create({ data: { name: `${name} ${RUN}`, slug: `${name}-${RUN}`, season: "SPRING", year: 2098 } });
+  const cohort = (name: string) => db.cohort.create({ data: { name: `${name} ${RUN}`, ...twoSemesters(`${name}-${RUN}`) } });
   [cohortId, other] = [(await cohort("drops")).id, (await cohort("others")).id];
   await db.partnerCohort.create({ data: { cohortId, userId: ids.pat! } });
-  await db.cohortMembership.createMany({ data: ["ana", "bo", "helper", "moved", "both"].map((name) => ({ userId: ids[name]!, cohortId, role: "FELLOW" as const, track: "WEB_DEV" as const })) });
+  for (const name of ["ana", "bo", "helper", "moved", "both"]) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(cohortId, { SPRING: "WEB_DEV" }) } });
   await saveSections(db, file());
   for (const name of ["ana", "bo", "helper", "ta"].filter((each) => ids[each])) await viewer(name);
   const section = await db.section.findFirstOrThrow({ where: { cohortId } });
-  friday = { id: section.id, name: section.name, slug: section.slug, cohortId };
-  const item = await db.homeworkItem.create({ data: { cohortId, week: 1, position: 1, slug: "names", kind: "WRITING", sheetHeading: "names", versions: { create: { number: 1, title: "Names", prompt: "Say it", contentHash: "names", publishedAt: new Date("2027-02-01") } } }, include: { versions: true } });
-  const open = await db.homeworkItem.create({ data: { cohortId, week: 2, position: 1, slug: "open", kind: "WRITING", sheetHeading: "open", versions: { create: { number: 1, title: "Open", prompt: "Say it", contentHash: "open", publishedAt: new Date("2027-02-01") } } } });
+  friday = { id: section.id, name: section.name, slug: section.slug, ...inSemester(cohortId) };
+  const item = await db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 1, position: 1, slug: "names", kind: "WRITING", sheetHeading: "names", versions: { create: { number: 1, title: "Names", prompt: "Say it", contentHash: "names", publishedAt: new Date("2027-02-01") } } }, include: { versions: true } });
+  const open = await db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 2, position: 1, slug: "open", kind: "WRITING", sheetHeading: "open", versions: { create: { number: 1, title: "Open", prompt: "Say it", contentHash: "open", publishedAt: new Date("2027-02-01") } } } });
   expect(open.id).toBeTruthy();
   submissionId = (await db.submission.create({ data: { userId: ids.ana!, itemId: item.id, versionId: item.versions[0]!.id, status: "SUBMITTED", submittedAt: new Date("2027-02-03"), body: "Mine", shareFlag: { create: { note: "Good", flaggedById: ids.helper! } } } })).id;
 });
@@ -171,12 +173,12 @@ describe("while someone is dropped", () => {
     expect(feed!.items).toHaveLength(1);
     expect(await loadAgentLogs(db, feed, ids.ana!, now)).toBeNull();
     expect(await hasHelpUse(db, await reader("ana"), ids.ana!, now)).toBe(false);
-    expect(canReadSubmission(mine, { userId: ids.ana!, authorClosed: false, cohortId, sectionId: null, authorSections: [] })).toBe(true);
+    expect(canReadSubmission(mine, { userId: ids.ana!, authorClosed: false, semesterId: inSemester(cohortId).semesterId, sectionId: null, authorSections: [] })).toBe(true);
   });
 
   it("they aren't on the lists of the class, and their TA can still read their work", async () => {
     expect((await loadSectionGrid(db, friday, null, now)).rows.map(({ name }) => name)).toEqual([`bo ${RUN}`]);
-    expect((await loadHelpers(db, cohortId, ids.bo!)).map(({ name }) => name)).toEqual([]);
+    expect((await loadHelpers(db, inSemester(cohortId), ids.bo!)).map(({ name }) => name)).toEqual([]);
     expect(await loadFlagged(db, friday, null)).toEqual([]);
     expect(await fellowsOfPartner(db, ids.pat!, [ids.ana!, ids.bo!], now)).toEqual(new Set([ids.bo]));
     expect((await loadHomeworkFeed(db, await viewer("helper"), ids.ana!, now))?.items).toHaveLength(1);
@@ -193,14 +195,14 @@ describe("while someone is dropped", () => {
 
   it("staff see it, and nothing about their place changes by another way", async () => {
     const actor = { roles: ["STAFF" as const], staffRoles: ["COHORT_MANAGER" as const], extraPermissions: [] };
-    const page = (await loadCohort(db, actor, `drops-${RUN}`, now))!;
-    expect(page.members.find(({ id }) => id === ids.ana)).toMatchObject({ notFinishing: "dropped", dropped: { at: now, by: `manager ${RUN}` }, track: "WEB_DEV" });
+    const page = (await loadCohort(db, actor, `drops-${RUN}`, { shows: "members", now }))!;
+    expect(page.members.find(({ id }) => id === ids.ana)).toMatchObject({ notFinishing: "dropped", dropped: { at: now, by: `manager ${RUN}` }, tracks: { FALL: null, SPRING: "WEB_DEV" } });
     expect((await listCohorts(db, now)).find(({ slug }) => slug === `drops-${RUN}`)).toMatchObject({ people: 4, tracks: { WEB_DEV: 4 } });
     expect((await listPeople(db, { q: login("ana") })).rows[0]?.cohorts).toEqual([`drops ${RUN} (dropped)`]);
-    expect(await setMember(db, { actorId: ids.admin!, cohortId, userId: ids.ana!, member: false, now })).toMatchObject({ ok: false, status: 409 });
-    expect(await setTrack(db, { actorId: ids.web!, cohortId, userIds: [ids.ana!], from: "WEB_DEV", to: null })).toMatchObject({ ok: false, status: 409 });
+    expect(await setMember(db, { actorId: ids.admin!, cohortId, userId: ids.ana!, as: "MEMBER", member: false, now })).toMatchObject({ ok: false, status: 409 });
+    expect(await setTrack(db, { actorId: ids.web!, cohortId, term: "SPRING", userIds: [ids.ana!], from: "WEB_DEV", to: null })).toMatchObject({ ok: false, status: 409 });
     await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2027-03-10") } });
-    expect(await finishCohort(db, { actorId: ids.admin!, cohortId, userIds: [ids.ana!], now })).toMatchObject({ ok: false, status: 409 });
+    expect(await finishCohort(db, { router, readUse }, { actorId: ids.admin!, cohortId, userIds: [ids.ana!], keys: [], words: `close cohort drops ${RUN}`, now })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Something changed") });
     await db.cohort.update({ where: { id: cohortId }, data: { endsOn: null } });
   });
 });
@@ -215,7 +217,7 @@ describe("what another role gives", () => {
 
   it("stays for a TA, with the keys", async () => {
     await key("helper", "helper");
-    expect((await loadCohort(db, (await reader("manager")), `drops-${RUN}`, now))!.members.filter(({ keepsKeys }) => keepsKeys).map(({ id }) => id)).toContain(ids.helper);
+    expect((await loadCohort(db, (await reader("manager")), `drops-${RUN}`, { shows: "members", now }))!.members.filter(({ keepsKeys }) => keepsKeys).map(({ id }) => id)).toContain(ids.helper);
     expect(await drop("helper", "admin")).toEqual({ ok: true, keys: 0, stillPaused: 0, kept: 1 });
     expect(states("helper")).toEqual(["active"]);
     expect(await opens(null, "helper")).toBe(true);

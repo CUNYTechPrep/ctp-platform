@@ -13,6 +13,7 @@ type Tx = Prisma.TransactionClient;
 
 export type Stopped = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
 
+/** The keys that end with them. A team's key isn't one of these: the team owns it, whoever is on it. */
 export const keysOf = async (db: Pick<Db, "routerKey">, userId: string) => (await db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true } })).map(({ routerId }) => routerId);
 
 /** Why it stopped, and what has happened by then. `still` is like "The account is still open." */
@@ -28,7 +29,7 @@ export async function turnKeysOff(db: Db, router: Router | null, { actorId, user
   const off: string[] = [];
   for (const routerId of keys) {
     const result = await setKeyState(db, router, { actorId, routerId, state: "off" }, fetcher);
-    if (!result.ok && result.platform) return stopped(409, `Key ${routerId} is the platform's own. Pick another one for the platform on the Model accounts page first.`, still, off);
+    if (!result.ok && result.platform) return stopped(409, `Key ${routerId} is the platform's own. Pick another one for the platform on the Model backends page first.`, still, off);
     // The router says 409 for a key that's off for good already.
     if (!result.ok && (result.status !== 409 || result.over)) {
       return result.status === 404

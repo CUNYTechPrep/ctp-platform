@@ -1,0 +1,325 @@
+// Teams and the keys they own, against the local Postgres (DATABASE_URL) and a made-up router. Fixtures have a per-run
+// suffix and are removed in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import { routerKeyRefusal } from "../admin/scope";
+import { removeAccount } from "../admin/remove-account";
+import type { CodeUse } from "../ai/code-use";
+import { keysSeenBy } from "../ai/keys-seen";
+import type { KeyEnvironment } from "../ai/key-owner";
+import { createRouterKey } from "../ai/create-router-key";
+import { linkKey, linkKeySchema, listKeyHolders } from "../ai/router-keys";
+import { setKeyState } from "../ai/stop-router-key";
+import type { Db } from "../auth/store";
+import { endPartnerCohorts } from "../cohorts/partners";
+import { dropFellow } from "../cohorts/drop";
+import { loadCohort, setMember, setPartner } from "../cohorts/service";
+import { createAdapter } from "../db";
+import type { StaffRole, Who } from "../permissions";
+import type { Role } from "../roles";
+import { loadTeams, saveTeam, setTeamMember, teamRefusal, teamsOf, teamsOfPartner } from "./service";
+import { twoSemesters, withTracks } from "../dev-data/test-cohort";
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
+const prisma = new PrismaClient({ adapter: createAdapter(url) });
+const db = prisma as unknown as Db;
+const RUN = randomUUID().slice(0, 8);
+const now = new Date("2093-03-10T17:00:00Z");
+const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
+const [made, cohorts]: string[][] = [[], []];
+let ids: Record<string, string> = {};
+let [cohortId, slug, teamId] = ["", "", ""];
+
+const state = new Map<string, "active" | "paused" | "off">();
+const fetcher = vi.fn<typeof fetch>(async (address, init) => {
+  const id = String(address).split("/").at(-2)!;
+  const asked = (JSON.parse(String(init?.body)) as { state: "active" | "paused" | "off" }).state;
+  state.set(id, asked);
+  return new Response(JSON.stringify({ id, state: asked }));
+});
+const readUse = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [...state].map(([id, is]) => ({ id, name: id, ...(is === "active" ? {} : { state: is }) })) });
+const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
+const keyId = (name: string) => `${name}-${ids.ana!.slice(-6)}`;
+const team = (more: object = {}, actor = "web") => saveTeam(db, { actorId: ids[actor]!, id: null, cohortId, term: "SPRING", track: "WEB_DEV", name: "Owls", sectionId: null, project: "A map", projectUrl: "", ...more });
+const member = (name: string, on = true, actor = "web") => setTeamMember(db, { actorId: ids[actor]!, now, teamId, userId: ids[name]!, member: on });
+const own = (name: string, holder: string, kind: "CODE" | "MODELS" = "MODELS") => linkKey(db, { actorId: ids.web!, routerId: keyId(name), kind, userId: ids[holder]! });
+const give = (name: string, environment: KeyEnvironment = "PRODUCTION", id = teamId, kind: "CODE" | "MODELS" = "MODELS") => linkKey(db, { actorId: ids.web!, routerId: keyId(name), kind, userId: null, team: { id, environment } });
+const keysOfTeam = async (who = staff("WEB_DEV")) => (await loadTeams(db, who, slug, "SPRING"))!.teams[0]!.keys;
+const holders = (who: Who) => listKeyHolders(db, now, who);
+const log = async (start: string) => (await db.auditLog.findMany({ where: { actorId: { in: Object.values(ids) }, action: { startsWith: start } }, orderBy: { createdAt: "asc" }, select: { action: true, scopes: true } })).map(({ action, scopes }) => [action, [...scopes].sort()]);
+
+beforeEach(async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  fetcher.mockClear();
+  state.clear();
+  ids = {};
+  const make = async (name: string, role: Role, staffRoles: StaffRole[] = []) => {
+    const user = await db.user.create({ data: { name: `${name} ${RUN}`, email: `teams-${name}-${randomUUID()}@ctp-test.example`, role, emailVerified: true, ...(role === "STAFF" ? { staffAccess: { create: { staffRoles } } } : {}) } });
+    made.push((ids[name] = user.id));
+  };
+  await make("admin", "STAFF", ["ADMIN"]);
+  await make("manager", "STAFF", ["COHORT_MANAGER"]);
+  await make("web", "STAFF", ["WEB_DEV"]);
+  await make("data", "STAFF", ["DATA_SCIENCE"]);
+  for (const name of ["ana", "ben", "dee"]) await make(name, "FELLOW");
+  slug = `teams-${randomUUID()}`;
+  ({ id: cohortId } = await db.cohort.create({ data: { name: `teams ${RUN}`, ...twoSemesters(slug) } }));
+  cohorts.push(cohortId);
+  for (const [name, track] of [["ana", "WEB_DEV"], ["ben", "WEB_DEV"], ["dee", "DATA_SCIENCE"]] as const) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(cohortId, { SPRING: track, FALL: name === "dee" ? "WEB_DEV" : null }) } });
+  expect(await team()).toEqual({ ok: true });
+  teamId = (await db.team.findFirstOrThrow({ where: { cohortId }, select: { id: true } })).id;
+  for (const name of ["code", "hosted", "own"]) state.set(keyId(name), "active");
+});
+afterAll(async () => {
+  await db.auditLog.deleteMany({ where: { OR: [{ actorId: { in: made } }, { targetId: { in: made } }] } });
+  await db.cohort.deleteMany({ where: { id: { in: cohorts } } });
+  await db.user.deleteMany({ where: { id: { in: made } } });
+  await prisma.$disconnect();
+});
+
+describe("a team", () => {
+  it("is for the staff of its track to change", async () => {
+    expect(await team({ name: "Foxes" }, "data")).toMatchObject({ ok: false, status: 403 });
+    expect(await team({ name: "Foxes" }, "manager")).toMatchObject({ ok: false, status: 403 });
+    expect(await member("ana", true, "data")).toMatchObject({ ok: false, status: 403 });
+    expect(await team({ id: teamId, track: "DATA_SCIENCE" }, "data")).toMatchObject({ ok: false, status: 404 });
+    expect(await holders(staff("WEB_DEV"))).toContainEqual({ id: teamId, name: "Owls", handle: `teams ${RUN}, Spring`, as: "Team", mine: true, keys: [], environments: {} });
+    for (const who of [staff("DATA_SCIENCE"), staff("COHORT_MANAGER")]) expect(await holders(who)).not.toContainEqual(expect.objectContaining({ id: teamId }));
+  });
+
+  it("has a name of its own, and a section of its cohort", async () => {
+    expect(await team({ name: "OWLS" })).toMatchObject({ ok: false, status: 409 });
+    expect(await team({ name: "Foxes", sectionId: "nothing" })).toMatchObject({ ok: false, status: 409 });
+    expect(await team({ id: teamId, name: "Owls", project: "Another map", projectUrl: "https://owls.example" })).toEqual({ ok: true });
+    expect(await db.team.findUnique({ where: { id: teamId }, select: { project: true, projectUrl: true } })).toEqual({ project: "Another map", projectUrl: "https://owls.example" });
+    expect(await log("team.")).toEqual([["team.created", [`cohort:${cohortId}`, "cohorts", "track:WEB_DEV"].sort()], ["team.changed", [`cohort:${cohortId}`, "cohorts", "track:WEB_DEV"].sort()]]);
+  });
+
+  it("has a link to its code, which stays when a change doesn't mention it", async () => {
+    const repo = async () => (await db.team.findUnique({ where: { id: teamId }, select: { repoUrl: true } }))!.repoUrl;
+    expect(await team({ id: teamId, repoUrl: "https://github.com/example-owls/map" })).toEqual({ ok: true });
+    expect(await team({ id: teamId, project: "Another map" })).toEqual({ ok: true });
+    expect(await repo()).toBe("https://github.com/example-owls/map");
+    expect(await team({ id: teamId, repoUrl: "" })).toEqual({ ok: true });
+    expect(await repo()).toBeNull();
+  });
+
+  it("remembers who was on it, also when they come back", async () => {
+    expect(await member("ana")).toEqual({ ok: true });
+    expect(await member("ana")).toMatchObject({ ok: false, status: 409 });
+    expect(await member("dee")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("in the team's track") });
+    expect(await member("ana", false)).toEqual({ ok: true });
+    expect(await member("ana", false)).toMatchObject({ ok: false, status: 409 });
+    expect(await member("ana")).toEqual({ ok: true });
+    const page = (await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!;
+    expect(page.teams[0]!.members.map(({ id, is }) => [id, is])).toEqual([[ids.ana, null]]);
+    expect(page.teams[0]!.before).toHaveLength(1);
+    expect(page.people.WEB_DEV!.map(({ id }) => id)).toEqual([ids.ana, ids.ben]);
+    // Others read it, without its keys.
+    expect(await loadTeams(db, staff("DATA_SCIENCE"), slug, "SPRING")).toMatchObject({ mine: ["DATA_SCIENCE"], teams: [{ keys: null }] });
+  });
+
+  it("is on the dashboard of its fellows, without whoever was dropped", async () => {
+    await member("ana");
+    await member("ben");
+    expect(await teamsOf(db, ids.ana!, readUse)).toMatchObject([{ name: "Owls", others: [`ben ${RUN}`] }]);
+    expect(await teamsOf(db, ids.dee!, readUse)).toEqual([]);
+    expect(await setMember(db, { actorId: ids.manager!, cohortId, userId: ids.ben!, as: "MEMBER", member: false })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Take them off the team first") });
+    await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ben!, now }, fetcher);
+    expect(await teamsOf(db, ids.ana!, readUse)).toMatchObject([{ others: [] }]);
+    expect(await teamsOf(db, ids.ben!, readUse)).toEqual([]);
+    expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]!.members.map(({ is }) => is)).toEqual([null, "dropped"]);
+  });
+});
+
+describe("a team's key", () => {
+  it("is the team's and nobody else's, for one of its sites", async () => {
+    expect(await own("hosted", "ana")).toEqual({ ok: true });
+    expect(await give("hosted", "STAGING")).toEqual({ ok: true });
+    expect(await db.routerKey.findUnique({ where: { routerId: keyId("hosted") }, select: { userId: true, teamId: true, environment: true } })).toEqual({ userId: null, teamId, environment: "STAGING" });
+    expect(await keysOfTeam()).toEqual([{ routerId: keyId("hosted"), environment: "STAGING", partner: false }]);
+    expect(await give("hosted", "PRODUCTION")).toEqual({ ok: true });
+    // Two for one site, while staff swap an old one for a new one.
+    expect(await give("own", "PRODUCTION")).toEqual({ ok: true });
+    expect(await keysOfTeam()).toEqual([{ routerId: keyId("hosted"), environment: "PRODUCTION", partner: false }, { routerId: keyId("own"), environment: "PRODUCTION", partner: false }]);
+    expect((await holders(staff("WEB_DEV"))).filter(({ keys }) => keys.includes(keyId("hosted")))).toMatchObject([{ id: teamId, as: "Team", environments: { [keyId("hosted")]: "PRODUCTION" } }]);
+    expect(await own("hosted", "ben")).toEqual({ ok: true });
+    expect(await keysOfTeam()).toEqual([{ routerId: keyId("own"), environment: "PRODUCTION", partner: false }]);
+    expect(await db.auditLog.findMany({ where: { targetId: teamId, action: { startsWith: "router_key." } }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, scopes: true } })).toMatchObject([
+      { action: "router_key.given", metadata: { team: "Owls", environment: "STAGING" }, scopes: ["track:WEB_DEV"] },
+      { action: "router_key.environment_set", metadata: { from: "STAGING", to: "PRODUCTION" }, scopes: ["track:WEB_DEV"] },
+      { action: "router_key.given", scopes: ["track:WEB_DEV"] },
+      { action: "router_key.taken_off", metadata: { team: "Owls", environment: "PRODUCTION" }, scopes: ["track:WEB_DEV"] },
+    ]);
+  });
+
+  it("has one owner, also when something else than the platform writes it", async () => {
+    await give("hosted");
+    const change = (data: object) => db.routerKey.update({ where: { routerId: keyId("hosted") }, data });
+    for (const data of [{ userId: ids.ana! }, { teamId: null }, { teamId: null, environment: null }, { environment: null }, { kind: "CODE" }]) await expect(change(data)).rejects.toThrow();
+    const both = { routerId: "a1", kind: "MODELS", userId: "ana", team: { id: teamId, environment: "STAGING" } };
+    expect([both, { ...both, userId: null }, { ...both, userId: null, team: { id: teamId } }].map((sent) => linkKeySchema.safeParse(sent).success)).toEqual([false, true, false]);
+  });
+
+  it("is never one for Claude Code, or of a team that isn't there", async () => {
+    expect(await give("code", "STAGING", teamId, "CODE")).toMatchObject({ ok: false, status: 409 });
+    await own("code", "ana", "CODE");
+    expect(await give("code")).toMatchObject({ ok: false, status: 409 });
+    expect(await give("own", "STAGING", "nothing")).toMatchObject({ ok: false, status: 404 });
+    expect(await db.routerKey.count({ where: { teamId } })).toBe(0);
+  });
+
+  it("can be made for the team, without its name in the router", async () => {
+    const maker = vi.fn<typeof fetch>(async () => Response.json({ id: keyId("new"), key: "sk-made-up-key-1", scopes: ["generate"] }, { status: 201 }));
+    const make = (kind: "CODE" | "MODELS", id = teamId) => createRouterKey(db, router, { actorId: ids.web!, userId: null, team: { id, environment: "STAGING" }, kind, lastDay: null }, maker);
+    expect(await make("CODE")).toMatchObject({ ok: false, status: 409 });
+    expect(await make("MODELS", "nothing")).toMatchObject({ ok: false, status: 404 });
+    expect(maker).not.toHaveBeenCalled();
+    expect(await make("MODELS")).toMatchObject({ ok: true, linked: true, recorded: true });
+    expect(String(maker.mock.calls[0]![1]?.body)).not.toContain("Owls");
+    expect(await keysOfTeam()).toEqual([{ routerId: keyId("new"), environment: "STAGING", partner: false }]);
+    expect((await log("router_key.")).map(([action, scopes]) => [action, scopes])).toEqual(["create_asked", "created", "given"].map((action) => [`router_key.${action}`, ["track:WEB_DEV"]]));
+  });
+
+  it("is for the staff of the team's track, and nobody else's staff", async () => {
+    await give("hosted");
+    await own("own", "ana");
+    for (const [who, refused] of [[staff("WEB_DEV"), false], [staff("DATA_SCIENCE"), true], [staff("COHORT_MANAGER"), true]] as const) {
+      expect((await routerKeyRefusal(db, who, keyId("hosted"))) !== null).toBe(refused);
+      expect((await teamRefusal(db, who, teamId)) !== null).toBe(refused);
+      expect(keysSeenBy(who, await holders(who)).sees(keyId("hosted"))).toBe(!refused);
+    }
+    // An Admin sees every key, and changes the ones of a track only with its role.
+    expect(await routerKeyRefusal(db, staff("ADMIN"), keyId("hosted"))).not.toBeNull();
+    expect(keysSeenBy(staff("ADMIN"), await holders(staff("ADMIN"))).sees(keyId("hosted"))).toBe(true);
+    // Someone who may handle staff's keys doesn't get a team's with it.
+    const keysOfStaff: Who = { roles: ["STAFF"], staffRoles: [], extraPermissions: ["keys.staff"] };
+    expect(await routerKeyRefusal(db, keysOfStaff, keyId("hosted"))).toMatch(/track/);
+    expect(keysSeenBy(keysOfStaff, await holders(keysOfStaff)).sees(keyId("hosted"))).toBe(false);
+  });
+
+  it("shows everyone on the team what it used, and never the key, its id or a teammate's own keys", async () => {
+    await member("ana");
+    await member("ben");
+    await give("hosted");
+    await own("own", "ben");
+    const parts = [{ name: "generate" as const, used: 0.31, limit: 3, unit: "usd" as const, period: "month" as const }];
+    const use = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [{ id: keyId("hosted"), name: "models-secret-name", state: "paused", expires: "2093-06-01T04:00:00.000Z", parts }, { id: keyId("own"), name: "models-ben" }] });
+    const seen = await teamsOf(db, ids.ana!, use, now);
+    expect(seen).toMatchObject([{ keys: [{ environment: "PRODUCTION", stopped: "is paused", lastDay: "May 31, 2093", parts }] }]);
+    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "partner", "parts", "stopped"]);
+    for (const hidden of [keyId("hosted"), keyId("own"), "models-"]) expect(JSON.stringify(seen)).not.toContain(hidden);
+    expect(await teamsOf(db, ids.ana!, async () => ({ state: "unavailable" }), now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
+    // Whether a partner owns the backend a key uses. Someone on staff who owns one isn't a partner.
+    const backend = `teams-${RUN}:own`;
+    await db.backendKey.create({ data: { routerId: keyId("hosted"), backend, teamId, fellow: false, addedAt: now } });
+    const owner = await db.backendOwner.create({ data: { backend, userId: ids.manager!, kind: "STAFF" } });
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: false }] }]);
+    // Only while they have the role.
+    const tess = await db.user.create({ data: { name: `tess ${RUN}`, email: `teams-tess-${randomUUID()}@ctp-test.example`, role: "MENTOR", emailVerified: true } });
+    made.push(tess.id);
+    await db.backendOwner.update({ where: { id: owner.id }, data: { userId: tess.id, kind: "PARTNER" } });
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: false }] }]);
+    await db.user.update({ where: { id: tess.id }, data: { role: "EPL_PARTNER" } });
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: true }] }]);
+    expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: true }] });
+    await db.backendKey.deleteMany({ where: { backend } });
+    await db.backendOwner.deleteMany({ where: { backend } });
+    await member("ben", false);
+    expect(await teamsOf(db, ids.ben!, use, now)).toEqual([]);
+    await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ana!, now }, fetcher);
+    expect(await teamsOf(db, ids.ana!, use, now)).toEqual([]);
+  });
+
+  it("stays on when a fellow of the team is dropped or removed, and staff can still pause and resume it", async () => {
+    await give("hosted");
+    await own("own", "ana");
+    await member("ana");
+    expect((await loadCohort(db, staff("COHORT_MANAGER"), slug, { shows: "members", now }))!.members.find(({ id }) => id === ids.ana)).toMatchObject({ keys: 1 });
+    expect(await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ana!, now }, fetcher)).toMatchObject({ ok: true, keys: 1 });
+    expect([state.get(keyId("hosted")), state.get(keyId("own"))]).toEqual(["active", "paused"]);
+    const set = (name: string, to: "active" | "paused") => setKeyState(db, router, { actorId: ids.web!, routerId: keyId(name), state: to }, fetcher);
+    expect(await set("hosted", "paused")).toEqual({ ok: true });
+    expect(await set("hosted", "active")).toEqual({ ok: true });
+    expect(await set("own", "active")).toMatchObject({ ok: false, status: 409 });
+    expect(await removeAccount(db, { router, pictures: null, now }, { actorId: ids.admin!, userId: ids.ana! }, fetcher)).toMatchObject({ ok: true });
+    expect([state.get(keyId("hosted")), state.get(keyId("own"))]).toEqual(["active", "off"]);
+    expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ members: [], before: [{ to: now }], keys: [{ routerId: keyId("hosted"), environment: "PRODUCTION" }] });
+  });
+});
+
+describe("an EPL partner", () => {
+  const later = new Date("2099-01-01T12:00:00Z");
+  const partner = (name: string, on = true) => setPartner(db, { actorId: ids.manager!, cohortId, userId: ids[name]!, partner: on });
+  const follow = (...names: string[]) => team({ id: teamId, partners: names.map((name) => ids[name]!) });
+  const sees = async (name: string, at = now) => (await teamsOfPartner(db, ids[name]!, at)).map((one) => one.name);
+  beforeEach(async () => {
+    for (const name of ["tomas", "ivy"]) {
+      const user = await db.user.create({ data: { name: `${name} ${RUN}`, email: `teams-${name}-${randomUUID()}@ctp-test.example`, role: "EPL_PARTNER", emailVerified: true } });
+      made.push((ids[name] = user.id));
+    }
+    expect(await partner("tomas")).toEqual({ ok: true });
+  });
+
+  it("sees the name, the project and who's on it now, and nothing else", async () => {
+    await member("ana");
+    await member("ben");
+    await member("ben", false);
+    expect(await sees("tomas")).toEqual([]);
+    expect(await follow("tomas")).toEqual({ ok: true });
+    expect(await teamsOfPartner(db, ids.tomas!, now)).toEqual([{ name: "Owls", cohort: `teams ${RUN}, Spring`, project: "A map", projectUrl: null, repoUrl: null, members: [`ana ${RUN}`] }]);
+    expect(await sees("ivy")).toEqual([]);
+    expect(await teamsOf(db, ids.ana!, readUse, now)).toMatchObject([{ partners: [`tomas ${RUN}`] }]);
+    expect(await db.backendOwner.count({ where: { userId: ids.tomas! } })).toBe(0);
+  });
+
+  it("has to work with the team's cohort, and the staff of its track link them", async () => {
+    expect(await follow("ivy")).toMatchObject({ ok: false, status: 409 });
+    expect(await team({ id: teamId, name: "Not saved", partners: [ids.tomas!, ids.ana!] })).toMatchObject({ ok: false, status: 409 });
+    // All of the change is left out.
+    expect(await db.team.findUnique({ where: { id: teamId }, select: { name: true, partners: true } })).toEqual({ name: "Owls", partners: [] });
+    for (const actor of ["data", "manager"]) expect(await team({ id: teamId, partners: [ids.tomas!] }, actor)).toMatchObject({ ok: false, status: 403 });
+    expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.partners.map(({ id }) => id)).toEqual([ids.tomas]);
+    expect((await loadTeams(db, staff("COHORT_MANAGER"), slug, "SPRING"))!.partners).toEqual([]);
+  });
+
+  it("stays linked when a change says nothing about partners, and goes when it's taken off", async () => {
+    await follow("tomas");
+    await team({ id: teamId, project: "Another map" });
+    expect(await sees("tomas")).toEqual(["Owls"]);
+    await follow();
+    expect(await sees("tomas")).toEqual([]);
+    expect((await log("team.partner")).map(([action]) => action)).toEqual(["team.partner_added", "team.partner_removed"]);
+  });
+
+  it("sees it only while they work with the cohort, have the role and an open account, and it's going on", async () => {
+    await follow("tomas");
+    await member("ana");
+    await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2093-05-20") } });
+    expect(await sees("tomas", later)).toEqual([]);
+    expect(await teamsOf(db, ids.ana!, readUse, later)).toMatchObject([{ name: "Owls", partners: [] }]);
+    for (const [off, on] of [[{ status: "SUSPENDED" }, { status: "ACTIVE" }], [{ role: "MENTOR" }, { role: "EPL_PARTNER" }]] as const) {
+      await db.user.update({ where: { id: ids.tomas! }, data: off });
+      expect(await sees("tomas")).toEqual([]);
+      await db.user.update({ where: { id: ids.tomas! }, data: on });
+    }
+    expect(await sees("tomas")).toEqual(["Owls"]);
+    await partner("tomas", false);
+    expect((await log("team.partner")).map(([action]) => action)).toEqual(["team.partner_added", "team.partner_removed"]);
+    // Working with the cohort again doesn't bring the team back.
+    await partner("tomas");
+    expect(await sees("tomas")).toEqual([]);
+  });
+
+  it("loses it with the role for good", async () => {
+    await follow("tomas");
+    await db.$transaction((tx) => endPartnerCohorts(tx, ids.admin!, [ids.tomas!]));
+    expect(await db.teamPartner.count({ where: { teamId } })).toBe(0);
+    expect((await log("team.partner")).map(([action]) => action)).toEqual(["team.partner_added", "team.partner_removed"]);
+  });
+});

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, ChartColumn, GraduationCap, Mail, ReceiptText, ScrollText, UserCog, Users } from "lucide-react";
+import { Award, ChartColumn, GraduationCap, Mail, ReceiptText, ScrollText, UserCog, Users, Wallet } from "lucide-react";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
+import { can } from "@/lib/permissions";
 import { canAny, COHORT_PEOPLE, PEOPLE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "@/lib/admin/scope";
 
 export const metadata: Metadata = {
@@ -47,22 +48,30 @@ const SECTIONS = [
     href: "/admin/tokens",
     needs: ["tokens.view"],
     title: "Tokens",
-    body: "What the models used, every key and its limits, the accounts that pay, and Claude's help in the homework.",
+    body: "What the models used, every key and its limits, the model backends, and Claude's help in the homework.",
     icon: ChartColumn,
   },
   {
     href: "/admin/tokens/billing",
     needs: ["billing.view"],
     title: "Billing",
-    body: "What Cloudflare bills this month, and what the calls to Anthropic cost.",
+    body: "What Workers AI and the calls to Anthropic cost this month.",
     icon: ReceiptText,
   },
   {
     href: "/admin/tracks/web-dev",
     needs: TRACK_PEOPLE,
     title: "Track staff",
-    body: "Who on staff looks after web dev and data science fellows, and who can add or remove them.",
+    body: "Who on staff manages web dev and data science fellows, and who can add or remove them.",
     icon: UserCog,
+  },
+  {
+    // For everyone else it's in the menu of the Tokens pages.
+    href: "/admin/tokens/backends",
+    needs: [],
+    title: "Your model backend",
+    body: "The backend you own: its limit, what it used this month, and the keys that use it.",
+    icon: Wallet,
   },
   {
     href: "/admin/audit",
@@ -81,7 +90,7 @@ export default async function AdminPage() {
     <div className="flex flex-col gap-8">
       <PageHeader title="Admin" description="Staff tools for the engineering platform." />
       <div className="grid gap-6 md:grid-cols-2">
-        {SECTIONS.filter(({ needs }) => canAny(user, needs)).map((section) => (
+        {SECTIONS.filter(({ needs }) => (needs.length === 0 ? user.ownsBackend && !can(user, "tokens.view") : canAny(user, needs))).map((section) => (
           <Card key={section.href}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

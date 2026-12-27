@@ -1,7 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { Fragment } from "react";
 
-import { claudeNote, KeyLimits } from "@/components/ctp/key-limits";
+import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { badgeVariants } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,7 +9,8 @@ import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse, type Model
 import { lastDay, stopped, works } from "@/lib/ai/key-dates";
 import { ownLimits, type RouterLimit, type TokenLimit } from "@/lib/ai/limit-names";
 import { paceInWords } from "@/lib/ai/near-limit";
-import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
+import { ENVIRONMENT_LABELS, isTeam, type KeyHolder } from "@/lib/ai/key-owner";
+import type { KeyKind } from "@/lib/ai/router-keys";
 
 import { ChooseWho } from "./choose-who";
 import { CreateKey } from "./create-key";
@@ -18,7 +19,7 @@ import { PromptLimitButton } from "./prompt-limit";
 import { StopKey } from "./stop-key";
 
 /** What every Claude Code key spent this month, the ones nearest to their budget first. */
-export function CodeUseView({ use, people, all = true, now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; people: KeyHolder[]; /** Whether `use` has every key, and not only the ones the reader looks after. */ all?: boolean; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
+export function CodeUseView({ use, people, all = true, called = "the keys you manage", now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; /** And teams. */ people: KeyHolder[]; /** Whether `use` has every key, and not only the ones the reader manages. */ all?: boolean; /** What the reader's keys are called when it isn't every key. */ called?: string; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   return (
     <section aria-labelledby="code-use" className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -30,7 +31,7 @@ export function CodeUseView({ use, people, all = true, now, canCreate = false, c
               : use.state === "unavailable"
                 ? "The classroom router didn't answer, so these numbers aren't available. Try again in a minute."
                 : use.keys.length === 0
-                  ? all ? "The classroom router has no keys for Claude Code yet." : "None of the keys you look after is for Claude Code."
+                  ? all ? "The classroom router has no keys for Claude Code yet." : `None of ${called} is for Claude Code.`
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>
@@ -65,27 +66,13 @@ function OwnLimits({ of: { parts, prompt }, general }: { of: ModelKey; /** The l
 
 /** A row of its own under a key, with what it used of each part. A key for Claude Code alone has that in its own row. */
 function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number }) {
-  // Every key has the same limits, so the parts it never used only take up room.
-  const used = parts?.filter((part) => part.used > 0) ?? [];
-  const unused = parts?.filter((part) => part.used === 0) ?? [];
   return (
     <TableRow className="hover:bg-transparent">
       <TableCell colSpan={columns} className="pt-0 pb-4 whitespace-normal">
         {/* On a phone the table is wider than the screen, and a bar that's cut off looks full. */}
         <div className="grid gap-3 max-sm:max-w-[calc(100vw-7rem)]">
           {!parts && <p className="text-sm text-muted-foreground">The classroom router didn&apos;t say what this key used, or its limits.</p>}
-          {used.length > 0 && <KeyLimits parts={used} label={`Limits of key ${name}`} />}
-          {unused.length > 0 && (
-            <details className="text-sm">
-              <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground">
-                {used.length > 0 ? `${unused.length} more, not used` : "Nothing used"}
-                <span className="sr-only"> with key {name}</span>. Show the limits
-              </summary>
-              <div className="pt-3">
-                <KeyLimits parts={unused} label={`Limits of key ${name} for what it didn't use`} />
-              </div>
-            </details>
-          )}
+          {parts && <KeyUse parts={parts} whose={`key ${name}`} />}
         </div>
       </TableCell>
     </TableRow>
@@ -113,25 +100,33 @@ function ModelKeys({ keys, people, now, canStop, nobodys, prompt, limits }: { ke
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map(({ key, who }) => (
+            {rows.map(({ key, who }) => {
+              const environment = who?.environments?.[key.id];
+              const mine = who?.mine ?? nobodys;
+              return (
               <Fragment key={key.id}>
                 <TableRow className="border-0">
-                  <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">{who ? who.name : "Not linked to anyone"}</TableHead>
+                  <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">
+                    {who ? who.name : "Not linked to anyone"}
+                    {who && isTeam(who) && <span className="mt-1 block text-sm font-normal text-muted-foreground">Team, {who.handle}</span>}
+                  </TableHead>
                   <TableCell>
                     {key.name} <span className="text-muted-foreground">{stopped(key, now)}</span>
+                    {environment && <span className="mt-1 block"><span className={badgeVariants({ variant: "outline" })}>{ENVIRONMENT_LABELS[environment]}</span></span>}
                     <OwnLimits of={key} general={limits} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
                   <TableCell className="space-x-2 text-right whitespace-nowrap">
-                    {(who?.mine ?? nobodys) && <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people.filter(({ mine }) => mine)} />}
-                    {(who?.mine ?? nobodys) && prompt && key.prompt && key.state !== "off" && <PromptLimitButton routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
-                      {(who?.mine ?? nobodys) && limits && key.parts && key.state !== "off" && <KeyLimitsButton routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
-                    {(who?.mine ?? nobodys) && canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
+                    {mine && <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people.filter(({ mine }) => mine)}/>}
+                    {mine && prompt && key.prompt && key.state !== "off" && <PromptLimitButton routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
+                      {mine && limits && key.parts && key.state !== "off" && <KeyLimitsButton routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
+                    {mine && canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who && (environment ? `The ${ENVIRONMENT_LABELS[environment].toLowerCase()} site of the team ${who.name}` : who.name)} />}
                   </TableCell>
                 </TableRow>
                 <Parts of={key} columns={4} />
               </Fragment>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       </div>

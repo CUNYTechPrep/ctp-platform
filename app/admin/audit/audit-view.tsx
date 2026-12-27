@@ -63,7 +63,7 @@ function Entry({ entry: { at, parts, details, outcome } }: { entry: AuditEntry }
   );
 }
 
-const AREA_GROUPS = ["Fellows", "Cohorts", "Model accounts"] as const;
+const AREA_GROUPS = ["Fellows", "Cohorts", "Model backends"] as const;
 /** What someone who isn't an Admin reads here. */
 const seen = (areas: AuditArea[]) => new Intl.ListFormat("en", { type: "conjunction" }).format([...areas.filter(({ group }) => group === "Fellows").map(({ label }) => label.replace(/^Web|^Data/, (word) => word.toLowerCase())), ...(areas.some(({ group }) => group === "Cohorts") ? ["cohorts"] : [])]);
 
@@ -107,7 +107,7 @@ export function AuditView({ page: { entries, older, tooMany, one, areas, area, a
           <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor="audit-area">About</Label>
             <select id="audit-area" name="area" defaultValue={area} className={selectClass}>
-              <option value="">{all ? "Everything" : "Everything you look after"}</option>
+              <option value="">{all ? "Everything" : "Everything you can see"}</option>
               {AREA_GROUPS.filter((group) => areas.some((each) => each.group === group)).map((group) => (
                 <optgroup key={group} label={group}>
                   {areas.filter((each) => each.group === group).map(({ value, label }) => (
