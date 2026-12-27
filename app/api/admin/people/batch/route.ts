@@ -6,6 +6,8 @@ import { peopleWhere } from "@/lib/admin/people-search";
 import { withPermission } from "@/lib/admin/staff-request";
 import { giveBackend } from "@/lib/ai/batch-backend";
 import { getCodeUse, readCodeUse } from "@/lib/ai/classroom-router-usage";
+import { routerWith } from "@/lib/ai/create-router-key";
+import { changeModels } from "@/lib/ai/model-grants";
 import { forgetRouter, isCheck } from "@/lib/ai/router-answer";
 import { backendsRouter, getBackends, withNames } from "@/lib/ai/router-backends";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
@@ -15,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 const CODES = { 403: "forbidden", 404: "not_found", 409: "conflict", 422: "validation", 502: "unavailable", 503: "unavailable" } as const;
 
-// POST /api/admin/people/batch: puts several people on a model backend, in a track or on a team. Everyone on staff can
+// POST /api/admin/people/batch: puts several people on a model backend, in a track or on a team, or changes which models they may use. Everyone on staff can
 // ask, and each change checks for each person who may do it, like the routes for one person. With ?check=1 it only
 // says who would change and who wouldn't. Only a check takes filters: saving takes the people that it showed.
 export async function POST(request: Request) {
@@ -41,8 +43,10 @@ export async function POST(request: Request) {
         ? await putInTrack(db, { ...asked, who, term: batch.term, track: batch.track, note: batch.note })
         : batch.what === "team"
           ? await putOnTeam(db, { ...asked, teamId: batch.teamId })
-          : await giveBackend(db, await backendsRouter(), { ...asked, who, backend: batch.backend, note: batch.note }, async () => readCodeUse(await readRuntimeEnv()));
-    if (batch.what === "backend" && !check) forgetRouter();
+          : batch.what === "models"
+            ? await changeModels(db, routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_SCOPES_TOKEN"), { userIds }, { actorId, who, give: batch.give, take: batch.take, note: batch.note, check }, async () => readCodeUse(await readRuntimeEnv()))
+            : await giveBackend(db, await backendsRouter(), { ...asked, who, backend: batch.backend, note: batch.note }, async () => readCodeUse(await readRuntimeEnv()));
+    if ((batch.what === "backend" || batch.what === "models") && !check) forgetRouter();
     const named = withNames(result, "warnings" in result || "over" in result ? await getBackends() : { state: "off" });
     if (named.ok) return jsonResponse(named);
     const { status, message, over, people } = named;

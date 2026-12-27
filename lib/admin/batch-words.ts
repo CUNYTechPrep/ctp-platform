@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Refused } from "../ai/router-change";
 import type { Fit } from "../ai/backends";
+import { changesSomething, grantFields, PICK_MODELS } from "../ai/models";
 import { TRACKS, type TrackName } from "../permissions";
 import { TERMS, type TermName } from "../semesters";
 import { auditNoteSchema } from "./audit-note";
@@ -22,7 +23,10 @@ export const batchSchema = z.discriminatedUnion("what", [
   z.strictObject({ what: z.literal("backend"), people, /** Null for the usual ones. */ backend: z.string().regex(/^anthropic:[a-z0-9]{1,20}$/).nullable(), note: auditNoteSchema }),
   z.strictObject({ what: z.literal("track"), people, term: z.enum(TERMS), track: z.enum(TRACKS), note: auditNoteSchema }),
   z.strictObject({ what: z.literal("team"), people, teamId: id }),
+  z.strictObject({ what: z.literal("models"), people, ...grantFields, note: auditNoteSchema }).refine(changesSomething, PICK_MODELS),
 ]);
+/** The same change of models, for teams. */
+export const teamModelsSchema = z.strictObject({ teams: z.array(id).min(1).max(MOST_PEOPLE), ...grantFields, note: auditNoteSchema }).refine(changesSomething, PICK_MODELS);
 export type Batch = z.infer<typeof batchSchema>;
 
 /** What happens to one person. `skip` is why nothing does, and `now` is how it is before the change. */
@@ -37,9 +41,11 @@ export const reasonOnly = (message: string) => message.replace(/ Nothing changed
 export type BatchChoices = {
   /** Null when they can't move anyone's key. `why` is why one can't be picked. */
   backends: { id: string; name: string; why: string | null }[] | null;
+  /** They handle someone's keys, so they can say which models those people may use. */
+  models: boolean;
   /** Where they may put a fellow, and the semester that's picked first. */
   tracks: TrackName[];
   term: TermName;
   teams: { id: string; name: string; semester: string }[];
 };
-export const canBatch = ({ backends, tracks, teams }: BatchChoices) => backends !== null || tracks.length > 0 || teams.length > 0;
+export const canBatch = ({ backends, models, tracks, teams }: BatchChoices) => backends !== null || models || tracks.length > 0 || teams.length > 0;

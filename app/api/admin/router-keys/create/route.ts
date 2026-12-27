@@ -1,6 +1,7 @@
 import { withPermission } from "@/lib/admin/staff-request";
 import { readCodeUse } from "@/lib/ai/classroom-router-usage";
-import { checkNewKey, createKeySchema, createStaffKey, keyMaker, newKeyKindSchema, routerWith } from "@/lib/ai/create-router-key";
+import { checkNewKey, createKeySchema, createStaffKey, keyMaker, newKeyModelsSchema, routerWith } from "@/lib/ai/create-router-key";
+import { canMix } from "@/lib/ai/model-grants";
 import { forgetRouter, isCheck, notChecked, refusalResponse, routerCanCheck, saveResponse } from "@/lib/ai/router-answer";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 import { readRuntimeEnv } from "@/lib/env";
@@ -17,9 +18,9 @@ export async function POST(request: Request) {
     const env = await readRuntimeEnv();
     const router = keyMaker(env);
     if (isCheck(request)) {
-      const kind = newKeyKindSchema.safeParse(body);
-      if (!kind.success) return errorResponse(422, "validation", "Pick what the key is for.");
-      return router && (await routerCanCheck()) ? saveResponse(await checkNewKey(router, kind.data.kind), true) : notChecked();
+      const models = newKeyModelsSchema.safeParse(body);
+      if (!models.success) return errorResponse(422, "validation", "Pick what the key is for.");
+      return router && (await routerCanCheck()) ? saveResponse(await checkNewKey(router, models.data.models), true) : notChecked();
     }
     const parsed = createKeySchema.safeParse(body);
     if (!parsed.success) return errorResponse(422, "validation", "Pick a person or a team, and what the key is for.");
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
     const owner = team ? { userId: null, team } : { userId: userId! };
     const refusal = team ? await teamRefusal(db, who, team.id) : await keyRefusal(db, who, userId);
     if (refusal) return errorResponse(403, "forbidden", refusal);
-    const result = await createStaffKey(db, { maker: router, stopper: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readUse: () => readCodeUse(env) }, { actorId, ...key, ...owner });
+    const result = await createStaffKey(db, { maker: router, stopper: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readUse: () => readCodeUse(env), readMix: () => canMix(routerWith(env, "CLASSROOM_ROUTER_USAGE_TOKEN")) }, { actorId, ...key, ...owner });
     // Also when it went wrong, because there can be a key to look for in the table.
     forgetRouter();
     if (!result.ok) return refusalResponse(result);

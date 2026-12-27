@@ -20,6 +20,7 @@ const owls: TeamRow = {
   partners: [{ id: "tomas", name: "Tomas Reyes" }],
   before: [{ id: "stay", name: "Ben Cole", from: new Date("2027-02-05T17:00:00Z"), to: new Date("2027-02-20T17:00:00Z") }],
   keys: [{ routerId: "a1b2c3d4", environment: "STAGING", stopped: null, partner: false }, { routerId: "e5f6a7b8", environment: "PRODUCTION", stopped: null, partner: true }],
+  may: ["generate", "summarize"],
 };
 const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, members: [], partners: [], before: [], keys: null };
 const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
@@ -45,6 +46,27 @@ export const WebDevStaff: Story = {
     await expect(sent()).toHaveLength(1);
     await userEvent.click(ask.getByRole("button", { name: "Take off" }));
     await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/members", { teamId: "owls", userId: "ben", member: true }], ["/api/admin/teams/members", { teamId: "owls", userId: "omar", member: false }]]));
+  },
+};
+
+/** One team, or more of them at once. Only for whoever handles their keys. */
+export const ChangeModels: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [owls, { ...trains, track: "WEB_DEV", keys: [], may: [] }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("It can make a key for Text and Summaries.")).toBeVisible();
+    await expect(canvas.getByText("It can't make a key for any model.")).toBeVisible();
+    post.spy.mockImplementation(async (url) => jsonResponse({ ok: true, people: [{ id: "owls", name: "Night Owls", now: "Text", skip: null }, { id: "trains", name: "Slow Trains", now: "Nothing", skip: String(url).includes("check") ? null : "Another key is being made right now." }] }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change models of Night Owls" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await expect(dialog.queryByRole("combobox", { name: "Claude Code" })).toBeNull();
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Speech" }), "Give");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Slow Trains" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await dialog.findByRole("alert")).toHaveTextContent("Changed 1 of 2 teams.Slow Trains: Another key is being made right now.");
+    const body = { teams: ["owls", "trains"], give: ["speak"], take: [], note: "" };
+    await expect(sent()).toEqual([["/api/admin/teams/models?check=1", body], ["/api/admin/teams/models", body]]);
   },
 };
 

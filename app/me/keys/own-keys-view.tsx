@@ -5,6 +5,7 @@ import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
+import { modelsInWords } from "@/lib/ai/models";
 import type { OwnKey, OwnKeys } from "@/lib/ai/own-keys";
 
 import { TurnOff } from "./turn-off";
@@ -19,7 +20,7 @@ function useInWords({ use }: OwnKey): string {
 }
 
 function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
-  const { id, name, kind, environment, stopped, lastDay, canTurnOff, owner } = item;
+  const { id, name, models, kind, environment, stopped, lastDay, canTurnOff, owner } = item;
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
       <div className="grid min-w-0 gap-1">
@@ -28,6 +29,7 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
           <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Claude Code" : "Models"}</span>
           {stopped && <span className="font-normal text-muted-foreground">{stopped}</span>}
         </p>
+        {models && works(item) && <p className="text-sm">{models.length > 0 ? `Works for ${modelsInWords(models)}.` : "It doesn't work for anything anymore. You can turn it off."}</p>}
         <p className="text-sm text-muted-foreground">{useInWords(item)}{!stopped && lastDay && lastDay !== "No last day" && ` It works until ${lastDay}.`}</p>
         {owner && works(item) && (
           <p className="max-w-prose text-sm">
@@ -43,7 +45,7 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
 
 const works = ({ stopped }: OwnKey) => stopped === null || stopped === "is paused";
 
-function Keys({ title, about, of: { team, keys, limits, whyNot }, id }: { title: string; about: string; of: OwnKeys; id: string }) {
+function Keys({ title, about, of: { team, may, keys, limits, whyNot }, id }: { title: string; about: string; of: OwnKeys; id: string }) {
   const [there, gone] = [keys.filter(works), keys.filter((key) => !works(key))];
   const note = claudeNote(limits.flatMap(({ parts }) => parts));
   return (
@@ -52,6 +54,7 @@ function Keys({ title, about, of: { team, keys, limits, whyNot }, id }: { title:
         <div className="min-w-0">
           <h2 id={id} className="font-heading text-xl font-semibold">{title}</h2>
           <p className="max-w-prose text-sm text-muted-foreground">{about}</p>
+          {may.length > 0 && <p className="max-w-prose text-sm">{team ? "The team" : "You"} can make a key for {modelsInWords(may)}. Staff can change that.</p>}
         </div>
         {!whyNot && (
           <Button asChild>

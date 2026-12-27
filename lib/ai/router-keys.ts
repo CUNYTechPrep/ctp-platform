@@ -14,6 +14,7 @@ import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { isShared, type CodeUse } from "./code-use";
 import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
 import { ownedAccountOf, recordNewHolder } from "./backend-keys";
+import { mayUse } from "./models";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { writeAudits } from "../admin/write-audit";
 
@@ -53,18 +54,19 @@ export async function listKeyHolders(db: Db, now = new Date(), who: Who | null =
     db.user.findMany({
       where: { OR: [canHaveKey(now), { routerKeys: { some: {} } }] },
       orderBy: [{ name: "asc" }, { id: "asc" }],
-      select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true, name: true } }, cohortMemberships: fellowPlaces(now), teachingTracks: TEACHING, sectionMemberships: { where: looksAfter(now), select: { role: true, section: { select: { semesterId: true, track: true } } } } },
+      select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true, name: true } }, cohortMemberships: fellowPlaces(now), teachingTracks: TEACHING, modelGrant: { select: { models: true } }, sectionMemberships: { where: looksAfter(now), select: { role: true, section: { select: { semesterId: true, track: true } } } } },
     }),
     listTeams(db, who),
   ]);
   const dropped = await droppedOutAmong(db, rows.map(({ id }) => id), now);
-  const people = rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships, teachingTracks, ...user }): KeyHolder => {
+  const people = rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships, teachingTracks, modelGrant, ...user }): KeyHolder => {
     const roles = rolesOf(user);
     // A section deleted while this reads can be gone already.
     const sections = placesThatCount(sectionMemberships.filter(({ section: there }) => there), storedTeaching(roles, teachingTracks), ({ role, section: { semesterId, track } }) => ({ role, semesterId, track }));
     const section = sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
     const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") && !dropped.has(id) ? "Fellow" : null));
-    return { id, name, handle: githubLogin ?? email, as, mine: who !== null && mayHandleKeys(who, roles, cohortMemberships, now) === null, keys: routerKeys.map(({ routerId }) => routerId), ...named(routerKeys) };
+    const mine = who !== null && mayHandleKeys(who, roles, cohortMemberships, now) === null;
+    return { id, name, handle: githubLogin ?? email, as, mine, ...(mine ? { may: mayUse({ saved: modelGrant?.models ?? null, team: false, staff: roles.includes("STAFF") }) } : {}), keys: routerKeys.map(({ routerId }) => routerId), ...named(routerKeys) };
   });
   return [...people, ...teams];
 }
@@ -75,11 +77,11 @@ async function listTeams(db: Db, who: Who | null): Promise<KeyHolder[]> {
   const rows = await db.team.findMany({
     where: { OR: [{ keys: { some: {} } }, { track: { in: mine } }] },
     orderBy: [{ cohort: { startsOn: { sort: "desc", nulls: "last" } } }, { cohort: { createdAt: "desc" } }, { semester: { term: "desc" } }, { name: "asc" }, { id: "asc" }],
-    select: { id: true, name: true, track: true, semester: { select: SEMESTER_NAME }, keys: { orderBy: { createdAt: "asc" }, select: { routerId: true, environment: true, name: true } } },
+    select: { id: true, name: true, track: true, semester: { select: SEMESTER_NAME }, modelGrant: { select: { models: true } }, keys: { orderBy: { createdAt: "asc" }, select: { routerId: true, environment: true, name: true } } },
   });
-  return rows.flatMap(({ id, name, track, semester, keys }): KeyHolder[] =>
+  return rows.flatMap(({ id, name, track, semester, modelGrant, keys }): KeyHolder[] =>
     // The semesters are read a moment after the teams, so one that was just deleted is missing.
-    semester ? [{ id, name, handle: semesterName(semester), as: "Team", mine: mine.includes(track), keys: keys.map(({ routerId }) => routerId), environments: Object.fromEntries(keys.flatMap(({ routerId, environment }) => (environment ? [[routerId, environment]] : []))), ...named(keys) }] : [],
+    semester ? [{ id, name, handle: semesterName(semester), as: "Team", mine: mine.includes(track), ...(mine.includes(track) ? { may: mayUse({ saved: modelGrant?.models ?? null, team: true }) } : {}), keys: keys.map(({ routerId }) => routerId), environments: Object.fromEntries(keys.flatMap(({ routerId, environment }) => (environment ? [[routerId, environment]] : []))), ...named(keys) }] : [],
   );
 }
 

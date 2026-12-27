@@ -10,6 +10,7 @@ import { lastDay, stopped, works } from "@/lib/ai/key-dates";
 import { ownLimits, type RouterLimit, type TokenLimit } from "@/lib/ai/limit-names";
 import { paceInWords } from "@/lib/ai/near-limit";
 import { ENVIRONMENT_LABELS, isTeam, type KeyHolder } from "@/lib/ai/key-owner";
+import { beyond, modelsInWords } from "@/lib/ai/models";
 import type { KeyKind } from "@/lib/ai/router-keys";
 
 import { ChooseWho } from "./choose-who";
@@ -19,7 +20,7 @@ import { PromptLimitButton } from "./prompt-limit";
 import { StopKey } from "./stop-key";
 
 /** What every Claude Code key spent this month, the ones nearest to their budget first. */
-export function CodeUseView({ use, people, all = true, called = "the keys you manage", now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; /** And teams. */ people: KeyHolder[]; /** Whether `use` has every key, and not only the ones the reader manages. */ all?: boolean; /** What the reader's keys are called when it isn't every key. */ called?: string; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
+export function CodeUseView({ use, people, all = true, called = "the keys you manage", now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, mixes = false, room = {} }: { /** One key can be for Claude Code and other models. */ mixes?: boolean; use: CodeUse; /** And teams. */ people: KeyHolder[]; /** Whether `use` has every key, and not only the ones the reader manages. */ all?: boolean; /** What the reader's keys are called when it isn't every key. */ called?: string; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   return (
     <section aria-labelledby="code-use" className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -35,7 +36,7 @@ export function CodeUseView({ use, people, all = true, called = "the keys you ma
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>
-        {canCreate && <CreateKey people={people.filter((person) => person.as !== null && person.mine)} now={now} checks={checks} room={room} />}
+        {canCreate && <CreateKey people={people.filter((person) => person.as !== null && person.mine)} now={now} checks={checks} mixes={mixes} room={room} />}
       </div>
       {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} others={use.models} people={people} all={all} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
       {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} all={[...use.keys, ...use.models]} people={people} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
@@ -52,11 +53,14 @@ const holderOf = (people: KeyHolder[], routerId: string) => people.find(({ keys 
 const stoppedLast = (a: ModelKey, b: ModelKey, now: Date) => Number(works(b, now)) - Number(works(a, now));
 
 /** The key as its owner knows it, and that it shares its limits. The numbers of such a key are for all of them. */
-function KeyWords({ of: key, who, shared }: { of: ModelKey; who: KeyHolder | null; shared: boolean }) {
+function KeyWords({ of: key, who, shared, now }: { now: Date; of: ModelKey; who: KeyHolder | null; shared: boolean }) {
   const name = who?.names?.[key.id];
+  const more = who?.may && works(key, now) ? beyond(key.can, who.may) : [];
   return (
     <>
       {name && <span className="block break-words">{name}</span>}
+      {key.can && <span className="block text-sm font-normal whitespace-normal text-muted-foreground">{key.can.length > 0 ? `For ${modelsInWords(key.can)}` : "For nothing anymore"}</span>}
+      {more.length > 0 && <span className="block text-sm font-normal whitespace-normal text-foreground">Also works for something {who!.name} may not use now: {modelsInWords(more)}. Take it away on {isTeam(who!) ? "the page with the teams" : "People"} to take it off the key.</span>}
       {shared && <span className="block text-sm font-normal whitespace-normal text-muted-foreground">Shares its limits with their other keys, so this is what they used together.</span>}
     </>
   );
@@ -125,7 +129,7 @@ function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }:
                   <TableCell>
                     {key.name} <span className="text-muted-foreground">{stopped(key, now)}</span>
                     {environment && <span className="mt-1 block"><span className={badgeVariants({ variant: "outline" })}>{ENVIRONMENT_LABELS[environment]}</span></span>}
-                    <KeyWords of={key} who={who} shared={shared(key)} />
+                    <KeyWords of={key} who={who} shared={shared(key)} now={now} />
                     <OwnLimits of={key} general={limits} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
@@ -183,7 +187,7 @@ function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt
                       <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
                         <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${share(key) * 100}%` }} />
                       </span>
-                      <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}<KeyWords of={key} who={who} shared={isShared(key, [...keys, ...models])} /><OwnLimits of={key} general={limits} /></span>
+                      <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}<KeyWords of={key} who={who} shared={isShared(key, [...keys, ...models])} now={now} /><OwnLimits of={key} general={limits} /></span>
                       {warning && (
                         <span className="flex items-center gap-1.5 text-sm font-medium">
                           <TriangleAlert aria-hidden="true" className="size-4 shrink-0" /> {warning}

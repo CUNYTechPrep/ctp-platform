@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
 import { makeBackends, usageReport } from "./stand-in-backends.mjs";
+import { answerModels } from "./stand-in-models.mjs";
 
 const PORT = Number(process.env.PORT ?? 8790);
 
@@ -134,6 +135,7 @@ createServer(async (request, response) => {
   for await (const chunk of request) body += chunk;
   response.setHeader("content-type", "application/json");
   const { pathname: path, searchParams } = new URL(request.url, "http://localhost");
+  if (answerModels(request, response, { path, check: searchParams.get("check") === "1", body, keys: KEYS })) return;
   if (["GET", "POST"].includes(request.method) && path === "/admin/keys") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     if (request.method === "GET") return response.end(JSON.stringify({ shared_limits: true, keys: KEYS.map((each) => {

@@ -6,7 +6,7 @@ import { works } from "./key-dates";
 import type { KeyPart, PromptLimit } from "./limit-names";
 
 /** One of the router's keys: its id and name there, never the key. In dollars. */
-export type CodeSpend = { id: string; name: string; used: number; limit: number; /** The moment it stops, when it has an end. */ expires?: string; /** Missing for a key that staff didn't stop. */ state?: "paused" | "off"; /** Every part the key works for. Missing when the router didn't say. */ parts?: KeyPart[]; /** Missing when it reads no prompts, or the router didn't say. */ prompt?: PromptLimit; /** The id of the key whose limits this one shares. What it used is then what they all used. */ shares?: string };
+export type CodeSpend = { id: string; name: string; used: number; limit: number; /** The moment it stops, when it has an end. */ expires?: string; /** The router's names of what it works for. Missing when the router didn't say. */ can?: readonly string[]; /** Missing for a key that staff didn't stop. */ state?: "paused" | "off"; /** Every part the key works for. Missing when the router didn't say. */ parts?: KeyPart[]; /** Missing when it reads no prompts, or the router didn't say. */ prompt?: PromptLimit; /** The id of the key whose limits this one shares. What it used is then what they all used. */ shares?: string };
 export type ModelKey = Omit<CodeSpend, "used" | "limit">;
 export type CodeUse = { state: "off" } | { state: "unavailable" } | { state: "ok"; keys: CodeSpend[]; /** The keys for the other models. They have limits for each part, and no total. */ models: ModelKey[]; /** The router can let a person's keys share one set of limits. An older one can't. */ sharing?: true };
 

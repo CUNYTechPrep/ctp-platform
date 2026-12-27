@@ -23,6 +23,7 @@ import { can, keysFor, TRACKS, type TrackName, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { runningTerm, SEMESTER_NAME, semesterName, termToShow, type TermName } from "../semesters";
 import type { TeamInput, teamMemberSchema } from "./teams";
+import { mayUse, type ModelName } from "../ai/models";
 
 type Reads = Db | Prisma.TransactionClient;
 type By<T> = { actorId: string; now?: Date } & T;
@@ -57,6 +58,8 @@ export type TeamRow = {
   before: { id: string; name: string; from: Date; to: Date }[];
   /** Only for whoever may change the team. */
   keys: TeamKey[] | null;
+  /** What it may make a key for. Only for whoever handles its keys. */
+  may?: ModelName[];
 };
 export type TeamsPage = { cohort: { id: string; slug: string; name: string }; /** The semester whose teams these are. */ term: TermName; running: TermName | null; teams: TeamRow[]; sections: { id: string; name: string }[]; /** The ones whose teams the reader may change. */ mine: TrackName[]; /** Who can be put on a team, by track. */ people: Partial<Record<TrackName, CohortPerson[]>>; /** The EPL partners of the cohort, for whoever may change a team. */ partners: CohortPerson[] };
 
@@ -80,6 +83,7 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
         members: { orderBy: [{ user: { name: "asc" } }, { joinedAt: "asc" }], select: { id: true, joinedAt: true, leftAt: true, user: { select: { id: true, name: true, email: true, role: true, extraRoles: true, cohortMemberships: { where: { cohortId: cohort.id }, select: { droppedAt: true } } } } } },
         partners: { orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { id: true, name: true, email: true } } } } } },
         keys: { orderBy: { createdAt: "asc" }, select: { routerId: true, environment: true } },
+        modelGrant: { select: { models: true } },
       },
     }),
     db.cohortMembership.findMany({ where: { ...inCohort(cohort.id), tracks: { some: { semesterId, track: { in: mine } } }, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { tracks: { where: { semesterId }, select: { track: true } }, user: { select: { id: true, name: true, email: true } } } }),
@@ -98,7 +102,7 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
     mine,
     people: Object.fromEntries(mine.map((track) => [track, places.filter((place) => place.tracks[0]?.track === track).map(({ user }) => ({ ...user, name: called(user) }))])),
     partners: partners.map(({ user }) => ({ ...user, name: called(user) })),
-    teams: teams.map(({ members, keys, partners: linked, ...team }) => {
+    teams: teams.map(({ members, keys, partners: linked, modelGrant, ...team }) => {
       const now = members.filter(({ leftAt }) => leftAt === null).map(({ joinedAt, user: { id, name, email, cohortMemberships, ...user } }): TeamPerson => ({ id, name: called({ name, email }), email, since: joinedAt, is: cohortMemberships.some(({ droppedAt }) => droppedAt) ? "dropped" : rolesOf(user).includes("FELLOW") ? null : "alum" }));
       return {
         ...team,
@@ -106,6 +110,7 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
         partners: linked.map(({ place: { user } }) => ({ id: user.id, name: called(user) })),
         before: members.flatMap(({ id, joinedAt, leftAt, user }) => (leftAt ? [{ id, name: called(user), from: joinedAt, to: leftAt }] : [])).sort((a, b) => b.to.getTime() - a.to.getTime()),
         keys: mine.includes(team.track) ? seen(team.track, withEnvironment(keys, onPartners)) : null,
+        ...(handles(team.track) ? { may: mayUse({ saved: modelGrant?.models ?? null, team: true }) } : {}),
       };
     }),
   };
