@@ -12,7 +12,7 @@ fields have a mark in [`prisma/schema.prisma`](../prisma/schema.prisma). Four gr
 - **Private data:** the database, and the code that decides who sees someone's homework, AI use or profile
 - **Passwords and keys:** anything that uses one, like the router, email, Slack and billing
 - **Who may do what:** sign-in, roles, permissions, limits and the admin pages
-- **The way we build and check:** config, workflows, scripts, the lists themselves and their check
+- **The way we build and check:** config, workflows, scripts, the deployment rules, the lists themselves and their check
 
 **Every change to the database's schema needs Ryan.** No exceptions: `schema.prisma`, each migration, and SQL that changes it from
 anywhere else.

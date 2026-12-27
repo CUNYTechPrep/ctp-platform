@@ -165,3 +165,5 @@ CLAUDE.md                         @shiftyp
 /.claude/                         @shiftyp
 /worker/                          @shiftyp
 /scripts/                         @shiftyp
+# The rules that the deployment checks go by (docs/deployment-checks.md)
+/policy/                          @shiftyp
