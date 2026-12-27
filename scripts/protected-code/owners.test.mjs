@@ -18,6 +18,7 @@ describe("patternFor", () => {
     ["/*", ".npmrc", true],
     ["/*", "app/page.tsx", false],
     ["CLAUDE.md", "lib/events/CLAUDE.md", true],
+    ["AGENTS.md", "lib/events/AGENTS.md", true],
     ["/app/(events)/[id]/", "app/(events)/[id]/page.tsx", true],
   ])("%s and %s: %s", (pattern, path, matches) => expect(patternFor(pattern).test(path)).toBe(matches));
 });
@@ -32,7 +33,7 @@ describe("CODEOWNERS", () => {
     expect(protectedBy("lib/a/free/c.ts")).toBe(null);
   });
 
-  it.each(["lib/permissions.ts", "lib/ai/classroom-router.ts", "lib/env.ts", "lib/email.ts", "lib/email/send.ts", "lib/slack.ts", "lib/slack/bot.ts", "app/api/slack/route.ts", "lib/auth/config.ts", "lib/teaching.ts", "lib/semesters.ts", "app/teaching/badges/page.tsx", ".env.example", "lib/billing/cloudflare.ts", "lib/homework/access.ts", "lib/people/private-page.ts", "app/admin/page.tsx", "app/api/admin/router-keys/route.ts", "prisma/schema.prisma", ".github/CODEOWNERS", ".github/workflows/protected-code.yml", "scripts/protected-code/compare.mjs", "package.json", "pnpm-lock.yaml", "wrangler.jsonc", "proxy.ts", "worker/index.ts", "CLAUDE.md"])("protects %s", (path) => {
+  it.each(["lib/permissions.ts", "lib/ai/classroom-router.ts", "lib/env.ts", "lib/email.ts", "lib/email/send.ts", "lib/slack.ts", "lib/slack/bot.ts", "app/api/slack/route.ts", "lib/auth/config.ts", "lib/teaching.ts", "lib/semesters.ts", "app/teaching/badges/page.tsx", ".env.example", "lib/billing/cloudflare.ts", "lib/homework/access.ts", "lib/people/private-page.ts", "app/admin/page.tsx", "app/api/admin/router-keys/route.ts", "prisma/schema.prisma", ".github/CODEOWNERS", ".github/workflows/protected-code.yml", "scripts/protected-code/compare.mjs", "package.json", "pnpm-lock.yaml", "wrangler.jsonc", "proxy.ts", "worker/index.ts", "CLAUDE.md", "AGENTS.md", "opencode.json"])("protects %s", (path) => {
     expect(owners.protectedBy(path)?.owners.length).toBeGreaterThan(0);
   });
   it("leaves the README and a team's own module to everyone", () => {
