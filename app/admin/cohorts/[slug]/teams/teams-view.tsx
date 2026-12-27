@@ -84,8 +84,8 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
         <div className="grid gap-1 text-sm">
           <h4 id={`keys-${id}`} className="font-medium">Router keys</h4>
           <ul aria-labelledby={`keys-${id}`} className="grid gap-1 text-muted-foreground">
-            {keys.map(({ routerId, environment }) => (
-              <li key={routerId}>{ENVIRONMENT_LABELS[environment]}: key {routerId}</li>
+            {keys.map(({ routerId, environment, partner }) => (
+              <li key={routerId}>{ENVIRONMENT_LABELS[environment]}: key {routerId}{partner && ". An EPL partner owns the model backend it uses"}</li>
             ))}
           </ul>
           <Link href="/admin/tokens/keys" className="w-fit text-link underline underline-offset-4">See, change or stop them on Keys</Link>

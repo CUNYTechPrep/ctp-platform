@@ -53,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 
 /** Their teams, with who else is on them. */
 export const OnATeam: Story = {
-  args: { teams: [{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }] },
+  args: { teams: [{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", partner: true, stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", partner: false, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Your team" })).toHaveAttribute("href", "#teams");
@@ -68,6 +68,8 @@ export const OnATeam: Story = {
     await expect(production).toHaveTextContent("$2.80 of $3.00 a month, $0.20 left");
     await expect(production).toHaveTextContent("Close to the limit");
     await expect(team.getByText("Staging", { exact: true }).parentElement).toHaveTextContent("Staging is paused");
+    // Only the production key uses a partner's backend.
+    await expect(team.getAllByText(/An EPL partner owns the model backend this key uses/)).toHaveLength(1);
   },
 };
 

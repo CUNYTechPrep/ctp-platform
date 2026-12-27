@@ -45,6 +45,6 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 - **What the team sees** on the dashboard, for as long as they're on it: which site it's for, what it used of each limit this month, the last day, and whether it's stopped.
   `teamsOf()` never returns the key, its id, its name in the router or a teammate's own keys
 - **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. A team isn't one of the
-  five fellows it takes to show how much is used
+  five fellows it takes to show how much is used. The team's card says that a partner owns the backend, for the team and for staff
 
 Weekly roles, matching people into teams and the showcase pages aren't here.

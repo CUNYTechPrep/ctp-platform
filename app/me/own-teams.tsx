@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { KeyUse } from "@/components/ctp/key-limits";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +12,7 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
   return (
     <div className="grid gap-3 border-t border-border pt-3">
       <h4 className="font-medium">Your project&apos;s router keys</h4>
-      {keys.map(({ environment, stopped, lastDay, parts }, index) => {
+      {keys.map(({ environment, stopped, lastDay, parts, partner }, index) => {
         const label = ENVIRONMENT_LABELS[environment];
         // While staff swap an old key for a new one, there can be two for one environment.
         const same = keys.filter((key) => key.environment === environment);
@@ -22,6 +24,12 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
               {stopped ? ` ${stopped}` : lastDay && (lastDay === "No last day" ? "" : <span className="text-muted-foreground">, works until {lastDay}</span>)}
             </p>
             {parts ? <KeyUse parts={parts} whose={`the ${name.toLowerCase()} key of ${team}`} left /> : <p className="text-muted-foreground">What it used isn&apos;t available right now.</p>}
+            {partner && (
+              <p className="text-muted-foreground">
+                An EPL partner owns the model backend this key uses. Until the cohort is over, they can see your team&apos;s name and since when you use it, but not what your team used.{" "}
+                <Link href="/docs/token-use#when-a-partner-owns-the-backend" className="text-link underline underline-offset-4">More about it</Link>
+              </p>
+            )}
           </div>
         );
       })}

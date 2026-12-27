@@ -142,14 +142,14 @@ describe("a team's key", () => {
     expect(await own("hosted", "ana")).toEqual({ ok: true });
     expect(await give("hosted", "STAGING")).toEqual({ ok: true });
     expect(await db.routerKey.findUnique({ where: { routerId: keyId("hosted") }, select: { userId: true, teamId: true, environment: true } })).toEqual({ userId: null, teamId, environment: "STAGING" });
-    expect(await keysOfTeam()).toEqual([{ routerId: keyId("hosted"), environment: "STAGING" }]);
+    expect(await keysOfTeam()).toEqual([{ routerId: keyId("hosted"), environment: "STAGING", partner: false }]);
     expect(await give("hosted", "PRODUCTION")).toEqual({ ok: true });
     // Two for one site, while staff swap an old one for a new one.
     expect(await give("own", "PRODUCTION")).toEqual({ ok: true });
-    expect(await keysOfTeam()).toEqual([{ routerId: keyId("hosted"), environment: "PRODUCTION" }, { routerId: keyId("own"), environment: "PRODUCTION" }]);
+    expect(await keysOfTeam()).toEqual([{ routerId: keyId("hosted"), environment: "PRODUCTION", partner: false }, { routerId: keyId("own"), environment: "PRODUCTION", partner: false }]);
     expect((await holders(staff("WEB_DEV"))).filter(({ keys }) => keys.includes(keyId("hosted")))).toMatchObject([{ id: teamId, as: "Team", environments: { [keyId("hosted")]: "PRODUCTION" } }]);
     expect(await own("hosted", "ben")).toEqual({ ok: true });
-    expect(await keysOfTeam()).toEqual([{ routerId: keyId("own"), environment: "PRODUCTION" }]);
+    expect(await keysOfTeam()).toEqual([{ routerId: keyId("own"), environment: "PRODUCTION", partner: false }]);
     expect(await db.auditLog.findMany({ where: { targetId: teamId, action: { startsWith: "router_key." } }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, scopes: true } })).toMatchObject([
       { action: "router_key.given", metadata: { team: "Owls", environment: "STAGING" }, scopes: ["track:WEB_DEV"] },
       { action: "router_key.environment_set", metadata: { from: "STAGING", to: "PRODUCTION" }, scopes: ["track:WEB_DEV"] },
@@ -182,7 +182,7 @@ describe("a team's key", () => {
     expect(maker).not.toHaveBeenCalled();
     expect(await make("MODELS")).toMatchObject({ ok: true, linked: true, recorded: true });
     expect(String(maker.mock.calls[0]![1]?.body)).not.toContain("Owls");
-    expect(await keysOfTeam()).toEqual([{ routerId: keyId("new"), environment: "STAGING" }]);
+    expect(await keysOfTeam()).toEqual([{ routerId: keyId("new"), environment: "STAGING", partner: false }]);
     expect((await log("router_key.")).map(([action, scopes]) => [action, scopes])).toEqual(["create_asked", "created", "given"].map((action) => [`router_key.${action}`, ["track:WEB_DEV"]]));
   });
 
@@ -212,9 +212,24 @@ describe("a team's key", () => {
     const use = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [{ id: keyId("hosted"), name: "models-secret-name", state: "paused", expires: "2093-06-01T04:00:00.000Z", parts }, { id: keyId("own"), name: "models-ben" }] });
     const seen = await teamsOf(db, ids.ana!, use, now);
     expect(seen).toMatchObject([{ keys: [{ environment: "PRODUCTION", stopped: "is paused", lastDay: "May 31, 2093", parts }] }]);
-    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "parts", "stopped"]);
+    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "partner", "parts", "stopped"]);
     for (const hidden of [keyId("hosted"), keyId("own"), "models-"]) expect(JSON.stringify(seen)).not.toContain(hidden);
     expect(await teamsOf(db, ids.ana!, async () => ({ state: "unavailable" }), now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
+    // Whether a partner owns the backend a key uses. Someone on staff who owns one isn't a partner.
+    const backend = `teams-${RUN}:own`;
+    await db.backendKey.create({ data: { routerId: keyId("hosted"), backend, teamId, fellow: false, addedAt: now } });
+    const owner = await db.backendOwner.create({ data: { backend, userId: ids.manager!, kind: "STAFF" } });
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: false }] }]);
+    // Only while they have the role.
+    const tess = await db.user.create({ data: { name: `tess ${RUN}`, email: `teams-tess-${randomUUID()}@ctp-test.example`, role: "MENTOR", emailVerified: true } });
+    made.push(tess.id);
+    await db.backendOwner.update({ where: { id: owner.id }, data: { userId: tess.id, kind: "PARTNER" } });
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: false }] }]);
+    await db.user.update({ where: { id: tess.id }, data: { role: "EPL_PARTNER" } });
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: true }] }]);
+    expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: true }] });
+    await db.backendKey.deleteMany({ where: { backend } });
+    await db.backendOwner.deleteMany({ where: { backend } });
     await member("ben", false);
     expect(await teamsOf(db, ids.ben!, use, now)).toEqual([]);
     await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ana!, now }, fetcher);

@@ -3,7 +3,7 @@
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import { rolesOf } from "../roles";
+import { hasRole, rolesOf } from "../roles";
 
 /** Ends what's over and starts what's new. A new row for another account, and for another owner of the same key. */
 export async function recordBackendIn(tx: Prisma.TransactionClient, routerId: string, backend: string | null): Promise<void> {
@@ -28,6 +28,14 @@ export const recordBackendOf = (db: Db, routerId: string, backend: string | null
 export async function recordNewHolder(tx: Prisma.TransactionClient, routerId: string): Promise<void> {
   const open = await tx.backendKey.findFirst({ where: { routerId, removedAt: null }, select: { backend: true } });
   if (open) await recordBackendIn(tx, routerId, open.backend);
+}
+
+/** The ones among these keys that use an EPL partner's account, by our own record. */
+export async function keysOnPartners(db: Db, routerIds: readonly string[]): Promise<Set<string>> {
+  if (routerIds.length === 0) return new Set();
+  const open = await db.backendKey.findMany({ where: { routerId: { in: [...routerIds] }, removedAt: null }, select: { routerId: true, backend: true } });
+  const owned = await db.backendOwner.findMany({ where: { backend: { in: open.map(({ backend }) => backend) }, kind: "PARTNER", user: { status: "ACTIVE", ...hasRole("EPL_PARTNER") } }, select: { backend: true } });
+  return new Set(open.filter(({ backend }) => owned.some((one) => one.backend === backend)).map(({ routerId }) => routerId));
 }
 
 /** The account this key uses by our own record, when someone else than CTP owns it. */
