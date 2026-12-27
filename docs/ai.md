@@ -224,6 +224,8 @@ create-only token, and links the new key to them. Somebody can have more than on
 - **Limits of its own, for staff:** someone on staff can ask for a key that doesn't share, with `limits` in the request
   ([the record](adr/2026-12-27-staff-keys-with-their-own-limits.md)). It starts with the limits of every key. Whoever has `keys.staff` can set others in the
   same form, with a note for the audit log. The router gets those before anyone sees the key, and when it doesn't take them the key is turned off again.
+  The same goes for a key that isn't theirs anymore by then. Without `keys.staff` it starts with the lowest limit that staff set on one of their keys,
+  and when the router doesn't say what those are there's no new key.
   It works with a router that can't share limits too. A key like this uses the usual backend, and not the one of their first key
 - **How many:** `MOST_KEYS` working ones, and ten new ones in a day. The router's own cap for a day is for everyone together
 - **A paused key** stops them from making a new one, and from turning that key off. Otherwise they could go around staff

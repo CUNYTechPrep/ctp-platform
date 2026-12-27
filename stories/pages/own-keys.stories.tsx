@@ -46,6 +46,17 @@ export const Keys: Story = {
   },
 };
 
+/** They left staff, and the keys they had keep their limits. */
+export const LimitsOfTheirOwn: Story = {
+  tags: ["!design-system"],
+  render: () => <OwnKeysView own={{ ...own, limits: [{ names: ["Laptop"], parts: [part("code", 8.4, 10)] }, { names: ["Practice project"], parts: [part("generate", 0.7, 3)] }] }} teams={[]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Some of yours have limits of their own/)).toBeVisible();
+    await expect(canvas.queryByText(/share one set/)).toBeNull();
+  },
+};
+
 export const NoKeysYet: Story = {
   tags: ["!design-system"],
   render: () => <OwnKeysView own={{ team: null, keys: [], limits: [], whyNot: null }} teams={[]} />,

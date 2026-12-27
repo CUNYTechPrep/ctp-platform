@@ -24,8 +24,9 @@ export async function POST(request: Request) {
     if (!parsed.success) return errorResponse(422, "validation", ["name", "note"].includes(String(parsed.error.issues[0]?.path[0])) ? parsed.error.issues[0]!.message : "Give the key a name, and pick what it's for.");
     const env = await readRuntimeEnv();
     const result = await createOwnKey(db, { maker: keyMaker(env), stopper: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), limiter: routerWith(env, "CLASSROOM_ROUTER_LIMITS_TOKEN"), readUse: () => readCodeUse(env) }, { userId: session.user.id, ...parsed.data });
-    if (!result.ok) return errorResponse(result.status, CODES[result.status], result.message);
+    // Also after a refusal: there can be a key by then that was turned off again.
     forgetRouter();
+    if (!result.ok) return errorResponse(result.status, CODES[result.status], result.message);
     return jsonResponse({ key: result.key, name: result.name, expires: result.expires }, 201);
   });
 }

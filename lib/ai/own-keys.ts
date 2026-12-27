@@ -45,6 +45,7 @@ export const turnOffSchema = z.strictObject({ id: z.uuid() });
 const no = <Status extends 403 | 404 | 409 | 422 | 503>(status: Status, message: string) => ({ ok: false, status, message }) as const;
 const NOT_ON_TEAM = no(404, "You're not on that team.");
 const NO_ANSWER = "The classroom router isn't answering, so you can't make a key right now. Try again in a minute.";
+const LIMITS_UNKNOWN = "The classroom router didn't say what the limits of your keys are, so you can't make one with its own right now. Try again in a minute, and ask staff if it goes on.";
 export const NOT_SET_UP = "Making keys isn't set up here yet.";
 const MOST = `That's ${MOST_KEYS} working keys, and there can't be more. Turn off one that nobody uses first.`;
 
@@ -87,20 +88,31 @@ export function whyNoMoreLimits(rows: readonly (Row & { createdAt: Date })[], us
   return new Set(counted).size >= MOST_KEYS ? `You had ${MOST_KEYS} keys with limits of their own this month, and there can't be more. Wait until the 1st, or ask staff.` : null;
 }
 
-/** The lower limits that staff set on any of this person's keys, for a new one that doesn't share them. Null when nobody can tell now. */
-async function lowerLimits(rows: readonly Row[], use: CodeUse, kind: KeyKind, readLimits: () => Promise<RouterLimits>): Promise<Partial<Record<LimitName, number>> | null> {
-  const theirs = new Set(rows.map(({ routerId }) => routerId));
-  const all = use.state === "ok" ? [...use.keys, ...use.models] : [];
+/**
+ * The lower limits that staff set on any of this person's keys, for a new one that doesn't share them. Null when we can't
+ * tell now: a number that the router leaves out isn't the same as no lower limit.
+ */
+async function lowerLimits(rows: readonly (Row & { kind: KeyKind })[], use: CodeUse, kind: KeyKind, readLimits: () => Promise<RouterLimits>): Promise<Partial<Record<LimitName, number>> | null> {
+  if (rows.length === 0) return {};
+  if (use.state !== "ok") return null;
+  const all = [...use.keys, ...use.models];
+  const known = new Map(all.map((key) => [key.id, key]));
+  if (rows.some((row) => row.kind === kind && !known.has(row.routerId))) return null;
   // One that shares has the limits of another key, which may be nobody's now.
-  const sets = new Set(all.filter(({ id }) => theirs.has(id)).map(limitsOf));
+  const sets = new Set(rows.flatMap(({ routerId }) => { const key = known.get(routerId); return key ? [limitsOf(key)] : []; }));
+  const same = (kind === "CODE" ? use.keys : use.models).filter((key) => sets.has(limitsOf(key)));
+  if (same.some(({ parts }) => !parts)) return null;
   const set = all.filter((key) => sets.has(limitsOf(key))).flatMap(({ parts = [] }) => parts).flatMap(({ name, limit, own }) => (own && limit !== null && limitsFit(kind, name) ? [{ name, limit }] : []));
-  if (set.length === 0) return {};
+  // An older router has no monthly limit for Claude. One that has it for every key also has to say it for these.
+  const noMonth = same.some(({ parts = [] }) => parts.some(({ name }) => name === "claude") && !parts.some(({ name }) => name === "claude_month"));
+  if (set.length === 0 && !noMonth) return {};
   const general = await readLimits();
-  if (general.state !== "ok") return null;
+  if (general.state !== "ok" || (noMonth && canCheck(general))) return null;
   const lower: Partial<Record<LimitName, number>> = {};
   for (const { name, limit } of set) {
     const every = general.limits.find((one) => one.name === name);
-    if (every && limit < Math.min(every.value ?? Infinity, lower[name] ?? Infinity)) lower[name] = limit;
+    if (!every) return null;
+    if (limit < Math.min(every.value ?? Infinity, lower[name] ?? Infinity)) lower[name] = limit;
   }
   return lower;
 }
@@ -144,11 +156,11 @@ export async function createOwnKey(db: Db, { maker, stopper, limiter = null, rea
     if (!amounts.every((each) => limitsFit(kind, each))) return no(422, "One of these limits isn't for this kind of key.");
   }
   const owner: KeyOwner = team ? { teamId: team.id } : { userId };
-  const [rows, use] = await Promise.all([db.routerKey.findMany({ where: owner, select: { routerId: true, createdAt: true } }), readUse()]);
+  const [rows, use] = await Promise.all([db.routerKey.findMany({ where: owner, select: { routerId: true, kind: true, createdAt: true } }), readUse()]);
   const why = whyNoMore(rows, use, now, limits !== undefined) ?? (limits && !may.amounts ? whyNoMoreLimits(rows, use, now) : null);
   if (why) return no(use.state === "ok" ? 409 : 503, why);
   const lower = limits && !may.amounts ? await lowerLimits(rows, use, kind, () => readRouterLimits(limiter, fetcher)) : {};
-  if (!lower) return no(503, NO_ANSWER);
+  if (!lower) return no(503, LIMITS_UNKNOWN);
   const start = { ...limits, ...lower };
   const sharesWith = limits ? null : await sharesWithFor(db, owner, use);
   if (sharesWith === "unknown") return SHARING_UNKNOWN;

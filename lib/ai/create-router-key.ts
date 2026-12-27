@@ -196,11 +196,15 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
     if (own) return { ok: false, status: 409, message: `Something changed while the key was made, so you didn't get one. ${off ? "Reload the page and try again." : "We couldn't turn it off either, so tell staff before you try again."}` };
     return { ok: false, status: 502, message: `The classroom router made a key with limits of its own, so nobody got it. ${off ? "We turned it off again. Check the router's settings." : `We couldn't turn it off. It's called ${name}: look for it in the table in a minute, and turn it off there.`}` };
   }
-  const unfinished = own?.finish ? await own.finish(made.id).catch((): Refused => ({ ok: false, status: 503, message: "We couldn't set the limits of this key, so you didn't get one." })) : null;
+  const NO_LIMITS: Refused = { ok: false, status: 503, message: "We couldn't set the limits of this key, so you didn't get one." };
+  // That took a moment. Whoever gets the key still has to be its owner, and to be allowed the limits it has now.
+  const stillTheirs = async (rules: OwnKeyRules): Promise<Refused | null> =>
+    (await db.routerKey.findFirst({ where: { routerId: made.id, userId, teamId: team?.id ?? null }, select: { id: true } })) ? db.$transaction(rules.last) : { ok: false, status: 409, message: "Something changed while the key was made, so you didn't get one. Reload the page and try again." };
+  const unfinished = own?.finish ? await own.finish(made.id).then((not) => not ?? stillTheirs(own)).catch(() => NO_LIMITS) : null;
   if (unfinished) {
     const off = (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher).catch(() => null))?.ok === true;
     if (!off) console.error("router keys: a new key without its limits couldn't be turned off");
-    return { ...unfinished, message: off ? unfinished.message : `${unfinished.message} We couldn't turn it off either, so turn it off in your list.` };
+    return { ...unfinished, message: off ? unfinished.message : `${unfinished.message} We couldn't turn it off either. Turn it off in your list, or tell staff when it isn't there.` };
   }
   if (sharesWith && linked) await sameBackend(db, made.id, sharesWith);
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };

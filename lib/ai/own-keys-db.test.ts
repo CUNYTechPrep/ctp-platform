@@ -56,7 +56,7 @@ function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false, li
     keys.set(made, { id: made, name: body.name, scopes, ...(shares ? { shares } : {}), ...(body.expires ? { expires: body.expires } : {}), parts: [{ name: scopes[0] === "code" ? "code" : "generate", used: 1, limit: 3, unit: "usd", period: "month" }] });
     return Response.json({ id: made, key: SECRET, scopes, ...(shares ? { shares } : {}), ...(body.expires ? { expires: body.expires } : {}) }, { status: 201 });
   });
-  const use = async (): Promise<CodeUse> => ({ state: "ok", ...(sharing ? { sharing: true as const } : {}), keys: [], models: [...keys.values()] });
+  const use = async (): Promise<CodeUse> => ({ state: "ok", ...(sharing ? { sharing: true as const } : {}), keys: [...keys.values()].filter(({ scopes }) => scopes.includes("code")).map((key) => ({ ...key, used: 1, limit: 3 })), models: [...keys.values()].filter(({ scopes }) => !scopes.includes("code")) });
   return { keys, asked, fetcher, use, routers: { maker, stopper, limiter, readUse: use } };
 }
 const make = (router: ReturnType<typeof madeUpRouter>, who: Who, name = "Laptop", team?: "PRODUCTION" | "STAGING") => createOwnKey(db, router.routers, { userId: people[who], name, kind: team ? "MODELS" : "CODE", ...(team ? { team: { id: teamId, environment: team } } : {}) }, router.fetcher);
@@ -471,6 +471,47 @@ describe("a key of staff with limits of its own", () => {
     await lowered(refuses, 1);
     expect(await ownOne(refuses, "staff", "Second")).toMatchObject({ ok: false });
     expect([...refuses.keys.values()].map(({ state }) => state)).toEqual([undefined, "off"]);
+  });
+
+  it("isn't made while the router leaves out the limits of a key they have", async () => {
+    const general: [string, number][] = [["code", 3], ["claude", 3], ["claude_month", 9], ["generate", 3]];
+    const claude = { name: "claude", used: 0, limit: 3, unit: "usd", period: "hour" } as const;
+    const unknown = { ok: false, status: 503, message: expect.stringContaining("didn't say what the limits") };
+    const router = madeUpRouter({ general });
+    expect(await make(router, "staff")).toMatchObject({ ok: true });
+    const [id, key] = [...router.keys][0]!;
+    const { parts, ...bare } = key;
+    router.keys.set(id, bare);
+    expect(await ownOne(router, "staff", "Second")).toMatchObject(unknown);
+    router.keys.delete(id);
+    expect(await ownOne(router, "staff", "Second")).toMatchObject(unknown);
+    // A key for the models has none of those limits, and with the numbers there's one again.
+    expect(await ownOne(router, "staff", "Models", {}, "MODELS")).toMatchObject({ ok: true });
+    router.keys.set(id, { ...bare, parts });
+    expect(await ownOne(router, "staff", "Second")).toMatchObject({ ok: true });
+
+    // The monthly one for Claude is only missing in a router that doesn't have it.
+    const [models, theirs] = [...router.keys].find(([, { scopes }]) => scopes[0] === "generate")!;
+    router.keys.set(models, { ...theirs, parts: [...theirs.parts!, claude] });
+    expect(await ownOne(router, "staff", "Third", {}, "MODELS")).toMatchObject(unknown);
+    router.keys.set(models, { ...theirs, parts: [...theirs.parts!, claude, { ...claude, name: "claude_month", limit: 9, period: "month" }] });
+    expect(await ownOne(router, "staff", "Third", {}, "MODELS")).toMatchObject({ ok: true });
+  });
+
+  it("goes off again when it's someone else's, or they may not set limits anymore, by the time it has them", async () => {
+    const changes = { moved: () => db.routerKey.updateMany({ where: { userId: people.staff }, data: { userId: people.ana } }), role: () => db.staffAccess.deleteMany({ where: { userId: people.staff } }) };
+    for (const change of Object.values(changes)) {
+      await giveRoles(["ADMIN"]);
+      const router = madeUpRouter();
+      const slow: typeof fetch = async (input, init) => {
+        const answer = await router.fetcher(input, init);
+        if (String(input).endsWith("/limits")) await change();
+        return answer;
+      };
+      expect(await createOwnKey(db, router.routers, { userId: people.staff, name: "Big", kind: "CODE", limits: { code: 20 }, note: "For trying things" }, slow)).toMatchObject({ ok: false, status: 409 });
+      expect([...router.keys.values()].map(({ state }) => state)).toEqual(["off"]);
+      await later();
+    }
   });
 
   it("needs a note for its amounts, and isn't for a team", () => {

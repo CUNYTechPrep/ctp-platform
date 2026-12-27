@@ -15,7 +15,7 @@ like one for coding and one for trying out the platform, and one of them shouldn
 - The amounts are set before anyone sees the key. When the router refuses them, the key is turned off.
 - The most working keys stays five, and a paused key still stops new ones.
 - Without `keys.staff` there are at most five sets of limits in a month, also when some of the keys are off. A lower limit that staff set on one of
-  their keys goes for a new separate key too.
+  their keys goes for a new separate key too. When the router doesn't say what those limits are, there's no new key.
 - Everyone else's keys go on sharing their limits.
 
 ## Consequences
