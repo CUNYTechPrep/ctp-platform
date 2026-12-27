@@ -1,10 +1,11 @@
 import Link from "next/link";
 
-import { PartnerNotice } from "@/components/ctp/partner-notice";
+import { BackendNotice } from "@/components/ctp/partner-notice";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import type { BackendNotices } from "@/lib/ai/partner-account";
 import type { RoleCard } from "@/lib/dashboard/role-cards";
 import type { Role } from "@/lib/roles";
 import type { OwnTeam } from "@/lib/teams/service";
@@ -21,12 +22,12 @@ export type OverviewProps = {
   cards: RoleCard[];
   /** The teams they're on. */
   teams?: OwnTeam[];
-  /** An EPL partner owns the backend their key uses. It's on the page for their AI help too. */
-  partnerNotice?: { since: string | null; named: boolean } | null;
+  /** Who else than CTP owns a backend that their keys use. It's on the page for their AI help too. */
+  backendNotices?: BackendNotices;
 };
 
 /** The first page of the dashboard: their account, a card for each role and their teams. */
-export function Overview({ name, email, avatarSrc, roles, signIn, cards, teams = [], partnerNotice }: OverviewProps) {
+export function Overview({ name, email, avatarSrc, roles, signIn, cards, teams = [], backendNotices }: OverviewProps) {
   return (
     <>
       <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
@@ -66,7 +67,7 @@ export function Overview({ name, email, avatarSrc, roles, signIn, cards, teams =
           </Card>
         ))}
       </div>
-      {partnerNotice && <PartnerNotice {...partnerNotice} />}
+      {backendNotices && <BackendNotice notices={backendNotices} />}
       {teams.length > 0 && <OwnTeams teams={teams} />}
     </>
   );

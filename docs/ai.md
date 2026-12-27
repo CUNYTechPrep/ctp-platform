@@ -190,8 +190,8 @@ for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM
 create-only token, and links the new key to them. Somebody can have more than one, and they share their limits (see below).
 
 - The key is in the answer to that one request, and staff see it once. It's never saved or logged
-- `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router
-  and the last day (null for none). If that can't be written, no key is made. Then `router_key.created`, with the
+- `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router,
+  the last day (null for none) and whether it shares its limits or has its own. If that can't be written, no key is made. Then `router_key.created`, with the
   key's id and the end the router gave it, or `router_key.create_refused`. Without one of those, the answer was
   unclear, or the database stopped. Staff still get a key that was made, and see what's missing
 - One owner gets one new key at a time, whoever asks. Before `create_asked` is written, `notNow()` looks for a key that's still being made
@@ -221,6 +221,12 @@ create-only token, and links the new key to them. Somebody can have more than on
   router is asked, and again in the transaction that links the key. A key that can't be linked is turned off, and nobody sees it
 - **Shared limits:** a new key sends `shares_with`, the router's id of the first key of that person or team. The router says `shared_limits: true` in its
   list when it knows that. An older one doesn't, and then nobody can make a second key here. A key without the `shares` we asked for is turned off
+- **Limits of its own, for staff:** someone on staff can ask for a key that doesn't share, with `limits` in the request
+  ([the record](adr/2026-12-27-staff-keys-with-their-own-limits.md)). It starts with the limits of every key. Whoever has `keys.staff` can set others in the
+  same form, with a note for the audit log. The router gets those before anyone sees the key, and when it doesn't take them the key is turned off again.
+  The same goes for a key that isn't theirs anymore by then. Without `keys.staff` it starts with the lowest limit that staff set on one of their keys,
+  and when the router doesn't say what those are there's no new key.
+  It works with a router that can't share limits too. A key like this uses the usual backend, and not the one of their first key
 - **How many:** `MOST_KEYS` working ones, and ten new ones in a day. The router's own cap for a day is for everyone together
 - **A paused key** stops them from making a new one, and from turning that key off. Otherwise they could go around staff
 - **Shown once:** the key is in the answer to `POST /api/me/keys` and then only in that page's memory. The page asks before they leave
@@ -320,6 +326,9 @@ says that it isn't set up, and everything else works as before.
   then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
   the same rule as the partner's list. It says that the partner sees their name only when they do
+- **Whoever owns an account may be able to read its prompts at the provider.** We don't show them here, but we can't promise that nobody reads them. So the
+  dashboard, the team's card and Keys say so, next to each key on a backend of a partner or of someone on staff (`MAY_READ` in `lib/ai/backends.ts`),
+  for everyone who has such a key. The router says where a key is. It goes on after the owner loses the role or leaves, until the key is on CTP's again
 - The audit log has every change as `router_backend.…`, asked first and then what came of it. A new owner is there with the one before
 
 ### Setting the tokens of a request

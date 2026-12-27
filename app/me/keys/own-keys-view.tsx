@@ -3,6 +3,7 @@ import Link from "next/link";
 import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
 import type { OwnKey, OwnKeys } from "@/lib/ai/own-keys";
 
@@ -18,7 +19,7 @@ function useInWords({ use }: OwnKey): string {
 }
 
 function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
-  const { id, name, kind, environment, stopped, lastDay, canTurnOff } = item;
+  const { id, name, kind, environment, stopped, lastDay, canTurnOff, owner } = item;
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
       <div className="grid min-w-0 gap-1">
@@ -28,6 +29,12 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
           {stopped && <span className="font-normal text-muted-foreground">{stopped}</span>}
         </p>
         <p className="text-sm text-muted-foreground">{useInWords(item)}{!stopped && lastDay && lastDay !== "No last day" && ` It works until ${lastDay}.`}</p>
+        {owner && works(item) && (
+          <p className="max-w-prose text-sm">
+            {OWNER_IN_WORDS[owner]} owns the model backend it uses. This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
+            <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">What they can see<span className="sr-only"> of {name}</span></Link>
+          </p>
+        )}
       </div>
       {canTurnOff && <TurnOff id={id} name={name} team={team} />}
     </li>
@@ -60,12 +67,6 @@ function Keys({ title, about, of: { team, keys, limits, whyNot }, id }: { title:
       ) : (
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">No keys yet.</p>
       )}
-      {there.some(({ partner }) => partner) && (
-        <p className="max-w-prose text-sm text-muted-foreground">
-          An EPL partner owns the model backend {there.length === 1 ? "this key uses" : "some of these keys use"}.{" "}
-          <Link href="/docs/token-use#when-a-partner-owns-the-backend" className="text-link underline underline-offset-4">What they can see</Link>
-        </p>
-      )}
       {limits.map(({ names, parts }) => (
         <div key={names.join()} className="grid min-w-0 gap-3">
           <div>
@@ -88,11 +89,17 @@ function Keys({ title, about, of: { team, keys, limits, whyNot }, id }: { title:
   );
 }
 
+/** Someone who left staff can still have keys with limits of their own, and can't make more of those. */
+function limitsInWords({ ownLimits, limits }: OwnKeys): string {
+  if (ownLimits) return "A new one can share the limits of your first key, or have its own.";
+  return limits.length > 1 ? "Some of yours have limits of their own. A new one shares the limits of your first key." : "All of them share one set of limits.";
+}
+
 /** Someone's own keys, and the ones of each team they're on. A key itself is never here: it's shown once, when it's made. */
 export function OwnKeysView({ own, teams }: { own: OwnKeys; teams: OwnKeys[] }) {
   return (
     <div className="grid min-w-0 gap-10">
-      <Keys id="own-keys" title="Your keys" of={own} about="For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. All of them share one set of limits." />
+      <Keys id="own-keys" title="Your keys" of={own} about={`For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
       {teams.map((keys) => keys.team && (
         <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />
       ))}
