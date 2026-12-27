@@ -98,14 +98,18 @@ const person = { select: { id: true, name: true, email: true, role: true, extraR
 const called = ({ name, email }: { name: string; email: string }) => name.trim() || email;
 const toPerson = ({ id, name, email }: { id: string; name: string; email: string }): CohortPerson => ({ id, name: called({ name, email }), email });
 const byName = [{ name: "asc" as const }, { id: "asc" as const }];
+const ROLES_SHOWN: Record<"members" | "partners" | "others", Role[]> = { members: PEOPLE, others: ["MENTOR", "STAFF"], partners: [] };
 
-export async function loadCohort(db: Db, who: Who, slug: string, now = new Date()): Promise<CohortPage | null> {
+/** The people that one page of a cohort is about. The others aren't loaded, and their lists are empty. */
+export type CohortShows = "members" | "partners" | "others";
+
+export async function loadCohort(db: Db, who: Who, slug: string, { shows, now = new Date() }: { shows: CohortShows; now?: Date }): Promise<CohortPage | null> {
   const cohort = await db.cohort.findUnique({
     where: { slug },
     include: {
       semesters: { select: { term: true, startsOn: true, endsOn: true } },
-      memberships: { where: { user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { role: true, tracks: PLACE_TRACKS.tracks, droppedAt: true, droppedBy: { select: { name: true } }, user: person } },
-      partners: { where: { user: hasRole("EPL_PARTNER") }, orderBy: { user: { name: "asc" } }, select: { user: { select: { id: true, name: true, email: true, ownsBackends: { select: { backend: true } } } } } },
+      memberships: { where: { role: { in: ROLES_SHOWN[shows] }, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { role: true, tracks: PLACE_TRACKS.tracks, droppedAt: true, droppedBy: { select: { name: true } }, user: person } },
+      partners: { where: shows === "partners" ? { user: hasRole("EPL_PARTNER") } : { userId: { in: [] } }, orderBy: { user: { name: "asc" } }, select: { user: { select: { id: true, name: true, email: true, ownsBackends: { select: { backend: true } } } } } },
     },
   });
   if (!cohort) return null;
@@ -114,6 +118,7 @@ export async function loadCohort(db: Db, who: Who, slug: string, now = new Date(
   const members = cohort.memberships.filter(({ role }) => PEOPLE.includes(role));
   const others = cohort.memberships.flatMap(({ role, user }) => (role === "MENTOR" || role === "STAFF" ? [{ role, user }] : []));
   const ids = [...members, ...others].map(({ user }) => user.id);
+  const adds = (what: CohortShows) => manages && shows === what;
   const open = { status: "ACTIVE" as const };
   const outside = { ...open, cohortMemberships: { none: { cohortId: cohort.id } } };
   const pick = { orderBy: byName, select: { id: true, name: true, email: true } };
@@ -121,11 +126,11 @@ export async function loadCohort(db: Db, who: Who, slug: string, now = new Date(
     adminsOnly(db, ids, now),
     fellowsElsewhere(db, cohort.id, ids, now),
     keepKeysWithout(db, ids, cohort.id, now),
-    db.backendKey.findMany({ where: { backend: { in: cohort.partners.flatMap(({ user }) => user.ownsBackends.map(({ backend }) => backend)) }, OR: [{ userId: { in: ids } }, { team: { cohortId: cohort.id } }], removedAt: null }, select: { backend: true } }),
-    manages ? db.user.findMany({ where: { ...outside, OR: [hasRole("FELLOW"), hasRole("ALUMNI")] }, ...pick }) : [],
-    manages ? db.user.findMany({ where: { ...open, ...hasRole("EPL_PARTNER"), partnerCohorts: { none: { cohortId: cohort.id } } }, ...pick }) : [],
-    manages ? db.user.findMany({ where: { ...outside, ...hasRole("MENTOR") }, ...pick }) : [],
-    manages && admin ? db.user.findMany({ where: { ...outside, ...hasRole("STAFF") }, ...pick }) : [],
+    db.backendKey.findMany({ where: { backend: { in: cohort.partners.flatMap(({ user }) => user.ownsBackends.map(({ backend }) => backend)) }, OR: [{ user: { status: { not: "CLOSED" }, cohortMemberships: { some: { cohortId: cohort.id } } } }, { team: { cohortId: cohort.id } }], removedAt: null }, select: { backend: true } }),
+    adds("members") ? db.user.findMany({ where: { ...outside, OR: [hasRole("FELLOW"), hasRole("ALUMNI")] }, ...pick }) : [],
+    adds("partners") ? db.user.findMany({ where: { ...open, ...hasRole("EPL_PARTNER"), partnerCohorts: { none: { cohortId: cohort.id } } }, ...pick }) : [],
+    adds("others") ? db.user.findMany({ where: { ...outside, ...hasRole("MENTOR") }, ...pick }) : [],
+    adds("others") && admin ? db.user.findMany({ where: { ...outside, ...hasRole("STAFF") }, ...pick }) : [],
   ]);
   const { semesters } = cohort;
   return {

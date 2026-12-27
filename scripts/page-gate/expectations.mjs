@@ -35,6 +35,7 @@ const SECTION_ONLY = {
 const REVIEWERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: page() };
 /** An EPL partner's own page. Staff have theirs under /admin. */
 const PARTNERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(403), partner: page(), staff: status(403) };
+const FELLOW_ONLY_PART = { "signed-out": redirect("/sign-in"), fellow: page(), partner: redirect("/me"), staff: redirect("/me") };
 const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) };
 
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
@@ -70,6 +71,11 @@ export const PAGES = {
   "/me": {
     variants: [{ name: "my dashboard", path: "/me", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY }],
   },
+  // Only a fellow has these. Everyone else goes to the first page of their dashboard.
+  "/me/homework": { variants: [{ name: "my homework", path: "/me/homework", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
+  "/me/badges": { variants: [{ name: "my badges", path: "/me/badges", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART }] },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
@@ -114,7 +120,16 @@ export const PAGES = {
     variants: [{ name: "admin home", path: "/admin", expect: STAFF_ONLY }],
   },
   "/admin/invitations": {
-    variants: [{ name: "invitations", path: "/admin/invitations", matrix: ["desktop-dark"], expect: STAFF_ONLY }],
+    variants: [
+      { name: "invite people", path: "/admin/invitations", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "an old link to the list", path: "/admin/invitations?status=pending", expect: { ...STAFF_ONLY, staff: redirect("/admin/invitations/sent") } },
+    ],
+  },
+  "/admin/invitations/sent": {
+    variants: [
+      { name: "sent invitations", path: "/admin/invitations/sent", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "open invitations", path: "/admin/invitations/sent?status=pending", expect: STAFF_ONLY },
+    ],
   },
   "/admin/people": {
     variants: [
@@ -136,6 +151,25 @@ export const PAGES = {
       { name: "the spring semester of the current cohort", path: "/admin/cohorts/c12?semester=spring", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "a cohort that's over", path: "/admin/cohorts/c11", matrix: ["desktop-light"], expect: STAFF_ONLY },
       { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
+  "/admin/cohorts/[slug]/partners": {
+    variants: [
+      { name: "the EPL partners of a cohort", path: "/admin/cohorts/c12/partners", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/partners", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
+  "/admin/cohorts/[slug]/mentors-and-staff": {
+    variants: [
+      { name: "the mentors and staff of a cohort", path: "/admin/cohorts/c12/mentors-and-staff", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/mentors-and-staff", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
+  "/admin/cohorts/[slug]/finish": {
+    variants: [
+      { name: "finish a cohort that's going on", path: "/admin/cohorts/c12/finish", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "finish a cohort that's over", path: "/admin/cohorts/c11/finish", matrix: ["desktop-dark"], expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/finish", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
   "/admin/cohorts/[slug]/teams": {
@@ -173,6 +207,25 @@ export const PAGES = {
       { name: "the account a partner owns", path: "/partner", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
       // It looks the same as an account that doesn't exist.
       { name: "somebody else's account", path: "/partner?account=anthropic:other", matrix: ["desktop-light"], expect: { ...PARTNERS_ONLY, partner: status(404) } },
+      { name: "an old link to the changes", path: "/partner?changes=limits", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/changes") } },
+    ],
+  },
+  "/partner/fellows": {
+    variants: [
+      { name: "who uses a partner's account", path: "/partner/fellows", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
+      { name: "somebody else's account", path: "/partner/fellows?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
+    ],
+  },
+  "/partner/months": {
+    variants: [
+      { name: "the months before of an account", path: "/partner/months", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY },
+      { name: "somebody else's account", path: "/partner/months?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
+    ],
+  },
+  "/partner/changes": {
+    variants: [
+      { name: "the changes to an account", path: "/partner/changes", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
+      { name: "somebody else's account", path: "/partner/changes?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
     ],
   },
   "/admin/tokens/backends": {

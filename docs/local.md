@@ -20,6 +20,7 @@ Then open <http://localhost:8787/sign-in> and pick a made-up person:
 | Priya Nair | The Friday section as its TA |
 | Daniel Park | The Tuesday section as its TA |
 | Carlos Benitez | Everything an instructor and CTP staff can see |
+| Tomas Reyes | The teams and the Claude account of an EPL partner |
 
 To see it as someone else, sign out and pick another one. Ctrl+C stops it, or
 `pnpm local --stop` in any terminal. What you did is there the next time.

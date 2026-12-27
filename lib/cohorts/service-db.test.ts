@@ -16,7 +16,7 @@ import { rolesOf, type Role } from "../roles";
 import type { TermName } from "../semesters";
 import type { CohortInput, PlaceName } from "./cohorts";
 import { finishCohort } from "./close";
-import { listCohorts, loadCohort, saveCohort, setMember, setPartner, setTrack } from "./service";
+import { listCohorts, loadCohort, saveCohort, setMember, setPartner, setTrack, type CohortShows } from "./service";
 import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
@@ -34,7 +34,12 @@ const make = async (name: string, role: Role, staffRoles: StaffRole[] = [], extr
 const cohort = async (name: string, endsOn: string | null = null) => (cohorts[name] = await db.cohort.create({ data: { name: `${name} ${RUN}`, ...twoSemesters(`${name}-${RUN}`, { FALL: "2093-09-01" }), endsOn: endsOn ? new Date(endsOn) : null }, select: { id: true, slug: true } }));
 const put = (name: string, into: string, track: TrackName | null = null, role: Role = "FELLOW") => db.cohortMembership.create({ data: { userId: ids[name]!, cohortId: cohorts[into]!.id, role, ...withTracks(cohorts[into]!.id, { FALL: track }) } });
 const who = async (name: string): Promise<Who> => (await loadWho(db, ids[name]!))!;
-const page = async (name: string, reader = "admin") => (await loadCohort(db, await who(reader), cohorts[name]!.slug, now))!;
+const show = async (name: string, shows: CohortShows, reader = "admin") => (await loadCohort(db, await who(reader), cohorts[name]!.slug, { shows, now }))!;
+/** The pages about its people as one. */
+const page = async (name: string, reader = "admin") => {
+  const [members, partners, others] = [await show(name, "members", reader), await show(name, "partners", reader), await show(name, "others", reader)];
+  return { ...members, partners: partners.partners, others: others.others, addable: { people: members.addable.people, partners: partners.addable.partners, mentors: others.addable.mentors, staff: others.addable.staff } };
+};
 const names = (people: { name: string }[]) => people.map(({ name }) => name.replace(` ${RUN}`, ""));
 const by = (actor: string, into: string) => ({ actorId: ids[actor]!, cohortId: cohorts[into]!.id, now });
 const entries = (action: string, targetId: string) => db.auditLog.findMany({ where: { action, targetId }, select: { actorId: true, metadata: true } });
@@ -148,11 +153,21 @@ describe("who is in a cohort", () => {
     expect(await entries("cohort.member_removed", ids.web!)).toEqual([{ actorId: ids.admin, metadata: { cohortId: cohorts.now!.id, role: "STAFF" } }]);
   });
 
+  it("is loaded only for the page that shows it", async () => {
+    const lists = async (shows: CohortShows) => {
+      const { members, partners, others, addable } = await show("now", shows);
+      return Object.entries({ ...addable, others, members, partners: [...partners, ...addable.partners] }).flatMap(([name, { length }]) => (length > 0 ? [name] : []));
+    };
+    const own = { members: ["members", "people"], partners: ["partners"], others: ["others", "mentors", "staff"] };
+    for (const shows of ["members", "partners", "others"] as const) for (const name of await lists(shows)) expect(own[shows]).toContain(name);
+    expect(await lists("members")).toContain("members");
+  });
+
   it("is hidden from the track staff who can't change it, apart from the people themselves", async () => {
     const seen = await page("now", "web");
     expect(seen.addable).toEqual({ people: [], partners: [], mentors: [], staff: [] });
     expect(names(seen.members)).toEqual(["ana", "ben", "ta"]);
-    expect(await loadCohort(db, await who("admin"), `nothing-${RUN}`, now)).toBeNull();
+    expect(await loadCohort(db, await who("admin"), `nothing-${RUN}`, { shows: "members", now })).toBeNull();
   });
 });
 

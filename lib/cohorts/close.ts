@@ -58,10 +58,16 @@ export type Closing = { router: CodeUse["state"]; keys: ClosingKey[]; /** Keys t
 /** An alum can't have a key by that alone, so theirs stay paused until staff resume them by hand. */
 const toResume = (cohortId: string, now: Date) => ({ pausedByCohortId: cohortId, user: canHaveKey(now) });
 
+/** For the page that changes its last day. */
+export async function countPaused(db: Db, cohortId: string, now = new Date()): Promise<Pick<Closing, "paused" | "resuming">> {
+  const [paused, resuming] = await Promise.all([db.routerKey.count({ where: { pausedByCohortId: cohortId } }), db.routerKey.count({ where: toResume(cohortId, now) })]);
+  return { paused, resuming };
+}
+
 export async function loadClosing(db: Db, who: Who, cohortId: string, use: CodeUse, now = new Date()): Promise<Closing> {
-  const [keys, paused, resuming] = await Promise.all([keysIn(db, who, cohortId, now), db.routerKey.count({ where: { pausedByCohortId: cohortId } }), db.routerKey.count({ where: toResume(cohortId, now) })]);
+  const [keys, counts] = await Promise.all([keysIn(db, who, cohortId, now), countPaused(db, cohortId, now)]);
   const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
-  return { router: use.state, paused, resuming, keys: keys.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).map((key) => ({ ...key, name: known.get(key.routerId)?.name || key.routerId })) };
+  return { router: use.state, ...counts, keys: keys.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).map((key) => ({ ...key, name: known.get(key.routerId)?.name || key.routerId })) };
 }
 
 type Asked = { actorId: string; now: Date } & z.infer<typeof finishSchema>;

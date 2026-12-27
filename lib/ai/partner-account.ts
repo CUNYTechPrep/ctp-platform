@@ -27,38 +27,43 @@ const dayOf = (date: Date) => DAY.format(date);
 export type PartnerFellow = { name: string; /** Like 2027-03-01. Null when it was set in the router itself, which has no dates. */ since: string | null };
 /** A team whose key uses it. Who is on it isn't part of this. */
 export type PartnerTeamKey = PartnerFellow & { /** Its cohort and semester. */ cohort: string };
-export type PartnerAccount = {
-  /** The router's id, for the address. */
-  id: string;
-  name: string;
-  share: Share;
+/** What each of the pages about an account has. */
+export type PartnerParts = {
+  account: {
+    share: Share;
+    ctpLimit: number | null;
+    ownLimit: number | null;
+    holds: number | null;
+    /** All keys together could use more than the limit. How much more is for staff. */
+    tooLow: boolean;
+  };
   /** The months that are over. Null when they aren't available. */
-  months: FinishedMonth[] | null;
-  ctpLimit: number | null;
-  ownLimit: number | null;
-  holds: number | null;
-  /** All keys together could use more than the limit. How much more is for staff. */
-  tooLow: boolean;
-  /** The cohorts they work with now. */
-  cohorts: string[];
-  /** Only the fellows of those cohorts. */
-  fellows: PartnerFellow[];
-  /** The teams of those cohorts with a key of their own on it. */
-  teams: PartnerTeamKey[];
-  /** Everyone else: a TA, a fellow or a team of another cohort, and keys that aren't linked to anyone. */
-  others: number;
-  /** The newest first. */
-  changes: AccountChange[];
-  /** The kind of changes that's picked, or null for all. */
-  picked: ChangeKind | null;
+  months: { months: FinishedMonth[] | null };
+  fellows: {
+    /** The cohorts they work with now. */
+    cohorts: string[];
+    /** Only the fellows of those cohorts. */
+    fellows: PartnerFellow[];
+    /** The teams of those cohorts with a key of their own on it. */
+    teams: PartnerTeamKey[];
+    /** Everyone else: a TA, a fellow or a team of another cohort, and keys that aren't linked to anyone. */
+    others: number;
+  };
+  changes: {
+    /** The newest first. */
+    changes: AccountChange[];
+    /** The kind of changes that's picked, or null for all. */
+    picked: ChangeKind | null;
+  };
 };
-export type PartnerPage =
+export type PartnerPart = keyof PartnerParts;
+export type PartnerPage<Part extends PartnerPart> =
   /** Staff haven't made them an owner. */
   | { state: "none" }
   | { state: "unavailable" }
   /** The address has an account that isn't theirs, or doesn't exist. They look the same. */
   | { state: "not-theirs" }
-  | { state: "ok"; account: PartnerAccount; /** All of theirs, to pick from. */ accounts: { id: string; name: string }[] };
+  | { state: "ok"; /** Its id is the router's, for the address. */ account: { id: string; name: string } & PartnerParts[Part]; /** All of theirs, to pick from. */ accounts: { id: string; name: string }[] };
 
 const person = { select: { id: true, name: true, status: true, role: true, extraRoles: true } } as const;
 const team = { select: { id: true, name: true, semester: { select: SEMESTER_NAME } } } as const;
@@ -70,34 +75,43 @@ function ends(use: CodeUse, now: Date): { off: ReadonlySet<string>; expired: Rea
   return { off: new Set(all.filter(({ state }) => state === "off").map(({ id }) => id)), expired: new Map(all.flatMap(({ id, expires }) => (expires && new Date(expires) <= now ? [[id, new Date(expires)] as const] : []))) };
 }
 
-type Sources = { /** With the token for the accounts. */ router: Router | null; /** With the token for the usage reports. */ usage: Router | null; use: CodeUse; now: Date; fetcher?: typeof fetch };
+type Sources = { /** With the token for the accounts. */ router: Router | null; /** With the token for the usage reports. */ usage: Router | null; /** Asked only by the parts that need the keys. */ use: () => Promise<CodeUse>; now: Date; fetcher?: typeof fetch };
+/** `since` is when the reader became an owner. What was over by then isn't for them. */
+type About = { backend: Backend; since: Date; partnerId: string; /** The picked kind of changes. */ kind: ChangeKind | null } & Omit<Sources, "router">;
 
-export async function loadPartnerPage(db: Db, { userId, account: picked, changes: kind = null }: { userId: string; /** From the address. */ account?: string; changes?: ChangeKind | null }, { router, usage, use, now, fetcher = fetch }: Sources): Promise<PartnerPage> {
-  const owned = await ownedBy(db, router, userId, fetcher);
+const PARTS: { [Part in PartnerPart]: (db: Db, about: About) => Promise<PartnerParts[Part]> } = {
+  account: async (db, { backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, usage, now, fetcher }) => ({ share: await loadShare(db, usage, { backend: id, limit: holds, now }, fetcher), ctpLimit, ownLimit, holds, tooLow: over > 0 }),
+  months: async (db, { backend, since, usage, now, fetcher }) => ({ months: await loadMonths(db, usage, { backend: backend.id, since, now }, fetcher) }),
+  fellows: loadFellows,
+  changes: async (db, about) => {
+    const { backend, partnerId: userId, since, kind } = about;
+    const [history, settings] = await Promise.all([loadHistory(db, about), loadAccountChanges(db, backend.id, { userId, since })]);
+    const changes = [...history, ...settings].filter((change) => kind === null || change.kind === kind).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, MOST_HISTORY).map(({ at, kind, text }) => ({ day: dayOf(at), kind, text }));
+    return { changes, picked: kind };
+  },
+};
+
+/** One of the pages about an account, for the partner who owns it, with only what that page shows. */
+export async function loadPartnerPage<Part extends PartnerPart>(db: Db, { userId, part, account: picked, changes: kind = null }: { userId: string; part: Part; /** From the address. */ account?: string; changes?: ChangeKind | null }, { router, ...sources }: Sources): Promise<PartnerPage<Part>> {
+  const owned = await ownedBy(db, router, userId, sources.fetcher);
   if (owned.state !== "ok") return { state: picked && !owned.ids.includes(picked) ? "not-theirs" : "unavailable" };
   const mine = owned.backends;
   const backend = picked ? mine.find(({ id }) => id === picked) : mine[0];
   const since = backend && owned.since.get(backend.id);
   if (!backend || !since) return { state: picked ? "not-theirs" : "none" };
-  const [share, months, { history, ...people }, cohorts, settings] = await Promise.all([loadShare(db, usage, { backend: backend.id, limit: backend.holds, now }, fetcher), loadMonths(db, usage, { backend: backend.id, since, now }, fetcher), loadPeople(db, backend, use, { partnerId: userId, since, now }), cohortsOfPartner(db, userId, now), loadAccountChanges(db, backend.id, { userId, since })]);
-  const changes = [...history, ...settings].filter((change) => kind === null || change.kind === kind).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, MOST_HISTORY).map(({ at, kind, text }) => ({ day: dayOf(at), kind, text }));
-  const { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over } = backend;
-  return { state: "ok", account: { id, name: backendName(backend), share, months, ctpLimit, ownLimit, holds, tooLow: over > 0, cohorts, changes, picked: kind, ...people }, accounts: mine.map((one) => ({ id: one.id, name: backendName(one) })) };
+  const shown = await PARTS[part](db, { ...sources, backend, since, partnerId: userId, kind });
+  return { state: "ok", account: { id: backend.id, name: backendName(backend), ...shown }, accounts: mine.map((one) => ({ id: one.id, name: backendName(one) })) };
 }
 
-/** `since` is when the reader became an owner. What was over by then isn't for them. */
-async function loadPeople(db: Db, backend: Backend, use: CodeUse, { partnerId, since, now }: { partnerId: string; since: Date; now: Date }): Promise<Pick<PartnerAccount, "fellows" | "teams" | "others"> & { history: ChangeAt[] }> {
-  const { off, expired } = ends(use, now);
+async function loadFellows(db: Db, { backend, partnerId, use, now }: About): Promise<PartnerParts["fellows"]> {
+  const { off, expired } = ends(await use(), now);
   const keys = (backend.account?.keys ?? []).filter((key) => !off.has(key) && !expired.has(key));
-  const [holders, open, rows] = await Promise.all([
+  const [cohorts, holders, open] = await Promise.all([
+    cohortsOfPartner(db, partnerId, now),
     db.routerKey.findMany({ where: { routerId: { in: keys } }, select: { routerId: true, user: person, team } }),
     db.backendKey.findMany({ where: { backend: backend.id, routerId: { in: keys }, removedAt: null }, select: { routerId: true, userId: true, teamId: true, fellow: true, addedAt: true } }),
-    db.backendKey.findMany({ where: { backend: backend.id, AND: [{ OR: [{ fellow: true }, { teamId: { not: null } }] }, { OR: [{ removedAt: null }, { removedAt: { gte: since } }] }] }, orderBy: [{ addedAt: "desc" }, { id: "desc" }], take: MOST_HISTORY, select: { routerId: true, addedAt: true, removedAt: true, user: person, team } }),
   ]);
-  const [theirs, theirTeams] = await Promise.all([
-    fellowsOfPartner(db, partnerId, [...holders, ...rows].flatMap(({ user }) => user?.id ?? []), now),
-    teamsInCohortsOf(db, partnerId, [...holders, ...rows].flatMap(({ team }) => team?.id ?? []), now),
-  ]);
+  const [theirs, theirTeams] = await inTheirCohorts(db, partnerId, holders, now);
   const fellows = new Map<string, PartnerFellow>();
   const teams = new Map<string, PartnerTeamKey>();
   const others = new Set<string>();
@@ -118,7 +132,23 @@ async function loadPeople(db: Db, backend: Backend, use: CodeUse, { partnerId, s
     }
     fellows.set(user.id, { name: nameOf(user), since: first(fellows.get(user.id)?.since, row && dayOf(row.addedAt)) });
   }
-  const history = rows
+  const byName = (a: PartnerFellow, b: PartnerFellow) => a.name.localeCompare(b.name);
+  return { cohorts, fellows: [...fellows.values()].sort(byName), teams: [...teams.values()].sort(byName), others: others.size };
+}
+
+/** The fellows and the teams of their cohorts, among whoever has these keys. */
+const inTheirCohorts = (db: Db, partnerId: string, rows: { user: { id: string } | null; team: { id: string } | null }[], now: Date) =>
+  Promise.all([
+    fellowsOfPartner(db, partnerId, rows.flatMap(({ user }) => user?.id ?? []), now),
+    teamsInCohortsOf(db, partnerId, rows.flatMap(({ team }) => team?.id ?? []), now),
+  ]);
+
+/** Whose keys were put on the account and taken off it. */
+async function loadHistory(db: Db, { backend, since, partnerId, use, now }: About): Promise<ChangeAt[]> {
+  const { expired } = ends(await use(), now);
+  const rows = await db.backendKey.findMany({ where: { backend: backend.id, AND: [{ OR: [{ fellow: true }, { teamId: { not: null } }] }, { OR: [{ removedAt: null }, { removedAt: { gte: since } }] }] }, orderBy: [{ addedAt: "desc" }, { id: "desc" }], take: MOST_HISTORY, select: { routerId: true, addedAt: true, removedAt: true, user: person, team } });
+  const [theirs, theirTeams] = await inTheirCohorts(db, partnerId, rows, now);
+  return rows
     // Someone whose account is gone has no name here anymore, and no cohort to ask about.
     .filter(({ user, team }) => (team ? theirTeams.has(team.id) : !user || user.status === "CLOSED" || theirs.has(user.id)))
     .flatMap(({ routerId, addedAt, removedAt, user, team }) => {
@@ -128,8 +158,6 @@ async function loadPeople(db: Db, backend: Backend, use: CodeUse, { partnerId, s
     })
     .filter(({ at }) => at >= since)
     .map(({ at, name, added }): ChangeAt => ({ at, kind: "fellows", text: `CTP ${added ? "added" : "removed"} ${name}` }));
-  const byName = (a: PartnerFellow, b: PartnerFellow) => a.name.localeCompare(b.name);
-  return { fellows: [...fellows.values()].sort(byName), teams: [...teams.values()].sort(byName), others: others.size, history };
 }
 
 /**

@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { TeamsView } from "../../app/admin/cohorts/[slug]/teams/teams-view";
+import type { Who } from "../../lib/permissions";
 import type { TeamPerson, TeamRow, TeamsPage } from "../../lib/teams/service";
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
@@ -21,11 +22,12 @@ const owls: TeamRow = {
 };
 const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, members: [], partners: [], before: [], keys: null };
 const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
+const actor: Who = { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [] };
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
 
 /** Staff of web dev change its teams, and only read the ones of data science. */
 export const WebDevStaff: Story = {
-  render: () => <TeamsView page={page} />,
+  render: () => <TeamsView page={page} actor={actor} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const team = within(canvas.getByRole("article", { name: "Night Owls" }));
@@ -46,7 +48,7 @@ export const WebDevStaff: Story = {
 };
 
 export const AddATeam: Story = {
-  render: () => <TeamsView page={{ ...page, teams: [], mine: ["WEB_DEV", "DATA_SCIENCE"] }} />,
+  render: () => <TeamsView page={{ ...page, teams: [], mine: ["WEB_DEV", "DATA_SCIENCE"] }} actor={actor} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("There are no teams in spring yet.")).toBeVisible();
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a team" }));
@@ -74,7 +76,7 @@ export const AddATeam: Story = {
 
 /** Staff link a team to partners of its cohort, and read what those will see before they save. */
 export const LinkAPartner: Story = {
-  render: () => <TeamsView page={page} />,
+  render: () => <TeamsView page={page} actor={actor} />,
   play: async ({ canvasElement }) => {
     const team = within(within(canvasElement).getByRole("article", { name: "Night Owls" }));
     await expect(team.getByText("EPL partner: Tomas Reyes")).toBeVisible();
@@ -93,7 +95,7 @@ export const LinkAPartner: Story = {
 
 /** More than five gets a note, and can still grow. */
 export const BigTeam: Story = {
-  render: () => <TeamsView page={{ ...page, teams: [{ ...owls, keys: [], before: [], members: ["Ana", "Ben", "Cy", "Di", "Eli", "Fay"].map((name) => on(name, name)) }] }} />,
+  render: () => <TeamsView page={{ ...page, teams: [{ ...owls, keys: [], before: [], members: ["Ana", "Ben", "Cy", "Di", "Eli", "Fay"].map((name) => on(name, name)) }] }} actor={actor} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("6 people are on this team. Most have up to 5.")).toBeVisible();
     await expect(within(canvasElement).getByRole("combobox", { name: "Add a fellow to Night Owls" })).toBeVisible();
