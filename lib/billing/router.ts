@@ -9,6 +9,7 @@ import type { Router } from "../ai/create-router-key";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { ask, nextToKeys } from "../ai/router-change";
 import type { BillingMonth } from "./months";
+import { logError } from "../observability/log";
 
 const TIMEOUT_MS = 10_000;
 const amount = z.number().nonnegative();
@@ -73,7 +74,7 @@ export async function readRouterUse(router: Router | null, backends: Backends, o
     list.sort((a, b) => byOwner(a, b) || place(a) - place(b) || (b.used ?? 0) - (a.used ?? 0) || a.name.localeCompare(b.name));
     return { state: "ok", backends: list, allBackends: backends.state === "ok", nothingKept, accounts: accounts.sort((a, b) => byOwner(a, b) || b.cost - a.cost || a.name.localeCompare(b.name)), total: sum(rows, "est_usd"), calls: sum(rows, "requests"), failed: sum(rows, "errors"), sampled: sum(rows, "sampled"), since: from };
   } catch {
-    console.error("classroom router: no use for the billing report, because it didn't answer in time or not in its format");
+    logError("billing.router.no_report");
     return { state: "unavailable" };
   }
 }

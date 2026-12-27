@@ -168,7 +168,7 @@ component with fixture data:
 | `app/sign-in` | `app/sign-in/sign-in-view.tsx` | `pages/sign-in` |
 | `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
-| `app/invite/[token]` | `app/invite/[token]/invite-view.tsx` | `pages/invite` |
+| `app/invite` | `app/invite/invite-view.tsx` | `pages/invite` |
 | `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `badges/own-badges.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
@@ -177,7 +177,7 @@ component with fixture data:
 | `app/admin/invitations` | `invite-view.tsx`, `sent/sent-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
 | `app/admin/people` | `people-view.tsx`, `take-off-staff.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
 | `app/admin/badges` | `badges-view.tsx` | `pages/admin-badges` |
-| `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/model-accounts` |
+| `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `voices/voices-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/router-voices`, `pages/model-accounts` |
 | `app/admin/audit` | `audit-view.tsx` | `pages/admin-audit` |
 | `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |

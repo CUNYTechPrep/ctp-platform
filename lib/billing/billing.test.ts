@@ -53,10 +53,10 @@ describe("what Cloudflare bills", () => {
   it("says that there's nothing yet, and not since when, without a charge", async () => {
     expect(await readCloudflareBill(env, MARCH, answer({ success: true, result: [] }))).toMatchObject({ state: "ok", total: 0, found: false, covers: null, invoiceDay: null });
   });
-  it("says when there are charges and none is for Workers AI, and logs their names without an amount", async () => {
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("says when there are charges and none is for Workers AI, and logs how many, without a name or an amount", async () => {
+    const warned = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await readCloudflareBill(env, MARCH, answer({ success: true, result: [charge("2027-03-01", "Workers Standard", 12.34, { ServiceFamilyName: "Workers" })] }))).toMatchObject({ state: "ok", total: 0, found: false, covers: { from: "2027-03-01" } });
-    expect(warned.mock.calls).toEqual([["cloudflare billing: no charge for Workers AI among Workers/Workers Standard"]]);
+    expect(warned.mock.calls).toEqual([[expect.objectContaining({ problem: "billing.cloudflare.no_workers_ai", count: 1 })]]);
   });
   it.each([{}, { ...env, CLOUDFLARE_BILLING_TOKEN: " " }, { ...env, CLOUDFLARE_BILLING_ACCOUNT_ID: "../user" }])("asks nobody when a setting is missing or wrong", async (settings) => {
     const fetcher = answer({});
@@ -95,12 +95,12 @@ describe("what the router counted", () => {
       allBackends: false,
       nothingKept: false,
       backends: [
-        { id: "anthropic:made", name: "Claude account made", unit: "usd", owner: null, used: 30, calls: 10 },
-        { id: "anthropic:main", name: "Main Claude account", unit: "usd", owner: null, used: 21, calls: 50 },
+        { id: "anthropic:made", name: "Anthropic account made", unit: "usd", owner: null, used: 30, calls: 10 },
+        { id: "anthropic:main", name: "Main Anthropic account", unit: "usd", owner: null, used: 21, calls: 50 },
       ],
       accounts: [
-        { id: "anthropic:made", name: "Claude account made", owner: null, cost: 30, calls: 10, models: [{ name: "Text", cost: 30, calls: 10 }] },
-        { id: "anthropic:main", name: "Main Claude account", owner: null, cost: 21, calls: 50, models: [{ name: "Claude Code", cost: 20, calls: 40 }, { name: "Batches", cost: 1, calls: 10 }] },
+        { id: "anthropic:made", name: "Anthropic account made", owner: null, cost: 30, calls: 10, models: [{ name: "Text", cost: 30, calls: 10 }] },
+        { id: "anthropic:main", name: "Main Anthropic account", owner: null, cost: 21, calls: 50, models: [{ name: "Claude Code", cost: 20, calls: 40 }, { name: "Batches", cost: 1, calls: 10 }] },
       ],
     });
     expect(Object.fromEntries(new URL(String(fetcher.mock.calls[0]![0])).searchParams)).toEqual({ by: "backend,model", from: "2027-03-01", to: "2027-03-16", limit: "5000" });

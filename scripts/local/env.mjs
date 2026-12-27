@@ -6,6 +6,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "dotenv";
 
+import { practiceSettings } from "./practice.mjs";
+
 export const APP_PORT = 8787;
 export const DATABASE_PORT = 15432;
 /** Not a secret. The database only listens on this computer, and holds made-up people. */
@@ -28,6 +30,18 @@ export function fillEnv(text, wanted) {
 export function publicOrigin(env = process.env) {
   if (env.CODESPACES !== "true" || !env.CODESPACE_NAME) return `http://localhost:${APP_PORT}`;
   return `https://${env.CODESPACE_NAME}-${APP_PORT}.${env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || "app.github.dev"}`;
+}
+
+/** Model names that make the practice router answer badly (scripts/homework/stand-in-router.mjs). */
+const TROUBLE = ["busy", "broken", "rude", "slow"];
+/**
+ * The practice router, unless a file or the environment says anything else about a router. Real settings are never
+ * mixed with it, so no real token goes to it, and nothing you try there reaches a real one.
+ */
+function practice(values, env) {
+  const [set, model] = [Object.keys(values).filter((name) => name.startsWith("CLASSROOM_ROUTER_") && values[name]), values.CLASSROOM_ROUTER_MODEL];
+  if (env.CLASSROOM_ROUTER_KEY || set.some((name) => name !== "CLASSROOM_ROUTER_MODEL") || (model && !TROUBLE.includes(model))) return null;
+  return practiceSettings(undefined, model || undefined);
 }
 
 const ROUTER = ["CLASSROOM_ROUTER_URL", "CLASSROOM_ROUTER_KEY", "CLASSROOM_ROUTER_MODEL"];
@@ -59,6 +73,6 @@ export function prepareEnv(root, env = process.env) {
     // No mail, and no page that shows sign-in links to whoever opens it.
     RESEND_API_KEY: "",
     DEV_OUTBOX: "",
-    ...Object.fromEntries(ROUTER.map((name) => [name, router[name] ?? ""])),
+    ...(practice(values, env) ?? Object.fromEntries(ROUTER.map((name) => [name, router[name] ?? ""]))),
   };
 }

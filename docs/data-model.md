@@ -227,7 +227,7 @@ reader gets. `lib/admin/audit-log.ts` puts it in every query, also for a search 
 | `track:WEB_DEV`, `track:DATA_SCIENCE` | The badges, roles, keys and track of that track's fellows. Someone without a track has both. Homework and sections are web dev's | The staff of the track |
 | `cohorts` and `cohort:<id>` | Cohorts: who is in them, their partners, drops, and inviting fellows | Whoever has `cohorts.manage` |
 | `account:<id>` | A model backend: its settings and owner, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
-| None | Staff roles, router limits, keys of staff, and everything from before there were scopes | Admins |
+| None | Staff roles, router limits, voices, keys of staff, and everything from before there were scopes | Admins |
 
 What someone does with their own work or profile isn't in it. `lib/admin/audit-log.ts` looks the names
 up when the page is read. Without scopes a page took 5 to 50 ms with 300,000 rows on a laptop. The scopes have an
@@ -273,6 +273,7 @@ migrations first (`scripts/test-database/`). It has to be on your own computer. 
 `DATABASE_URL` anywhere else, such as Neon, the tests that need a database fail and
 nothing is written. You can drop the test database at any time. If your own database's name
 already ends in `_test`, the tests use that one, so give the one you work in another name.
+It has Postgres's `jit` off, because compiling a query of a millisecond could take seconds there.
 
 The seed exits with `DATABASE_URL is not set` if `.env` has no value.
 

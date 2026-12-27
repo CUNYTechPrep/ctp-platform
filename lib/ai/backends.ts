@@ -45,9 +45,9 @@ export type Backend = {
 export type Backends = { state: "off" } | { state: "unavailable" } | { state: "ok"; backends: Backend[]; uses: Record<Use, string> };
 
 export const MAIN_ACCOUNT = "anthropic:main";
-const NAMES: Record<string, string> = { [MAIN_ACCOUNT]: "Main Claude account", "workers-ai": "Workers AI", elevenlabs: "ElevenLabs" };
+const NAMES: Record<string, string> = { [MAIN_ACCOUNT]: "Main Anthropic account", "workers-ai": "Workers AI", elevenlabs: "ElevenLabs" };
 /** Without a name from staff, the part of the id that says which one it is. */
-export const backendName = ({ id, name }: { id: string; name?: string | null }) => name ?? NAMES[id] ?? `Claude account ${id.split(":")[1] ?? id}`;
+export const backendName = ({ id, name }: { id: string; name?: string | null }) => name ?? NAMES[id] ?? `Anthropic account ${id.split(":")[1] ?? id}`;
 /** Someone who owns a backend, or could. */
 export type OwnerPerson = { id: string; name: string; /** Their email. It tells two people with one name apart. */ handle: string; kind: "STAFF" | "PARTNER" };
 export type OwnerKind = OwnerPerson["kind"];
@@ -109,7 +109,7 @@ export function fitOf({ id, name, keysTotal, holds, withFailover, over, near, on
   return kind && { backend: id, name: backendName({ id, name }), kind, keysTotal, limit: holds, withFailover, over };
 }
 
-/** "Main Claude account has room for $40.00 a month more in limits." Null without a limit to compare with. */
+/** "Main Anthropic account has room for $40.00 a month more in limits." Null without a limit to compare with. */
 export function roomFor(backends: Backends, use: Use): string | null {
   const backend = backends.state === "ok" && backends.backends.find(({ id }) => id === backends.uses[use]);
   if (!backend || !backend.checked || backend.withFailover === null || backend.keysTotal === null) return null;

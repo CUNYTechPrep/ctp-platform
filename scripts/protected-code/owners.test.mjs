@@ -64,7 +64,7 @@ describe("CODEOWNERS", () => {
 
   it("only has paths that are there", () => {
     // These wait for files that need Ryan from the first one: some change the build or what a coding agent does, and the others send email or Slack messages.
-    const future = ["/.vscode/", "CLAUDE.local.md", ".opencode/", ".agents/", ".claude/", "/lib/email/", "/lib/slack.*", "/lib/slack/", "/app/api/slack/"];
+    const future = ["/.vscode/", "CLAUDE.local.md", ".opencode/", ".agents/", ".claude/", "/lib/email/", "/lib/slack.*", "/app/api/slack/"];
     expect(owners.rules.map(({ path }) => path).filter((path) => !future.includes(path) && globSync(path.startsWith("/") || !path.includes("*") ? path.replace(/^\//, "").replace(/\/$/, "") : `{prisma/**/,}${path}`).length === 0)).toEqual([]);
   });
 });

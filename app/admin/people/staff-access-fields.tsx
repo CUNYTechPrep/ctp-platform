@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { EXTRA_PERMISSIONS, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLE_PERMISSIONS, STAFF_ROLES, type Permission, type StaffAccess, type StaffRole } from "@/lib/permissions";
 
 const ABOUT: Record<StaffRole, string> = {
-  ADMIN: "Staff roles, router limits, accounts and the audit log. Not the fellows of a track.",
+  ADMIN: "Staff roles, router limits, voices, accounts and the audit log. Not the fellows of a track.",
   WEB_DEV: "Badges, teams and router keys of web dev fellows.",
   DATA_SCIENCE: "Badges, teams and router keys of data science fellows.",
   PROGRAM: "Mentors, alumni and partners.",

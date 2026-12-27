@@ -58,9 +58,13 @@ export const PAGES = {
   "/sign-in/check-email": {
     variants: [{ name: "check email", path: "/sign-in/check-email", expect: everyone(page()) }],
   },
-  "/invite/[token]": {
+  "/invite": {
     // A link we didn't make. A signed-in viewer is sent on from there to their dashboard.
-    variants: [{ name: "invitation link that isn't ours", path: "/invite/gate-nothing", expect: everyone(redirect("/sign-in")) }],
+    variants: [{ name: "invitation link that isn't ours", path: "/invite?link=gate-nothing", expect: everyone(redirect("/sign-in")) }],
+  },
+  "/invite/[token]": {
+    // The form that links had before. It goes on to /invite.
+    variants: [{ name: "old invitation link", path: "/invite/gate-nothing", expect: everyone(redirect("/invite")) }],
   },
   "/sign-in/confirm": {
     variants: [
@@ -243,7 +247,7 @@ export const PAGES = {
   },
   "/partner/months": {
     variants: [
-      { name: "the months before of an account", path: "/partner/months", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY },
+      { name: "the past usage of an account", path: "/partner/months", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY },
       { name: "somebody else's account", path: "/partner/months?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
     ],
   },
@@ -260,11 +264,13 @@ export const PAGES = {
   "/admin/tokens/usage": {
     variants: [
       { name: "usage", path: "/admin/tokens/usage", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "choices that aren't there", path: "/admin/tokens/usage?days=gate&by=gate&model=gate&person=gate&key=gate&sort=gate&order=gate", expect: STAFF_ONLY },
+      { name: "choices that aren't there", path: "/admin/tokens/usage?days=30&model=gate&person=gate&key=gate", expect: STAFF_ONLY },
+      { name: "what the boxes send", path: "/admin/tokens/usage?days=gate&by=gate&model=gate&person=&key=&sort=gate&order=gate", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens/usage") } },
     ],
   },
   "/admin/tokens/keys": { variants: [{ name: "keys", path: "/admin/tokens/keys", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens/limits": { variants: [{ name: "limits", path: "/admin/tokens/limits", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/tokens/voices": { variants: [{ name: "voices", path: "/admin/tokens/voices", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
   "/admin/tokens/billing": {
     variants: [
       { name: "billing", path: "/admin/tokens/billing", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -384,6 +390,8 @@ export const APIS = [
     path: "/api/dev/outbox?email=gate-nobody%40example.com",
     expect: everyone(status(404)),
   },
+  // Nothing has gone out.
+  { route: "/api/dev/sent", method: "GET", path: "/api/dev/sent", expect: everyone(status(404)) },
   {
     // Off unless `pnpm local` runs the platform.
     route: "/api/dev/sign-in",
@@ -565,6 +573,13 @@ export const APIS = [
     route: "/api/admin/router-backends",
     method: "PUT",
     path: "/api/admin/router-backends",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no voice changes.
+    route: "/api/admin/router-voices",
+    method: "PUT",
+    path: "/api/admin/router-voices",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

@@ -8,7 +8,7 @@ import type { PartnerPage, PartnerPart, PartnerParts } from "@/lib/ai/partner-ac
 const PAGES = [
   { part: "account", path: "/partner", title: "Account" },
   { part: "fellows", path: "/partner/fellows", title: "Fellows and teams" },
-  { part: "months", path: "/partner/months", title: "Months before" },
+  { part: "months", path: "/partner/months", title: "Past usage" },
   { part: "changes", path: "/partner/changes", title: "Changes" },
 ] as const satisfies readonly { part: PartnerPart; path: string; title: string }[];
 export const TEAMS = "/partner/teams";
@@ -25,7 +25,7 @@ export const oldParts = (account?: string) => ({ months: partnerHref("months", a
 /** The menu of what an EPL partner can open. The account they picked stays picked. */
 export const PartnerMenu = ({ account, current, title, description, children }: { account?: string; current: PartnerPart | typeof TEAMS; title: string; description: string; children: ReactNode }) => (
   <MenuFrame
-    label="Your Claude account"
+    label="Your AI account"
     folded="Your account and your teams"
     pages={PAGES.map(({ part, title }) => ({ url: partnerHref(part, account), title }))}
     more={[{ name: "Your projects", pages: [{ url: TEAMS, title: "Your teams" }] }]}
@@ -46,7 +46,7 @@ export function PartnerFrame<Part extends PartnerPart>({ page, part, title, desc
   const picked = page.state === "ok" && accounts.length > 1 ? page.account.id : undefined;
   return (
     <PartnerMenu account={picked} current={part} title={title} description={description}>
-      {page.state === "none" && <EmptyState title="No account yet" body="CTP hasn't connected a Claude account to you. If you gave CTP a key for one, ask them to add you as its owner." />}
+      {page.state === "none" && <EmptyState title="No account yet" body="CTP hasn't connected an AI account to you. If you gave CTP a key for one, ask them to add you as its owner." />}
       {page.state === "unavailable" && <EmptyState title="Not available right now" body="We can't reach the account right now. Its limits still hold. Try again in a minute." />}
       {accounts.length > 1 && <FilterLinks label="Account" options={accounts.map((one) => ({ href: partnerHref(part, one.id), text: one.name, current: one.id === picked }))} />}
       {page.state === "ok" && children(page.account)}

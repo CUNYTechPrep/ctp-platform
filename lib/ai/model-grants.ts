@@ -7,6 +7,7 @@ import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
+import { logError } from "../observability/log";
 import { can as allows, keysFor, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { SEMESTER_NAME, semesterName } from "../semesters";
@@ -50,7 +51,7 @@ export async function canMix(router: Router | null, fetcher: typeof fetch = fetc
     await response.body?.cancel().catch(() => {});
     mixes = response.ok;
   } catch {
-    console.error("classroom router: it didn't say which models it has");
+    logError("router.models.no_answer");
   }
   known = { at: Date.now(), url: address, mixes };
   return mixes;
@@ -179,7 +180,7 @@ async function save(db: Db, router: Router | null, plan: Planned, change: Change
     });
     return not && `${not}${also()}`;
   } catch {
-    console.error("model grants: what someone may use couldn't be saved");
+    logError("router.model_grants.not_saved");
     return `We couldn't save this. Try again in a moment.${also()}`;
   } finally {
     if (release) await claim.release();

@@ -107,7 +107,7 @@ export const LinkAPartner: Story = {
     await userEvent.click(team.getByRole("button", { name: "Edit Night Owls" }));
     const form = within(await within(document.body).findByRole("dialog"));
     const partners = form.getByRole("group", { name: "EPL partners who see it" });
-    await expect(partners).toHaveAccessibleDescription(/^They see the team's name, its project with its links, and the names of who's on it now, until the cohort is over\. No homework/);
+    await expect(partners).toHaveAccessibleDescription(/^They see the team's name, its project with its links, and the names of who's on it now, with the pictures and profiles that members can open, until the cohort is over\. No homework/);
     await expect(within(partners).getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
     await userEvent.click(within(partners).getByRole("checkbox", { name: "Tomas Reyes" }));
     await userEvent.click(within(partners).getByRole("checkbox", { name: "Ivy Chen" }));

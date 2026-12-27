@@ -103,7 +103,7 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members },
           )}
           {unsure && <p role="status" className="font-medium">{closing.router === "off" ? "The classroom router isn't set up here, so the keys can't be paused and this can't be done." : "The classroom router didn't answer, so the keys can't be paused now. Reload the page in a minute."}</p>}
           <Keys title="These router keys are paused" keys={pausing} empty="No router key is paused." />
-          {pausing.length > 0 && <p className="text-muted-foreground">Does a team&apos;s project use one of these? Close this and give the key to the team first, on the Keys page under Tokens. The staff who manage that fellow&apos;s keys can do that.</p>}
+          {pausing.length > 0 && <p className="text-muted-foreground">Does a team&apos;s project use one of these? Close this and give the key to the team first, on the Keys page under AI. The staff who manage that fellow&apos;s keys can do that.</p>}
           {on.length > 0 && <Keys title="These keep working" keys={on} />}
           {staying.length > 0 && (
             <div>

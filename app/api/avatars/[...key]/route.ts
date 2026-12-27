@@ -2,7 +2,7 @@ import { errorResponse } from "@/lib/api/respond";
 import { readAvatar } from "@/lib/avatars/service";
 import { avatarStoreFromEnv } from "@/lib/avatars/runtime";
 import { withAuth } from "@/lib/auth/runtime";
-import { loadSession } from "@/lib/auth/session";
+import { loadSession, viewerOf } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +25,7 @@ export async function GET(request: Request, context: { params: Promise<{ key: st
 
   return withAuth(async (auth, db) => {
     const session = await loadSession(auth, db, request.headers);
-    const viewer = session ? { userId: session.user.id, roles: session.user.roles } : null;
-    const object = await readAvatar(db, store, objectKey, viewer);
+    const object = await readAvatar(db, store, objectKey, viewerOf(session));
     if (!object) return notFound();
 
     const headers = new Headers({

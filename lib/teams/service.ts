@@ -19,6 +19,8 @@ import type { Db } from "../auth/store";
 import { lockCohort, type CohortPerson, type CohortResult } from "../cohorts/service";
 import { isPartner } from "../cohorts/partners";
 import { goingOn } from "../going-on";
+import { profilesToShow, type PersonToShow } from "../profiles/people-to-show";
+import type { Viewer } from "../profiles/visibility";
 import { can, keysFor, TRACKS, type TrackName, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { runningTerm, SEMESTER_NAME, semesterName, termToShow, type TermName } from "../semesters";
@@ -130,20 +132,28 @@ export async function teamRefusal(db: Reads, who: Who, teamId: string): Promise<
   return team && !can(who, keysFor(team.track)) ? OTHER_TEAM : null;
 }
 
-export type OwnTeam = { id: string; name: string; cohort: string; section: string | null; project: string; projectUrl: string | null; repoUrl: string | null; /** Everyone else on it, by name. */ others: string[]; /** The EPL partners who see it. */ partners: string[]; /** Its router keys, by what the project uses them for. */ keys: OwnTeamKey[] };
+export type OwnTeam = { id: string; name: string; cohort: string; section: string | null; project: string; projectUrl: string | null; repoUrl: string | null; /** Everyone else on it, by name. */ others: PersonToShow[]; /** The EPL partners who see it. */ partners: string[]; /** Its router keys, by what the project uses them for. */ keys: OwnTeamKey[] };
 /** What everyone on a team sees of one of its keys. Never the key, its id or its name. */
 export type OwnTeamKey = { environment: KeyEnvironment; /** What the team calls it. */ name: string | null; /** It spends the limits of an earlier key in this list, so they're there. */ shares: boolean; /** Like "is paused". Null while it works. */ stopped: string | null; /** Null when the router didn't say. */ lastDay: string | null; /** What it used of each part, by the router. Null when that isn't available. */ parts: KeyPart[] | null; /** Whoever owns the model backend it uses, when that isn't CTP or whoever looks. */ owner: ToldOwner | null };
+
+type SignedIn = NonNullable<Viewer>;
 
 /** Never the email, because another fellow or a partner reads it. */
 const nameOnly = (name: string) => name.trim() || "Someone without a name";
 
+/** The members a teammate or a partner sees: nobody who was dropped from the team's cohort. */
+const shownOf = (members: { userId: string; user: { name: string; cohortMemberships: { cohortId: string; droppedAt: Date | null }[] } }[], cohortId: string, people: Awaited<ReturnType<typeof profilesToShow>>): PersonToShow[] =>
+  members.filter(({ user }) => !user.cohortMemberships.some((place) => place.cohortId === cohortId && place.droppedAt)).map(({ userId, user }) => ({ name: nameOnly(user.name), profile: null, image: null, ...people.get(userId) }));
+
 /** The teams someone is on, for their own dashboard. None of a cohort they were dropped from. */
-export async function teamsOf(db: Db, userId: string, readCodeUse: () => Promise<CodeUse>, readBackends: () => Promise<Backends>, now = new Date()): Promise<OwnTeam[]> {
+export async function teamsOf(db: Db, viewer: SignedIn, readCodeUse: () => Promise<CodeUse>, readBackends: () => Promise<Backends>, now = new Date()): Promise<OwnTeam[]> {
+  const { userId } = viewer;
   const rows = await db.teamMember.findMany({
     where: { userId, leftAt: null, team: { cohort: { memberships: { some: { userId, droppedAt: null } } } } },
     orderBy: [{ team: { cohort: { startsOn: { sort: "desc", nulls: "last" } } } }, { team: { semester: { term: "desc" } } }, { team: { name: "asc" } }],
-    select: { team: { select: { id: true, name: true, cohortId: true, keys: { orderBy: [{ environment: "desc" }, { createdAt: "asc" }], select: { routerId: true, environment: true, name: true } }, project: true, projectUrl: true, repoUrl: true, semester: { select: SEMESTER_NAME }, section: { select: { name: true } }, partners: { where: { place: seesTeams(now) }, orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { name: true } } } } } }, members: { where: { leftAt: null, userId: { not: userId }, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } } } },
+    select: { team: { select: { id: true, name: true, cohortId: true, keys: { orderBy: [{ environment: "desc" }, { createdAt: "asc" }], select: { routerId: true, environment: true, name: true } }, project: true, projectUrl: true, repoUrl: true, semester: { select: SEMESTER_NAME }, section: { select: { name: true } }, partners: { where: { place: seesTeams(now) }, orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { name: true } } } } } }, members: { where: { leftAt: null, userId: { not: userId }, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } } } },
   });
+  const people = await profilesToShow(db, viewer, rows.flatMap(({ team }) => team.members.map((member) => member.userId)), now);
   // Only for someone whose team has a key, because it can take a moment.
   const use = rows.some(({ team }) => team.keys.length > 0) ? await readCodeUse() : null;
   const known = new Map(use?.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
@@ -158,7 +168,7 @@ export async function teamsOf(db: Db, userId: string, readCodeUse: () => Promise
     }),
     cohort: semesterName(semester),
     section: section?.name ?? null,
-    others: members.filter(({ user }) => !user.cohortMemberships.some((place) => place.cohortId === cohortId && place.droppedAt)).map(({ user }) => nameOnly(user.name)),
+    others: shownOf(members, cohortId, people),
     partners: partners.map(({ place }) => nameOnly(place.user.name)),
   }));
 }
@@ -167,19 +177,20 @@ export async function teamsOf(db: Db, userId: string, readCodeUse: () => Promise
 const seesTeams = (now: Date) => ({ user: isPartner(), cohort: goingOn(now) });
 
 /** All that a partner sees of a team. */
-export type PartnerTeam = { name: string; cohort: string; project: string; projectUrl: string | null; repoUrl: string | null; /** Who's on it now, by name. */ members: string[] };
+export type PartnerTeam = { name: string; cohort: string; project: string; projectUrl: string | null; repoUrl: string | null; /** Who's on it now, by name. */ members: PersonToShow[] };
 
 /** The teams a partner is linked to, for their own page. */
-export async function teamsOfPartner(db: Db, partnerId: string, now = new Date()): Promise<PartnerTeam[]> {
+export async function teamsOfPartner(db: Db, viewer: SignedIn, now = new Date()): Promise<PartnerTeam[]> {
   const rows = await db.teamPartner.findMany({
-    where: { userId: partnerId, place: seesTeams(now) },
+    where: { userId: viewer.userId, place: seesTeams(now) },
     orderBy: [{ team: { semester: { startsOn: "desc" } } }, { team: { name: "asc" } }],
-    select: { cohortId: true, team: { select: { name: true, project: true, projectUrl: true, repoUrl: true, semester: { select: SEMESTER_NAME }, members: { where: { leftAt: null, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } } } },
+    select: { cohortId: true, team: { select: { name: true, project: true, projectUrl: true, repoUrl: true, semester: { select: SEMESTER_NAME }, members: { where: { leftAt: null, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } } } },
   });
+  const people = await profilesToShow(db, viewer, rows.flatMap(({ team }) => team.members.map((member) => member.userId)), now);
   return rows.map(({ cohortId, team: { semester, members, ...team } }) => ({
     ...team,
     cohort: semesterName(semester),
-    members: members.filter(({ user }) => !user.cohortMemberships.some((place) => place.cohortId === cohortId && place.droppedAt)).map(({ user }) => nameOnly(user.name)),
+    members: shownOf(members, cohortId, people),
   }));
 }
 

@@ -1,4 +1,5 @@
 import { withDb } from "@/lib/db";
+import { logError } from "@/lib/observability/log";
 
 // Always answer live; never serve a cached result.
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
     await withDb((db) => db.$queryRaw`SELECT 1`);
     return Response.json({ ok: true, db: "up" });
   } catch (error) {
-    console.error("health: database check failed", error instanceof Error ? error.name : "unknown");
+    logError("database.health.down", {}, error);
     return Response.json({ ok: false, db: "down" }, { status: 503 });
   }
 }

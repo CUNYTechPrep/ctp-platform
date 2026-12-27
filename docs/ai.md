@@ -158,6 +158,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_VOICES_TOKEN` | Only for the voices that apps can speak with. The router's token for that, which the router calls `ADMIN_VOICES_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_SCOPES_TOKEN` | Only for taking models off a key. The router's token for that, which the router calls `ADMIN_SCOPES_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
@@ -179,7 +180,8 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 - The router has one total for the month, so the graph is a straight line at the average pace
 - `/admin/tokens/usage` is from `lib/ai/router-usage.ts`: a `GET` with the same token to `/admin/usage`, next to
   the list of keys. It shows tokens in and out, and what was read from the cache and put there, by model, person or key.
-  `lib/ai/usage-table.ts` filters and sorts it, and keeps the choices in the address. `/admin/tokens` asks for the same by day
+  `lib/ai/usage-table.ts` filters and sorts it, and keeps the choices in the address. A name in the table links to what's in
+  it: a model or a person by key, and a key by model. A filter gives the same address. `/admin/tokens` asks for the same by day
 - The router gives null for a cached count that the model's provider didn't report, and in `cached_read_of` the tokens in that
   came with one. The page says "Not reported" for null, and counts the share only from `cached_read_of`. An older router
   has no `cached_read_of`, so a 0 from it is "Not reported" too
@@ -305,6 +307,18 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 - **Limits** next to a key sets limits for that one, with a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/limits`. The audit log gets
   `router_key.limits_change_asked`, and then `router_key.limits_changed` or `router_key.limits_change_refused`
 
+### The voices of apps
+
+`/admin/tokens/voices` sets which ElevenLabs voices apps can speak with, and the default. Only Admins open it (`router.voices`).
+`lib/ai/router-voices.ts` asks the router with `CLASSROOM_ROUTER_VOICES_TOKEN`, next to the list of keys.
+
+- `GET /admin/voices` is the list now, and the router's own list. `GET /admin/voices/account` is what our ElevenLabs account has to pick from
+- `PUT /admin/voices` sends the whole list, or `null` for the router's own. We compare it with what the page showed first, so nobody undoes someone else's change
+- The audit log gets `router_voices.change_asked` before the router is asked, and then `router_voices.changed` or `router_voices.change_refused`
+- **What comes from ElevenLabs isn't trusted:** names are plain text without hidden characters, and a sample only has to be an `https` address, which a player loads when someone presses **Listen**
+- A typed id isn't checked by anyone. The page says so
+- Without the token, or on a router without voices, the page says that it isn't set up
+
 ### The model backends
 
 `/admin/tokens/backends` has the router's model backends: its accounts at Anthropic, Workers AI and ElevenLabs. The router
@@ -341,13 +355,13 @@ says that it isn't set up, and everything else works as before.
 - **`backend_keys`** has from when to when a key used an account, and which person or team had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
 - **An owner's pages** are `/partner`, `/partner/fellows`, `/partner/months` and `/partner/changes`, and each loads only its part. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
-  fellows and teams of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the months before start when
+  fellows and teams of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the past usage start when
   they became the owner (`backend_owners.created_at`). Never an email, a key, what one fellow
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
   404, the same as one that doesn't exist
 - **How much of it is used** comes from `lib/ai/account-usage.ts`, with `CLASSROOM_ROUTER_USAGE_TOKEN` and the router's usage database.
   This month is a share of the monthly limit in steps of 10%. The first look of a day works it out for the days that are over, and
-  `backend_shares` keeps it, so it's the same all day. A month that's over is in whole dollars. Both need at least five fellows
+  `backend_shares` keeps it, so it's the same all day. A month that's over is in tokens in and out, in whole millions, or two digits from 100 million on. Tokens in have what was read from the cache too. Both need at least five fellows
   who used the account in that month. All of that happens on the server, and the page never gets the exact number. Without the
   usage database it says that the numbers aren't available
 - An owner can change one thing, their own limit (`PUT /api/partner/limit`). It's saved also when all keys together could use more, and
@@ -374,16 +388,30 @@ token and route as the money limits, with `tokens` in place of `limits`.
   of their own keys
 - A router without token limits leaves `tokens` out, and then the list doesn't have them
 
-### Working on it without a key
+### The practice router
 
-```bash
-pnpm homework:router     # a stand-in on port 8790, with made-up replies
-```
+`pnpm local` starts a router with no AI behind it, so you can work on the homework help, **Keys** and the admin pages with no
+key and no cost. **You never need the live router to work on the platform.**
 
-Put the settings it prints in `.dev.vars`, start `pnpm local` again, and the
-pages use it. It answers in the router's format and knows nothing about the problem. Set
-`CLASSROOM_ROUTER_MODEL` to `busy`, `broken`, `rude` or `slow` to see what a
-fellow gets when things go wrong.
+- **It's the default.** With no `CLASSROOM_ROUTER_` line in `.dev.vars`, there's nothing to set up. `pnpm homework:router` runs it alone, and prints its settings
+- **It can do** what the admin pages ask: make, pause and turn off keys, set limits, and show usage and backends. All numbers are made up
+- **A key you make starts with `sk-PRACTICE-not-a-real-key-`,** and only works here. Send it to `http://127.0.0.1:8790/v1/chat/completions` with a model it has, like
+  `generate`, or to `/v1/messages` for a Claude Code key. You get a sample answer, and the use goes up. At a limit, paused or off, it's refused like a real one
+- **Homework help** gets made-up replies in the right format. They know nothing about the problem
+- **It remembers** its keys and limits in `.local/practice-router.json`, without what anyone wrote to it. When it can't save that file, it says so in the terminal and goes on. `pnpm local --fresh` starts it again too
+- **Only your computer can reach it,** on port 8790 or a free one. It's in `scripts/homework`, so it isn't in what gets deployed
+
+To see what happens when the AI has trouble, put `CLASSROOM_ROUTER_MODEL=busy` in `.dev.vars` (or `broken`, `rude` or `slow`). `CLASSROOM_ROUTER_KEY=off` is no AI at all.
+
+When you add something the platform asks the router for, teach it to the practice router too: `scripts/homework/stand-in-router.mjs`.
+
+### Switching between the practice router and another one
+
+A `CLASSROOM_ROUTER_` line in `.dev.vars` turns the practice router off, and nothing of yours is sent to it.
+
+1. Use another clone of the repo for practice. Its database is its own, so practice keys don't end up in a list with real ones.
+2. In that clone, leave the `CLASSROOM_ROUTER_` lines in `.dev.vars` empty, and run `pnpm local`. Only one runs at a time, so stop the other one first.
+3. To go back, stop it and start the first clone. Its settings didn't change.
 
 ### Trying it with your own Anthropic key
 

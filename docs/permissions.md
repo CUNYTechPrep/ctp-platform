@@ -27,6 +27,7 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `keys.staff` | Create, link and stop the router keys of staff, and of nobody in particular |
 | `billing.view` | See the billing report: what Workers AI and the calls to Anthropic cost |
 | `router.limits` | Set the limits for every router key |
+| `router.voices` | Choose the voices that apps can speak with |
 | `router.accounts` | Manage model backends |
 
 Only people with the Staff role have any. Everyone on staff can open the admin pages, and see everyone with an account and
@@ -34,7 +35,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 
 | Staff role | What it's for |
 | --- | --- |
-| Admin | Staff roles, router limits, model backends, removed accounts, the keys of staff, the billing report, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
+| Admin | Staff roles, router limits, voices, model backends, removed accounts, the keys of staff, the billing report, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
 | Web dev staff, Data science staff | The badges, weekly entries, router keys and teams of that track's fellows, and what the audit log has about them |
 | Program staff | Mentors, alumni and partners |
 | Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)), and what the audit log has about cohorts |
@@ -45,7 +46,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 - **Filters on `/admin/people`** go with what someone may see elsewhere, and changing several people there takes the same as for one. `filtersFor()` in `lib/admin/people-filters.ts` picks them
 - **The audit log** shows each reader what they look after ([data-model.md](data-model.md#who-reads-what)). `audit.view` on its own, without a track or cohorts, shows nothing. Changing a staff role or a permission needs a note that says why ([notes](data-model.md#notes))
 - **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model backend. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload
-- **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `audit.all`, `router.limits` and `router.accounts` come only with Admin
+- **One permission more:** an Admin can add single permissions to one person. `staff.manage`, `use.everyone`, `audit.all`, `router.limits`, `router.voices` and `router.accounts` come only with Admin
 - **The billing report** ([billing.md](billing.md)) can be added to one person on its own. It has sums for whole accounts, and nothing about one person
 - **Nobody gives themselves more**, and there's always an Admin. Anyone can give up something of their own
 - **Someone with `web_dev.staff` or `data_science.staff`** adds and removes that track's staff on `/admin/tracks/web-dev` or `/admin/tracks/data-science`, and can't pass that on
