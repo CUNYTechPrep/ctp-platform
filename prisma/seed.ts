@@ -67,6 +67,13 @@ async function seedStaffAccess(userId: string, role: Role): Promise<void> {
   else await db.staffAccess.upsert({ where: { userId }, update: EVERY_STAFF_ACCESS, create: { userId, ...EVERY_STAFF_ACCESS } });
 }
 
+/** What an instructor or a TA teaches. Nobody else has a row. */
+async function seedTeaching(userId: string, teaches: { instructor?: Track[]; ta?: Track[] } = {}): Promise<void> {
+  const tracks = { instructor: teaches.instructor ?? [], ta: teaches.ta ?? [] };
+  if (tracks.instructor.length + tracks.ta.length === 0) await db.teachingTracks.deleteMany({ where: { userId } });
+  else await db.teachingTracks.upsert({ where: { userId }, update: tracks, create: { userId, ...tracks } });
+}
+
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   throw new Error("DATABASE_URL is not set. Set it in .env (see docs/data-model.md).");
@@ -87,6 +94,8 @@ type SeedUser = {
   role: Role;
   /** Only for someone with more than one. */
   extraRoles?: Role[];
+  /** The tracks of an instructor or a TA. */
+  teaches?: { instructor?: Track[]; ta?: Track[] };
   profile: {
     /** The same one on every computer, so the page gate (scripts/page-gate/config.mjs) and notes can link to it. */
     publicId: string;
@@ -122,6 +131,8 @@ const USERS: SeedUser[] = [
     email: "daniel.park@example.com",
     githubLogin: "example-daniel-park",
     role: Role.MENTOR,
+    extraRoles: [Role.TA],
+    teaches: { ta: [Track.WEB_DEV] },
     profile: {
       publicId: "8e2f7a34-61bd-4f0c-b3a9-1c5d9e4f7022",
       headline: "Software engineer and cohort mentor",
@@ -138,7 +149,8 @@ const USERS: SeedUser[] = [
     email: "priya.nair@example.com",
     githubLogin: "example-priya-nair",
     role: Role.ALUMNI,
-    extraRoles: [Role.MENTOR],
+    extraRoles: [Role.MENTOR, Role.TA],
+    teaches: { ta: [Track.WEB_DEV] },
     profile: {
       publicId: "c41d9b7e-0a5f-4e36-8d72-6b3e1f8a9033",
       headline: "Former fellow, now a junior developer",
@@ -155,6 +167,8 @@ const USERS: SeedUser[] = [
     email: "carlos.benitez@example.com",
     githubLogin: "example-carlos-benitez",
     role: Role.STAFF,
+    extraRoles: [Role.INSTRUCTOR],
+    teaches: { instructor: [Track.WEB_DEV] },
     profile: {
       publicId: "2f9a5e6c-7b48-4d1e-a0c3-9d2b7f6e1044",
       headline: "Program coordinator",
@@ -162,6 +176,40 @@ const USERS: SeedUser[] = [
       pronouns: "he/him",
       location: "Manhattan, NY",
       skills: ["Program operations"],
+      visibility: ProfileVisibility.PLATFORM,
+    },
+  },
+  {
+    key: "instructor",
+    name: "Ines Duarte",
+    email: "ines.duarte@example.com",
+    githubLogin: "example-ines-duarte",
+    role: Role.INSTRUCTOR,
+    teaches: { instructor: [Track.WEB_DEV] },
+    profile: {
+      publicId: "3d7e1c58-94a2-4b6f-8c15-e2f0a7b6d077",
+      headline: "Part-time web dev instructor",
+      bio: "Teaches in the evening and builds web apps during the day.",
+      pronouns: "they/them",
+      location: "Queens, NY",
+      skills: ["React", "Teaching"],
+      visibility: ProfileVisibility.PLATFORM,
+    },
+  },
+  {
+    key: "ta",
+    name: "Jonah Weiss",
+    email: "jonah.weiss@example.com",
+    githubLogin: "example-jonah-weiss",
+    role: Role.TA,
+    teaches: { ta: [Track.WEB_DEV] },
+    profile: {
+      publicId: "6a4b8f02-c7d9-4e13-b586-1f9e3d2c5088",
+      headline: "Web dev TA",
+      bio: "Helps the Friday section with their homework.",
+      pronouns: "they/them",
+      location: "Brooklyn, NY",
+      skills: ["TypeScript", "Debugging"],
       visibility: ProfileVisibility.PLATFORM,
     },
   },
@@ -245,6 +293,7 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
     });
 
     await seedStaffAccess(user.id, role);
+    await seedTeaching(user.id);
 
     const profileData = {
       ...person.profile,
@@ -421,7 +470,7 @@ async function seedHomework(): Promise<number> {
   const isWebDevFellow = (person: (typeof people)[number]) => person.role === "FELLOW" && person.cohortMemberships.some(({ tracks }) => tracks.some(({ track, semester }) => track === "WEB_DEV" && semester.slug === HOMEWORK_SEMESTER_SLUG));
   const maya = "example-maya-okafor";
   const fellows = people.filter(isWebDevFellow).map(({ githubLogin }) => githubLogin!).filter((login) => login !== maya);
-  const sections = fakeSections({ fellows: [maya, ...fellows], fridayTa: "example-priya-nair", tuesdayTa: "example-daniel-park", instructor: "example-carlos-benitez" }, new Date());
+  const sections = fakeSections({ fellows: [maya, ...fellows], fridayTas: ["example-priya-nair", "example-jonah-weiss"], tuesdayTas: ["example-daniel-park"], instructors: ["example-carlos-benitez", "example-ines-duarte"] }, new Date());
   // Whoever tests with their own account stays in their section, whatever their GitHub login looks like.
   const madeUp = people.map(({ githubLogin }) => githubLogin!);
   const saved = await saveSections(db as unknown as Db, sections, { mayRemove: madeUp });
@@ -621,6 +670,7 @@ async function main(): Promise<void> {
     });
     users[seed.key] = user;
     await seedStaffAccess(user.id, seed.role);
+    await seedTeaching(user.id, seed.teaches);
 
     const profileData = {
       publicId: seed.profile.publicId,

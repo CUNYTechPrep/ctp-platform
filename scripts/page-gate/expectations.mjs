@@ -191,6 +191,13 @@ export const PAGES = {
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
     ],
   },
+  "/teaching/badges": {
+    variants: [
+      { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
+    ],
+  },
+  "/teaching/teams": { variants: [{ name: "teams I teach", path: "/teaching/teams", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens": {
     variants: [
       { name: "tokens", path: "/admin/tokens", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -375,6 +382,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(404) },
   },
   {
+    route: "/api/admin/invitations/[id]/grant",
+    method: "POST",
+    path: "/api/admin/invitations/gate-nobody/grant",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/invitations/import",
     method: "POST",
     path: "/api/admin/invitations/import",
@@ -390,6 +403,12 @@ export const APIS = [
     route: "/api/admin/people/roles",
     method: "POST",
     path: "/api/admin/people/roles",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/people/teaching",
+    method: "POST",
+    path: "/api/admin/people/teaching",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
