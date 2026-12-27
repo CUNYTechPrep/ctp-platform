@@ -376,8 +376,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     const input = handler && ts.isArrowFunction(handler) ? handler.parameters[0] : undefined;
     return Boolean(input && ts.isObjectBindingPattern(input.name) && !input.name.elements.some((each) => each.dotDotDotToken));
   };
-  const visitLoad = (call) => {
-    const [name] = call.arguments;
+  const visitLoad = (call, name = call.arguments[0]) => {
     if (!name || !ts.isStringLiteralLike(name)) return around(call, "load");
     const path = resolve(name.text, call.getSourceFile().fileName);
     if (!path) return addModule(call, name.text, "*");
@@ -400,6 +399,8 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       if (!isPath && !isPattern) addProtected(node, thing);
       return;
     }
+    // withAuth() and withPermission() hand these over too, and the config has secrets in it.
+    if (["config", "kv"].includes(name) && symbol?.declarations?.some((each) => owners.protectedBy(each.getSourceFile().fileName))) return around(node, "settings", name, name);
     const client = fromClient(symbol);
     if (client?.owner.startsWith("Table_")) return addQuery(node, client.owner.slice("Table_".length), client.name);
     if (RAW.has(name)) return around(callAround(node), "sql");
@@ -434,6 +435,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const visit = (node) => {
     if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return visitImport(node);
     if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
+    if (ts.isExternalModuleReference(node)) return visitLoad(node, node.expression);
     if (ts.isIdentifier(node)) {
       const up = node.parent;
       if (ts.isPropertyAccessExpression(up) && up.name === node) visitName(node, node.text, checker.getSymbolAtLocation(node), up.expression);
@@ -441,8 +443,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       else if (ts.isBindingElement(up) && up.name === node) return;
       else if ((ts.isPropertyAssignment(up) || ts.isJsxAttribute(up)) && up.name === node) {
         if (RAW_HTML.has(node.text)) around(up, "html");
-      }
-      else if (ts.isDeclarationStatement(up) || ts.isMethodDeclaration(up) || ts.isPropertyDeclaration(up) || ts.isParameter(up) || ts.isVariableDeclaration(up) || ts.isFunctionExpression(up) || ts.isClassExpression(up)) {
+      } else if (ts.isDeclarationStatement(up) || ts.isMethodDeclaration(up) || ts.isPropertyDeclaration(up) || ts.isParameter(up) || ts.isVariableDeclaration(up) || ts.isFunctionExpression(up) || ts.isClassExpression(up)) {
         if (up.name !== node) visitName(node, node.text, symbolAt(node), null);
       } else if (!ts.isLabeledStatement(up) && !ts.isBreakOrContinueStatement(up) && !ts.isMetaProperty(up)) visitName(node, node.text, symbolAt(node), null);
       return;

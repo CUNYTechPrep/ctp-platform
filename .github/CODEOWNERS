@@ -90,6 +90,9 @@
 /lib/cohorts/                     @shiftyp
 #   rules: activePlace droppedOut hiddenByDrop notDroppedFrom stillHere isDroppedOut droppedOutAmong isHiddenByDrop
 /lib/teams/                       @shiftyp
+/lib/badges/                      @shiftyp
+#   open: LEVELS ROLE_BADGES BADGES_PAGE_SIZE badgeInWords badgeWord levelLabel roleBadgeLabel isOnLadder
+#   open: badgesForStaff badgesOnProfile badgeChangeSchema badgeShownSchema
 /app/admin/                       @shiftyp
 /app/api/admin/                   @shiftyp
 /app/api/auth/                    @shiftyp
@@ -117,6 +120,9 @@
 #   open: NO_NAME NAME_MAX LIMITS nameSchema skillSchema normalizeSkills isHttpUrl listDirectory
 #   open: DIRECTORY_PAGE_SIZE parseDirectoryParams directoryHref VISIBILITY_LABELS VISIBILITY_SHORT
 #   checks: canViewProfile visibleProfilesWhere
+/lib/avatars/                     @shiftyp
+#   open: avatarSrc avatarUrl AVATAR_MAX_BYTES AVATAR_TYPES
+/app/api/avatars/                 @shiftyp
 /app/me/                          @shiftyp
 /app/api/me/                      @shiftyp
 /app/people/                      @shiftyp

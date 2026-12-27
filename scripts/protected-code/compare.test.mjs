@@ -43,7 +43,7 @@ export const jsonResponse = (body: unknown) => Response.json(body);
 export const sameOriginOrResponse = (request: Request): Response | null => null;`,
   "lib/auth/runtime.ts": `import { withDb } from "../db";
 import type { PrismaClient } from "../../generated/prisma/client";
-export const withAuth = <T,>(fn: (auth: any, db: PrismaClient) => Promise<T>) => withDb((db) => fn({}, db));`,
+export const withAuth = <T,>(fn: (auth: any, db: PrismaClient, runtime: { config: { secret: string } }) => Promise<T>) => withDb((db) => fn({}, db, { config: { secret: "" } }));`,
   "lib/auth/session.ts": `import type { Permission } from "../permissions";
 type Session = { user: { id: string; roles: string[] } };
 export const loadSession = async (auth: unknown, db: unknown, headers: Headers): Promise<Session | null> => null;
@@ -138,6 +138,7 @@ describe("starts to use protected code", () => {
   it.each([
     ["by a key that isn't written out", `import * as helpers from "@/lib/ai/classroom-router";\nexport const ask = (name: "getRouter") => helpers[name]();`],
     ["with require", `export const helpers = require("../ai/classroom-router");`],
+    ["with TypeScript's own require", `import helpers = require("../ai/classroom-router");\nexport const ask = helpers;`],
     ["with everything passed on", `export * from "../ai/classroom-router";`],
     ["loaded later and kept", `export const load = () => import("@/lib/ai/classroom-router");`],
   ])("%s", (_name, text) => expect(said({ [NEW]: text })).toContain("uses everything from lib/ai/classroom-router.ts"));
@@ -168,6 +169,7 @@ describe("tables", () => {
     ["picks fields it doesn't name", `const pick = (globalThis as any).pick;\n  return db.user.findMany({ select: { id: true, ...pick } });`, "hides which part it uses"],
     ["keeps the table under another name", `const names = db.staffAccess;\n  await names.deleteMany();`, "changes StaffAccess"],
     ["takes the table out of the client", `const { staffAccess } = db;\n  await staffAccess.deleteMany();`, "changes StaffAccess"],
+    ["writes the names in quotes", `await db["staffAccess"]["deleteMany"]();`, "changes StaffAccess"],
     ["picks the table by a key", `const table = ["staff", "Access"].join("") as "staffAccess";\n  await db[table].deleteMany();`, "hides which part it uses"],
     ["hides the type", `const names = db as any;\n  await names.staffAccess.deleteMany();`, "changes StaffAccess"],
     ["does it in a transaction", `await db.$transaction(async (tx) => { await tx.staffAccess.deleteMany(); });`, "changes StaffAccess"],
@@ -228,6 +230,7 @@ describe("ways around the list", () => {
     ["takes the settings from process", `const { env } = process;\nexport const key = env.CLASSROOM_ROUTER_KEY;`, "reads settings and secrets"],
     ["reads Cloudflare's settings", `import { env } from "cloudflare:workers";\nexport const key = env;`, "reads settings and secrets"],
     ["reads them later", `export const key = async () => (await import("cloudflare:workers")).env;`, "reads settings and secrets"],
+    ["takes the secrets that come with signing in", `import { withAuth } from "../auth/runtime";\nexport const go = () => withAuth(async (_auth, _db, { config }) => config.secret);`, "reads settings and secrets"],
     ["calls another site", `export const send = (body: string) => fetch("https://example.com/", { method: "POST", body });`, "calls an address"],
     ["calls an address from somewhere else", `export const send = (url: string) => fetch(url);`, "calls an address"],
     ["calls //example.com", `export const send = () => fetch("//example.com/api");`, "calls an address"],
