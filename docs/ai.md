@@ -172,7 +172,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 - **Never put the router's admin token here.** It can do everything, also delete keys. The read-only one opens
   this list, the create-only one makes keys, the pause-only one stops them, and the limits one sets the limits. None can do anything else. They go in a
   header, from the server, never in the address
-- Staff say on `/admin/tokens/keys` which key is whose. `router_keys` has a UUID of ours and
+- Staff say on `/admin/tokens/keys` which person or team owns which key. `router_keys` has a UUID of ours and
   the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
 - With a setting missing, or no answer in 3 seconds, the pages say the numbers aren't available
 - The router has one total for the month, so the graph is a straight line at the average pace
@@ -216,7 +216,7 @@ create-only token, and links the new key to them. Somebody can have more than on
 `lib/ai/stop-router-key.ts` sends a `POST` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/state` with the pause-only token.
 
 - `paused` can be resumed, but not for a fellow who was dropped from their cohort. A drop and finishing a cohort pause keys the same way ([cohorts.md](cohorts.md#router-keys-at-the-end)). `router_keys` remembers which of the two it was, until anything else changes the key. `off` is for good: only the router's admin token can turn the key on again
-- A key that a team owns doesn't stop with its person, and the staff of the team's track can stop it too ([teams.md](teams.md))
+- A key can be a team's instead of a person's. The staff of the team's track stop it, and nothing that happens to someone on the team does ([teams.md](teams.md#a-teams-key))
 - Nothing is deleted. The key stays in the router's list and usage reports, in our tables and in `router_keys`, and
   what it used still counts. An expired key is the same
 - `audit_logs` gets `router_key.change_asked` before the router is asked, and if that can't be written, nothing is sent and
@@ -274,10 +274,10 @@ says that it isn't set up, and everything else works as before.
 - **Owners** (`backend_owners`) are EPL partners. `lib/ai/backend-owners.ts` is the one reader, and it checks the role, the account's
   status and with the router that a partner still pays, every time. The rows go, with an audit entry for each, when the partner stops paying,
   when someone loses the role and when their account closes (`lib/ai/owner-rows.ts`)
-- **`backend_keys`** has from when to when a key used an account, and who had the key. The router says which key uses which account now.
+- **`backend_keys`** has from when to when a key used an account, and which person or team had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
 - **An owner's page** is `/partner`. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
-  fellows of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the months before start when
+  fellows and teams of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the months before start when
   the owner was added (`backend_owners.created_at`). Never an email, a key, what one fellow
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
   404, the same as one that doesn't exist
