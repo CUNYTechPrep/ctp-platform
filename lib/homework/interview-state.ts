@@ -48,10 +48,10 @@ export const MAX_NOT_PUT_IN_CHARS = 500;
 export const isTheirs = (kind: ChatKind) => kind === "MESSAGE" || kind === "STUCK" || kind === "DONE";
 
 /** Goes at the top of the chat. */
-export const INTERVIEWER_NOTE = "I'm AI, and I can be wrong. This isn't part of any grade, and nobody else sees this chat unless you share it.";
+export const INTERVIEWER_NOTE = "I'm AI, and I can be wrong. This isn't part of any grade, and the platform doesn't show this chat to anyone else.";
 
 // The interviewer gave feedback once. A browser may still have some, so it still shows, with what goes with it.
-const FEEDBACK_NOTE = "It's practice, it isn't part of any grade, and nobody else sees it unless you share it. It has no bearing on the FE ladder.";
+const FEEDBACK_NOTE = "It's practice, it isn't part of any grade, and the platform doesn't show it to anyone else. It has no bearing on the FE ladder.";
 /** How the feedback started that was written already, for when AI had none. */
 export const WRITTEN_FEEDBACK = "I can't read it right now, so read it the way an interviewer would.";
 export const feedbackNote = (feedback: string) => `${feedback.includes(WRITTEN_FEEDBACK) ? "No AI wrote this. These are questions to ask yourself." : "AI wrote this, and it can be wrong."} ${FEEDBACK_NOTE}`;

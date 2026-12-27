@@ -458,7 +458,7 @@ export const OldFeedback: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "How you talked it through" })).toBeVisible());
-    await expect(within(canvas.getByRole("log")).getByText(/^AI wrote this, and it can be wrong\..*nobody else sees it unless you share it/)).toBeVisible();
+    await expect(within(canvas.getByRole("log")).getByText(/^AI wrote this, and it can be wrong\..*the platform doesn't show it to anyone else/)).toBeVisible();
   },
 };
 
