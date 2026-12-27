@@ -221,6 +221,10 @@ create-only token, and links the new key to them. Somebody can have more than on
   router is asked, and again in the transaction that links the key. A key that can't be linked is turned off, and nobody sees it
 - **Shared limits:** a new key sends `shares_with`, the router's id of the first key of that person or team. The router says `shared_limits: true` in its
   list when it knows that. An older one doesn't, and then nobody can make a second key here. A key without the `shares` we asked for is turned off
+- **Limits of its own, for staff:** someone on staff can ask for a key that doesn't share, with `limits` in the request
+  ([the record](adr/2026-12-27-staff-keys-with-their-own-limits.md)). It starts with the limits of every key. Whoever has `keys.staff` can set others in the
+  same form, with a note for the audit log. The router gets those before anyone sees the key, and when it doesn't take them the key is turned off again.
+  It works with a router that can't share limits too. A key like this uses the usual backend, and not the one of their first key
 - **How many:** `MOST_KEYS` working ones, and ten new ones in a day. The router's own cap for a day is for everyone together
 - **A paused key** stops them from making a new one, and from turning that key off. Otherwise they could go around staff
 - **Shown once:** the key is in the answer to `POST /api/me/keys` and then only in that page's memory. The page asks before they leave

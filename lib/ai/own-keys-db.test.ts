@@ -27,9 +27,10 @@ let cohortId = "", semesterId = "", sectionId = "", teamId = "";
 const SECRET = "sk-made-up-secret-part";
 const maker = { url: "https://router.example/admin/keys", token: "made-up-create" };
 const stopper = { ...maker, token: "made-up-pause" };
+const limiter = { ...maker, token: "made-up-limits" };
 
 /** A small router: it makes keys, shares limits, and turns keys off. */
-function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false }: { sharing?: boolean; status?: number; ignoresSharing?: boolean } = {}) {
+function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false, limits = 200 }: { /** What it answers to limits for one key. */ limits?: number; sharing?: boolean; status?: number; ignoresSharing?: boolean } = {}) {
   const keys = new Map<string, ModelKey & { scopes: string[] }>();
   const asked: { url: string; body: Record<string, unknown>; token: string | null }[] = [];
   let next = 0;
@@ -37,6 +38,11 @@ function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false }: 
     const url = String(input);
     const body = JSON.parse(String(init?.body ?? "{}")) as { name: string; scopes?: string[]; expires?: string | null; shares_with?: string; state?: "off" };
     asked.push({ url, body, token: new Headers(init?.headers).get("authorization") });
+    const limited = /\/keys\/([^/]+)\/limits$/.exec(url)?.[1];
+    if (limited) {
+      if (limits !== 200) return Response.json(limits === 409 ? { error: { code: "over_backend_limit" }, over: [{ backend: "anthropic:main", over: 5 }] } : {}, { status: limits });
+      return Response.json({ id: limited });
+    }
     const id = /\/keys\/([^/]+)\/state$/.exec(url)?.[1];
     if (id) {
       keys.set(id, { ...keys.get(id)!, state: "off" });
@@ -50,7 +56,7 @@ function madeUpRouter({ sharing = true, status = 201, ignoresSharing = false }: 
     return Response.json({ id: made, key: SECRET, scopes, ...(shares ? { shares } : {}), ...(body.expires ? { expires: body.expires } : {}) }, { status: 201 });
   });
   const use = async (): Promise<CodeUse> => ({ state: "ok", ...(sharing ? { sharing: true as const } : {}), keys: [], models: [...keys.values()] });
-  return { keys, asked, fetcher, use, routers: { maker, stopper, readUse: use } };
+  return { keys, asked, fetcher, use, routers: { maker, stopper, limiter, readUse: use } };
 }
 const make = (router: ReturnType<typeof madeUpRouter>, who: Who, name = "Laptop", team?: "PRODUCTION" | "STAGING") => createOwnKey(db, router.routers, { userId: people[who], name, kind: team ? "MODELS" : "CODE", ...(team ? { team: { id: teamId, environment: team } } : {}) }, router.fetcher);
 const rowsOf = (who: Who) => db.routerKey.findMany({ where: { userId: people[who] }, orderBy: { createdAt: "asc" } });
@@ -136,7 +142,7 @@ describe("making a key", () => {
     expect(await turnOffOwnKey(db, router.routers, { userId: people.ana, id: row!.id }, router.fetcher)).toEqual({ ok: true });
     expect(await make(router, "ana", "Sixth")).toMatchObject({ ok: true });
     expect(router.asked.at(-1)!.body.shares_with).toBe(row!.routerId);
-    expect(await loadNewKey(db, people.ana, null, { readUse: router.use, canMake: true })).toBeNull();
+    expect(await loadNewKey(db, people.ana, null, { readUse: router.use, readLimits: async () => ({ state: "off" }), canMake: true })).toBeNull();
   });
 
   it("makes one for two requests at once", async () => {
@@ -227,7 +233,7 @@ describe("who can", () => {
     const calls = router.fetcher.mock.calls.length;
     for (const who of ["cy", "left", "dropped", "alum", "ta", "staff"] as const) {
       expect(await make(router, who, "Mine", "STAGING")).toMatchObject({ ok: false });
-      expect(await loadNewKey(db, people[who], teamId, { readUse: router.use, canMake: true })).toBeNull();
+      expect(await loadNewKey(db, people[who], teamId, { readUse: router.use, readLimits: async () => ({ state: "off" }), canMake: true })).toBeNull();
     }
     expect(router.fetcher.mock.calls).toHaveLength(calls);
     expect(await db.routerKey.findMany({ where: { teamId }, orderBy: { createdAt: "asc" }, select: { name: true, environment: true, userId: true } })).toEqual([{ name: "Vercel", environment: "PRODUCTION", userId: null }, { name: "Preview", environment: "STAGING", userId: null }]);
@@ -333,5 +339,75 @@ describe("what staff do with keys", () => {
     expect(await ask(without, null)).toBeNull();
     // The only one with its limits can go, and an older router has no shared ones.
     for (const use of [await router.use(), { state: "ok", keys: [], models: [] }, { state: "off" }] satisfies CodeUse[]) expect(await ask(use)).toBeNull();
+  });
+});
+
+describe("a key of staff with limits of its own", () => {
+  const ownOne = (router: ReturnType<typeof madeUpRouter>, who: Who, name: string, limits: Record<string, number> = {}, kind: "CODE" | "MODELS" = "CODE") => createOwnKey(db, router.routers, { userId: people[who], name, kind, limits, note: "For trying things" }, router.fetcher);
+  const giveRoles = (staffRoles: ("ADMIN" | "WEB_DEV")[]) => db.staffAccess.upsert({ where: { userId: people.staff }, update: { staffRoles }, create: { userId: people.staff, staffRoles } });
+  const readLimits = async () => ({ state: "ok" as const, limits: [{ name: "claude_month" as const, value: null, standard: null, set: false, max: 100, unit: "usd" as const, period: "month" as const }] });
+  const page = (router: ReturnType<typeof madeUpRouter>, who: Who) => loadNewKey(db, people[who], null, { readUse: router.use, readLimits, canMake: true });
+  afterEach(() => db.staffAccess.deleteMany({ where: { userId: people.staff } }));
+
+  it("doesn't share, and gets its amounts before anyone has it", async () => {
+    await giveRoles(["ADMIN"]);
+    // Also with a router that can't share limits.
+    const router = madeUpRouter({ sharing: false });
+    expect(await make(router, "staff")).toMatchObject({ ok: true });
+    expect(await make(router, "staff", "Second")).toMatchObject({ ok: false, status: 409 });
+    expect(await page(router, "staff")).toMatchObject({ canShare: false, own: { others: true, limits: [{ name: "claude_month" }] } });
+    expect(await ownOne(router, "staff", "Second")).toMatchObject({ ok: true });
+    expect(await ownOne(router, "staff", "Third", { code: 20 })).toMatchObject({ ok: true });
+    expect(router.asked.some(({ body }) => "shares_with" in body)).toBe(false);
+    const last = router.asked.at(-1)!;
+    expect(last).toMatchObject({ body: { limits: { code: 20 } }, token: "Bearer made-up-limits" });
+    expect(last.url).toContain(`/${[...router.keys.keys()].at(-1)}/limits`);
+    const { own } = await loadOwnKeys(db, people.staff, { readUse: router.use, readKeyUse: async () => null, canMake: true, canTurnOff: true });
+    expect(own.limits.map(({ names }) => names)).toEqual([["Laptop"], ["Second"], ["Third"]]);
+    expect(own).toMatchObject({ whyNot: null, ownLimits: true });
+    expect((await db.auditLog.findMany({ where: { actorId: people.staff, action: "router_key.limits_change_asked" } })).map(({ note }) => note)).toEqual(["For trying things"]);
+  });
+
+  it("goes off again when the router doesn't take the amounts", async () => {
+    await giveRoles(["ADMIN"]);
+    for (const [limits, says] of [[409, "Try lower ones."], [400, "didn't take one"], [500, "couldn't set"]] as const) {
+      const router = madeUpRouter({ limits });
+      const result = await ownOne(router, "staff", "Big", { code: 90 });
+      expect(result).toMatchObject({ ok: false, message: expect.stringContaining(says) });
+      expect([...router.keys.values()].map(({ state }) => state)).toEqual(["off"]);
+      await later();
+    }
+  });
+
+  it("is only for staff, and the amounts for whoever sets the limits of staff", async () => {
+    const router = madeUpRouter();
+    for (const who of ["ana", "ta"] as const) {
+      expect(await ownOne(router, who, "Laptop")).toMatchObject({ ok: false, status: 403 });
+      expect(await page(router, who)).toMatchObject({ own: null });
+    }
+    expect(await ownOne(router, "staff", "Laptop", { code: 1 })).toMatchObject({ ok: false, status: 403, message: expect.stringContaining("staff roles") });
+    expect(router.asked).toEqual([]);
+    expect(await page(router, "staff")).toEqual({ team: null, canShare: true, own: { others: false, limits: null } });
+    expect(await ownOne(router, "staff", "Laptop")).toMatchObject({ ok: true });
+    await giveRoles(["ADMIN"]);
+    expect(await ownOne(router, "staff", "Wrong kind", { generate: 1 })).toMatchObject({ ok: false, status: 422 });
+  });
+
+  it("stops at five that work, and at a paused one", async () => {
+    const router = madeUpRouter();
+    for (let i = 0; i < 5; i++) expect(await ownOne(router, "staff", `Key ${i}`)).toMatchObject({ ok: true });
+    expect(await ownOne(router, "staff", "Six")).toMatchObject({ ok: false, message: expect.stringContaining("5 working keys") });
+    const [id, first] = [...router.keys][0]!;
+    router.keys.set(id, { ...first, state: "paused" });
+    expect(await ownOne(router, "staff", "Six")).toMatchObject({ ok: false, message: expect.stringContaining("paused") });
+  });
+
+  it("needs a note for its amounts, and isn't for a team", () => {
+    const key = { name: "Laptop", kind: "CODE" };
+    expect(newOwnKeySchema.safeParse({ ...key, limits: {} }).success).toBe(true);
+    expect(newOwnKeySchema.safeParse({ ...key, limits: { code: 5 } }).error?.issues[0]).toMatchObject({ path: ["note"] });
+    expect(newOwnKeySchema.safeParse({ ...key, limits: { code: 5 }, note: "For trying things" }).success).toBe(true);
+    for (const limits of [{ code: -1 }, { batch: 1 }, { code: null }]) expect(newOwnKeySchema.safeParse({ ...key, limits, note: "For trying things" }).success).toBe(false);
+    expect(newOwnKeySchema.safeParse({ name: "Site", kind: "MODELS", team: { id: "t", environment: "STAGING" }, limits: {} }).success).toBe(false);
   });
 });

@@ -92,7 +92,7 @@ function Keys({ title, about, of: { team, keys, limits, whyNot }, id }: { title:
 export function OwnKeysView({ own, teams }: { own: OwnKeys; teams: OwnKeys[] }) {
   return (
     <div className="grid min-w-0 gap-10">
-      <Keys id="own-keys" title="Your keys" of={own} about="For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. All of them share one set of limits." />
+      <Keys id="own-keys" title="Your keys" of={own} about={`For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. ${own.ownLimits ? "A new one can share the limits of your first key, or have its own." : "All of them share one set of limits."}`} />
       {teams.map((keys) => keys.team && (
         <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />
       ))}

@@ -84,6 +84,8 @@ export type OwnKeyRules = {
   name: string;
   /** Whether they still may, when the key is there. */
   last: (tx: Prisma.TransactionClient) => Promise<Refusal | null>;
+  /** What the key needs before they get it, by the router's id. When that doesn't work, the key is turned off again. */
+  finish?: (routerId: string) => Promise<Refused | null>;
 };
 
 /**
@@ -193,6 +195,12 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
     if (!off) console.error("router keys: a new key that nobody got couldn't be turned off");
     if (own) return { ok: false, status: 409, message: `Something changed while the key was made, so you didn't get one. ${off ? "Reload the page and try again." : "We couldn't turn it off either, so tell staff before you try again."}` };
     return { ok: false, status: 502, message: `The classroom router made a key with limits of its own, so nobody got it. ${off ? "We turned it off again. Check the router's settings." : `We couldn't turn it off. It's called ${name}: look for it in the table in a minute, and turn it off there.`}` };
+  }
+  const unfinished = own?.finish ? await own.finish(made.id).catch((): Refused => ({ ok: false, status: 503, message: "We couldn't set the limits of this key, so you didn't get one." })) : null;
+  if (unfinished) {
+    const off = (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher).catch(() => null))?.ok === true;
+    if (!off) console.error("router keys: a new key without its limits couldn't be turned off");
+    return { ...unfinished, message: off ? unfinished.message : `${unfinished.message} We couldn't turn it off either, so turn it off in your list.` };
   }
   if (sharesWith && linked) await sameBackend(db, made.id, sharesWith);
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };
