@@ -21,6 +21,7 @@ import { roleChangeProblem, roleChangeSchema, sameRoles } from "./role-change";
 import { loadWho, lockFor, otherAdmins, writeRoles } from "./roles";
 import { changeRefusal } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
+import { writeAudits } from "./write-audit";
 
 export const takeOffStaffSchema = roleChangeSchema.pick({ userId: true, from: true, to: true }).extend({ /** Null to only ask what goes. */ seen: z.string().max(64).nullable() }).strict();
 
@@ -105,7 +106,7 @@ export async function takeOffStaff(db: Db, { router, now }: { router: Router | n
       await endStaffAccess(tx, actorId, userId);
       const places = await tx.sectionMember.findMany({ where: await looksAfterAny(tx, userId, last.githubLogin), select: { id: true, sectionId: true, role: true } });
       await tx.sectionMember.deleteMany({ where: { id: { in: places.map(({ id }) => id) } } });
-      await tx.auditLog.createMany({ data: places.map(({ sectionId, role }) => ({ actorId, action: "section.member_removed", targetType: "user", targetId: userId, metadata: { sectionId, role } })) });
+      await writeAudits(tx, places.map(({ sectionId, role }) => ({ actorId, action: "section.member_removed", targetType: "user", targetId: userId, metadata: { sectionId, role } })));
       await endOwners(tx, actorId, { userId: { in: [userId] } });
       await revokeInvitations(tx, actorId, { invitedById: userId }, now);
       await writeRoles(tx, { actorId, source: "admin", changes: [{ userId, from, to }] });

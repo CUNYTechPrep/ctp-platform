@@ -20,7 +20,8 @@ export const PERMISSIONS = {
   "help.view": "See what AI help the fellows they look after used",
   "tokens.view": "See what the platform used, and the keys they look after",
   "use.everyone": "See what everyone used, whatever their track",
-  "audit.view": "Read the audit log",
+  "audit.view": "Read the audit log of the tracks and cohorts they look after",
+  "audit.all": "Read the whole audit log",
   "web_dev.fellows": "Look after web dev fellows: badges and router keys",
   "web_dev.staff": "Add and remove web dev staff",
   "data_science.fellows": "Look after data science fellows: badges and router keys",
@@ -53,15 +54,15 @@ const TRACK_STAFF: readonly Permission[] = ["help.view", "tokens.view", "audit.v
 
 /** An Admin doesn't look after the fellows of a track. That takes the track's own role. */
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
-  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "keys.staff", "router.limits", "router.accounts"],
+  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "router.limits", "router.accounts"],
   WEB_DEV: ["web_dev.fellows", ...TRACK_STAFF],
   DATA_SCIENCE: ["data_science.fellows", ...TRACK_STAFF],
   PROGRAM: ["people.others"],
-  COHORT_MANAGER: ["people.fellows", "cohorts.manage"],
+  COHORT_MANAGER: ["people.fellows", "cohorts.manage", "audit.view"],
 };
 
 /** These come only with the Admin role and can't be added to one person. */
-export const ADMIN_ONLY: readonly Permission[] = ["staff.manage", "use.everyone", "router.limits", "router.accounts"];
+export const ADMIN_ONLY: readonly Permission[] = ["staff.manage", "use.everyone", "audit.all", "router.limits", "router.accounts"];
 
 /** The ones that can be added to one person, on top of their staff roles. */
 export const EXTRA_PERMISSIONS: readonly Permission[] = ALL_PERMISSIONS.filter((permission) => !ADMIN_ONLY.includes(permission) && !ALL_STAFF.includes(permission));

@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { FilterLinks } from "@/components/homework/filter-links";
 import type { Share } from "@/lib/ai/account-usage";
+import { CHANGE_KINDS } from "@/lib/ai/account-changes";
 import { dollars } from "@/lib/ai/code-use";
 import type { PartnerAccount, PartnerPage } from "@/lib/ai/partner-account";
 
@@ -94,7 +95,9 @@ function Account({ account, accounts }: Extract<PartnerPage, { state: "ok" }>) {
   );
 }
 
-function Fellows({ cohorts, fellows, others, history }: Pick<PartnerAccount, "cohorts" | "fellows" | "others" | "history">) {
+const changesHref = (account: string, changes?: string) => `/partner?${new URLSearchParams({ account, ...(changes ? { changes } : {}) })}#changes`;
+
+function Fellows({ id, cohorts, fellows, others, changes, picked }: Pick<PartnerAccount, "id" | "cohorts" | "fellows" | "others" | "changes" | "picked">) {
   return (
     <>
       <Section id="fellows" title="Fellows who use it" body="They know that you can see their name and how much is used. What each of them spends isn't shown here.">
@@ -113,18 +116,19 @@ function Fellows({ cohorts, fellows, others, history }: Pick<PartnerAccount, "co
         {cohorts.length > 0 && <p className="text-sm text-muted-foreground">You see the fellows of {new Intl.ListFormat("en", { type: "conjunction" }).format(cohorts)}.</p>}
         {others > 0 && <p className="text-sm text-muted-foreground">{others === 1 ? "One more key is" : `${others} more keys are`} with someone who isn&apos;t a fellow of {cohorts.length === 1 ? "that cohort" : "your cohorts"}, like a TA, or with nobody yet.</p>}
       </Section>
-      <Section id="history" title="Added and removed" body="By CTP, the newest first.">
-        {history.length > 0 ? (
-          <ul aria-labelledby="history" className="max-w-xl divide-y divide-border rounded-lg border border-border text-sm">
-            {history.map(({ day, name, added }, index) => (
+      <Section id="changes" title="Changes" body="What was changed on this account since it's yours, the newest first.">
+        <FilterLinks label="Kind of change" options={[{ href: changesHref(id), text: "All", current: picked === null }, ...Object.entries(CHANGE_KINDS).map(([kind, text]) => ({ href: changesHref(id, kind), text, current: kind === picked }))]} />
+        {changes.length > 0 ? (
+          <ul aria-labelledby="changes" className="max-w-xl divide-y divide-border rounded-lg border border-border text-sm">
+            {changes.map(({ day, text }, index) => (
               <li key={index} className="flex flex-wrap justify-between gap-x-4 p-3">
-                <span className="break-words">{name} was {added ? "added" : "removed"}</span>
+                <span className="min-w-0 break-words">{text}</span>
                 <time dateTime={day} className="text-muted-foreground">{dayInWords(day)}</time>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-muted-foreground">Nothing yet.</p>
+          <p className="text-muted-foreground">{picked === null ? "Nothing yet." : "No change of this kind yet."}</p>
         )}
       </Section>
     </>

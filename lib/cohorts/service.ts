@@ -13,6 +13,7 @@ import { can, type TrackName, type Who } from "../permissions";
 import { hasRole, rolesOf, type Role } from "../roles";
 import { activePlace, keepKeysWithout } from "./dropped";
 import { slugFor, type CohortInput, type CohortWhen, type finishSchema, type memberSchema, type partnerSchema, type SeasonName, type trackSchema } from "./cohorts";
+import { writeAudit, writeAudits } from "../admin/write-audit";
 
 type Tx = Prisma.TransactionClient;
 export type CohortResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
@@ -142,7 +143,7 @@ export async function saveCohort(db: Db, { actorId, now = new Date(), id, name, 
   return db.$transaction(async (tx): Promise<SaveCohortResult> => {
     const who = await lockFor(tx, ["cohorts.manage"], actorId, []);
     if (!who) return NOT_YOURS;
-    const write = (action: string, cohortId: string, metadata: Prisma.InputJsonObject) => tx.auditLog.create({ data: { actorId, action, targetType: "cohort", targetId: cohortId, metadata: { cohortId, ...metadata } } });
+    const write = (action: string, cohortId: string, metadata: Prisma.InputJsonObject) => writeAudit(tx, { actorId, action, targetType: "cohort", targetId: cohortId, metadata: { cohortId, ...metadata } });
     const words = { name, startsOn: days.startsOn || null, endsOn: days.endsOn || null };
     if (id === null) {
       // lockFor lets one of these run at a time, so the address is still free below.
@@ -173,7 +174,7 @@ export async function setMember(db: Db, { actorId, now = new Date(), cohortId, u
     if (!can(who, "staff.manage") && (await adminsOnly(tx, [userId], now)).has(userId)) return no(403, ONLY_ADMINS);
     const place = await tx.cohortMembership.findUnique({ where: { userId_cohortId: { userId, cohortId } }, select: { id: true, role: true, track: true, droppedAt: true } });
     if (member === (place !== null)) return CHANGED;
-    const write = (action: string, metadata: Prisma.InputJsonObject) => tx.auditLog.create({ data: { actorId, action, targetType: "user", targetId: userId, metadata: { cohortId, ...metadata } } });
+    const write = (action: string, metadata: Prisma.InputJsonObject) => writeAudit(tx, { actorId, action, targetType: "user", targetId: userId, metadata: { cohortId, ...metadata } });
     if (place) {
       // Without their place nothing would say anymore that they were dropped.
       if (place.droppedAt) return no(409, "They were dropped. Undo that first, if they were added by mistake.");
@@ -202,7 +203,7 @@ export async function setTrack(db: Db, { actorId, cohortId, userIds: asked, from
     // All of them or none, as the page showed them.
     const { count } = await tx.cohortMembership.updateMany({ where: { cohortId, userId: { in: userIds }, role: { in: PEOPLE }, track: from, droppedAt: null, user: { status: { not: "CLOSED" } } }, data: { track: to } });
     if (count !== userIds.length) throw new Undo(CHANGED);
-    await tx.auditLog.createMany({ data: userIds.map((userId) => ({ actorId, action: "cohort.track_changed", targetType: "user", targetId: userId, metadata: { cohortId, from, to } })) });
+    await writeAudits(tx, userIds.map((userId) => ({ actorId, action: "cohort.track_changed", targetType: "user", targetId: userId, metadata: { cohortId, from, to } })));
     return { ok: true };
   }).catch(orUndone);
 }
@@ -215,7 +216,7 @@ export async function setPartner(db: Db, { actorId, cohortId, userId, partner }:
     if (partner && !(await tx.user.findFirst({ where: { id: userId, status: "ACTIVE", ...hasRole("EPL_PARTNER") }, select: { id: true } }))) return no(409, "Only someone with the EPL Partner role and an open account can be a partner here.");
     const { count } = partner ? await tx.partnerCohort.createMany({ data: [{ userId, cohortId }], skipDuplicates: true }) : await tx.partnerCohort.deleteMany({ where: { userId, cohortId } });
     if (count === 0) return CHANGED;
-    await tx.auditLog.create({ data: { actorId, action: partner ? "cohort.partner_added" : "cohort.partner_removed", targetType: "user", targetId: userId, metadata: { cohortId } } });
+    await writeAudit(tx, { actorId, action: partner ? "cohort.partner_added" : "cohort.partner_removed", targetType: "user", targetId: userId, metadata: { cohortId } });
     return { ok: true };
   });
 }
@@ -243,7 +244,7 @@ export async function finishCohort(db: Db, { actorId, now = new Date(), cohortId
         return { userId: user.id, from, to: [...new Set(from.map((role): Role => (role === "FELLOW" ? "ALUMNI" : role)))] };
       });
       await writeRoles(tx, { actorId, source: "cohort", changes });
-      await tx.auditLog.create({ data: { actorId, action: "cohort.finished", targetType: "cohort", targetId: cohortId, metadata: { cohortId, people: people.length } } });
+      await writeAudit(tx, { actorId, action: "cohort.finished", targetType: "cohort", targetId: cohortId, metadata: { cohortId, people: people.length } });
       return { ok: true };
     },
     { timeout: 20_000 },

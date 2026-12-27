@@ -11,6 +11,7 @@ import { can, STAFF_ACCESS, storedAccess, type Permission, type Who } from "../p
 import { hasRole, rolesOf, storedRoles, type Role } from "../roles";
 import { adminsOnly, changeRefusal, mayGiveRole, NOT_THEIRS, PEOPLE_PERMISSIONS } from "./scope";
 import { signsOut, roleChangeProblem, sameRoles } from "./role-change";
+import { writeAudits } from "./write-audit";
 
 type Tx = Prisma.TransactionClient;
 export type RoleSource = "admin" | "csv" | "cohort";
@@ -53,9 +54,7 @@ export async function writeRoles(tx: Tx, { actorId, source, changes }: { actorId
   const noPartners = changes.filter(({ to }) => !to.includes("EPL_PARTNER")).map(({ userId }) => userId);
   await endOwners(tx, actorId, { userId: { in: noPartners } });
   await endPartnerCohorts(tx, actorId, noPartners);
-  await tx.auditLog.createMany({
-    data: changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source } })),
-  });
+  await writeAudits(tx, changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source } })));
 }
 
 /** Adds people to a cohort and an organization. Whoever is in one already keeps the place they have there. Returns how many were added to either. */
@@ -69,7 +68,7 @@ export async function placePeople(tx: Tx, { actorId, userIds, role, cohortId, or
     const rows = await tx.organizationMembership.createManyAndReturn({ data: userIds.map((userId) => ({ userId, organizationId })), skipDuplicates: true, select: { userId: true } });
     for (const { userId } of rows) added.set(userId, { ...added.get(userId), organizationId });
   }
-  await tx.auditLog.createMany({ data: [...added].map(([userId, places]) => ({ actorId, action: "user.placed", targetType: "user", targetId: userId, metadata: { role, ...places } })) });
+  await writeAudits(tx, [...added].map(([userId, places]) => ({ actorId, action: "user.placed", targetType: "user", targetId: userId, metadata: { role, ...places } })));
   return added.size;
 }
 

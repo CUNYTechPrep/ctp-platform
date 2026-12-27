@@ -11,6 +11,7 @@ import { placementProblem } from "./placement";
 import { checkInvitationTarget } from "./policy";
 import { invitationExpiry, normalizeEmailInput, normalizeGithubInput, type InvitationInput } from "./schema";
 import { invitationStatus, statusWhere, type InvitationStatus } from "./status";
+import { writeAudit } from "../admin/write-audit";
 
 export const INVITATION_PAGE_SIZE = 25;
 
@@ -117,21 +118,19 @@ export async function createInvitation(
       },
       include: { cohort: { select: { name: true, slug: true } }, organization: { select: { name: true } }, invitedBy: SENDER },
     });
-    await tx.auditLog.create({
-      data: {
-        actorId,
-        action: "invitation.created",
-        targetType: "invitation",
-        targetId: row.id,
-        metadata: {
-          role: row.role,
-          email,
-          githubLogin,
-          githubId: gitHub?.id ?? null,
-          cohortId,
-          organizationId,
-          expiresAt: expiresAt.toISOString(),
-        },
+    await writeAudit(tx, {
+      actorId,
+      action: "invitation.created",
+      targetType: "invitation",
+      targetId: row.id,
+      metadata: {
+        role: row.role,
+        email,
+        githubLogin,
+        githubId: gitHub?.id ?? null,
+        cohortId,
+        organizationId,
+        expiresAt: expiresAt.toISOString(),
       },
     });
     return row;
@@ -202,14 +201,12 @@ export async function revokeInvitation(db: Db, input: { actorId: string; invitat
     if (result.count !== 1) {
       return { ok: false as const, status: 409 as const, message: "This invitation was accepted, revoked or expired just now." };
     }
-    await tx.auditLog.create({
-      data: {
-        actorId,
-        action: "invitation.revoked",
-        targetType: "invitation",
-        targetId: invitationId,
-        metadata: { role: invitation.role, email: invitation.email, githubLogin: invitation.githubLogin },
-      },
+    await writeAudit(tx, {
+      actorId,
+      action: "invitation.revoked",
+      targetType: "invitation",
+      targetId: invitationId,
+      metadata: { role: invitation.role, email: invitation.email, githubLogin: invitation.githubLogin },
     });
     return { ok: true as const };
   });

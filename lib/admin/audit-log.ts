@@ -1,9 +1,13 @@
-// Reads the audit log for staff's page. The page checks that it's staff. Nothing
+// Reads the audit log for staff's page. It returns only what the reader looks after
+// (audit-scopes.ts), also when they search or follow an address. Nothing
 // here writes, and there's no route that changes or deletes an entry.
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { startOfDayInNewYork } from "../homework/weeks";
+import { backendName } from "../ai/backends";
+import { TRACK_LABELS, TRACKS, type Who } from "../permissions";
+import { accountScope, COHORTS, cohortScope, reachOf, trackScope, type Reach } from "./audit-scopes";
 import { AUDIT_KINDS, fieldsOf, isAsking, isAuditKind, isRefusal, textIn, textsIn, toAuditEntry, type AuditEntry, type AuditKind, type AuditNames, type AuditOutcome, type AuditRow } from "./audit-words";
 
 export const AUDIT_PAGE_SIZE = 50;
@@ -12,7 +16,7 @@ const MOST_PEOPLE = 50;
 const MOST_INVITATIONS = 500;
 
 /** As it is in the address. `person` is a part of a name, an email or a GitHub login, or the id of an account. */
-export type AuditFilters = { person: string; kind: AuditKind | null; from: string; to: string; before: string };
+export type AuditFilters = { person: string; kind: AuditKind | null; /** One of the areas the reader has, or empty. */ area: string; from: string; to: string; before: string };
 
 /** The start of this day in New York, or null when there's no such day. */
 function startOf(day: string, plus = 0): Date | null {
@@ -35,6 +39,7 @@ export function toAuditFilters(params: Record<string, string | string[] | undefi
   return {
     person: text("person").slice(0, 80),
     kind: isAuditKind(kind) ? kind : null,
+    area: text("area").slice(0, 80),
     from: startOf(text("from")) ? text("from") : "",
     to: startOf(text("to")) ? text("to") : "",
     before: toPlace(text("before")) ? text("before") : "",
@@ -46,17 +51,45 @@ function kindWhere(kind: AuditKind): Prisma.AuditLogWhereInput {
   return kind === "other" ? { NOT: { OR: starts(Object.values(AUDIT_KINDS).flatMap((each) => each.starts)) } } : { OR: starts(AUDIT_KINDS[kind].starts) };
 }
 
+export type AuditArea = { value: string; label: string; group: "Fellows" | "Cohorts" | "Model accounts" };
+/** What the reader looks after, to filter by. Everything they can read is in one of these, except for an Admin. */
+async function areasOf(db: Db, who: Who): Promise<AuditArea[]> {
+  const reach = reachOf(who);
+  const has = (scope: string) => reach.all || reach.scopes.includes(scope);
+  const tracks = TRACKS.filter((track) => has(trackScope(track))).map((track): AuditArea => ({ value: trackScope(track), label: `${TRACK_LABELS[track]} fellows`, group: "Fellows" }));
+  const cohorts = has(COHORTS) ? await db.cohort.findMany({ orderBy: [{ year: "desc" }, { season: "desc" }, { name: "asc" }], select: { id: true, name: true } }) : [];
+  const accounts = reach.all ? await accountsInLog(db) : [];
+  return [
+    ...tracks,
+    ...(has(COHORTS) ? [{ value: COHORTS, label: "All cohorts", group: "Cohorts" as const }] : []),
+    ...cohorts.map(({ id, name }): AuditArea => ({ value: cohortScope(id), label: name, group: "Cohorts" })),
+    ...accounts.map((id): AuditArea => ({ value: accountScope(id), label: backendName({ id }), group: "Model accounts" })),
+  ];
+}
+
+/** The accounts that were changed, or that a key or an owner was put on. */
+async function accountsInLog(db: Db): Promise<string[]> {
+  const [changed, keys, owners] = await Promise.all([
+    db.auditLog.findMany({ where: { targetType: "router_backend" }, distinct: ["targetId"], select: { targetId: true } }),
+    db.backendKey.findMany({ distinct: ["backend"], select: { backend: true } }),
+    db.backendOwner.findMany({ distinct: ["backend"], select: { backend: true } }),
+  ]);
+  return [...new Set([...changed.map(({ targetId }) => targetId), ...[...keys, ...owners].map(({ backend }) => backend)])].sort();
+}
+
+const within = (reach: Reach): Prisma.AuditLogWhereInput[] => (reach.all ? [] : [{ scopes: { hasSome: reach.scopes } }]);
+
 /** Everything they did and everything that was done to them, also to their invitations and the keys that are theirs now. Null when too many people match. */
-async function personWhere(db: Db, person: string): Promise<{ where: Prisma.AuditLogWhereInput; one: string | null } | null> {
+async function personWhere(db: Db, person: string, emails: boolean): Promise<{ where: Prisma.AuditLogWhereInput; one: string | null } | null> {
   const select = { id: true, name: true, email: true, githubLogin: true, routerKeys: { select: { routerId: true } } } as const;
   const exact = await db.user.findUnique({ where: { id: person }, select });
   const like = { contains: person, mode: "insensitive" as const };
-  const people = exact ? [exact] : await db.user.findMany({ where: { OR: [{ name: like }, { email: like }, { githubLogin: like }] }, take: MOST_PEOPLE + 1, select });
+  const people = exact ? [exact] : await db.user.findMany({ where: { OR: [{ name: like }, { githubLogin: like }, ...(emails ? [{ email: like }] : [])] }, take: MOST_PEOPLE + 1, select });
   if (people.length > MOST_PEOPLE) return null;
   const ids = people.map(({ id }) => id);
   const logins = people.flatMap(({ githubLogin }) => githubLogin ?? []);
   const invitations = await db.invitation.findMany({
-    where: { OR: [{ acceptedById: { in: ids } }, { email: { in: people.map(({ email }) => email) } }, { githubLogin: { in: logins } }, ...(exact ? [] : [{ email: like }, { githubLogin: like }])] },
+    where: { OR: [{ acceptedById: { in: ids } }, { email: { in: people.map(({ email }) => email) } }, { githubLogin: { in: logins } }, ...(exact ? [] : [{ githubLogin: like }, ...(emails ? [{ email: like }] : [])])] },
     take: MOST_INVITATIONS + 1,
     select: { id: true },
   });
@@ -77,16 +110,23 @@ async function personWhere(db: Db, person: string): Promise<{ where: Prisma.Audi
   };
 }
 
-export type AuditPage = { entries: AuditEntry[]; /** Where the next page starts, or null on the last one. */ older: string | null; tooMany: boolean; /** The name, when the filter is one account by its id. */ one: string | null };
+export type AuditPage = { entries: AuditEntry[]; /** Where the next page starts, or null on the last one. */ older: string | null; tooMany: boolean; /** The name, when the filter is one account by its id. */ one: string | null; areas: AuditArea[]; /** The one that's picked. */ area: string; /** An Admin, who can read everything and search by email. */ all: boolean };
 
 /** One page of the log, newest first. */
-export async function loadAuditLog(db: Db, { person, kind, from, to, before }: AuditFilters): Promise<AuditPage> {
-  const of = person ? await personWhere(db, person) : null;
-  if (person && !of) return { entries: [], older: null, tooMany: true, one: null };
+export async function loadAuditLog(db: Db, who: Who, { person, kind, area: asked, from, to, before }: AuditFilters): Promise<AuditPage> {
+  const reach = reachOf(who);
+  const areas = await areasOf(db, who);
+  // One that isn't theirs is left out, like any other filter that doesn't exist.
+  const area = areas.some(({ value }) => value === asked) ? asked : "";
+  const about = { areas, area, all: reach.all };
+  const of = person ? await personWhere(db, person, reach.all) : null;
+  if (person && !of) return { entries: [], older: null, tooMany: true, one: null, ...about };
   const [since, until, place] = [startOf(from), startOf(to, 1), toPlace(before)];
   const rows: AuditRow[] = await db.auditLog.findMany({
     where: {
       AND: [
+        ...within(reach),
+        ...(area ? [{ scopes: { has: area } }] : []),
         ...(of ? [of.where] : []),
         ...(kind ? [kindWhere(kind)] : []),
         ...(since ? [{ createdAt: { gte: since } }] : []),
@@ -101,7 +141,7 @@ export async function loadAuditLog(db: Db, { person, kind, from, to, before }: A
   });
   const shown = rows.slice(0, AUDIT_PAGE_SIZE);
   const names = await loadNames(db, shown);
-  return { entries: shown.map((row) => toAuditEntry(row, names)), older: rows.length > AUDIT_PAGE_SIZE ? placeOf(shown.at(-1)!) : null, tooMany: false, one: of?.one ?? null };
+  return { entries: shown.map((row) => toAuditEntry(row, names)), older: rows.length > AUDIT_PAGE_SIZE ? placeOf(shown.at(-1)!) : null, tooMany: false, one: reach.all || shown.length > 0 ? (of?.one ?? null) : null, ...about };
 }
 
 /** The names behind the ids of one page, as they are now. */

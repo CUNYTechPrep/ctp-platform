@@ -40,6 +40,7 @@ import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, g
 import { buildEventRow } from "../events/record";
 import { EVERY_STAFF_ACCESS } from "../permissions";
 import { SENDER, senderMayGive } from "../admin/scope";
+import { writeAudit } from "../admin/write-audit";
 
 export type HookDeps = {
   db: Db;
@@ -292,14 +293,12 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
         if (updated.count !== 1) throw new GrantConflict("role");
         // The first staff can do everything, or nobody could give out staff roles.
         if (decision.roleSource === "bootstrap") await tx.staffAccess.upsert({ where: { userId: user.id }, update: EVERY_STAFF_ACCESS, create: { userId: user.id, ...EVERY_STAFF_ACCESS } });
-        await tx.auditLog.create({
-          data: {
-            actorId: decision.roleSource === "invitation" ? input.userId : null,
-            action: "user.role_changed",
-            targetType: "user",
-            targetId: input.userId,
-            metadata: { from: user.role, to: decision.role, source: decision.roleSource, method: input.method },
-          },
+        await writeAudit(tx, {
+          actorId: decision.roleSource === "invitation" ? input.userId : null,
+          action: "user.role_changed",
+          targetType: "user",
+          targetId: input.userId,
+          metadata: { from: user.role, to: decision.role, source: decision.roleSource, method: input.method },
         });
         await tx.session.deleteMany({ where: { userId: input.userId, id: { not: input.sessionId } } });
       }
@@ -320,19 +319,17 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
             create: { userId: input.userId, organizationId: invitation.organizationId },
           });
         }
-        await tx.auditLog.create({
-          data: {
-            actorId: input.userId,
-            action: "invitation.accepted",
-            targetType: "invitation",
-            targetId: invitation.id,
-            metadata: {
-              userId: input.userId,
-              role: decision.role,
-              method: input.method,
-              cohortId: invitation.cohortId,
-              organizationId: invitation.organizationId,
-            },
+        await writeAudit(tx, {
+          actorId: input.userId,
+          action: "invitation.accepted",
+          targetType: "invitation",
+          targetId: invitation.id,
+          metadata: {
+            userId: input.userId,
+            role: decision.role,
+            method: input.method,
+            cohortId: invitation.cohortId,
+            organizationId: invitation.organizationId,
           },
         });
         // Same transaction as the claim, so the event exists exactly when the invitation was used.

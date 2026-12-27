@@ -5,6 +5,7 @@ import { tracksIn } from "../admin/scope";
 import { isGoingOn } from "../going-on";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
+import { writeAudit } from "../admin/write-audit";
 
 export const BADGES_PAGE_SIZE = 50;
 
@@ -38,14 +39,12 @@ export async function changeBadge(db: Db, { actorId, userId, change }: { actorId
       await tx.badge.updateMany({ where: { userId, kind }, data: { level } });
     } else await tx.badge.upsert({ where: { userId_kind: { userId, kind } }, update: { level }, create: { userId, kind, level } });
 
-    await tx.auditLog.create({
-      data: {
-        actorId,
-        action: gives ? "badge.given" : "badge.taken_away",
-        targetType: "user",
-        targetId: userId,
-        metadata: change.kind === "LEVEL" ? { badge: kind, from: levelLabel(change.from), to: levelLabel(change.to) } : { badge: kind },
-      },
+    await writeAudit(tx, {
+      actorId,
+      action: gives ? "badge.given" : "badge.taken_away",
+      targetType: "user",
+      targetId: userId,
+      metadata: change.kind === "LEVEL" ? { badge: kind, from: levelLabel(change.from), to: levelLabel(change.to) } : { badge: kind },
     });
     return { ok: true };
   });

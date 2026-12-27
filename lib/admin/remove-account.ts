@@ -19,6 +19,7 @@ import { endStaffAccess, keysOf, revokeInvitations, stopped, turnKeysOff, type S
 import { loadWho, lockFor, NOT_STAFF_NOW, otherAdmins } from "./roles";
 import { adminsOnly, PEOPLE_PERMISSIONS, removeRefusal } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
+import { fellowScopes, writeAudit } from "./write-audit";
 
 export const removeAccountSchema = z.object({ userId: z.string().min(1).max(64) }).strict();
 
@@ -88,6 +89,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   await tx.badge.deleteMany({ where: { userId } });
   await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);
+  const tracks = await fellowScopes(tx, userId);
   await tx.cohortMembership.deleteMany({ where: { userId } });
   await tx.organizationMembership.deleteMany({ where: { userId } });
   // Also a place that was given to their GitHub account and isn't connected yet.
@@ -102,7 +104,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
     sections: user.sectionMemberships.map(({ sectionId }) => sectionId),
     organizations: user.organizationMemberships.map(({ organizationId }) => organizationId),
   };
-  await tx.auditLog.create({ data: { actorId, action: "user.closed", targetType: "user", targetId: userId, metadata } });
+  await writeAudit(tx, { actorId, action: "user.closed", targetType: "user", targetId: userId, metadata }, tracks);
   return { ok: true, avatarKey: user.profile?.avatarKey ?? null };
 }
 

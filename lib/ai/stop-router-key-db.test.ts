@@ -68,7 +68,7 @@ describe("setKeyState", () => {
   });
 
   it("doesn't ask the router when it can't be written down, and says the key still works", async () => {
-    vi.spyOn(db.auditLog, "create").mockRejectedValue(new Error("made-up"));
+    vi.spyOn(db.auditLog, "createManyAndReturn").mockRejectedValue(new Error("made-up"));
     const fetcher = answers({ id: RUN, state: "off" });
     expect(await set("off", fetcher)).toMatchObject({ ok: false, status: 503, message: expect.stringContaining("not turned off and may still work") });
     expect(await set("paused", fetcher)).toMatchObject({ ok: false, status: 503, message: expect.stringContaining("still works") });
@@ -76,8 +76,8 @@ describe("setKeyState", () => {
   });
 
   it("keeps who asked for what when the database stops after the router changed", async () => {
-    const create = db.auditLog.create.bind(db.auditLog);
-    vi.spyOn(db.auditLog, "create").mockImplementationOnce(create).mockRejectedValue(new Error("made-up"));
+    const create = db.auditLog.createManyAndReturn.bind(db.auditLog);
+    vi.spyOn(db.auditLog, "createManyAndReturn").mockImplementationOnce(create).mockRejectedValue(new Error("made-up"));
     expect(await set("off", answers({ id: RUN, state: "off" }))).toEqual({ ok: true });
     expect(await actions()).toEqual([["router_key.change_asked", RUN]]);
     expect(logged.join()).toContain("couldn't be written down");

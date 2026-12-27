@@ -7,6 +7,7 @@ import { notDroppedFrom } from "../cohorts/dropped";
 import { canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
 import type { HomeworkKindName } from "./problem-files";
 import { canBeShared, hasItem, type HomeworkReview } from "./share-state";
+import { writeAudit } from "../admin/write-audit";
 
 /** Flags an answer, or changes the note on it. With null the flag goes away, and its note with it. */
 export async function flagToShare(db: Db, viewer: HomeworkViewer, submissionId: string, note: string | null): Promise<"saved" | "missing" | "not-turned-in"> {
@@ -30,7 +31,7 @@ export async function flagToShare(db: Db, viewer: HomeworkViewer, submissionId: 
     }
     // Only that there's a note or another one, never what it says.
     const action = note === null ? "share_flag.removed" : before ? "share_flag.note_changed" : "share_flag.added";
-    await tx.auditLog.create({ data: { actorId: viewer.userId, action, targetType: "user", targetId: userId, metadata: { itemId, submissionId } } });
+    await writeAudit(tx, { actorId: viewer.userId, action, targetType: "user", targetId: userId, metadata: { itemId, submissionId } });
   });
   return "saved";
 }

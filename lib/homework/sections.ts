@@ -4,11 +4,11 @@
 
 import { z } from "zod";
 
-import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
 import { LONG_WRITE } from "./long-write";
+import { writeAudits, type AuditWrite } from "../admin/write-audit";
 
 const slug = z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes.");
 
@@ -55,7 +55,7 @@ export type SectionsInput = z.infer<typeof sectionsSchema>;
 type SavedSection = { name: string; classSessions: { week: number; startsAt: Date }[]; members: { githubLogin: string; userId: string | null; role: SectionRole; interviewPrep: boolean }[] };
 
 /** The audit rows for one section. Someone without an account yet is known by their GitHub login only. */
-function sectionChanges(sectionId: string, before: SavedSection | null, after: SavedSection): Prisma.AuditLogCreateManyInput[] {
+function sectionChanges(sectionId: string, before: SavedSection | null, after: SavedSection): AuditWrite[] {
   const about = { actorId: null, targetType: "section", targetId: sectionId };
   const whose = ({ userId, githubLogin }: SavedSection["members"][number]) => (userId ? { actorId: null, targetType: "user", targetId: userId } : { actorId: null, targetType: "github_login", targetId: githubLogin });
   const was = new Map(before?.members.map((member) => [member.githubLogin, member]));
@@ -67,7 +67,7 @@ function sectionChanges(sectionId: string, before: SavedSection | null, after: S
   return [
     ...(before ? [] : [{ ...about, action: "section.added" }]),
     ...(renamed || (before && weeks.length > 0) ? [{ ...about, action: "section.changed", metadata: { ...(renamed ? { from: before.name, to: after.name } : {}), ...(weeks.length > 0 ? { weeks } : {}) } }] : []),
-    ...after.members.flatMap((member): Prisma.AuditLogCreateManyInput[] => {
+    ...after.members.flatMap((member): AuditWrite[] => {
       const old = was.get(member.githubLogin);
       const { role, interviewPrep } = member;
       if (!old) return [{ ...whose(member), action: "section.member_added", metadata: { sectionId, role, interviewPrep } }];
@@ -146,7 +146,7 @@ export async function saveSections(
   const isDropped = ({ github, role }: { github: string; role: SectionRole }) => role === "FELLOW" && droppedIds.includes(userOf(github)?.id ?? "");
   const dropped = input.sections.flatMap(({ members }) => members.filter(isDropped).map(({ github }) => github));
   await db.$transaction(async (tx) => {
-    const changes: Prisma.AuditLogCreateManyInput[] = [];
+    const changes: AuditWrite[] = [];
     for (const { name, slug: sectionSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter((member) => !leftOut.includes(member.github) && !isDropped(member));
       const before = await tx.section.findUnique({ where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
@@ -167,7 +167,7 @@ export async function saveSections(
       const after = await tx.sectionMember.findMany({ where: { sectionId: section.id }, select: { githubLogin: true, userId: true, role: true, interviewPrep: true } });
       changes.push(...sectionChanges(section.id, before, { name, classSessions: classes.map(({ week, startsAt }) => ({ week, startsAt: new Date(startsAt) })), members: after }));
     }
-    if (changes.length > 0) await tx.auditLog.createMany({ data: changes });
+    if (changes.length > 0) await writeAudits(tx, changes);
   }, LONG_WRITE);
   return { ok: true, leftOut, dropped, lookedUp };
 }

@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import type { Db } from "../auth/store";
 import { lockCohort, LONG_WRITE } from "./long-write";
 import type { ParsedProblem } from "./problem-files";
+import { writeAudit } from "../admin/write-audit";
 
 export type ImportedProblem = { versionId: string; slug: string; week: number; title: string; version: number; change: "new" | "changed" | "unchanged" };
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
@@ -102,7 +103,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
             staffNotes: problem.hintsOn ? { create: { neverSay: problem.neverSay, hints: { create: problem.hints }, ...toInterviewRows(problem.interview) } } : undefined,
           },
         });
-        await tx.auditLog.create({ data: { action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number } } });
+        await writeAudit(tx, { action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number } });
         out.push({ versionId: version.id, slug: problem.slug, week: problem.week, title: problem.title, version: number, change: existing ? "changed" : "new" });
       }
       // Checked at the end, so two problems in one import can trade places.

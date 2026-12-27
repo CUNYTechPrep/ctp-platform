@@ -7,6 +7,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { goingOn } from "../going-on";
 import { hasRole, rolesOf } from "../roles";
+import { writeAudits } from "../admin/write-audit";
 
 type Reads = Db | Prisma.TransactionClient;
 
@@ -42,5 +43,5 @@ export async function endPartnerCohorts(tx: Prisma.TransactionClient, actorId: s
   const rows = await tx.partnerCohort.findMany({ where: { userId: { in: [...userIds] } }, select: { userId: true, cohortId: true } });
   if (rows.length === 0) return;
   await tx.partnerCohort.deleteMany({ where: { userId: { in: [...userIds] } } });
-  await tx.auditLog.createMany({ data: rows.map(({ userId, cohortId }) => ({ actorId, action: "cohort.partner_removed", targetType: "user", targetId: userId, metadata: { cohortId } })) });
+  await writeAudits(tx, rows.map(({ userId, cohortId }) => ({ actorId, action: "cohort.partner_removed", targetType: "user", targetId: userId, metadata: { cohortId } })));
 }
