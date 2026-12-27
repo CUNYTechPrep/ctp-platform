@@ -44,8 +44,8 @@ goes along: every function that reaches one is protected too, and so is a functi
   its name after `open:`, in that same PR. From then on anyone may call it, and a change to its file needs Ryan.
 - **Reading data doesn't count here.** A function that reads a table is looked at once, when it's written.
 
-Email works like that. There's no function yet that every team may send with, so for now each new kind of email needs Ryan. Once there is one
-in `lib/email/`, it goes on the list as open. Slack has its place in the list too, for when the bot is built.
+Email works like that. Every team sends with `emailPerson()` in `lib/email/` ([email.md](email.md)). It isn't on the list as open yet, so each
+new kind of email needs Ryan. Slack has its place in the list too, for when the bot is built.
 
 ## Marks in the schema
 

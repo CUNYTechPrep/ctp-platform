@@ -39,9 +39,9 @@ export function escapeHtml(value: string): string {
 }
 
 /** An email around one link. Plain text first; the HTML version carries the same link and words. */
-function linkMessage(input: { to: string; subject: string; lead: string[]; button: string; url: string; notes: string[] }): MailMessage {
+function linkMessage(input: { to: string; subject: string; lead: string[]; button: string; url: string; notes: string[] }, /** What's between the lines of `lead` in the text version. */ between = "\n"): MailMessage {
   const { to, subject, lead, button, url, notes } = input;
-  const text = [...lead, "", url, "", ...notes, "", "CUNY Tech Prep"].join("\n");
+  const text = [lead.join(between), "", url, "", ...notes, "", "CUNY Tech Prep"].join("\n");
   const href = escapeHtml(url);
   const html = [
     "<!doctype html>",
@@ -65,6 +65,23 @@ export function magicLinkMessage(input: { to: string; url: string }): MailMessag
     button: "Sign in",
     notes: ["Open the link, then press Finish signing in. It works once and expires in 15 minutes.", "If you did not ask for it, you can ignore this email."],
   });
+}
+
+/** An email from a feature to one person, with or without a link (lib/email/person.ts). An empty line in the text starts a new paragraph. */
+export function personMessage(input: { to: string; subject: string; text: string; url: string | null }): MailMessage {
+  const { to, subject, url } = input;
+  const paragraphs = input.text.split(/\n\s*\n/).map((each) => each.trim());
+  const why = "You got this email because you have an account on the CUNY Tech Prep platform.";
+  if (url) return linkMessage({ to, subject, lead: paragraphs, button: "Open it on the platform", url, notes: [why] }, "\n\n");
+  const html = [
+    "<!doctype html>",
+    '<html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#111418;line-height:1.5">',
+    '<p style="font-weight:bold;color:#1f5fd1">CUNY Tech Prep</p>',
+    ...paragraphs.map((each) => `<p>${escapeHtml(each)}</p>`),
+    `<p style="font-size:13px;color:#545b66">${why}</p>`,
+    "</body></html>",
+  ].join("");
+  return { to, subject, text: [paragraphs.join("\n\n"), "", why, "", "CUNY Tech Prep"].join("\n"), html };
 }
 
 const endDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "America/New_York" });
