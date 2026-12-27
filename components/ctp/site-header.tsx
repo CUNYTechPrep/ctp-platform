@@ -78,7 +78,7 @@ export function SiteHeader({ userMenu, inProgram = false, showDesign = false, is
         )}
 
         {/* The name goes over two or three lines where there's no room for one. The logo has the name in it too, so it isn't read a second time. */}
-        <Link href={isMember ? DASHBOARD_NAV.href : "/"} className="flex min-w-0 items-center gap-2 font-heading text-sm leading-tight font-bold tracking-tight sm:gap-3 sm:text-base xl:text-lg">
+        <Link href={isMember ? DASHBOARD_NAV.href : "/"} className="flex min-w-0 items-center gap-2 font-heading text-xs leading-tight font-bold tracking-tight min-[360px]:text-sm sm:gap-3 sm:text-base xl:text-lg">
           <img src="/ctp-logo.png" alt="" width={120} height={120} className="size-10 shrink-0 rounded-[4px]" />
           <span>CUNY Tech Prep Platform</span>
         </Link>

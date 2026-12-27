@@ -14,6 +14,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+const maya = <UserMenu name="Maya Okafor" email="maya.okafor@example.com" image={null} roles={["FELLOW"]} publicId="5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" />;
+
 export const SignedOut: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -35,15 +37,7 @@ export const SignedIn: Story = {
     <SiteHeader
       inProgram
       isMember
-      userMenu={
-        <UserMenu
-          name="Maya Okafor"
-          email="maya.okafor@example.com"
-          image={null}
-          roles={["FELLOW"]}
-          publicId="5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11"
-        />
-      }
+      userMenu={maya}
     />
   ),
   play: async ({ canvasElement }) => {
@@ -81,14 +75,14 @@ export const InTheDesignSystemLive: Story = {
 
 /** The whole name fits next to the buttons and the links, on the narrowest phone too. */
 export const OnAPhone: Story = {
-  args: { inProgram: true, showDesign: true, isMember: true },
+  args: { inProgram: true, showDesign: true, isMember: true, userMenu: maya },
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const { innerWidth, innerHeight } = window;
     const header = canvasElement.querySelector("header")!;
     const name = within(canvasElement).getByText("CUNY Tech Prep Platform");
     try {
-      for (const width of [320, 390, 768, 1024]) {
+      for (const width of [320, 360, 390, 768, 1024]) {
         await page.viewport(width, 800);
         await waitFor(() => expect(window.innerWidth).toBe(width));
         await expect(header.scrollWidth).toBeLessThanOrEqual(width);
