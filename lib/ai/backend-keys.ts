@@ -3,7 +3,9 @@
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import { hasRole, rolesOf } from "../roles";
+import { rolesOf } from "../roles";
+import type { OwnerKind } from "./backends";
+import { canOwn } from "./owner-rows";
 
 /** Ends what's over and starts what's new. A new row for another account, and for another owner of the same key. */
 export async function recordBackendIn(tx: Prisma.TransactionClient, routerId: string, backend: string | null): Promise<void> {
@@ -30,13 +32,16 @@ export async function recordNewHolder(tx: Prisma.TransactionClient, routerId: st
   if (open) await recordBackendIn(tx, routerId, open.backend);
 }
 
-/** The ones among these keys that use an EPL partner's account, by our own record. */
-export async function keysOnPartners(db: Db, routerIds: readonly string[]): Promise<Set<string>> {
-  if (routerIds.length === 0) return new Set();
+/** Who owns the accounts that these keys use, by our own record. CTP's aren't in it. */
+export async function ownersOfKeys(db: Db, routerIds: readonly string[]): Promise<Map<string, { kind: OwnerKind; userId: string }>> {
+  if (routerIds.length === 0) return new Map();
   const open = await db.backendKey.findMany({ where: { routerId: { in: [...routerIds] }, removedAt: null }, select: { routerId: true, backend: true } });
-  const owned = await db.backendOwner.findMany({ where: { backend: { in: open.map(({ backend }) => backend) }, kind: "PARTNER", user: { status: "ACTIVE", ...hasRole("EPL_PARTNER") } }, select: { backend: true } });
-  return new Set(open.filter(({ backend }) => owned.some((one) => one.backend === backend)).map(({ routerId }) => routerId));
+  const owned = await db.backendOwner.findMany({ where: { backend: { in: open.map(({ backend }) => backend) }, OR: [{ kind: "PARTNER", user: canOwn("PARTNER") }, { kind: "STAFF", user: canOwn("STAFF") }] }, select: { backend: true, kind: true, userId: true } });
+  return new Map(open.flatMap(({ routerId, backend }) => { const owner = owned.find((one) => one.backend === backend); return owner ? [[routerId, { kind: owner.kind, userId: owner.userId }] as const] : []; }));
 }
+
+/** The ones among these keys that use an EPL partner's account, by our own record. */
+export const keysOnPartners = async (db: Db, routerIds: readonly string[]): Promise<Set<string>> => new Set([...(await ownersOfKeys(db, routerIds))].filter(([, { kind }]) => kind === "PARTNER").map(([routerId]) => routerId));
 
 /** The account this key uses by our own record, when someone else than CTP owns it. */
 export async function ownedAccountOf(tx: Prisma.TransactionClient, routerId: string): Promise<{ backend: string; /** The one on staff who owns it. Null when it's a partner's. */ staff: string | null } | null> {

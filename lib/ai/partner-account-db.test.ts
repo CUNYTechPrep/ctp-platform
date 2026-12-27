@@ -8,11 +8,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PrismaClient } from "../../generated/prisma-node/client";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
-import type { Backends } from "./backends";
+import { ownerFor, type Backends } from "./backends";
 import type { CodeUse } from "./code-use";
 import { writeAudit, type AuditWrite } from "../admin/write-audit";
 import type { ChangeKind } from "./account-changes";
-import { loadPartnerNotice, loadPartnerPage, type PartnerPart } from "./partner-account";
+import { loadPartnerNotice, loadPartnerPage, usesStaffBackend, type PartnerPart } from "./partner-account";
 import { isTeamOffCohort } from "../cohorts/partners";
 import { linkKey } from "./router-keys";
 import { readBackends } from "./router-backends";
@@ -402,6 +402,23 @@ describe("what a fellow is told", () => {
     expect(await notice("cy")).toEqual({ since: "2027-02-05", named: true });
     // Without a key of their own there's nothing to ask, and a TA's name isn't shown to a partner.
     for (const who of ["staff", "gone", "ta", "fay"]) expect(await notice(who)).toBeNull();
+  });
+
+  it("says when someone on staff owns the backend, and not to that person", async () => {
+    const backend = `staff:${RUN}`;
+    expect(await usesStaffBackend(db, people.ana!)).toBe(false);
+    await db.backendOwner.create({ data: { backend, userId: people.staff!, kind: "STAFF" } });
+    const { id } = await db.backendKey.findFirstOrThrow({ where: { userId: people.ana!, removedAt: null }, select: { id: true } });
+    const { backend: before } = await db.backendKey.findUniqueOrThrow({ where: { id }, select: { backend: true } });
+    await db.backendKey.update({ where: { id }, data: { backend } });
+    try {
+      expect(await usesStaffBackend(db, people.ana!)).toBe(true);
+      expect(await usesStaffBackend(db, people.ben!)).toBe(false);
+      expect(ownerFor({ kind: "STAFF", userId: people.staff! }, people.staff!)).toBeNull();
+    } finally {
+      await db.backendKey.update({ where: { id }, data: { backend: before } });
+      await db.backendOwner.deleteMany({ where: { backend } });
+    }
   });
 
   it("goes by our own record when the router doesn't answer, and never leaves out someone it knows of", async () => {

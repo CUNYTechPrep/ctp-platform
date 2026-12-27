@@ -213,21 +213,22 @@ describe("a team's key", () => {
     const use = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [{ id: keyId("hosted"), name: "models-secret-name", state: "paused", expires: "2093-06-01T04:00:00.000Z", parts }, { id: keyId("own"), name: "models-ben" }] });
     const seen = await teamsOf(db, ids.ana!, use, now);
     expect(seen).toMatchObject([{ keys: [{ environment: "PRODUCTION", stopped: "is paused", lastDay: "May 31, 2093", parts }] }]);
-    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "name", "partner", "parts", "shares", "stopped"]);
+    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "name", "owner", "parts", "shares", "stopped"]);
     for (const hidden of [keyId("hosted"), keyId("own"), "models-"]) expect(JSON.stringify(seen)).not.toContain(hidden);
     expect(await teamsOf(db, ids.ana!, async () => ({ state: "unavailable" }), now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
-    // Whether a partner owns the backend a key uses. Someone on staff who owns one isn't a partner.
+    // Who owns the backend a key uses, and never their name. Staff see only whether it's a partner.
     const backend = `teams-${RUN}:own`;
     await db.backendKey.create({ data: { routerId: keyId("hosted"), backend, teamId, fellow: false, addedAt: now } });
     const owner = await db.backendOwner.create({ data: { backend, userId: ids.manager!, kind: "STAFF" } });
-    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: false }] }]);
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ owner: "STAFF" }] }]);
+    expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: false }] });
     // Only while they have the role.
     const tess = await db.user.create({ data: { name: `tess ${RUN}`, email: `teams-tess-${randomUUID()}@ctp-test.example`, role: "MENTOR", emailVerified: true } });
     made.push(tess.id);
     await db.backendOwner.update({ where: { id: owner.id }, data: { userId: tess.id, kind: "PARTNER" } });
-    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: false }] }]);
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ owner: null }] }]);
     await db.user.update({ where: { id: tess.id }, data: { role: "EPL_PARTNER" } });
-    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ partner: true }] }]);
+    expect(await teamsOf(db, ids.ana!, use, now)).toMatchObject([{ keys: [{ owner: "PARTNER" }] }]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: true }] });
     await db.backendKey.deleteMany({ where: { backend } });
     await db.backendOwner.deleteMany({ where: { backend } });

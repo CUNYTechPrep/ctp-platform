@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { PartnerNotice } from "@/components/ctp/partner-notice";
+import { PartnerNotice, StaffNotice } from "@/components/ctp/partner-notice";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -23,10 +23,12 @@ export type OverviewProps = {
   teams?: OwnTeam[];
   /** An EPL partner owns the backend their key uses. It's on the page for their AI help too. */
   partnerNotice?: { since: string | null; named: boolean } | null;
+  /** Someone on staff owns the backend of one of their keys. */
+  staffBackend?: boolean;
 };
 
 /** The first page of the dashboard: their account, a card for each role and their teams. */
-export function Overview({ name, email, avatarSrc, roles, signIn, cards, teams = [], partnerNotice }: OverviewProps) {
+export function Overview({ name, email, avatarSrc, roles, signIn, cards, teams = [], partnerNotice, staffBackend = false }: OverviewProps) {
   return (
     <>
       <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
@@ -67,6 +69,7 @@ export function Overview({ name, email, avatarSrc, roles, signIn, cards, teams =
         ))}
       </div>
       {partnerNotice && <PartnerNotice {...partnerNotice} />}
+      {staffBackend && <StaffNotice />}
       {teams.length > 0 && <OwnTeams teams={teams} />}
     </>
   );

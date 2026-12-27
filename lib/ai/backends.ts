@@ -50,6 +50,12 @@ const NAMES: Record<string, string> = { [MAIN_ACCOUNT]: "Main Claude account", "
 export const backendName = ({ id, name }: { id: string; name?: string | null }) => name ?? NAMES[id] ?? `Claude account ${id.split(":")[1] ?? id}`;
 /** Someone who owns a backend, or could. */
 export type OwnerPerson = { id: string; name: string; /** Their email. It tells two people with one name apart. */ handle: string; kind: "STAFF" | "PARTNER" };
+export type OwnerKind = OwnerPerson["kind"];
+/** Whose backend a key uses, for whoever uses the key. Null when it's CTP's or their own. */
+export const ownerFor = (owner: { kind: OwnerKind; userId: string } | undefined, userId: string): OwnerKind | null => (owner && owner.userId !== userId ? owner.kind : null);
+export const OWNER_IN_WORDS: Record<OwnerKind, string> = { PARTNER: "An EPL partner", STAFF: "Someone on staff" };
+/** What we don't show an owner, they may still find in their own account at the provider. It depends on the provider and on the settings there. */
+export const MAY_READ = "but they may be able to read your prompts and the answers through their AI provider.";
 export type OwnerRow = OwnerPerson & { backend: string; /** False without the role or with a suspended account. Then they don't count as its owner. */ active: boolean };
 /** Every backend has one owner. SEVERAL is from before that, until staff pick one. NONE is one that isn't CTP's, and whose owner left. */
 export type OwnedBy = { kind: "CTP" } | { kind: "STAFF" | "PARTNER"; person: OwnerPerson } | { kind: "SEVERAL"; people: OwnerPerson[] } | { kind: "NONE" };

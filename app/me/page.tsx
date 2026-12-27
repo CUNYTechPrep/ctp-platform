@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { MovedParts } from "@/components/ctp/moved-parts";
 import { teachesNow } from "@/lib/admin/managers";
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
-import { loadPartnerNotice } from "@/lib/ai/partner-account";
+import { loadPartnerNotice, usesStaffBackend } from "@/lib/ai/partner-account";
 import { getBackends } from "@/lib/ai/router-backends";
 import { signInWords } from "@/lib/auth/policy";
 import { DASHBOARD } from "@/lib/auth/redirect";
@@ -24,13 +24,14 @@ export const dynamic = "force-dynamic";
 // Everything private about the person who's signed in, and only ever theirs. What others see is on /people/[id] (docs/profiles.md).
 export default async function DashboardPage() {
   const { user, profile, viewer, data: { flagged, manages, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, userId, now }) => {
-    const [teams, partnerNotice, flagged, manages] = await Promise.all([
+    const [teams, partnerNotice, staffBackend, flagged, manages] = await Promise.all([
       teamsOf(db, userId, getCodeUse, now),
       loadPartnerNotice(db, userId, getBackends, now),
+      usesStaffBackend(db, userId),
       flaggedSections(db, viewer),
       teachesNow(db, userId, now),
     ]);
-    return { teams, partnerNotice, flagged, manages: manages.length > 0 };
+    return { teams, partnerNotice, staffBackend, flagged, manages: manages.length > 0 };
   });
   return (
     <DashboardFrame {...frame}>

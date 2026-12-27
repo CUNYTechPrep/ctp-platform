@@ -13,8 +13,9 @@ import { rolesOf } from "../roles";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { loadMonths, loadShare, type FinishedMonth, type Share } from "./account-usage";
 import { loadAccountChanges, type AccountChange, type ChangeAt, type ChangeKind } from "./account-changes";
+import { ownersOfKeys } from "./backend-keys";
 import { ownedBy } from "./backend-owners";
-import { backendName, type Backend, type Backends } from "./backends";
+import { backendName, ownerFor, type Backend, type Backends } from "./backends";
 import type { CodeUse } from "./code-use";
 import type { Router } from "./create-router-key";
 
@@ -158,6 +159,14 @@ async function loadHistory(db: Db, { backend, since, partnerId, use, now }: Abou
     })
     .filter(({ at }) => at >= since)
     .map(({ at, name, added }): ChangeAt => ({ at, kind: "fellows", text: `CTP ${added ? "added" : "removed"} ${name}` }));
+}
+
+/** For the fellow's own page: whether someone on staff owns the backend that one of their keys uses, by our own record. */
+export async function usesStaffBackend(db: Db, userId: string): Promise<boolean> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, routerKeys: { select: { routerId: true } } } });
+  if (!user || !rolesOf(user).includes("FELLOW")) return false;
+  const owners = await ownersOfKeys(db, user.routerKeys.map(({ routerId }) => routerId));
+  return [...owners.values()].some((owner) => ownerFor(owner, userId) === "STAFF");
 }
 
 /**
