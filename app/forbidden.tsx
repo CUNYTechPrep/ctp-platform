@@ -4,6 +4,7 @@ import { ShieldAlert } from "lucide-react";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
+import { DASHBOARD } from "@/lib/auth/redirect";
 
 // Shown by forbidden() from next/navigation (403): signed in, but the role is not allowed.
 export default function Forbidden() {
@@ -16,7 +17,7 @@ export default function Forbidden() {
         body="If you think you should see this page, ask CTP staff."
         action={
           <Button asChild>
-            <Link href="/">Back to the home page</Link>
+            <Link href={DASHBOARD}>Go to your dashboard</Link>
           </Button>
         }
       />

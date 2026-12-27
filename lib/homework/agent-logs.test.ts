@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { keptPairs, readChats, readSessions, sessionTurns, turnsAsText, turnsOf } from "./agent-logs";
 import type { FeedItem } from "./feed";
-import { FEEDBACK_NOTE } from "./interview-state";
+import { feedbackNote } from "./interview-state";
 import { chatKey } from "./kept-chat";
 import { drawChatKey } from "./kept-draw-chat";
 import { sessionKeys } from "./kept-sessions";
@@ -58,7 +58,7 @@ describe("the logs in this browser", () => {
 
   it("read the way the homework page puts it", () => {
     const [chat] = readChats([[chatKey("me", "a"), JSON.stringify([line(1, "STUCK", "I'm stuck."), line(2, "HINT", "What do you hold first?", 2), line(3, "FEEDBACK", "Keep going.")])]], "me");
-    expect(turnsAsText(turnsOf(chat!, false))).toBe(`You\nI'm stuck.\n\nHint 2 of 4: The idea to look at\nWhat do you hold first?\n\nFeedback\nKeep going.\n\n${FEEDBACK_NOTE}`);
+    expect(turnsAsText(turnsOf(chat!, false))).toBe(`You\nI'm stuck.\n\nHint 2 of 4: The idea to look at\nWhat do you hold first?\n\nFeedback\nKeep going.\n\n${feedbackNote("")}`);
     const [drawing] = readChats([[drawChatKey("me", "b", false), JSON.stringify([[drawn]])]], "me");
     expect(turnsOf(drawing!, false).map(({ who }) => who)).toEqual(["You", "Reply"]);
     expect(turnsOf(drawing!, false)[1]!.text).toContain("which tables you want");

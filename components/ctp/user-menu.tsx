@@ -20,8 +20,8 @@ import type { Role } from "@/lib/roles";
 import { isOnStaff } from "@/lib/permissions";
 
 // Header menu for a signed-in user. The server passes the session, so the
-// client does not fetch it. Sign out clears the session cookie, then reloads
-// the home page so the server header renders signed out.
+// client does not fetch it. Sign out clears the session cookie, then loads
+// / so the server renders the sign-in.
 export function UserMenu({
   name,
   email,

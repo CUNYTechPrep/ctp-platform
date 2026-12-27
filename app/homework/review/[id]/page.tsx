@@ -14,7 +14,7 @@ import { ReadCode } from "@/components/homework/read-code";
 import { ShareFlag } from "@/components/homework/share-flag";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { loadReviewedWork } from "@/lib/homework/review";
-import { REVIEWS } from "@/lib/homework/share-state";
+import { FLAG_FILTERS } from "@/lib/homework/share-state";
 import { formatClassTime } from "@/lib/homework/weeks";
 
 export const metadata: Metadata = { title: "A fellow's homework | CTP Engineering Platform" };
@@ -23,14 +23,14 @@ export const dynamic = "force-dynamic";
 
 export default async function HomeworkSubmissionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
   const { id } = await params;
-  // Set when they came from the list for a review class.
-  const review = firstOf((await searchParams).review);
+  // Set when they came from the list of flagged answers.
+  const flagged = firstOf((await searchParams).flagged);
   const work = await withHomeworkReader(`/homework/review/${encodeURIComponent(id)}`, async ({ viewer, canWork }, db) => ({ ...((await loadReviewedWork(db, viewer, id, new Date())) ?? notFound()), canWork }));
   const when = work.submittedAt ? `Turned in ${formatClassTime(work.submittedAt)}.` : "Not turned in yet. This is their draft so far.";
 
   // The other pages show the newest cohort, so older work has nothing to go back to.
-  const fromList = !work.own && work.sectionSlug && (review === "all" || REVIEWS.some(({ week }) => String(week) === review));
-  const back = work.closedId ? { href: `/admin/people/closed/${encodeURIComponent(work.closedId)}`, text: "What's kept of this account" } : !work.current ? null : fromList ? { href: `/homework/share?section=${work.sectionSlug}&review=${review}`, text: "Homework review" } : work.own && !work.canWork ? { href: "/me#homework-feed", text: "Your dashboard" } : work.own ? { href: `/homework/week/${work.week}`, text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
+  const fromList = !work.own && work.sectionSlug && FLAG_FILTERS.some(({ id: filter }) => filter === flagged);
+  const back = work.closedId ? { href: `/admin/people/closed/${encodeURIComponent(work.closedId)}`, text: "What's kept of this account" } : !work.current ? null : fromList ? { href: `/homework/share?section=${work.sectionSlug}&kind=${flagged}`, text: "Flagged to share" } : work.own && !work.canWork ? { href: "/me#homework-feed", text: "Your dashboard" } : work.own ? { href: `/homework/week/${work.week}`, text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
 
   return (
     <div>
@@ -52,7 +52,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
             </h2>
             {work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
           </section>
-          {work.share && <ShareFlag submissionId={id} fellow={work.fellow} note={work.share.note} week={work.share.week} left={work.share.left} />}
+          {work.share && <ShareFlag submissionId={id} fellow={work.fellow} note={work.share.note} left={work.share.left} />}
           <EntryList title="Entries from other weeks" entries={work.entries} />
           {work.hints.length > 0 && (
             <section aria-labelledby="hints" className="grid gap-3">
