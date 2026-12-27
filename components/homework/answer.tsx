@@ -14,6 +14,7 @@ import { SaveNote } from "@/components/homework/save-note";
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
+import { useChatDrawing, useDesk, type ChatDrawing, type Desk } from "@/components/homework/use-chat-drawing";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { useReady } from "@/components/homework/use-ready";
 import { Input } from "@/components/ui/input";
@@ -22,13 +23,14 @@ import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { Drawn } from "@/lib/homework/describe-drawing";
 import { drawChatKey } from "@/lib/homework/kept-draw-chat";
-import type { DiagramKind } from "@/lib/homework/diagram";
+import type { DiagramType } from "@/lib/homework/diagram-types";
 import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
+import type { WorkOnPage } from "@/lib/homework/work-changes";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +41,7 @@ export type AnswerProps = DraftOwner & {
   mode: "work" | "look" | "closed";
   code: { drafts: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage; testsFolded: boolean } | null;
   /** Null when the answer isn't drawn. */
-  drawing: { answers: DesignAnswer[]; kinds: DiagramKind[] } | null;
+  drawing: { answers: DesignAnswer[]; /** The exercise's own type. */ type: DiagramType } | null;
   body: string;
   maxLength: number;
   /** Whether they turn in a link to a repo, which is saved as the body. */
@@ -74,10 +76,15 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ looking, title, opening, changed, ready, ...chat }: { looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
+function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; work?: () => WorkOnPage }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
-  const talk = useInterview({ looking, ...chat });
-  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} />;
+  const draw = useRef<ChatDrawing | null>(null);
+  const talk = useInterview({ looking, ...chat, onDraw: (said, diagram) => void draw.current?.draw(said, diagram), openDiagram: desk ? () => draw.current?.sending() ?? 1 : undefined });
+  const drawing = useChatDrawing(desk, { lines: talk.lines, kept: talk.kept, userId: chat.userId, itemId: chat.itemId });
+  useEffect(() => {
+    draw.current = drawing;
+  });
+  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} fits={fits} />;
 }
 
 /** The work is in a repo, so they only turn in its link. */
@@ -119,6 +126,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const edits = useRef(0);
   /** How many the interviewer has read. */
   const readUpTo = useRef(0);
+  /** What's on the page now, for the interviewer to hear what changed. */
+  const now = useRef<WorkOnPage>({ body, language: code?.language ?? null, drafts: code?.drafts ?? {}, answers: drawing?.answers ?? [] });
   const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
   const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
@@ -133,6 +142,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
 
   const change = (patch: DraftPatch) => {
     draft.saver?.change(patch);
+    now.current = { body: patch.body ?? now.current.body, language: patch.language ?? now.current.language, drafts: { ...now.current.drafts, ...patch.code }, answers: patch.answers ?? now.current.answers };
     if (patch.code || patch.answers || patch.body !== undefined) {
       edits.current += 1;
       setChanged(true);
@@ -176,6 +186,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   // A TA or an instructor sees the chat too, because it's what fellows see. Nothing they type is sent.
   const canDescribe = mode !== "closed" && toClaude && drawing !== null;
   const describe: AskToDraw = async (text, diagram, earlier) => {
+    if (mode === "look" && interview) return { problem: "For a fellow, this part turns into changes to look over. You have no work here, so nothing is drawn. The forms under Palette work for you too." };
     if (mode === "look") return { problem: "For a fellow, this turns into changes to look over. You're only looking, so nothing was sent. The forms under Palette work for you too." };
     const answer = await post(`${api}/drawing`, { openedBy: userId, text, diagram, earlier });
     if (answer?.status === 200) return answer.data as Drawn;
@@ -216,8 +227,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
+  const desk = useDesk(drawing?.answers ?? [], drawing?.type);
+  /** With an interviewer, one chat does both. */
+  const oneChat = canDescribe && interview !== null;
   const interviewer = interview && (
-    <InterviewBox looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <InterviewBox fits={Boolean(code ?? drawing)} desk={oneChat ? { ...desk, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} work={mode === "look" ? undefined : () => now.current} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -241,7 +255,10 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               mode === "closed" ? (
                 <DesignAnswerView answers={drawing.answers} />
               ) : (
-                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} onChange={(answers) => change({ answers })} onDescribe={canDescribe ? describe : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />
+                <DesignAnswerEditor title={title} initial={drawing.answers} type={drawing.type} tab={desk} onChange={(answers, keys) => {
+                    desk.setDrawings(answers.map(({ title: name, diagram }, index) => ({ key: keys[index]!, title: name, diagram })));
+                    change({ answers });
+                  }} onDescribe={canDescribe && !oneChat ? describe : undefined} editor={oneChat ? desk.editor : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />
               )
             ) : entry ? (
               <EntryBox
@@ -272,14 +289,14 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   if (!beside) return work;
   // With an interviewer, the problem is the first thing said in the chat.
   const problem = interviewer || beside;
-  if (code)
+  if (code || (drawing && interviewer))
     return (
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
-        <div className="min-w-0">{problem}</div>
+        <div className={cn("min-w-0", interviewer && "lg:sticky lg:top-20 lg:self-start")}>{problem}</div>
         {work}
       </div>
     );
-  // A drawing has its own chat to the right of it, so it needs the whole width.
+  // A drawing has its own chat to the left of it, so it needs the whole width.
   return (
     <div className={cn("grid gap-8", !drawing && "max-w-3xl")}>
       <div className="min-w-0">{problem}</div>

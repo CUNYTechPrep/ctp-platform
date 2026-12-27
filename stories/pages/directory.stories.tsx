@@ -24,7 +24,7 @@ const sample: ProfileCardData[] = [
   person("Sam Wu", "FELLOW", "sam-wu", "Mobile fellow"),
 ];
 
-const cohorts = [{ name: "Spring 2027 cohort", slug: "spring-2027" }];
+const cohorts = [{ name: "C12", slug: "c12" }];
 
 const meta = {
   title: "Pages/Directory",

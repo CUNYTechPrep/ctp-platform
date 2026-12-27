@@ -18,7 +18,7 @@ The reasons are in [Homework lives in the database, imported from a private repo
 
 ## The files
 
-One folder for each problem: `<cohort>/week-01/01-longest-name/`.
+One folder for each problem: `<semester>/week-01/01-longest-name/`. The first part is the semester's address, like `c13-fall`. `spring-2027` is C12's spring ([cohorts.md](cohorts.md#semesters)).
 
 | File | What it is | Imported |
 | --- | --- | --- |
@@ -28,7 +28,8 @@ One folder for each problem: `<cohort>/week-01/01-longest-name/`.
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
 | `staff/hints.md` | Four hints, each with a note and the hint itself, and the words a hint may never use | yes, to the staff-only tables |
 | `staff/facts.md` | What the interviewer can share, what it hands back, and how it closes | yes, when `interviewer` is `true` |
-| `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
+| `staff/solution.ts`, `staff/solution.py` | A finished version, only for code problems. The command runs the tests against it | yes, to a staff-only table |
+| `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
 `TICK`, `ENTRY` or `REPO`). The rest are optional: `hints` (`true` unless you write `false`),
@@ -62,13 +63,45 @@ pnpm homework:import examples/homework      # checks the files and runs the solu
 `HOMEWORK_IMPORT_URL` and `HOMEWORK_IMPORT_TOKEN` set. The platform checks them
 again and saves them all, or none of them. The route is off until the token is set.
 
-An import only makes drafts. An instructor publishes a draft by hand. A changed
+An import only makes drafts, and a draft goes out at its time ([below](#when-it-goes-out)). A changed
 problem gets a new version, and a fellow who has started keeps the version they
-started with. Turning hints or the interviewer on or off
-waits for **Publish** too. After publishing, an import can't move a problem to another week,
-position, kind or section, or change what it's drawn with, what it opens after or who gets it.
+started with. Hints and the interviewer are on or off as in the version that's out in a section.
+Once a problem is out in one section, an import can't move it to another week,
+position, kind, section or track, or change what it's drawn with, what it opens after or who gets it.
+
+A problem is for web dev unless its settings say `track: data-science`. A problem for one section has that section's track. An instructor sees and publishes only the homework of their own track.
+
+### Solutions
+
+A TA or an instructor of the track sees how a problem can be solved, in a box that's closed at first: on the problem's page, next to a fellow's answer, and in the preview. Without one it says **No solution yet**.
+
+- `lib/homework/solutions.ts` is the one reader. Nobody who's a fellow in that semester gets one, also when they're a TA of the other track. Platform staff who don't teach don't either
+- No request to the router has a solution in it, and neither does anything a fellow loads. `lib/homework/solutions-db.test.ts` checks both
+- A changed solution makes no new version. It takes the place of the one with the newest version, and nothing waits for **Publish now**
+- A solution that's not in the files anymore is taken off the newest version too
+- The platform never runs code, so only the command checks that a solution passes the tests
 
 To see another folder locally, set `HOMEWORK_DIR` in `.env` before `pnpm db:seed`.
+
+## When it goes out
+
+`lib/homework/out.ts` is the one place that decides what's out, in which version. Every page and route asks it, so
+don't ask `publishedAt` yourself. Nothing runs at that moment: it's out from the first request after its time.
+
+- **The time** is the start of that week's class, in each section. It isn't copied, so it moves when the class moves
+- An instructor can pick another time on `/admin/homework`, or hold it back: for a week or for one item, in one section or more
+  (`homework_dates`). What's set for an item counts more than what's set for its week
+- **Before its time** a newer import takes the place of the one before. **After it** a new version, or a problem that came late, waits for **Publish now**
+- **Publish now** is for one section (`homework_publications`) or for all of them (`homework_versions.publishedAt`), also ones that are added later
+- **What's out stays out.** Before a class or a time changes, `keepOut()` writes down what went out by itself
+- **No class that week** means no date, and the schedule says so
+- Part 2 also needs their own Part 1 turned in. The schedule warns when Part 1 isn't out by then
+- A fellow who moves to a section where it isn't out yet keeps what they already work on
+- Times are New York time, also in the week the clocks change
+- `homework.date_set` in the audit log says who changed a time. Nothing is written when homework goes out by itself
+
+Why: [the record](adr/2026-12-27-homework-goes-out-with-its-class.md). `lib/homework/dates-db.test.ts` tries every way in a second before and at the moment.
+A new way in goes in there too.
 
 ## Sections and dates
 
@@ -78,7 +111,7 @@ come, with the members, from a JSON file that stays on an instructor's computer:
 
 ```json
 {
-  "cohort": "spring-2027",
+  "semester": "spring-2027",
   "sections": [
     {
       "name": "Friday 3:00 PM",
@@ -96,6 +129,8 @@ pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 ```
 
 A fellow on interview prep also has `"interviewPrep": true`, and gets the small tasks.
+A section is web dev unless it has `"track": "data-science"`, and keeps the track it was saved with.
+An older file that says `cohort` in place of `semester` still works.
 
 What changes goes to the audit log: `section.added`, `section.changed` (a new name, or the
 weeks with another class date) and `section.member_added`, `member_changed` or
@@ -107,10 +142,13 @@ in. `--save` looks each new login up on GitHub, stores the account's number and 
 names. The place stays with that account when the login changes. Without `GITHUB_CLIENT_ID` and
 `GITHUB_CLIENT_SECRET` in `.env`, GitHub allows 60 lookups an hour. Never commit a file with real people in it.
 
+The file gives nobody an account role. An instructor or a TA who doesn't have theirs in the section's track yet gets the place, and it opens nothing until
+staff give the role ([permissions.md](permissions.md#instructors-and-tas)). The script lists them.
+
 Someone whose account was removed stays out, also when they're still in the file. The script says who it left out.
 
-In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair is its
-TA, and Carlos Benitez is the instructor. The class dates move with the day you
+In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair and Jonah Weiss are its
+TAs, and Carlos Benitez and Ines Duarte are the instructors. The class dates move with the day you
 seed, so Week 2 is always open.
 
 ## The pages
@@ -122,9 +160,9 @@ seed, so Week 2 is always open.
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class |
-| `/homework/share` | The answers flagged for a homework review class |
-| `/admin/homework` | Every item, with its drafts, for an instructor |
-| `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish** |
+| `/homework/share` | The answers flagged to share in class |
+| `/admin/homework` | When every item goes out in each section, and its drafts, for an instructor. Also the coming semester, when they teach in it |
+| `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish now** |
 
 A TA or an instructor sees the fellows' pages with a note that no work is saved.
 
@@ -186,6 +224,9 @@ hint button's place when a problem has `interviewer: true`.
   say anything about how they did. They can still ask things after it. The button is gone once the questions are asked, also when they change their work.
 - It gives no feedback. That comes from the staff, and it says so when someone asks. It gave feedback once, so
   `chat_messages` and the token pages still count those rows, and a chat or a file a browser kept still shows it, with `feedbackNote` under it.
+- **Changes to their work** between two messages go to it as short lines (`work-changes.ts`), each before the message that came after them. So it doesn't apologize because something
+  is there now that wasn't. The page works them out, because we keep no older work: the chat in the browser has what the work was at their last message (`seen`), and what changed before each one (`changed`).
+  Eight lines at most each time. Moving a piece isn't a change, and for code or writing it's one line. The server treats them like the fellow's own words
 - The chat starts with a line that says it's AI and can be wrong, that it's no part of any grade, and that nobody else sees it unless they share it (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.
@@ -230,22 +271,45 @@ meet in `InterviewBox` in `components/homework/answer.tsx`.
 With an interviewer, the problem and its app map are the first turn of the chat, the way
 an interview starts, and “Back to the problem” scrolls up to it. They can read it before the page has loaded. A reply
 doesn't scroll the chat when they went up to read something. On a code problem the chat is on
-the left and the code is on the right. A phone shows them in that order. On a design exercise the
-chat goes above the drawing, and the chat that draws is to the right of the drawing. When Haiku
-is out, the problem is still there.
+the left and the code is on the right. A phone shows them in that order. A design exercise is the
+same, with the diagrams on the right, each in a tab, and Palette under the drawing. Next to the work, the chat stays on the screen while the work scrolls. When Haiku is out, the problem is still there.
+
+**On a design exercise with an interviewer there's one chat.** Haiku reads each message as the interviewer, and also says if there's
+something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's no list of words for it.
+
+- The page shows the reply first. Only then it asks for the drawing, from the same route as below and with the same checks. So the two sets of rules never meet, and the request
+  that draws never has the facts or anything else staff wrote.
+- “There's a server that saves the photo” is drawn, “should there be a cache?” is answered, and a message can be both. When it can't tell, it answers and asks. “What should I draw?” gets a question back.
+- With a few diagrams, the page sends which one is open (`openDiagram`) and Haiku says which one the message is about (`diagram`). It names another one only when they do. When it can't tell, it asks and nothing is drawn. The server sends the number back, and the page opens that tab.
+- Haiku reads each diagram's type. For something the open diagram's type can't show, such as a server on one for tables, it draws nothing and points at the button that adds another.
+- A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used.
+- The interviewer sees the drawing in their saved work, and the last changes they didn't put in (`notPutIn`), which come from the page.
+- A message counts once toward the messages. It counts toward the 30 drawings a day only when it's drawn. Each of the two asks takes one of the 150.
+- When the drawings are used up, the reply still comes, and the chat points at Palette. When the messages are used up, what they type goes only to be drawn (`only`, in
+  `components/homework/use-chat-drawing.ts`). The platform has no row for that one, so its place in the chat isn't a whole number.
+- What was drawn is kept in the browser with the reply it's under (`drawn`), and is in the downloaded file and on the dashboard. A chat from when the drawing had its own is still on the dashboard.
+- An exercise with no interviewer has the chat that only draws.
 
 **The app map** is drawn with React Flow ([React Flow draws the app maps and the diagrams fellows make](adr/2026-12-22-react-flow-for-maps-and-diagrams.md)).
 Screen readers get it as a list, from `lib/homework/diagram-text.ts`.
 
-**Design exercises** (`diagrams: tables` or `true`) are answered with drawings and never with photos: one to
-five, each with a title and what it shows. `diagrams` in `problem.md` says which
-pieces a fellow can add (`lib/homework/design-answers.ts`). With `false`, a writing exercise is only a text box. Fellows draw by
+**Design exercises** (`diagrams: tables`, `true` or `sequence`) are answered with drawings and never with photos: one to
+five, each with a title and what it shows. Each has a type, `tables`, `system` or `sequence`, which is saved with it (`diagram.type`) and says which
+pieces a fellow can add and what the chat draws (`lib/homework/diagram-types.ts`). `diagrams` in `problem.md` is the type of the first one, and of any
+that was saved without a type. Any design exercise can have all of them. An empty one can still change. A new type goes in that file. With `false`, a writing exercise is only a text box. Fellows draw by
 describing it or by hand, as below (`components/homework/diagram-editor.tsx`). Moving a box saves, and doesn't count as a
 change for the next hint. A drawing is turned in with something in it and
 something written under it. After that it's like any other work: it can change
 until the due date, and a TA reads what was saved last.
 A published exercise keeps what it's drawn with. For another way to answer,
 import a new one.
+
+A **sequence** (`lib/homework/sequence-changes.ts`) is saved the same way. Who takes part is in the order of the
+nodes, from left to right, and what happens is in the order of the arrows, from top to bottom, so places on the page
+don't count. `reply` makes an arrow dashed. An arrow can go to where it starts, and the same one can be there twice.
+It isn't drawn with React Flow: the picture is a grid (`components/homework/sequence-picture.tsx`), so a long label
+makes its row taller and a wide one scrolls on a phone. Everything can be done from the lists next to it. The arrows
+have numbers, and the chat uses them. There are no loops, choices or notes.
 
 An arrow between tables can be on a column at each end (`sourceColumn` and
 `targetColumn`), which is how a foreign key is drawn: the column it leaves gets an FK
@@ -261,7 +325,7 @@ A drawing looks at 100,000 ways at most. With more, the arrows that are left tak
 Boxes snap to a grid of dots, 20 apart (`diagram-grid.ts`). A drawing from before that goes on the
 grid when it's opened to work on, and is saved that way with the next change.
 
-**Next to the drawing** are two tabs. Chat comes first, because saying what you want to build
+**Next to the drawing**, with no interviewer, are two tabs. Chat comes first, because saying what you want to build
 is the practice. Palette has the same things by hand. One click on a piece picks it, and shows the dots
 its arrows start from. A double click on a piece or an arrow opens its form there, with the name
 ready to type over. While Palette is open, one click goes to the next thing. What they changed is kept, and when it can't be, the form stays and says why.
@@ -271,7 +335,7 @@ Both tabs stay on the page, so nothing half typed is lost.
 **Describing a drawing** works on every design exercise, with tables or with the
 pieces of a system. A fellow types what they want, Haiku turns it into changes, and
 the page shows them before they go in. Undo takes the last one back. It's a chat to
-the right of the drawing, and under it on a phone. The last few messages go along, so
+the left of the drawing, and above it on a phone. The last few messages go along, so
 “call it visits instead” works. The chat stays in the browser, for each account and exercise (`kept-draw-chat.ts`), so it's there after a
 reload or a new sign-in, until they press **Clear this chat**. The platform doesn't save it. Undo works until they change something by hand or leave the page. Moving a box doesn't count.
 **Download this chat** saves it as a text file (`chat-file.ts`), made on the page like the interviewer's.
@@ -305,14 +369,22 @@ turning in only stops for a missing sentence or a broken link. The platform coun
 nothing and promotes nobody. It has no hints and no interviewer, so it's one
 `problem.md` a week with `hints: false`. It's turned in like everything else, as one
 item with all four there, and who helped them. Nobody grades it. A fellow and whoever
-reviews them see the entries from other weeks under each one, so they're all in one
-place after each sprint's demo, when promotions are decided.
+reviews them see the entries from other weeks under each one.
+
+For promotions after each sprint's demo, `/admin/badges/[userId]` has all of a fellow's entries next to their level, by part or by
+week (`lib/badges/advocacy.ts`). Instructors have it as `/teaching/badges/[userId]`. It's for whoever may change that fellow's badges, and has:
+
+- What they turned in, in the semesters of the cohort that's going on. Never a draft, and never why they were excused.
+- How many of the entries that are due came in, and who misses one.
+- Where another fellow named them as who helped. Only from writers the reader looks after, and only a full name or a GitHub login. When
+  two fellows have the same name, only the one with the login counts.
+- No score, no order by who's best and no summary by a model.
 
 The entry also asks who helped them this week, and how. They finish a sentence for each
 person: “[Name] helped me with ___, and now ___.” The name box lists every other fellow in
-the cohort who isn't hidden in the directory (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos live here and nowhere else. No one is a full answer. The page says that someone will check in then,
-and `/homework/review` says “No one helped” under that entry for the section's TA and the
-instructors. No other fellow sees it.
+the cohort who isn't hidden in the directory (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos are saved here and nowhere else. No one is a full answer. The page says that someone will check in then,
+and `/homework/review` says “No one helped” under that entry for the TAs and the
+instructors of the track. No other fellow sees it.
 
 **The AI log helper** is in the Agents part of the weekly entry, right above the box for
 the turns. It's closed until a fellow presses “Find good turns with AI”. They paste a session with
@@ -355,10 +427,10 @@ their answer.
 - Each answer writes `excuse.approved` or `excuse.declined` to the audit log in the same
   transaction, with the homework and the answer before it. Never the reason.
 
-**Sharing an answer in class** (`lib/homework/share.ts`). In a homework review class,
-fellows show answers of theirs. A TA or an instructor who reads an answer can flag it
-for that, with a **Note for Fellow**, like what to talk about. `/homework/share` lists
-what's flagged for each review class, to go through in class.
+**Sharing an answer in class** (`lib/homework/share.ts`). A TA or an instructor who reads an answer can flag it
+to be shown in class, with a **Note for Fellow**, like what to talk about. `/homework/share` lists
+what's flagged in a section, the one flagged last first, for interview problems, design exercises or both. When the class goes over
+them is up to whoever teaches it, so nothing here knows the syllabus. An old link with `?review=` shows everything.
 
 - Whoever can read a fellow's work can flag it. The work has to be turned in. The
   weekly entry can't be flagged.
@@ -366,8 +438,7 @@ what's flagged for each review class, to go through in class.
   neither. The note never goes to Claude, an export or an analytics view.
 - Flagging, another note and taking the flag off write `share_flag.added`, `note_changed` or
   `removed` to the audit log in the same transaction, without the note.
-- `REVIEWS` in `lib/homework/share-state.ts` has the review classes and the weeks each
-  one covers. Change it there when the syllabus moves.
+- The count is on **Who turned in what** and on the dashboard of whoever teaches the section. The grid has a small flag on the answer.
 - Taking the flag off deletes its note.
 
 **The grid** comes from `loadSectionGrid` in `lib/homework/review.ts`. Its
@@ -396,7 +467,7 @@ Two things only a person can do:
 
 - Everything new in Part 2 goes in its `problem.md`, also code. Part 1's repo is open to
   everyone, and what's pushed there stays in its history.
-- Publish Part 2 when its week starts. Someone who finished Part 1 early gets it right then.
+- Look at the schedule on `/admin/homework`, so Part 2 doesn't go out before Part 1. Someone who finished Part 1 early gets Part 2 at its time.
 
 Only this version of the app and later ones keep Part 2 closed. Going back to a deploy from
 before it would show a published Part 2 to the whole section, so roll forward instead.
@@ -405,42 +476,47 @@ Answers and hidden tests stay in the private repo. The import refuses files it d
 
 ## Who sees what
 
-| | Their own work | Work of their section | Every section | Publish |
-| --- | --- | --- | --- | --- |
-| Fellow | yes | | | |
-| TA | | yes | | |
-| Instructor | | yes | yes | yes |
+| | Their own work | Read their section | Read every section of the track | Answer | Publish |
+| --- | --- | --- | --- | --- | --- |
+| Fellow | yes | | | | |
+| TA | | yes | yes | in their section | |
+| Instructor | | yes | yes | in every section | yes |
+
+The staff of a track (`web_dev.fellows`, `data_science.fellows`) read the weekly entries of its fellows on the Badges page, and no other homework.
+
+**Answer** is excuses with their reasons, and flags to share in class. A TA who stands in for another reads everything else.
+TAs and instructors need the account role too, in the section's track ([permissions.md](permissions.md#instructors-and-tas)).
 
 A TA or an instructor who looks after more than one section picks one at the top
 of `/homework`. The address keeps it, as `?section=tuesday`.
 Someone in more than one cohort sees the newest one, so last year's fellow can be
-this year's TA. Links to older work still open for them.
+this year's TA. In a cohort, it's the semester that's running. Links to older work still open for them.
 
 **Alumni, mentors and partners** have no homework: no link in the menu, and a 404 on every
 page and route, for their own old work too. It doesn't hold for someone who is also a fellow or staff. When someone's account role changes, this follows
 at once. If they're a TA or an instructor they keep that, until their cohort's last day
-(`endsOn`, plus a day). There's no account role for TAs, so an alum who helps out has both.
+(`endsOn`, plus a day), or for fall until spring starts. An alum who helps out has both roles.
 
 Anyone else who isn't in a section, platform staff included, reads that on `/homework`, and gets a 404 everywhere else. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
 **When staff remove an account**, it turns around: its work is for platform staff and nobody
-else. It leaves the section grid, the excuses to answer and the review class, also for homework of one
-section, and its TA and the instructors get a 404. Staff open it from **Closed** on the People page
+else. It leaves the section grid, the excuses to answer and the list of flagged answers, also for homework of one
+section, and the TAs and instructors get a 404. Staff open it from **Closed** on the People page
 ([auth.md](auth.md#removing-an-account)). It says when something was turned in, but not if that was late, because the
 person is in no section anymore. Totals still count it: how many turned something in, and the tokens.
 
-Homework for one section stays with that section's TA, also after a fellow moves
+Homework for one section stays with that section, also after a fellow moves
 to the other one or leaves. What they turned in or asked to be excused from for that
 section only keeps a row in its grid, marked “Not in this section anymore”. A request
 that got a no has no cell there, only its line under “Answered”. The rest
 of their work goes along to their new section. For someone who isn't in any section,
 an instructor can still open that by its link.
 
-**The feed on a fellow's dashboard and private page** (`lib/homework/feed.ts`) has two lists for their
-newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
+**The feed on a fellow's dashboard and private page** (`lib/homework/feed.ts`) has two lists for the
+running semester of their newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
 turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there. The same rules decide who
-gets it, item by item: the fellow, their TA and the instructors. For anyone else
+gets it, item by item: the fellow, and the TAs and instructors of their track. For anyone else
 `loadHomeworkFeed` gives null and there's no page. The public profile never has it. It has titles, dates, where each one stands and the note on an answer that was
 picked for class. It never has the work, a draft, a hint or the reason for a request.
 Someone who isn't in any section anymore has no feed.

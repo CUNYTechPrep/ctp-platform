@@ -86,13 +86,20 @@
 /lib/auth/                        @shiftyp
 #   open: withAuth withViewer viewerOf authClient AFTER_SIGN_IN DASHBOARD OWN_PROFILE signInHref HUMAN_CHECK_MESSAGE RATE_LIMIT_MESSAGE
 #   checks: getSession loadSession requireUser requireRole requirePermission
-#   checks: requireProgram requireProgramOrChecks isInProgram
+#   checks: requireDevelopmentHelp requireDevelopmentHelpOrChecks isInProgram
 #   rules: safeNextPath
 /lib/permissions.*                @shiftyp
 #   open: PERMISSIONS ALL_PERMISSIONS isPermission STAFF_ROLES STAFF_ROLE_LABELS TRACKS TRACK_LABELS
 #   open: TRACK_SLUGS trackFromSlug fellowsOf staffOf
-#   checks: can canLookAfter isOnStaff permissionsOf
+#   checks: can canLookAfter canHandleKeysOf isOnStaff permissionsOf
 /lib/roles.*                      @shiftyp
+#   open: *
+# Who teaches, and which semester counts. What someone may do goes by both
+/lib/teaching.*                   @shiftyp
+#   open: *
+/lib/semesters.*                  @shiftyp
+#   open: *
+/lib/going-on.*                   @shiftyp
 #   open: *
 /lib/api/                         @shiftyp
 #   open: jsonResponse errorResponse fieldErrorsFrom readJson
@@ -100,7 +107,8 @@
 /lib/admin/                       @shiftyp
 #   open: writeAudit writeAudits PEOPLE_PERMISSIONS KEY_PERMISSIONS TRACK_FELLOWS TRACK_PEOPLE COHORT_PEOPLE NOT_THEIRS
 #   checks: withPermission canAny mayGiveRole mayChangeRoles mayHandleKeys mayMoveTrack adminsOnly
-#   checks: changeRefusal removeRefusal badgeRefusal keyRefusal routerKeyRefusal useSeenOf
+#   checks: changeRefusal removeRefusal badgeRefusal keyRefusal routerKeyRefusal useSeenOf grantRefusal
+#   checks: withManager loadManager managesAnyone managesTeams managesFellow
 /lib/invitations/                 @shiftyp
 /lib/cohorts/                     @shiftyp
 #   rules: activePlace droppedOut hiddenByDrop notDroppedFrom stillHere isDroppedOut droppedOutAmong isHiddenByDrop
@@ -110,6 +118,8 @@
 #   open: badgesForStaff badgesOnProfile badgeChangeSchema badgeShownSchema
 /app/admin/                       @shiftyp
 /app/api/admin/                   @shiftyp
+/app/teaching/                    @shiftyp
+#   checks: openTeaching
 /app/api/auth/                    @shiftyp
 /app/api/dev/                     @shiftyp
 /app/api/invite/                  @shiftyp
@@ -121,7 +131,7 @@
 /lib/homework/                    @shiftyp
 #   open: firstOf formatClassTime weekParam newestPlaces quotaOf
 #   checks: loadHomeworkViewer withFellow withTalker withReviewer withHomeworkReader
-#   checks: canReviewSection canReadSubmission canPublish reviewSections fellowPlace placeToTalk inProgram
+#   checks: canReviewSection canReadSection canReadSubmission canAnswerFor canPublish placeToRead reviewSections fellowPlace placeToTalk inProgram
 /app/homework/                    @shiftyp
 /app/api/homework/                @shiftyp
 /components/homework/             @shiftyp

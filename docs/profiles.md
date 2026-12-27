@@ -86,10 +86,17 @@ No signed-out page links to one, and search engines are asked not to list them (
 
 Everything private to the person who's signed in. There's no id in the address, so it's never about anyone else.
 
-- Their account and how they sign in.
-- A card for each role, and one for a TA or an instructor (`lib/dashboard/role-cards.ts`). A team adds its links there.
-- For a fellow in a section: homework, what they used of Claude's help and what's left, and their agent logs.
-- The switches for which badges the profile shows.
+| Page | Has | For |
+| --- | --- | --- |
+| `/me` | Their account, how they sign in, a card for each role (`lib/dashboard/role-cards.ts`), their teams, and a note when an EPL partner owns the backend their key uses | Everyone |
+| `/me/homework` | What's still to do, and what they turned in | A fellow, also one who was dropped |
+| `/me/ai-help` | What they used of Claude's help and what's left | A fellow in a section |
+| `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |
+| `/me/badges` | The switches for which badges the profile shows | Whoever has one |
+
+- `lib/dashboard/pages.ts` decides who has which page. The menu and each page ask it, and a page they don't have sends them to `/me`.
+- A page loads only what it shows, through `app/me/open-page.ts`. A team adds its page there.
+- Old links to a part, like `/me#badges`, go on to its page (`components/ctp/moved-parts.tsx`).
 
 ## A fellow's private page (`/people/[id]/private`)
 
@@ -97,8 +104,8 @@ The fellow's homework and AI help, for the people who look after them. `lib/peop
 
 | Reader | Homework | AI help |
 | --- | --- | --- |
-| Their TA, and the instructors of their cohort | yes | no |
-| The staff of their track, and Admins | only as their TA or instructor | yes |
+| The TAs and the instructors of their track | yes | no |
+| The staff of their track, and Admins | only when they also teach it | yes |
 | The fellow | on their dashboard, where the page sends them | on their dashboard |
 | Anyone else | 404 | 404 |
 
@@ -187,6 +194,7 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 
 ### Invitations (`/admin/invitations`)
 
+- Two pages: this one to create and email invitations, and `/admin/invitations/sent` for the list.
 - **List** all, or filter by status. Status is derived from the timestamps
   (`lib/invitations/status.ts`): accepted, then revoked, then expired, else
   pending. Paginated, 25 per page, newest first.

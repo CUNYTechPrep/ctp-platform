@@ -58,11 +58,11 @@ describe("the logs in this browser", () => {
 
   it("read the way the homework page puts it", () => {
     const [chat] = readChats([[chatKey("me", "a"), JSON.stringify([line(1, "STUCK", "I'm stuck."), line(2, "HINT", "What do you hold first?", 2), line(3, "FEEDBACK", "Keep going.")])]], "me");
-    expect(turnsAsText(turnsOf(chat!, false))).toBe(`You\nI'm stuck.\n\nHint 2 of 4: The idea to look at\nWhat do you hold first?\n\nFeedback\nKeep going.\n\n${feedbackNote("")}`);
+    expect(turnsAsText(turnsOf(chat!, "tables"))).toBe(`You\nI'm stuck.\n\nHint 2 of 4: The idea to look at\nWhat do you hold first?\n\nFeedback\nKeep going.\n\n${feedbackNote("")}`);
     const [drawing] = readChats([[drawChatKey("me", "b", false), JSON.stringify([[drawn]])]], "me");
-    expect(turnsOf(drawing!, false).map(({ who }) => who)).toEqual(["You", "Reply"]);
-    expect(turnsOf(drawing!, false)[1]!.text).toContain("which tables you want");
-    expect(turnsOf(drawing!, true)[1]!.text).toContain("which pieces your system has");
+    expect(turnsOf(drawing!, "tables").map(({ who }) => who)).toEqual(["You", "Reply"]);
+    expect(turnsOf(drawing!, "tables")[1]!.text).toContain("which tables you want");
+    expect(turnsOf(drawing!, "system")[1]!.text).toContain("which pieces your system has");
   });
 
   it("split a session into turns, and copy them with who said it", () => {

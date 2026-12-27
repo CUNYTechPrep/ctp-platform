@@ -17,9 +17,11 @@ Then open <http://localhost:8787/sign-in> and pick a made-up person:
 | Person | Sees |
 | --- | --- |
 | Maya Okafor | The homework pages of a fellow in the Friday section |
-| Priya Nair | The Friday section as its TA |
-| Daniel Park | The Tuesday section as its TA |
+| Priya Nair, Jonah Weiss | The Friday section as its TAs, and the Tuesday section to read |
+| Daniel Park | The Tuesday section as its TA, and the Friday section to read |
+| Ines Duarte | What a part-time instructor sees: both sections, publishing, badges and teams |
 | Carlos Benitez | Everything an instructor and CTP staff can see |
+| Tomas Reyes | The teams and the Claude account of an EPL partner |
 
 To see it as someone else, sign out and pick another one. Ctrl+C stops it, or
 `pnpm local --stop` in any terminal. What you did is there the next time.

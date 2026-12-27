@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import { canCombine, methodsFor } from "../auth/policy";
 import { ROLES, type Role } from "../roles";
+import { TEACHING_ROLES } from "../teaching";
+import { auditNoteSchema } from "./audit-note";
 
 /** A change says what the page showed, so nobody undoes a change they haven't seen. A cohort and an organization are only ever added. */
 export const roleChangeSchema = z
@@ -14,18 +16,25 @@ export const roleChangeSchema = z
     to: z.array(z.enum(ROLES)).min(1, "Everyone needs at least one role.").max(ROLES.length),
     cohortId: z.string().trim().max(64).default(""),
     organizationId: z.string().trim().max(64).default(""),
+    note: auditNoteSchema,
   })
   .strict();
 export type RoleChange = z.input<typeof roleChangeSchema>;
 
 export const sameRoles = (a: readonly Role[], b: readonly Role[]) => new Set(a).size === new Set(b).size && a.every((role) => b.includes(role));
 
+/** Whether someone becomes staff or leaves it. The audit log needs a note for that. */
+export const changesStaff = ({ from, to }: { from: readonly Role[]; to: readonly Role[] }) => from.includes("STAFF") !== to.includes("STAFF");
+
 export const CANNOT_COMBINE = "EPL partners sign in only by email link, and fellows and staff only with GitHub. So one account can't have both.";
+
+export const BY_TRACK = "Instructor and TA go by track, so they're given on their own. Use the Teaching button.";
 
 /** Why this change can't be made, or null. */
 export function roleChangeProblem({ from, to, isSelf }: { from: readonly Role[]; to: readonly Role[]; isSelf: boolean }): string | null {
   if (to.length === 0) return "Everyone needs at least one role.";
   if (!canCombine(to)) return CANNOT_COMBINE;
+  if (TEACHING_ROLES.some((role) => from.includes(role) !== to.includes(role))) return BY_TRACK;
   if (isSelf && from.includes("STAFF") && !to.includes("STAFF")) return "You can't take the Staff role away from yourself. Ask someone else on staff.";
   return null;
 }

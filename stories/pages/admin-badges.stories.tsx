@@ -1,26 +1,29 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ComponentProps } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { BadgesView } from "../../app/admin/badges/badges-view";
 import { Toaster } from "../../components/ui/sonner";
-import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
+import { NO_FILTERS } from "../../lib/badges/filters";
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their badges changed since you opened this page." }, 409));
 
-const cohorts = ["Spring 2027"];
-const rows = [
-  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const] },
-  { id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [] },
-  { id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [], tracks: [] },
+const cohorts = ["C12"];
+const entries = { of: 6, turnedIn: 5, missing: 1, excused: 1, section: "Friday 3:00 PM", last: 7 };
+const sections = [{ id: "friday", name: "Friday 3:00 PM" }, { id: "tuesday", name: "Tuesday 6:30 PM" }];
+const rows: ComponentProps<typeof BadgesView>["list"]["rows"] = [
+  { id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const], mine: true, entries },
+  { id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [], mine: true, entries: { of: 0, turnedIn: 0, missing: 0, excused: 0, section: "Tuesday 6:30 PM", last: null } },
+  { id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [], tracks: [], mine: true, entries: null },
 ];
 
 const meta = {
   title: "Pages/Admin badges",
   component: BadgesView,
-  args: { actor: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS }, list: { total: rows.length, page: 1, rows }, q: "", pageCount: 1 },
+  args: { list: { total: rows.length, page: 1, sections, rows }, filters: NO_FILTERS, pageCount: 1 },
   parameters: { pathname: "/admin/badges" },
   decorators: [
     (Story) => (
@@ -45,9 +48,29 @@ const open = async (canvasElement: HTMLElement, name: string) => {
 };
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown);
 
-export const Everyone: Story = {};
+export const Everyone: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("5 of 6 turned in, 1 excused")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/admin/badges/maya");
+    await expect(canvas.getByRole("link", { name: "Missing an entry" })).toHaveAttribute("href", "/admin/badges?missing=1");
+  },
+};
 
-export const NobodyFound: Story = { args: { list: { total: 0, page: 1, rows: [] }, q: "zed" } };
+/** The filters go along to a fellow's page and into a search. */
+export const OneClassMissingAnEntry: Story = {
+  args: { list: { total: 1, page: 1, sections, rows: [rows[0]!] }, filters: { q: "", section: "friday", missing: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/admin/badges/maya?section=friday&missing=1");
+    await expect(canvas.getByRole("link", { name: "Friday 3:00 PM" })).toHaveAttribute("aria-current", "page");
+    await expect(new FormData(canvasElement.querySelector("form")!).get("section")).toBe("friday");
+  },
+};
+
+export const NobodyMissesOne: Story = { args: { list: { total: 0, page: 1, sections, rows: [] }, filters: { q: "", section: "", missing: true } } };
+
+export const NobodyFound: Story = { args: { list: { total: 0, page: 1, sections, rows: [] }, filters: { ...NO_FILTERS, q: "zed" } } };
 
 /** Picking a badge asks first, and names the fellow and the badge. */
 export const GivesALevel: Story = {
@@ -61,8 +84,10 @@ export const GivesALevel: Story = {
     await expect(post.spy).not.toHaveBeenCalled();
 
     await userEvent.click(dialog.getByRole("button", { name: "FE2" }));
+    await expect(dialog.getByRole("button", { name: "Give FE2" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "Led two reviews");
     await userEvent.click(dialog.getByRole("button", { name: "Give FE2" }));
-    await waitFor(() => expect(sent()).toEqual([{ userId: "omar", change: { kind: "LEVEL", from: 1, to: 2 } }]));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "omar", change: { kind: "LEVEL", from: 1, to: 2 }, note: "Led two reviews" }]));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(routerMock.refresh).toHaveBeenCalled();
   },
@@ -74,7 +99,7 @@ export const TakesARoleBadgeAway: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Take away DevOps" }));
     await expect(dialog.getByRole("heading", { name: "Take the DevOps badge away from Maya Okafor?" })).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Take DevOps away" }));
-    await waitFor(() => expect(sent()).toEqual([{ userId: "maya", change: { kind: "DEVOPS", give: false } }]));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "maya", change: { kind: "DEVOPS", give: false }, note: "" }]));
   },
 };
 
@@ -101,11 +126,23 @@ export const ChangedMeanwhile: Story = {
 
 /** Web dev staff see a data science fellow's badges and can't change them. */
 export const AnotherTrack: Story = {
-  args: { actor: { roles: ["STAFF"], staffRoles: ["ADMIN", "WEB_DEV"], extraPermissions: [] }, list: { total: 2, page: 1, rows: [rows[0]!, { ...rows[1]!, tracks: ["DATA_SCIENCE"] }] } },
+  args: { list: { total: 2, page: 1, sections, rows: [rows[0]!, { ...rows[1]!, tracks: ["DATA_SCIENCE"], mine: false, entries: null }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();
     await expect(canvas.getByText(/Data science/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Change the badges of Omar Reyes" })).toBeNull();
+    await expect(canvas.queryByRole("link", { name: "Omar Reyes" })).toBeNull();
+  },
+};
+
+/** An instructor has the same page about the fellows they teach, outside Admin. */
+export const ForAnInstructor: Story = {
+  args: { path: "/teaching/badges", list: { total: 1, page: 1, sections: [sections[0]!], rows: [rows[0]!] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Back to your dashboard" })).toHaveAttribute("href", "/me");
+    await expect(canvas.queryByRole("link", { name: "Back to admin" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();
   },
 };

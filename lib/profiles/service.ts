@@ -6,6 +6,7 @@ import { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { hiddenByDrop } from "../cohorts/dropped";
 import { hasRole, rolesOf, type Role } from "../roles";
+import { PLACE_TRACKS } from "../semesters";
 import type { ProfileInput } from "./validation";
 import { profileData } from "./validation";
 import { visibleProfilesWhere, type ProfileVisibility, type Viewer } from "./visibility";
@@ -118,7 +119,7 @@ export async function findProfile(db: Db, publicId: string) {
           badges: { where: { shown: true }, select: { kind: true, level: true, shown: true } },
           cohortMemberships: {
             orderBy: { createdAt: "asc" },
-            select: { role: true, track: true, cohort: { select: { name: true, slug: true } } },
+            select: { role: true, tracks: PLACE_TRACKS.tracks, cohort: { select: { name: true, slug: true } } },
           },
           organizationMemberships: {
             orderBy: { createdAt: "asc" },
@@ -186,5 +187,7 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
       },
     }),
   ]);
-  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows: rows.map(({ user, ...row }) => ({ ...row, user: { name: user.name, roles: rolesOf(user) } })) };
+  // The names come from a second query, so an account that was removed in between has none.
+  type Person = (typeof rows)[number]["user"] | null;
+  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows: rows.flatMap(({ user, ...row }) => ((user as Person) ? [{ ...row, user: { name: user.name, roles: rolesOf(user) } }] : [])) };
 }

@@ -8,10 +8,10 @@ describe("parseDirectoryParams", () => {
   });
 
   it("keeps a valid role, cohort, query and page", () => {
-    expect(parseDirectoryParams({ q: "  Maya ", role: "FELLOW", cohort: "spring-2027", page: "3" })).toEqual({
+    expect(parseDirectoryParams({ q: "  Maya ", role: "FELLOW", cohort: "c12", page: "3" })).toEqual({
       q: "Maya",
       role: "FELLOW",
-      cohort: "spring-2027",
+      cohort: "c12",
       page: 3,
     });
   });
@@ -22,7 +22,7 @@ describe("parseDirectoryParams", () => {
   });
 
   it("drops a cohort that is not a slug", () => {
-    expect(parseDirectoryParams({ cohort: "Spring 2027; drop" }).cohort).toBeUndefined();
+    expect(parseDirectoryParams({ cohort: "C12; drop" }).cohort).toBeUndefined();
   });
 
   it.each(["0", "-4", "abc", "1.5", "2.5", "3junk", "1e3", "", "99999"])("treats page %s as page 1", (page) => {
@@ -36,9 +36,9 @@ describe("parseDirectoryParams", () => {
 
 describe("directoryHref", () => {
   it("keeps filters and omits page 1", () => {
-    const params = { q: "maya", role: "FELLOW" as const, cohort: "spring-2027", page: 1 };
-    expect(directoryHref(params, 1)).toBe("/directory?q=maya&role=FELLOW&cohort=spring-2027");
-    expect(directoryHref(params, 2)).toBe("/directory?q=maya&role=FELLOW&cohort=spring-2027&page=2");
+    const params = { q: "maya", role: "FELLOW" as const, cohort: "c12", page: 1 };
+    expect(directoryHref(params, 1)).toBe("/directory?q=maya&role=FELLOW&cohort=c12");
+    expect(directoryHref(params, 2)).toBe("/directory?q=maya&role=FELLOW&cohort=c12&page=2");
   });
 
   it("returns the bare path with no filters", () => {

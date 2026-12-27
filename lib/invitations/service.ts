@@ -4,13 +4,16 @@
 
 import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
 import type { Prisma } from "../../generated/prisma/client";
-import { SENDER, senderMayGive } from "../admin/scope";
+import { GRANT, SENDER, grantRefusal, senderMayGive, type Grant } from "../admin/scope";
 import { emailsWithAccount, forGitHubAccount, hasAccount, type Db } from "../auth/store";
+import type { Who } from "../permissions";
 import { rolesOf, type Role } from "../roles";
 import { placementProblem } from "./placement";
 import { checkInvitationTarget } from "./policy";
 import { invitationExpiry, normalizeEmailInput, normalizeGithubInput, type InvitationInput } from "./schema";
 import { invitationStatus, statusWhere, type InvitationStatus } from "./status";
+import { storedTeaching, TEACHING, type Teaching } from "../teaching";
+import { extrasOf, grantInAudit, isEmpty, storedExtras, type GrantExtras } from "./extras";
 import { writeAudit } from "../admin/write-audit";
 
 export const INVITATION_PAGE_SIZE = 25;
@@ -20,6 +23,8 @@ export type InvitationView = {
   email: string | null;
   githubLogin: string | null;
   role: Role;
+  /** What goes with the role. */
+  extras: GrantExtras;
   status: InvitationStatus;
   /** Whoever sent it could still give this role, so it lets someone in while it's open. */
   works: boolean;
@@ -39,15 +44,15 @@ export type CreateInvitationResult =
   | { ok: false; status: 400 | 404 | 409 | 422 | 503; message: string; errors?: string[]; account?: AccountFound; field?: "githubLogin" };
 
 /** Someone an invitation would be for who has an account already. They get the role added to it instead. */
-export type AccountFound = { id: string; name: string; email: string; roles: Role[]; suspended: boolean };
+export type AccountFound = { id: string; name: string; email: string; roles: Role[]; teaching: Teaching; suspended: boolean };
 
 /** The accounts with this email or this GitHub account: none, one, or two when they belong to different people. */
 async function findAccounts(db: Db, { email, gitHub }: { email: string | null; gitHub: GitHubAccount | null }): Promise<(AccountFound & { closed: boolean })[]> {
   const rows = await db.user.findMany({
     where: { AND: [hasAccount, { OR: [...(email ? [{ email }] : []), ...(gitHub ? [{ githubLogin: gitHub.login }, { accounts: { some: { providerId: "github", accountId: gitHub.id } } }] : [])] }] },
-    select: { id: true, name: true, email: true, role: true, extraRoles: true, status: true },
+    select: { id: true, name: true, email: true, role: true, extraRoles: true, status: true, teachingTracks: TEACHING },
   });
-  return rows.map(({ role, extraRoles, status, ...account }) => ({ ...account, roles: rolesOf({ role, extraRoles }), suspended: status !== "ACTIVE", closed: status === "CLOSED" }));
+  return rows.map(({ role, extraRoles, status, teachingTracks, ...account }) => ({ ...account, roles: rolesOf({ role, extraRoles }), teaching: storedTeaching(rolesOf({ role, extraRoles }), teachingTracks), suspended: status !== "ACTIVE", closed: status === "CLOSED" }));
 }
 
 /**
@@ -103,6 +108,7 @@ export async function createInvitation(
     if (duplicate) warnings.push("A pending invitation already exists for this GitHub login.");
   }
 
+  const extras = extrasOf(values);
   const expiresAt = invitationExpiry(now, values.expiresInDays);
   const created = await db.$transaction(async (tx) => {
     const row = await tx.invitation.create({
@@ -115,6 +121,7 @@ export async function createInvitation(
         organizationId,
         invitedById: actorId,
         expiresAt,
+        ...extras,
       },
       include: { cohort: { select: { name: true, slug: true } }, organization: { select: { name: true } }, invitedBy: SENDER },
     });
@@ -131,6 +138,7 @@ export async function createInvitation(
         cohortId,
         organizationId,
         expiresAt: expiresAt.toISOString(),
+        ...(isEmpty(extras) ? {} : { gives: grantInAudit(extras) }),
       },
     });
     return row;
@@ -144,11 +152,10 @@ export async function createInvitation(
   };
 }
 
-type InvitationRecord = {
+type InvitationRecord = Grant & {
   id: string;
   email: string | null;
   githubLogin: string | null;
-  role: Role;
   expiresAt: Date;
   acceptedAt: Date | null;
   revokedAt: Date | null;
@@ -164,6 +171,7 @@ function toView(row: InvitationRecord, now: Date): InvitationView {
     email: row.email,
     githubLogin: row.githubLogin,
     role: row.role,
+    extras: storedExtras(row),
     status: invitationStatus(row, now),
     works: senderMayGive(row),
     cohort: row.cohort,
@@ -216,7 +224,7 @@ const INVITATION_SELECT = {
   id: true,
   email: true,
   githubLogin: true,
-  role: true,
+  ...GRANT,
   expiresAt: true,
   acceptedAt: true,
   revokedAt: true,
@@ -251,7 +259,7 @@ export async function listInvitations(db: Db, input: { status?: InvitationStatus
 /** Cohorts and organizations for the invitation form. */
 export async function invitationFormOptions(db: Db) {
   const [cohorts, organizations] = await Promise.all([
-    db.cohort.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.cohort.findMany({ orderBy: [{ startsOn: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }], select: { id: true, name: true } }),
     db.organization.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   return { cohorts, organizations };
@@ -262,15 +270,15 @@ export type EmailableInvitation = { id: string; email: string; role: Role; email
 /**
  * Every open invitation with an email address, newest first, and when it was last
  * emailed. People who already have an account are left out, and so is one whose sender can't
- * give that role now: it would do nothing for them.
+ * give that role now: it would do nothing for them. With `who`, only the ones they could have sent.
  */
-export async function listEmailableInvitations(db: Db, now: Date): Promise<EmailableInvitation[]> {
+export async function listEmailableInvitations(db: Db, now: Date, who?: Who): Promise<EmailableInvitation[]> {
   const open = await db.invitation.findMany({
     where: { ...statusWhere("pending", now), email: { not: null } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true, email: true, role: true, invitedBy: SENDER },
+    select: { id: true, email: true, ...GRANT, invitedBy: SENDER },
   });
-  const rows = open.filter(senderMayGive);
+  const rows = open.filter((row) => senderMayGive(row) && (!who || grantRefusal(who, row) === null));
   const taken = await emailsWithAccount(db, rows.flatMap(({ email }) => email ?? []));
   const sends = await db.auditLog.findMany({
     where: { action: "invitation.emailed", targetType: "invitation", targetId: { in: rows.map((row) => row.id) } },

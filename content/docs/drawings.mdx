@@ -1,5 +1,5 @@
 ---
-title: Drawing tables and systems
+title: Drawing tables, systems and sequences
 description: Say what you want in words, look at it, and put it in your drawing. It draws only what you say.
 for: homework
 ---
@@ -8,33 +8,66 @@ Some exercises ask for a drawing, and the others are written answers. Saying wha
 
 <DrawingDemo />
 
+## When there's an interviewer
+
+Some of these exercises have an [interviewer](/docs/interview-problems#the-interviewer). Then one chat does both, and it's next to your drawing.
+
+<OneChatDemo />
+
+- Say that something is in your design, or what to change, and you see how it would look. It goes in when you press **Use this**.
+- Ask something, and you get an answer. `Should there be a cache?` is a question, so nothing is drawn.
+- Do both in one message, and you get both.
+- It won't tell you what to draw. If you ask, you get a question back.
+- Each diagram has its own tab next to the chat. It draws on the one that's open, and says which one that is.
+- To draw on another one, open its tab, or say its number or its title: `in diagram 2, add a loans table`. If it can't tell which one you mean, it asks.
+- You can ask about any of them.
+- The forms under **Palette** are below the drawing.
+
 ## What to say
 
 - Name each table and its columns the way you want them written: `a books table with title and shelf_id`.
 - For an arrow, say what points at what: `books.shelf_id points to shelves.id`. An arrow is dashed until it's on a column.
 - For a primary key, say which column it is: `id in shelves is a primary key`.
 - In a system, say what one piece does to another: `the chat server saves the message in a database`.
+- In a sequence, say who does what to whom, in order: `the visitor sends a photo to the server, then the server saves it in storage`. For an arrow that's there, say its number: `move arrow 3 up to 1`.
 - Change things the same way. It remembers your last few messages, so `call it bookcases instead` works.
 
 It won't add a table or a piece you didn't mention, because working out which ones you need is your part.
 
+## Tables, a system or a sequence
+
+Every diagram has a type, and the icon on its tab shows which one.
+
+- **Tables** has tables, their columns, and arrows between them.
+- **System** has pieces such as servers, databases and queues, and arrows for what goes between them. It can have tables too.
+- **Sequence** has who takes part across the top, such as a visitor and a server, and numbered arrows for what happens, from top to bottom. A dashed arrow is a reply. An arrow can go back to where it starts, for something one does alone.
+
+Your first diagram has the type the exercise is about. Any exercise can have all of them. While a diagram is empty, you can change its **Type**. After that, add another one.
+
 ## Changing things by hand
 
-- Double-click a table, a piece or an arrow. **Palette** opens next to the drawing with its form, so you can rename it, change it or remove it. While Palette is open, one click goes to the next thing, and what you changed is kept. The form stays open after you save. To close it, click an empty spot in the drawing.
+- Double-click a table, a piece or an arrow. **Palette** has its form, so you can rename it, change it or remove it. While Palette is open, one click goes to the next thing, and what you changed is kept. The form stays open after you save. To close it, click an empty spot in the drawing.
 - To draw an arrow, click a box once and drag from one of its dots to a dot on another box.
 - With nothing picked, **Palette** has forms to add things, and a list of everything in the drawing.
 - **Chat** takes you back. What you typed there is still in the box.
 - With a keyboard, use the forms and the list under **Palette**. In the drawing, Tab goes from box to box, Enter picks one, the arrow keys move it and Delete removes it.
 
+## A sequence by hand
+
+- Under **Palette**, add who takes part. Then add the arrows: who it's from, who it's to, and what it says.
+- The lists below have everything in order. The arrow buttons move a line up or down, or a name to the left or right. The pencil changes it.
+- You can also click a name or an arrow in the drawing to change it.
+- There's nothing for loops or choices. Write those under your drawing.
+
 ## Moving things and finishing up
 
 - Drag a box to move it. It snaps to the grid, so your boxes line up.
 - **Undo** takes back the last change from the chat, until you change something by hand or leave the page.
-- **Add another diagram** gives you a second drawing, up to five.
+- **Add another diagram** asks which type it is, and gives you another drawing in its own tab, up to five. **Remove** takes away the one that's open. The chat can't do either.
 - Write a few sentences under each drawing. You need something drawn and something written to turn it in.
 
-You can describe a drawing 30 times a day ([limits on AI help](/docs/ai-limits)). After that, use the forms under **Palette**. If there's no chat, the same forms are under the drawing.
+You can describe a drawing 30 times a day ([limits on AI help](/docs/ai-limits)). In the interviewer's chat, only a message that gets drawn counts. After that, use the forms under **Palette**. If there's no chat, the same forms are under the drawing.
 
 ## What happens to what you type
 
-What you type and your drawing go to Claude, and your account isn't sent. The chat stays in this browser, and CTP doesn't save what it says, so your TA can't read it. It's still there when you reload the page or sign in again. On a shared computer, press **Clear this chat** before you go. **Download this chat** first if you want to keep it. Your drawing stays either way. [Your dashboard](/me) lists the chat too, under **Your agent logs**. Nobody else sees it there.
+What you type and your drawing go to Claude, and your account isn't sent. The chat stays in this browser, and CTP doesn't save what it says, so your TA can't read it. It's still there when you reload the page or sign in again. On a shared computer, press **Clear this chat** before you go. **Download this chat** first if you want to keep it. Your drawing stays either way. [Agent logs](/me/agent-logs) on your dashboard lists the chat too. Nobody else sees it there.

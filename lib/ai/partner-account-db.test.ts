@@ -1,4 +1,4 @@
-// What an EPL partner sees of the account they pay for, and what never leaves the server, against the local
+// What an EPL partner sees of the account they own, and what never leaves the server, against the local
 // Postgres (DATABASE_URL). Fixtures have a per-run suffix and are removed in afterAll.
 
 import "dotenv/config";
@@ -12,8 +12,11 @@ import type { Backends } from "./backends";
 import type { CodeUse } from "./code-use";
 import { writeAudit, type AuditWrite } from "../admin/write-audit";
 import type { ChangeKind } from "./account-changes";
-import { loadPartnerNotice, loadPartnerPage } from "./partner-account";
+import { loadPartnerNotice, loadPartnerPage, type PartnerPart } from "./partner-account";
+import { isTeamOffCohort } from "../cohorts/partners";
+import { linkKey } from "./router-keys";
 import { readBackends } from "./router-backends";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the partner tests (see .env)");
@@ -61,7 +64,14 @@ const served = ({ march = MARCH, partner = true, usage = true }: { march?: Use[]
     if (!usage) return new Response("{}", { status: 503 });
     return Response.json({ source: "d1", since: "2027-02-01", total: { est_usd: rows.reduce((sum, [, , usd]) => sum + usd, 0) }, rows: rows.map(([day, id, est_usd]) => ({ day, key: `label-${id}`, key_id: key(id), requests: 3, est_usd })) });
   });
-const load = (who: string, picked?: string, fetcher: typeof fetch = served(), at = now) => loadPartnerPage(db, { userId: people[who]!, account: picked }, { router, usage: router, use, now: at, fetcher });
+/** All of the pages about the account as one. Each says the same about who gets in. */
+const load = async (who: string, picked?: string, fetcher: typeof fetch = served(), at = now) => {
+  const open = <Part extends PartnerPart>(part: Part) => loadPartnerPage(db, { userId: people[who]!, account: picked, part }, { router, usage: router, use: async () => use, now: at, fetcher });
+  const [first, fellows, months, changes] = [await open("account"), await open("fellows"), await open("months"), await open("changes")];
+  if (first.state === "ok" && fellows.state === "ok" && months.state === "ok" && changes.state === "ok") return { ...first, account: { ...first.account, ...fellows.account, ...months.account, ...changes.account } };
+  expect([fellows, months, changes]).toEqual([first, first, first]);
+  return first as Exclude<typeof first, { state: "ok" }>;
+};
 const loadMine = async (who = "pat", picked?: string, fetcher?: typeof fetch, at?: Date) => {
   const page = await load(who, picked, fetcher, at);
   if (page.state !== "ok") throw new Error(page.state);
@@ -88,7 +98,7 @@ beforeAll(async () => {
   });
   // Pat works with this cohort and with one that's over, Quinn with another.
   const cohort = async (slug: string, partners: string[], fellows: string[], endsOn: string | null = null) =>
-    (cohorts[slug] = (await db.cohort.create({ data: { name: `${slug} ${RUN}`, slug: `${slug}-${RUN}`, season: "SPRING", year: 2027, endsOn: endsOn ? day(endsOn) : null, partners: { create: partners.map((who) => ({ userId: people[who]! })) }, memberships: { create: fellows.map((who) => ({ userId: people[who]!, role: "FELLOW" as const })) } } })).id);
+    (cohorts[slug] = (await db.cohort.create({ data: { name: `${slug} ${RUN}`, ...twoSemesters(`${slug}-${RUN}`), endsOn: endsOn ? day(endsOn) : null, partners: { create: partners.map((who) => ({ userId: people[who]! })) }, memberships: { create: fellows.map((who) => ({ userId: people[who]!, role: "FELLOW" as const })) } } })).id);
   await cohort("here", ["pat", "late", "staff"], ["ana", "ben", "di", "ed", "fay", "gus"]);
   await cohort("there", ["quinn"], ["cy"]);
   await cohort("before", ["pat"], [], "2027-01-31");
@@ -124,7 +134,7 @@ describe("who gets in", () => {
     for (const who of ["staff", "ana"]) expect(await load(who)).toEqual({ state: "none" });
   });
 
-  it("ends with the role, the account, or when no partner pays", async () => {
+  it("ends with the role, the account, or when it's CTP's", async () => {
     for (const change of [{ role: "ALUMNI" }, { status: "CLOSED" }, { status: "SUSPENDED" }] as const) {
       await db.user.update({ where: { id: people.pat! }, data: change });
       expect(await load("pat", MINE)).toEqual({ state: "not-theirs" });
@@ -251,11 +261,27 @@ describe("what they see", () => {
     // The account's own sums, a key's amounts, and what all keys add up to.
     for (const secret of ["31.25", "26.45", "43.6", "13.57", "24.68", "777.77", "737.77", ...amounts, "03-27", "T12", "ctp-test.example", "label-", ...[...MINE_KEYS, key("old"), key("cy"), key("fay")].map((id) => `"${id}"`), ...Object.values(people), THEIRS, "Another partner", `ta ${RUN}`, `gone ${RUN}`, `cy ${RUN}`]) expect(text).not.toContain(String(secret));
     // Only these fields, so a new one has to be thought about here.
-    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "share", "tooLow"]);
+    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "share", "teams", "tooLow"]);
     expect(Object.keys(page.account.share).sort()).toEqual(["percent", "state"]);
     for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["dollars", "month"]);
     for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
     for (const change of page.account.changes) expect(Object.keys(change).sort()).toEqual(["day", "kind", "text"]);
+  });
+});
+
+describe("each page", () => {
+  it("has only its own part, and asks about the keys only when it's about them", async () => {
+    const readUse = vi.fn(async () => use);
+    const fields = async (part: PartnerPart) => {
+      const page = await loadPartnerPage(db, { userId: people.pat!, part }, { router, usage: router, use: readUse, now, fetcher: served() });
+      return page.state === "ok" ? Object.keys(page.account).filter((field) => field !== "id" && field !== "name").sort() : page.state;
+    };
+    expect(await fields("account")).toEqual(["ctpLimit", "holds", "ownLimit", "share", "tooLow"]);
+    expect(await fields("months")).toEqual(["months"]);
+    expect(readUse).not.toHaveBeenCalled();
+    expect(await fields("fellows")).toEqual(["cohorts", "fellows", "others", "teams"]);
+    expect(await fields("changes")).toEqual(["changes", "picked"]);
+    expect(readUse).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -267,7 +293,7 @@ describe("the changes to the limits and the owners", () => {
     await db.auditLog.update({ where: { id }, data: { createdAt: day(at) } });
   };
   const changes = async (kind?: ChangeKind, who = "pat") => {
-    const page = await loadPartnerPage(db, { userId: people[who]!, changes: kind }, { router, usage: router, use, now, fetcher: served() });
+    const page = await loadPartnerPage(db, { userId: people[who]!, part: "changes", changes: kind }, { router, usage: router, use: async () => use, now, fetcher: served() });
     if (page.state !== "ok") throw new Error(page.state);
     return page.account.changes.map(({ day, text }) => `${day} ${text}`.replaceAll(` ${RUN}`, ""));
   };
@@ -288,16 +314,18 @@ describe("the changes to the limits and the owners", () => {
     await write("2027-03-05", { actorId: staff, action: "router_key.limits_changed", targetType: "router_key", targetId: key("ana"), metadata: { limits: { usd: 66 } } });
     await write("2027-03-05", { actorId: staff, action: "router_backend.changed", targetType: "router_backend", targetId: THEIRS, metadata: { set: { limit: 77, failover: MINE } } });
     await write("2027-03-05", { actorId: staff, action: "router_backend.owner_added", targetType: "user", targetId: people.new!, metadata: { backend: THEIRS } });
+    await write("2027-03-06", { actorId: staff, action: "router_backend.owner_changed", ...mine, metadata: { from: "PARTNER", fromUsers: [people.quinn!], to: "PARTNER", toUsers: [pat], keys: 0 } });
+    await write("2027-03-06", { actorId: staff, action: "router_backend.owner_changed", ...mine, metadata: { from: "PARTNER", fromUsers: [pat], to: "CTP", toUsers: [], keys: 0 } });
 
-    const limits = ["2027-03-03 Late took away the owners' limit", "2027-03-02 You set the owners' limit to $40.00 a month", "2027-03-01 CTP set its limit to $60.00 a month"];
+    const limits = ["2027-03-03 Late took away the owner's limit", "2027-03-02 You set the owner's limit to $40.00 a month", "2027-03-01 CTP set its limit to $60.00 a month"];
     expect(await changes("limits")).toEqual(limits);
-    expect(await changes("owners")).toEqual(["2027-03-04 CTP made late an owner"]);
+    expect(await changes("owners")).toEqual(["2027-03-06 CTP made you the owner", "2027-03-04 CTP made late an owner"]);
     expect(await changes("name")).toEqual(["2027-03-01 CTP named the account Example partner"]);
     expect((await changes("fellows")).every((change) => / CTP (added|removed) /.test(change))).toBe(true);
     const all = await changes();
     expect(all).toEqual(expect.arrayContaining(limits));
     expect(all).toEqual([...all].sort((a, b) => b.slice(0, 10).localeCompare(a.slice(0, 10))));
-    for (const hidden of ["staff", "33", "44", "55", "66", "77", "$11"]) expect(all.join()).not.toContain(hidden);
+    for (const hidden of ["staff", "quinn", "33", "44", "55", "66", "77", "$11"]) expect(all.join()).not.toContain(hidden);
     expect(await changes("limits", "quinn")).toEqual(["2027-03-05 CTP set its limit to $77.00 a month"]);
   });
 });
@@ -329,6 +357,40 @@ describe("which fellows they see", () => {
     expect(await names()).toMatchObject({ fellows: [], history: [GONE], cohorts: [] });
     await db.partnerCohort.create({ data: { userId: people.pat!, cohortId: cohorts.here! } });
     expect(await names()).toEqual(before);
+  });
+});
+
+describe("a team's key", () => {
+  const give = (name: string, slug: string) => db.team.create({ data: { ...inSemester(cohorts[slug]!), track: "WEB_DEV", name: `${name} ${RUN}` }, select: { id: true } });
+  it("shows the team's name when it's of their cohort, and counts for no fellow", async () => {
+    const [owls, foxes] = [await give("Owls", "here"), await give("Foxes", "there")];
+    const { id } = (await db.routerKey.findUnique({ where: { routerId: key("ben") }, select: { id: true } }))!;
+    const to = (teamId: string) => db.routerKey.update({ where: { id }, data: { userId: null, teamId, environment: "PRODUCTION", kind: "MODELS" } });
+    const row = await db.backendKey.create({ data: { backend: MINE, routerId: key("ben"), teamId: owls.id, addedAt: day("2027-03-04") } });
+    try {
+      await to(owls.id);
+      const { account } = await loadMine();
+      expect(account.teams).toEqual([{ name: `Owls ${RUN}`, cohort: `here ${RUN}, Spring`, since: "2027-03-04" }]);
+      expect(account.fellows.map(({ name }) => name)).toEqual([`ana ${RUN}`]);
+      expect(account.changes).toContainEqual({ day: "2027-03-04", kind: "fellows", text: `CTP added the team Owls ${RUN}` });
+      // Four fellows are left, and a team isn't the fifth.
+      expect(account.share).toEqual({ state: "few" });
+      await to(foxes.id);
+      await db.backendKey.update({ where: { id: row.id }, data: { teamId: foxes.id } });
+      const other = (await loadMine()).account;
+      expect(other).toMatchObject({ teams: [], others: account.others + 1 });
+      expect(JSON.stringify(other)).not.toMatch(/Owls|Foxes/);
+    } finally {
+      await db.backendKey.delete({ where: { id: row.id } });
+      await db.routerKey.update({ where: { id }, data: { userId: people.ben!, teamId: null, environment: null, kind: "CODE" } });
+    }
+  });
+
+  it("only gets a partner's account when the team is of one of their cohorts", async () => {
+    const [owls, foxes] = [await give("Herons", "here"), await give("Wolves", "there")];
+    expect(await isTeamOffCohort(db, MINE, owls.id, now)).toBe(false);
+    expect(await isTeamOffCohort(db, MINE, foxes.id, now)).toBe(true);
+    expect(await linkKey(db, { actorId: people.staff!, routerId: key("ana2"), kind: "MODELS", userId: null, team: { id: foxes.id, environment: "STAGING" } })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("this team isn't in one of their cohorts") });
   });
 });
 

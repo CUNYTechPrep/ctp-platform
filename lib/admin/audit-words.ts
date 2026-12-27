@@ -6,18 +6,22 @@
 // fields and none of their values, because nobody has checked what's in them.
 
 import { backendName, USE_NAMES } from "../ai/backends";
+import { ENVIRONMENT_LABELS } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
-import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS } from "../permissions";
+import { formatClassTime } from "../homework/weeks";
+import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
+import { TEACHING_ROLES } from "../teaching";
+import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
 export type AuditPart = string | AuditPerson;
 export type AuditDetail = { label: string; value: string };
 /** What came of something that was asked of the router. "unknown" is when there's no second entry. */
 export type AuditOutcome = "happened" | "refused" | "unknown";
-export type AuditEntry = { id: string; at: Date; parts: AuditPart[]; details: AuditDetail[]; outcome: AuditOutcome | null };
+export type AuditEntry = { id: string; at: Date; parts: AuditPart[]; details: AuditDetail[]; outcome: AuditOutcome | null; /** Why, as they typed it. */ note: string | null };
 
 /** The kinds in the filter, and how their actions start. */
 export const AUDIT_KINDS = {
@@ -31,13 +35,13 @@ export const AUDIT_KINDS = {
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
-  backends: { label: "Model accounts", starts: ["router_backend."] },
+  backends: { label: "Model backends", starts: ["router_backend."] },
   other: { label: "Everything else", starts: [] },
 } as const satisfies Record<string, { label: string; starts: readonly string[] }>;
 export type AuditKind = keyof typeof AUDIT_KINDS;
 export const isAuditKind = (value: string): value is AuditKind => Object.hasOwn(AUDIT_KINDS, value);
 
-export type AuditRow = { id: string; actorId: string | null; action: string; targetType: string; targetId: string; metadata: unknown; createdAt: Date };
+export type AuditRow = { id: string; actorId: string | null; action: string; targetType: string; targetId: string; metadata: unknown; note?: string | null; createdAt: Date };
 /** The names behind the ids. An id that isn't in it is of something that's gone. */
 export type AuditNames = {
   people: ReadonlyMap<string, string>;
@@ -106,6 +110,11 @@ const several = (label: string, names: ReadonlyMap<string, string>, ids: string[
 const invitation = (about: About) => [...detail("Role", roles(about.fields, "role")), ...places(about)];
 const version = ({ fields }: About) => detail("Version", numberIn(fields, "version")?.toString());
 const homework = ({ fields, names }: About) => detail("Homework", nameOf(names.items, textIn(fields, "itemId"), "One that's gone"));
+const goesOut = (about: About) => {
+  const when = textIn(about.fields, "when");
+  const time = when !== null && when !== "hold" && when !== "usual" && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null;
+  return [...detail("Week", numberIn(about.fields, "week")?.toString()), ...homework(about), ...detail("Goes out", when === "hold" ? "Held back" : when === "usual" ? "At the usual time" : time)];
+};
 const section = ({ fields, names }: About) => detail("Section", nameOf(names.sections, textIn(fields, "sectionId"), "One that's gone"));
 const prep = ({ fields }: About) => detail("Interview prep", fields.interviewPrep === true ? "Yes" : fields.interviewPrep === false ? "No" : null);
 const sectionRole = (fields: Fields, name: string) => wordFrom(SECTION_ROLES, textIn(fields, name));
@@ -119,8 +128,11 @@ const lastDay = (fields: Fields) => {
   if (day === null) return fields.lastDay === null ? "None" : null;
   return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? DAY.format(new Date(day)) : null;
 };
-const newKey = ({ fields }: About) => [...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
-const linked = ({ fields }: About) => detail("Key's id", keyId(fields));
+const environment = (fields: Fields, name = "environment") => wordFrom(ENVIRONMENT_LABELS, textIn(fields, name));
+const newKey = ({ fields }: About) => [...detail("Called", notAKey(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
+/** Made by the person who owns it. */
+const isOwn = ({ row }: About) => row.targetType === "user" && row.actorId !== null && row.actorId === row.targetId;
+const linked = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Key's id", keyId(fields))];
 const holder = ({ row, names }: About) => detail("Whose key it is now", names.keys.get(row.targetId) ?? "Not linked to anyone");
 const STATES: Record<string, string> = { active: "resume", paused: "pause", off: "turn off" };
 const stateOf = ({ fields, target }: About): AuditPart[] => [`${wordFrom(STATES, textIn(fields, "state")) ?? "change"} `, target, ...(textIn(fields, "state") === "off" ? [" for good"] : [])];
@@ -142,6 +154,14 @@ const access = (fields: Fields, name: string) => {
   const words = textsIn(fields, name).flatMap((item) => STAFF_ROLES.filter((role) => role === item).map((role) => STAFF_ROLE_LABELS[role]).concat(isPermission(item) ? PERMISSIONS[item] : []));
   return words.length > 0 ? words.join(", ") : "None";
 };
+/** The tracks someone is an instructor or a TA of, kept like "TA.WEB_DEV". */
+const teachingWords = (items: readonly string[]) => items.flatMap((item) => TEACHING_ROLES.flatMap((role) => TRACKS.filter((name) => item === `${role}.${name}`).map((name) => `${ROLE_LABELS[role]}, ${TRACK_LABELS[name].toLowerCase()}`)));
+const teaches = (fields: Fields, name: string) => teachingWords(textsIn(fields, name)).join(". ") || "Nothing";
+/** What an invitation gives besides its role. */
+const gives = (fields: Fields, name: string) => {
+  const both = [access(fields, name), teachingWords(textsIn(fields, name)).join(". ")].filter((words) => words !== "" && words !== "None");
+  return both.join(". ") || null;
+};
 const beforeAfter = (before: string | null, after: string | null) => [...detail("Before", before), ...detail("After", after)];
 
 /** The router's id for an account. Its name is in the router, so the page has only this. */
@@ -155,7 +175,7 @@ const accountSettings = ({ fields }: About) => {
     ...detail("Name", set.name === null ? "Taken away" : textIn(set, "name")?.startsWith("sk-") ? null : textIn(set, "name")),
     ...detail("Limit a month", dollarsOrNone(set, "limit")),
     ...detail("Warns from", numberIn(set, "warn") === null ? null : `${numberIn(set, "warn")}%`),
-    ...detail("An EPL partner pays", set.partner === true ? "Yes" : set.partner === false ? "No" : null),
+    ...detail("Owner", set.partner === true ? "An EPL partner" : set.partner === false ? "CTP" : null),
     ...detail("Goes on with", set.failover === null ? "Nothing" : accountName(textIn(set, "failover"))),
     ...detail("At most for that", dollarsOrNone(set, "failoverMax")),
   ];
@@ -165,7 +185,7 @@ const accountUses = ({ fields }: About) => {
   return [
     ...Object.entries(USE_NAMES).flatMap(([use, label]) => detail(label, accountName(textIn(uses, use)))),
     ...detail("The platform's own key", notAKey(textIn(platform, "routerId"))),
-    ...detail("Its account", platform.routerId ? (platform.backend === null ? "The usual one" : accountName(textIn(platform, "backend"))) : null),
+    ...detail("Its backend", platform.routerId ? (platform.backend === null ? "The usual one" : accountName(textIn(platform, "backend"))) : null),
   ];
 };
 const keyAccount = (about: About) => [...detail("Account", about.fields.backend === null ? "The usual ones" : accountName(textIn(about.fields, "backend"))), ...holder(about)];
@@ -174,6 +194,13 @@ const keyLimits = (about: About) => [
   ...holder(about),
 ];
 const ofAccount = ({ fields }: About) => detail("Account", accountName(textIn(fields, "backend")));
+const OWNERS: Record<string, string> = { CTP: "CTP", NONE: "Nobody" };
+/** Who owned a backend, or does now, as the entry has it. */
+const ownerAs = ({ fields, names }: About, kind: string, users: string) => {
+  const people = textsIn(fields, users).map((id) => names.people.get(id) ?? GONE);
+  return people.length > 0 ? list(people) : wordFrom(OWNERS, textIn(fields, kind));
+};
+const newOwner = (about: About) => [...beforeAfter(ownerAs(about, "from", "fromUsers"), ownerAs(about, "to", "toUsers")), ...detail("Keys that went back to the usual backends", (numberIn(about.fields, "keys") ?? 0) > 0 ? String(numberIn(about.fields, "keys")) : null)];
 const ownerLimit = ({ fields }: About) => detail("Limit a month", dollarsOrNone(fields, "limit"));
 
 const track = (fields: Fields, name: string) => (fields[name] === null ? "None" : wordFrom(TRACK_LABELS, textIn(fields, name)));
@@ -181,16 +208,20 @@ const dayIn = (fields: Fields, name: string) => (/^\d{4}-\d\d-\d\d$/.test(textIn
 /** The name and days of a cohort, as they were saved. */
 const cohortAs = (fields: Fields, name: string) => {
   const saved = fieldsOf(fields[name]);
-  return textIn(saved, "name") && `${textIn(saved, "name")}, ${daysInWords(dayIn(saved, "startsOn"), dayIn(saved, "endsOn"))}`;
+  const days = (of: Fields) => daysInWords(dayIn(of, "startsOn"), dayIn(of, "endsOn"));
+  // Before cohorts had semesters, the days were the cohort's own.
+  const when = "fall" in saved || "spring" in saved ? TERMS.map((term) => `${TERM_LABELS[term]}: ${days(fieldsOf(saved[TERM_SLUGS[term]]))}`).join(". ") : days(saved);
+  return textIn(saved, "name") && `${textIn(saved, "name")}, ${when}`;
 };
 
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
+const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
-const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
-const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...places(about)];
+const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
     // They signed in and got the role an invitation or the settings had for them.
@@ -200,6 +231,7 @@ const WORDS: Record<string, Words> = {
   },
   "user.roles_changed": { say: did("changed the roles of"), details: ({ fields }) => [...beforeAfter(roles(fields, "from"), roles(fields, "to")), ...detail("From", wordFrom(SOURCES, textIn(fields, "source")))] },
   "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")), nobody: "The script that restores an Admin" },
+  "user.teaching_changed": { say: ({ row, target }) => (row.actorId === row.targetId && row.actorId ? [" got what they teach by signing in"] : [" changed what ", target, " teaches"]), details: ({ fields }) => beforeAfter(teaches(fields, "from"), teaches(fields, "to")) },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
   "user.closed": {
     say: did("removed the account of"),
@@ -210,7 +242,8 @@ const WORDS: Record<string, Words> = {
       ...several("Organizations they were in", names.organizations, textsIn(fields, "organizations")),
     ],
   },
-  "invitation.created": { say: did("invited"), details: (about) => [...invitation(about), ...detail("Open until", timeIn(about.fields, "expiresAt")), ...detail("From", wordFrom(SOURCES, textIn(about.fields, "source")))] },
+  "invitation.changed": { say: did("changed what the invitation gives of"), details: (about) => [...detail("Role", roles(about.fields, "role")), ...beforeAfter(gives(about.fields, "from") ?? "Only the role", gives(about.fields, "to") ?? "Only the role")] },
+  "invitation.created": { say: did("invited"), details: (about) => [...invitation(about), ...detail("Also gives", gives(about.fields, "gives")), ...detail("Open until", timeIn(about.fields, "expiresAt")), ...detail("From", wordFrom(SOURCES, textIn(about.fields, "source")))] },
   "invitation.emailed": { say: did("emailed the invitation to"), details: invitation },
   "invitation.revoked": { say: did("revoked the invitation of"), details: invitation },
   "invitation.accepted": { say: did("accepted the invitation for"), details: (about) => [...invitation(about), ...detail("Signed in with", wordFrom(METHODS, textIn(about.fields, "method")))] },
@@ -219,16 +252,18 @@ const WORDS: Record<string, Words> = {
   "cohort.finished": { say: ({ target }) => [" made the fellows of ", target, " alumni"], details: ({ fields }) => [...detail("How many", numberIn(fields, "people")?.toString()), ...detail("Router keys paused", numberIn(fields, "keys")?.toString())] },
   "cohort.keys_paused": { say: ({ target }) => [" paused router keys of alumni of ", target], details: ({ fields }) => detail("Router keys paused", numberIn(fields, "keys")?.toString()) },
   "cohort.member_added": { say: ({ target }) => [" put ", target, " in a cohort"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
-  "cohort.member_removed": { say: ({ target }) => [" took ", target, " out of a cohort"], details: (about) => [...places(about), ...detail("Track", track(about.fields, "track")), ...detail("Was", roles(about.fields, "role"))] },
+  "cohort.member_removed": { say: ({ target }) => [" took ", target, " out of a cohort"], details: (about) => [...places(about), ...detail("Track", track(about.fields, "track")), ...detail("Track in fall", track(about.fields, "fall")), ...detail("Track in spring", track(about.fields, "spring")), ...detail("Was", roles(about.fields, "role"))] },
   "cohort.dropped": { say: ({ target }) => [" dropped ", target, " from a cohort"], details: (about) => [...places(about), ...detail("Router keys paused", numberIn(about.fields, "keys")?.toString())] },
   "cohort.drop_undone": { say: ({ target }) => [" took back that ", target, " was dropped"], details: places },
-  "cohort.track_changed": { say: did("changed the track of"), details: (about) => [...beforeAfter(track(about.fields, "from"), track(about.fields, "to")), ...places(about)] },
+  "cohort.track_changed": { say: did("changed the track of"), details: (about) => [...beforeAfter(track(about.fields, "from"), track(about.fields, "to")), ...semester(about), ...places(about)] },
   "cohort.partner_added": { say: ({ target }) => [" said that ", target, " works with a cohort"], details: places },
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
+  "homework.solution_imported": { say: did("saved another solution for"), details: version, nobody: "The homework import" },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
-  "homework.published": { say: did("published"), details: version, nobody: "The platform or someone whose account is gone" },
+  "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
+  "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
   "excuse.approved": { say: ({ target }) => [" excused ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "excuse.declined": { say: ({ target }) => [" didn't excuse ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },
@@ -243,13 +278,17 @@ const WORDS: Record<string, Words> = {
     nobody: SCRIPT,
   },
   "section.member_removed": { say: ({ target }) => [" took ", target, " out of a section"], details: (about) => [...section(about), ...detail("Was", sectionRole(about.fields, "role"))], nobody: SCRIPT },
-  "router_key.create_asked": { say: did("asked the router to make a key for"), details: newKey },
-  "router_key.created": { say: did("created a key for"), details: newKey },
+  "router_key.create_asked": { say: (about) => (isOwn(about) ? [" asked the router to make a key of their own"] : did("asked the router to make a key for")(about)), details: newKey },
+  "router_key.created": { say: (about) => (isOwn(about) ? [" made a key of their own"] : did("created a key for")(about)), details: newKey },
   "router_key.create_refused": { say: ({ target }) => [" couldn't create a key for ", target, ", because the router refused"], details: newKey },
   "team.created": { say: ({ fields }) => [" added the team ", teamIn(fields)], details: teamDetails },
   "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },
-  "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: places },
-  "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: places },
+  "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.partner_added": { say: ({ target, fields }) => [" linked ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.partner_removed": { say: ({ target, fields }) => [" ended the link of ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "router_key.environment_set": { say: ({ target }) => [" changed what a key of ", target, " is for"], details: ({ fields }) => [...beforeAfter(environment(fields, "from"), environment(fields, "to")), ...detail("Key's id", keyId(fields))] },
+  // From when a team's key was in one person's name too.
   "router_key.team_set": { say: ({ fields }) => (textIn(fields, "to") ? [" gave a key to the team ", textIn(fields, "to")!] : [" took a key off the team ", textIn(fields, "from") ?? "that had it"]), details: (about) => [...linked(about), ...(textIn(about.fields, "to") ? detail("Team before", textIn(about.fields, "from")) : [])] },
   "router_key.given": { say: did("linked a key to"), details: linked },
   "router_key.taken_off": { say: did("unlinked a key from"), details: linked },
@@ -267,14 +306,17 @@ const WORDS: Record<string, Words> = {
   "router_backend.change_asked": { say: did("asked the router to change"), details: accountSettings },
   "router_backend.changed": { say: did("changed"), details: accountSettings },
   "router_backend.change_refused": { say: ({ target }) => [" couldn't change ", target, ", because the router refused"], details: accountSettings },
-  "router_backend.uses_change_asked": { say: () => [" asked the router to change which account is used for what"], details: accountUses },
-  "router_backend.uses_changed": { say: () => [" changed which account is used for what"], details: accountUses },
-  "router_backend.uses_change_refused": { say: () => [" couldn't change which account is used for what, because the router refused"], details: accountUses },
-  "router_backend.key_change_asked": { say: did("asked the router to change the account of"), details: keyAccount },
-  "router_backend.key_changed": { say: did("changed the account of"), details: keyAccount },
-  "router_backend.key_change_refused": { say: ({ target }) => [" couldn't change the account of ", target, ", because the router refused"], details: keyAccount },
-  "router_backend.owner_added": { say: ({ target }) => [" made ", target, " an owner of a model account"], details: ofAccount },
-  "router_backend.owner_removed": { say: ({ target }) => [" removed ", target, " as an owner of a model account"], details: ofAccount },
+  "router_backend.uses_change_asked": { say: () => [" asked the router to change which backend is used for what"], details: accountUses },
+  "router_backend.uses_changed": { say: () => [" changed which backend is used for what"], details: accountUses },
+  "router_backend.uses_change_refused": { say: () => [" couldn't change which backend is used for what, because the router refused"], details: accountUses },
+  "router_backend.key_change_asked": { say: did("asked the router to change the backend of"), details: keyAccount },
+  "router_backend.key_changed": { say: did("changed the backend of"), details: keyAccount },
+  "router_backend.key_change_refused": { say: ({ target }) => [" couldn't change the backend of ", target, ", because the router refused"], details: keyAccount },
+  "router_backend.owner_added": { say: ({ target }) => [" made ", target, " an owner of a model backend"], details: ofAccount },
+  "router_backend.owner_removed": { say: ({ target }) => [" removed ", target, " as an owner of a model backend"], details: ofAccount },
+  "router_backend.owner_change_asked": { say: ({ target }) => [" asked the router to change the owner of ", target], details: newOwner },
+  "router_backend.owner_changed": { say: ({ target }) => [" changed the owner of ", target], details: newOwner },
+  "router_backend.owner_change_refused": { say: ({ target }) => [" couldn't change the owner of ", target, ", because the router refused"], details: newOwner },
   "router_backend.owner_limit_change_asked": { say: ({ target }) => [" asked the router to change the owner's limit of ", target], details: ownerLimit },
   "router_backend.owner_limit_changed": { say: ({ target }) => [" changed the owner's limit of ", target], details: ownerLimit },
   "router_backend.owner_limit_change_refused": { say: ({ target }) => [" couldn't change the owner's limit of ", target, ", because the router refused"], details: ownerLimit },
@@ -317,10 +359,12 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return names.sections.get(targetId) ?? "one that's gone";
     case "cohort":
       return names.cohorts.get(targetId) ?? "a cohort that's gone";
+    case "team":
+      return textIn(fields, "team") ? `the team ${textIn(fields, "team")}` : "a team";
     case "router_key":
       return notAKey(targetId) ? `the key ${targetId}` : "a key";
     case "router_backend":
-      return account(targetId) ? backendName({ id: targetId }) : "a model account";
+      return account(targetId) ? backendName({ id: targetId }) : "a model backend";
     default:
       // The id of something unknown could be anything, so only what kind of thing it is.
       return isName(targetType) && targetType !== "router_limits" && targetType !== "router_backends" ? `${/^[aeiou]/i.test(targetType) ? "an" : "a"} ${spaced(targetType)}` : "";
@@ -342,6 +386,7 @@ export function toAuditEntry(row: AuditRow, names: AuditNames): AuditEntry {
     parts: [who, ...parts],
     details: [...details, ...detail("Asked", asked && auditTime(asked))],
     outcome: isAsking(row.action) ? (names.outcomes.get(row.id) ?? "unknown") : null,
+    note: row.note ?? null,
   };
 }
 

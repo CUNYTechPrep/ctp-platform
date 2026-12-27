@@ -9,15 +9,17 @@ import { AppMap } from "@/components/homework/app-map";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { SharedNotice } from "@/components/homework/shared-notice";
+import { SolutionBox } from "@/components/homework/solution-box";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getRouter } from "@/lib/ai/classroom-router";
-import { allowedKinds } from "@/lib/homework/design-answers";
+import { ownType } from "@/lib/homework/diagram-types";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
 import { canStillChange, loadHelpers, loadProblem, progressOf } from "@/lib/homework/fellow";
 import { nextHint } from "@/lib/homework/hints";
 import { loadInterview } from "@/lib/homework/interviewer";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
+import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
 
 export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
@@ -32,15 +34,16 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, helpers, interview, hints, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, place, inSection, canWork }, db) => {
+  const { problem, helpers, interview, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
     const who = { place, userId, itemId: problem.itemId, now: new Date() };
     const interview = await loadInterview(db, { ...who, looking: !canWork }, router !== null);
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
-    const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place.cohortId, userId) : [];
-    return { problem, helpers, interview, hints, userId, sectionName: place.sectionName, inSection, canWork };
+    const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place, userId) : [];
+    const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
+    return { problem, helpers, interview, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
@@ -50,8 +53,10 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     <div className="grid min-w-0 content-start gap-6">
       <ProblemText>{problem.prompt}</ProblemText>
       {problem.appMap && <AppMap map={problem.appMap} />}
+      {solution && <SolutionBox {...solution} />}
     </div>
   );
+  const drawn = ownType(problem.diagrams);
   const besideAnswer = code !== null || problem.diagrams !== "NONE" || interview !== null;
   const answer = (
     <LatestAnswer
@@ -64,7 +69,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       updatedAt={work?.updatedAt.toISOString() ?? null}
       saveId={work?.saveId ?? null}
       mode={mode}
-      drawing={problem.diagrams === "NONE" ? null : { answers: work?.answers ?? [], kinds: allowedKinds(problem.diagrams) }}
+      drawing={drawn && { answers: work?.answers ?? [], type: drawn }}
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
       repo={problem.kind === "REPO"}

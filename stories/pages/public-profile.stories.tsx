@@ -16,7 +16,7 @@ const full = {
     { label: "Website", href: "https://example.org" },
     { label: "GitHub", href: "https://github.com/maya-okafor" },
   ],
-  cohorts: [{ key: "spring-2027", name: "Spring 2027 cohort", detail: "Fellow" }],
+  cohorts: [{ key: "c12", name: "C12", detail: "Fellow" }],
   organizations: [{ key: "partner-co", name: "Partner Co", detail: "Member" }],
   isOwner: false,
   badges: [],

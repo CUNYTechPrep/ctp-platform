@@ -1,10 +1,11 @@
-// Changes to a drawing of tables or of a system, one at a time. The page uses this to show a
+// Changes to a drawing, one at a time. The page uses this to show a
 // change before it goes in, and the server to check what Haiku sent.
 
 import { MAX_ARROWS, MAX_PIECES } from "./design-limits";
 import type { Diagram, DiagramKind } from "./diagram";
 import { placeAt } from "./diagram-grid";
 import { freshId } from "./fresh-id";
+import { applyToSequence } from "./sequence-changes";
 
 export const CHANGE_KINDS = ["add_table", "add_columns", "rename_table", "rename_column", "remove_table", "remove_columns", "set_primary_key", "remove_primary_key", "add_arrow", "remove_arrow"] as const;
 /** What a system has besides tables. */
@@ -12,8 +13,10 @@ export const PIECE_KINDS = ["box", "browser", "server", "database", "cache", "qu
 export type PieceKind = (typeof PIECE_KINDS)[number];
 /** A drawing of a system can have tables too. */
 export const SYSTEM_CHANGE_KINDS = [...CHANGE_KINDS, "add_piece", "change_kind", "rename_piece", "remove_piece"] as const;
+/** What a sequence can have. Its arrows go by their number, because the same one can be there twice. */
+export const SEQUENCE_CHANGE_KINDS = ["add_piece", "rename_piece", "remove_piece", "add_arrow", "change_arrow", "move_arrow", "remove_arrow"] as const;
 /** Every change has every field, because that's the shape Haiku fills in. What a kind doesn't use is empty. */
-export type TableChange = { do: (typeof SYSTEM_CHANGE_KINDS)[number]; /** The table or the piece it is about. */ table: string; columns: string[]; /** The new name, or where an arrow points. */ to: string; /** What an arrow says. */ label: string; /** The columns an arrow connects. */ from_column: string; to_column: string; /** Only for a system. */ piece?: PieceKind; both_ways?: boolean };
+export type TableChange = { do: (typeof SYSTEM_CHANGE_KINDS)[number] | (typeof SEQUENCE_CHANGE_KINDS)[number]; /** The table or the piece it is about. */ table: string; columns: string[]; /** The new name, or where an arrow points. */ to: string; /** What an arrow says. */ label: string; /** The columns an arrow connects. */ from_column: string; to_column: string; /** Only for a system. */ piece?: PieceKind; both_ways?: boolean; /** Only for a sequence: which arrow, from 1, or the place a new one gets. */ number?: number; /** The place it moves to. */ new_number?: number; /** An answer coming back. */ reply?: boolean };
 
 export const MAX_COLUMNS = 40;
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -29,7 +32,11 @@ function freePlace({ nodes }: Diagram): { x: number; y: number } {
 }
 
 /** The drawing with one change made, or null when that change can't be made to it. */
-export function applyChange(diagram: Diagram, { do: kind, table, columns, to, label, from_column, to_column, piece, both_ways }: TableChange): Diagram | null {
+export function applyChange(diagram: Diagram, change: TableChange): Diagram | null {
+  return diagram.type === "sequence" ? applyToSequence(diagram, change) : applyToPieces(diagram, change);
+}
+
+function applyToPieces(diagram: Diagram, { do: kind, table, columns, to, label, from_column, to_column, piece, both_ways }: TableChange): Diagram | null {
   const { nodes, edges } = diagram;
   if (kind === "add_table") {
     if (!table.trim() || findTable(diagram, table) || nodes.length >= MAX_PIECES) return null;
@@ -120,6 +127,8 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
       const left = edges.filter((edge) => edge.source !== from.id || edge.target !== target?.id || (from_column !== "" && !same(edge.sourceColumn ?? "", from_column)));
       return left.length < edges.length ? { nodes, edges: left } : null;
     }
+    default:
+      return null;
   }
 }
 
@@ -127,11 +136,17 @@ export function applyChange(diagram: Diagram, { do: kind, table, columns, to, la
 export const applyChanges = (diagram: Diagram, changes: readonly TableChange[]): Diagram => changes.reduce((now, change) => applyChange(now, change) ?? now, diagram);
 
 /** One change, as a line to read before it goes in. */
-export function changeToText({ do: kind, table, columns, to, label, from_column, to_column, piece, both_ways }: TableChange): string {
+export function changeToText({ do: kind, table, columns, to, label, from_column, to_column, piece, both_ways, number, new_number, reply }: TableChange): string {
   const list = columns.join(", ");
   const [start, end] = [from_column ? `${table}.${from_column}` : table, to_column ? `${to}.${to_column}` : to];
   const isA = piece?.replaceAll("-", " ") ?? "";
+  /** In a sequence, where an arrow can go back to where it starts. */
+  const which = `arrow${number === undefined ? "" : ` ${number}`}, from ${table} to ${same(table, to) ? "itself" : to}`;
   switch (kind) {
+    case "change_arrow":
+      return `Change ${which}: ${[...(label ? [`it says “${label}”`] : []), ...(reply ? ["it's a reply"] : [])].join(", and ")}`;
+    case "move_arrow":
+      return `Move ${which}. It's number ${new_number} then`;
     case "add_piece":
       return `Add ${table}${isA === "box" || same(isA, table) ? "" : ` (${isA})`}`;
     case "change_kind":
@@ -157,8 +172,10 @@ export function changeToText({ do: kind, table, columns, to, label, from_column,
     case "remove_columns":
       return `Remove from ${table}: ${list}`;
     case "add_arrow":
+      if (number !== undefined || reply || same(table, to)) return `Add ${reply ? "a reply" : "an arrow"} from ${table} to ${same(table, to) ? "itself" : to}${number === undefined ? "" : `, as number ${number}`}${label ? `: “${label}”` : ""}`;
       return `Add an arrow ${both_ways ? `both ways between ${start} and ${end}` : `from ${start} to ${end}`}${label ? `: “${label}”` : ""}`;
     case "remove_arrow":
+      if (number !== undefined) return `Remove ${which}`;
       return `Remove the arrow from ${start} to ${end}`;
   }
 }

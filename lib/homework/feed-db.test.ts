@@ -15,6 +15,7 @@ import { loadAgentLogs } from "./load-agent-logs";
 import { loadProblem } from "./fellow";
 import { loadReviewedWork } from "./review";
 import { saveSections, sectionsSchema } from "./sections";
+import { inSemester, twoSemesters, nowTeaches, teaches } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -49,7 +50,7 @@ const submit = async (slug: string, at: Date, status: "SUBMITTED" | "DRAFT" = "S
 const ask = (slug: string, status: ExcuseStatus, askedAt: Date, decidedAt: Date | null = null) => db.excuseRequest.create({ data: { userId: ids.ana!, itemId: items[slug]!.id, status, reason: "A private reason", askedAt, decidedAt } });
 
 beforeAll(async () => {
-  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
   const member = (name: string, role: "FELLOW" | "TA" | "INSTRUCTOR") => ({ github: `${name}-${RUN}`, role });
   await saveSections(
     db,
@@ -62,12 +63,12 @@ beforeAll(async () => {
     }),
   );
   for (const name of ["ana", "bo", "cy", "frita", "tuta", "teacher", "staff", "partner"]) {
-    ids[name] = (await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}`, role: name === "staff" ? "STAFF" : name === "partner" ? "EPL_PARTNER" : "FELLOW" } })).id;
+    ids[name] = (await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}`, role: name === "staff" ? "STAFF" : name === "partner" ? "EPL_PARTNER" : "FELLOW", ...(name === "frita" || name === "tuta" ? teaches("TA") : name === "teacher" ? teaches("INSTRUCTOR") : {}) } })).id;
     await viewer(name);
   }
   const add = async (slug: string, position: number, kind: HomeworkKind, section: string | null = null) => {
     const item = await db.homeworkItem.create({
-      data: { cohortId, sectionId: section && (await sectionId(section)), week: 1, position, slug, kind, sheetHeading: slug, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: day(1) } } },
+      data: { ...inSemester(cohortId), sectionId: section && (await sectionId(section)), week: 1, position, slug, kind, sheetHeading: slug, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: day(1) } } },
       include: { versions: true },
     });
     items[slug] = { id: item.id, versionId: item.versions[0]!.id };
@@ -143,13 +144,13 @@ describe("what's still to do", () => {
     await submit("code", day(3));
     await submit("design", day(3), "DRAFT");
     await ask("entry", "ASKED", day(3));
-    for (const reader of ["ana", "frita", "teacher"]) {
+    for (const reader of ["ana", "frita", "tuta", "teacher"]) {
       expect(await todo(reader, day(4))).toEqual(["design: started", "other: not-started", "friday-only: not-started"]);
       expect(await todo(reader)).toEqual(["design: past-due", "other: past-due", "friday-only: past-due"]);
       expect(await short(reader)).toEqual(["entry: excuse-asked", "code: turned-in"]);
     }
     expect((await feed("ana"))!.todo.map(({ startedLate }) => startedLate)).toEqual([true, false, false]);
-    for (const reader of ["bo", "cy", "tuta", "staff", "partner"]) expect(await todo(reader)).toBeNull();
+    for (const reader of ["bo", "cy", "staff", "partner"]) expect(await todo(reader)).toBeNull();
     expect(JSON.stringify(await feed("frita"))).not.toContain("What they wrote");
   });
 
@@ -160,7 +161,7 @@ describe("what's still to do", () => {
   });
 
   it("starts with what's due first, and ends with what has no date", async () => {
-    const later = await db.homeworkItem.create({ data: { cohortId, week: 2, position: 1, slug: "later", kind: "CODE", sheetHeading: "later", versions: { create: { number: 1, title: "later", prompt: "Say it", contentHash: "later", publishedAt: day(1) } } } });
+    const later = await db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 2, position: 1, slug: "later", kind: "CODE", sheetHeading: "later", versions: { create: { number: 1, title: "later", prompt: "Say it", contentHash: "later", publishedAt: day(1) } } } });
     try {
       expect((await feed("ana"))!.todo.at(-1)).toMatchObject({ title: "later", state: "not-started", at: null });
     } finally {
@@ -170,8 +171,10 @@ describe("what's still to do", () => {
 
   it("says nothing about homework that isn't open to them", async () => {
     const add = (slug: string, rest: { opensAfterId?: string; interviewPrep?: boolean }, publishedAt: Date | null) =>
-      db.homeworkItem.create({ data: { cohortId, week: 1, position: 9, slug, kind: "CODE", sheetHeading: slug, ...rest, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt } } } });
+      db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 1, position: 9, slug, kind: "CODE", sheetHeading: slug, ...rest, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt } } } });
     const added = [await add("part-2", { opensAfterId: items.code!.id }, day(1)), await add("prep", { interviewPrep: true }, day(1)), await add("draft", {}, null)];
+    // Without this it would go out with the class of week 1.
+    await db.homeworkDate.createMany({ data: (await db.section.findMany({ where: { cohortId }, select: { id: true } })).map(({ id }) => ({ sectionId: id, itemId: added[2]!.id, held: true })) });
     try {
       for (const reader of ["ana", "teacher"]) expect(await todo(reader)).toEqual(["code: past-due", "design: past-due", "entry: past-due", "other: past-due", "friday-only: past-due"]);
       await submit("code", day(3));
@@ -183,18 +186,18 @@ describe("what's still to do", () => {
 });
 
 describe("who gets it", () => {
-  it("is the fellow, their TA and the instructor, and nobody else", async () => {
+  it("is the fellow, the TAs of the track and the instructor, and nobody else", async () => {
     await submit("code", day(3));
     await submit("friday-only", day(3));
-    for (const reader of ["ana", "frita", "teacher"]) expect((await feed(reader))?.items).toHaveLength(2);
-    // Another fellow in the section, one in the other section, the other TA, platform staff and a partner.
-    for (const reader of ["bo", "cy", "tuta", "staff", "partner"]) expect(await feed(reader)).toBeNull();
+    for (const reader of ["ana", "frita", "tuta", "teacher"]) expect((await feed(reader))?.items).toHaveLength(2);
+    // Another fellow in the section, one in the other section, platform staff and a partner.
+    for (const reader of ["bo", "cy", "staff", "partner"]) expect(await feed(reader)).toBeNull();
   });
 
   it("tells their own people that nothing is turned in yet, and nobody else", async () => {
     expect(await feed("ana")).toMatchObject({ own: true, items: [] });
     expect(await feed("frita")).toMatchObject({ own: false, items: [] });
-    expect(await feed("tuta")).toBeNull();
+    expect(await feed("cy")).toBeNull();
   });
 
   it("isn't there for people who aren't fellows", async () => {
@@ -203,11 +206,13 @@ describe("who gets it", () => {
 
   it("isn't there for a fellow of an earlier cohort who is a TA now", async () => {
     await submit("code", day(3));
-    const next = await db.cohort.create({ data: { name: `feed-next-${RUN}`, slug: `feed-next-${RUN}`, season: "FALL", year: 2099 } });
-    await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `ana-${RUN}`, userId: ids.ana!, role: "TA" } } } });
+    const next = await db.cohort.create({ data: { name: `feed-next-${RUN}`, ...twoSemesters(`feed-next-${RUN}`) } });
+    await db.section.create({ data: { ...inSemester(next.id), name: "Friday", slug: "friday", members: { create: { githubLogin: `ana-${RUN}`, userId: ids.ana!, role: "TA" } } } });
+    await db.user.update({ where: { id: ids.ana! }, data: nowTeaches("TA") });
     try {
       for (const reader of ["ana", "teacher"]) expect(await feed(reader)).toBeNull();
     } finally {
+      await db.user.update({ where: { id: ids.ana! }, data: { extraRoles: [], teachingTracks: { delete: true } } });
       await db.cohort.delete({ where: { id: next.id } });
     }
   });
@@ -216,8 +221,8 @@ describe("who gets it", () => {
 it("shows someone who was their TA in an earlier cohort only what they can still open", async () => {
   await submit("code", day(3));
   await ask("entry", "ASKED", day(5));
-  const next = await db.cohort.create({ data: { name: `feed-later-${RUN}`, slug: `feed-later-${RUN}`, season: "FALL", year: 2099 } });
-  await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `frita-${RUN}`, userId: ids.frita!, role: "TA" } } } });
+  const next = await db.cohort.create({ data: { name: `feed-later-${RUN}`, ...twoSemesters(`feed-later-${RUN}`) } });
+  await db.section.create({ data: { ...inSemester(next.id), name: "Friday", slug: "friday", members: { create: { githubLogin: `frita-${RUN}`, userId: ids.frita!, role: "TA" } } } });
   try {
     expect(await short("frita")).toEqual(["code: turned-in"]);
     expect(await short("teacher")).toEqual(["entry: excuse-asked", "code: turned-in"]);
@@ -229,36 +234,35 @@ it("shows someone who was their TA in an earlier cohort only what they can still
 describe("after a fellow moves to the other section", () => {
   const move = async (to: string) => db.sectionMember.updateMany({ where: { userId: ids.ana! }, data: { sectionId: await sectionId(to) } });
 
-  it("goes along to the new TA, and the old one keeps only what was for their section", async () => {
+  it("stays readable for both TAs, and the fellow keeps what was for the old section", async () => {
     const code = await submit("code", day(3));
     const only = await submit("friday-only", day(2));
     await db.shareFlag.create({ data: { submissionId: only, note: "Nice." } });
     await move("tuesday");
     try {
-      expect(await short("tuta")).toEqual(["code: turned-in"]);
-      expect(await short("frita")).toEqual(["friday-only: turned-in"]);
-      expect(await short("teacher")).toEqual(["code: turned-in", "friday-only: turned-in"]);
+      for (const reader of ["tuta", "frita", "teacher"]) expect(await short(reader)).toEqual(["code: turned-in", "friday-only: turned-in"]);
       const own = (await feed("ana"))!.items;
       // Their week page doesn't have the old section's homework anymore, and they don't see its flag.
       expect(own.map(({ href, shared }) => [href, shared])).toEqual([["/homework/week/1/code", null], [`/homework/review/${only}`, null]]);
       const ana = await viewer("ana");
       expect(await loadProblem(db, ana.places[0]!, ids.ana!, 1, "friday-only")).toBeNull();
       expect(await loadReviewedWork(db, ana, only, NOW)).not.toBeNull();
-      expect(await loadReviewedWork(db, await viewer("frita"), code, NOW)).toBeNull();
+      expect(await loadReviewedWork(db, await viewer("frita"), code, NOW)).toMatchObject({ fellow: "ana", share: null });
     } finally {
       await move("friday");
     }
   });
 
-  it("gives the old TA nothing when there's nothing for their section, and has no link the fellow can't open", async () => {
+  it("gives the old TA what a TA of any section reads, and has no link the fellow can't open", async () => {
     await submit("code", day(3));
     await ask("friday-only", "ASKED", day(2));
     await move("tuesday");
     try {
       expect((await feed("ana"))!.items.map(({ href }) => href)).toEqual(["/homework/week/1/code", null]);
-      expect((await feed("frita"))!.items.map(({ href }) => href)).toEqual(["/homework/review?section=friday&week=1"]);
+      const forTheOldTa = async () => (await feed("frita"))!.items.map(({ href }) => href);
+      expect(await forTheOldTa()).toEqual([expect.stringMatching(/^\/homework\/review\/\w+$/), "/homework/review?section=friday&week=1"]);
       await db.excuseRequest.deleteMany({ where: { userId: ids.ana! } });
-      expect(await feed("frita")).toBeNull();
+      expect(await forTheOldTa()).toHaveLength(1);
     } finally {
       await move("friday");
     }
@@ -269,7 +273,7 @@ describe("after a fellow moves to the other section", () => {
     const own = (await logs("ana"))!;
     expect(own.userId).toBe(ids.ana);
     expect(own.homework.map(({ title }) => title).sort()).toEqual(["code", "design", "friday-only", "other"]);
-    expect(own.homework.find(({ title }) => title === "code")).toMatchObject({ itemId: items.code!.id, week: 1, href: "/homework/week/1/code", system: false });
+    expect(own.homework.find(({ title }) => title === "code")).toMatchObject({ itemId: items.code!.id, week: 1, href: "/homework/week/1/code", type: "tables" });
     expect(own.entry).toEqual({ title: "entry", href: "/homework/week/1/entry" });
     for (const reader of ["bo", "cy", "frita", "tuta", "teacher", "staff", "partner"]) expect(await logs(reader), reader).toBeNull();
   });

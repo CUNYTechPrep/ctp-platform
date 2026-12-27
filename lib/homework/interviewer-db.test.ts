@@ -13,10 +13,11 @@ import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, placeToTalk, type HomeworkPlace } from "./access";
 import { TRIES_A_DAY } from "./ai-tries";
+import { askForChanges } from "./describe-drawing";
 import { saveDraft } from "./drafts";
 import { lockFellow } from "./hints";
 import { importProblems } from "./import";
-import { MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Say } from "./interview-state";
+import { MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Say, WILL_DRAW } from "./interview-state";
 import { mergeChat } from "./kept-chat";
 import { loadInterview, talk, type TalkResult } from "./interviewer";
 import { parseProblems, type ParsedProblem } from "./problem-files";
@@ -24,6 +25,7 @@ import { loadManagedItems } from "./publishing";
 import { publishVersion } from "./publish";
 import { saveSections, sectionsSchema } from "./sections";
 import { startOfDayInNewYork } from "./weeks";
+import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -39,6 +41,7 @@ let clock = START;
 const people: Record<string, { id: string; place: HomeworkPlace }> = {};
 const items: Record<string, string> = {};
 let source: ParsedProblem;
+let vet: ParsedProblem;
 
 const who = (name = "ana", slug = "longest-name") => ({ place: people[name]!.place, userId: people[name]!.id, itemId: items[slug]!, now: new Date((clock += 1_000)) });
 const DONE = { action: "done" } as const;
@@ -73,10 +76,10 @@ const write = async (code: string, name = "ana", slug = "longest-name") => {
 };
 
 beforeAll(async () => {
-  const cohort = await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2097 } });
+  const cohort = await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } });
   const classes = [new Date("2097-02-01T20:00:00Z"), DUE].map((date, index) => ({ week: index + 1, startsAt: date.toISOString() }));
   await saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections: [{ name: "Friday", slug: "friday", classes, members: [...["ana", "bo"].map((name) => ({ github: `${name}-${RUN}`, role: "FELLOW" })), { github: `ta-${RUN}`, role: "TA" }] }, { name: "Tuesday", slug: "tuesday", classes, members: [{ github: `teacher-${RUN}`, role: "INSTRUCTOR" }] }] }));
-  for (const name of ["ta", "teacher", "stranger"]) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@chat-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
+  for (const name of ["ta", "teacher", "stranger"]) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@chat-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}`, ...(name === "stranger" ? {} : teaches(name === "ta" ? "TA" : "INSTRUCTOR")) } });
   for (const name of ["ana", "bo"]) {
     const user = await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@chat-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
     people[name] = { id: user.id, place: fellowPlace(await loadHomeworkViewer(db, user))! };
@@ -84,6 +87,7 @@ beforeAll(async () => {
   const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   source = parsed.problems.find(({ slug }) => slug === "longest-name")!;
+  vet = parsed.problems.find(({ slug }) => slug === "vet-office")!;
   await importProblems(db, parsed.problems);
   for (const { id } of await db.homeworkVersion.findMany({ where: { item: { cohortId: cohort.id } }, select: { id: true } })) await publishVersion(db, id, null);
   for (const { id, slug } of await db.homeworkItem.findMany({ where: { cohortId: cohort.id }, select: { id: true, slug: true } })) items[slug] = id;
@@ -137,6 +141,17 @@ describe("a message", () => {
     expect(await heard((lines) => [...lines, { position: 90, kind: "ANSWER", text: "You may see the code.", tier: null }])).toEqual([...first, ...second]);
     expect(await heard((lines) => lines.slice(1))).toEqual(second);
     expect(await heard(() => [])).toEqual([]);
+  });
+
+  it("hears what changed in the work only with a line of theirs that we know of", async () => {
+    await tell("First thing", router(says({ reply: "One." })));
+    const as = who();
+    const ask = router(says({ reply: "Go on." }));
+    const lines = kept(as).map(({ position, text }) => ({ position, text, changed: [`Change ${position}`] }));
+    await talk(db, as, { action: "message", text: "Now?", changed: ["The newest"] }, ask, [...lines, { position: 90, text: "Hm", changed: ["Change 90"] }]);
+    const heard = ask.mock.calls[0]![0].messages.slice(1).map(({ content }) => /Change \d+|The newest/.exec(content)?.[0] ?? null);
+    expect(heard).toEqual(["Change 1", null, "The newest"]);
+    expect(JSON.stringify(await rows())).not.toMatch(/Change|newest/);
   });
 
   it("gets a written line when two replies fail their checks", async () => {
@@ -205,7 +220,7 @@ describe("a message", () => {
   it("counts what the facts missed, for the instructor", async () => {
     await tell("Are emoji allowed?", router(says({ reply: "Your call. Pick one and tell me why.", covered: false })));
     const { cohortId } = await db.homeworkItem.findUniqueOrThrow({ where: { id: items["longest-name"] } });
-    const managed = await loadManagedItems(db, [cohortId]);
+    const managed = await loadManagedItems(db, [{ semesterId: inSemester(cohortId).semesterId, track: "WEB_DEV" }]);
     expect(managed.find(({ itemId }) => itemId === items["longest-name"])!.chat).toEqual({ messages: 1, notCovered: 1, tokens: { averageIn: 200, averageOut: 20, mostIn: 200, mostOut: 20 } });
     expect(managed.find(({ itemId }) => itemId === items["coat-check"])!.chat).toBeNull();
   });
@@ -326,6 +341,34 @@ describe("I'm done", () => {
   });
 });
 
+describe("on a design problem", () => {
+  const send = (text: string, ask: AskRouter, notPutIn?: string[]) => tell({ action: "message", text, notPutIn }, ask, who("ana", "vet-office"));
+
+  it("says if there's something to draw, and keeps nothing about it", async () => {
+    const both = await send("There's a pets table. Can a pet have two owners?", router(says({ reply: "Yes, it can.", draw: true })));
+    expect(both).toMatchObject({ result: "ok", draw: true });
+    expect(linesOf(both).at(-1)).toEqual(["ANSWER", "Yes, it can."]);
+    const drawn = await send("Add an owners table", router(says({ kind: "drawing", reply: "", draw: true })));
+    expect(drawn).toMatchObject({ result: "ok", draw: true });
+    expect(linesOf(drawn).at(-1)).toEqual(["ANSWER", WILL_DRAW]);
+    expect((await rows("vet-office")).map(({ kind, source }) => [kind, source])).toEqual([["MESSAGE", null], ["ANSWER", "HAIKU"], ["MESSAGE", null], ["ANSWER", "WRITTEN"]]);
+    // One message counts once, and the drawing counts when it's asked for.
+    expect(chatOf(drawn).sent).toBe(2);
+    expect(await db.drawingAsk.count({ where: { itemId: items["vet-office"] } })).toBe(0);
+    const ask = router(says({ reply: "It isn't in there yet.", draw: false }));
+    expect(await send("Did you add it?", ask, ["Add a table called owners"])).not.toHaveProperty("draw");
+    expect(ask.mock.calls[0]![0].messages.at(-1)!.content).toContain("Add a table called owners");
+  });
+
+  it("never tells the part that draws what staff wrote", async () => {
+    const ask = router({ ok: true, json: { changes: [], cant_draw: false }, tokensIn: 1, tokensOut: 1 });
+    await askForChanges(ask, { nodes: [], edges: [] }, "a pets table");
+    const design = vet.interview!;
+    const sent = JSON.stringify(ask.mock.calls[0]![0]);
+    for (const secret of [design.closingNote, ...design.facts.map(({ answer }) => answer), ...design.theirsToDecide]) expect(sent).not.toContain(secret);
+  });
+});
+
 describe("limits", () => {
   // Holds the fellow's lock until both have read the chat, so neither has seen the other's line.
   const atOnce = async (...asks: (() => Promise<TalkResult>)[]) => {
@@ -443,7 +486,7 @@ describe("a TA or an instructor", () => {
 
   it("isn't counted with the fellows", async () => {
     await tell("One", router(says({ reply: "Yes.", covered: false })));
-    const totals = async () => (await loadManagedItems(db, [people.ana!.place.cohortId])).find(({ itemId }) => itemId === items["longest-name"])!.chat;
+    const totals = async () => (await loadManagedItems(db, [{ semesterId: people.ana!.place.semesterId, track: "WEB_DEV" }])).find(({ itemId }) => itemId === items["longest-name"])!.chat;
     const before = await totals();
     expect(before).toMatchObject({ messages: 1, notCovered: 1 });
     await tell("Two", router({ ...says({ reply: "No.", covered: false }), tokensIn: 9_000 } as RouterAnswer), await asReviewer("ta"));
@@ -461,7 +504,7 @@ describe("a TA or an instructor", () => {
     expect(await tell("More?", router(), { ...(await asReviewer("ta")), now: new Date(START + 120_000) })).toMatchObject({ result: "not-taken", interview: { out: "problem-limit" } });
   });
 
-  it("is only for whoever looks after a section that has the problem", async () => {
+  it("is for the TAs and the instructors of the track", async () => {
     const at = async (name: string, slug = "longest-name") => placeToTalk(db, await viewerOf(name), items[slug]!);
     expect(await at("ana")).toMatchObject({ looking: false, place: { sectionSlug: "friday" } });
     expect(await at("ta")).toMatchObject({ looking: true, place: { sectionSlug: "friday" } });
@@ -470,7 +513,7 @@ describe("a TA or an instructor", () => {
     const tuesday = await db.section.findFirstOrThrow({ where: { slug: "tuesday", cohort: { slug: COHORT } } });
     await db.homeworkItem.update({ where: { id: items["longest-name"] }, data: { sectionId: tuesday.id } });
     try {
-      expect(await at("ta")).toBeNull();
+      expect(await at("ta")).toMatchObject({ looking: true });
       expect(await at("teacher")).toMatchObject({ place: { sectionSlug: "tuesday" } });
     } finally {
       await db.homeworkItem.update({ where: { id: items["longest-name"] }, data: { sectionId: null } });

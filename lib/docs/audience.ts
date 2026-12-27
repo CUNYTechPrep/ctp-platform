@@ -3,10 +3,11 @@
 // public repo, and a link to any of them opens for everyone who's signed in. So
 // nothing private goes in a help page.
 //
-// Each page names one audience in its `for` line. Only `program` is a lock too.
+// Each page names one audience in its `for` line. The pages for people who build
+// the platform are apart, in the development help (docs/help-pages.md).
 
 import type { SectionRole } from "../../generated/prisma/enums";
-import { inProgram, newestPlaces, type HomeworkViewer } from "../homework/access";
+import { newestPlaces, type HomeworkViewer } from "../homework/access";
 import type { Role } from "../roles";
 import { isOnStaff } from "../permissions";
 
@@ -22,8 +23,6 @@ export const AUDIENCES = [
   "partners",
   /** CTP staff, who invite people. */
   "staff",
-  /** Fellows, staff, TAs and instructors: the design system. The one audience whose pages are also closed to everyone else (app/docs). */
-  "program",
 ] as const;
 export type Audience = (typeof AUDIENCES)[number];
 
@@ -38,6 +37,5 @@ export function audiencesOf(roles: readonly Role[], viewer: HomeworkViewer): Rea
   if (places.size > 0) mine.add("homework");
   if (places.has("TA") || places.has("INSTRUCTOR")) mine.add("reviewers");
   if (places.has("INSTRUCTOR")) mine.add("instructors");
-  if (inProgram(roles, viewer)) mine.add("program");
   return mine;
 }

@@ -10,13 +10,14 @@
 import { createHash } from "node:crypto";
 
 import { signInNote } from "../admin/role-change";
-import { adminsOnly, mayGiveRole, PEOPLE_PERMISSIONS, SENDER, senderMayGive } from "../admin/scope";
+import { adminsOnly, GRANT, mayGiveRole, PEOPLE_PERMISSIONS, SENDER, senderMayGive } from "../admin/scope";
 import { loadWho, lockFor, NOT_STAFF_NOW, placePeople, writeRoles } from "../admin/roles";
 import type { Prisma } from "../../generated/prisma/client";
 import { canCombine } from "../auth/policy";
 import { hasAccount, type Db } from "../auth/store";
 import { can } from "../permissions";
 import { rolesOf } from "../roles";
+import { isTeachingRole } from "../teaching";
 import { accountsIn, type ImportRow } from "./import-rows";
 import { placementProblem } from "./placement";
 import { invitationExpiry, type ImportInput } from "./schema";
@@ -39,6 +40,7 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
   const cohortId = values.cohortId || null;
   const organizationId = values.organizationId || null;
 
+  if (isTeachingRole(role)) return { ok: false, status: 400, message: "Invite instructors and TAs one at a time, because each goes with a track." };
   const problem = await placementProblem(db, { role, cohortId, organizationId });
   if (problem) return { ok: false, status: 400, message: problem };
 
@@ -55,7 +57,7 @@ export async function importPeople(db: Db, input: { actorId: string; values: Imp
     const open = await tx.invitation.findMany({
       where: { email: { in: emails }, ...statusWhere("pending", now) },
       orderBy: { createdAt: "desc" },
-      select: { email: true, role: true, invitedBy: SENDER },
+      select: { email: true, ...GRANT, invitedBy: SENDER },
     });
     const guarded = can(who, "staff.manage") ? new Set<string>() : await adminsOnly(tx, [...accounts.values()].map(({ id }) => id), now);
     // Newest first, so the oldest one stays. That is the one a sign-in uses. One whose sender can't give that role now doesn't count.

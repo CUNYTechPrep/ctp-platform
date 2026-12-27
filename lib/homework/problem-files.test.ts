@@ -25,7 +25,7 @@ describe("the examples in this repo", () => {
     const result = parseProblem(example("01-longest-name"));
     expect(result).toMatchObject({
       ok: true,
-      problem: { cohortSlug: "spring-2027", week: 1, position: 1, slug: "longest-name", kind: "CODE", hintsOn: true, diagrams: "NONE", interview: { theirsToDecide: expect.any(Array) }, testParams: ["names"], starters: { python: { functionName: "longest_name" } } },
+      problem: { semesterSlug: "spring-2027", week: 1, position: 1, slug: "longest-name", kind: "CODE", hintsOn: true, diagrams: "NONE", interview: { theirsToDecide: expect.any(Array) }, testParams: ["names"], starters: { python: { functionName: "longest_name" } } },
     });
     if (result.ok) expect(result.problem.hints.map(({ tier }) => tier)).toEqual([1, 2, 3, 4]);
   });
@@ -42,10 +42,20 @@ describe("splitSettings", () => {
 });
 
 describe("mistakes that stop an import", () => {
-  it("a solution among the files", () => {
+  it("a file nobody knows", () => {
     const folder = example("01-longest-name");
-    folder.files["staff/solution.ts"] = "x";
-    expect(errorsOf(folder)).toEqual(["staff/solution.ts can't be imported. Solutions stay in the private repo."]);
+    folder.files["staff/answers.md"] = "x";
+    expect(errorsOf(folder)).toEqual(["staff/answers.md can't be imported."]);
+  });
+  it("a solution in the wrong place, too long, or repeated in what fellows read, and without quoting it", () => {
+    const writing = example("03-library-hold");
+    writing.files["staff/solution.py"] = "print(1)";
+    expect(errorsOf(writing)).toEqual([expect.stringContaining("staff/solution.md")]);
+    expect(edited("01-longest-name", "staff/solution.md", () => "x".repeat(40_001))).toEqual([expect.stringContaining("at most")]);
+    const line = "The loop is already there. Write the part that decides when `longest` changes.";
+    const errors = edited("01-longest-name", "staff/solution.md", () => `Start here.\n${line}`);
+    expect(errors).toEqual([expect.stringContaining("repeated")]);
+    expect(JSON.stringify(errors)).not.toContain(line);
   });
   it("a folder that doesn't match its settings", () => {
     expect(errorsOf({ ...example("01-longest-name"), folder: "spring-2027/week-04/02-longest-name" })).toHaveLength(2);

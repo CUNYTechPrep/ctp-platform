@@ -7,19 +7,25 @@ import { z } from "zod";
 import type { SectionRole } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import { gitHubProblem, type FindGitHubAccount, type GitHubAccount } from "../auth/github-account";
-import { LONG_WRITE } from "./long-write";
+import { trackFromSlug, type TrackName } from "../permissions";
+import { rolesOf } from "../roles";
+import { storedTeaching, TEACHING, type TeachingRole } from "../teaching";
+import { lockCohort, LONG_WRITE } from "./long-write";
+import { keepOut } from "./out";
 import { writeAudits, type AuditWrite } from "../admin/write-audit";
 
 const slug = z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes.");
 
-export const sectionsSchema = z
+const sectionsFile = z
   .object({
-    cohort: slug,
+    /** The address of a semester, like "c13-fall". Its homework folder has the same name. */
+    semester: slug,
     sections: z
       .array(
         z.object({
           name: z.string().min(1).max(120),
           slug,
+          track: z.enum(["web-dev", "data-science"]).default("web-dev"),
           classes: z.array(z.object({ week: z.number().int().min(1).max(20), startsAt: z.iso.datetime({ offset: true, error: "Write the time with its offset, like 2027-01-29T15:00:00-05:00." }) })).min(1),
           members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]), /** Also gets the small tasks. */ interviewPrep: z.boolean().optional() })),
         }),
@@ -50,6 +56,12 @@ export const sectionsSchema = z
     }
   });
 
+/** Older files call the semester `cohort`. */
+export const sectionsSchema = z.preprocess((file) => {
+  if (typeof file !== "object" || file === null || !("cohort" in file) || "semester" in file) return file;
+  const { cohort: semester, ...rest } = file;
+  return { semester, ...rest };
+}, sectionsFile);
 export type SectionsInput = z.infer<typeof sectionsSchema>;
 
 type SavedSection = { name: string; classSessions: { week: number; startsAt: Date }[]; members: { githubLogin: string; userId: string | null; role: SectionRole; interviewPrep: boolean }[] };
@@ -93,6 +105,9 @@ function sectionChanges(sectionId: string, before: SavedSection | null, after: S
  * A fellow who was dropped from the cohort keeps the place they had, which only lets them read their old work. They
  * don't get another one, and `dropped` has the logins of the ones who are in the file.
  *
+ * An instructor or a TA in the file gets the place, and it counts once staff gave them that role in the section's
+ * track. `withoutRole` has the ones who don't have it yet.
+ *
  * With `findGitHub`, each login is looked up once, and the place stays with that GitHub account from then on.
  * `lookedUp` has the new ones, so an instructor can see that they're the right people. Without it, as for
  * made-up people, a place goes by the login.
@@ -100,14 +115,18 @@ function sectionChanges(sectionId: string, before: SavedSection | null, after: S
 export async function saveSections(
   db: Db,
   input: SectionsInput,
-  { mayRemove, findGitHub }: { mayRemove?: readonly string[]; findGitHub?: FindGitHubAccount } = {},
-): Promise<{ ok: true; leftOut: string[]; dropped: string[]; lookedUp: GitHubAccount[] } | { ok: false; message: string }> {
-  const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
-  if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
+  { mayRemove, findGitHub, now = new Date() }: { mayRemove?: readonly string[]; findGitHub?: FindGitHubAccount; now?: Date } = {},
+): Promise<{ ok: true; leftOut: string[]; dropped: string[]; lookedUp: GitHubAccount[]; withoutRole: { login: string; role: TeachingRole; track: TrackName }[] } | { ok: false; message: string }> {
+  const semester = await db.semester.findUnique({ where: { slug: input.semester }, select: { id: true, cohortId: true } });
+  if (!semester) return { ok: false, message: `There's no semester called ${input.semester}.` };
+  // Its homework, and who reads its fellows' work, go by the track.
+  const saved = await db.section.findMany({ where: { semesterId: semester.id }, select: { slug: true, track: true } });
+  const moved = input.sections.find(({ slug: name, track }) => saved.some((each) => each.slug === name && each.track !== trackFromSlug(track)));
+  if (moved) return { ok: false, message: `${moved.slug} has another track already, and a section keeps its track. Give this one another slug.` };
   const fellows = input.sections.flatMap(({ members }) => members.filter(({ role }) => role === "FELLOW").map(({ github }) => github));
   const logins = [...new Set(input.sections.flatMap(({ members }) => members.map(({ github }) => github)))];
   const known = await db.sectionMember.findMany({
-    where: { githubLogin: { in: logins }, section: { cohortId: cohort.id } },
+    where: { githubLogin: { in: logins }, section: { semesterId: semester.id } },
     select: { githubLogin: true, githubId: true, user: { select: { accounts: { where: { providerId: "github" }, select: { accountId: true } } } } },
   });
   // Whoever is connected already has shown which GitHub account is theirs.
@@ -127,7 +146,7 @@ export async function saveSections(
   const twice = logins.find((login, index) => githubIds.has(login) && logins.findIndex((other) => githubIds.get(other) === githubIds.get(login)) !== index);
   if (twice) return { ok: false, message: `${logins.find((other) => githubIds.get(other) === githubIds.get(twice))} and ${twice} are the same GitHub account. Keep the login it has now.` };
   const elsewhere = await db.sectionMember.findFirst({
-    where: { OR: [{ githubLogin: { in: fellows } }, { githubId: { in: fellows.flatMap((login) => githubIds.get(login) ?? []) } }], role: "FELLOW", section: { cohortId: cohort.id, slug: { notIn: input.sections.map(({ slug: name }) => name) } } },
+    where: { OR: [{ githubLogin: { in: fellows } }, { githubId: { in: fellows.flatMap((login) => githubIds.get(login) ?? []) } }], role: "FELLOW", section: { semesterId: semester.id, slug: { notIn: input.sections.map(({ slug: name }) => name) } } },
     select: { githubLogin: true, section: { select: { slug: true } } },
   });
   if (elsewhere) return { ok: false, message: `${elsewhere.githubLogin} is already a fellow in ${elsewhere.section.slug}. Put that section in the file too.` };
@@ -142,19 +161,29 @@ export async function saveSections(
     return users.find(({ githubLogin, accounts }) => (githubId ? accounts.some(({ accountId }) => accountId === githubId) : githubLogin === login));
   };
   const leftOut = logins.filter((login) => userOf(login)?.status === "CLOSED");
-  const droppedIds = (await db.cohortMembership.findMany({ where: { cohortId: cohort.id, droppedAt: { not: null } }, select: { userId: true } })).map(({ userId }) => userId);
+  const droppedIds = (await db.cohortMembership.findMany({ where: { cohortId: semester.cohortId, droppedAt: { not: null } }, select: { userId: true } })).map(({ userId }) => userId);
   const isDropped = ({ github, role }: { github: string; role: SectionRole }) => role === "FELLOW" && droppedIds.includes(userOf(github)?.id ?? "");
+  const teachers = await db.user.findMany({ where: { id: { in: users.map(({ id }) => id) } }, select: { id: true, role: true, extraRoles: true, teachingTracks: TEACHING } });
+  const lacks = ({ github, role }: { github: string; role: SectionRole }, track: TrackName) => {
+    const user = teachers.find(({ id }) => id === userOf(github)?.id);
+    return role !== "FELLOW" && !(user && storedTeaching(rolesOf(user), user.teachingTracks)[role].includes(track));
+  };
+  const withoutRole = input.sections.flatMap(({ track, members }) => members.filter((member) => !leftOut.includes(member.github) && lacks(member, trackFromSlug(track)!)).map(({ github, role }) => ({ login: github, role: role as TeachingRole, track: trackFromSlug(track)! })));
   const dropped = input.sections.flatMap(({ members }) => members.filter(isDropped).map(({ github }) => github));
   await db.$transaction(async (tx) => {
+    // The dates say what homework is out, so an import or someone who publishes waits.
+    await lockCohort(tx, semester.cohortId);
     const changes: AuditWrite[] = [];
-    for (const { name, slug: sectionSlug, classes, members: inFile } of input.sections) {
+    for (const { name, slug: sectionSlug, track: trackSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter((member) => !leftOut.includes(member.github) && !isDropped(member));
-      const before = await tx.section.findUnique({ where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
+      const before = await tx.section.findUnique({ where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
       const section = await tx.section.upsert({
-        where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } },
+        where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } },
         update: { name },
-        create: { cohortId: cohort.id, slug: sectionSlug, name },
+        create: { cohortId: semester.cohortId, semesterId: semester.id, slug: sectionSlug, name, track: trackFromSlug(trackSlug)! },
       });
+      // Homework that went out with a class stays out when that class gets another date.
+      if (before) await keepOut(tx, { semesterId: semester.id, track: trackFromSlug(trackSlug)!, sectionId: section.id }, now);
       await tx.classSession.deleteMany({ where: { sectionId: section.id, week: { notIn: classes.map(({ week }) => week) } } });
       for (const { week, startsAt } of classes) {
         await tx.classSession.upsert({ where: { sectionId_week: { sectionId: section.id, week } }, update: { startsAt }, create: { sectionId: section.id, week, startsAt } });
@@ -169,5 +198,5 @@ export async function saveSections(
     }
     if (changes.length > 0) await writeAudits(tx, changes);
   }, LONG_WRITE);
-  return { ok: true, leftOut, dropped, lookedUp };
+  return { ok: true, leftOut, dropped, lookedUp, withoutRole };
 }

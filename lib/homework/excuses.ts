@@ -3,8 +3,9 @@
 // two and the fellow read it. Nothing here goes to Claude.
 
 import type { Db } from "../auth/store";
-import { canReadSubmission, type HomeworkPlace, type HomeworkViewer } from "./access";
+import { canAnswerFor, type HomeworkPlace, type HomeworkViewer } from "./access";
 import { openTo } from "./fellow";
+import { loadOut } from "./out";
 import { lockFellow } from "./hints";
 import { writeAudit } from "../admin/write-audit";
 
@@ -18,7 +19,8 @@ export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, rea
   return db.$transaction(async (tx) => {
     // Turning in takes the same lock, so a reason can't be left on work that's in.
     await lockFellow(tx, userId);
-    const item = await tx.homeworkItem.findFirst({ where: { ...openTo(place, userId), id: itemId }, select: { submissions: { where: { userId }, select: { status: true } } } });
+    const out = await loadOut(tx, place, now, { id: itemId });
+    const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId }] }, select: { submissions: { where: { userId }, select: { status: true } } } });
     if (!item) return "missing";
     if (item.submissions[0]?.status === "SUBMITTED") return "turned-in";
     const asked = { reason, status: "ASKED", askedAt: now, decidedById: null, decidedAt: null } as const;
@@ -44,18 +46,18 @@ export async function settleExcuse(tx: Pick<Db, "excuseRequest">, { userId, item
 }
 
 /**
- * Says yes or no. Whoever may read the work may answer, but not for themselves.
+ * Says yes or no. A TA answers in their own section and an instructor in all of them, but not for themselves.
  * `askedAt` is from the request they read. When the fellow asked again since,
  * with another reason, that's "changed" and nothing is answered.
  */
 export async function answerExcuse(db: Db, viewer: HomeworkViewer, id: string, { approve, askedAt }: { approve: boolean; askedAt: Date }, now: Date): Promise<"answered" | "changed" | "missing"> {
   const request = await db.excuseRequest.findUnique({
     where: { id },
-    select: { userId: true, itemId: true, item: { select: { cohortId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
+    select: { userId: true, itemId: true, item: { select: { semesterId: true, track: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, semesterId: true, track: true } } } } } } },
   });
   if (!request || request.userId === viewer.userId || request.user.status === "CLOSED") return "missing";
   const { item, user } = request;
-  if (!canReadSubmission(viewer, { userId: request.userId, authorClosed: false, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
+  if (!canAnswerFor(viewer, { ...item, userId: request.userId, authorClosed: false, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
   return db.$transaction(async (tx) => {
     // Two people can answer at once. The second waits here, and then its record says what the first did.
     await tx.$queryRaw`SELECT id FROM excuse_requests WHERE id = ${id} FOR UPDATE`;

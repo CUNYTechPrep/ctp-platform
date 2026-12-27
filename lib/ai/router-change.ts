@@ -9,8 +9,8 @@ import { backendName, type Fit } from "./backends";
 import type { Router } from "./create-router-key";
 import { writeAudit } from "../admin/write-audit";
 
-export type Refused = { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true };
-export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[] } | Refused;
+export type Refused = { ok: false; status: 403 | 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true };
+export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[]; /** Whose keys don't use the backend anymore, after a new owner. */ stops?: string[] } | Refused;
 
 /** The list of keys is the address in the settings, and the rest is next to it. */
 export const nextToKeys = (router: Router | null, name: "limits" | "backends" | "usage") => (router && /\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, `/${name}`) : null);
@@ -41,7 +41,7 @@ export type Change = {
   address: string;
   body: Prisma.InputJsonObject;
   /** For the audit log. */
-  audit: { actorId: string; targetType: string; targetId: string; metadata: Prisma.InputJsonObject };
+  audit: { actorId: string; targetType: string; targetId: string; metadata: Prisma.InputJsonObject; /** Why. It's on the first entry only, and the router doesn't get it. */ note?: string };
   actions: { asked: string; changed: string; refused: string };
   problems: { 400: string; 404?: string };
   /** Throws when the answer isn't the one for this change. */
@@ -80,8 +80,8 @@ export async function checkChange(router: Router, { address, body, problems }: P
  * What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
  */
 export async function makeChange(db: Db, router: Router, { address, body, audit, actions, problems, check }: Change, fetcher: typeof fetch): Promise<SaveResult> {
-  const { metadata, ...who } = audit;
-  const write = (action: string, more: { asked?: string } = {}) => writeAudit(db, { ...who, action, metadata: { ...metadata, ...more } });
+  const { metadata, note, ...who } = audit;
+  const write = (action: string, more: { asked?: string } = {}) => writeAudit(db, { ...who, action, metadata: { ...metadata, ...more }, ...(more.asked ? {} : { note }) });
   let asked: string;
   try {
     asked = (await write(actions.asked)).id;

@@ -2,9 +2,8 @@
 
 The CTP design system is shadcn/ui on Tailwind v4, with CTP colour tokens and
 three bundled fonts. The look is called Five Boroughs Line. It's in
-the help pages, from `/docs/design-system`: every component with what it's for and its
-live examples. Those pages are only for fellows, staff, TAs and instructors
-(`requireProgram` in `lib/auth/program.ts`).
+the [development help](help-pages.md#development-help), at `/dev-help/design`: every component with what it's for and its
+live examples. A deployed platform doesn't have those pages, so run it on your own computer to see them.
 
 ## Where things live
 
@@ -18,17 +17,17 @@ live examples. Those pages are only for fellows, staff, TAs and instructors
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
 | `components.json` | shadcn configuration (new-york style, RSC, Tailwind v4 CSS variables, lucide icons) |
 | `scripts/check-contrast.mjs` | Contrast check for the tokens in `globals.css` (`pnpm check:contrast`) |
-| `content/docs/design-*.mdx` | The pages: what each component is for, with `<Stories of="button" />` under it |
-| `components/docs/story-examples.tsx` | Shows the stories on those pages |
+| `content/dev-help/design/*.mdx` | The pages: what each component is for, with `<Stories of="button" />` under it |
+| `components/dev-help/story-examples.tsx` | Shows the stories on those pages |
 | `app/design-system/code-runner/` | The code runner, to try it and to check a browser |
 
 ## Adding a component to the pages
 
 1. Write its stories, beside the component ([storybook.md](storybook.md)).
-2. In the `design-*.mdx` page for its folder, add a heading, a few lines on what it's for and when
+2. In the page for its folder in `content/dev-help/design`, add a heading, a few lines on what it's for and when
    not to use it, and `<Stories of="its-file-name" />`. A test fails until it's there.
 3. If the component saves something, asks the platform for something or signs people out, leave it
-   out in `components/docs/story-examples.tsx` instead. The same test finds those.
+   out in `components/dev-help/story-examples.tsx` instead. The same test finds those.
 
 What to know about the examples:
 
@@ -140,4 +139,5 @@ component to diff against upstream.
 - **Roles use `lib/roles.ts`.** It has to match the Prisma `Role` enum, and `lib/roles.test.ts` checks that.
 - **Icons:** lucide-react. Mark decorative icons `aria-hidden="true"`. Give icon-only buttons an `aria-label`.
 - **Overlays:** dialog, sheet, dropdown and tooltip are shadcn primitives. Sheet and Dialog content need a title, even a visually hidden one.
+- **Work pages have the same sides.** What they read or talk to (the problem, the chat) is on the left and what they make (code, a drawing) is on the right. On a phone the left side comes first. The order in the page is the same, for the keyboard and screen readers.
 - **Toasts:** Sonner, through `components/ui/sonner.tsx` and the `Toaster` in the root layout.

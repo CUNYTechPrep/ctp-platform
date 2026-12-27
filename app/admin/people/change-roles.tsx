@@ -3,12 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { saysWhy } from "@/lib/admin/audit-note";
 import { roleChangeProblem, sameRoles, signInNote, STAFF_NOTE } from "@/lib/admin/role-change";
 import { ROLES, ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
+import { isTeachingRole } from "@/lib/teaching";
 
 import { saveRoles } from "./save-roles";
 import { askWhatGoes, TakeOffStaff } from "./take-off-staff";
@@ -27,6 +30,7 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
   const [asking, setAsking] = useState(false);
   const [leaving, setLeaving] = useState<Awaited<ReturnType<typeof askWhatGoes>>>(null);
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState("");
 
   const same = sameRoles(from, to);
   const problem = roleChangeProblem({ from, to, isSelf });
@@ -36,7 +40,7 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
 
   async function save() {
     setBusy(true);
-    const result = await saveRoles({ userId: id, from, to }, to.length === 1 ? `${name} is ${ROLE_LABELS[to[0]!]} now` : `${name} has these roles now: ${rolesInWords(to)}`);
+    const result = await saveRoles({ userId: id, from, to, ...(becomesStaff ? { note: why } : {}) }, to.length === 1 ? `${name} is ${ROLE_LABELS[to[0]!]} now` : `${name} has these roles now: ${rolesInWords(to)}`);
     setBusy(false);
     if (result === "failed") return;
     done();
@@ -63,6 +67,7 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
           setTo([...from]);
           setAsking(false);
           setLeaving(null);
+          setWhy("");
         }
         setOpen(next);
       }}
@@ -85,11 +90,12 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
             </DialogHeader>
             {becomesStaff ? <p className="text-sm">{STAFF_NOTE}</p> : null}
             {note ? <p className="text-sm">{note}</p> : null}
+            {becomesStaff ? <WhyBox value={why} onChange={setWhy} needed disabled={busy} /> : null}
             <DialogFooter className="gap-2">
               <Button variant="ghost" onClick={() => setAsking(false)} disabled={busy}>
                 Go back
               </Button>
-              <Button onClick={() => void save()} disabled={busy}>
+              <Button onClick={() => void save()} disabled={busy || !saysWhy(why, becomesStaff)}>
                 {busy ? "Saving..." : becomesStaff ? "Make them staff" : "Change roles"}
               </Button>
             </DialogFooter>
@@ -101,7 +107,7 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
               <DialogDescription>They can open whatever any of their roles allows. A change counts from the next page they open.</DialogDescription>
             </DialogHeader>
             <ul className="flex flex-col gap-3">
-              {ROLES.map((role) => (
+              {ROLES.filter((role) => !isTeachingRole(role)).map((role) => (
                 <li key={role} className="flex items-center gap-3">
                   <Checkbox
                     id={`role-${id}-${role}`}
@@ -114,6 +120,7 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
                 </li>
               ))}
             </ul>
+            {from.some(isTeachingRole) ? <p className="text-sm text-muted-foreground">Instructor and TA are under Teaching.</p> : null}
             {isSelf && from.includes("STAFF") ? <p className="text-sm text-muted-foreground">Only someone else on staff can take your Staff role away.</p> : null}
             <p role="status" className="text-sm text-destructive empty:hidden">
               {problem}

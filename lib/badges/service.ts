@@ -1,11 +1,17 @@
 // Giving badges and taking them away. The route checks that it's staff who asks.
 
+import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import { tracksIn } from "../admin/scope";
 import { isGoingOn } from "../going-on";
+import { PLACE_TRACKS, trackGroups, tracksOf } from "../semesters";
+import { managesFellow, type Manager } from "../admin/managers";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 import { writeAudit } from "../admin/write-audit";
+import { NO_NAME } from "../profiles/name";
+import { loadEntrySemesters, loadStandings, type EntrySemester, type Standings } from "./advocacy";
+import type { BadgeFilters } from "./filters";
+import { countEntries, type EntryWeek } from "./standing";
 
 export const BADGES_PAGE_SIZE = 50;
 
@@ -16,7 +22,7 @@ export type ChangeResult = { ok: true } | { ok: false; status: 404 | 409; messag
 const CHANGED_MEANWHILE = "Their badges changed since you opened this page. It shows the latest now, so look again.";
 
 /** Makes one change and writes it to the audit log, or does neither. */
-export async function changeBadge(db: Db, { actorId, userId, change }: { actorId: string; userId: string; change: BadgeChange }): Promise<ChangeResult> {
+export async function changeBadge(db: Db, { actorId, userId, change, note }: { actorId: string; userId: string; change: BadgeChange; note?: string }): Promise<ChangeResult> {
   return db.$transaction(async (tx): Promise<ChangeResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     // The audit row needs the actor's row too, so both are locked, in the order lib/admin/roles.ts does it.
@@ -45,6 +51,7 @@ export async function changeBadge(db: Db, { actorId, userId, change }: { actorId
       targetType: "user",
       targetId: userId,
       metadata: change.kind === "LEVEL" ? { badge: kind, from: levelLabel(change.from), to: levelLabel(change.to) } : { badge: kind },
+      note,
     });
     return { ok: true };
   });
@@ -76,26 +83,79 @@ async function showFirstLevel(db: Db, userId: string, shown: boolean): Promise<b
   });
 }
 
-/** Every fellow, and whoever still has a badge from when they were one, by name. */
-export async function listBadgeHolders(db: Db, { q, page: asked = 1, now = new Date() }: { q?: string; page?: number; now?: Date }) {
-  const page = Math.max(1, asked);
-  const where = {
-    OR: [{ ...hasRole("FELLOW"), status: "ACTIVE" as const }, { badges: { some: { OR: [{ level: null }, { level: { gt: 1 } }] } } }],
-    ...(q ? { AND: { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] } } : {}),
-  };
-  const [total, rows] = await Promise.all([
-    db.user.count({ where }),
-    db.user.findMany({
-      where,
-      orderBy: [{ name: "asc" }, { id: "asc" }],
-      skip: (page - 1) * BADGES_PAGE_SIZE,
-      take: BADGES_PAGE_SIZE,
-      select: { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: [{ cohort: { year: "asc" } }, { cohort: { season: "asc" } }], select: { role: true, track: true, cohort: { select: { name: true, endsOn: true } } } } },
-    }),
-  ]);
+/** Who asks, and for which list. `taught` is for only the fellows they manage as an instructor. */
+type Asking = { filters?: Partial<BadgeFilters>; now?: Date; manager: Manager; taught?: boolean };
+
+/** Every fellow, and whoever still has a badge from when they were one. */
+const holders = (manager: Manager, taught: boolean) =>
+  ({
+    OR: [{ ...hasRole("FELLOW"), status: "ACTIVE" }, { badges: { some: { OR: [{ level: null }, { level: { gt: 1 } }] } } }],
+    AND: taught ? [{ cohortMemberships: { some: { role: "FELLOW", droppedAt: null, OR: manager.teaches.map(({ cohortId, semesterId, track }) => ({ cohortId, tracks: { some: { semesterId, track } } })) } } }] : [],
+  }) satisfies Prisma.UserWhereInput;
+
+function filtered({ filters: { q, section, missing } = {}, manager, taught = false }: Asking, standings: Standings, now: Date): Prisma.UserWhereInput {
+  const inSection = [...standings.of].filter(([, one]) => (!section || one.section.id === section) && (!missing || countEntries(one.weeks, now).missing > 0)).map(([id]) => id);
   return {
-    total,
-    page,
-    rows: rows.map(({ badges, cohortMemberships, role, extraRoles, ...person }) => ({ ...person, roles: rolesOf({ role, extraRoles }), badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name), tracks: tracksIn(cohortMemberships.filter(({ role: as, cohort }) => as === "FELLOW" && isGoingOn(cohort, now))) })),
+    AND: [
+      holders(manager, taught),
+      ...(section || missing ? [{ id: { in: inSection } }] : []),
+      ...(q ? [{ OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] }] : []),
+    ],
   };
+}
+const BY_NAME = [{ name: "asc" as const }, { id: "asc" as const }];
+const PLACES = { orderBy: [{ cohort: { startsOn: "asc" } }, { cohort: { createdAt: "asc" } }], select: { role: true, cohortId: true, tracks: PLACE_TRACKS.tracks, cohort: { select: { name: true, endsOn: true, semesters: PLACE_TRACKS.cohort.select.semesters } } } } satisfies Prisma.User$cohortMembershipsArgs;
+const HOLDER = { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: PLACES } satisfies Prisma.UserSelect;
+
+function toHolder({ badges, cohortMemberships, role, extraRoles, ...person }: Prisma.UserGetPayload<{ select: typeof HOLDER }>, manager: Manager, standings: Standings, now: Date) {
+  // The cohort is read a moment after the place, so one that was just deleted is missing.
+  const there = cohortMemberships.filter(({ cohort }) => cohort);
+  const places = there.filter(({ role: as, cohort }) => as === "FELLOW" && isGoingOn(cohort, now));
+  const standing = standings.of.get(person.id);
+  return {
+    ...person,
+    roles: rolesOf({ role, extraRoles }),
+    badges: badgesFrom(badges),
+    cohorts: there.map(({ cohort }) => cohort.name),
+    tracks: tracksOf(trackGroups(places, now)),
+    /** Whoever looks may change their badges, and read their entries. */
+    mine: managesFellow(manager, places, now),
+    /** Null for someone without a section this semester, or whose entries aren't theirs to read. */
+    entries: standing ? { ...countEntries(standing.weeks, now), section: standing.section.name, last: standing.last } : null,
+  };
+}
+export type BadgeHolder = ReturnType<typeof toHolder>;
+
+/** One page of them, by name. */
+export async function listBadgeHolders(db: Db, { page: asked = 1, ...asking }: Asking & { page?: number }) {
+  const { manager, now = new Date() } = asking;
+  const page = Math.max(1, asked);
+  const standings = await loadStandings(db, manager, now);
+  const where = filtered(asking, standings, now);
+  const [total, rows] = await Promise.all([db.user.count({ where }), db.user.findMany({ where, orderBy: BY_NAME, skip: (page - 1) * BADGES_PAGE_SIZE, take: BADGES_PAGE_SIZE, select: HOLDER })]);
+  return { total, page, sections: standings.sections, rows: rows.map((row) => toHolder(row, manager, standings, now)) };
+}
+
+type Neighbour = { id: string; name: string } | null;
+export type FellowToRead = BadgeHolder & { weeks: EntryWeek[]; semesters: EntrySemester[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
+
+/** One fellow with their entries. Null for a closed account, and for anyone whose badges the reader can't change. */
+export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): Promise<FellowToRead | null> {
+  const { manager, taught = false, now = new Date() } = asking;
+  const row = await db.user.findFirst({ where: { AND: [holders(manager, taught), { id: userId, status: { not: "CLOSED" } }] }, select: HOLDER });
+  if (!row) return null;
+  const standings = await loadStandings(db, manager, now);
+  const person = toHolder(row, manager, standings, now);
+  if (!person.mine) return null;
+  const [semesters, list] = await Promise.all([
+    loadEntrySemesters(db, manager, person, now),
+    db.user.findMany({ where: { AND: [filtered(asking, standings, now), { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
+  ]);
+  const others = list.filter((one) => one.id === userId || toHolder(one, manager, standings, now).mine);
+  const at = others.findIndex(({ id }) => id === userId);
+  const neighbour = (index: number): Neighbour => {
+    const one = at === -1 ? undefined : others[index];
+    return one ? { id: one.id, name: one.name.trim() || one.githubLogin || NO_NAME } : null;
+  };
+  return { ...person, weeks: standings.of.get(userId)?.weeks ?? [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }

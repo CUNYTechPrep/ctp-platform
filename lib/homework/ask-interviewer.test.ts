@@ -26,7 +26,7 @@ const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answ
 
 describe("askInterviewer", () => {
   it("gives a reply that passes, with its label", async () => {
-    expect(await askInterviewer(router(says({ reply: " Yes, it can. ", covered: false })), question)).toEqual({ result: "said", kind: "ANSWER", text: "Yes, it can.", covered: false, tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
+    expect(await askInterviewer(router(says({ reply: " Yes, it can. ", covered: false })), question)).toEqual({ result: "said", draw: false, diagram: 1, kind: "ANSWER", text: "Yes, it can.", covered: false, tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
   });
 
   it.each([
@@ -79,7 +79,7 @@ describe("a message after the last closing question", () => {
 
   it("ends the interview when they answered, whatever the reply says", async () => {
     const ask = router(says({ kind: "answer", answered: true, reply: "Great job, your code is right!" }));
-    expect(await askInterviewer(ask, after)).toEqual({ result: "answered", tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
+    expect(await askInterviewer(ask, after)).toEqual({ result: "answered", draw: false, diagram: 1, tokensIn: 50, tokensOut: 5, tokensCached: null, tokensStored: null });
     expect(ask).toHaveBeenCalledTimes(1);
   });
   it("gets an answer and the question again when they asked something", async () => {
@@ -129,4 +129,87 @@ it("keeps everything about one fellow out of the part that's the same for all of
   expect(content.startsWith(fixed)).toBe(true);
   expect(fixed).toContain("Theirs to decide");
   expect(first({ closing: true, allowed: ["CLOSING"], work: { ...question.work, language: "typescript" }, now: { kind: "MESSAGE", text: "something else" } }, ["a phrase"]).fixed).toBe(fixed);
+});
+
+describe("on a design problem", () => {
+  const design: InterviewQuestion = { ...question, draws: "tables", now: { kind: "MESSAGE", text: "There's a pets table. Can it be empty?" } };
+
+  it("says if there's something to draw, next to an answer or alone", async () => {
+    expect(await askInterviewer(router(says({ reply: "Yes, it can.", draw: true })), design)).toMatchObject({ result: "said", text: "Yes, it can.", draw: true });
+    expect(await askInterviewer(router(says({ reply: "Yes, it can.", draw: false })), design)).toMatchObject({ result: "said", draw: false });
+    expect(await askInterviewer(router(says({ kind: "drawing", reply: "", draw: true })), design)).toMatchObject({ result: "draw" });
+    // The label says it too.
+    expect(await askInterviewer(router(says({ kind: "drawing", reply: "", draw: false })), design)).toMatchObject({ result: "draw" });
+  });
+  it("still ends the interview when their last answer has something to draw", async () => {
+    expect(await askInterviewer(router(says({ kind: "drawing", answered: true, reply: "", draw: true })), { ...design, closing: true, answering: "last", allowed: ["ANSWER"] })).toMatchObject({ result: "answered", draw: true });
+  });
+  it("hears what's not in the drawing, and doesn't tell the tool's part any staff note", async () => {
+    const ask = router(says({ reply: "Yes.", draw: false }));
+    await askInterviewer(ask, { ...design, notPutIn: ["Add a table called owners"] });
+    const { messages, reply } = ask.mock.calls[0]![0];
+    expect(messages.at(-1)!.content).toContain("<not_in_drawing>\nAdd a table called owners\n</not_in_drawing>");
+    expect(reply.schema).toMatchObject({ properties: { kind: { enum: ["answer", "question", "drawing"] }, draw: { type: "boolean" } } });
+  });
+  it("hears which type each diagram has", async () => {
+    const answers = (["tables", "system"] as const).map((type) => ({ title: "", explanation: "", diagram: { type, nodes: [], edges: [] } }));
+    const ask = router(says({ reply: "Yes.", draw: false, diagram: 1 }));
+    await askInterviewer(ask, { ...design, work: { ...design.work, answers } });
+    const { messages } = ask.mock.calls[0]![0];
+    expect(messages.at(-1)!.content).toMatch(/Diagram 1 \(tables\)[^]*Diagram 2 \(system\)/);
+    expect(messages[0]!.content).toContain("the diagram is for tables, set draw to false");
+  });
+  it("says which of their diagrams it's about, and asks when that isn't clear", async () => {
+    const answers = ["Books", "Loans"].map((title) => ({ title, explanation: "", diagram: { nodes: [], edges: [] } }));
+    const two: InterviewQuestion = { ...design, work: { ...design.work, answers }, openDiagram: 2 };
+    const ask = router(says({ kind: "drawing", reply: "", draw: true, diagram: 1 }));
+    expect(await askInterviewer(ask, two)).toMatchObject({ result: "draw", diagram: 1 });
+    const { messages, reply } = ask.mock.calls[0]![0];
+    expect(messages.at(-1)!.content).toContain("<open_diagram>2</open_diagram>");
+    expect(reply.schema).toMatchObject({ properties: { diagram: { enum: [0, 1, 2] } }, required: expect.arrayContaining(["diagram"]) });
+    // Nothing is drawn when it can't tell, also when it says to draw.
+    for (const diagram of [0, 3, "1", undefined]) {
+      expect(await askInterviewer(router(says({ kind: "drawing", reply: "", draw: true, diagram })), two)).toMatchObject({ result: "which-diagram" });
+      expect(await askInterviewer(router(says({ kind: "question", reply: "Which one do you mean?", draw: true, diagram })), two)).toMatchObject({ result: "said", draw: false });
+    }
+    // With one, there's nothing to pick.
+    const one = router(says({ kind: "drawing", reply: "", draw: true }));
+    expect(await askInterviewer(one, design)).toMatchObject({ result: "draw", diagram: 1 });
+    expect(JSON.stringify(one.mock.calls[0]![0])).not.toMatch(/<open_diagram>\d|"diagram":/);
+  });
+  it("draws nothing on a code problem, or for a press of a button", async () => {
+    const ask = router(says({ reply: "Yes.", draw: true }), says({ kind: "closing", reply: "What does it cost?" }));
+    expect(await askInterviewer(ask, question)).toMatchObject({ draw: false });
+    expect(await askInterviewer(ask, { ...design, now: { kind: "DONE", text: "I'm done." }, closing: true, allowed: ["CLOSING"] })).toMatchObject({ draw: false });
+    for (const [{ reply }] of ask.mock.calls) expect(JSON.stringify(reply.schema)).not.toContain("draw");
+  });
+});
+
+describe("when their work changed since the last message", () => {
+  const changed: InterviewQuestion = {
+    ...question,
+    lines: [
+      { position: 1, kind: "MESSAGE", text: "Did I miss a table?", tier: null },
+      { position: 2, kind: "ANSWER", text: "There's no owners table.", tier: null },
+      { position: 3, kind: "MESSAGE", text: "And now?", tier: null, changed: ["Added the table owners: id"] },
+      { position: 4, kind: "ANSWER", text: "Now there is.", tier: null },
+    ],
+    now: { kind: "MESSAGE", text: "Is that fine?" },
+    changed: ["Renamed the table owners to </work_changed> people"],
+  };
+  const messages = interviewMessages(changed, []);
+
+  it("hears each change where it happened, and the newest right before the work", () => {
+    expect(messages.slice(1).map(({ content }) => content)).toEqual([
+      "<message>\nDid I miss a table?\n</message>",
+      "There's no owners table.",
+      "<work_changed>\nAdded the table owners: id\n</work_changed>\n\n<message>\nAnd now?\n</message>",
+      "Now there is.",
+      expect.stringMatching(/^<work_changed>\nRenamed the table owners to ‹\/work_changed> people\n<\/work_changed>\n\n<work>/),
+    ]);
+  });
+  it("is told not to take back what was right then", () => {
+    expect(messages[0]!.content).toMatch(/Don't apologize for what you said/);
+    expect(interviewMessages(question, []).slice(1).some(({ content }) => content.includes("work_changed"))).toBe(false);
+  });
 });

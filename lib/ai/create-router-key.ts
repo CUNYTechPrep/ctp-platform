@@ -1,22 +1,28 @@
-// Makes a key for someone in CTP's classroom router (docs/ai.md).
+// Makes a key for a person or a team in CTP's classroom router (docs/ai.md).
 // Server only. The key goes to the staff member who asked and nowhere else: it's
 // never saved, logged or put in an error. The route checks that it's staff.
 
 import { z } from "zod";
 
+import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { stringVar, type RuntimeEnv } from "../env";
 import { stopsAfter } from "./key-dates";
 import { setKeyState } from "./stop-router-key";
 import { checkChange, tooMuch, type Refused, type SaveResult } from "./router-change";
-import { KEY_KINDS, linkKey, refusalFor, routerIdSchema, type KeyKind } from "./router-keys";
+import { recordBackendOf } from "./backend-keys";
+import { getBackends } from "./router-backends";
+import type { CodeUse } from "./code-use";
+import { KEY_KINDS, linkKey, NO_TEAM, ONLY_MODELS, refusalFor, routerIdSchema, teamKeySchema, type KeyKind, type Refusal } from "./router-keys";
 import { writeAudit } from "../admin/write-audit";
 
 const TIMEOUT_MS = 10_000;
 
-export const createKeySchema = z.object({ userId: z.string().min(1).max(64), kind: z.enum(KEY_KINDS), /** Null for a key without an end. */ lastDay: z.string().max(20).nullable() });
+export const newKeyKindSchema = z.object({ kind: z.enum(KEY_KINDS) });
+/** For a person or a team, and never both. */
+export const createKeySchema = newKeyKindSchema.extend({ userId: z.string().min(1).max(64).nullable(), team: teamKeySchema.optional(), /** Null for a key without an end. */ lastDay: z.string().max(20).nullable() }).refine(({ userId, team }) => (userId === null) !== (team === undefined));
 
-const answerSchema = z.object({ id: routerIdSchema, key: z.string().regex(/^sk-[\w-]{8,200}$/), scopes: z.array(z.string()), expires: z.iso.datetime().optional() });
+const answerSchema = z.object({ id: routerIdSchema, key: z.string().regex(/^sk-[\w-]{8,200}$/), scopes: z.array(z.string()), expires: z.iso.datetime().optional(), shares: routerIdSchema.optional() });
 
 export type Router = { url: string; token: string };
 
@@ -29,7 +35,7 @@ export function routerWith(env: RuntimeEnv, tokenName: "CLASSROOM_ROUTER_CREATE_
 
 export const keyMaker = (env: RuntimeEnv) => routerWith(env, "CLASSROOM_ROUTER_CREATE_TOKEN");
 
-type Made = { made: "yes"; id: string; key: string; expires: string | null } | { made: "no"; over: Refused | null; /** It made as many as it may for now. */ enough: boolean } | { made: "unknown" };
+type Made = { made: "yes"; id: string; key: string; expires: string | null; /** It spends the limits of their other keys. */ shared: boolean } | { made: "no"; over: Refused | null; /** It made as many as it may for now. */ enough: boolean } | { made: "unknown" };
 
 /** What a key can do. Without scopes the router gives every model but code. */
 const scopesOf = (kind: KeyKind) => (kind === "CODE" ? { scopes: ["code"] } : {});
@@ -39,14 +45,14 @@ export const checkNewKey = (router: Router, kind: KeyKind, fetcher: typeof fetch
   checkChange(router, { address: router.url.replace(/\/+$/, ""), body: { name: "check", ...scopesOf(kind) }, problems: { 400: "The classroom router didn't take this." } }, fetcher, "POST");
 
 /** "no" only when the router said so. Without a clear answer there may be a key. */
-async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expires: Date | null, fetcher: typeof fetch): Promise<Made> {
+async function makeKey({ url, token }: Router, { name, kind, expires, sharesWith }: { name: string; kind: KeyKind; expires: Date | null; sharesWith: string | null }, fetcher: typeof fetch): Promise<Made> {
   try {
     const response = await fetcher(url, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
       // Without scopes the router gives every model but code. Null is a key without a last day: with nothing
       // there, the router picks a last day itself.
-      body: JSON.stringify({ name, ...scopesOf(kind), expires: expires?.toISOString() ?? null }),
+      body: JSON.stringify({ name, ...scopesOf(kind), expires: expires?.toISOString() ?? null, ...(sharesWith ? { shares_with: sharesWith } : {}) }),
       // A redirect could take the token to another address.
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -57,9 +63,9 @@ async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expi
       console.error(`classroom router: no new key, status ${response.status}`);
       return response.status >= 500 ? { made: "unknown" } : { made: "no", over, enough: response.status === 429 };
     }
-    const { id, key, scopes, expires: end = null } = answerSchema.parse(await response.json());
+    const { id, key, scopes, shares, expires: end = null } = answerSchema.parse(await response.json());
     if (kind === "CODE" ? scopes.join() !== "code" : scopes.length === 0 || scopes.includes("code")) throw new Error("other scopes");
-    return { made: "yes", id, key, expires: end };
+    return { made: "yes", id, key, expires: end, shared: shares !== undefined };
   } catch {
     // Says nothing about the error, because a schema error can have parts of the answer in it.
     console.error("classroom router: no clear answer about a new key");
@@ -69,36 +75,70 @@ async function makeKey({ url, token }: Router, name: string, kind: KeyKind, expi
 
 export type CreateResult = { ok: true; key: string; linked: boolean; /** False when the key exists, but only the request for it is in the audit log. */ recorded: boolean; /** From the router, so it's only here when the key really stops. */ expires: string | null } | Refused;
 
-export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, kind, lastDay }: { actorId: string; userId: string; kind: KeyKind; lastDay: string | null }, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
+/** A key that someone makes for themselves or their team (lib/ai/own-keys.ts). */
+export type OwnKeyRules = {
+  /** What they call it. */
+  name: string;
+  /** Whether they may have one more. It's asked right before the request is written down, while nobody else can get a key. */
+  first: (tx: Prisma.TransactionClient) => Promise<Refusal | null>;
+  /** Whether they still may, when the key is there. */
+  last: (tx: Prisma.TransactionClient) => Promise<Refusal | null>;
+};
+
+/**
+ * The key whose limits a new one shares: the first one that this person or team got. Null when they have none, or the
+ * router is too old for it. "unknown" when it didn't answer, because a key with limits of its own would be one too many.
+ */
+export async function sharesWithFor(db: Db, owner: { userId: string } | { teamId: string }, use: CodeUse): Promise<string | null | "unknown"> {
+  const keys = await db.routerKey.findMany({ where: owner, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { routerId: true } });
+  if (keys.length === 0 || use.state === "off") return null;
+  if (use.state !== "ok") return "unknown";
+  if (!use.sharing) return null;
+  const there = new Set([...use.keys, ...use.models].map(({ id }) => id));
+  return (keys.find(({ routerId }) => there.has(routerId)) ?? keys[0]!).routerId;
+}
+export const SHARING_UNKNOWN = { ok: false, status: 503, message: "The classroom router didn't say which keys they have, so no key was made. Try again in a minute." } as const;
+
+export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, kind, lastDay, sharesWith = null, own }: { actorId: string; kind: KeyKind; lastDay: string | null; /** From sharesWithFor(). */ sharesWith?: string | null; own?: OwnKeyRules } & ({ userId: string; team?: undefined } | { userId: null; team: z.infer<typeof teamKeySchema> }), fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
   const expires = lastDay === null ? null : stopsAfter(lastDay, new Date());
   if (lastDay !== null && !expires) return { ok: false, status: 422, message: "Pick a last day from today on, and not more than five years away." };
-  const refusal = await refusalFor(db, userId);
+  const team = asked && (await db.team.findUnique({ where: { id: asked.id }, select: { id: true, name: true } }));
+  if (asked && !team) return NO_TEAM;
+  if (team && kind !== "MODELS") return ONLY_MODELS;
+  const refusal = userId === null ? null : await refusalFor(db, userId);
   if (refusal) return refusal;
 
-  // The router puts key names in its logs, so there's no name of a person in it. It's in our record too, so a
+  // The router puts key names in its logs, so there's no name of a person or a team in it. It's in our record too, so a
   // key without a clear answer can be found in the router.
   const name = `${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}`;
-  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}) => writeAudit(db, { actorId, action, targetType: "user", targetId: userId, metadata: { kind, name, lastDay, ...more } });
+  const write = (action: string, more: { asked?: string; routerId?: string; expires?: string | null } = {}, tx: Db | Prisma.TransactionClient = db) => writeAudit(tx, { actorId, action, ...(team && asked ? { targetType: "team", targetId: team.id } : { targetType: "user", targetId: userId! }), metadata: { kind, name, lastDay, ...(team && asked ? { team: team.name, environment: asked.environment } : {}), ...(own ? { own: true, label: own.name } : {}), ...more } });
   // Written down before the router is asked, so there's no key without a record of who asked for it.
-  let asked: string;
+  let entry: string;
   try {
-    asked = (await write("router_key.create_asked")).id;
+    const first = await (own
+      ? db.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
+          return (await own.first(tx)) ?? (await write("router_key.create_asked", {}, tx)).id;
+        })
+      : write("router_key.create_asked").then(({ id }) => id));
+    if (typeof first !== "string") return first;
+    entry = first;
   } catch {
     console.error("router keys: no key was made, because it couldn't be written down");
     return { ok: false, status: 503, message: "We couldn't write this down, so no key was made. Try again in a moment." };
   }
   const record = async (action: string, more: { routerId?: string; expires?: string | null } = {}) => {
     try {
-      await write(action, { asked, ...more });
+      await write(action, { asked: entry, ...more });
       return true;
     } catch {
-      console.error(`router keys: ${action} couldn't be written down, for audit entry ${asked}`);
+      console.error(`router keys: ${action} couldn't be written down, for audit entry ${entry}`);
       return false;
     }
   };
 
-  const made = await makeKey(router, name, kind, expires, fetcher);
+  const made = await makeKey(router, { name, kind, expires, sharesWith }, fetcher);
   if (made.made === "no") {
     await record("router_key.create_refused");
     if (made.over) return { ...made.over, message: "All keys together could spend more than there is, so no key was made." };
@@ -109,14 +149,36 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // From here on there is a key, and nobody can see it a second time. So whatever goes wrong, they get it.
   const recorded = await record("router_key.created", { routerId: made.id, expires: made.expires });
   let linked = false;
+  // Without the limits of their other keys it would double what they can use.
+  const wrong = sharesWith !== null && !made.shared;
   try {
-    linked = (await linkKey(db, { actorId, routerId: made.id, kind, userId })).ok;
+    linked = !(own && wrong) && (await linkKey(db, { actorId, routerId: made.id, kind, userId, team: asked, ...(own ? { own: { name: own.name, refusal: own.last } } : {}) })).ok;
     // Staff closed the account while the router made the key. Nobody should have this one.
-    if (!linked && stopper && (await db.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === "CLOSED" && (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher)).ok) {
+    if (!linked && userId !== null && stopper && (await db.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === "CLOSED" && (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher)).ok) {
       return { ok: false, status: 409, message: "Their account was removed just now, so the new key was turned off again." };
     }
   } catch {
-    console.error("router keys: a new key isn't linked to its person");
+    console.error("router keys: a new key isn't linked to its owner");
   }
+  // Nobody saw this one yet, so it can go again. A key that isn't in their list is one they couldn't turn off.
+  if (own && !linked) {
+    const off = await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher);
+    if (!off.ok) console.error("router keys: a new key that nobody got couldn't be turned off");
+    return { ok: false, status: 409, message: "Something changed while the key was made, so you didn't get one. Reload the page and try again." };
+  }
+  if (sharesWith && linked) await sameBackend(db, made.id, sharesWith);
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };
+}
+
+/** A key that shares its limits also uses the backend they're spent on, so our record has it from today on. */
+async function sameBackend(db: Db, routerId: string, sharesWith: string): Promise<void> {
+  try {
+    const known = await db.backendKey.findFirst({ where: { routerId: sharesWith, removedAt: null }, select: { backend: true } });
+    // A key that's off has no open record, and its limits can still be spent on that backend.
+    const now = known ? null : await getBackends();
+    const backend = known?.backend ?? (now?.state === "ok" ? now.backends.find(({ account }) => account?.keys.includes(sharesWith))?.id : null);
+    if (backend) await recordBackendOf(db, routerId, backend);
+  } catch {
+    console.error("router backends: a new key shares its backend, but our record doesn't say so");
+  }
 }

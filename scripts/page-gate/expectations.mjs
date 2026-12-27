@@ -35,6 +35,7 @@ const SECTION_ONLY = {
 const REVIEWERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: page() };
 /** An EPL partner's own page. Staff have theirs under /admin. */
 const PARTNERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(403), partner: page(), staff: status(403) };
+const FELLOW_ONLY_PART = { "signed-out": redirect("/sign-in"), fellow: page(), partner: redirect("/me"), staff: redirect("/me") };
 const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) };
 
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
@@ -70,6 +71,14 @@ export const PAGES = {
   "/me": {
     variants: [{ name: "my dashboard", path: "/me", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY }],
   },
+  // Only a fellow has these. Everyone else goes to the first page of their dashboard.
+  "/me/homework": { variants: [{ name: "my homework", path: "/me/homework", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
+  "/me/badges": { variants: [{ name: "my badges", path: "/me/badges", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART }] },
+  // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
+  "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
+  "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
@@ -114,7 +123,16 @@ export const PAGES = {
     variants: [{ name: "admin home", path: "/admin", expect: STAFF_ONLY }],
   },
   "/admin/invitations": {
-    variants: [{ name: "invitations", path: "/admin/invitations", matrix: ["desktop-dark"], expect: STAFF_ONLY }],
+    variants: [
+      { name: "invite people", path: "/admin/invitations", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "an old link to the list", path: "/admin/invitations?status=pending", expect: { ...STAFF_ONLY, staff: redirect("/admin/invitations/sent") } },
+    ],
+  },
+  "/admin/invitations/sent": {
+    variants: [
+      { name: "sent invitations", path: "/admin/invitations/sent", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "open invitations", path: "/admin/invitations/sent?status=pending", expect: STAFF_ONLY },
+    ],
   },
   "/admin/people": {
     variants: [
@@ -132,15 +150,36 @@ export const PAGES = {
   "/admin/cohorts": { variants: [{ name: "cohorts", path: "/admin/cohorts", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
   "/admin/cohorts/[slug]": {
     variants: [
-      { name: "the current cohort", path: "/admin/cohorts/spring-2027", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "a cohort that's over", path: "/admin/cohorts/spring-2026", matrix: ["desktop-light"], expect: STAFF_ONLY },
+      { name: "the current cohort", path: "/admin/cohorts/c12", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "the spring semester of the current cohort", path: "/admin/cohorts/c12?semester=spring", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a cohort that's over", path: "/admin/cohorts/c11", matrix: ["desktop-light"], expect: STAFF_ONLY },
       { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
+  "/admin/cohorts/[slug]/partners": {
+    variants: [
+      { name: "the EPL partners of a cohort", path: "/admin/cohorts/c12/partners", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/partners", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
+  "/admin/cohorts/[slug]/mentors-and-staff": {
+    variants: [
+      { name: "the mentors and staff of a cohort", path: "/admin/cohorts/c12/mentors-and-staff", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/mentors-and-staff", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
+  "/admin/cohorts/[slug]/finish": {
+    variants: [
+      { name: "finish a cohort that's going on", path: "/admin/cohorts/c12/finish", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "finish a cohort that's over", path: "/admin/cohorts/c11/finish", matrix: ["desktop-dark"], expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/finish", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
   "/admin/cohorts/[slug]/teams": {
     variants: [
-      { name: "the teams of the current cohort", path: "/admin/cohorts/spring-2027/teams", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
-      { name: "a cohort without teams", path: "/admin/cohorts/spring-2026/teams", expect: STAFF_ONLY },
+      { name: "the teams of the current cohort", path: "/admin/cohorts/c12/teams", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "the spring teams", path: "/admin/cohorts/c12/teams?semester=spring", matrix: ["desktop-dark"], expect: STAFF_ONLY },
+      { name: "a cohort without teams", path: "/admin/cohorts/c11/teams", expect: STAFF_ONLY },
       { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/teams", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
@@ -154,25 +193,68 @@ export const PAGES = {
     variants: [
       { name: "badges", path: "/admin/badges", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
+      { name: "who misses an entry", path: "/admin/badges?missing=1", expect: STAFF_ONLY },
     ],
   },
+  "/admin/badges/[userId]": {
+    variants: [
+      { name: "a fellow's level and entries", path: "/admin/badges/{user:maya.okafor@example.com}", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "the same by week", path: "/admin/badges/{user:maya.okafor@example.com}?by=week", expect: STAFF_ONLY },
+      { name: "someone who isn't a fellow", path: `/admin/badges/${PROFILES.partner}`, expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/badges": {
+    variants: [
+      { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
+    ],
+  },
+  "/teaching/badges/[userId]": {
+    variants: [
+      { name: "a fellow I teach", path: "/teaching/badges/{user:maya.okafor@example.com}", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "nobody", path: "/teaching/badges/gate-nobody", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/teams": { variants: [{ name: "teams I teach", path: "/teaching/teams", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens": {
     variants: [
       { name: "tokens", path: "/admin/tokens", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
       { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
     ],
   },
+  "/partner/teams": {
+    variants: [{ name: "the teams a partner is linked to", path: "/partner/teams", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }],
+  },
   "/partner": {
     variants: [
       // The gate has no router, so it says the account can't be reached. The stories have the rest.
-      { name: "the account a partner pays for", path: "/partner", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
+      { name: "the account a partner owns", path: "/partner", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
       // It looks the same as an account that doesn't exist.
       { name: "somebody else's account", path: "/partner?account=anthropic:other", matrix: ["desktop-light"], expect: { ...PARTNERS_ONLY, partner: status(404) } },
+      { name: "an old link to the changes", path: "/partner?changes=limits", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/changes") } },
+    ],
+  },
+  "/partner/fellows": {
+    variants: [
+      { name: "who uses a partner's account", path: "/partner/fellows", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
+      { name: "somebody else's account", path: "/partner/fellows?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
+    ],
+  },
+  "/partner/months": {
+    variants: [
+      { name: "the months before of an account", path: "/partner/months", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY },
+      { name: "somebody else's account", path: "/partner/months?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
+    ],
+  },
+  "/partner/changes": {
+    variants: [
+      { name: "the changes to an account", path: "/partner/changes", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
+      { name: "somebody else's account", path: "/partner/changes?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
     ],
   },
   "/admin/tokens/backends": {
     // The gate has no router, so the page says that it isn't set up. The stories have the rest.
-    variants: [{ name: "model accounts", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
+    variants: [{ name: "model backends", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
   },
   "/admin/tokens/usage": {
     variants: [
@@ -235,9 +317,9 @@ export const PAGES = {
   },
   "/homework/share": {
     variants: [
-      { name: "the next review class", path: "/homework/share", expect: REVIEWERS_ONLY },
-      { name: "what's flagged for week 3", path: "/homework/share?section=friday&review=3", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
-      { name: "a week without a review class", path: "/homework/share?review=5", expect: NOBODY_FINDS_IT },
+      { name: "what's flagged to share", path: "/homework/share", expect: REVIEWERS_ONLY },
+      { name: "flagged interview problems", path: "/homework/share?section=friday&kind=problems", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a link from when the list went by review class", path: "/homework/share?review=3", expect: REVIEWERS_ONLY },
     ],
   },
   "/admin/homework": {
@@ -255,8 +337,16 @@ export const PAGES = {
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
       { name: "help, for EPL partners", path: "/docs/partner-account", matrix: ["desktop-light"], expect: SIGNED_IN_ONLY },
-      ...["design-system", "design-basics", "design-ctp", "design-homework"].map((name) => ({ name: `help, ${name}`, path: `/docs/${name}`, matrix: ALL_COMBOS, expect: PROGRAM_ONLY })),
       { name: "help page that isn't there", path: "/docs/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) } },
+    ],
+  },
+  // Only on your own computer, which is where the gate runs. A deployed build has none of these (scripts/dev-help/plugin.test.ts).
+  "/dev-help/[[...slug]]": {
+    variants: [
+      ...["", "/design", "/design/basics", "/design/ctp", "/design/homework", "/homework", "/adr"].map((name) => ({ name: `development help${name && `, ${name.slice(1)}`}`, path: `/dev-help${name}`, matrix: ALL_COMBOS, expect: PROGRAM_ONLY })),
+      { name: "a dev doc with a diagram", path: "/dev-help/data-model", matrix: ["desktop-light", "mobile-dark"], expect: PROGRAM_ONLY },
+      { name: "a decision record", path: "/dev-help/adr/2026-12-26-help-pages-fumadocs-in-app", matrix: ["desktop-dark"], expect: PROGRAM_ONLY },
+      { name: "development help that isn't there", path: "/dev-help/gate-nothing", matrix: ["desktop-light"], expect: { ...PROGRAM_ONLY, fellow: status(404), staff: status(404) } },
     ],
   },
   "/design-system/code-runner": {
@@ -274,6 +364,7 @@ export const PAGES = {
 /** Route handlers, one entry per method. */
 export const APIS = [
   { route: "/api/docs-search", method: "GET", path: "/api/docs-search?query=hint", expect: { "signed-out": status(401), fellow: status(200), partner: status(200), staff: status(200) } },
+  { route: "/api/dev-help-search", method: "GET", path: "/api/dev-help-search?query=token", expect: { "signed-out": status(401), fellow: status(200), partner: status(403), staff: status(200) } },
   { route: "/api/health", method: "GET", path: "/api/health", expect: everyone(status(200)) },
   { route: "/runner/frame", method: "GET", path: "/runner/frame", expect: everyone(status(200)) },
   { route: "/api/auth/[...all]", method: "GET", path: "/api/auth/get-session", expect: everyone(status(200)) },
@@ -318,6 +409,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(404) },
   },
   {
+    route: "/api/admin/invitations/[id]/grant",
+    method: "POST",
+    path: "/api/admin/invitations/gate-nobody/grant",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/invitations/import",
     method: "POST",
     path: "/api/admin/invitations/import",
@@ -330,9 +427,27 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
   {
+    route: "/api/me/keys",
+    method: "POST",
+    path: "/api/me/keys",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/me/keys/off",
+    method: "POST",
+    path: "/api/me/keys/off",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
     route: "/api/admin/people/roles",
     method: "POST",
     path: "/api/admin/people/roles",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/people/teaching",
+    method: "POST",
+    path: "/api/admin/people/teaching",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
@@ -440,7 +555,7 @@ export const APIS = [
   },
   {
     route: "/api/admin/backend-owners",
-    method: "POST",
+    method: "PUT",
     path: "/api/admin/backend-owners",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
@@ -547,6 +662,13 @@ export const APIS = [
     route: "/api/homework/submissions/[id]/share",
     method: "POST",
     path: "/api/homework/submissions/gate-nothing/share",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so whoever looks after a section gets as far as the check of it.
+    route: "/api/admin/homework/dates",
+    method: "PUT",
+    path: "/api/admin/homework/dates",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {

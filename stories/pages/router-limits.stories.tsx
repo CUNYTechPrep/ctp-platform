@@ -49,8 +49,10 @@ export const Limits: Story = {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       await expect(save).toHaveFocus();
       await userEvent.click(save);
-      await userEvent.click(await screen.findByRole("button", { name: "Change" }));
-      await expect(send).toHaveBeenCalledExactlyOnceWith("/api/admin/router-limits", expect.objectContaining({ method: "PUT", body: JSON.stringify({ limits: { code: 0, image: null }, tokens: { reply_code: 4000 } }) }));
+      await expect(await screen.findByRole("button", { name: "Change" })).toBeDisabled();
+      await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "More for finals");
+      await userEvent.click(screen.getByRole("button", { name: "Change" }));
+      await expect(send).toHaveBeenCalledExactlyOnceWith("/api/admin/router-limits", expect.objectContaining({ method: "PUT", body: JSON.stringify({ limits: { code: 0, image: null }, tokens: { reply_code: 4000 }, note: "More for finals" }) }));
       await waitFor(() => expect(canvas.getByRole("heading", { name: "Limits for each key" })).toHaveFocus());
     } finally {
       send.mockRestore();
@@ -67,7 +69,9 @@ export const Refused: Story = {
     const screen = within(document.body);
     try {
       await userEvent.type(canvas.getByRole("textbox", { name: "Speech" }), "5000{Enter}");
-      await userEvent.click(await screen.findByRole("button", { name: "Change" }));
+      await expect(await screen.findByRole("button", { name: "Change" })).toBeDisabled();
+      await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "More for finals");
+      await userEvent.click(screen.getByRole("button", { name: "Change" }));
       await expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
       await userEvent.click(screen.getByRole("button", { name: "Back" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -114,7 +118,7 @@ export const TooMuch: Story = {
       await userEvent.type(canvas.getByRole("textbox", { name: "Claude Code" }), "40");
       await userEvent.click(canvas.getByRole("button", { name: "Save limits" }));
       await expect(await screen.findByRole("alert")).toHaveTextContent("so that's $20.00 too much");
-      await expect(screen.getByRole("link", { name: "See the accounts and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");
+      await expect(screen.getByRole("link", { name: "See the backends and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");
       await expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
       await expect(send).toHaveBeenCalledExactlyOnceWith("/api/admin/router-limits?check=1", expect.anything());
       send.mockImplementation(async () => new Response(JSON.stringify({ ok: true, warnings: [{ ...over[0], kind: "near" }] })));
@@ -122,6 +126,7 @@ export const TooMuch: Story = {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       await userEvent.click(canvas.getByRole("button", { name: "Save limits" }));
       await expect(await screen.findByRole("alert")).toHaveTextContent("$220.00 of its $200.00 a month");
+      await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "More for finals");
       await userEvent.click(screen.getByRole("button", { name: "Change" }));
       await waitFor(() => expect(send).toHaveBeenLastCalledWith("/api/admin/router-limits", expect.anything()));
     } finally {

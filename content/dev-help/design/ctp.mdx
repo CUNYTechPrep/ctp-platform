@@ -1,0 +1,119 @@
+---
+title: CTP pieces
+description: What the platform says in the same way everywhere, like roles, badges and page titles. Import them from components/ctp.
+---
+
+## Page header
+
+The top of every page: the title, a line about the page, and what you can do there. It has the page's only first-level heading.
+
+<Stories of="page-header" />
+
+## Empty state
+
+For a list with nothing in it yet. Say what will be here, and give people the first step if there is one.
+
+<Stories of="empty-state" />
+
+## Route line
+
+Steps in order, drawn like a subway line. A week's homework uses it. A stop fills in once its step is done. The line is only decoration, so each row also says in words where it stands.
+
+<Stories of="route-list" />
+
+## Role badge
+
+Someone's role, in that role's colour. Always use it instead of writing the role yourself. A person can have several roles, and the main one comes first.
+
+<Stories of="role-badge" />
+
+## Fellow badges
+
+What a fellow has earned: a level from FE1 to FE4, and a badge for each role they took on a team. The large ones are for profiles and the small ones for lists.
+
+<Stories of="fellow-badges" />
+
+## Ask first
+
+For a change that takes something away or that others notice. The window says what happens, and nothing does before the second press.
+
+- Name the person or the thing in the title, and use the same word on both buttons.
+- Ask once. Something that's easy to undo and takes nothing away doesn't need it.
+- With `why`, staff say why, and the audit log keeps it. It's needed for the changes in `docs/data-model.md`, and the route checks that too. A window with steps of its own uses `WhyBox` in the last one.
+
+<Stories of="ask-first" />
+
+## Who sees it
+
+One line at the top of a page about somebody, that says who can open it. It has a lock on a private page, and an eye on one that other people see.
+
+<Stories of="who-sees-it" />
+
+## User avatar
+
+Someone's picture, or their initials when they haven't added one. It comes in four sizes. Put their name beside it.
+
+<Stories of="user-avatar" />
+
+## Profile card
+
+One person in the directory: name, roles, a line about them, and their skills. The name links to their profile.
+
+<Stories of="profile-card" />
+
+## Combobox
+
+A text box with a list that gets shorter as you type. It matches the start of any word, so "sa ri" finds Samira Rivera. Use it for long lists, like the fellows who may have helped you. It can also keep a name that isn't in the list.
+
+<Stories of="combobox" />
+
+## Tag input
+
+For a few short words, like skills. Enter or a comma adds one, and Backspace in the empty box takes the last one away.
+
+<Stories of="tag-input" />
+
+## Name notice
+
+Asks someone who signed in by email to add their name. The layout shows it on every page, except the one where they add it.
+
+<Stories of="name-notice" />
+
+## Graph for each day
+
+How much there was each day, and of what. Use it when the parts add up to a total that means something. For one number, write the number instead.
+
+- Give the parts in one fixed order, and leave a part in when it has nothing. Its place decides its color, so it keeps that color on every page.
+- Take no other colors and don't change the order. Colors that touch are picked to be easy to tell apart, in light and in dark.
+- Six parts at most. Put the small ones together as the last one, which is gray.
+- Color is never the only way to tell. The names are above the graph, and the table under it has every number.
+
+<Stories of="stacked-days" />
+
+## Graph for a limit
+
+What's used of a limit, what's left, and where this pace ends. Use it when something runs out and starts over. `quotaOf` in `lib/homework/quota.ts` works out the dotted line and when to warn.
+
+- One color, because it's one thing. The limit is a gray line with its name on it.
+- The warning is words and an icon, never only a color.
+- When you can't get the numbers, say so. Don't show zero.
+
+<Stories of="quota-graph" />
+
+## Key limits
+
+What one key used of each part of the router, beside the limit. Use it for keys, on a page for staff or for the key's owner.
+
+<Stories of="key-limits" />
+
+## Theme switch
+
+Changes between light and dark. Until someone uses it, the platform follows their computer. Try it here to see all the examples in the other theme.
+
+<Stories of="theme-toggle" />
+
+## Footer
+
+The bottom of every page, from the layout. The link to these pages is only there for people who can open them.
+
+<Stories of="site-footer" />

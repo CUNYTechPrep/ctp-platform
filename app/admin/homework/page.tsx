@@ -5,11 +5,13 @@ import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
+import { ScheduleTable } from "@/components/homework/schedule-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withHomeworkReader } from "@/lib/homework/page-access";
-import { cohortsToPublish, loadManagedItems } from "@/lib/homework/publishing";
+import type { ManagedItem } from "@/lib/homework/publishing";
+import { loadSchedules, semestersToPlan, type Schedule } from "@/lib/homework/schedule";
 
 export const metadata: Metadata = { title: "Publish homework | CTP Engineering Platform" };
 
@@ -19,28 +21,59 @@ const number = (value: number) => value.toLocaleString("en-US");
 
 // Instructors only. Being platform staff is not enough.
 export default async function AdminHomeworkPage() {
-  const items = await withHomeworkReader("/admin/homework", async ({ viewer }, db) => {
-    const cohorts = cohortsToPublish(viewer);
-    if (cohorts.length === 0) notFound();
-    return loadManagedItems(db, cohorts);
+  const now = new Date();
+  const schedules = await withHomeworkReader("/admin/homework", async ({ viewer }, db) => {
+    const semesters = await semestersToPlan(db, viewer, now);
+    if (semesters.length === 0) notFound();
+    return loadSchedules(db, semesters, now);
   });
-  const drafts = items.filter(({ newest }) => !newest.published).length;
 
   return (
     <div>
       <PageHeader
         title="Publish homework"
-        description={drafts === 0 ? "Everything that was imported is out." : `${drafts} ${drafts === 1 ? "draft is" : "drafts are"} waiting. Fellows can't see a draft.`}
+        description="Homework goes out by itself when that week's class starts, in each section at its own time. Change a time, hold something back, or open one and publish it now."
         actions={
           <Button asChild variant="outline">
             <Link href="/homework/review">Who turned in what</Link>
           </Button>
         }
       />
-      {items.length === 0 ? (
-        <EmptyState icon={<NotebookPen aria-hidden="true" />} title="Nothing imported yet" body="Problems show up here as drafts after an import." />
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Homework items" tabIndex={0}>
+      <div className="grid gap-12">
+        {schedules.map((schedule) => <ScheduleSection key={`${schedule.semesterId} ${schedule.track}`} schedule={schedule} now={now} alone={schedules.length === 1} />)}
+      </div>
+    </div>
+  );
+}
+
+function ScheduleSection({ schedule, now, alone }: { schedule: Schedule; now: Date; alone: boolean }) {
+  const { items, title } = schedule;
+  const id = `${schedule.semesterId}-${schedule.track}`;
+  if (items.length === 0) {
+    return (
+      <section aria-labelledby={id} className="grid gap-3">
+        <h2 id={id} className={alone ? "sr-only" : "font-heading text-xl font-semibold"}>{title}</h2>
+        <EmptyState icon={<NotebookPen aria-hidden="true" />} title="Nothing imported yet" body="Problems show up here after an import, with the time they go out." />
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby={id} className="grid gap-8">
+      <div className="grid gap-3">
+        <h2 id={id} className="font-heading text-xl font-semibold">{alone ? "When it goes out" : title}</h2>
+        <ScheduleTable schedule={schedule} now={now} />
+      </div>
+      <div className="grid gap-3">
+        <h3 className="font-heading text-lg font-semibold">Versions, and how it went</h3>
+        <ItemsTable items={items} title={title} />
+      </div>
+    </section>
+  );
+}
+
+function ItemsTable({ items, title }: { items: ManagedItem[]; title: string }) {
+  return (
+        <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label={`Homework items, ${title}`} tabIndex={0}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -68,7 +101,7 @@ export default async function AdminHomeworkPage() {
                     </span>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={item.newest.published ? "outline" : "default"}>{item.newest.published ? "Published" : "Draft"}</Badge>
+                    <Badge variant={item.newest.published || item.newest.outIn.length > 0 ? "outline" : "default"}>{item.newest.published ? "Out" : item.newest.outIn.length > 0 ? `Out in ${item.newest.outIn.join(", ")}` : "Draft"}</Badge>
                     <span className="block text-sm text-muted-foreground">
                       Version {item.newest.number}
                       {item.live !== null && `, fellows see ${item.live}`}
@@ -90,7 +123,5 @@ export default async function AdminHomeworkPage() {
             </TableBody>
           </Table>
         </div>
-      )}
-    </div>
   );
 }

@@ -9,7 +9,7 @@ import { AmountBox, amountProblem, fromAmount, toAmount } from "./amount-box";
 import { ChangeDialog } from "./change-dialog";
 
 /** Gives one key limits of its own. An empty box is the limit for every key. */
-export function KeyLimitsButton({ routerId, keyName, parts, general }: { routerId: string; keyName: string; parts: KeyPart[]; /** The ones for every key. */ general: RouterLimit[] }) {
+export function KeyLimitsButton({ routerId, keyName, parts, general, shared = false }: { /** Other keys of the same owner spend these limits too. */ shared?: boolean; routerId: string; keyName: string; parts: KeyPart[]; /** The ones for every key. */ general: RouterLimit[] }) {
   const rows = parts.flatMap(({ name, limit, own }) => {
     const all = general.find((one) => one.name === name);
     return all ? [{ name, all, own: own ? limit : null }] : [];
@@ -23,9 +23,10 @@ export function KeyLimitsButton({ routerId, keyName, parts, general }: { routerI
   const limits = Object.fromEntries(changed.map(({ name }) => [name, toAmount(typed[name] ?? "")]));
   return (
     <ChangeDialog
+      why
       trigger={<Button variant="outline" size="sm">Limits<span className="sr-only"> of key {keyName}</span></Button>}
       title={`Limits of key ${keyName}`}
-      description="For this key alone, in place of the limits for every key. Leave a box empty for those."
+      description={`${shared ? "For all the keys of its owner together, because they share their limits" : "For this key alone"}, in place of the limits for every key. Leave a box empty for those.`}
       url="/api/admin/router-keys/limits"
       body={changed.length > 0 && !wrong ? { routerId, limits } : null}
       done="Limits saved"

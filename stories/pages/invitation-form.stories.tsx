@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { InvitationForm } from "../../app/admin/invitations/invitation-form";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
 
 const create = createFetchStub(() => jsonResponse({ warnings: [] }, 201));
 
@@ -10,8 +11,9 @@ const meta = {
   title: "Pages/Admin invitation form",
   component: InvitationForm,
   args: {
-    cohorts: [{ id: "c1", name: "Spring 2027 cohort" }],
+    cohorts: [{ id: "c1", name: "C12" }],
     organizations: [{ id: "o1", name: "Partner Co" }],
+    actor: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS },
   },
   parameters: { pathname: "/admin/invitations" },
   beforeEach: create.install,
@@ -81,7 +83,7 @@ export const SubmitSendsInvitation: Story = {
   },
 };
 
-const found = { id: "alan", name: "Alan Ortiz", email: "alan@example.org", roles: ["ALUMNI"], suspended: false };
+const found = { id: "alan", name: "Alan Ortiz", email: "alan@example.org", roles: ["ALUMNI"], teaching: { INSTRUCTOR: [], TA: [] }, suspended: false };
 const hasAccount = createFetchStub(() => jsonResponse({ error: "has_account", message: "This person has an account already.", account: found }, 409));
 
 /** Someone with an account doesn't get an invitation. The role goes to their account, once staff have seen whose it is. */
@@ -103,5 +105,45 @@ export const AddsTheRoleToAnAccount: Story = {
     await expect(JSON.parse(String(init.body))).toMatchObject({ userId: "alan", from: ["ALUMNI"], to: ["ALUMNI", "FELLOW"] });
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(canvas.getByLabelText("Email")).toHaveValue("");
+  },
+};
+
+const pick = async (canvasElement: HTMLElement, role: string) => {
+  await userEvent.click(within(canvasElement).getByRole("combobox", { name: "Role" }));
+  await userEvent.click(await within(document.body).findByRole("option", { name: role }));
+  await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+};
+const created = () => (create.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown);
+
+/** An invitation for staff says what they can do from the start. */
+export const StaffWithRoles: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Email"), "sam@example.org");
+    await userEvent.type(canvas.getByLabelText("GitHub login"), "example-sam");
+    await pick(canvasElement, "Staff");
+    await expect(canvas.getByText(/Nothing is picked/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Data science staff" }));
+    await expect(canvas.queryByText(/Nothing is picked/)).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Create invitation" }));
+    await waitFor(() => expect(created()).toHaveLength(1));
+    await expect(created()[0]).toMatchObject({ role: "STAFF", staffRoles: ["DATA_SCIENCE"], extraPermissions: [], instructorTracks: [], taTracks: [] });
+  },
+};
+
+/** A TA comes in with a track, and web dev staff can only give their own. */
+export const TaOfATrack: Story = {
+  args: { actor: { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: ["web_dev.staff"] }, gives: ["FELLOW", "INSTRUCTOR", "TA"] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Email"), "sam@example.org");
+    await userEvent.type(canvas.getByLabelText("GitHub login"), "example-sam");
+    await pick(canvasElement, "TA");
+    await expect(canvas.getByRole("button", { name: "Create invitation" })).toBeDisabled();
+    await expect(canvas.getByRole("checkbox", { name: "Data science" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Web dev" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Create invitation" }));
+    await waitFor(() => expect(created()).toHaveLength(1));
+    await expect(created()[0]).toMatchObject({ role: "TA", taTracks: ["WEB_DEV"], cohortId: "" });
   },
 };

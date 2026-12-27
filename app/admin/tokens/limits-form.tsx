@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { saysWhy } from "@/lib/admin/audit-note";
 import { LIMIT_NAMES, LIMIT_ORDER, limitAmount, PERIODS, TOKEN_NAMES, tokenAmount, type KeyPart, type RouterLimit, type RouterLimits, type TokenLimit } from "@/lib/ai/limit-names";
 
 import { AnswerNote } from "./answer-note";
@@ -167,6 +169,7 @@ function LimitsForm({ rows, checks, onSaved }: { rows: Row[]; checks: boolean; o
   const [typed, setTyped] = useState<Record<string, string>>(() => startOfAll(rows));
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState("");
   /** What the router said about it before it's saved, or why saving didn't work. */
   const [answer, setAnswer] = useState<Answer | null>(null);
   /** The check was fine, so a problem after that came from saving. */
@@ -197,6 +200,7 @@ function LimitsForm({ rows, checks, onSaved }: { rows: Row[]; checks: boolean; o
     if (busy || wrong || changed.length === 0) return;
     saved.current = false;
     setAnswer(null);
+    setWhy("");
     if (checks) {
       setBusy(true);
       const result = await sendChange(URL, body(), { check: true });
@@ -209,7 +213,7 @@ function LimitsForm({ rows, checks, onSaved }: { rows: Row[]; checks: boolean; o
 
   async function save() {
     setBusy(true);
-    const result = await sendChange(URL, body());
+    const result = await sendChange(URL, { ...body(), note: why });
     setBusy(false);
     if (result.ok) {
       saved.current = true;
@@ -256,9 +260,10 @@ function LimitsForm({ rows, checks, onSaved }: { rows: Row[]; checks: boolean; o
             ))}
           </ul>
           <AnswerNote answer={answer} />
+          {!stopped && <WhyBox value={why} onChange={setWhy} needed disabled={busy} />}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Back</Button>
-            {!stopped && <Button type="button" onClick={() => void save()} disabled={busy}>{busy ? "Saving..." : "Change"}</Button>}
+            {!stopped && <Button type="button" onClick={() => void save()} disabled={busy || !saysWhy(why)}>{busy ? "Saving..." : "Change"}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

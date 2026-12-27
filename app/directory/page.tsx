@@ -27,7 +27,7 @@ export default async function DirectoryPage({
   const data = await withViewer(async (session, db) => {
     const [result, cohorts] = await Promise.all([
       listDirectory(db, viewerOf(session), { q: params.q, role: params.role, cohort: params.cohort, page: params.page }),
-      db.cohort.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { name: true, slug: true } }),
+      db.cohort.findMany({ orderBy: [{ startsOn: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }], select: { name: true, slug: true } }),
     ]);
     return { result, cohorts };
   });

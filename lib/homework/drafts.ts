@@ -8,6 +8,7 @@ import { designAnswersSchema, usesAllowedKinds } from "./design-answers";
 import { claimsSchema, safeClaims } from "./entry";
 import { canStillChange, openTo } from "./fellow";
 import { toDatabase } from "./languages";
+import { loadOut } from "./out";
 import { isEarlierTry, SAVE_ID } from "./save-id";
 import { dueAt } from "./weeks";
 
@@ -42,20 +43,20 @@ export const nextUpdate = (last: Date | undefined, now: Date): Date => (last && 
 
 export async function saveDraft(db: Db, { place, userId, itemId, input, now }: { place: HomeworkPlace; userId: string; itemId: string; input: DraftInput; now: Date }): Promise<SaveResult> {
   if (input.openedBy !== userId) return { ok: false, reason: "not-theirs" };
+  const out = await loadOut(db, place, now, { id: itemId });
   const item = await db.homeworkItem.findFirst({
-    where: { ...openTo(place, userId), id: itemId },
+    where: { AND: [openTo(place, userId, out), { id: itemId }] },
     select: {
       week: true,
       kind: true,
       diagrams: true,
-      versions: { where: { id: input.versionId, publishedAt: { not: null } }, select: { id: true } },
       submissions: { where: { userId }, select: { id: true, status: true, updatedAt: true, saveId: true } },
     },
   });
   if (!item) return { ok: false, reason: "missing" };
 
   const existing = item.submissions[0] ?? null;
-  const version = item.versions[0];
+  const version = out.get(itemId)?.versionIds.find((id) => id === input.versionId);
   if (!existing && !version) return { ok: false, reason: "missing" };
   if ((existing?.updatedAt.toISOString() ?? null) !== input.expectedUpdatedAt && !isEarlierTry(existing?.saveId, input.saveId)) return { ok: false, reason: "stale" };
   if (existing?.status === "SUBMITTED") {
@@ -81,7 +82,7 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
         const { count } = await tx.submission.updateMany({ where: { id: submissionId, updatedAt: existing!.updatedAt }, data: { ...values, updatedAt: updated } });
         if (count === 0) return null;
       } else {
-        submissionId = (await tx.submission.create({ data: { itemId, userId, versionId: version!.id, ...values, updatedAt: updated }, select: { id: true } })).id;
+        submissionId = (await tx.submission.create({ data: { itemId, userId, versionId: version!, ...values, updatedAt: updated }, select: { id: true } })).id;
       }
       for (const { language, code } of drafts) {
         await tx.codeDraft.upsert({ where: { submissionId_language: { submissionId, language } }, update: { code }, create: { submissionId, language, code } });

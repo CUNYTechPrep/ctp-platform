@@ -14,7 +14,7 @@ pnpm test              unit tests for lib/ and scripts/
 pnpm test:all          pnpm test, then pnpm test:stories
 ```
 
-**To look at the components, open `/docs/design-system` on the platform.** It shows these same
+**To look at the components, run the platform and open `/dev-help/design`.** It shows these same
 stories, with what each component is for ([design-system.md](design-system.md)). Storybook itself
 is for running the tests, and for working on one story.
 
@@ -169,12 +169,12 @@ component with fixture data:
 | `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
 | `app/invite/[token]` | `app/invite/[token]/invite-view.tsx` | `pages/invite` |
-| `app/me` | `app/me/dashboard-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
+| `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `badges/own-badges.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
 | `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
-| `app/admin/invitations` | `invitations-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
+| `app/admin/invitations` | `invite-view.tsx`, `sent/sent-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
 | `app/admin/people` | `people-view.tsx`, `take-off-staff.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
 | `app/admin/badges` | `badges-view.tsx` | `pages/admin-badges` |
 | `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/model-accounts` |

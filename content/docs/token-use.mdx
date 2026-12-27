@@ -4,9 +4,9 @@ description: Your dashboard shows how much of Claude's help you used and what's 
 for: homework
 ---
 
-**Your AI help** is on [your dashboard](/me). Only you, the staff of your track and Admins can see it, even if your profile is public. It has numbers, and never what you wrote.
+**AI help** is [a page of your dashboard](/me/ai-help). Only you, the staff of your track and Admins can see it, even if your profile is public. It has numbers, and never what you wrote.
 
-Only fellows have this part. If you're a TA or an instructor and have a key, ask staff how much is left on it.
+Only fellows have this page. Everyone with a key sees what it used on [Keys](/me/keys).
 
 ## What a token is
 
@@ -31,17 +31,36 @@ Using a lot isn't wrong, and nobody grades it. The warning is there so you can p
 
 These are the [limits on AI help](/docs/ai-limits) for homework. They count hints, messages, drawings and logs, and not tokens.
 
+If you used voice in a homework chat, **Voice for homework** has how many replies were read out loud and how many questions you asked out loud. The audio and the words aren't kept.
+
+## Your keys
+
+[Keys](/me/keys) on your dashboard has the keys you use outside the platform, like for coding with an agent. You make them yourself:
+
+1. Press **New key**, and give it a name that says where you use it, like "Laptop".
+2. Pick what it's for: Claude Code, or the other models.
+3. Press **Make the key**, and copy it to where you use it.
+4. Press **I've saved it**.
+
+You see a key once, on the page where you make it. The platform doesn't keep it, so nobody can look it up for you. If you leave the page without saving it, turn that key off and make a new one.
+
+- **They share one set of limits.** Two keys can't use more than one, so make one for each place. You can have five that work.
+- **If a key gets out,** press **Turn off** next to it right away, and make a new one. A key is out when it was in your code on GitHub, in a chat or in a screenshot.
+- The list shows when each key was last used, and how much in 30 days. If that isn't you, turn it off.
+- A key stops on the next May 15.
+- Staff can read the names, and they can pause a key. Then you can't make a new one until you talked to them.
+- When the page says that there can be one key for now, ask staff for another one.
+
 ## Claude Code
 
-**Claude Code** on your dashboard is your own key for coding with an agent. It has a budget in dollars for each month.
+**Claude Code** on your dashboard is the budget for coding with an agent, in dollars for each month.
 
 - For now the key works in tools that can use OpenAI's format, such as OpenCode. It doesn't work in Claude Code itself yet.
 - The budget starts over on the 1st, at midnight UTC. That's the evening before in New York.
 - When it runs out, the key stops working until then. Your homework pages still work.
 - A key can have a last day. Your dashboard says when it stopped, or that staff paused it or turned it off. Ask staff if you still need one.
 - The line is an average, because we only know the total for the month.
-- If you don't see it on your dashboard, ask staff to link your key.
-- If you have more than one key for it, each has its own budget and its own graph.
+- Keys that share their limits have one budget and one graph. A key from before that has its own.
 
 ## Other models
 
@@ -51,9 +70,21 @@ With a key for the other models, you see what it used of each part, like text, i
 - The limit for the Claude models is for an hour, and starts over on the hour.
 - Only staff can change a limit.
 
-## When a partner pays
+## Your team's keys
 
-An EPL partner can pay for the Claude account that your key uses. Then your dashboard says so.
+When your team's project is hosted, it can have keys of its own. Everyone on the team can make one on [Keys](/me/keys), and turn one off. **Your team** on your dashboard shows each one: whether it's for staging or production, what it used of each part this month, and what's left.
+
+- Everyone on the team sees the same, for as long as they're on it. Nobody sees a teammate's own keys.
+- Whoever makes a key sees it once, and puts it in the settings of your project. Never put it in the code.
+- To change to a new key, make it first, and turn off the old one when your site uses the new one. Do that when someone leaves the team.
+- All of the team's keys share one set of limits, and it isn't yours. Don't use a team's key on your own computer.
+- It works until someone turns it off.
+- When a part reaches its limit, it stops for the project until the limit starts over. Only staff can raise it.
+- When an EPL partner owns the model backend that a key uses, it says so there.
+
+## When a partner owns the backend
+
+An EPL partner can own the Claude account that your key uses. Then your dashboard says so.
 
 - If they work with your cohort, they can see your name, and since when you use it. When CTP removes you, they see that too. After the cohort is over they don't see your name anymore.
 - They may see how much everyone on the account uses together: about how much of the monthly limit, and a total after the month. That's only when at least five fellows used it.

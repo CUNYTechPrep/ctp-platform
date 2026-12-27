@@ -1,46 +1,57 @@
 ---
-title: Model accounts
-description: See where the money for the models comes from, set what each account can spend, and pick what uses it.
+title: Model backends
+description: See who owns each backend, set what it can spend, and pick what uses it.
 for: staff
 ---
 
-Open [Model accounts](/admin/tokens/backends), under Tokens. Each account has its use this month, its limit, and what all keys together could spend.
+A model backend is where the models run: an account at Anthropic, Workers AI, or ElevenLabs for speech. There can be any number of Anthropic ones.
+
+Open [Model backends](/admin/tokens/backends), under Tokens. Each backend has its use this month, its limit, and what all keys together could spend.
 
 ## Set a limit
 
-1. Press **Edit** next to the account, and type the **limit** for a month. Leave it empty for no limit.
+1. Press **Edit** next to the backend, and type the **limit** for a month. Leave it empty for no limit.
 2. Press **Continue**. You see what it does to all keys together.
 3. Press **Save**.
 
-At the limit, everything on that account stops until the 1st, at midnight UTC. Under **When it's full** you can pick another account to go on with, and how much of it.
+At the limit, everything on that backend stops until the 1st, at midnight UTC. Under **When it's full** you can pick another backend to go on with, and how much of it.
 
 ## When it doesn't fit
 
-The classroom router adds up what every key could spend in a month, and compares that with the account.
+The classroom router adds up what every key could spend in a month, and compares that with the backend.
 
 - **Close to the limit:** you get a warning, and you can save it. **Warn from** says how close.
-- **Over the limit:** a higher limit for keys, a new key or a switch to that account isn't saved. Raise the account's limit first, or set another limit lower.
-- **A lower limit for the account itself** is always saved. The page then shows how far over the keys are, until it fits.
+- **Over the limit:** a higher limit for keys, a new key or a switch to that backend isn't saved. Raise the backend's limit first, or set another limit lower.
+- **A lower limit for the backend itself** is always saved. The page then shows how far over the keys are, until it fits.
 
-If a key has no monthly limit for the Claude models, there's nothing to add up. Set **Claude models, for the whole month** on [Limits](/admin/tokens/limits) before you give an account a limit.
+If a key has no monthly limit for the Claude models, there's nothing to add up. Set **Claude models, for the whole month** on [Limits](/admin/tokens/limits) before you give a backend a limit.
 
-## What uses which account
+## What uses which backend
 
-Press **Change** to pick the account for Claude Code, the fellows' app keys and batches. The platform's own key is one key, so pick which one it is, and then its account. If you pick nothing, everything stays the way it is.
+Press **Change** to pick the backend for Claude Code, the fellows' app keys and batches. The platform's own key is one key, so pick which one it is, and then its backend. If you pick nothing, everything stays the way it is.
 
 The platform's own key has to be one that nobody has. Once you picked it, nobody can pause it, turn it off or link it to someone. To do that, pick another key for the platform first.
 
-To give one key an account, press **Add key** at that account. **Remove** gives it back to the usual one.
+To give one key a backend, press **Add key** at that backend. **Remove** gives it back to the usual one.
 
-## An account that a partner pays for
+## Who owns a backend
 
-1. Press **Edit** and tick **An EPL partner pays for this account**. From then on only the keys you add use it.
-2. Press **Add owner** and pick the person. They need an account with the EPL Partner role.
-3. On [Cohorts](/admin/cohorts), pick the cohorts the owner works with.
-4. Press **Add key** for each fellow who can use it. They have to be in one of those cohorts.
+Every backend has one owner: CTP, one person on staff, or one EPL partner. Press **Change owner** to pick another one. Before it's saved you see what changes, like who can't open it anymore, a limit that goes away, or keys that go back to the usual backends.
 
-An owner sees the limits, the names of the fellows of their cohorts who use it, and the days you added or removed them. When at least five fellows used it in a month, they also see about how much of the monthly limit is used, and after the month the total in whole dollars. They don't see what each fellow spends.
+| Owner | Who changes its limit and its keys | Who can use it |
+| --- | --- | --- |
+| CTP | Admins | Everyone, or only the keys you add |
+| Someone on staff | Only that person | Only the keys they add |
+| An EPL partner | Admins. The partner can set a limit of their own | Only the keys you add, of fellows in the partner's cohorts |
 
-An owner can set a limit too, and the lower one holds. Only they can change theirs. When someone isn't an EPL partner anymore, or their account is closed, they stop being an owner. If they come back later, add them again.
+Workers AI, ElevenLabs, the backends for everyone and the one for the platform's own key are always CTP's.
 
-If you untick the box, the owners are removed and their limit goes away. The platform's own key and the accounts for everyone can never be one that a partner pays for.
+**Someone on staff** opens their backend from [Admin](/admin), also without being an Admin. They can add their own keys, and the keys of the people they look after. Admins see the backend and can give it another owner. They can't change anything else about it.
+
+**An EPL partner** works with cohorts, which you pick on [Cohorts](/admin/cohorts). They see the limits, the names of the fellows of those cohorts who use the backend, and the days you added or removed them, from the day it's theirs. When at least five fellows used it in a month, they also see about how much of the monthly limit is used, and after the month the total in whole dollars. They don't see what each fellow spends. Of their limit and CTP's, the lower one holds.
+
+## When it needs an owner
+
+If the owner's account is closed, or they aren't on staff or an EPL partner anymore, the backend says **Needs an owner**. The keys it has go on using it, and it gets no new ones. Give it an owner, or press **Turn it off** to stop everything on it. If the person comes back later, make them the owner again.
+
+Backends from before could have several owners. They all stay until you pick one.

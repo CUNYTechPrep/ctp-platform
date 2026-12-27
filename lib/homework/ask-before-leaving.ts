@@ -17,16 +17,16 @@ type Navigate = Event & { navigationType: string; hashChange: boolean };
 type Navigation = Pick<EventTarget, "removeEventListener"> & { addEventListener(type: "navigate", listener: (event: Navigate) => void): void };
 
 /** Asks for as long as `losing` says that something would be lost. Returns how to stop. */
-export function askBeforeLeaving(losing: () => boolean, ask: (question: string) => boolean = (question) => window.confirm(question)): () => void {
+export function askBeforeLeaving(losing: () => boolean, ask: (question: string) => boolean = (question) => window.confirm(question), question = QUESTION): () => void {
   const onClick = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!link || !opensAnotherPage(event, link, window.location.href) || !losing() || ask(QUESTION)) return;
+    if (!link || !opensAnotherPage(event, link, window.location.href) || !losing() || ask(question)) return;
     event.preventDefault();
     event.stopPropagation();
   };
   // Back and Forward can only be stopped where the browser has the Navigation API. A Back that follows no click on the page can't be.
   const onNavigate = (event: Navigate) => {
-    if (event.navigationType !== "traverse" || !event.cancelable || event.hashChange || !losing() || ask(QUESTION)) return;
+    if (event.navigationType !== "traverse" || !event.cancelable || event.hashChange || !losing() || ask(question)) return;
     event.preventDefault();
   };
   const { navigation } = window as { navigation?: Navigation };

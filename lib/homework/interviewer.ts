@@ -15,9 +15,11 @@ import type { HomeworkPlace } from "./access";
 import { outOfTries, takeTry } from "./ai-tries";
 import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
+import { ownType, type DiagramType } from "./diagram-types";
 import { canStillChange, openTo, outIn } from "./fellow";
 import { giveHint, hintBlock, lockFellow } from "./hints";
-import { CLOSING_QUESTIONS, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, type KeptWords, type Say } from "./interview-state";
+import { CLOSING_QUESTIONS, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, WHICH_DIAGRAM, WILL_DRAW, type KeptWords, type Say } from "./interview-state";
+import { loadOut } from "./out";
 import { saysSomething, soundsLikeTrouble } from "./reply-rules";
 import { readStaffNotes, type StaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
@@ -48,6 +50,8 @@ type Chat = {
   lines: Row[];
   untouched: boolean;
   closed: boolean;
+  /** What they draw, on a design problem. */
+  draws: DiagramType | null;
   today: number;
 };
 
@@ -58,21 +62,23 @@ export const messagesOfToday = (userId: string, looking: boolean, now: Date) => 
 const messagesToday = (db: Pick<Db, "chatMessage">, userId: string, looking: boolean, now: Date) => db.chatMessage.count({ where: messagesOfToday(userId, looking, now) });
 
 async function readChat(db: Db, { place, userId, itemId, now, looking = false }: Who): Promise<Chat | null> {
+  const out = await loadOut(db, place, now, { id: itemId });
   const item = await db.homeworkItem.findFirst({
-    where: { ...(looking ? outIn(place) : openTo(place, userId)), id: itemId, interviewerOn: true },
+    where: { AND: [looking ? outIn(place, out) : openTo(place, userId, out), { id: itemId }] },
     select: {
       kind: true,
       diagrams: true,
       week: true,
-      versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: versionText },
-      submissions: { where: { userId }, select: { id: true, status: true, ...workSelect, hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, source: true, workHash: true } }, version: { select: versionText } } },
+      submissions: { where: { userId }, select: { id: true, status: true, ...workSelect, hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, source: true, workHash: true } }, version: { select: { ...versionText, interviewerOn: true } } } },
       chat: { where: { userId, looking }, orderBy: { position: "asc" }, select: rowSelect },
     },
   });
   if (!item) return null;
   const submission = looking ? null : (item.submissions[0] ?? null);
-  const version = submission?.version ?? item.versions[0]!;
-  const [notes, classes, today, out] = await Promise.all([
+  const newest = out.get(itemId)?.newest ?? submission?.version;
+  if (!newest?.interviewerOn) return null;
+  const version = submission?.version ?? (await db.homeworkVersion.findUniqueOrThrow({ where: { id: newest.id }, select: versionText }));
+  const [notes, classes, today, noTries] = await Promise.all([
     readStaffNotes(db, version.id),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
     messagesToday(db, userId, looking, now),
@@ -80,7 +86,7 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
   ]);
   // A version from before the interviewer was turned on has nothing for it to work from.
   if (!notes?.interview) return null;
-  const work = toWork(submission);
+  const work = toWork(submission, item.diagrams);
   return {
     versionId: version.id,
     prompt: version.prompt,
@@ -93,8 +99,9 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
     lines: item.chat,
     untouched: submission === null || isUntouched(item, work, byLanguage(version.starters)),
     closed: !canStillChange(submission?.status ?? null, dueAt(classes, item.week), now),
+    draws: ownType(item.diagrams),
     // Out of tries is the end of the day too.
-    today: out ? Math.max(today, MESSAGES_A_DAY) : today,
+    today: noTries ? Math.max(today, MESSAGES_A_DAY) : today,
   };
 }
 
@@ -114,6 +121,7 @@ const fingerprint = (text: string) => createHash("sha256").update(text).digest("
  */
 function soFar({ lines, given }: Chat, kept: KeptWords[]): ChatLine[] {
   const words = new Map(kept.map(({ position, text }) => [position, text]));
+  const changes = new Map(kept.map(({ position, changed }) => [position, changed]));
   const wordsOf = ({ position, kind, tier, replyHash }: Row): string | undefined => {
     if (kind === "STUCK" || kind === "DONE") return PRESSED[kind];
     if (kind === "HINT") return given.find((hint) => hint.tier === tier)?.text;
@@ -132,7 +140,8 @@ function soFar({ lines, given }: Chat, kept: KeptWords[]): ChatLine[] {
     }
     const pair = [theirs, reply].flatMap((row) => {
       const text = wordsOf(row);
-      return text ? [{ position: row.position, kind: row.kind, text, tier: row.tier }] : [];
+      const changed = isTheirs(row.kind) ? changes.get(row.position) : undefined;
+      return text ? [{ position: row.position, kind: row.kind, text, tier: row.tier, ...(changed?.length ? { changed } : {}) }] : [];
     });
     return pair.length === 2 ? pair : [];
   });
@@ -165,7 +174,7 @@ export async function loadInterview(db: Db, who: Who, canAsk: boolean): Promise<
 
 export type TalkResult =
   /** `said` has their line and the reply, for the browser to keep. It's empty when there was nothing new. */
-  | { result: "ok"; interview: Interview; said: ChatLine[] }
+  | { result: "ok"; interview: Interview; said: ChatLine[]; /** There's something in their message to draw, and the page asks for that next. */ draw?: boolean; /** In which of their diagrams, from 1. */ diagram?: number }
   /** The chat is closed or a limit is reached, maybe from another tab. Their message wasn't taken. */
   | { result: "not-taken"; interview: Interview }
   /** They may be in danger. Nothing is saved, here or in their browser, and the page shows where to get help. */
@@ -177,7 +186,7 @@ export type TalkResult =
   | { result: "missing" };
 
 /** `more` is what comes right after it, in the same answer. */
-type Reply = { kind: "ANSWER" | "QUESTION" | "HINT" | "CLOSING"; text: string; source: "HAIKU" | "WRITTEN"; tier?: number; notCovered?: boolean; tokensIn?: number; tokensOut?: number; tokensCached?: number | null; tokensStored?: number | null; more?: Reply[] };
+type Reply = { kind: "ANSWER" | "QUESTION" | "HINT" | "CLOSING"; text: string; source: "HAIKU" | "WRITTEN"; tier?: number; notCovered?: boolean; tokensIn?: number; tokensOut?: number; tokensCached?: number | null; tokensStored?: number | null; draw?: boolean; diagram?: number; more?: Reply[] };
 
 export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null, kept: KeptWords[]): Promise<TalkResult> {
   const chat = await readChat(db, who);
@@ -213,7 +222,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   const usable = mayAsk ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
-    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking);
+    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking, { changed: say.changed, ...(say.action === "message" ? { notPutIn: say.notPutIn, openDiagram: say.openDiagram } : {}) });
     // Another tab went on after waiting a minute, so there's no place left for this reply. A hint comes back the next time they ask.
     if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, looking, position: position + 1, now }, reply))) reply = "unavailable";
   } catch (error) {
@@ -230,12 +239,12 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
     { position, ...theirs, tier: null },
     ...[reply, ...(reply.more ?? [])].map(({ kind, text, tier }, index) => ({ position: position + 1 + index, kind, text, tier: tier ?? null })),
   ];
-  return { result: "ok", interview: (await loadInterview(db, who, router !== null))!, said };
+  return { result: "ok", interview: (await loadInterview(db, who, router !== null))!, said, ...(reply.draw ? { draw: true, diagram: reply.diagram ?? 1 } : {}) };
 }
 
 /** False when another tab has taken the reply's place. */
 async function saveReply(db: Db, { now, position, ...place }: { itemId: string; userId: string; looking: boolean; position: number; now: Date }, { more = [], ...first }: Reply): Promise<boolean> {
-  const line = ({ text, ...reply }: Omit<Reply, "more">, index: number) => ({ ...place, ...reply, position: position + index, replyHash: fingerprint(text), createdAt: new Date(Math.max(Date.now(), now.getTime())) });
+  const line = ({ text, draw: _draw, diagram: _diagram, ...reply }: Omit<Reply, "more">, index: number) => ({ ...place, ...reply, position: position + index, replyHash: fingerprint(text), createdAt: new Date(Math.max(Date.now(), now.getTime())) });
   if ((await db.chatMessage.createMany({ data: [line(first, 0)], skipDuplicates: true })).count === 0) return false;
   // They come after it, so nobody else can want their place yet.
   if (more.length > 0) await db.chatMessage.createMany({ data: more.map((reply, index) => line(reply, index + 1)) });
@@ -252,7 +261,7 @@ async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId,
   return { kind: "HINT", tier, text, source, tokensIn, tokensOut, tokensCached, tokensStored };
 }
 
-async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean): Promise<Reply | "trouble" | "unavailable"> {
+async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean, seen: { changed?: string[]; notPutIn?: string[]; openDiagram?: number }): Promise<Reply | "trouble" | "unavailable"> {
   const asked = closings(chat);
   // One press of "I'm done" is enough: the second question comes after their answer to the first, and the end after their answer to that.
   const answering = now.kind === "MESSAGE" && asked > 0 && asked <= CLOSING_QUESTIONS ? (asked < CLOSING_QUESTIONS ? "first" : "last") : null;
@@ -269,11 +278,14 @@ async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MES
     closing,
     answering,
     looking,
+    ...seen,
     allowed: now.kind === "DONE" ? ["CLOSING"] : answering === "first" ? ["CLOSING", "ANSWER"] : answering === "last" ? ["ANSWER"] : ["ANSWER", "QUESTION", ...(closing && asked < CLOSING_QUESTIONS ? (["CLOSING"] as const) : [])],
   });
   const tokens = { tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, tokensCached: answer.tokensCached, tokensStored: answer.tokensStored };
-  if (answer.result === "said") return { kind: answer.kind, text: answer.text, source: "HAIKU", notCovered: !answer.covered, ...tokens };
-  if (answer.result === "answered") return { kind: "CLOSING", text: WRAP_UP, source: "WRITTEN", ...tokens };
+  if (answer.result === "said") return { kind: answer.kind, text: answer.text, source: "HAIKU", notCovered: !answer.covered, draw: answer.draw, diagram: answer.diagram, ...tokens };
+  if (answer.result === "draw") return { kind: "ANSWER", text: WILL_DRAW, source: "WRITTEN", draw: true, diagram: answer.diagram, ...tokens };
+  if (answer.result === "which-diagram") return { kind: "QUESTION", text: WHICH_DIAGRAM, source: "WRITTEN", ...tokens };
+  if (answer.result === "answered") return { kind: "CLOSING", text: WRAP_UP, source: "WRITTEN", draw: answer.draw, diagram: answer.diagram, ...tokens };
   if (answer.result === "trouble") return "trouble";
   // "I'm done" always has a written question to fall back on, and so does an answer to the first one. Any other message has nothing, so they send it again.
   return answer.result === "unavailable" && now.kind === "MESSAGE" && answering !== "first" ? "unavailable" : written(tokens);

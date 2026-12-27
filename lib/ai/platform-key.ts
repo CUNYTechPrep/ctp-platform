@@ -7,7 +7,7 @@ import type { Db } from "../auth/store";
 export const platformKeyOf = async (db: Pick<Db, "platformKey">) => (await db.platformKey.findUnique({ where: { id: "platform" }, select: { routerId: true } }))?.routerId ?? null;
 
 /** For everything that would stop the key, or give it away. */
-export const PLATFORM_KEY = { ok: false, status: 409, platform: true, message: "That's the platform's own key, and hints and the interviewer need it. Pick another one for the platform on the Model accounts page first." } as const;
+export const PLATFORM_KEY = { ok: false, status: 409, platform: true, message: "That's the platform's own key, and hints and the interviewer need it. Pick another one for the platform on the Model backends page first." } as const;
 
 /** With the same lock as linkKey, so a key never belongs to someone and to the platform. */
 export async function pickPlatformKey(db: Db, routerId: string): Promise<void> {

@@ -4,10 +4,12 @@
 import type { Db } from "../auth/store";
 import { fellowPlace, loadHomeworkViewer } from "../homework/access";
 import { loadLimitsToday, type DayLimit } from "../homework/limits-today";
-import type { CodeSpend, CodeUse, ModelKey } from "./code-use";
+import { isShared, perLimits, type CodeSpend, type CodeUse, type ModelKey } from "./code-use";
 import { keysOf, type KeyKind } from "./router-keys";
 import { loadOwnTokens } from "./token-use";
 import type { HomeworkTokens } from "./tokens";
+import type { VoiceItem } from "./voice";
+import { loadVoiceOf } from "./voice-use";
 import { useSeenOf } from "../admin/scope";
 import { can, type Who } from "../permissions";
 
@@ -16,6 +18,7 @@ export type HelpUse = {
   own: boolean;
   limits: DayLimit[];
   tokens: HomeworkTokens[];
+  voice: VoiceItem[];
   /** Their own Claude Code keys. Null without one, "unavailable" without an answer from the router. */
   code: CodeSpend[] | "unavailable" | null;
   /** The same for their keys for the other models. */
@@ -34,13 +37,17 @@ export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: strin
   if (!(await maySeeHelpUse(db, reader, fellowId, now))) return null;
   const place = fellowPlace(await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }, now));
   if (!place) return null;
-  const [limits, tokens, mine] = await Promise.all([loadLimitsToday(db, fellowId, now), loadOwnTokens(db, place.cohortId, fellowId), keysOf(db, fellowId)]);
+  const [limits, tokens, voice, mine] = await Promise.all([loadLimitsToday(db, fellowId, now), loadOwnTokens(db, place.semesterId, fellowId), loadVoiceOf(db, place.semesterId, fellowId), keysOf(db, fellowId)]);
   const use = mine.length > 0 ? await readCodeUse() : null;
   // Only their own keys go on to the page, never the list.
-  const own = <Key extends ModelKey>(keys: Key[]) => keys.filter(({ id }) => mine.some(({ routerId }) => routerId === id));
+  // Keys that share their limits spent the same budget, so they're one line.
+  const own = <Key extends ModelKey>(keys: Key[]) => {
+    const theirs = keys.flatMap((key) => { const mineToo = mine.find(({ routerId }) => routerId === key.id); return mineToo ? [{ ...key, name: mineToo.name ?? key.name }] : []; });
+    return perLimits(theirs, now).map((key) => (isShared(key, theirs) ? { ...key, name: theirs.filter((other) => isShared(key, [other, key]) || other.id === key.id).map(({ name }) => name).join(", ") } : key));
+  };
   const found = use?.state === "ok" ? { code: own(use.keys), models: own(use.models) } : { code: [], models: [] };
   const missing = (kind: KeyKind) => (mine.some((key) => key.kind === kind) ? "unavailable" : null);
   const code = found.code.length > 0 ? found.code : missing("CODE");
   const models = found.models.length > 0 ? found.models : missing("MODELS");
-  return { own: reader!.id === fellowId, limits, tokens, code, models };
+  return { own: reader!.id === fellowId, limits, tokens, voice, code, models };
 }

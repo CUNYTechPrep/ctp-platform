@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
 import { askForChanges, checkChanges } from "./describe-drawing";
 import { diagramSchema, type Diagram } from "./diagram";
+import type { DiagramType } from "./diagram-types";
 import { almostSame, saidIn, typedLike, withoutCopied } from "./own-words";
 import { applyChange, applyChanges, changeToText, type TableChange } from "./table-changes";
 
@@ -233,7 +234,7 @@ describe("what Haiku sends back", () => {
     const piece = (table: string, kind: string) => ({ ...change({ do: "add_piece", table }), piece: kind, both_ways: false });
     const to = (table: string, to: string, more = {}) => ({ ...change({ do: "add_arrow", table, to }), piece: "", both_ways: false, ...more });
     const got = (text: string, ...changes: object[]) => {
-      const { changes: kept, leftOut } = checkChanges({ changes }, EMPTY, text, [], true)!;
+      const { changes: kept, leftOut } = checkChanges({ changes }, EMPTY, text, [], "system")!;
       return [kept.map(changeToText), leftOut];
     };
     const [browser, server, database] = [piece("browser", "browser"), piece("server", "server"), piece("database", "database")];
@@ -254,7 +255,7 @@ describe("what Haiku sends back", () => {
       expect(got("There's a server. It reads from a database.", server, database, to("server", "database"))[0]).toContain("Add an arrow from server to database");
       expect(got("Two servers use one database", piece("server 1", "server"), database, to("server 1", "database"))[0]).toContain("Add an arrow from server 1 to database");
       const start = applyChanges(EMPTY, [{ ...change({ do: "add_piece", table: "Postgres" }), piece: "database" }]);
-      expect(checkChanges({ changes: [server, to("server", "Postgres")] }, start, "a server saves the photo in the database", [], true)).toMatchObject({ changes: [{ table: "server" }, { to: "Postgres" }], leftOut: false });
+      expect(checkChanges({ changes: [server, to("server", "Postgres")] }, start, "a server saves the photo in the database", [], "system")).toMatchObject({ changes: [{ table: "server" }, { to: "Postgres" }], leftOut: false });
     });
 
     it("doesn't take another word for a misspelled name", () => {
@@ -276,7 +277,7 @@ describe("what Haiku sends back", () => {
     });
 
     it("changes a piece and an arrow that are there", () => {
-      const start = applyChanges(EMPTY, checkChanges({ changes: [browser, server, to("browser", "server")] }, EMPTY, "browser calls server", [], true)!.changes);
+      const start = applyChanges(EMPTY, checkChanges({ changes: [browser, server, to("browser", "server")] }, EMPTY, "browser calls server", [], "system")!.changes);
       const next = applyChanges(start, [{ ...change({ do: "change_kind", table: "server" }), piece: "queue" }, change({ do: "rename_piece", table: "server", to: "jobs" }), change({ do: "add_arrow", table: "browser", to: "jobs", label: "photo" })]);
       expect(next.nodes[1]!.data).toEqual({ label: "jobs", kind: "queue" });
       expect(next.edges).toEqual([{ ...start.edges[0], label: "photo" }]);
@@ -310,21 +311,21 @@ describe("what Haiku sends back", () => {
 
   it("draws the same when a change leaves out what it doesn't use", () => {
     const sparse = (changes: object[]) => changes.map((one) => Object.fromEntries(Object.entries(one).filter(([, value]) => value !== "" && value !== false && !(Array.isArray(value) && value.length === 0))));
-    const both = (changes: object[], drawing: Diagram, text: string, system = false) => {
-      const [full, short] = [changes, sparse(changes)].map((some) => checkChanges({ changes: some, cant_draw: false }, drawing, text, [], system));
+    const both = (changes: object[], drawing: Diagram, text: string, type: DiagramType = "tables") => {
+      const [full, short] = [changes, sparse(changes)].map((some) => checkChanges({ changes: some, cant_draw: false }, drawing, text, [], type));
       expect(short).toEqual(full);
       expect(short!.changes).toHaveLength(changes.length);
     };
     both([people, change({ do: "add_table", table: "visits" }), change({ do: "add_arrow", table: "visits", to: "people" })], EMPTY, "people with id and name, and visits. visits connects to people");
     both([change({ do: "rename_column", table: "pets", columns: ["name"], to: "nickname" }), change({ do: "remove_arrow", table: "pets", to: "people" }), change({ do: "remove_table", table: "people" })], TWO, "call name in pets nickname, remove the arrow from pets to people, and remove people");
     const piece = (some: object) => ({ ...change({ do: "add_piece", table: "" }), piece: "", both_ways: false, ...some });
-    both([piece({ table: "browser", piece: "browser" }), piece({ table: "server", piece: "server" }), piece({ do: "add_arrow", table: "browser", to: "server", label: "photo" })], EMPTY, "the browser sends the photo to the server", true);
+    both([piece({ table: "browser", piece: "browser" }), piece({ table: "server", piece: "server" }), piece({ do: "add_arrow", table: "browser", to: "server", label: "photo" })], EMPTY, "the browser sends the photo to the server", "system");
   });
 
   it("asks for the fields that every change has first, because Haiku can't go back to one it skipped", async () => {
-    for (const system of [false, true]) {
+    for (const type of ["tables", "system", "sequence"] as const) {
       const ask = router(says({ changes: [] }));
-      await askForChanges(ask, EMPTY, "pets", [], system);
+      await askForChanges(ask, EMPTY, "pets", [], type);
       const { messages, reply } = ask.mock.calls[0]![0];
       const { properties, required } = (reply.schema as { properties: { changes: { items: { properties: object; required: string[] } } } }).properties.changes.items;
       expect(required).toEqual(["do", "table"]);

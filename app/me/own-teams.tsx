@@ -1,5 +1,42 @@
+import Link from "next/link";
+
+import { KeyUse } from "@/components/ctp/key-limits";
+import { ProjectLinks } from "@/components/ctp/project-links";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { OwnTeam } from "@/lib/teams/service";
+import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
+import type { OwnTeam, OwnTeamKey } from "@/lib/teams/service";
+import { PARTNER_SEES } from "@/lib/teams/teams";
+
+/** What the project's keys used, for everyone on the team. The key itself isn't here: whoever made it saw it once. */
+function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
+  return (
+    <div className="grid gap-3 border-t border-border pt-3">
+      <h4 className="font-medium">Your project&apos;s router keys</h4>
+      {keys.map(({ environment, name: called, shares, stopped, lastDay, parts, partner }, index) => {
+        const label = ENVIRONMENT_LABELS[environment];
+        // While staff swap an old key for a new one, there can be two for one environment.
+        const same = keys.filter((key) => key.environment === environment);
+        const name = called ? `${label}, ${called}` : same.length > 1 ? `${label} ${same.indexOf(keys[index]!) + 1}` : label;
+        return (
+          <div key={index} className="grid min-w-0 gap-2">
+            <p>
+              <span className="font-medium">{name}</span>
+              {stopped ? ` ${stopped}` : lastDay && (lastDay === "No last day" ? "" : <span className="text-muted-foreground">, works until {lastDay}</span>)}
+            </p>
+            {shares ? <p className="text-muted-foreground">It shares the limits above.</p> : parts ? <KeyUse parts={parts} whose={`the ${called ? name : name.toLowerCase()} key of ${team}`} left /> : <p className="text-muted-foreground">What it used isn&apos;t available right now.</p>}
+            {partner && (
+              <p className="text-muted-foreground">
+                An EPL partner owns the model backend this key uses. Until the cohort is over, they can see your team&apos;s name and since when you use it, but not what your team used.{" "}
+                <Link href="/docs/token-use#when-a-partner-owns-the-backend" className="text-link underline underline-offset-4">More about it</Link>
+              </p>
+            )}
+          </div>
+        );
+      })}
+      <p className="text-muted-foreground">Everyone on the team sees this. If a key gets close to a limit, tell your TA or instructor. <Link href="/me/keys" className="text-link underline underline-offset-4">Make a key or turn one off</Link></p>
+    </div>
+  );
+}
 
 /** The teams of whoever looks, with who else is on them. Staff change them. */
 export function OwnTeams({ teams }: { teams: OwnTeam[] }) {
@@ -7,15 +44,18 @@ export function OwnTeams({ teams }: { teams: OwnTeam[] }) {
     <section aria-labelledby="teams" className="grid gap-3">
       <h2 id="teams" className="scroll-mt-20 font-heading text-xl font-semibold">{teams.length === 1 ? "Your team" : "Your teams"}</h2>
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-        {teams.map(({ id, name, cohort, section, project, projectUrl, others }) => (
+        {teams.map(({ id, name, cohort, section, project, projectUrl, repoUrl, others, partners, keys }) => (
           <Card key={id}>
             <CardHeader>
               <CardTitle><h3>{name}</h3></CardTitle>
               <CardDescription>{[cohort, section].filter(Boolean).join(", ")}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-2 text-sm">
-              {(project || projectUrl) && <p className="break-words">{project || "Your project"}{projectUrl && <> <a href={projectUrl} target="_blank" rel="noreferrer" className="text-link underline underline-offset-4">Open it<span className="sr-only"> in a new tab</span></a></>}</p>}
+              {project && <p className="break-words">{project}</p>}
+              <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
               <p>{others.length === 0 ? "Nobody else is on it yet." : `With ${new Intl.ListFormat("en").format(others)}.`}</p>
+              {partners.length > 0 && <p>EPL {partners.length === 1 ? "partner" : "partners"}: {new Intl.ListFormat("en").format(partners)}. They see {PARTNER_SEES}.</p>}
+              {keys.length > 0 && <TeamKeys team={name} keys={keys} />}
             </CardContent>
           </Card>
         ))}

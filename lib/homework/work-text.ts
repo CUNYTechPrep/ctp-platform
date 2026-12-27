@@ -14,13 +14,15 @@ const isTable = (node: Diagram["nodes"][number]) => node.data.kind === "table";
 
 /** "Boxes: ...", "- API to Cache: looks it up", "Not connected: ...", then the explanation. */
 function describeAnswer({ title, diagram, explanation }: DesignAnswer, index: number): string {
-  const { arrows } = diagramToText(diagram);
+  const { parts, arrows } = diagramToText(diagram);
+  const sequence = diagram.type === "sequence";
   const boxes = diagramToText({ nodes: diagram.nodes.filter((node) => !isTable(node)), edges: [] }).parts;
   const joined = new Set(diagram.edges.flatMap(({ source, target }) => [source, target]));
   const alone = diagram.nodes.length > 1 ? diagram.nodes.filter(({ id }) => !joined.has(id)).map(({ data }) => data.label) : [];
   return [
-    `Diagram ${index + 1}${title.trim() ? `: ${title.trim()}` : ""}`,
-    ...(boxes.length > 0 ? [`Boxes: ${boxes.join(", ")}`] : []),
+    `Diagram ${index + 1}${diagram.type ? ` (${diagram.type})` : ""}${title.trim() ? `: ${title.trim()}` : ""}`,
+    ...(sequence && parts.length > 0 ? [`Taking part, from left to right: ${parts.join(", ")}`, "What happens, in order:"] : []),
+    ...(!sequence && boxes.length > 0 ? [`Boxes: ${boxes.join(", ")}`] : []),
     ...diagram.nodes.filter(isTable).map(({ data }) => `Table ${data.label}: ${columnsInWords(data)}`),
     ...arrows.map((arrow) => `- ${arrow}`),
     ...(alone.length > 0 ? [`Not connected: ${alone.join(", ")}`] : []),

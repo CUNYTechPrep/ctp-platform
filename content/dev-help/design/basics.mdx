@@ -1,0 +1,124 @@
+---
+title: Basics
+description: Small parts that every page uses, from shadcn/ui on CTP colours. Import them from components/ui.
+---
+
+## Button
+
+For something that happens on this page, like saving. Use one main button in a place, and `outline` or `ghost` for the rest. `destructive` is for what can't be undone. If it takes people to another page, give it `asChild` and put a link in it. A button with only an icon needs an `aria-label`.
+
+<Stories of="button" />
+
+## Input
+
+For one line of text. Always give it a [label](#label). A placeholder isn't one, because it's gone once you type.
+
+<Stories of="input" />
+
+## Textarea
+
+For more than one line. If there's a limit, say so before people reach it.
+
+<Stories of="textarea" />
+
+## Label
+
+The name of a field. Its `htmlFor` is the field's `id`, so a click on the label goes to the field and a screen reader says what the field is.
+
+<Stories of="label" />
+
+## Form
+
+Ties a label, a hint and an error to a field, with react-hook-form and zod. Use it for any form with more than one field. The error shows under the field it's about, and says how to fix it.
+
+<Stories of="form" />
+
+## Select
+
+To pick one from a short list that people know. For a long list, or for names, use the [combobox](/dev-help/design/ctp#combobox), so people can type.
+
+<Stories of="select" />
+
+## Checkbox
+
+For a yes or no that counts once the form is saved, or to pick several from a list. If it counts right away, use a [switch](#switch).
+
+<Stories of="checkbox" />
+
+## Switch
+
+Turns one thing on or off right away, without a save button. The label says what is on, like "Show FE2 on my profile", and doesn't change with the switch.
+
+<Stories of="switch" />
+
+## Tabs
+
+Different views of the same thing, one at a time. Don't hide something in a tab that people have to see. If the views need their own addresses, use links.
+
+<Stories of="tabs" />
+
+## Card
+
+Groups what belongs together: a title, some content, and what you can do with it. Don't put a card in a card.
+
+<Stories of="card" />
+
+## Table
+
+For rows that people compare. Every column has a heading. On a phone the table scrolls sideways inside its box, and the page doesn't.
+
+<Stories of="table" />
+
+## Badge
+
+One or two words about the thing beside it, like "Late". It isn't a button. The word has to make sense without the colour.
+
+<Stories of="badge" />
+
+## Avatar
+
+A round picture, with something to show when there's none. For people, use the [user avatar](/dev-help/design/ctp#user-avatar), which works out the initials.
+
+<Stories of="avatar" />
+
+## Alert
+
+A message that stays on the page, where people need it. Use `destructive` for a problem, and say what to do next.
+
+<Stories of="alert" />
+
+## Toast
+
+A short "it worked" that goes away by itself. Not for a problem that people have to fix: it can be gone before they've read it, so put that on the page. Call `toast.success()` from `sonner`. The layout already has the place where toasts show up.
+
+<Stories of="sonner" />
+
+## Dialog
+
+Stops people for a question that can't wait, like whether to revoke an invitation. The title asks the question and the button says what will happen, not "OK". Escape closes it.
+
+<Stories of="dialog" />
+
+## Sheet
+
+Slides in from the side. The menu on a phone is one. It needs a title, even a hidden one, for screen readers.
+
+<Stories of="sheet" />
+
+## Dropdown menu
+
+A few things to do with one item, behind one button. If there are only one or two, show them as buttons.
+
+<Stories of="dropdown-menu" />
+
+## Tooltip
+
+A few extra words when someone points at a button or tabs to it. There's no pointing on a phone, so never put something in it that people need.
+
+<Stories of="tooltip" />
+
+## Skeleton
+
+Grey shapes in the place of what's still loading, about as big as what will come. That way the page doesn't jump.
+
+<Stories of="skeleton" />

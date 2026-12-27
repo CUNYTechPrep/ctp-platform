@@ -9,8 +9,8 @@ const names: AuditNames = {
   people: new Map([["carlos", "Carlos Benitez"], ["priya", "Priya Nair"], ["maya", "Maya Chen"], ["tomas", "Tomas Reyes"]]),
   invitations: new Map(),
   items: new Map([["item", "The longest name on the list (week 1)"]]),
-  sections: new Map([["tue", "Tuesday (Spring 2027)"]]),
-  cohorts: new Map([["spring", "Spring 2027"]]),
+  sections: new Map([["tue", "Tuesday (C12)"]]),
+  cohorts: new Map([["spring", "C12"]]),
   organizations: new Map(),
   keys: new Map([["0000000a", "Maya Chen"]]),
   outcomes: new Map([["asked-1", "happened"], ["asked-2", "refused"]]),
@@ -23,7 +23,7 @@ const rows: Partial<AuditRow>[] = [
   { id: "asked-2", action: "router_limits.change_asked", targetType: "router_limits", targetId: "all", metadata: { limits: { generate: 12, code: null } } },
   { id: "asked-3", action: "router_key.create_asked", targetId: "maya", metadata: { kind: "CODE", name: "code-0000000b", lastDay: "2027-05-15" } },
   { action: "user.roles_changed", targetId: "priya", metadata: { from: ["MENTOR"], to: ["ALUMNI", "MENTOR"], source: "admin" } },
-  { action: "badge.given", targetId: "maya", metadata: { badge: "LEVEL", from: "FE1", to: "FE2" } },
+  { action: "badge.given", targetId: "maya", metadata: { badge: "LEVEL", from: "FE1", to: "FE2" }, note: "Led two code reviews.\nThree teammates named them." },
   { actorId: "tomas", action: "excuse.approved", targetId: "maya", metadata: { itemId: "item", from: "ASKED", to: "APPROVED" } },
   { action: "invitation.created", targetType: "invitation", targetId: "invite", metadata: { role: "FELLOW", email: "someone.with.a.very.long.address.in.their.invitation@students.example.com", cohortId: "spring", expiresAt: "2027-01-09T17:00:00Z" } },
   { actorId: null, action: "section.member_added", targetType: "github_login", targetId: "ben-codes", metadata: { sectionId: "tue", role: "TA" } },
@@ -37,8 +37,8 @@ const areas: AuditArea[] = [
   { value: "track:WEB_DEV", label: "Web dev fellows", group: "Fellows" },
   { value: "track:DATA_SCIENCE", label: "Data science fellows", group: "Fellows" },
   { value: "cohorts", label: "All cohorts", group: "Cohorts" },
-  { value: "cohort:spring", label: "Spring 2027", group: "Cohorts" },
-  { value: "account:anthropic:abc", label: "anthropic:abc", group: "Model accounts" },
+  { value: "cohort:spring", label: "C12", group: "Cohorts" },
+  { value: "account:anthropic:abc", label: "anthropic:abc", group: "Model backends" },
 ];
 const admin = { areas, area: "", all: true };
 
@@ -60,6 +60,7 @@ export const Everything: Story = {
     await expect(list.getByText("The router refused")).toBeVisible();
     await expect(list.getByText("We don't know if it happened")).toBeVisible();
     await expect(canvas.queryByText(/secret words/)).toBeNull();
+    await expect(list.getByText(/Led two code reviews/)).toHaveTextContent("Note: Led two code reviews. Three teammates named them.");
     await expect(list.getAllByRole("link", { name: "Priya Nair" })[0]).toHaveAttribute("href", "/admin/audit?person=priya");
     await expect(canvas.getByRole("link", { name: "Older" })).toHaveAttribute("href", "/admin/audit?before=1_entry");
     // Nothing on the page changes the log.
@@ -85,7 +86,7 @@ export const ByModelAccount: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("About")).toHaveValue("account:anthropic:abc");
-    await expect(canvas.getByRole("group", { name: "Model accounts" })).toBeInTheDocument();
+    await expect(canvas.getByRole("group", { name: "Model backends" })).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: "Older" })).toHaveAttribute("href", "/admin/audit?area=account%3Aanthropic%3Aabc&before=1_entry");
     await expect(canvas.getByRole("link", { name: "Clear" })).toBeVisible();
   },
@@ -96,7 +97,7 @@ export const CohortManager: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/You see changes about cohorts\./)).toBeVisible();
-    await expect(within(canvas.getByLabelText("About")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Everything you can see", "All cohorts", "Spring 2027"]);
+    await expect(within(canvas.getByLabelText("About")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Everything you can see", "All cohorts", "C12"]);
     await expect(canvas.getByLabelText("Person")).toHaveAccessibleDescription(/^A name or a GitHub login/);
   },
 };

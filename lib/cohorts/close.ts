@@ -21,7 +21,7 @@ import type { Db } from "../auth/store";
 import { lastDayCame } from "../going-on";
 import { can, type Who } from "../permissions";
 import { hasRole, rolesOf, type Role } from "../roles";
-import type { finishSchema } from "./cohorts";
+import { closingWords, saysToClose, type finishSchema } from "./cohorts";
 import { keepKeysWithout } from "./dropped";
 import { pausedInWords, pauseKeys, resumeKeys, workingAmong, type KeyTools } from "./pause-keys";
 import { fellowsElsewhere, lockCohort, PEOPLE } from "./service";
@@ -34,7 +34,7 @@ const no = (status: No["status"], message: string): No => ({ ok: false, status, 
 const CHANGED = no(409, "Something changed since you opened this page. It shows the latest now, so look again.");
 const NOBODY = "Nobody became an alum.";
 
-type CohortKey = { routerId: string; kind: KeyKind; userId: string; person: string; /** Still a fellow, so it's only paused when they become an alum. */ fellow: boolean; /** Why it stays on, or null. */ stays: "team" | "still" | null; /** The name of the team that owns it. */ team: string | null };
+type CohortKey = { routerId: string; kind: KeyKind; /** Null for a team's. */ userId: string | null; /** Whose it is, by name: a person or a team. */ owner: string; /** Still a fellow, so it's only paused when they become an alum. */ fellow: boolean; /** Why it stays on, or null. */ stays: "team" | "still" | null };
 
 /** The keys of a cohort's fellows and alumni, and the ones its teams own. Not the ones of someone who was dropped: that paused them already. */
 async function keysIn(db: Reads, who: Who, cohortId: string, now: Date): Promise<CohortKey[]> {
@@ -43,9 +43,12 @@ async function keysIn(db: Reads, who: Who, cohortId: string, now: Date): Promise
     orderBy: [{ user: { name: "asc" } }, { createdAt: "asc" }],
     select: { routerId: true, kind: true, team: { select: { name: true } }, user: { select: { id: true, name: true, email: true, role: true, extraRoles: true } } },
   });
-  const ids = [...new Set(rows.map(({ user }) => user.id))];
+  const ids = [...new Set(rows.flatMap(({ user }) => user?.id ?? []))];
   const [keepers, guarded] = await Promise.all([keepKeysWithout(db, ids, cohortId, now), can(who, "staff.manage") ? new Set<string>() : adminsOnly(db, ids, now)]);
-  return rows.map(({ routerId, kind, team, user }) => ({ routerId, kind, userId: user.id, person: user.name.trim() || user.email, fellow: rolesOf(user).includes("FELLOW"), team: team?.name ?? null, stays: team ? "team" : keepers.has(user.id) || guarded.has(user.id) ? "still" : null }));
+  return rows.flatMap(({ routerId, kind, team, user }): CohortKey[] => {
+    if (team) return [{ routerId, kind, userId: null, owner: team.name, fellow: false, stays: "team" }];
+    return user ? [{ routerId, kind, userId: user.id, owner: user.name.trim() || user.email, fellow: rolesOf(user).includes("FELLOW"), stays: keepers.has(user.id) || guarded.has(user.id) ? "still" : null }] : [];
+  });
 }
 
 export type ClosingKey = CohortKey & { /** What the router calls it. Its id when the router didn't say. */ name: string };
@@ -55,20 +58,27 @@ export type Closing = { router: CodeUse["state"]; keys: ClosingKey[]; /** Keys t
 /** An alum can't have a key by that alone, so theirs stay paused until staff resume them by hand. */
 const toResume = (cohortId: string, now: Date) => ({ pausedByCohortId: cohortId, user: canHaveKey(now) });
 
+/** For the page that changes its last day. */
+export async function countPaused(db: Db, cohortId: string, now = new Date()): Promise<Pick<Closing, "paused" | "resuming">> {
+  const [paused, resuming] = await Promise.all([db.routerKey.count({ where: { pausedByCohortId: cohortId } }), db.routerKey.count({ where: toResume(cohortId, now) })]);
+  return { paused, resuming };
+}
+
 export async function loadClosing(db: Db, who: Who, cohortId: string, use: CodeUse, now = new Date()): Promise<Closing> {
-  const [keys, paused, resuming] = await Promise.all([keysIn(db, who, cohortId, now), db.routerKey.count({ where: { pausedByCohortId: cohortId } }), db.routerKey.count({ where: toResume(cohortId, now) })]);
+  const [keys, counts] = await Promise.all([keysIn(db, who, cohortId, now), countPaused(db, cohortId, now)]);
   const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
-  return { router: use.state, paused, resuming, keys: keys.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).map((key) => ({ ...key, name: known.get(key.routerId)?.name || key.routerId })) };
+  return { router: use.state, ...counts, keys: keys.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).map((key) => ({ ...key, name: known.get(key.routerId)?.name || key.routerId })) };
 }
 
 type Asked = { actorId: string; now: Date } & z.infer<typeof finishSchema>;
 
 /** Who becomes an alum, or why this can't be done. */
-async function look(db: Reads, { actorId, cohortId, userIds, now }: Asked): Promise<{ ok: true; who: Who; people: { id: string; role: Role | null; extraRoles: Role[] }[] } | No> {
+async function look(db: Reads, { actorId, cohortId, userIds, words, now }: Asked): Promise<{ ok: true; who: Who; people: { id: string; role: Role | null; extraRoles: Role[] }[] } | No> {
   const who = await loadWho(db, actorId);
   if (!who || !can(who, "cohorts.manage")) return no(403, NOT_STAFF_NOW);
-  const cohort = await db.cohort.findUnique({ where: { id: cohortId }, select: { endsOn: true } });
+  const cohort = await db.cohort.findUnique({ where: { id: cohortId }, select: { name: true, endsOn: true } });
   if (!cohort) return no(404, "There's no such cohort.");
+  if (!saysToClose(words, cohort.name)) return no(409, `Type "${closingWords(cohort.name)}" first. Reload the page if it says something else.`);
   if (!lastDayCame(cohort, now)) return no(409, "This cohort isn't over yet. Its last day has to come first.");
   const [people, guarded, elsewhere] = await Promise.all([
     db.user.findMany({ where: { id: { in: userIds }, status: { not: "CLOSED" }, ...hasRole("FELLOW"), cohortMemberships: { some: { cohortId, role: "FELLOW", droppedAt: null } } }, select: { id: true, role: true, extraRoles: true } }),
@@ -86,7 +96,7 @@ export async function finishCohort(db: Db, tools: KeyTools, input: Asked, fetche
   const { actorId, cohortId, userIds, now } = asked;
   const first = await look(db, asked);
   if (!first.ok) return first;
-  const toPause = async (reads: Reads, who: Who) => (await keysIn(reads, who, cohortId, now)).filter((key) => key.stays === null && (!key.fellow || userIds.includes(key.userId))).map(({ routerId }) => routerId);
+  const toPause = async (reads: Reads, who: Who) => (await keysIn(reads, who, cohortId, now)).filter((key) => key.stays === null && (!key.fellow || (key.userId !== null && userIds.includes(key.userId)))).map(({ routerId }) => routerId);
 
   const keys = await toPause(db, first.who);
   const working = await workingAmong(tools, keys, now);

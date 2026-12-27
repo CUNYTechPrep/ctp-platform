@@ -8,7 +8,7 @@ const onSend = fn<(submissionId: string, note: string | null) => Promise<string 
 const meta = {
   title: "Homework/ShareFlag",
   component: ShareFlag,
-  args: { submissionId: "work", fellow: "Maya Okafor", note: null, week: 3, onSend },
+  args: { submissionId: "work", fellow: "Maya Okafor", note: null, onSend },
   beforeEach: () => {
     onSend.mockReset();
     onSend.mockResolvedValue(null);
@@ -24,7 +24,7 @@ export const NotFlagged: Story = {
     const note = canvas.getByLabelText("Note for Fellow");
     await expect(note).toHaveAccessibleDescription(/Maya Okafor sees the flag and this note/);
     await userEvent.type(note, " Walk us through your loop. ");
-    await userEvent.click(canvas.getByRole("button", { name: "Flag to share" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Flag to share in class" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledWith("work", "Walk us through your loop."));
   },
 };
@@ -39,7 +39,7 @@ export const MovedAway: Story = {
 
 export const WithoutANote: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Flag to share" }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Flag to share in class" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledWith("work", ""));
   },
 };
@@ -48,18 +48,14 @@ export const Flagged: Story = {
   args: { note: "Walk us through your loop." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("status")).toHaveTextContent("Flagged to share in Week 3's homework review.");
+    await expect(canvas.getByRole("status")).toHaveTextContent("Flagged to share in class.");
     await expect(canvas.getByRole("button", { name: "Save the note" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("button", { name: "Take the flag off" }));
+    const ask = within(await within(document.body).findByRole("dialog", { name: "Take the flag off?" }));
+    await expect(ask.getByText("This deletes your note for Maya Okafor too. Nobody can bring it back.")).toBeInTheDocument();
+    await expect(onSend).not.toHaveBeenCalled();
+    await userEvent.click(ask.getByRole("button", { name: "Take it off" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledWith("work", null));
-  },
-};
-
-/** No review class covers this homework, so nobody should expect it in one. */
-export const NoReviewCoversIt: Story = {
-  args: { note: "", week: null },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("status")).toHaveTextContent("Flagged to share. No homework review covers this one, so it's in the list under All.");
   },
 };
 
@@ -71,7 +67,7 @@ export const Saving: Story = {
     const canvas = within(canvasElement);
     const note = canvas.getByLabelText("Note for Fellow");
     await userEvent.type(note, "Your loop");
-    await userEvent.click(canvas.getByRole("button", { name: "Flag to share" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Flag to share in class" }));
     await userEvent.type(note, " and more");
     await expect(note).toHaveValue("Your loop");
     done(null);
@@ -85,7 +81,7 @@ export const NotSaved: Story = {
     onSend.mockResolvedValue("That wasn't saved. Try again in a moment.");
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Note for Fellow"), "Your drawing");
-    await userEvent.click(canvas.getByRole("button", { name: "Flag to share" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Flag to share in class" }));
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("wasn't saved"));
     await expect(canvas.getByLabelText("Note for Fellow")).toHaveValue("Your drawing");
   },

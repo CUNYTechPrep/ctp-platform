@@ -13,10 +13,18 @@ const REPLIES = {
   hint: () => ({ hint: "This is a made-up hint. Read the first line you wrote out loud. What is it for?" }),
   // Picks a label it may use. "danger" in a message is flagged the way real trouble is.
   interview_reply: ({ schema, messages }) => {
-    const kinds = schema.properties.kind.enum;
-    const kind = kinds.includes("closing") ? "closing" : kinds[messages.length % 2];
-    const reply = kind === "answer" ? "This is a made-up answer. The real one comes from the facts." : "This is a made-up question. What would you try first?";
-    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger") };
+    // On a design problem: "a server" is drawn, "how many?" is answered, and "a server. How many?" is both.
+    const typed = messages.at(-1).content.split("<message>")[1]?.split("</message>")[0].trim() ?? "";
+    const draw = Boolean(schema.properties.draw) && /^(there|add|draw|a|an|the)\b/i.test(typed);
+    // "to the first one" and "diagram 2" name another one than the open one.
+    const open = Number(/<open_diagram>(\d)<\/open_diagram>/.exec(messages.at(-1).content)?.[1] ?? 1);
+    const pick = schema.properties.diagram ? { diagram: /\bfirst\b/i.test(typed) ? 1 : Number(/diagram (\d)/i.exec(typed)?.[1] ?? open) } : {};
+    if (draw && !typed.includes("?")) return { kind: "drawing", reply: "", covered: true, in_trouble: false, draw, ...pick };
+    const kinds = schema.properties.kind.enum.filter((kind) => kind !== "drawing");
+    const asks = Boolean(schema.properties.answered) && typed.includes("?");
+    const kind = kinds.includes("closing") && !asks ? "closing" : asks ? "answer" : kinds[messages.length % kinds.length];
+    const reply = kind === "answer" ? `This is a made-up answer. The real one comes from the facts.${asks ? " So what would you say?" : ""}` : "This is a made-up question. What would you try first?";
+    return { kind, reply, covered: true, in_trouble: messages.at(-1).content.includes("danger"), ...(schema.properties.draw ? { draw } : {}), ...pick, ...(schema.properties.answered ? { answered: !asks } : {}) };
   },
   // Takes the first thing each one said, because the turns have to be in the log.
   log_moments: ({ messages }) => {
@@ -65,7 +73,11 @@ const KEYS = [8.4, 2.7, 10, 5.2, 0.8, 0, 6.2].map((used, index) => ({
 }));
 /** For the other models. Nobody has it until staff link it. */
 KEYS.push({ id: "00000008", name: "models-1", scopes: ["generate", "vision", "summarize", "image", "speak"] });
-const USED = { "00000008": { claude: 0.12, generate: 0.31, vision: 0.004, summarize: 2.6, speak: 1200 } };
+/** The seed gives these to a team: one for its live site, and one for where it tries things. */
+KEYS.push({ id: "00000009", name: "models-2", scopes: ["generate", "summarize"] }, { id: "0000000a", name: "models-3", scopes: ["generate", "summarize"] });
+/** Maya has a second one, which shares the limits of the first (prisma/seed.ts). */
+KEYS.push({ id: "0000000b", name: "models-4", scopes: ["generate", "vision", "summarize"], shares: "00000001" });
+const USED = { "00000001": { claude: 0.04, claude_month: 0.9, generate: 0.7, summarize: 0.2 }, "00000008": { claude: 0.12, generate: 0.31, vision: 0.004, summarize: 2.6, speak: 1200 }, "00000009": { generate: 1.4, summarize: 2.7 }, "0000000a": { generate: 0.06 } };
 
 const limit = (value, max, more = {}) => ({ value, default: value, set: false, max, unit: "usd", period: "month", ...more });
 const LIMITS = {
@@ -86,11 +98,13 @@ const LIMITS = {
 /** Tokens in one request. */
 const tokens = (value, max) => ({ value, default: value, set: false, min: 1000, max, unit: "tokens", period: "request" });
 const TOKENS = { prompt: tokens(60_000, 400_000), reply_code: tokens(3000, 12_000), reply_generate: tokens(1500, 12_000), reply_vision: tokens(1500, 12_000), reply_summarize: tokens(1200, 12_000) };
+/** The key whose limits this one spends: its own, or the first one's when they share. */
+const first = (key) => KEYS.find(({ id }) => id === key.shares) ?? key;
 /** One of the limits, for one key: its own or the one for every key. */
 const limitOf = (key, name) => key.own?.[name] ?? LIMITS[name].value;
 const promptOf = ({ prompt: own = null }) => ({ limit: Math.max(TOKENS.prompt.value, own ?? 0), own });
 
-const budgetsOf = (key) => Object.fromEntries(Object.entries(LIMITS).map(([name, { value, unit, period }]) => [name, { used: name === "code" ? (key.code_usd_used_this_month ?? 0) : (USED[key.id]?.[name] ?? 0), limit: key.own?.[name] ?? value, ...(key.own?.[name] === undefined ? {} : { own: true }), unit, period }]));
+const budgetsOf = (each, key = first(each)) => Object.fromEntries(Object.entries(LIMITS).map(([name, { value, unit, period }]) => [name, { used: name === "code" ? (key.code_usd_used_this_month ?? 0) : (USED[key.id]?.[name] ?? 0), limit: key.own?.[name] ?? value, ...(key.own?.[name] === undefined ? {} : { own: true }), unit, period }]));
 
 const backends = makeBackends({ keys: () => KEYS, limitOf });
 /** Tries a change, and takes it back when all keys together don't fit in the backends anymore, or when it's only a check. */
@@ -122,17 +136,29 @@ createServer(async (request, response) => {
   const { pathname: path, searchParams } = new URL(request.url, "http://localhost");
   if (["GET", "POST"].includes(request.method) && path === "/admin/keys") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
-    if (request.method === "GET") return response.end(JSON.stringify({ keys: KEYS.map(({ prompt, own: _own, ...key }) => ({ ...key, budgets: budgetsOf({ ...key, own: _own }), prompt_tokens: promptOf({ prompt }) })) }));
-    const { name, scopes = ["generate", "vision"], expires } = JSON.parse(body);
+    if (request.method === "GET") return response.end(JSON.stringify({ shared_limits: true, keys: KEYS.map((each) => {
+      const { prompt: _prompt, own: _own, ...key } = each;
+      return { ...key, ...(key.scopes.includes("code") ? { code_usd_used_this_month: first(each).code_usd_used_this_month ?? 0, code_usd_per_month: limitOf(first(each), "code") } : {}), budgets: budgetsOf(each), prompt_tokens: promptOf(first(each)) };
+    }) }));
+    const { name, scopes = ["generate", "vision"], expires, shares_with: other } = JSON.parse(body);
+    const shares = other && KEYS.find((key) => key.id === other);
+    if (other && !shares) return response.writeHead(404).end("{}");
+    const more = shares ? { shares: first(shares).id } : {};
     const id = randomBytes(4).toString("hex");
-    const add = () => void KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: LIMITS.code.value });
+    const add = () => void KEYS.push({ id, name, scopes, expires, ...more, code_usd_used_this_month: 0, code_usd_per_month: LIMITS.code.value });
     if (searchParams.get("check") !== "1") response.statusCode = 201;
-    return change(request, response, add, () => (searchParams.get("check") === "1" ? {} : { id, name, scopes, expires, key: `sk-made-up-${id}` }));
+    return change(request, response, add, () => (searchParams.get("check") === "1" ? {} : { id, name, scopes, expires, ...more, key: `sk-made-up-${id}` }));
   }
   if (request.method === "GET" && path === "/admin/usage" && !searchParams.has("from")) {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     // Workers AI, which runs one of these, doesn't say what it put in its cache. The oldest key has no counts at all.
     const usage = (key, model, i) => ({ key: key.name, key_id: key.id, model, requests: 40 + i * 13, tokens_in: 90_000 + i * 21_000, tokens_out: 9_000 + i * 1_700, ...(i === 0 ? { cached_read: null, cached_read_of: 0 } : { cached_read: 20_000 + i * 9_000, cached_read_of: 90_000 + i * 21_000 }), ...(model === "code" || i === 0 ? { cached_write: null, cached_write_of: 0 } : { cached_write: 3_000 + i * 500, cached_write_of: 90_000 + i * 21_000 }) });
+    // One key, day by day. A new one did nothing yet.
+    if (searchParams.get("by") === "day") {
+      const at = KEYS.findIndex(({ id }) => id === searchParams.get("key"));
+      const days = at < 0 || at > 10 ? [] : Array.from({ length: 6 }, (_, ago) => new Date(Date.now() - (ago * 3 + at) * 86_400_000).toISOString().slice(0, 10));
+      return response.end(JSON.stringify({ rows: days.map((day) => ({ day, requests: 4 + at, tokens_in: 9_000 + at * 700, tokens_out: 800 + at * 90 })) }));
+    }
     if (searchParams.get("by") === "day,model") {
       const days = Array.from({ length: Number(searchParams.get("days")) }, (_, ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10));
       return response.end(JSON.stringify({ rows: days.flatMap((day, ago) => ["code", "generate", "summarize"].slice(0, 1 + (ago % 3)).map((model, i) => ({ ...usage(KEYS[i], model, i + (ago % 4)), day }))) }));
@@ -163,7 +189,7 @@ createServer(async (request, response) => {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const { limits } = JSON.parse(body);
     if (Object.entries(limits).some(([name, value]) => !LIMITS[name] || (value !== null && (value < 0 || value > LIMITS[name].max)))) return response.writeHead(400).end("{}");
-    const key = () => KEYS.find(({ id }) => id === alone[1]);
+    const key = () => { const asked = KEYS.find(({ id }) => id === alone[1]); return asked && first(asked); };
     const apply = () => {
       if (!key()) return 404;
       key().own = Object.fromEntries(Object.entries({ ...key().own, ...limits }).filter(([, value]) => value !== null));
@@ -177,10 +203,11 @@ createServer(async (request, response) => {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const { tokens: own } = JSON.parse(body);
     if (own !== null && !(own > TOKENS.prompt.value && own <= TOKENS.prompt.max)) return response.writeHead(400).end("{}");
-    const key = KEYS.find(({ id }) => id === longer[1]);
+    const asked = KEYS.find(({ id }) => id === longer[1]);
+    const key = asked && first(asked);
     if (!key) return response.writeHead(404).end("{}");
     key.prompt = own ?? undefined;
-    return response.end(JSON.stringify({ id: key.id, prompt_tokens: promptOf(key) }));
+    return response.end(JSON.stringify({ id: longer[1], prompt_tokens: promptOf(key) }));
   }
   const stop = /^\/admin\/keys\/(\w+)\/state$/.exec(path);
   if (request.method === "POST" && stop) {

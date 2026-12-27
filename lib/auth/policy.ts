@@ -6,7 +6,7 @@
 //
 // Policy (PLAN.md, "Roles and sign-in policy"):
 // - FELLOW, STAFF: GitHub only.
-// - MENTOR, ALUMNI: GitHub or magic link.
+// - MENTOR, ALUMNI, INSTRUCTOR, TA: GitHub or magic link.
 // - EPL_PARTNER: magic link only.
 // - With several roles, a method has to be allowed by every one of them. So the
 //   stricter role wins, and roles with no method in common can't go together.
@@ -27,6 +27,9 @@ const METHODS_BY_ROLE: Record<Role, readonly AuthMethod[]> = {
   MENTOR: ["github", "magic-link"],
   ALUMNI: ["github", "magic-link"],
   EPL_PARTNER: ["magic-link"],
+  // Often an alum or a mentor, who may have only ever used a link.
+  INSTRUCTOR: ["github", "magic-link"],
+  TA: ["github", "magic-link"],
 };
 
 export function allowedMethods(role: Role): readonly AuthMethod[] {

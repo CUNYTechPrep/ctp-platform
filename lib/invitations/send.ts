@@ -6,7 +6,7 @@ import { canSignIn } from "../auth/policy";
 import { emailsWithAccount, type Db } from "../auth/store";
 import { MailerError, invitationMessage, type MailFailure, type Mailer } from "../email";
 import { ROLE_LABELS } from "../roles";
-import { SENDER, senderMayGive } from "../admin/scope";
+import { GRANT, SENDER, senderMayGive } from "../admin/scope";
 import { invitationLink } from "./link";
 import { statusWhere } from "./status";
 import { writeAudit } from "../admin/write-audit";
@@ -40,7 +40,7 @@ export async function emailInvitations(
   const ids = [...new Set(input.ids)];
   const rows = await db.invitation.findMany({
     where: { id: { in: ids }, ...statusWhere("pending", now) },
-    select: { id: true, email: true, githubLogin: true, role: true, expiresAt: true, invitedBy: SENDER },
+    select: { id: true, email: true, githubLogin: true, ...GRANT, expiresAt: true, invitedBy: SENDER },
   });
   const hasAccount = await emailsWithAccount(db, rows.flatMap(({ email }) => email ?? []));
   const open = new Map(rows.map((row) => [row.id, row]));

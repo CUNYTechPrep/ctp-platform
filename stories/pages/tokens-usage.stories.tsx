@@ -54,7 +54,7 @@ export const EachPerson: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // Not reported comes last in both orders.
-    await expect(names(canvas.getByRole("region", { name: "Tokens for each person's keys" }))).toEqual(["Maya Okafor", "Not linked to anyone", "Sam Rivera"]);
+    await expect(names(canvas.getByRole("region", { name: "Tokens for each person's and team's keys" }))).toEqual(["Maya Okafor", "Not linked to anyone", "Sam Rivera"]);
     await expect(canvas.getByRole("link", { name: "7 days" })).toHaveAttribute("aria-current", "page");
     // The other choices stay when one changes.
     await expect(canvas.getByRole("link", { name: "Key" })).toHaveAttribute("href", "/admin/tokens/usage?days=7&by=key&sort=cached&order=asc");
@@ -66,7 +66,7 @@ export const OnePersonsKeys: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(names(canvas.getByRole("region", { name: "Tokens for each key" }))).toEqual(["key-oneMaya Okafor", "key-twoMaya Okafor"]);
-    await expect(canvas.getByRole("combobox", { name: "Person" })).toHaveValue("maya");
+    await expect(canvas.getByRole("combobox", { name: "Person or team" })).toHaveValue("maya");
     await expect(canvas.getByRole("combobox", { name: "Model" })).toHaveValue("");
     await expect(canvas.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/tokens/usage?days=30&by=key");
   },

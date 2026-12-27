@@ -9,12 +9,20 @@ const finite = (value) => (Number.isFinite(value) ? value : null);
 /** The lower one of staff's limit and the owner's. */
 const holdsOf = ({ limit = null, owner_limit = null }) => finite(Math.min(infinite(limit), infinite(owner_limit)));
 
-export function makeBackends({ keys, limitOf }) {
+export function makeBackends({ keys: every, limitOf }) {
+  /** Keys that share their limits spend them once, with everything that any of them can do. */
+  const keys = () => every().filter(({ shares }) => !shares).map((key) => {
+    const all = [key, ...every().filter(({ shares }) => shares === key.id)];
+    return { ...key, scopes: [...new Set(all.filter(({ state }) => state !== "off").flatMap(({ scopes }) => scopes))], state: all.every(({ state }) => state === "off") ? "off" : undefined };
+  });
+  const first = (id) => every().find((key) => key.id === id)?.shares ?? id;
   let state = {
     backends: {
       "anthropic:main": { limit: 150, warn: 80, failover: "anthropic:ctp", failover_max: 50 },
       "anthropic:ctp": { name: "Example second account", limit: 200 },
       "anthropic:abc": { name: "Example partner", partner: true, limit: 60, owner_limit: 40 },
+      "anthropic:own": { name: "Example staff backend", partner: true, limit: 25 },
+      "anthropic:left": { name: "Example without an owner", partner: true, limit: 10 },
       "workers-ai": {},
       elevenlabs: { limit: 50_000 },
     },
@@ -22,7 +30,7 @@ export function makeBackends({ keys, limitOf }) {
     // Two of the made-up fellows' keys (prisma/seed.ts).
     assigned: { "00000001": "anthropic:abc", "00000003": "anthropic:abc" },
   };
-  const used = { "anthropic:main": 21.4, "anthropic:ctp": 3.2, "anthropic:abc": 18.4, "workers-ai": 2.93, elevenlabs: 1200 };
+  const used = { "anthropic:main": 21.4, "anthropic:ctp": 3.2, "anthropic:abc": 18.4, "anthropic:own": 4.1, "anthropic:left": 0, "workers-ai": 2.93, elevenlabs: 1200 };
 
   function sums() {
     const total = Object.fromEntries(Object.keys(state.backends).map((id) => [id, 0]));
@@ -74,7 +82,8 @@ export function makeBackends({ keys, limitOf }) {
       state.backends[id] = { ...state.backends[id], ...change };
     }
     for (const [use, id] of Object.entries(uses)) state.uses[use] = id ?? "anthropic:main";
-    for (const [key, id] of Object.entries(assigned)) {
+    for (const [asked, id] of Object.entries(assigned)) {
+      const key = first(asked);
       if (id !== null && !keys().some((one) => one.id === key)) return 404;
       if (id === null) delete state.assigned[key];
       else state.assigned[key] = id;
@@ -93,7 +102,7 @@ export function makeBackends({ keys, limitOf }) {
       const out = holds === null ? Infinity : start + ((now - start) * holds) / used[id];
       return {
         ...all[id], id, name, unit: id === "elevenlabs" ? "credits" : "usd", ready: true, uses: USES.filter((use) => state.uses[use] === id), limit, owner_limit, holds, warn: warn ?? 80, used: used[id], runs_out: out < end ? new Date(out).toISOString() : null,
-        ...(isAccount(id) ? { partner, keys: Object.keys(state.assigned).filter((key) => state.assigned[key] === id), failover, failover_max, failover_ready: failover !== null } : {}),
+        ...(isAccount(id) ? { partner, keys: every().map((key) => key.id).filter((key) => state.assigned[first(key)] === id), failover, failover_max, failover_ready: failover !== null } : {}),
       };
     });
     return { backends: list, uses: state.uses, changed: null };
@@ -113,6 +122,7 @@ export function usageReport(params) {
   // For the billing report.
   if (params.get("by") === "backend,model") {
     const rows = [["anthropic:main", "code", 61.4], ["anthropic:main", "generate", 12.25], ["anthropic:main", "batch", 1.8]].map(([backend, model, usd]) => ({ backend, model, requests: 90 * days, errors: days, est_usd: (usd / 30) * days }));
+    rows.push({ backend: "workers-ai", model: "transcribe", requests: 20 * days, errors: 0, est_usd: 0.02 * days, elevenlabs_credits: 0 }, { backend: "elevenlabs", model: "speak", requests: 15 * days, errors: 0, est_usd: 0, elevenlabs_credits: 900 * days });
     return { source: "d1", since: "2026-01-01", by: ["backend", "model"], total: {}, rows };
   }
   const rows = Array.from({ length: days }, (_, back) => new Date(today - back * 86_400_000).toISOString().slice(0, 10)).flatMap((day) => [1, 2, 3, 4, 5, 6].map((key) => ({ day, key: `code-${key}`, key_id: `0000000${key}`, requests: 4 * key, errors: 0, est_usd: key / 25 })));

@@ -3,14 +3,15 @@
 // them in the browser's storage (docs/homework.md). No server code, so the page can use it.
 
 import { firstTurn } from "./ai-log";
-import { whoSaid } from "./chat-file";
-import { drawWords, replyLines } from "./draw-replies";
-import { feedbackNote, isTheirs, type ChatLine } from "./interview-state";
+import { lineInWords, whoSaid } from "./chat-file";
+import type { DiagramType } from "./diagram-types";
+import { replyLines } from "./draw-replies";
+import { isTheirs, type ChatLine } from "./interview-state";
 import { chatKey, readChat } from "./kept-chat";
 import { drawChatKey, readDrawChats, type DrawMessage } from "./kept-draw-chat";
 import { isTooOld, readSession, sessionKeys, type Session } from "./kept-sessions";
 
-export type LogHomework = { itemId: string; week: number; title: string; href: string | null; /** They can draw pieces of a system here, and not only tables. */ system: boolean };
+export type LogHomework = { itemId: string; week: number; title: string; href: string | null; /** The exercise's own type of diagram. */ type: DiagramType };
 export type AgentLogsFor = { userId: string; homework: LogHomework[]; /** Their self-advocacy for the week, to use a chat in. */ entry: { title: string; href: string } | null };
 
 /** A chat on one piece of homework. */
@@ -47,12 +48,11 @@ export const readSessions = (pairs: [key: string, value: string][], userId: stri
 export type Turn = { who: string; theirs: boolean; text: string; /** What a copy has, when it isn't only the text. */ copied?: string };
 
 /** Who said what, in order, in the words the homework page has. */
-export function turnsOf(log: KeptChatLog, system: boolean): Turn[] {
-  if (log.kind === "interview") return log.lines.map((line) => ({ who: whoSaid(line), theirs: isTheirs(line.kind), text: line.kind === "FEEDBACK" ? `${line.text}\n\n${feedbackNote(line.text)}` : line.text }));
-  const words = drawWords(system);
+export function turnsOf(log: KeptChatLog, type: DiagramType): Turn[] {
+  if (log.kind === "interview") return log.lines.map((line) => ({ who: whoSaid(line), theirs: isTheirs(line.kind), text: lineInWords(line, type) }));
   return log.messages.flatMap((message) => [
     { who: "You", theirs: true, text: message.text },
-    { who: "Reply", theirs: false, text: replyLines(message, words).join("\n") },
+    { who: "Reply", theirs: false, text: replyLines(message, type).join("\n") },
   ]);
 }
 
