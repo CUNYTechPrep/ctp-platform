@@ -24,11 +24,12 @@ const cohort: CohortPage = {
   addable: { people: [person("priya", "Priya Nair"), person("cy", "Cy Park")], partners: [person("rosa", "Rosa Vega")] },
 };
 const over: CohortPage = { ...cohort, name: "Spring 2026", when: "over", canFinish: true, startsOn: "2026-01-26", endsOn: "2026-05-15", members: [...cohort.members, member("omar", "Omar Haddad", { alum: true, notFinishing: "alum", track: "WEB_DEV" }), member("ida", "Ida Berg", { notFinishing: "other-cohort" })] };
-const NO_KEYS: Closing = { router: "ok", keys: [], paused: 0 };
+const NO_KEYS: Closing = { router: "ok", keys: [], paused: 0, resuming: 0 };
 const key = (routerId: string, userId: string, person: string, more: Partial<ClosingKey> = {}): ClosingKey => ({ routerId, name: `models-${routerId}`, kind: "MODELS", userId, person, fellow: true, stays: null, team: null, ...more });
 const closing: Closing = {
   router: "ok",
   paused: 0,
+  resuming: 0,
   keys: [key("1", "ana", "Ana Lima", { kind: "CODE", name: "code-1" }), key("2", "ben", "Ben Cole"), key("3", "maya", "Maya Okafor"), key("4", "maya", "Maya Okafor", { stays: "team", team: "Night Owls" }), key("5", "omar", "Omar Haddad", { fellow: false })],
 };
 const rows: CohortRow[] = [
@@ -191,12 +192,12 @@ export const RouterDidNotAnswer: Story = {
   },
 };
 
-/** Before an Admin opens a cohort again, the form says that keys come back. */
+/** Before an Admin opens a cohort again, the form says which keys come back, and that alumni's don't. */
 export const OpenAgain: Story = {
-  render: () => <CohortView cohort={over} closing={{ ...NO_KEYS, paused: 9 }} actor={staff("ADMIN")} />,
+  render: () => <CohortView cohort={over} closing={{ ...NO_KEYS, paused: 9, resuming: 2 }} actor={staff("ADMIN")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit" }));
-    await expect((await dialog()).getByText(/Finishing this cohort paused 9 router keys/)).toBeVisible();
+    await expect((await dialog()).getByText(/Finishing this cohort paused 9 router keys.*2 router keys of fellows work again.*their keys stay paused/)).toBeVisible();
   },
 };
 

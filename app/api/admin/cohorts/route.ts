@@ -10,7 +10,7 @@ import { readRuntimeEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/admin/cohorts: staff only. Adds a cohort, or changes the name and days of one. A later last day resumes the keys that finishing it paused.
+// POST /api/admin/cohorts: staff only. Adds a cohort, or changes the name and days of one. A later last day resumes the fellows' keys that finishing it paused.
 export async function POST(request: Request) {
   return withPermission(request, "cohorts.manage", async ({ db, actorId }) => {
     const parsed = cohortSchema.safeParse(await readJson(request));

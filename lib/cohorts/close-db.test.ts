@@ -151,8 +151,27 @@ describe("finishing a cohort", () => {
 describe("opening it again", () => {
   const reopen = () => resumeAfterReopening(db, router, { actorId: ids.admin!, cohortId, now }, fetcher);
 
+  const fellowAgain = (name: string) => db.user.update({ where: { id: ids[name]! }, data: { role: "FELLOW", extraRoles: [] } });
+
+  it("leaves the keys of its alumni paused", async () => {
+    await finish(["ana", "ben"], ["code", "ben", "alum"]);
+    await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2093-07-01") } });
+    expect(await loadClosing(db, manager, cohortId, await readUse(), now)).toMatchObject({ paused: 3, resuming: 0 });
+    fetcher.mockClear();
+    expect(await reopen()).toEqual({ keys: 0, stillPaused: 0 });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(states("code", "ben", "alum")).toEqual(["paused", "paused", "paused"]);
+    await fellowAgain("ben");
+    expect(await loadClosing(db, manager, cohortId, await readUse(), now)).toMatchObject({ paused: 3, resuming: 1 });
+    expect(await reopen()).toEqual({ keys: 1, stillPaused: 0 });
+    expect(states("code", "ben", "alum")).toEqual(["paused", "active", "paused"]);
+  });
+
   it("resumes only the keys that finishing it paused", async () => {
     await finish(["ana", "ben"], ["code", "ben", "alum"]);
+    await fellowAgain("ana");
+    await fellowAgain("ben");
+    await fellowAgain("alum");
     // Still over, for example after a change of its name.
     expect(await reopen()).toEqual({ keys: 0, stillPaused: 0 });
     // Staff paused this one themselves since.

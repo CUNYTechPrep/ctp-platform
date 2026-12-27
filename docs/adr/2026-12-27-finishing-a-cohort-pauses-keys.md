@@ -14,7 +14,7 @@ the settings of a team's hosted project, and that should go on. [A team can own 
 - A key that a team owns stays on.
 - Before anything happens, staff see which keys are paused and which stay on. The server refuses when a key would be paused that wasn't on that list.
 - The router confirms each key first, as in [a drop](2026-12-27-dropped-is-read-from-membership.md). `router_keys.pausedByCohortId` says which ones to
-  resume when the cohort is opened again.
+  resume when the cohort is opened again, for people who can have a key then. Alumni's stay paused.
 
 ## Consequences
 
