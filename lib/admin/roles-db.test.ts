@@ -125,7 +125,7 @@ describe("what somebody with two roles gets", () => {
   it("is found under both roles, and has every role in their session", async () => {
     const id = await make("both", "ALUMNI", ["MENTOR"]);
     for (const role of ["ALUMNI", "MENTOR"] as const) {
-      const { rows } = await listDirectory(db, { userId: staff, roles: ["STAFF"] }, { role, q: `both ${RUN}` });
+      const { rows } = await listDirectory(db, { userId: staff, roles: ["STAFF"], dropped: false }, { role, q: `both ${RUN}` });
       expect(rows.map(({ user }) => user.roles)).toEqual([["ALUMNI", "MENTOR"]]);
     }
     expect((await listPeople(db, { q: email("both") })).rows).toMatchObject([{ id, roles: ["ALUMNI", "MENTOR"] }]);
