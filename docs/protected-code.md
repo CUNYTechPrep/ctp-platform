@@ -28,6 +28,7 @@ anywhere else.
 | A function around protected code, and each new call of it | `askForIdea()` that calls `getRouter()`. See [Wrappers](#wrappers) |
 | A protected table or field, also in a filter | `db.submission.findMany()`, `where: { email }`, or a role written straight into `db.user` |
 | A mark in the schema that goes, or gets weaker | `@protected` becomes `@protected write` |
+| A log that could get private data | `logError()` with a protected field, a name or a cast in it, a `console` line by itself, or an error with someone's text in it. See [observability.md](observability.md#logging-a-problem) |
 | A way around the list | `process.env`, `fetch()` to another site, raw SQL, `eval`, HTML put in by hand |
 
 These need nobody: adding a check, everything the list calls `open`, types, tests, and `fetch()` to our own routes with the

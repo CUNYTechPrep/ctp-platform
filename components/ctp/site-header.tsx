@@ -35,9 +35,9 @@ function isActive(pathname: string | null, href: string) {
 // Client component: on a narrow screen the navigation is a Sheet. `userMenu` is the right
 // side slot for the signed-in user menu (a server component passed in). Without one there's a
 // "Sign in" button.
-export function SiteHeader({ userMenu, inProgram = false, showDevHelp = false, isMember = false }: { userMenu?: ReactNode; inProgram?: boolean; showDevHelp?: boolean; /** Signed in. */ isMember?: boolean }) {
+export function SiteHeader({ userMenu, inProgram = false, showDevHelp = false, isMember = false, hasDirectory = isMember }: { userMenu?: ReactNode; inProgram?: boolean; showDevHelp?: boolean; /** Signed in. */ isMember?: boolean; /** Not for a fellow who was dropped. */ hasDirectory?: boolean }) {
   const pathname = usePathname();
-  const nav = [...(isMember ? [DASHBOARD_NAV] : []), ...(inProgram ? [HOMEWORK_NAV] : []), ...(isMember ? [DIRECTORY_NAV] : []), ...(isMember ? [HELP_NAV] : []), ...(showDevHelp ? [DEV_HELP_NAV] : [])];
+  const nav = [...(isMember ? [DASHBOARD_NAV] : []), ...(inProgram ? [HOMEWORK_NAV] : []), ...(hasDirectory ? [DIRECTORY_NAV] : []), ...(isMember ? [HELP_NAV] : []), ...(showDevHelp ? [DEV_HELP_NAV] : [])];
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">

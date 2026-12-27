@@ -53,15 +53,19 @@ type Story = StoryObj<typeof meta>;
 export const OnATeam: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} teams={[{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", name: null, shares: false, partner: true, stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", name: null, shares: false, partner: false, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }]} />
+      <Overview {...maya} teams={[{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: [{ name: "Ana Lima", profile: "/people/ana", image: null }, { name: "Ben Cole", profile: null, image: null }], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", name: null, shares: false, owner: "PARTNER", stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", name: null, shares: false, owner: null, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }]} />
     </On>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const team = within(canvas.getByRole("region", { name: "Your team" }));
     await expect(team.getByRole("heading", { name: "Night Owls" })).toBeVisible();
-    await expect(team.getByText("With Ana Lima and Ben Cole.")).toBeVisible();
-    await expect(team.getByText("EPL partner: Tomas Reyes. They see the team's name, its project with its links, and the names of who's on it now.")).toBeVisible();
+    const others = within(team.getByRole("list", { name: "Also on Night Owls" }));
+    await expect(others.getAllByRole("listitem")).toHaveLength(2);
+    await expect(others.getByRole("link", { name: "Ana Lima" })).toHaveAttribute("href", "/people/ana");
+    // Ben's profile is private.
+    await expect(others.getByText("Ben Cole").closest("a")).toBeNull();
+    await expect(team.getByText("EPL partner: Tomas Reyes. They see the team's name, its project with its links, and the names of who's on it now, with the pictures and profiles that members can open.")).toBeVisible();
     await expect(team.getByRole("link", { name: "Open the project of Night Owls, in a new tab" })).toHaveAttribute("href", "https://owls.example.com");
     // What the project used, for each of its sites, and never a key or whose it was.
     const production = team.getByRole("list", { name: "Limits of the production key of Night Owls" });
@@ -70,14 +74,14 @@ export const OnATeam: Story = {
     await expect(production).toHaveTextContent("Close to the limit");
     await expect(team.getByText("Staging", { exact: true }).parentElement).toHaveTextContent("Staging is paused");
     // Only the production key uses a partner's backend.
-    await expect(team.getAllByText(/An EPL partner owns the model backend this key uses/)).toHaveLength(1);
+    await expect(team.getAllByText(/An EPL partner owns the model backend this key uses\..*they may be able to read your prompts and the answers/)).toHaveLength(1);
   },
 };
 
 export const Fellow: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} partnerNotice={{ since: "2027-03-02", named: true }} />
+      <Overview {...maya} backendNotices={{ partner: { since: "2027-03-02", named: true }, staff: false, other: false }} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -108,6 +112,31 @@ export const Homework: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Coat check" })).toHaveAttribute("href", "/homework/week/2/coat-check");
+  },
+};
+
+/** Whoever owned the backend left, and it still isn't CTP's. A TA is told too. */
+export const BackendWithoutOwner: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <On page="/me" pages={only("/me")}>
+      <Overview {...maya} roles={["TA"]} cards={roleCards(["TA"], viewer())} backendNotices={{ partner: null, staff: false, other: true }} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Someone other than CTP owns the model backend your key uses\. This platform doesn't show them what you write, but they may be able to read your prompts/)).toBeVisible();
+  },
+};
+
+/** Someone on staff owns the backend their key uses. It doesn't say who. */
+export const StaffBackend: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} backendNotices={{ partner: null, staff: true, other: false }} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Someone on staff owns the model backend your key uses\. This platform doesn't show them what you write, but they may be able to read your prompts/)).toBeVisible();
   },
 };
 

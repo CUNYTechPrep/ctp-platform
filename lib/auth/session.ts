@@ -11,6 +11,7 @@ import { forbidden, redirect } from "next/navigation";
 
 import { can, isOnStaff, STAFF_ACCESS, storedAccess, type Permission, type StaffRole } from "@/lib/permissions";
 import { isRole, rolesOf, type Role } from "@/lib/roles";
+import { isHiddenByDrop } from "@/lib/cohorts/dropped";
 import { signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
 import type { AuthInstance } from "@/lib/auth/create-auth";
@@ -30,6 +31,8 @@ export type SessionUser = {
   /** Someone on staff who owns a model backend, so they can open the page about it. */
   ownsBackend: boolean;
   githubLogin: string | null;
+  /** They were dropped, and no other role counts now (lib/cohorts/dropped.ts). They see nothing that's shared with members. */
+  dropped: boolean;
 };
 
 export type CurrentSession = { id: string; user: SessionUser; profile: ProfileRow };
@@ -58,7 +61,7 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
   const user = result.user as typeof result.user & { role?: unknown; extraRoles?: unknown; githubLogin?: unknown; status?: unknown };
   if (user.status !== "ACTIVE" || typeof user.role !== "string" || !isRole(user.role)) return null;
   const roles = rolesOf({ role: user.role, extraRoles: Array.isArray(user.extraRoles) ? user.extraRoles.filter((role): role is Role => typeof role === "string" && isRole(role)) : [] });
-  const [access, owns] = isOnStaff({ roles }) ? await Promise.all([db.staffAccess.findUnique({ where: { userId: user.id }, ...STAFF_ACCESS }), db.backendOwner.count({ where: { userId: user.id, kind: "STAFF" } })]) : [null, 0];
+  const [dropped, [access, owns]] = await Promise.all([roles.includes("FELLOW") && isHiddenByDrop(db, user.id), isOnStaff({ roles }) ? Promise.all([db.staffAccess.findUnique({ where: { userId: user.id }, ...STAFF_ACCESS }), db.backendOwner.count({ where: { userId: user.id, kind: "STAFF" } })]) : ([null, 0] as const)]);
   const sessionUser: SessionUser = {
     id: user.id,
     name: user.name,
@@ -69,6 +72,7 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
     ...storedAccess(access),
     ownsBackend: owns > 0,
     githubLogin: typeof user.githubLogin === "string" ? user.githubLogin : null,
+    dropped,
   };
   const profile = await ensureProfile(db, sessionUser);
   return { id: result.session.id, user: sessionUser, profile };
@@ -113,5 +117,5 @@ export async function withViewer<T>(fn: (viewer: CurrentSession | null, db: Db) 
 
 /** The viewer as canViewProfile() takes it. */
 export function viewerOf(session: CurrentSession | null) {
-  return session ? { userId: session.user.id, roles: session.user.roles } : null;
+  return session ? { userId: session.user.id, roles: session.user.roles, dropped: session.user.dropped } : null;
 }

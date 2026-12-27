@@ -19,7 +19,7 @@ export default defineConfig({
     // The protected code check reads all of the app's code, which keeps the processor busy. It goes last,
     // because the tests with a database run out of time beside it.
     projects: [
-      { extends: true, test: { name: "unit", include: ["lib/**/*.test.ts", "scripts/**/*.test.mjs"], exclude: [...configDefaults.exclude, PROTECTED_CODE], sequence: { groupOrder: 0 } } },
+      { extends: true, test: { name: "unit", include: ["lib/**/*.test.ts", "worker/**/*.test.ts", "scripts/**/*.test.mjs"], exclude: [...configDefaults.exclude, PROTECTED_CODE], sequence: { groupOrder: 0 } } },
       { extends: true, test: { name: "protected-code", include: [PROTECTED_CODE], sequence: { groupOrder: 1 } } },
     ],
   },

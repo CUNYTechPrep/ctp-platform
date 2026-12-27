@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 // Removing an account, against the local Postgres and a made-up router. Everything it
 // makes has a per-run suffix and is removed at the end.
 
@@ -75,7 +76,7 @@ beforeAll(async () => {
 beforeEach(() => {
   asked = [];
   logged = [];
-  vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => void logged.push(parts.map(String).join(" ")));
+  vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => void logged.push(inspect(parts)));
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -319,7 +320,7 @@ describe("a closed account", () => {
 
   it("is in no list or picker, and has no profile page", async () => {
     expect(await findProfile(db, publicId)).toBeNull();
-    expect((await listDirectory(db, { userId: ids.staff!, roles: ["STAFF"] }, { q: `ana ${RUN}` })).rows).toEqual([]);
+    expect((await listDirectory(db, { userId: ids.staff!, roles: ["STAFF"], dropped: false }, { q: `ana ${RUN}` })).rows).toEqual([]);
     expect((await listBadgeHolders(db, { filters: { q: `ana ${RUN}` }, manager: { ...ADMIN, teaches: [] } })).rows).toEqual([]);
     expect(JSON.stringify(await loadHelpers(db, inSemester(cohortId), ids.ben!))).not.toContain(`ana ${RUN}`);
     expect((await listPeople(db, { q: `ana ${RUN}` })).rows).toEqual([]);

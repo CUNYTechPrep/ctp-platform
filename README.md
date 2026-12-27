@@ -103,7 +103,7 @@ that gets deployed.
 
 ## Layout
 
-The folders are in [CLAUDE.md](CLAUDE.md#repo-layout). Beside them:
+The folders are in [AGENTS.md](AGENTS.md#repo-layout). Beside them:
 
 ```
 .storybook/     Storybook config, theme decorator, next/* and auth-client mocks (docs/storybook.md)

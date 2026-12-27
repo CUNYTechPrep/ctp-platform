@@ -1,8 +1,10 @@
 import Link from "next/link";
 
 import { KeyUse } from "@/components/ctp/key-limits";
+import { PeopleList } from "@/components/ctp/people-list";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
 import type { OwnTeam, OwnTeamKey } from "@/lib/teams/service";
 import { PARTNER_SEES } from "@/lib/teams/teams";
@@ -12,7 +14,7 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
   return (
     <div className="grid gap-3 border-t border-border pt-3">
       <h4 className="font-medium">Your project&apos;s router keys</h4>
-      {keys.map(({ environment, name: called, shares, stopped, lastDay, parts, partner }, index) => {
+      {keys.map(({ environment, name: called, shares, stopped, lastDay, parts, owner }, index) => {
         const label = ENVIRONMENT_LABELS[environment];
         // While staff swap an old key for a new one, there can be two for one environment.
         const same = keys.filter((key) => key.environment === environment);
@@ -24,10 +26,11 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
               {stopped ? ` ${stopped}` : lastDay && (lastDay === "No last day" ? "" : <span className="text-muted-foreground">, works until {lastDay}</span>)}
             </p>
             {shares ? <p className="text-muted-foreground">It shares the limits above.</p> : parts ? <KeyUse parts={parts} whose={`the ${called ? name : name.toLowerCase()} key of ${team}`} left /> : <p className="text-muted-foreground">What it used isn&apos;t available right now.</p>}
-            {partner && (
-              <p className="text-muted-foreground">
-                An EPL partner owns the model backend this key uses. Until the cohort is over, they can see your team&apos;s name and since when you use it, but not what your team used.{" "}
-                <Link href="/docs/token-use#when-a-partner-owns-the-backend" className="text-link underline underline-offset-4">More about it</Link>
+            {owner && (
+              <p>
+                {OWNER_IN_WORDS[owner]} owns the model backend this key uses. {owner === "PARTNER" && "Until the cohort is over, they can see your team's name and since when you use it. "}
+                This platform doesn&apos;t show them {owner === "PARTNER" && "what your team used or "}what your project sends, {MAY_READ}{" "}
+                <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">More about it</Link>
               </p>
             )}
           </div>
@@ -53,7 +56,7 @@ export function OwnTeams({ teams }: { teams: OwnTeam[] }) {
             <CardContent className="grid gap-2 text-sm">
               {project && <p className="break-words">{project}</p>}
               <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
-              <p>{others.length === 0 ? "Nobody else is on it yet." : `With ${new Intl.ListFormat("en").format(others)}.`}</p>
+              {others.length === 0 ? <p>Nobody else is on it yet.</p> : <PeopleList label={`Also on ${name}`} people={others} />}
               {partners.length > 0 && <p>EPL {partners.length === 1 ? "partner" : "partners"}: {new Intl.ListFormat("en").format(partners)}. They see {PARTNER_SEES}.</p>}
               {keys.length > 0 && <TeamKeys team={name} keys={keys} />}
             </CardContent>

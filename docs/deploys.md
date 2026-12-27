@@ -143,6 +143,10 @@ To block AI crawlers when the platform has its address, add a rule in Cloudflare
 - Put the platform's real host name in the first line.
 - Don't turn on Cloudflare's own AI crawler switch or its managed `robots.txt`. Those are for the whole domain, the main site too.
 
+### Logs, errors and counts
+
+What Cloudflare keeps, where to look and your steps: [observability.md](observability.md).
+
 ### Check it
 
 1. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in.

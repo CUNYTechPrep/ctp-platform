@@ -9,7 +9,7 @@ import { can } from "@/lib/permissions";
 import { HomeworkUseView } from "../homework-use-view";
 import { TokensFrame } from "../tokens-frame";
 
-export const metadata: Metadata = { title: "Homework AI | Tokens | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Homework AI | AI | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

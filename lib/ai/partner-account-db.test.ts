@@ -12,10 +12,12 @@ import type { Backends } from "./backends";
 import type { CodeUse } from "./code-use";
 import { writeAudit, type AuditWrite } from "../admin/write-audit";
 import type { ChangeKind } from "./account-changes";
-import { loadPartnerNotice, loadPartnerPage, type PartnerPart } from "./partner-account";
+import { endOwners } from "./owner-rows";
+import { loadOwnKeys } from "./own-keys";
+import { loadBackendNotices, loadPartnerPage, type PartnerPart } from "./partner-account";
 import { isTeamOffCohort } from "../cohorts/partners";
 import { linkKey } from "./router-keys";
-import { readBackends } from "./router-backends";
+import { readBackends, toBackends } from "./router-backends";
 import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -54,7 +56,7 @@ const MARCH: Use[] = [["2027-03-01", "ana", 9.13], ["2027-03-02", "ana2", 1.01],
 const FEBRUARY: Use[] = [["2027-02-10", "ana", 40.4], ["2027-02-10", "ben", 1], ["2027-02-11", "ended", 1], ["2027-02-12", "off", 1], ["2027-02-20", "fay", 0.2]];
 const asked: URL[] = [];
 /** The router, with the accounts and the usage reports. */
-const served = ({ march = MARCH, partner = true, usage = true }: { march?: Use[]; partner?: boolean; usage?: boolean } = {}) =>
+const served = ({ march = MARCH, partner = true, usage = true, counted = true }: { march?: Use[]; partner?: boolean; usage?: boolean; /** The report has the tokens. */ counted?: boolean } = {}) =>
   vi.fn<typeof fetch>(async (address) => {
     const url = new URL(String(address));
     if (url.pathname === "/admin/backends") return Response.json(backendsAnswer(partner));
@@ -62,7 +64,7 @@ const served = ({ march = MARCH, partner = true, usage = true }: { march?: Use[]
     const [from, to] = [url.searchParams.get("from")!, url.searchParams.get("to")!];
     const rows = [...march, ...FEBRUARY].filter(([day]) => day >= from && day <= to);
     if (!usage) return new Response("{}", { status: 503 });
-    return Response.json({ source: "d1", since: "2027-02-01", total: { est_usd: rows.reduce((sum, [, , usd]) => sum + usd, 0) }, rows: rows.map(([day, id, est_usd]) => ({ day, key: `label-${id}`, key_id: key(id), requests: 3, est_usd })) });
+    return Response.json({ source: "d1", since: "2027-02-01", total: { est_usd: rows.reduce((sum, [, , usd]) => sum + usd, 0), ...(counted ? { tokens_in: rows.reduce((sum, [, , usd]) => sum + usd * 1_234_567, 0), tokens_out: rows.length * 123_456 } : {}) }, rows: rows.map(([day, id, est_usd]) => ({ day, key: `label-${id}`, key_id: key(id), requests: 3, est_usd })) });
   });
 /** All of the pages about the account as one. Each says the same about who gets in. */
 const load = async (who: string, picked?: string, fetcher: typeof fetch = served(), at = now) => {
@@ -194,11 +196,16 @@ describe("how much is used", () => {
     expect(await share()).toEqual({ state: "ok", percent: 60 });
   });
 
-  it("is in whole dollars for a month that's over, with the same five fellows", async () => {
-    expect((await loadMine()).account.months).toEqual([{ month: "2027-02", dollars: 44 }]);
+  it("is in rounded tokens for a month that's over, with the same five fellows", async () => {
+    expect((await loadMine()).account.months).toEqual([{ month: "2027-02", state: "ok", tokensIn: 54_000_000, tokensOut: 1_000_000 }]);
     // Fay's key alone is missing in April's look at March.
     const april = new Date("2027-04-03T12:00:00Z");
-    expect((await loadMine("pat", undefined, served({ march: MARCH.filter(([, id]) => id !== "fay") }), april)).account.months).toEqual([{ month: "2027-03", dollars: null }, { month: "2027-02", dollars: 44 }]);
+    expect((await loadMine("pat", undefined, served({ march: MARCH.filter(([, id]) => id !== "fay") }), april)).account.months).toEqual([{ month: "2027-03", state: "few" }, { month: "2027-02", state: "ok", tokensIn: 54_000_000, tokensOut: 1_000_000 }]);
+    // An older month can have only what it cost.
+    expect((await loadMine("pat", undefined, served({ counted: false }))).account.months).toEqual([{ month: "2027-02", state: "no-tokens" }]);
+    // From 100 million on there are two digits.
+    const busy = served({ march: MARCH.map(([day, id, usd]) => [day, id, usd * 100]) });
+    expect((await loadMine("pat", undefined, busy, april)).account.months![0]).toMatchObject({ month: "2027-03", tokensIn: 3_300_000_000, tokensOut: 1_000_000 });
     expect((await loadMine("pat", undefined, served({ usage: false }))).account.months).toBeNull();
   });
 });
@@ -263,7 +270,7 @@ describe("what they see", () => {
     // Only these fields, so a new one has to be thought about here.
     expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "share", "teams", "tooLow"]);
     expect(Object.keys(page.account.share).sort()).toEqual(["percent", "state"]);
-    for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["dollars", "month"]);
+    for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["month", "state", "tokensIn", "tokensOut"]);
     for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
     for (const change of page.account.changes) expect(Object.keys(change).sort()).toEqual(["day", "kind", "text"]);
   });
@@ -337,7 +344,7 @@ describe("which fellows they see", () => {
   };
   const GONE = "someone whose account is gone";
   const move = (who: string, cohortId: string) => db.cohortMembership.updateMany({ where: { userId: people[who]! }, data: { cohortId } });
-  const told = (who: string) => loadPartnerNotice(db, people[who]!, () => readBackends(router, served()), now);
+  const told = async (who: string) => (await loadBackendNotices(db, people[who]!, () => readBackends(router, served()), now)).partner;
 
   it("are the ones of their cohorts. Others still count, without a name", async () => {
     const before = await names();
@@ -394,19 +401,64 @@ describe("a team's key", () => {
   });
 });
 
-describe("what a fellow is told", () => {
-  const notice = (who: string, state?: Backends) => loadPartnerNotice(db, people[who]!, async () => state ?? readBackends(router, served()));
+describe("what someone is told about the backend of their key", () => {
+  const notices = (who: string, state?: Backends) => loadBackendNotices(db, people[who]!, async () => state ?? readBackends(router, served()), now);
+  const NOTHING = { partner: null, staff: false, other: false };
   it("matches the partner's list", async () => {
-    expect(await notice("ana")).toEqual({ since: "2027-01-15", named: true });
-    expect(await notice("ben")).toEqual({ since: null, named: true });
-    expect(await notice("cy")).toEqual({ since: "2027-02-05", named: true });
-    // Without a key of their own there's nothing to ask, and a TA's name isn't shown to a partner.
-    for (const who of ["staff", "gone", "ta", "fay"]) expect(await notice(who)).toBeNull();
+    expect(await notices("ana")).toEqual({ ...NOTHING, partner: { since: "2027-01-15", named: true } });
+    expect(await notices("ben")).toEqual({ ...NOTHING, partner: { since: null, named: true } });
+    expect(await notices("cy")).toEqual({ ...NOTHING, partner: { since: "2027-02-05", named: true } });
+    // Without a key of their own there's nothing to say, and neither for one that's off.
+    for (const who of ["staff", "gone", "fay"]) expect(await notices(who)).toEqual(NOTHING);
+    const { id } = await writeAudit(db, { actorId: people.staff!, action: "router_key.turned_off", targetType: "router_key", targetId: key("off"), metadata: {} });
+    expect(await notices("di")).toEqual(NOTHING);
+    await db.auditLog.delete({ where: { id } });
+  });
+
+  it("is for whoever has such a key, also when a partner never sees their name", async () => {
+    expect(await notices("ta")).toEqual({ ...NOTHING, partner: { since: "2027-02-02", named: false } });
+  });
+
+  it("says when someone on staff owns the backend, and not to that person", async () => {
+    const backends = { state: "ok", uses: {}, backends: [{ id: `staff:${RUN}`, account: { partner: true, keys: [key("ben"), key("mine")] } }] } as unknown as Backends;
+    await db.backendOwner.create({ data: { backend: `staff:${RUN}`, userId: people.staff!, kind: "STAFF" } });
+    await db.routerKey.create({ data: { routerId: key("mine"), kind: "CODE", userId: people.staff! } });
+    try {
+      expect(await notices("ben", backends)).toEqual({ ...NOTHING, staff: true });
+      expect(await notices("staff", backends)).toEqual(NOTHING);
+      expect(await notices("ana", backends)).toEqual(NOTHING);
+    } finally {
+      await db.routerKey.delete({ where: { routerId: key("mine") } });
+      await db.backendOwner.deleteMany({ where: { backend: `staff:${RUN}` } });
+    }
+  });
+
+  it("stays when the owner is suspended, loses the role or closes the account, until the key is on CTP's", async () => {
+    const quinn = (data: object) => db.user.update({ where: { id: people.quinn! }, data });
+    const row = await db.backendOwner.findFirstOrThrow({ where: { backend: THEIRS } });
+    const { cy } = people;
+    const keys = async () => (await loadOwnKeys(db, cy!, { readUse: async () => use, readBackends: () => readBackends(router, served()), readKeyUse: async () => null, canMake: true, canTurnOff: true }, now)).own.keys.map(({ owner }) => owner);
+    try {
+      for (const change of [{ status: "SUSPENDED" }, { role: "ALUMNI" }]) {
+        await quinn(change);
+        expect((await notices("cy")).partner).not.toBeNull();
+        expect(await keys()).toEqual(["PARTNER"]);
+        await quinn({ status: "ACTIVE", role: "EPL_PARTNER" });
+      }
+      await db.$transaction((tx) => endOwners(tx, people.staff!, { userId: { in: [people.quinn!] } }));
+      expect(await notices("cy")).toEqual({ ...NOTHING, other: true });
+      expect(await keys()).toEqual(["OTHER"]);
+      // CTP's own backends have no owner here either.
+      const ctps = toBackends({ ...backendsAnswer(), backends: [account(THEIRS, false, [key("cy")])] });
+      expect(await notices("cy", ctps)).toEqual(NOTHING);
+    } finally {
+      await db.backendOwner.createMany({ data: [row], skipDuplicates: true });
+      await db.auditLog.deleteMany({ where: { actorId: people.staff!, action: "router_backend.owner_removed" } });
+    }
   });
 
   it("goes by our own record when the router doesn't answer, and never leaves out someone it knows of", async () => {
-    expect(await notice("ana", { state: "unavailable" })).toEqual({ since: "2027-01-15", named: true });
-    expect(await notice("ben", { state: "unavailable" })).toBeNull();
-    expect(await notice("di", { state: "unavailable" })).toBeNull();
+    expect(await notices("ana", { state: "unavailable" })).toEqual({ ...NOTHING, partner: { since: "2027-01-15", named: true } });
+    for (const who of ["ben", "di"]) expect(await notices(who, { state: "unavailable" })).toEqual(NOTHING);
   });
 });

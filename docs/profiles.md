@@ -16,10 +16,13 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
 | Signed out | yes | no | no |
 | No role yet | yes | no | no |
 | Any role | yes | yes | no |
+| A fellow who was dropped | yes | no | no |
 | Owner | yes | yes | yes |
 | `STAFF` | yes | yes | yes |
 
 - The owner always sees their own profile, whatever its visibility.
+- A fellow who was dropped sees others like a signed-out visitor does, and `/directory` doesn't open for them. Another role that
+  counts gives them back what it gives, and so does undoing the drop. It's the same rule as for their own profile, below.
 - The profile of a fellow who was dropped is for them and staff, whatever they picked, and it's in no directory ([cohorts.md](cohorts.md#dropping-a-fellow)).
 - Staff see every profile, including `PRIVATE`. A suspended user's profile is
   not listed in the directory for anyone, and its page and picture are hidden
@@ -28,7 +31,7 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
   directory uses it. `lib/profiles/visibility.test.ts` checks that the two agree
   for every viewer role, every visibility and both owner and non-owner.
 - Every read goes through one of the two: the public profile page, a fellow's private page, the
-  directory, the avatar route and the admin people list (which shows profile
+  directory, the members of a team (`lib/profiles/people-to-show.ts`), the avatar route and the admin people list (which shows profile
   links only, never the profile content).
 
 ### Why a hidden profile answers 404, not 403
@@ -88,7 +91,7 @@ Everything private to the person who's signed in. There's no id in the address, 
 
 | Page | Has | For |
 | --- | --- | --- |
-| `/me` | Their account, how they sign in, a card for each role (`lib/dashboard/role-cards.ts`), their teams, and a note when an EPL partner owns the backend their key uses | Everyone |
+| `/me` | Their account, how they sign in, a card for each role (`lib/dashboard/role-cards.ts`), their teams, and a note when an EPL partner or someone on staff owns the backend their key uses | Everyone |
 | `/me/homework` | What's still to do, and what they turned in | A fellow, also one who was dropped |
 | `/me/ai-help` | What they used of Claude's help and what's left | A fellow in a section |
 | `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |

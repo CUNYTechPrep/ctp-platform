@@ -13,6 +13,7 @@ import { rolesOf } from "../roles";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { loadMonths, loadShare, type FinishedMonth, type Share } from "./account-usage";
 import { loadAccountChanges, type AccountChange, type ChangeAt, type ChangeKind } from "./account-changes";
+import { ownersToTell } from "./backend-keys";
 import { ownedBy } from "./backend-owners";
 import { backendName, type Backend, type Backends } from "./backends";
 import type { CodeUse } from "./code-use";
@@ -160,25 +161,20 @@ async function loadHistory(db: Db, { backend, since, partnerId, use, now }: Abou
     .map(({ at, name, added }): ChangeAt => ({ at, kind: "fellows", text: `CTP ${added ? "added" : "removed"} ${name}` }));
 }
 
-/**
- * For the fellow's own page: whether a partner owns the backend that their key uses, from when, and whether a partner can see their
- * name. It's the same rule as the list that the partner gets. Null when no partner owns it.
- */
-export async function loadPartnerNotice(db: Db, userId: string, readBackends: () => Promise<Backends>, now = new Date()): Promise<{ since: string | null; named: boolean } | null> {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, extraRoles: true, routerKeys: { select: { routerId: true } }, backendKeys: { where: { removedAt: null }, orderBy: { addedAt: "asc" }, select: { backend: true, routerId: true, fellow: true, addedAt: true } } } });
-  if (!user || user.routerKeys.length === 0) return null;
-  const isFellow = rolesOf(user).includes("FELLOW");
-  const backends = await readBackends();
-  if (backends.state !== "ok") {
-    // Without the router, our own record is the best there is.
-    const rows = user.backendKeys.filter(({ fellow }) => fellow || isFellow);
-    const owned = await db.backendOwner.findMany({ where: { backend: { in: rows.map(({ backend }) => backend) }, kind: "PARTNER" }, select: { backend: true } });
-    const mine = rows.filter(({ backend }) => owned.some((one) => one.backend === backend));
-    return mine[0] ? { since: dayOf(mine[0].addedAt), named: (await accountsThatSee(db, mine.map(({ backend }) => backend), userId, now)).size > 0 } : null;
-  }
-  const partners = new Set((await db.backendOwner.findMany({ where: { kind: "PARTNER" }, select: { backend: true } })).map(({ backend }) => backend));
-  const seen = backends.backends.flatMap(({ id, account }) => (account?.partner && partners.has(id) ? user.routerKeys.filter(({ routerId }) => account.keys.includes(routerId)).map(({ routerId }) => ({ id, row: user.backendKeys.find((row) => row.backend === id && row.routerId === routerId) ?? null })) : []));
-  if (!seen.some(({ row }) => row?.fellow || isFellow)) return null;
-  const first = seen.flatMap(({ row }) => (row ? [row.addedAt] : [])).sort((a, b) => a.getTime() - b.getTime())[0];
-  return { since: first ? dayOf(first) : null, named: (await accountsThatSee(db, seen.map(({ id }) => id), userId, now)).size > 0 };
+/** For someone's own dashboard: who else than CTP or they themselves owns a backend that one of their keys uses. */
+export type BackendNotices = { /** From when on, and whether a partner can see their name. That's the same rule as the list that the partner gets. */ partner: { since: string | null; named: boolean } | null; staff: boolean; other: boolean };
+export async function loadBackendNotices(db: Db, userId: string, readBackends: () => Promise<Backends>, now = new Date()): Promise<BackendNotices> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { routerKeys: { select: { routerId: true } }, backendKeys: { where: { removedAt: null }, orderBy: { addedAt: "asc" }, select: { backend: true, routerId: true, addedAt: true } } } });
+  if (!user || user.routerKeys.length === 0) return { partner: null, staff: false, other: false };
+  const keys = user.routerKeys.map(({ routerId }) => routerId);
+  // One that's off for good doesn't use a backend anymore, also when the router still lists it there.
+  const off = await db.auditLog.findMany({ where: { action: "router_key.turned_off", targetType: "router_key", targetId: { in: keys } }, select: { targetId: true } });
+  const told = [...(await ownersToTell(db, userId, keys.filter((key) => !off.some(({ targetId }) => targetId === key)), readBackends))];
+  const partners = told.filter(([, { owner: kind }]) => kind === "PARTNER");
+  const first = user.backendKeys.find((row) => partners.some(([routerId, { backend }]) => row.routerId === routerId && row.backend === backend));
+  return {
+    partner: partners.length > 0 ? { since: first ? dayOf(first.addedAt) : null, named: (await accountsThatSee(db, partners.map(([, { backend }]) => backend), userId, now)).size > 0 } : null,
+    staff: told.some(([, { owner: kind }]) => kind === "STAFF"),
+    other: told.some(([, { owner: kind }]) => kind === "OTHER"),
+  };
 }

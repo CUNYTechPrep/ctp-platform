@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readCodeUse } from "./classroom-router-usage";
@@ -9,7 +10,7 @@ let logged: string[] = [];
 
 beforeEach(() => {
   logged = [];
-  vi.spyOn(console, "error").mockImplementation((line: string) => void logged.push(line));
+  vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => void logged.push(inspect(parts)));
 });
 afterEach(() => {
   vi.restoreAllMocks();

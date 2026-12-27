@@ -18,6 +18,7 @@ import { routerWith, type Router } from "./create-router-key";
 import { ask, checkChange, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 import { routerIdSchema } from "./router-keys";
 import { auditNoteSchema } from "../admin/audit-note";
+import { logError } from "../observability/log";
 
 const KEEP_MS = 60_000;
 export const accountIdSchema = z.string().regex(/^anthropic:[a-z0-9]{1,20}$/);
@@ -79,13 +80,13 @@ export async function readBackends(router: Router | null, fetcher: typeof fetch 
     const response = await ask(router, address, 3_000, fetcher);
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      console.error(`classroom router: no backends, status ${response.status}`);
+      logError("router.backends.refused", { status: response.status });
       // A router from before this doesn't have the address, or doesn't know the token.
       return { state: [401, 403, 404].includes(response.status) ? "off" : "unavailable" };
     }
     return toBackends(await response.json());
   } catch {
-    console.error("classroom router: no backends, because it didn't answer in time or not in its format");
+    logError("router.backends.no_answer");
     return { state: "unavailable" };
   }
 }
@@ -274,7 +275,7 @@ export async function changeBackends(db: Db, router: Router | null, { actorId, w
     if (after && after.state !== "ok") throw new Error("the router didn't say which keys moved");
     for (const { routerId } of others) await recordBackendOf(db, routerId, after ? accountWith(after, routerId) : null);
   } catch {
-    console.error("router backends: the router changed, but our own record of it didn't");
+    logError("router.backend_change.not_saved");
     return { ok: false, status: 503, message: "The classroom router did it, but we couldn't save our own note of it. Reload the page and save it again." };
   }
   return result;

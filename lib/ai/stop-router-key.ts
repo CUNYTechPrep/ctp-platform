@@ -14,6 +14,7 @@ import { tooMuch, type Refused } from "./router-change";
 import { refusalFor, routerIdSchema } from "./router-keys";
 import { writeAudit } from "../admin/write-audit";
 import { auditNoteSchema } from "../admin/audit-note";
+import { logError, rowId } from "../observability/log";
 
 const TIMEOUT_MS = 10_000;
 
@@ -48,14 +49,14 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
   try {
     asked = (await write("router_key.change_asked")).id;
   } catch {
-    console.error("classroom router: a key's state wasn't sent, because the change couldn't be written down");
+    logError("router.key_state.not_audited");
     return { ok: false, status: 503, message: NOT_WRITTEN[state] };
   }
   const record = async (action: string) => {
     try {
       await write(action, { asked });
     } catch {
-      console.error(`classroom router: ${action} couldn't be written down, for audit entry ${asked}`);
+      logError("router.key_state.not_finished", { auditEntry: rowId(asked) });
     }
   };
   try {
@@ -70,7 +71,7 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
     if (!response.ok) {
       const over = response.status === 409 ? await tooMuch(response) : null;
       await response.body?.cancel().catch(() => {});
-      console.error(`classroom router: a key's state didn't change, status ${response.status}`);
+      logError("router.key_state.refused", { status: response.status });
       if (response.status < 500) await record("router_key.change_refused");
       if (over) return over;
       if (response.status === 404) return { ok: false, status: 404, message: "The classroom router doesn't have that key." };
@@ -80,14 +81,14 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
     }
     z.object({ id: z.literal(routerId), state: z.literal(state) }).parse(await response.json());
   } catch {
-    console.error("classroom router: no clear answer about a key's state");
+    logError("router.key_state.no_answer");
     return { ok: false, status: 502, message: "We couldn't tell if that worked. Look at the key in the table in a minute, before you try again." };
   }
   await record(ACTIONS[state]);
-  await db.routerKey.updateMany({ where: { routerId }, data: { pausedByDrop: state === "paused" && pausedBy === "drop", pausedByCohortId: state === "paused" && typeof pausedBy === "object" ? pausedBy.cohortId : null } }).catch(() => console.error("router keys: we couldn't write down what paused a key"));
+  await db.routerKey.updateMany({ where: { routerId }, data: { pausedByDrop: state === "paused" && pausedBy === "drop", pausedByCohortId: state === "paused" && typeof pausedBy === "object" ? pausedBy.cohortId : null } }).catch(() => logError("router.key_state.why_not_saved"));
   if (state === "off") {
     // Its owner doesn't see someone as using their account anymore.
-    await recordBackendOf(db, routerId, null).catch(() => console.error("router backends: a key is off, but our record of its account still says it's used"));
+    await recordBackendOf(db, routerId, null).catch(() => logError("router.key_backend.not_cleared"));
   }
   return { ok: true };
 }

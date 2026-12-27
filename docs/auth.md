@@ -113,7 +113,7 @@ invitation, however it was created, and the database enforces them:
 Creating an invitation sends nothing. Staff choose who gets an email, on the same
 page (`lib/invitations/send.ts`).
 
-- **Mentors, alumni and EPL partners** get their own link, `/invite/<id>-<signature>`.
+- **Mentors, alumni and EPL partners** get their own link, `/invite?link=<id>-<signature>`.
   It opens a page with a **Sign in** button. The button posts to `/api/invite`, which
   makes a one-minute magic-link token and sends the browser to Better Auth's verify
   route, so every check above still runs. The token ends in the invitation's id, so a

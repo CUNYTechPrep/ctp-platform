@@ -53,10 +53,10 @@ describe("what Cloudflare bills", () => {
   it("says that there's nothing yet, and not since when, without a charge", async () => {
     expect(await readCloudflareBill(env, MARCH, answer({ success: true, result: [] }))).toMatchObject({ state: "ok", total: 0, found: false, covers: null, invoiceDay: null });
   });
-  it("says when there are charges and none is for Workers AI, and logs their names without an amount", async () => {
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("says when there are charges and none is for Workers AI, and logs how many, without a name or an amount", async () => {
+    const warned = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await readCloudflareBill(env, MARCH, answer({ success: true, result: [charge("2027-03-01", "Workers Standard", 12.34, { ServiceFamilyName: "Workers" })] }))).toMatchObject({ state: "ok", total: 0, found: false, covers: { from: "2027-03-01" } });
-    expect(warned.mock.calls).toEqual([["cloudflare billing: no charge for Workers AI among Workers/Workers Standard"]]);
+    expect(warned.mock.calls).toEqual([[expect.objectContaining({ problem: "billing.cloudflare.no_workers_ai", count: 1 })]]);
   });
   it.each([{}, { ...env, CLOUDFLARE_BILLING_TOKEN: " " }, { ...env, CLOUDFLARE_BILLING_ACCOUNT_ID: "../user" }])("asks nobody when a setting is missing or wrong", async (settings) => {
     const fetcher = answer({});
