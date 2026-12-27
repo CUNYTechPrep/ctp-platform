@@ -33,7 +33,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
       <PageHeader
         title={version.title}
         description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.${version.interviewPrep ? " Only fellows on interview prep get it." : ""}${version.opensAfter ? ` Each fellow gets it once they turn in “${version.opensAfter}”.` : ""}`}
-        actions={version.published || version.replaced ? <Badge variant="outline">{version.published ? "Published" : "A newer version is out"}</Badge> : <PublishButton versionId={version.versionId} title={version.title} />}
+        actions={version.published || version.replaced ? <Badge variant="outline">{version.published ? "Out" : "A newer version is out"}</Badge> : <PublishButton versionId={version.versionId} title={version.title} sections={version.sections.filter(({ out }) => !out)} />}
       />
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
         <div className="grid min-w-0 content-start gap-6">
