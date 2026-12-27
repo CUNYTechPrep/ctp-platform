@@ -9,10 +9,10 @@
 
 This is for fellows, and for TAs and instructors who try the chats themselves.
 
-- **The words of a homework chat stay in their browser.** That's the interviewer and the chat that draws. We keep that there was a message,
-  when, and what it cost in tokens, so nobody at CTP can read a chat. The chat file they download is made in the browser too
-  ([homework.md](homework.md#the-pages), and what fellows read: [interview problems](../content/docs/interview-problems.mdx),
-  [drawings](../content/docs/drawings.mdx))
+- **The words of a homework chat stay in their browser.** That's the interviewer and the chat that draws. We don't save them, and no page
+  here shows them to a TA, an instructor or staff. We do keep that there was a message, when, and what it cost in tokens. The chat file they
+  download is made in the browser too ([homework.md](homework.md#the-pages), and what fellows read:
+  [interview problems](../content/docs/interview-problems.mdx), [drawings](../content/docs/drawings.mdx))
 - **A chat does travel.** With each message, the browser sends the chat so far. It goes through our server and the classroom router to
   Claude, together with their work on that problem. The page says that before they send anything ([ai.md](ai.md#the-classroom-router))
 - **Hints are saved.** They're part of the homework, also the ones from the interviewer, so they show in every browser. The fellow sees
@@ -25,11 +25,16 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
 - **When someone writes to the interviewer that they may be in danger,** the page shows where to get help. We don't save that message, their
   browser doesn't either, and we tell nobody. It can have gone to Claude by then. The page says that the chat tells no one, and asks them to
   tell someone they trust ([homework.md](homework.md#the-pages))
-- **Voice is numbers only.** How long it was and what it cost, never the audio or the words ([ai.md](ai.md#what-it-used))
+- **Work with a router key travels too,** like a coding agent or a team's project. It goes through the router to whoever runs that model.
+  Whoever owns the account behind it may be able to read the prompts and the answers through their AI provider. When that isn't CTP, the
+  platform says so next to the key ([ai.md](ai.md#the-model-backends),
+  [your token use](../content/docs/token-use.mdx#when-someone-else-owns-the-backend))
+- **Voice isn't there yet.** What we'll keep is numbers: how long it was and what it cost, never the audio or the words
+  ([ai.md](ai.md#what-it-used)). Before it goes live, this page says where the sound and the words travel
 
 What a browser keeps goes by account, so the page doesn't show it to the next person who signs in. It's still on that computer until someone
-clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for up to
-30 days.
+clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for
+up to 30 days.
 
 ## Who sees a fellow's work
 
@@ -60,10 +65,13 @@ This one is for everyone with an account.
 ## What EPL partners see
 
 - **Of fellows whose key uses their Claude account:** the names of the ones in their own cohorts, and since when. How much is used only
-  comes as a rounded total, and only when at least five fellows used it that month. Never an email, what one person spent, or anything they
-  wrote. The fellow's dashboard says so ([ai.md](ai.md#the-model-backends),
-  [your token use](../content/docs/token-use.mdx#when-a-partner-owns-the-backend))
-- **Of a team they follow:** its project, its links and who's on it now. No homework, no AI use, no private profiles
+  comes as a rounded total, and only when at least five fellows used it that month. The platform never shows them an email, what one person
+  spent, or what someone wrote
+- **What we don't show, they may still be able to read.** Whoever owns the account may be able to read the prompts and the answers
+  through their AI provider. That depends on the provider and on the account's settings, and we can't see those. An earlier owner may still have the earlier
+  prompts. The same goes for a backend of someone on staff. The dashboard, the team's card and Keys say that they may be able to
+  ([ai.md](ai.md#the-model-backends), [your token use](../content/docs/token-use.mdx#when-someone-else-owns-the-backend))
+- **Of a team they follow:** its project, its links and who's on it now. We show them no homework, AI use or private profiles
   ([teams.md](teams.md#epl-partners-who-see-a-team))
 
 ## What developers and the data teams see
@@ -72,21 +80,22 @@ This protects everyone on the platform from the people who build it, us included
 
 - **Fellows build with made-up people.** Nobody's real data is copied to a dev or staging database
   ([data-teams.md](data-teams.md#the-dev-database-of-fake-people))
-- **The platform data teams read masked views.** No names, emails or logins. A row for one person only says which groups they're in, and
-  what people did comes as counts. No homework, no chats and no AI use at all
-  ([data-teams.md](data-teams.md#masked-views-for-the-platform-data-teams))
+- **The platform data teams read masked views.** No names, emails or logins. A row for one person has their roles, cohort, track or organization,
+  the day they joined, if they have GitHub and a confirmed email, and which version of an experiment they got. What people did comes as counts. No
+  homework, no chats and no AI use at all ([data-teams.md](data-teams.md#masked-views-for-the-platform-data-teams))
 - **Product events have only ids, counts, kinds, and yes or no** in their properties, and nothing that someone typed. We do keep who did it,
   like who signed in or opened a profile, and the data teams don't get that part ([events.md](events.md#no-personal-data-in-properties))
-- **The TPM brief** gives Claude no names or logins, and nothing that people wrote in an issue or a comment, apart from titles. It never says
-  who did what ([tpm-brief.md](tpm-brief.md#what-haiku-does))
+- **The TPM brief** gives Claude no names or logins, and nothing that people wrote in an issue or a comment, apart from titles. It never
+  says who did what ([tpm-brief.md](tpm-brief.md#what-haiku-does))
 - **Embeddings** are only for text that people wrote for that, and a resume only when they say yes. No page makes any yet
   ([ai.md](ai.md#rules-for-what-goes-in))
 
 ## What stays
 
 - **When staff remove an account,** its profile, picture and badges are deleted. The name, email, GitHub login, homework, hints and token
-  use stay, only for staff who may open removed accounts ([auth.md](auth.md#removing-an-account),
-  [when you leave](../content/docs/your-account.mdx#when-you-leave))
+  use stay, and only staff who may open removed accounts can open them. Requests to be excused, flags on answers, team history, product
+  events and the audit log stay too, so other staff can still come across the name in an entry they may read
+  ([auth.md](auth.md#removing-an-account), [when you leave](../content/docs/your-account.mdx#when-you-leave))
 - **The audit log** has who changed what. It never has homework, a chat, a key, the note on an answer or why someone asked to be excused
   ([data-model.md](data-model.md#who-reads-what), [audit log](../content/docs/audit-log.mdx#what-to-know))
 
