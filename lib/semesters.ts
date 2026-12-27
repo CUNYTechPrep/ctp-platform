@@ -50,7 +50,8 @@ export const looksAfter = (now: Date) => ({ role: { in: ["TA" as const, "INSTRUC
 export const PLACE_TRACKS = { tracks: { select: { track: true, semester: { select: { term: true } } } }, cohort: { select: { semesters: { select: { term: true, startsOn: true } } } } } satisfies Prisma.CohortMembershipSelect;
 export type PlaceTracks = { tracks: readonly { track: TrackName; semester: { term: TermName } }[]; cohort: { semesters: readonly Days[] } };
 
-export const trackIn = ({ tracks }: Pick<PlaceTracks, "tracks">, term: TermName): TrackName | null => tracks.find(({ semester }) => semester.term === term)?.track ?? null;
+/** The semester is read a moment after the track, so one that was just deleted is missing. */
+export const trackIn = ({ tracks }: Pick<PlaceTracks, "tracks">, term: TermName): TrackName | null => tracks.find(({ semester }) => semester?.term === term)?.track ?? null;
 
 /**
  * Whose fellow someone is now, for each place. The staff of any track in a group may look after them, and an empty

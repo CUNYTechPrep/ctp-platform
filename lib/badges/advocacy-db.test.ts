@@ -1,0 +1,174 @@
+// Who reads a fellow's weekly entries next to their level, and what's in there. Against the local Postgres, with
+// fixtures of its own that go away in afterAll.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import { readProblemFolders } from "../../scripts/homework/read-folder";
+import { loadManager, type Manager } from "../admin/managers";
+import type { Db } from "../auth/store";
+import { createAdapter } from "../db";
+import { teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { NO_CLAIMS, type Claims } from "../homework/entry";
+import { importProblems } from "../homework/import";
+import { parseProblems } from "../homework/problem-files";
+import { publishVersion } from "../homework/publish";
+import { saveSections, sectionsSchema } from "../homework/sections";
+import type { StaffRole, TrackName } from "../permissions";
+import { listBadgeHolders, loadBadgeHolder } from "./service";
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
+const prisma = new PrismaClient({ adapter: createAdapter(url) });
+const db = prisma as unknown as Db;
+const RUN = randomUUID().slice(0, 8);
+const COHORT = `advocacy-${RUN}`;
+const FRI = ["2093-03-06T20:00:00Z", "2093-03-13T20:00:00Z", "2093-03-20T19:00:00Z"];
+/** Weeks 1 and 2 are due. */
+const now = new Date("2093-03-21T12:00:00Z");
+const ids: Record<string, string> = {};
+const staff = (...staffRoles: StaffRole[]): Manager => ({ roles: ["STAFF"], staffRoles, extraPermissions: [], teaches: [] });
+const [web, data] = [staff("WEB_DEV"), staff("DATA_SCIENCE")];
+const asked = (manager: Manager, filters = {}) => ({ manager, now, filters: { q: RUN, ...filters } });
+const open = (name: string, manager = web, filters = {}) => loadBadgeHolder(db, ids[name]!, asked(manager, filters));
+const list = async (manager = web, filters = {}) => (await listBadgeHolders(db, asked(manager, filters))).rows.map(({ name }) => name.split(" ")[0]);
+
+const claims = (text: string, people: Claims["kudos"]["people"] = []): Claims => ({ ...NO_CLAIMS, agents: { text, link: "" }, kudos: { noOne: people.length === 0, people } });
+
+beforeAll(async () => {
+  const cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT, { FALL: "2092-09-01", SPRING: "2093-01-25" }) } })).id;
+  const make = async (name: string, track: TrackName | null, more = {}) => {
+    const user = await db.user.create({ data: { name: `${name} ${RUN}`, email: `${name}-${RUN}@ctp-test.example`, githubLogin: `${name.toLowerCase()}-${RUN}`, emailVerified: true, role: "FELLOW", ...more } });
+    ids[name] = user.id;
+    if (track) await db.cohortMembership.create({ data: { userId: user.id, cohortId, role: "FELLOW", ...withTracks(COHORT, { SPRING: track }) } });
+  };
+  await make("Ana", "WEB_DEV");
+  await make("Bo", "WEB_DEV");
+  await make("Cy", "WEB_DEV");
+  await make("Dee", "DATA_SCIENCE");
+  await make("Teacher", null, { ...teaches("INSTRUCTOR"), role: "MENTOR" });
+  await make("Helper", null, { ...teaches("TA"), role: "MENTOR" });
+  const member = (name: string, role = "FELLOW") => ({ github: `${name.toLowerCase()}-${RUN}`, role });
+  const classes = FRI.map((startsAt, index) => ({ week: index + 1, startsAt }));
+  // Dee is in a web dev section by mistake. Their track decides whose fellow they are.
+  const saved = await saveSections(db, sectionsSchema.parse({ semester: COHORT, sections: [
+    { name: "Friday", slug: "friday", classes, members: [member("Ana"), member("Bo"), member("Teacher", "INSTRUCTOR"), member("Helper", "TA")] },
+    { name: "Tuesday", slug: "tuesday", classes, members: [member("Cy"), member("Dee")] },
+  ] }), { now });
+  expect(saved).toMatchObject({ ok: true });
+  for (const [name, userId] of Object.entries(ids)) await db.sectionMember.updateMany({ where: { githubLogin: `${name.toLowerCase()}-${RUN}` }, data: { userId } });
+
+  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+  const entries = await importProblems(db, parsed.problems.filter(({ kind }) => kind === "ENTRY"));
+  if (!entries.ok) throw new Error(entries.errors.join("\n"));
+  for (const { versionId } of entries.problems) await publishVersion(db, versionId, null);
+  const items = await db.homeworkItem.findMany({ where: { cohortId }, orderBy: { week: "asc" }, include: { versions: true } });
+  expect(items.map(({ week }) => week)).toEqual([1, 2]);
+
+  const write = (name: string, week: number, written: Claims, status: "SUBMITTED" | "DRAFT" = "SUBMITTED") => {
+    const item = items[week - 1]!;
+    return db.submission.create({ data: { userId: ids[name]!, itemId: item.id, versionId: item.versions[0]!.id, status, claims: written, submittedAt: status === "DRAFT" ? null : new Date(Date.parse(FRI[week]!) - 1000) } });
+  };
+  const thanks = (who: string) => ({ who, helpedWith: "a test", now: "it passes" });
+  await write("Ana", 1, claims("Ana's first"));
+  await write("Ana", 2, claims("Ana's draft"), "DRAFT");
+  await db.excuseRequest.create({ data: { itemId: items[0]!.id, userId: ids.Bo!, reason: "A private reason", status: "APPROVED" } });
+  await write("Bo", 2, claims("Bo's second", [thanks(`Ana ${RUN}`), thanks("Somebody else")]));
+  await write("Cy", 1, claims("Cy's first", [thanks("Ana")]));
+  await write("Cy", 2, claims("Cy's second", [thanks(`ana ${RUN} (ana-${RUN})`)]));
+  await write("Dee", 1, claims("Dee's first", [thanks(`Ana ${RUN}`)]));
+}, 60_000);
+afterAll(async () => {
+  await db.submission.deleteMany({ where: { userId: { in: Object.values(ids) } } });
+  await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
+  await db.cohort.deleteMany({ where: { name: COHORT } });
+  await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+  await prisma.$disconnect();
+});
+
+describe("the list", () => {
+  it("says how many entries are in, for the fellows of the reader's track", async () => {
+    const { rows, sections } = await listBadgeHolders(db, asked(web));
+    expect(Object.fromEntries(rows.map(({ name, mine, entries }) => [name.split(" ")[0], { mine, entries }]))).toEqual({
+      Ana: { mine: true, entries: { of: 2, turnedIn: 1, missing: 1, excused: 0, section: "Friday", last: 1 } },
+      Bo: { mine: true, entries: { of: 1, turnedIn: 1, missing: 0, excused: 1, section: "Friday", last: 2 } },
+      Cy: { mine: true, entries: { of: 2, turnedIn: 2, missing: 0, excused: 0, section: "Tuesday", last: 2 } },
+      Dee: { mine: false, entries: null },
+    });
+    expect(sections.map(({ name }) => name)).toEqual(expect.arrayContaining(["Friday", "Tuesday"]));
+  });
+
+  it("goes by class, and by who misses one, without telling about another track", async () => {
+    const { id } = await db.section.findFirstOrThrow({ where: { cohort: { name: COHORT }, slug: "tuesday" } });
+    expect(await list(web, { section: id })).toEqual(["Cy"]);
+    expect(await list(web, { missing: true })).toEqual(["Ana"]);
+    expect(await list(web, { missing: true, section: id })).toEqual([]);
+    expect(await list(data, { missing: true })).toEqual([]);
+    expect(await list(data, { section: id })).toEqual([]);
+  });
+
+  it("counts nobody who was dropped", async () => {
+    const place = { userId_cohortId: { userId: ids.Ana!, cohortId: (await db.cohort.findFirstOrThrow({ where: { name: COHORT } })).id } };
+    await db.cohortMembership.update({ where: place, data: { droppedAt: now } });
+    try {
+      expect(await list(web, { missing: true })).toEqual([]);
+    } finally {
+      await db.cohortMembership.update({ where: place, data: { droppedAt: null } });
+    }
+  });
+});
+
+describe("a fellow's page", () => {
+  it("has what they turned in, never a draft or why they were excused", async () => {
+    const ana = (await open("Ana"))!;
+    expect(ana.semesters.flatMap(({ entries }) => entries.map(({ week, claims: { agents } }) => [week, agents.text]))).toEqual([[1, "Ana's first"]]);
+    expect(ana.weeks.map(({ week, progress }) => [week, progress])).toEqual([[1, "turned-in"], [2, "past-due"]]);
+    expect(JSON.stringify([ana, await open("Bo")])).not.toMatch(/draft|private reason/i);
+  });
+
+  it("has who named them, from the fellows the reader looks after", async () => {
+    const thanks = (await open("Ana"))!.semesters.flatMap((semester) => semester.thanks);
+    // Not the one with only a first name, and not Dee's, who is a data science fellow.
+    expect(thanks.map(({ from, week, text }) => [from, week, text])).toEqual(expect.arrayContaining([[`Bo ${RUN}`, 2, `Ana ${RUN} helped me with a test, and now it passes.`], [`Cy ${RUN}`, 2, `ana ${RUN} (ana-${RUN}) helped me with a test, and now it passes.`]]));
+    expect(thanks).toHaveLength(2);
+  });
+
+  it("isn't there for the staff of another track, or for someone who isn't a fellow", async () => {
+    expect(await open("Ana", data)).toBeNull();
+    expect(await open("Dee")).toBeNull();
+    expect(await open("Teacher")).toBeNull();
+    expect(await loadBadgeHolder(db, "nobody", asked(web))).toBeNull();
+    // Without a role in either track there's nothing, whatever else they do on staff.
+    expect(await open("Ana", staff("ADMIN"))).toBeNull();
+  });
+
+  it("isn't there once the account is closed", async () => {
+    await db.user.update({ where: { id: ids.Cy! }, data: { status: "CLOSED" } });
+    try {
+      expect(await open("Cy")).toBeNull();
+      expect((await open("Bo"))!.next).toBeNull();
+    } finally {
+      await db.user.update({ where: { id: ids.Cy! }, data: { status: "ACTIVE" } });
+    }
+  });
+
+  it("goes on to the next one of the same list", async () => {
+    expect(await open("Bo")).toMatchObject({ previous: { id: ids.Ana }, next: { id: ids.Cy } });
+    // Dee is after them, and isn't theirs to open.
+    expect(await open("Cy")).toMatchObject({ previous: { id: ids.Bo }, next: null });
+    // Someone who isn't in the list anymore, like after their entry came in.
+    expect(await open("Bo", web, { missing: true })).toMatchObject({ previous: null, next: null });
+  });
+
+  it("is the same for an instructor who teaches them now, and not for a TA", async () => {
+    const teacher = (await loadManager(db, ids.Teacher!, now))!;
+    const ana = await loadBadgeHolder(db, ids.Ana!, { ...asked(teacher), taught: true });
+    expect(ana?.semesters.flatMap(({ entries, thanks }) => [entries.length, thanks.length])).toEqual([1, 2]);
+    expect(await loadBadgeHolder(db, ids.Dee!, { ...asked(teacher), taught: true })).toBeNull();
+    expect(await loadManager(db, ids.Helper!, now)).toBeNull();
+  });
+});

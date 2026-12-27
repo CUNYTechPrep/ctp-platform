@@ -6,8 +6,9 @@
 // - An instructor sees every section of their track in the semester, answers in all of them, and publishes.
 // - Both take the account role in that track, and a place in one of its sections (lib/teaching.ts).
 //
-// Being a fellow developer, or platform STAFF, gives no access by itself. The one exception:
-// once staff removed an account (status CLOSED), its work is for platform STAFF and nobody else.
+// Being a fellow developer, or platform STAFF, gives no access by itself. There are two exceptions:
+// - Once staff removed an account (status CLOSED), its work is for platform STAFF and nobody else.
+// - Whoever may change a fellow's badges reads the weekly entries they turned in (lib/badges/advocacy.ts).
 // Alumni, mentors and partners have no homework, their own from before included, unless
 // they look after a section of a semester that's still going.
 // Whoever was dropped from a cohort (lib/cohorts/dropped.ts) can only read what they turned in there.

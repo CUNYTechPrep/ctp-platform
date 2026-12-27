@@ -16,7 +16,7 @@ import { UNKNOWN_URL } from "./expect.mjs";
 import { judgeApi, judgePage } from "./checks.mjs";
 import { judgeCrowd, openAtOnce } from "./crowd.mjs";
 import { launchChromium, visit } from "./browse.mjs";
-import { checkSeed, closeSessions, connect, fillWork, findSeededWork, gateUserAgent, openSessions, removeStaleGateSessions } from "./database.mjs";
+import { checkSeed, closeSessions, connect, fillUsers, fillWork, findSeededWork, gateUserAgent, openSessions, removeStaleGateSessions } from "./database.mjs";
 import { writeReport } from "./report.mjs";
 import { freePort, logTail, startWorker } from "./worker.mjs";
 
@@ -109,7 +109,7 @@ export async function runGate(options) {
   try {
     await removeStaleGateSessions(client);
     const users = await checkSeed(client, VIEWERS, REQUIRED_PROFILES);
-    pageJobs = fillWork(pageJobs, await findSeededWork(client, SEEDED_WORK));
+    pageJobs = await fillUsers(client, fillWork(pageJobs, await findSeededWork(client, SEEDED_WORK)));
     sessions = await openSessions(client, VIEWERS, users, secret, gateUserAgent(randomUUID()));
 
     log("starting the built Worker");
