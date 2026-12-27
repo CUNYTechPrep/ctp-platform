@@ -8,7 +8,7 @@ export function patternFor(path) {
   const anchored = path.replace(/\/$/, "").includes("/");
   let source = path.replace(/^\//, "").replace(/\/$/, "").replace(/[.+^${}()|[\]\\]/g, "\\$&");
   source = source.replace(/\*\*\/|\*\*|\*|\?/g, (star) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]" })[star]);
-  const inside = path.endsWith("/") ? "/.*" : /\*$/.test(path) ? "" : "(?:/.*)?";
+  const inside = path.endsWith("/") ? "/.*" : path.endsWith("*") ? "" : "(?:/.*)?";
   return new RegExp(`^${anchored ? "" : "(?:.*/)?"}${source}${inside}$`);
 }
 

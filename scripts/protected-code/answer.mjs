@@ -41,8 +41,9 @@ for (const { number, sha, count, findings } of JSON.parse(REPORTS)) {
   console.log(`#${number}: ${state}, ${status.description}`);
 
   const words = commentFor({ state, findings, who, repo, sha });
-  if (old) old.body !== words && (await github.changeComment(old.id, words));
-  else if (state !== "clear") await github.addComment(number, words);
+  if (old) {
+    if (old.body !== words) await github.changeComment(old.id, words);
+  } else if (state !== "clear") await github.addComment(number, words);
 
   const toAsk = reviewers.filter((name) => name !== pull.author && !pull.asked.includes(name));
   // GitHub asks the owners of changed files by itself. When this fails, the comment still says who.

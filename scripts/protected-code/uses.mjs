@@ -307,7 +307,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const addModule = (node, specifier, names) => {
     const [root] = specifier.replace(/^node:/, "").split("/");
     if (specifier === "next/script") return around(node, "html", `${specifier} ${names}`);
-    if (/^cloudflare:/.test(specifier)) return around(node, "settings", `${specifier} ${names}`, specifier);
+    if (specifier.startsWith("cloudflare:")) return around(node, "settings", `${specifier} ${names}`, specifier);
     if ((specifier.startsWith("node:") && !HARMLESS_NODE.has(root)) || NODE.has(root)) return around(node, "machine", `${specifier} ${names}`, specifier);
     if (POWERFUL.test(specifier)) around(node, "package", `${specifier} ${names}`, specifier);
   };
@@ -439,8 +439,9 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       if (ts.isPropertyAccessExpression(up) && up.name === node) visitName(node, node.text, checker.getSymbolAtLocation(node), up.expression);
       else if (ts.isBindingElement(up) && (up.propertyName ?? up.name) === node && ts.isObjectBindingPattern(up.parent)) visitName(node, node.text, picked(up), null);
       else if (ts.isBindingElement(up) && up.name === node) return;
-      else if (ts.isPropertyAssignment(up) && up.name === node) RAW_HTML.has(node.text) && around(up, "html", node.text);
-      else if (ts.isJsxAttribute(up) && up.name === node) RAW_HTML.has(node.text) && around(up, "html");
+      else if ((ts.isPropertyAssignment(up) || ts.isJsxAttribute(up)) && up.name === node) {
+        if (RAW_HTML.has(node.text)) around(up, "html");
+      }
       else if (ts.isDeclarationStatement(up) || ts.isMethodDeclaration(up) || ts.isPropertyDeclaration(up) || ts.isParameter(up) || ts.isVariableDeclaration(up) || ts.isFunctionExpression(up) || ts.isClassExpression(up)) {
         if (up.name !== node) visitName(node, node.text, symbolAt(node), null);
       } else if (!ts.isLabeledStatement(up) && !ts.isBreakOrContinueStatement(up) && !ts.isMetaProperty(up)) visitName(node, node.text, symbolAt(node), null);
@@ -454,7 +455,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (ts.isCallExpression(node)) {
       if (node.expression.kind === S.ImportKeyword) visitLoad(node);
       const callee = node.expression.getText();
-      if (/^import\.meta\.glob/.test(callee)) around(node, "load");
+      if (callee.startsWith("import.meta.glob")) around(node, "load");
       if (/(^|\.)(setTimeout|setInterval)$/.test(callee) && node.arguments[0] && (ts.isStringLiteralLike(node.arguments[0]) || ts.isTemplateExpression(node.arguments[0]) || ts.isBinaryExpression(node.arguments[0]))) around(node, "text");
     }
     if (ts.isAsExpression(node) && isClient(checker.getTypeAtLocation(node.expression)) && !isClient(checker.getTypeAtLocation(node))) around(node, "hidden");
@@ -486,7 +487,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
         }
         const query = fromClient(symbol);
         if (query?.owner.startsWith("Table_")) found.data = true;
-        if (query && (WRITES.has(query.name) || /^\$execute/.test(query.name))) found.changes = true;
+        if (query && (WRITES.has(query.name) || query.name.startsWith("$execute"))) found.changes = true;
         const declaration = symbol?.valueDeclaration ?? symbol?.declarations?.[0];
         if (declaration && declaration !== root && code.has(declaration.getSourceFile().fileName) && (ts.isFunctionDeclaration(declaration) || (ts.isVariableDeclaration(declaration) && ts.isSourceFile(declaration.parent.parent.parent)))) found.next.add(declaration);
       }
@@ -525,8 +526,9 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     const module = checker.getSymbolAtLocation(file);
     const exportsOf = () => (module ? checker.getExportsOfModule(module) : []).map((symbol) => ({ name: symbol.name, node: unalias(symbol).valueDeclaration ?? unalias(symbol).declarations?.find((each) => code.has(each.getSourceFile().fileName)) }));
     const [, kind] = /^app\/(?:.*\/)?(route|page|layout|template|default)\.\w+$/.exec(path) ?? [];
-    if (kind === "route") for (const { name, node } of exportsOf()) METHODS.has(name) && addEntry(path, name, node, "route");
-    else if (kind) addEntry(path, kind, file, "page", true);
+    if (kind === "route") {
+      for (const { name, node } of exportsOf()) if (METHODS.has(name)) addEntry(path, name, node, "route");
+    } else if (kind) addEntry(path, kind, file, "page", true);
     if (hasServerLine(file.statements)) for (const { name, node } of exportsOf()) addEntry(path, name, node, "action");
     else {
       const look = (node) => {
