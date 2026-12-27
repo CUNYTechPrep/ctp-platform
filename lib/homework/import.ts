@@ -12,10 +12,10 @@ export type ImportedProblem = { versionId: string; slug: string; week: number; t
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
 /** The same problem always gives the same hash, whatever order its files arrived in. */
-export function contentHash({ cohortSlug, sectionSlug, opensAfter, interviewPrep, ...problem }: ParsedProblem): string {
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, ...problem }: ParsedProblem): string {
   // These two came later and most problems have neither, so those keep the hash they were saved with.
   const parts = opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : [];
-  return createHash("sha256").update(JSON.stringify([cohortSlug, sectionSlug, problem, ...parts])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
 function toInterviewRows(interview: ParsedProblem["interview"]) {
@@ -39,26 +39,26 @@ function pairProblem(first: InPair, second: InPair): string | null {
 
 export async function importProblems(db: Db, problems: ParsedProblem[]): Promise<ImportResult> {
   const errors: string[] = [];
-  const cohorts = new Map((await db.cohort.findMany({ where: { slug: { in: problems.map((p) => p.cohortSlug) } }, include: { sections: true } })).map((cohort) => [cohort.slug, cohort]));
+  const semesters = new Map((await db.semester.findMany({ where: { slug: { in: problems.map((p) => p.semesterSlug) } }, include: { sections: true } })).map((semester) => [semester.slug, semester]));
   for (const problem of problems) {
-    const cohort = cohorts.get(problem.cohortSlug);
-    if (!cohort) errors.push(`There's no cohort called ${problem.cohortSlug}.`);
-    else if (problem.sectionSlug && !cohort.sections.some(({ slug }) => slug === problem.sectionSlug)) errors.push(`${problem.slug}: there's no section called ${problem.sectionSlug}.`);
+    const semester = semesters.get(problem.semesterSlug);
+    if (!semester) errors.push(`There's no semester called ${problem.semesterSlug}.`);
+    else if (problem.sectionSlug && !semester.sections.some(({ slug }) => slug === problem.sectionSlug)) errors.push(`${problem.slug}: there's no section called ${problem.sectionSlug}.`);
   }
   if (errors.length > 0) return { ok: false, errors: [...new Set(errors)] };
 
   try {
     const saved = await db.$transaction(async (tx) => {
-      // One import at a time for a cohort, so two can't take the same spot. Always in the same order, so they can't block each other.
-      for (const id of [...cohorts.values()].map((cohort) => cohort.id).sort()) await lockCohort(tx, id);
+      // One import at a time for a semester, so two can't take the same spot. Always in the same order, so they can't block each other.
+      for (const id of [...new Set([...semesters.values()].map(({ cohortId }) => cohortId))].sort()) await lockCohort(tx, id);
       const out: ImportedProblem[] = [];
-      const placed: { id: string; cohortId: string; sectionId: string | null; problem: ParsedProblem }[] = [];
+      const placed: { id: string; semesterId: string; sectionId: string | null; problem: ParsedProblem }[] = [];
       for (const problem of problems) {
-        const cohort = cohorts.get(problem.cohortSlug)!;
-        const sectionId = cohort.sections.find(({ slug }) => slug === problem.sectionSlug)?.id ?? null;
+        const semester = semesters.get(problem.semesterSlug)!;
+        const sectionId = semester.sections.find(({ slug }) => slug === problem.sectionSlug)?.id ?? null;
         const hash = contentHash(problem);
         const existing = await tx.homeworkItem.findUnique({
-          where: { cohortId_slug: { cohortId: cohort.id, slug: problem.slug } },
+          where: { semesterId_slug: { semesterId: semester.id, slug: problem.slug } },
           include: { opensAfter: { select: { slug: true } }, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
         });
         const published = existing?.versions.some(({ publishedAt }) => publishedAt !== null) ?? false;
@@ -76,8 +76,8 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
         const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, ...(published ? {} : settings) };
         const item = existing
           ? await tx.homeworkItem.update({ where: { id: existing.id }, data: place })
-          : await tx.homeworkItem.create({ data: { cohortId: cohort.id, slug: problem.slug, ...place } });
-        placed.push({ id: item.id, cohortId: cohort.id, sectionId, problem });
+          : await tx.homeworkItem.create({ data: { cohortId: semester.cohortId, semesterId: semester.id, slug: problem.slug, ...place } });
+        placed.push({ id: item.id, semesterId: semester.id, sectionId, problem });
 
         const number = (latest?.number ?? 0) + 1;
         const version = await tx.homeworkVersion.create({
@@ -107,19 +107,19 @@ export async function importProblems(db: Db, problems: ParsedProblem[]): Promise
         out.push({ versionId: version.id, slug: problem.slug, week: problem.week, title: problem.title, version: number, change: existing ? "changed" : "new" });
       }
       // Checked at the end, so two problems in one import can trade places.
-      for (const { id, cohortId, sectionId, problem } of placed) {
+      for (const { id, semesterId, sectionId, problem } of placed) {
         const { week, position, slug } = problem;
-        const clash = await tx.homeworkItem.findFirst({ where: { cohortId, week, position, id: { not: id }, OR: sectionId ? [{ sectionId }, { sectionId: null }] : undefined }, select: { slug: true } });
+        const clash = await tx.homeworkItem.findFirst({ where: { semesterId, week, position, id: { not: id }, OR: sectionId ? [{ sectionId }, { sectionId: null }] : undefined }, select: { slug: true } });
         if (clash) throw new ImportRefused(`${slug} and ${clash.slug} are both week ${week}, position ${position}.`);
       }
       // Part 1 may come later in the same import, so this waits for all of them.
-      for (const { id, cohortId, problem } of placed) {
-        const first = problem.opensAfter ? await tx.homeworkItem.findUnique({ where: { cohortId_slug: { cohortId, slug: problem.opensAfter } }, select: { id: true } }) : null;
+      for (const { id, semesterId, problem } of placed) {
+        const first = problem.opensAfter ? await tx.homeworkItem.findUnique({ where: { semesterId_slug: { semesterId, slug: problem.opensAfter } }, select: { id: true } }) : null;
         if (problem.opensAfter && !first) throw new ImportRefused(`${problem.slug} opens after ${problem.opensAfter}, and there's nothing with that name.`);
         await tx.homeworkItem.update({ where: { id }, data: { opensAfterId: first?.id ?? null } });
       }
-      // Every pair in the cohort, because an import can change just one of the two.
-      const pairs = await tx.homeworkItem.findMany({ where: { cohortId: { in: [...cohorts.values()].map((cohort) => cohort.id) }, opensAfterId: { not: null } }, select: { ...pairSelect, opensAfter: { select: pairSelect } } });
+      // Every pair in the semester, because an import can change just one of the two.
+      const pairs = await tx.homeworkItem.findMany({ where: { semesterId: { in: [...semesters.values()].map(({ id }) => id) }, opensAfterId: { not: null } }, select: { ...pairSelect, opensAfter: { select: pairSelect } } });
       for (const { opensAfter: first, ...second } of pairs) {
         const wrong = pairProblem(first!, second);
         if (wrong) throw new ImportRefused(`${second.slug} opens after ${first!.slug}, ${wrong}`);

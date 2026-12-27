@@ -14,6 +14,7 @@ import { writeAudit, type AuditWrite } from "../admin/write-audit";
 import type { ChangeKind } from "./account-changes";
 import { loadPartnerNotice, loadPartnerPage } from "./partner-account";
 import { readBackends } from "./router-backends";
+import { twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the partner tests (see .env)");
@@ -88,7 +89,7 @@ beforeAll(async () => {
   });
   // Pat works with this cohort and with one that's over, Quinn with another.
   const cohort = async (slug: string, partners: string[], fellows: string[], endsOn: string | null = null) =>
-    (cohorts[slug] = (await db.cohort.create({ data: { name: `${slug} ${RUN}`, slug: `${slug}-${RUN}`, season: "SPRING", year: 2027, endsOn: endsOn ? day(endsOn) : null, partners: { create: partners.map((who) => ({ userId: people[who]! })) }, memberships: { create: fellows.map((who) => ({ userId: people[who]!, role: "FELLOW" as const })) } } })).id);
+    (cohorts[slug] = (await db.cohort.create({ data: { name: `${slug} ${RUN}`, ...twoSemesters(`${slug}-${RUN}`), endsOn: endsOn ? day(endsOn) : null, partners: { create: partners.map((who) => ({ userId: people[who]! })) }, memberships: { create: fellows.map((who) => ({ userId: people[who]!, role: "FELLOW" as const })) } } })).id);
   await cohort("here", ["pat", "late", "staff"], ["ana", "ben", "di", "ed", "fay", "gus"]);
   await cohort("there", ["quinn"], ["cy"]);
   await cohort("before", ["pat"], [], "2027-01-31");

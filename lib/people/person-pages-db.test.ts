@@ -13,6 +13,7 @@ import { createAdapter } from "../db";
 import type { ProfileVisibility } from "../profiles/visibility";
 import { ROLES, type Role } from "../roles";
 import { EVERY_STAFF_ACCESS, type Who } from "../permissions";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the profile page tests (see .env)");
@@ -87,11 +88,11 @@ beforeAll(async () => {
     addresses[name] = made.publicId;
     if (name === "ana") profileId = made.id;
   }
-  cohortId = (await db.cohort.create({ data: { name: RUN, slug: `page-${RUN}`, season: "SPRING", year: 2098 } })).id;
+  cohortId = (await db.cohort.create({ data: { name: RUN, ...twoSemesters(`page-${RUN}`) } })).id;
   const member = (name: Person, role: "FELLOW" | "TA" | "INSTRUCTOR") => ({ githubLogin: `${name}-${RUN}`.toLowerCase(), role, userId: ids[name] });
-  await db.section.create({ data: { cohortId, name: "Friday", slug: "friday", members: { create: [member("ana", "FELLOW"), member("ta", "TA"), member("instructor", "INSTRUCTOR"), member("staffInstructor", "INSTRUCTOR")] } } });
-  await db.section.create({ data: { cohortId, name: "Tuesday", slug: "tuesday", members: { create: [member("ben", "FELLOW"), member("otherTa", "TA")] } } });
-  await db.homeworkItem.create({ data: { cohortId, week: 1, position: 1, slug: "code", kind: "CODE", sheetHeading: "code", versions: { create: { number: 1, title: HOMEWORK, prompt: "Say it", contentHash: "code", publishedAt: new Date("2026-01-01") } } } });
+  await db.section.create({ data: { ...inSemester(cohortId), name: "Friday", slug: "friday", members: { create: [member("ana", "FELLOW"), member("ta", "TA"), member("instructor", "INSTRUCTOR"), member("staffInstructor", "INSTRUCTOR")] } } });
+  await db.section.create({ data: { ...inSemester(cohortId), name: "Tuesday", slug: "tuesday", members: { create: [member("ben", "FELLOW"), member("otherTa", "TA")] } } });
+  await db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 1, position: 1, slug: "code", kind: "CODE", sheetHeading: "code", versions: { create: { number: 1, title: HOMEWORK, prompt: "Say it", contentHash: "code", publishedAt: new Date("2026-01-01") } } } });
   await db.badge.createMany({ data: [{ userId: ids.ana, kind: "DEVOPS", shown: false }, { userId: ids.ana, kind: "TPM", shown: true }] });
   await db.routerKey.createMany({ data: [{ routerId: `${RUN}-ana`, kind: "CODE", userId: ids.ana }, { routerId: `${RUN}-ana-models`, kind: "MODELS", userId: ids.ana }, { routerId: `${RUN}-ben`, kind: "CODE", userId: ids.ben }, { routerId: `${RUN}-ben-models`, kind: "MODELS", userId: ids.ben }] });
 });

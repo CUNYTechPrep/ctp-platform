@@ -12,11 +12,11 @@ import { writeAudit } from "../admin/write-audit";
 export async function flagToShare(db: Db, viewer: HomeworkViewer, submissionId: string, note: string | null): Promise<"saved" | "missing" | "not-turned-in"> {
   const submission = await db.submission.findUnique({
     where: { id: submissionId },
-    select: { userId: true, itemId: true, status: true, item: { select: { kind: true, cohortId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
+    select: { userId: true, itemId: true, status: true, item: { select: { kind: true, semesterId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, semesterId: true } } } } } } },
   });
   if (!submission || submission.userId === viewer.userId || submission.user.status === "CLOSED") return "missing";
   const { userId, itemId, status, item, user } = submission;
-  if (!canBeShared(item.kind) || !canReadSubmission(viewer, { userId, authorClosed: false, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
+  if (!canBeShared(item.kind) || !canReadSubmission(viewer, { userId, authorClosed: false, semesterId: item.semesterId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
   if (note !== null && status !== "SUBMITTED") return "not-turned-in";
   await db.$transaction(async (tx) => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
@@ -42,7 +42,7 @@ const flaggedIn = (section: ReviewSection, kind: HomeworkKindName | null) => ({
   submission: {
     user: { status: { not: "CLOSED" as const }, ...notDroppedFrom(section.cohortId) },
     OR: [{ item: { sectionId: section.id } }, { item: { sectionId: null }, user: { sectionMemberships: { some: { sectionId: section.id, role: "FELLOW" as const } } } }],
-    item: { cohortId: section.cohortId, ...(kind && { kind }) },
+    item: { semesterId: section.semesterId, ...(kind && { kind }) },
   },
 });
 

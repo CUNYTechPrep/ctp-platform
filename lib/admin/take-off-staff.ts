@@ -16,6 +16,7 @@ import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import { statusWhere } from "../invitations/status";
 import { STAFF_ACCESS, storedAccess, type StaffAccess } from "../permissions";
 import { rolesOf, type Role } from "../roles";
+import { SEMESTER_NAME, semesterName } from "../semesters";
 import { endStaffAccess, keysOf, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
 import { roleChangeProblem, roleChangeSchema, sameRoles } from "./role-change";
 import { loadWho, lockFor, otherAdmins, writeRoles } from "./roles";
@@ -73,10 +74,10 @@ async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, 
   if (problem) return refused(409, problem);
   const access = storedAccess(user.staffAccess);
   if (access.staffRoles.includes("ADMIN") && user.status === "ACTIVE" && (await otherAdmins(db, userId)) === 0) return refused(409, LAST_ADMIN);
-  const sections = await db.sectionMember.findMany({ where: await looksAfterAny(db, userId, user.githubLogin), orderBy: [{ section: { cohort: { year: "desc" } } }, { section: { name: "asc" } }], select: { role: true, section: { select: { name: true, cohort: { select: { name: true } } } } } });
+  const sections = await db.sectionMember.findMany({ where: await looksAfterAny(db, userId, user.githubLogin), orderBy: [{ section: { cohort: { startsOn: { sort: "desc", nulls: "last" } } } }, { section: { semester: { term: "desc" } } }, { section: { name: "asc" } }], select: { role: true, section: { select: { name: true, semester: { select: SEMESTER_NAME } } } } });
   const leaves: StaffLeaves = {
     access,
-    sections: sections.map(({ role, section }) => ({ role, name: section.name, cohort: section.cohort.name })),
+    sections: sections.map(({ role, section }) => ({ role, name: section.name, cohort: semesterName(section.semester) })),
     keys: user._count.routerKeys,
     accounts: user._count.ownsBackends,
     invitations: user.invitationsSent.map(({ email, githubLogin, role }) => ({ who: email ?? `@${githubLogin}`, role })),

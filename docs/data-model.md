@@ -24,21 +24,24 @@ erDiagram
   users ||--o{ audit_logs : "acts in"
   users ||--o{ badges : "has now"
   users ||--o{ router_keys : "has"
+  cohorts ||--o{ semesters : "has two"
   cohorts ||--o{ cohort_memberships : "has"
+  cohort_memberships ||--o{ semester_tracks : "has a track in"
+  semesters ||--o{ semester_tracks : "has"
   cohorts ||--o{ partner_cohorts : "works with"
   users ||--o{ partner_cohorts : "works with"
   cohorts ||--o{ invitations : "offers seat in"
   organizations ||--o{ organization_memberships : "has"
   organizations ||--o{ invitations : "offers seat at"
 
-  cohorts ||--o{ teams : "has"
+  semesters ||--o{ teams : "has"
   teams ||--o{ team_members : "has"
   users ||--o{ team_members : "is on"
   teams |o--o{ router_keys : "owns"
-  cohorts ||--o{ sections : "meets as"
+  semesters ||--o{ sections : "meets as"
   sections ||--o{ section_members : "has"
   sections ||--o{ class_sessions : "meets on"
-  cohorts ||--o{ homework_items : "gets"
+  semesters ||--o{ homework_items : "gets"
   homework_items ||--o{ homework_versions : "says"
   homework_items |o--o{ homework_items : "opens after"
   homework_versions ||--o{ test_cases : "is checked by"
@@ -63,8 +66,10 @@ erDiagram
   accounts { text id PK text providerId text accountId text userId FK }
   verifications { text id PK text identifier timestamp expiresAt }
   profiles { text id PK text userId UK uuid publicId UK enum visibility text[] skills }
-  cohorts { text id PK text slug UK enum season int year date startsOn date endsOn }
-  cohort_memberships { text id PK text userId FK text cohortId FK enum role enum track timestamp droppedAt text droppedById FK }
+  cohorts { text id PK text slug UK date startsOn date endsOn }
+  semesters { text id PK text cohortId FK enum term text slug UK date startsOn date endsOn }
+  semester_tracks { text membershipId PK text semesterId PK enum track }
+  cohort_memberships { text id PK text userId FK text cohortId FK enum role timestamp droppedAt text droppedById FK }
   organizations { text id PK text slug UK enum kind text websiteUrl }
   organization_memberships { text id PK text userId FK text organizationId FK text title }
   partner_cohorts { text userId PK text cohortId PK }
@@ -87,19 +92,21 @@ erDiagram
 | `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
 | `code_keys` | Replaced by `router_keys`. Nothing reads it, and a later migration removes it. |
-| `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
-| `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). `droppedAt` and `droppedById` say that a fellow was dropped ([cohorts.md](cohorts.md#dropping-a-fellow)). |
+| `cohorts` | A program cohort, a full year like C12. `slug` is unique. `startsOn` and `endsOn` are the first day of its first semester and the last day of spring. Nothing reads `season` and `year`, and a later migration removes them. |
+| `semesters` | The fall and the spring of a cohort, each with its days. `slug` is what homework folders and sections files call it. See [cohorts.md](cohorts.md#semesters). |
+| `semester_tracks` | The track of one place in one semester. No row is no track yet. |
+| `cohort_memberships` | A user's role in one cohort. Nothing reads `track` here, and a later migration removes it. Unique per (user, cohort). `droppedAt` and `droppedById` say that a fellow was dropped ([cohorts.md](cohorts.md#dropping-a-fellow)). |
 | `organizations` | Employers, EPL partners, universities, nonprofits. |
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
 | `invitations` | How staff grant roles. See below. |
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
-| `teams` | Fellows of one track of a cohort who build a project together, with their section and project. See [teams.md](teams.md). Not in an analytics view. |
+| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section and project. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
-| `sections`, `section_members`, `class_sessions` | A class group of a cohort, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
-| `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
+| `sections`, `section_members`, `class_sessions` | A class group of a semester, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
+| `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |
 | `submissions`, `code_drafts`, `design_answers`, `hints` | One fellow's work on one item, a draft per language, their drawings, and the hints they were given. |
 | `chat_messages` | Each line of a chat with the interviewer, without its words. A TA's or an instructor's own try is marked (`looking`) and never counted with the fellows'. |

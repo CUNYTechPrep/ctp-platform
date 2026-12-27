@@ -14,7 +14,7 @@ const base = {
 };
 
 const rows: InvitationView[] = [
-  { ...base, id: "inv-1", email: "ada@example.org", githubLogin: null, role: "FELLOW", status: "pending", works: true, cohort: { name: "Spring 2027 cohort", slug: "spring-2027" }, expiresAt: new Date("2027-01-15T00:00:00Z") },
+  { ...base, id: "inv-1", email: "ada@example.org", githubLogin: null, role: "FELLOW", status: "pending", works: true, cohort: { name: "C12", slug: "c12" }, expiresAt: new Date("2027-01-15T00:00:00Z") },
   { ...base, id: "inv-2", email: null, githubLogin: "octocat", role: "MENTOR", status: "accepted", works: true, acceptedAt: new Date("2026-12-03T00:00:00Z"), expiresAt: new Date("2026-12-20T00:00:00Z") },
   { ...base, id: "inv-3", email: "lena@partner.example", githubLogin: null, role: "EPL_PARTNER", status: "revoked", works: true, revokedAt: new Date("2026-12-05T00:00:00Z"), organization: { name: "Partner Co" }, expiresAt: new Date("2027-01-01T00:00:00Z") },
   { ...base, id: "inv-4", email: "alum@example.org", githubLogin: null, role: "ALUMNI", status: "expired", works: true, expiresAt: new Date("2026-12-10T00:00:00Z") },
@@ -31,7 +31,7 @@ const meta = {
     pageCount: 1,
     emailable,
     options: {
-      cohorts: [{ id: "c1", name: "Spring 2027 cohort" }],
+      cohorts: [{ id: "c1", name: "C12" }],
       organizations: [{ id: "o1", name: "Partner Co" }],
     },
   },

@@ -59,7 +59,7 @@ export const Staff: Story = {
 
 /** A team owns a key for its project. Its staff can change it, also when its person isn't one of theirs. Only a key for the models can be a team's. */
 export const TeamKey: Story = {
-  render: () => <CodeUseView use={use} canStop people={[person("ana", "Ana Ruiz", "Fellow", ["1", "7"]), { ...person("omar", "Omar Haddad", null, ["6"]), mine: false, teamKeys: [{ routerId: "6", id: "owls", name: "Night Owls", mine: true }] }]} teams={[{ id: "owls", name: "Night Owls", cohort: "Spring 2027" }, { id: "foxes", name: "Foxes", cohort: "Spring 2027" }]} now={now} />,
+  render: () => <CodeUseView use={use} canStop people={[person("ana", "Ana Ruiz", "Fellow", ["1", "7"]), { ...person("omar", "Omar Haddad", null, ["6"]), mine: false, teamKeys: [{ routerId: "6", id: "owls", name: "Night Owls", mine: true }] }]} teams={[{ id: "owls", name: "Night Owls", cohort: "C12" }, { id: "foxes", name: "Foxes", cohort: "C12" }]} now={now} />,
   play: async ({ canvasElement }) => {
     const post = spyOn(window, "fetch").mockImplementation(async () => new Response("{}"));
     const canvas = within(canvasElement);
@@ -73,7 +73,7 @@ export const TeamKey: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Change uses key models-7" }));
     await expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.click(screen.getByRole("combobox", { name: "Team that owns it" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Foxes, Spring 2027" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Foxes, C12" }));
     await userEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/admin/router-keys", expect.objectContaining({ body: JSON.stringify({ routerId: "7", kind: "MODELS", userId: "ana", teamId: "foxes" }) })));
     post.mockRestore();

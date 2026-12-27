@@ -7,8 +7,8 @@ const names: AuditNames = {
   people: new Map([["staff", "Carlos Benitez"], ["ana", "Ana Lima"]]),
   invitations: new Map([["invite", "new@example.com"]]),
   items: new Map([["item", "The longest name (week 1)"]]),
-  sections: new Map([["tue", "Tuesday (Spring 2027)"]]),
-  cohorts: new Map([["spring", "Spring 2027"]]),
+  sections: new Map([["tue", "Tuesday (C12)"]]),
+  cohorts: new Map([["spring", "C12"]]),
   organizations: new Map(),
   keys: new Map([["1a2b3c4d", "Ana Lima"]]),
   outcomes: new Map([["yes", "happened"], ["no", "refused"]]),
@@ -26,7 +26,7 @@ describe("an entry in words", () => {
     expect(read(row("user.roles_changed", { from: ["MENTOR"], to: ["ALUMNI", "MENTOR"], source: "admin" }))).toEqual({ says: "Carlos Benitez changed the roles of Ana Lima", details: ["Before: Mentor", "After: Alumni and Mentor"], outcome: null });
     expect(read(row("badge.given", { badge: "LEVEL", from: "FE1", to: "FE2" }))).toMatchObject({ says: "Carlos Benitez moved Ana Lima up a level", details: ["Before: FE1", "After: FE2"] });
     expect(says(row("badge.taken_away", { badge: "DEVOPS" }))).toBe("Carlos Benitez took the DevOps badge from Ana Lima");
-    expect(read(row("user.placed", { role: "FELLOW", cohortId: "spring", organizationId: "old" })).details).toEqual(["Cohort: Spring 2027", "Organization: One that's gone", "As: Fellow"]);
+    expect(read(row("user.placed", { role: "FELLOW", cohortId: "spring", organizationId: "old" })).details).toEqual(["Cohort: C12", "Organization: One that's gone", "As: Fellow"]);
     expect(read(row("excuse.declined", { itemId: "item", from: "APPROVED", to: "DECLINED" }))).toMatchObject({ says: "Carlos Benitez didn't excuse Ana Lima from homework", details: ["Homework: The longest name (week 1)", "Before: Excused"] });
     expect(says(row("invitation.created", { role: "FELLOW", email: "new@example.com" }, { targetType: "invitation", targetId: "gone" }))).toBe("Carlos Benitez invited new@example.com");
     expect(says(row("user.role_changed", { from: null, to: "FELLOW", source: "invitation" }, { actorId: "ana" }))).toBe("Ana Lima got their role by signing in");
@@ -36,12 +36,12 @@ describe("an entry in words", () => {
 
   it("says what happened to a cohort, and to the people in it", () => {
     const cohort = { targetType: "cohort", targetId: "spring" };
-    const spring = { name: "Spring 2027", startsOn: "2027-01-25", endsOn: null };
-    expect(read(row("cohort.changed", { cohortId: "spring", from: { ...spring, startsOn: null }, to: spring }, cohort))).toMatchObject({ says: "Carlos Benitez changed the cohort Spring 2027", details: ["Before: Spring 2027, No dates yet", "After: Spring 2027, From Jan 25, 2027"] });
-    expect(read(row("cohort.finished", { cohortId: "spring", people: 12, keys: 9 }, cohort))).toMatchObject({ says: "Carlos Benitez made the fellows of Spring 2027 alumni", details: ["How many: 12", "Router keys paused: 9"] });
-    expect(read(row("cohort.keys_paused", { cohortId: "spring", keys: 2 }, cohort))).toMatchObject({ says: "Carlos Benitez paused router keys of alumni of Spring 2027", details: ["Router keys paused: 2"] });
-    expect(read(row("cohort.track_changed", { cohortId: "spring", from: null, to: "DATA_SCIENCE" }))).toMatchObject({ says: "Carlos Benitez changed the track of Ana Lima", details: ["Before: None", "After: Data science", "Cohort: Spring 2027"] });
-    expect(read(row("cohort.dropped", { cohortId: "spring", keys: 1 }))).toMatchObject({ says: "Carlos Benitez dropped Ana Lima from a cohort", details: ["Cohort: Spring 2027", "Router keys paused: 1"] });
+    const spring = { name: "C12", startsOn: "2027-01-25", endsOn: null };
+    expect(read(row("cohort.changed", { cohortId: "spring", from: { ...spring, startsOn: null }, to: spring }, cohort))).toMatchObject({ says: "Carlos Benitez changed the cohort C12", details: ["Before: C12, No dates yet", "After: C12, From Jan 25, 2027"] });
+    expect(read(row("cohort.finished", { cohortId: "spring", people: 12, keys: 9 }, cohort))).toMatchObject({ says: "Carlos Benitez made the fellows of C12 alumni", details: ["How many: 12", "Router keys paused: 9"] });
+    expect(read(row("cohort.keys_paused", { cohortId: "spring", keys: 2 }, cohort))).toMatchObject({ says: "Carlos Benitez paused router keys of alumni of C12", details: ["Router keys paused: 2"] });
+    expect(read(row("cohort.track_changed", { cohortId: "spring", from: null, to: "DATA_SCIENCE" }))).toMatchObject({ says: "Carlos Benitez changed the track of Ana Lima", details: ["Before: None", "After: Data science", "Cohort: C12"] });
+    expect(read(row("cohort.dropped", { cohortId: "spring", keys: 1 }))).toMatchObject({ says: "Carlos Benitez dropped Ana Lima from a cohort", details: ["Cohort: C12", "Router keys paused: 1"] });
     expect(says(row("cohort.drop_undone", { cohortId: "spring" }))).toBe("Carlos Benitez took back that Ana Lima was dropped");
     expect(read(row("cohort.partner_removed", { cohortId: "gone" })).details).toEqual(["Cohort: One that's gone"]);
   });

@@ -18,7 +18,7 @@ The reasons are in [Homework lives in the database, imported from a private repo
 
 ## The files
 
-One folder for each problem: `<cohort>/week-01/01-longest-name/`.
+One folder for each problem: `<semester>/week-01/01-longest-name/`. The first part is the semester's address, like `c13-fall`. `spring-2027` is C12's spring ([cohorts.md](cohorts.md#semesters)).
 
 | File | What it is | Imported |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ come, with the members, from a JSON file that stays on an instructor's computer:
 
 ```json
 {
-  "cohort": "spring-2027",
+  "semester": "spring-2027",
   "sections": [
     {
       "name": "Friday 3:00 PM",
@@ -96,6 +96,7 @@ pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 ```
 
 A fellow on interview prep also has `"interviewPrep": true`, and gets the small tasks.
+An older file that says `cohort` in place of `semester` still works.
 
 What changes goes to the audit log: `section.added`, `section.changed` (a new name, or the
 weeks with another class date) and `section.member_added`, `member_changed` or
@@ -427,12 +428,12 @@ Answers and hidden tests stay in the private repo. The import refuses files it d
 A TA or an instructor who looks after more than one section picks one at the top
 of `/homework`. The address keeps it, as `?section=tuesday`.
 Someone in more than one cohort sees the newest one, so last year's fellow can be
-this year's TA. Links to older work still open for them.
+this year's TA. In a cohort, it's the semester that's running. Links to older work still open for them.
 
 **Alumni, mentors and partners** have no homework: no link in the menu, and a 404 on every
 page and route, for their own old work too. It doesn't hold for someone who is also a fellow or staff. When someone's account role changes, this follows
 at once. If they're a TA or an instructor they keep that, until their cohort's last day
-(`endsOn`, plus a day). There's no account role for TAs, so an alum who helps out has both.
+(`endsOn`, plus a day), or for fall until spring starts. There's no account role for TAs, so an alum who helps out has both.
 
 Anyone else who isn't in a section, platform staff included, reads that on `/homework`, and gets a 404 everywhere else. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
@@ -450,8 +451,8 @@ that got a no has no cell there, only its line under “Answered”. The rest
 of their work goes along to their new section. For someone who isn't in any section,
 an instructor can still open that by its link.
 
-**The feed on a fellow's dashboard and private page** (`lib/homework/feed.ts`) has two lists for their
-newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
+**The feed on a fellow's dashboard and private page** (`lib/homework/feed.ts`) has two lists for the
+running semester of their newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
 turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there. The same rules decide who
 gets it, item by item: the fellow, their TA and the instructors. For anyone else
 `loadHomeworkFeed` gives null and there's no page. The public profile never has it. It has titles, dates, where each one stands and the note on an answer that was

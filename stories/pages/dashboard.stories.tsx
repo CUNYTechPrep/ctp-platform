@@ -9,7 +9,7 @@ import { quotaOf } from "../../lib/homework/quota";
 
 const save = createFetchStub(() => jsonResponse({ ok: true }));
 const now = new Date("2027-02-10T20:00:00Z");
-const place = (role: "FELLOW" | "INSTRUCTOR") => ({ role, sectionId: "friday", sectionName: "Friday", sectionSlug: "friday", cohortId: "spring" });
+const place = (role: "FELLOW" | "INSTRUCTOR") => ({ role, sectionId: "friday", sectionName: "Friday", sectionSlug: "friday", cohortId: "spring", semesterId: "spring" });
 const viewer = (role?: "FELLOW" | "INSTRUCTOR") => ({ userId: "me", places: role ? [place(role)] : [] });
 
 const meta = {
@@ -53,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 
 /** Their teams, with who else is on them. */
 export const OnATeam: Story = {
-  args: { teams: [{ id: "owls", name: "Night Owls", cohort: "Spring 2027", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", others: ["Ana Lima", "Ben Cole"] }] },
+  args: { teams: [{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", others: ["Ana Lima", "Ben Cole"] }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Your team" })).toHaveAttribute("href", "#teams");

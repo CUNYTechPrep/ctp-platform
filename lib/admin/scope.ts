@@ -3,9 +3,11 @@
 
 import type { Prisma } from "../../generated/prisma/client";
 import { forGitHubAccount, type Db } from "../auth/store";
-import { goingOn, looksAfter } from "../going-on";
+import { goingOn } from "../going-on";
+import { looksAfter } from "../semesters";
 import { can, canLookAfter, fellowsOf, STAFF_ACCESS, storedAccess, type Permission, type TrackName, type Who } from "../permissions";
 import { ROLES, rolesOf, type Role } from "../roles";
+import { PLACE_TRACKS, trackGroups, type PlaceTracks } from "../semesters";
 
 type Reads = Db | Prisma.TransactionClient;
 
@@ -66,25 +68,22 @@ export const SENDER = { select: { name: true, role: true, extraRoles: true, stat
 export const senderMayGive = ({ role, invitedBy }: { role: Role; invitedBy: Prisma.UserGetPayload<typeof SENDER> }) => invitedBy.status === "ACTIVE" && mayGiveRole({ roles: rolesOf(invitedBy), ...storedAccess(invitedBy.staffAccess) }, role);
 
 /** Where someone is a fellow now. A cohort that's over doesn't count. */
-export const fellowPlaces = (now: Date) => ({ where: { role: "FELLOW", cohort: goingOn(now) }, select: { track: true } }) satisfies Prisma.User$cohortMembershipsArgs;
+export const fellowPlaces = (now: Date) => ({ where: { role: "FELLOW", cohort: goingOn(now) }, select: PLACE_TRACKS }) satisfies Prisma.User$cohortMembershipsArgs;
 /** May move a fellow from one track to another, or null for none: it takes the staff of each track that's left or joined. */
 export const mayMoveTrack = (who: Who, from: TrackName | null, to: TrackName | null) => from !== to && [from, to].every((track) => track === null || can(who, fellowsOf(track)));
 
 const ofPerson = (now: Date) => ({ role: true, extraRoles: true, cohortMemberships: fellowPlaces(now) }) satisfies Prisma.UserSelect;
 
-/** The tracks someone is a fellow in now. */
-export const tracksIn = (memberships: readonly { track: TrackName | null }[]): TrackName[] => [...new Set(memberships.flatMap(({ track }) => track ?? []))];
-
 /** Why this person may not change the badges of that fellow, or null. An account that isn't there is for the caller to answer. */
 export async function badgeRefusal(db: Reads, who: Who, userId: string, now = new Date()): Promise<string | null> {
   const person = await db.user.findUnique({ where: { id: userId }, select: ofPerson(now) });
-  return !person || canLookAfter(who, tracksIn(person.cohortMemberships)) ? null : OTHER_TRACK;
+  return !person || canLookAfter(who, trackGroups(person.cohortMemberships, now)) ? null : OTHER_TRACK;
 }
 
 /** Why someone may not handle the keys of a person with these roles, or null. */
-export function mayHandleKeys(who: Who, roles: readonly Role[], fellowPlaces: readonly { track: TrackName | null }[]): string | null {
+export function mayHandleKeys(who: Who, roles: readonly Role[], fellowPlaces: readonly PlaceTracks[], now: Date): string | null {
   const fellow = roles.includes("FELLOW");
-  if (fellow && !canLookAfter(who, tracksIn(fellowPlaces))) return OTHER_TRACK;
+  if (fellow && !canLookAfter(who, trackGroups(fellowPlaces, now))) return OTHER_TRACK;
   // Staff, and TAs and instructors who aren't fellows.
   return (roles.includes("STAFF") || !fellow) && !can(who, "keys.staff") ? NOT_THEIRS : null;
 }
@@ -93,7 +92,7 @@ export function mayHandleKeys(who: Who, roles: readonly Role[], fellowPlaces: re
 export async function keyRefusal(db: Reads, who: Who, userId: string | null, now = new Date()): Promise<string | null> {
   const person = userId === null ? null : await db.user.findUnique({ where: { id: userId }, select: ofPerson(now) });
   if (!person) return can(who, "keys.staff") ? null : NOT_THEIRS;
-  return mayHandleKeys(who, rolesOf(person), person.cohortMemberships);
+  return mayHandleKeys(who, rolesOf(person), person.cohortMemberships, now);
 }
 
 /** The same, for a key by the router's id. */
@@ -114,5 +113,5 @@ export async function newHolderRefusal(db: Reads, who: Who, { routerId, userId }
 export async function useSeenOf(db: Reads, who: Who, userIds: readonly string[], now: Date): Promise<Set<string>> {
   if (can(who, "use.everyone")) return new Set(userIds);
   const people = await db.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, ...ofPerson(now) } });
-  return new Set(people.filter((person) => mayHandleKeys(who, rolesOf(person), person.cohortMemberships) === null).map(({ id }) => id));
+  return new Set(people.filter((person) => mayHandleKeys(who, rolesOf(person), person.cohortMemberships, now) === null).map(({ id }) => id));
 }

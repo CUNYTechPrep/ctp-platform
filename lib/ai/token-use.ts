@@ -76,23 +76,23 @@ export async function loadPlatformTokens(db: Db, who: Who, days: Period, now: Da
 }
 
 /** For instructors: what fellows used on each piece of homework in these cohorts, in the order of the homework. */
-export const loadHomeworkTokens = (db: Db, cohortIds: string[]) => countHomework(db, cohortIds, null);
+export const loadHomeworkTokens = (db: Db, semesterIds: string[]) => countHomework(db, semesterIds, null);
 
 /** For a fellow: only what they used themselves. `userId` has to be the one who's signed in. */
-export const loadOwnTokens = (db: Db, cohortId: string, userId: string) => countHomework(db, [cohortId], userId);
+export const loadOwnTokens = (db: Db, semesterId: string, userId: string) => countHomework(db, [semesterId], userId);
 
 /** For staff, on a closed account: what that person used on homework, in every cohort. */
 export const loadAllTokensOf = (db: Db, userId: string) => countHomework(db, null, userId);
 
-/** `cohortIds` is null for every cohort. */
-async function countHomework(db: Db, cohortIds: string[] | null, userId: string | null): Promise<HomeworkTokens[]> {
+/** `semesterIds` is null for every semester. */
+async function countHomework(db: Db, semesterIds: string[] | null, userId: string | null): Promise<HomeworkTokens[]> {
   const rows = await db.$queryRawUnsafe<Row[]>(`
     WITH used AS (${USED}), counted AS (
       SELECT used.* FROM used JOIN homework_items i ON i.id = used."itemId"
-      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND ($1::text[] IS NULL OR i."cohortId" = ANY($1::text[])) AND ($2::text IS NULL OR used."userId" = $2::text)
+      WHERE "tokensIn" + "tokensOut" > 0 AND feature <> 'TRYING' AND ($1::text[] IS NULL OR i."semesterId" = ANY($1::text[])) AND ($2::text IS NULL OR used."userId" = $2::text)
     )
     SELECT GROUPING(feature)::int AS by, feature, "itemId", ${SUMS}
-    FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, cohortIds, userId);
+    FROM counted GROUP BY GROUPING SETS (("itemId"), ("itemId", feature))`, semesterIds, userId);
   const items = rows.filter(({ by }) => by === 1);
   const titles = await titlesOf(db, items.map(({ itemId }) => itemId!), userId !== null);
   const place = ({ itemId }: Row) => titles.get(itemId!)!;

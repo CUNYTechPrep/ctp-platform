@@ -6,7 +6,7 @@ import { roleCards } from "./role-cards";
 
 const viewer = (...places: [role: "FELLOW" | "TA" | "INSTRUCTOR", section: string, cohort?: string][]): HomeworkViewer => ({
   userId: "me",
-  places: places.map(([role, sectionName, cohortId = "now"]) => ({ role, sectionId: `${cohortId}-${sectionName}`, sectionName, sectionSlug: sectionName.toLowerCase(), cohortId })),
+  places: places.map(([role, sectionName, cohortId = "now"]) => ({ role, sectionId: `${cohortId}-${sectionName}`, sectionName, sectionSlug: sectionName.toLowerCase(), cohortId, semesterId: cohortId })),
 });
 const titles = (...input: Parameters<typeof roleCards>) => roleCards(...input).map(({ title }) => title);
 

@@ -18,6 +18,7 @@ import { backendsSchema, changeBackends, readBackends, withNames } from "./route
 import { linkKey } from "./router-keys";
 import { saveKeyLimits, saveRouterLimits } from "./router-limits";
 import { setKeyState } from "./stop-router-key";
+import { twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the backend tests (see .env)");
@@ -259,7 +260,7 @@ describe("the owners", () => {
     const give = (routerId = KEY) => change({ routerId, backend: ABC }, paid({ keys: [routerId] }));
     await linkKey(db, { actorId: people.staff!, routerId: KEY, kind: "CODE", userId: people.ana! });
     for (const check of [true, false]) expect(await change({ routerId: KEY, backend: ABC }, paid(), check)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Cohorts page") });
-    const cohort = await db.cohort.create({ data: { name: `Paid ${RUN}`, slug: `paid-${RUN}`, season: "SPRING", year: 2027, partners: { create: { userId: people.pat! } }, memberships: { create: { userId: people.ana!, role: "FELLOW" } } } });
+    const cohort = await db.cohort.create({ data: { name: `Paid ${RUN}`, ...twoSemesters(`paid-${RUN}`), partners: { create: { userId: people.pat! } }, memberships: { create: { userId: people.ana!, role: "FELLOW" } } } });
     try {
       expect(await give()).toEqual({ ok: true });
       // Ben isn't in the cohort, and someone who isn't a fellow is for staff to decide about.

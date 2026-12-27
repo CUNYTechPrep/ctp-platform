@@ -25,6 +25,7 @@ import { loadManagedItems } from "./publishing";
 import { publishVersion } from "./publish";
 import { saveSections, sectionsSchema } from "./sections";
 import { startOfDayInNewYork } from "./weeks";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -75,7 +76,7 @@ const write = async (code: string, name = "ana", slug = "longest-name") => {
 };
 
 beforeAll(async () => {
-  const cohort = await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2097 } });
+  const cohort = await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } });
   const classes = [new Date("2097-02-01T20:00:00Z"), DUE].map((date, index) => ({ week: index + 1, startsAt: date.toISOString() }));
   await saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections: [{ name: "Friday", slug: "friday", classes, members: [...["ana", "bo"].map((name) => ({ github: `${name}-${RUN}`, role: "FELLOW" })), { github: `ta-${RUN}`, role: "TA" }] }, { name: "Tuesday", slug: "tuesday", classes, members: [{ github: `teacher-${RUN}`, role: "INSTRUCTOR" }] }] }));
   for (const name of ["ta", "teacher", "stranger"]) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@chat-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}` } });
@@ -208,7 +209,7 @@ describe("a message", () => {
   it("counts what the facts missed, for the instructor", async () => {
     await tell("Are emoji allowed?", router(says({ reply: "Your call. Pick one and tell me why.", covered: false })));
     const { cohortId } = await db.homeworkItem.findUniqueOrThrow({ where: { id: items["longest-name"] } });
-    const managed = await loadManagedItems(db, [cohortId]);
+    const managed = await loadManagedItems(db, [inSemester(cohortId).semesterId]);
     expect(managed.find(({ itemId }) => itemId === items["longest-name"])!.chat).toEqual({ messages: 1, notCovered: 1, tokens: { averageIn: 200, averageOut: 20, mostIn: 200, mostOut: 20 } });
     expect(managed.find(({ itemId }) => itemId === items["coat-check"])!.chat).toBeNull();
   });
@@ -474,7 +475,7 @@ describe("a TA or an instructor", () => {
 
   it("isn't counted with the fellows", async () => {
     await tell("One", router(says({ reply: "Yes.", covered: false })));
-    const totals = async () => (await loadManagedItems(db, [people.ana!.place.cohortId])).find(({ itemId }) => itemId === items["longest-name"])!.chat;
+    const totals = async () => (await loadManagedItems(db, [people.ana!.place.semesterId])).find(({ itemId }) => itemId === items["longest-name"])!.chat;
     const before = await totals();
     expect(before).toMatchObject({ messages: 1, notCovered: 1 });
     await tell("Two", router({ ...says({ reply: "No.", covered: false }), tokensIn: 9_000 } as RouterAnswer), await asReviewer("ta"));

@@ -12,6 +12,7 @@ import { ROLES } from "../roles";
 import type { CodeUse } from "./code-use";
 import { hasHelpUse, loadHelpUse } from "./help-use";
 import { EVERY_STAFF_ACCESS } from "../permissions";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the help use tests (see .env)");
@@ -33,9 +34,9 @@ const load = async (reader: Parameters<typeof loadHelpUse>[1], fellowId = ids.an
 
 beforeAll(async () => {
   for (const name of ["ana", "ben"] as const) ids[name] = (await db.user.create({ data: { name, email: `help-${name}-${RUN}@ctp-test.example`, role: "FELLOW" } })).id;
-  ids.cohort = (await db.cohort.create({ data: { name: RUN, slug: `help-${RUN}`, season: "SPRING", year: 2098 } })).id;
-  await db.section.create({ data: { cohortId: ids.cohort, name: "Friday", slug: "friday", members: { create: [{ githubLogin: `ana-${RUN}`, role: "FELLOW", userId: ids.ana }] } } });
-  ids.item = (await db.homeworkItem.create({ data: { cohortId: ids.cohort, slug: `help-${RUN}`, week: 1, position: 1, kind: "CODE", sheetHeading: "Help", versions: { create: { number: 1, title: "A small problem", prompt: "", contentHash: RUN, publishedAt: NOW } } } })).id;
+  ids.cohort = (await db.cohort.create({ data: { name: RUN, ...twoSemesters(`help-${RUN}`) } })).id;
+  await db.section.create({ data: { ...inSemester(ids.cohort), name: "Friday", slug: "friday", members: { create: [{ githubLogin: `ana-${RUN}`, role: "FELLOW", userId: ids.ana }] } } });
+  ids.item = (await db.homeworkItem.create({ data: { ...inSemester(ids.cohort), slug: `help-${RUN}`, week: 1, position: 1, kind: "CODE", sheetHeading: "Help", versions: { create: { number: 1, title: "A small problem", prompt: "", contentHash: RUN, publishedAt: NOW } } } })).id;
   await db.logRead.create({ data: { itemId: ids.item, userId: ids.ana, tokensIn: 400, tokensOut: 40, createdAt: NOW } });
   await db.routerKey.createMany({ data: [{ routerId: `${RUN}-ana`, kind: "CODE", userId: ids.ana }, { routerId: `${RUN}-ana2`, kind: "CODE", userId: ids.ana }, { routerId: `${RUN}-models`, kind: "MODELS", userId: ids.ana }, { routerId: `${RUN}-ben`, kind: "CODE", userId: ids.ben }] });
 });

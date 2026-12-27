@@ -21,7 +21,7 @@ import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
 import { lockCohort } from "./long-write";
-import { cohortsToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
+import { semestersToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import { parseProblems, type ParsedProblem } from "./problem-files";
@@ -30,6 +30,7 @@ import { countFlagged, flaggedSections, flagToShare, loadFlagged } from "./share
 import { saveSections, sectionsSchema } from "./sections";
 import { turnIn } from "./turn-in";
 import { startOfDayInNewYork } from "./weeks";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -75,7 +76,7 @@ const later = (ms: number) => new Date(BEFORE_DUE.getTime() + ms);
 const problem = (who: string, slug: string, week = 1) => loadProblem(db, people[who]!.place, people[who]!.id, week, slug);
 
 beforeAll(async () => {
-  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
   const classes = [WEEK_1, WEEK_2].map((date, index) => ({ week: index + 1, startsAt: date.toISOString() }));
   await saveSections(
     db,
@@ -528,7 +529,7 @@ describe("the weekly entry", () => {
   });
 
   it("lists the fellows in every section who may have helped, without staff or themselves", async () => {
-    const named = async () => (await loadHelpers(db, cohortId, people.cy!.id)).map(({ name, section }) => `${name}, ${section}`);
+    const named = async () => (await loadHelpers(db, inSemester(cohortId), people.cy!.id)).map(({ name, section }) => `${name}, ${section}`);
     // One who never signed in has only a login.
     expect(await named()).toEqual(["ana, Friday", "bo, Friday", `new-${RUN}, Tuesday`]);
     await db.user.update({ where: { id: people.bo!.id }, data: { name: "ana" } });
@@ -540,7 +541,7 @@ describe("the weekly entry", () => {
   });
 
   it("leaves out who the directory hides, also before they open their homework", async () => {
-    const named = async () => (await loadHelpers(db, cohortId, people.cy!.id)).map(({ name }) => name);
+    const named = async () => (await loadHelpers(db, inSemester(cohortId), people.cy!.id)).map(({ name }) => name);
     const late = await db.user.create({ data: { name: "late", role: "FELLOW", email: `late-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `new-${RUN}` } });
     try {
       expect(await named()).toEqual(["ana", "bo", "late"]);
@@ -843,9 +844,9 @@ describe("publishing", () => {
   it("lists drafts and what fellows see now, for the instructor only", async () => {
     await importProblems(db, [{ ...problems.find(({ slug }) => slug === "coat-check")!, prompt: "A new prompt." }]);
     const teacher = await viewerOf("teacher");
-    expect(cohortsToPublish(teacher)).toEqual([cohortId]);
-    expect(cohortsToPublish(await viewerOf("ta"))).toEqual([]);
-    const item = (await loadManagedItems(db, [cohortId])).find(({ title }) => title === "Coat check")!;
+    expect(semestersToPublish(teacher)).toEqual([inSemester(cohortId).semesterId]);
+    expect(semestersToPublish(await viewerOf("ta"))).toEqual([]);
+    const item = (await loadManagedItems(db, [inSemester(cohortId).semesterId])).find(({ title }) => title === "Coat check")!;
     expect(item).toMatchObject({ newest: { number: 2, published: false }, live: 1, turnedIn: 0, hintsGiven: 0 });
 
     const preview = await loadVersionPreview(db, teacher, item.newest.versionId);
@@ -890,7 +891,7 @@ it("publishing waits for an import that is still going, and joining the cohort d
   let publishing: Promise<string> | undefined;
   await db.$transaction(async (tx) => {
     await lockCohort(tx, cohortId);
-    const joins = db.section.create({ data: { cohortId, name: "Joins", slug: "joins-meanwhile" } }).then(({ id }) => db.section.delete({ where: { id } })).then(() => "joined");
+    const joins = db.section.create({ data: { ...inSemester(cohortId), name: "Joins", slug: "joins-meanwhile" } }).then(({ id }) => db.section.delete({ where: { id } })).then(() => "joined");
     expect(await Promise.race([joins, new Promise((resolve) => setTimeout(resolve, 2_000, "waiting"))])).toBe("joined");
     publishing = publishVersion(db, result.problems[0]!.versionId, null);
     expect(await Promise.race([publishing, new Promise((resolve) => setTimeout(resolve, 150, "waiting"))])).toBe("waiting");
@@ -900,8 +901,8 @@ it("publishing waits for an import that is still going, and joining the cohort d
 
 describe("a second cohort", () => {
   it("shows last semester's fellow the section they're a TA of now, and keeps their old work readable", async () => {
-    const next = await db.cohort.create({ data: { name: `next-${RUN}`, slug: `next-${RUN}`, season: "FALL", year: 2099 } });
-    const { id } = await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `cy-${RUN}`, userId: people.cy!.id, role: "TA" } } } });
+    const next = await db.cohort.create({ data: { name: `next-${RUN}`, ...twoSemesters(`next-${RUN}`) } });
+    const { id } = await db.section.create({ data: { ...inSemester(next.id), name: "Friday", slug: "friday", members: { create: { githubLogin: `cy-${RUN}`, userId: people.cy!.id, role: "TA" } } } });
     try {
       const cy = await viewerOf("cy");
       expect(fellowPlace(cy)).toBeNull();

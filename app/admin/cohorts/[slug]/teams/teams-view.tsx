@@ -4,9 +4,11 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
+import { TERM_LABELS, TERM_SLUGS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
 import { USUAL_SIZE } from "@/lib/teams/teams";
 
+import { SemesterSwitch } from "../semester-switch";
 import { AddToTeam, TakeOffTeam } from "./change-team";
 import { TeamDialog } from "./team-dialog";
 
@@ -15,7 +17,7 @@ const LABELS = { dropped: "Dropped", alum: "Alumni" };
 
 /** The teams of one cohort, by track. Whoever looks after a track changes its teams. */
 export function TeamsView({ page }: { page: TeamsPage }) {
-  const { cohort, teams, mine } = page;
+  const { cohort, term, running, teams, mine } = page;
   return (
     <div className="flex flex-col gap-10">
       <PageHeader
@@ -25,12 +27,13 @@ export function TeamsView({ page }: { page: TeamsPage }) {
           <>
             {mine.length > 0 && <TeamDialog page={page} team={null} />}
             <Button asChild variant="outline">
-              <Link href={`/admin/cohorts/${cohort.slug}`}>Back to {cohort.name}</Link>
+              <Link href={`/admin/cohorts/${cohort.slug}?semester=${TERM_SLUGS[term]}`}>Back to {cohort.name}</Link>
             </Button>
           </>
         }
       />
-      {teams.length === 0 && <p className="text-muted-foreground">This cohort has no teams yet.</p>}
+      <SemesterSwitch path={`/admin/cohorts/${cohort.slug}/teams`} term={term} running={running} />
+      {teams.length === 0 && <p className="text-muted-foreground">There are no teams in {TERM_LABELS[term].toLowerCase()} yet.</p>}
       {TRACKS.filter((track) => teams.some((team) => team.track === track)).map((track) => (
         <section key={track} aria-labelledby={`track-${track}`} className="grid min-w-0 gap-4">
           <h2 id={`track-${track}`} className="font-heading text-xl font-semibold">{TRACK_LABELS[track]}</h2>

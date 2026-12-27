@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 
 import { ClosedAccountView } from "../../app/admin/people/closed/[id]/closed-account-view";
 
-const cohort = "Spring 2027";
+const cohort = "C12";
 
 const meta = {
   title: "Pages/Closed account",

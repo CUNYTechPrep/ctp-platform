@@ -11,6 +11,7 @@ import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
+import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
 export type AuditPart = string | AuditPerson;
@@ -181,16 +182,20 @@ const dayIn = (fields: Fields, name: string) => (/^\d{4}-\d\d-\d\d$/.test(textIn
 /** The name and days of a cohort, as they were saved. */
 const cohortAs = (fields: Fields, name: string) => {
   const saved = fieldsOf(fields[name]);
-  return textIn(saved, "name") && `${textIn(saved, "name")}, ${daysInWords(dayIn(saved, "startsOn"), dayIn(saved, "endsOn"))}`;
+  const days = (of: Fields) => daysInWords(dayIn(of, "startsOn"), dayIn(of, "endsOn"));
+  // Before cohorts had semesters, the days were the cohort's own.
+  const when = "fall" in saved || "spring" in saved ? TERMS.map((term) => `${TERM_LABELS[term]}: ${days(fieldsOf(saved[TERM_SLUGS[term]]))}`).join(". ") : days(saved);
+  return textIn(saved, "name") && `${textIn(saved, "name")}, ${when}`;
 };
 
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
+const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
 const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
-const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...places(about)];
+const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
     // They signed in and got the role an invitation or the settings had for them.
@@ -219,10 +224,10 @@ const WORDS: Record<string, Words> = {
   "cohort.finished": { say: ({ target }) => [" made the fellows of ", target, " alumni"], details: ({ fields }) => [...detail("How many", numberIn(fields, "people")?.toString()), ...detail("Router keys paused", numberIn(fields, "keys")?.toString())] },
   "cohort.keys_paused": { say: ({ target }) => [" paused router keys of alumni of ", target], details: ({ fields }) => detail("Router keys paused", numberIn(fields, "keys")?.toString()) },
   "cohort.member_added": { say: ({ target }) => [" put ", target, " in a cohort"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
-  "cohort.member_removed": { say: ({ target }) => [" took ", target, " out of a cohort"], details: (about) => [...places(about), ...detail("Track", track(about.fields, "track")), ...detail("Was", roles(about.fields, "role"))] },
+  "cohort.member_removed": { say: ({ target }) => [" took ", target, " out of a cohort"], details: (about) => [...places(about), ...detail("Track", track(about.fields, "track")), ...detail("Track in fall", track(about.fields, "fall")), ...detail("Track in spring", track(about.fields, "spring")), ...detail("Was", roles(about.fields, "role"))] },
   "cohort.dropped": { say: ({ target }) => [" dropped ", target, " from a cohort"], details: (about) => [...places(about), ...detail("Router keys paused", numberIn(about.fields, "keys")?.toString())] },
   "cohort.drop_undone": { say: ({ target }) => [" took back that ", target, " was dropped"], details: places },
-  "cohort.track_changed": { say: did("changed the track of"), details: (about) => [...beforeAfter(track(about.fields, "from"), track(about.fields, "to")), ...places(about)] },
+  "cohort.track_changed": { say: did("changed the track of"), details: (about) => [...beforeAfter(track(about.fields, "from"), track(about.fields, "to")), ...semester(about), ...places(about)] },
   "cohort.partner_added": { say: ({ target }) => [" said that ", target, " works with a cohort"], details: places },
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
@@ -248,8 +253,8 @@ const WORDS: Record<string, Words> = {
   "router_key.create_refused": { say: ({ target }) => [" couldn't create a key for ", target, ", because the router refused"], details: newKey },
   "team.created": { say: ({ fields }) => [" added the team ", teamIn(fields)], details: teamDetails },
   "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },
-  "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: places },
-  "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: places },
+  "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "router_key.team_set": { say: ({ fields }) => (textIn(fields, "to") ? [" gave a key to the team ", textIn(fields, "to")!] : [" took a key off the team ", textIn(fields, "from") ?? "that had it"]), details: (about) => [...linked(about), ...(textIn(about.fields, "to") ? detail("Team before", textIn(about.fields, "from")) : [])] },
   "router_key.given": { say: did("linked a key to"), details: linked },
   "router_key.taken_off": { say: did("unlinked a key from"), details: linked },

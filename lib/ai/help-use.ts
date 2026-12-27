@@ -34,7 +34,7 @@ export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: strin
   if (!(await maySeeHelpUse(db, reader, fellowId, now))) return null;
   const place = fellowPlace(await loadHomeworkViewer(db, { id: fellowId, githubLogin: null }, now));
   if (!place) return null;
-  const [limits, tokens, mine] = await Promise.all([loadLimitsToday(db, fellowId, now), loadOwnTokens(db, place.cohortId, fellowId), keysOf(db, fellowId)]);
+  const [limits, tokens, mine] = await Promise.all([loadLimitsToday(db, fellowId, now), loadOwnTokens(db, place.semesterId, fellowId), keysOf(db, fellowId)]);
   const use = mine.length > 0 ? await readCodeUse() : null;
   // Only their own keys go on to the page, never the list.
   const own = <Key extends ModelKey>(keys: Key[]) => keys.filter(({ id }) => mine.some(({ routerId }) => routerId === id));

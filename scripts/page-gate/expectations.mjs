@@ -132,15 +132,17 @@ export const PAGES = {
   "/admin/cohorts": { variants: [{ name: "cohorts", path: "/admin/cohorts", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
   "/admin/cohorts/[slug]": {
     variants: [
-      { name: "the current cohort", path: "/admin/cohorts/spring-2027", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "a cohort that's over", path: "/admin/cohorts/spring-2026", matrix: ["desktop-light"], expect: STAFF_ONLY },
+      { name: "the current cohort", path: "/admin/cohorts/c12", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "the spring semester of the current cohort", path: "/admin/cohorts/c12?semester=spring", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a cohort that's over", path: "/admin/cohorts/c11", matrix: ["desktop-light"], expect: STAFF_ONLY },
       { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
   "/admin/cohorts/[slug]/teams": {
     variants: [
-      { name: "the teams of the current cohort", path: "/admin/cohorts/spring-2027/teams", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
-      { name: "a cohort without teams", path: "/admin/cohorts/spring-2026/teams", expect: STAFF_ONLY },
+      { name: "the teams of the current cohort", path: "/admin/cohorts/c12/teams", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "the spring teams", path: "/admin/cohorts/c12/teams?semester=spring", matrix: ["desktop-dark"], expect: STAFF_ONLY },
+      { name: "a cohort without teams", path: "/admin/cohorts/c11/teams", expect: STAFF_ONLY },
       { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/teams", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },

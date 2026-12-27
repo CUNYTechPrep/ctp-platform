@@ -37,8 +37,8 @@ every profile. The rest comes from their **staff roles**, which add up:
 | Program staff | Mentors, alumni and partners |
 | Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)), and what the audit log has about cohorts |
 
-- **Whose fellow:** the tracks they're in now, and it takes the staff of every one of them. A cohort that's over doesn't count. A fellow without a track is for the staff of either
-- **A fellow's track** is changed by the staff of the track they leave and the one they join. `mayMoveTrack()` says so
+- **Whose fellow:** the track they have in the semester that's running, and before the next one starts the one they already have for that too ([cohorts.md](cohorts.md#semesters)). It takes the staff of every cohort they're in. A cohort that's over doesn't count. A fellow without a track is for the staff of either
+- **A fellow's track** in a semester is changed by the staff of the track they leave and the one they join. `mayMoveTrack()` says so
 - **What one person used** of Claude's help or with their keys is for that person, the staff who handle their keys, and Admins. Everyone with `tokens.view` sees what the whole platform used. `useSeenOf()` in `lib/admin/scope.ts` and `lib/ai/keys-seen.ts` pick what goes to a page
 - **The audit log** shows each reader what they look after ([data-model.md](data-model.md#who-reads-what)). `audit.view` on its own, without a track or cohorts, shows nothing
 - **Only an Admin** changes or removes the account of someone on staff, a TA or an instructor of a cohort that's still going, or the owner of a model account. `adminsOnly()` in `lib/admin/scope.ts` finds them, also for a CSV upload

@@ -72,10 +72,16 @@ enum ProfileVisibility {
   PRIVATE
 }
 
+/// Only the old cohorts have one. It goes in a later migration.
 enum Season {
   SPRING
   SUMMER
   FALL
+}
+
+enum Term {
+  FALL
+  SPRING
 }
 
 enum Track {
@@ -115,7 +121,7 @@ model User {
   accounts                Account[]
   profile                 Profile?
   cohortMemberships       CohortMembership[]
-  drops                   CohortMembership[] @relation("DroppedBy")
+  drops                   CohortMembership[]       @relation("DroppedBy")
   organizationMemberships OrganizationMembership[]
   invitationsSent         Invitation[]             @relation("InvitedBy")
   invitationsAccepted     Invitation[]             @relation("AcceptedBy")
@@ -276,21 +282,21 @@ enum RouterKeyKind {
 /// The classroom router's keys and whose they are, never the key itself. A person can have more than one. Who set it is in audit_logs.
 model RouterKey {
   /// Ours. The router doesn't know it, and it never works as a key.
-  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// The id the router gave the key.
-  routerId  String        @unique
-  kind      RouterKeyKind
-  userId    String
+  routerId         String        @unique
+  kind             RouterKeyKind
+  userId           String
   /// A drop paused it, so undoing the drop resumes it. Any other change to the key takes this away.
-  pausedByDrop Boolean    @default(false)
+  pausedByDrop     Boolean       @default(false)
   /// The same for a cohort that was finished, so opening it again resumes it.
   pausedByCohortId String?
   /// The team that owns it, for its hosted project. It stays on when its person leaves (docs/teams.md).
-  teamId    String?
-  createdAt DateTime      @default(now())
+  teamId           String?
+  createdAt        DateTime      @default(now())
 
-  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  team Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team           Team?   @relation(fields: [teamId], references: [id], onDelete: SetNull)
   pausedByCohort Cohort? @relation(fields: [pausedByCohortId], references: [id], onDelete: SetNull)
 
   @@index([userId])
@@ -378,13 +384,17 @@ model Cohort {
   id        String    @id @default(cuid())
   name      String
   slug      String    @unique
-  season    Season
-  year      Int
+  /// Not read anymore. Both go in a later migration.
+  season    Season?
+  year      Int?
+  /// The first day of fall, or of spring without one. saveCohort() writes it with the semesters.
   startsOn  DateTime? @db.Date
+  /// The last day of spring.
   endsOn    DateTime? @db.Date
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  semesters     Semester[]
   memberships   CohortMembership[]
   partners      PartnerCohort[]
   invitations   Invitation[]
@@ -396,10 +406,52 @@ model Cohort {
   @@map("cohorts")
 }
 
+/// One half of a cohort's year. Every cohort has both. Tracks, sections, teams and homework belong to one.
+model Semester {
+  id        String    @id @default(cuid())
+  cohortId  String
+  term      Term
+  /// The name of its homework folder, like "c13-fall".
+  slug      String    @unique
+  /// It runs from here until the cohort's next one starts (lib/going-on.ts).
+  startsOn  DateTime? @db.Date
+  endsOn    DateTime? @db.Date
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  cohort        Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  tracks        SemesterTrack[]
+  sections      Section[]
+  homeworkItems HomeworkItem[]
+  teams         Team[]
+
+  @@unique([cohortId, term])
+  /// So a section, a team or homework can't have the semester of another cohort.
+  @@unique([id, cohortId])
+  @@map("semesters")
+}
+
+/// The track of a fellow in one semester. Without a row they have none yet.
+model SemesterTrack {
+  membershipId String
+  semesterId   String
+  track        Track
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  membership CohortMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  semester   Semester         @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, semesterId])
+  @@index([semesterId])
+  @@map("semester_tracks")
+}
+
 /// Fellows who build one project together (docs/teams.md). Change it with lib/teams/service.ts.
 model Team {
   id         String   @id @default(cuid())
   cohortId   String
+  semesterId String
   /// Whose staff look after it. It doesn't change.
   track      Track
   name       String
@@ -410,12 +462,14 @@ model Team {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  cohort  Cohort       @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  section Section?     @relation(fields: [sectionId], references: [id], onDelete: SetNull)
-  members TeamMember[]
-  keys    RouterKey[]
+  cohort   Cohort       @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester Semester     @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  section  Section?     @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  members  TeamMember[]
+  keys     RouterKey[]
 
-  @@unique([cohortId, name])
+  @@unique([semesterId, name])
+  @@index([cohortId])
   @@index([sectionId])
   @@map("teams")
 }
@@ -437,21 +491,23 @@ model TeamMember {
 }
 
 model CohortMembership {
-  id        String   @id @default(cuid())
-  userId    String
-  cohortId  String
+  id          String    @id @default(cuid())
+  userId      String
+  cohortId    String
   /// Role within this cohort (for example FELLOW or MENTOR).
-  role      Role
-  track     Track?
+  role        Role
+  /// Not read anymore: `tracks` has one for each semester. It goes in a later migration.
+  track       Track?
   /// Set when a fellow was dropped. They keep their account and their old work, and lib/cohorts/dropped.ts says what goes.
   droppedAt   DateTime?
   droppedById String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  cohort    Cohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  droppedBy User?  @relation("DroppedBy", fields: [droppedById], references: [id], onDelete: SetNull)
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cohort    Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  droppedBy User?           @relation("DroppedBy", fields: [droppedById], references: [id], onDelete: SetNull)
+  tracks    SemesterTrack[]
 
   @@unique([userId, cohortId])
   @@index([cohortId])
@@ -713,20 +769,23 @@ enum HintSource {
 
 /// One class group of a cohort, for example Tuesday 6:30.
 model Section {
-  id        String   @id @default(cuid())
-  cohortId  String
-  name      String
-  slug      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  cohortId   String
+  semesterId String
+  name       String
+  slug       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   cohort        Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester      Semester        @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
   members       SectionMember[]
   classSessions ClassSession[]
   homeworkItems HomeworkItem[]
   teams         Team[]
 
-  @@unique([cohortId, slug])
+  @@unique([semesterId, slug])
+  @@index([cohortId])
   @@map("sections")
 }
 
@@ -777,6 +836,7 @@ model ClassSession {
 model HomeworkItem {
   id            String        @id @default(cuid())
   cohortId      String
+  semesterId    String
   /// Set when only one section has it, for example a fireside recording.
   sectionId     String?
   week          Int
@@ -803,6 +863,7 @@ model HomeworkItem {
   opensAfter  HomeworkItem?     @relation("opensAfter", fields: [opensAfterId], references: [id], onDelete: NoAction)
   opens       HomeworkItem[]    @relation("opensAfter")
   cohort      Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester    Semester          @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
   section     Section?          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   versions    HomeworkVersion[]
   submissions Submission[]
@@ -811,8 +872,9 @@ model HomeworkItem {
   drawingAsks DrawingAsk[]
   chat        ChatMessage[]
 
-  @@unique([cohortId, slug])
-  @@index([cohortId, week])
+  @@unique([semesterId, slug])
+  @@index([semesterId, week])
+  @@index([cohortId])
   @@index([sectionId])
   @@index([opensAfterId])
   @@map("homework_items")

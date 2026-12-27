@@ -34,7 +34,7 @@ export async function withHomeworkReader<T>(next: string, fn: (reader: HomeworkR
     const sections = own ? [] : await reviewSections(db, viewer);
     const picked = section === undefined ? sections[0] : sections.find(({ slug }) => slug === section);
     if (!picked && sections.length > 0) notFound();
-    const place = own ?? (picked ? { sectionId: picked.id, sectionName: picked.name, sectionSlug: picked.slug, cohortId: picked.cohortId } : null);
+    const place = own ?? (picked ? { sectionId: picked.id, sectionName: picked.name, sectionSlug: picked.slug, cohortId: picked.cohortId, semesterId: picked.semesterId } : null);
     return fn({ session, viewer, place, sections, inSection: sections.length > 1 && picked ? `?section=${picked.slug}` : "", canWork: own !== null }, db);
   });
 }

@@ -57,7 +57,7 @@ async function areasOf(db: Db, who: Who): Promise<AuditArea[]> {
   const reach = reachOf(who);
   const has = (scope: string) => reach.all || reach.scopes.includes(scope);
   const tracks = TRACKS.filter((track) => has(trackScope(track))).map((track): AuditArea => ({ value: trackScope(track), label: `${TRACK_LABELS[track]} fellows`, group: "Fellows" }));
-  const cohorts = has(COHORTS) ? await db.cohort.findMany({ orderBy: [{ year: "desc" }, { season: "desc" }, { name: "asc" }], select: { id: true, name: true } }) : [];
+  const cohorts = has(COHORTS) ? await db.cohort.findMany({ orderBy: [{ startsOn: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }], select: { id: true, name: true } }) : [];
   const accounts = reach.all ? await accountsInLog(db) : [];
   return [
     ...tracks,

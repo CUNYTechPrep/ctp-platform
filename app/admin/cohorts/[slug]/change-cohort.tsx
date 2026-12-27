@@ -6,21 +6,25 @@ import { useState, type ReactNode } from "react";
 import { Combobox } from "@/components/ctp/combobox";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import type { CohortMember, CohortPage, CohortPartner, CohortPerson } from "@/lib/cohorts/service";
+import type { PlaceName } from "@/lib/cohorts/cohorts";
+import type { CohortMember, CohortOther, CohortPage, CohortPartner, CohortPerson } from "@/lib/cohorts/service";
 
 import { keysIn, sendCohortChange, someKeys } from "../send";
 
 type Cohort = Pick<CohortPage, "id" | "name">;
 
 const WORDS = {
-  member: { label: "Add someone", placeholder: "A fellow, an alum or a mentor", noMatch: "Nobody with an account fits. Invite them instead.", nobody: "Everyone with an account is in this cohort." },
-  partner: { label: "Add an EPL partner", placeholder: "Their name", noMatch: "No EPL partner with an account fits.", nobody: "There's no other EPL partner to add." },
-};
+  MEMBER: { label: "Add someone", placeholder: "A fellow or an alum", noMatch: "Nobody with an account fits. Invite them instead.", nobody: "Every fellow and alum with an account is in this cohort." },
+  MENTOR: { label: "Add a mentor", placeholder: "Their name", noMatch: "No mentor with an account fits.", nobody: "There's no other mentor to add." },
+  STAFF: { label: "Add staff", placeholder: "Their name", noMatch: "Nobody on staff fits.", nobody: "Everyone else on staff is in this cohort." },
+  PARTNER: { label: "Add an EPL partner", placeholder: "Their name", noMatch: "No EPL partner with an account fits.", nobody: "There's no other EPL partner to add." },
+} satisfies Record<PlaceName | "PARTNER", object>;
+const TO = { MEMBER: "to the cohort", MENTOR: "this mentor", STAFF: "this person on staff", PARTNER: "this partner" };
 /** Two people can have one name, so the email is part of what's picked. */
 const optionOf = ({ name, email }: CohortPerson) => (name === email ? email : `${name}, ${email}`);
 
 /** Puts someone who has an account in the cohort, or an EPL partner with it. */
-export function AddToCohort({ cohort, what, people }: { cohort: Cohort; what: "member" | "partner"; people: CohortPerson[] }) {
+export function AddToCohort({ cohort, what, people }: { cohort: Cohort; what: PlaceName | "PARTNER"; people: CohortPerson[] }) {
   const router = useRouter();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +36,7 @@ export function AddToCohort({ cohort, what, people }: { cohort: Cohort; what: "m
     if (!person) return;
     setBusy(true);
     const change = { cohortId: cohort.id, userId: person.id };
-    const sent = await (what === "member" ? sendCohortChange("/members", { ...change, member: true }, `${person.name} is in ${cohort.name} now`) : sendCohortChange("/partners", { ...change, partner: true }, `${person.name} works with ${cohort.name} now`));
+    const sent = await (what === "PARTNER" ? sendCohortChange("/partners", { ...change, partner: true }, `${person.name} works with ${cohort.name} now`) : sendCohortChange("/members", { ...change, as: what, member: true }, `${person.name} is in ${cohort.name} now`));
     setBusy(false);
     if (sent.ok) setTyped("");
     if (sent.ok || sent.stale) router.refresh();
@@ -44,13 +48,13 @@ export function AddToCohort({ cohort, what, people }: { cohort: Cohort; what: "m
         <span aria-hidden="true" className="text-sm font-medium">{words.label}</span>
         <Combobox label={words.label} value={typed} options={people.map((each) => ({ value: optionOf(each) }))} onChange={setTyped} noMatch={words.noMatch} placeholder={words.placeholder} readOnly={busy} />
       </div>
-      <Button onClick={() => void add()} disabled={busy || !person}>{busy ? "Adding..." : "Add"}<span className="sr-only"> {what === "member" ? "to the cohort" : "this partner"}</span></Button>
+      <Button onClick={() => void add()} disabled={busy || !person}>{busy ? "Adding..." : "Add"}<span className="sr-only"> {TO[what]}</span></Button>
     </div>
   );
 }
 
 /** Asks first. It says what happens, and closes when it did. */
-function Ask({ name, title, body, doIt, doing, keep = "Keep", quiet = false, onYes }: { name: string; title: string; body: ReactNode; /** Like "Remove". */ doIt: string; doing: string; keep?: string; /** Takes nothing away. */ quiet?: boolean; onYes: () => Promise<boolean> }) {
+export function Ask({ name, title, body, doIt, doing, keep = "Keep", quiet = false, onYes }: { name: string; title: string; body: ReactNode; /** Like "Remove". */ doIt: string; doing: string; keep?: string; /** Takes nothing away. */ quiet?: boolean; onYes: () => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
@@ -95,8 +99,27 @@ export function RemoveMember({ cohort, member }: { cohort: Cohort; member: Cohor
       title={`Take ${member.name} out of ${cohort.name}?`}
       body={<p>This is for someone who was added by mistake. If they stop with CTP, press Drop instead. Their account, their role and their router keys stay as they are.</p>}
       onYes={async () => {
-        const sent = await sendCohortChange("/members", { cohortId: cohort.id, userId: member.id, member: false }, `${member.name} isn't in ${cohort.name} anymore`);
+        const sent = await sendCohortChange("/members", { cohortId: cohort.id, userId: member.id, as: "MEMBER", member: false }, `${member.name} isn't in ${cohort.name} anymore`);
         if (sent.ok) router.refresh();
+        return sent.ok;
+      }}
+    />
+  );
+}
+
+/** Takes a mentor or someone on staff out of the cohort. */
+export function RemoveOther({ cohort, person }: { cohort: Cohort; person: CohortOther }) {
+  const router = useRouter();
+  return (
+    <Ask
+      doIt="Remove"
+      doing="Removing..."
+      name={person.name}
+      title={`Take ${person.name} out of ${cohort.name}?`}
+      body={<p>Only their place in this cohort goes away. Their account, their roles, what they may do and their router keys stay as they are.</p>}
+      onYes={async () => {
+        const sent = await sendCohortChange("/members", { cohortId: cohort.id, userId: person.id, as: person.role, member: false }, `${person.name} isn't in ${cohort.name} anymore`);
+        if (sent.ok || sent.stale) router.refresh();
         return sent.ok;
       }}
     />
@@ -166,7 +189,7 @@ export function UndoDrop({ cohort, member }: { cohort: Cohort; member: CohortMem
       keep="Cancel"
       quiet
       title={`Bring ${name} back into ${cohort.name}?`}
-      body={<p>They get back their track, their homework and the profile they had. Router keys that the drop paused work again. Other paused keys stay paused.</p>}
+      body={<p>They get back their tracks, their homework and the profile they had. Router keys that the drop paused work again. Other paused keys stay paused.</p>}
       onYes={async () => {
         const sent = await sendCohortChange("/drop", { cohortId: cohort.id, userId: member.id, drop: false }, (body) => {
           const { stillPaused } = keysIn(body);

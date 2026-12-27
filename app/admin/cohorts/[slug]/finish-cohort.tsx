@@ -6,7 +6,9 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { closingWords, saysToClose } from "@/lib/cohorts/cohorts";
 import type { Closing, ClosingKey } from "@/lib/cohorts/close";
 import type { CohortPage, NotFinishing } from "@/lib/cohorts/service";
 
@@ -22,6 +24,7 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members },
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const [words, setWords] = useState("");
   const ready = members.filter(({ notFinishing }) => notFinishing === null);
   const staying = members.flatMap(({ notFinishing, ...member }) => (notFinishing === null || notFinishing === "alum" ? [] : [{ ...member, why: WHY[notFinishing] }]));
   const picked = ready.filter((member) => !left.has(member.id));
@@ -38,7 +41,7 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members },
 
   async function finish() {
     setBusy(true);
-    const sent = await sendCohortChange("/finish", { cohortId: id, userIds: picked.map((member) => member.id), keys: pausing.map(({ routerId }) => routerId) }, (body) => {
+    const sent = await sendCohortChange("/finish", { cohortId: id, userIds: picked.map((member) => member.id), keys: pausing.map(({ routerId }) => routerId), words }, (body) => {
       const { keys: paused } = keysIn(body);
       const made = picked.length > 0 ? `${count} of ${name} ${picked.length === 1 ? "is an alum" : "are alumni"} now` : null;
       return [made, paused > 0 ? `${someKeys(paused)} ${paused === 1 ? "is" : "are"} paused` : null].filter(Boolean).join(", and ") || "Saved";
@@ -53,7 +56,10 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members },
       open={open}
       onOpenChange={(next) => {
         if (busy) return;
-        if (next) setLeft(new Set());
+        if (next) {
+          setLeft(new Set());
+          setWords("");
+        }
         setOpen(next);
       }}
     >
@@ -109,10 +115,16 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members },
               </ul>
             </div>
           )}
+          {!unsure && (
+            <div className="grid gap-2">
+              <Label htmlFor={`${field}-words`} className="font-normal"><span>To go on, type <strong className="font-semibold select-all">{closingWords(name)}</strong></span></Label>
+              <Input id={`${field}-words`} value={words} disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => setWords(event.target.value)} />
+            </div>
+          )}
         </div>
         <DialogFooter className="gap-2">
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
-          <Button onClick={() => void finish()} disabled={busy || unsure || picked.length + pausing.length === 0}>{busy ? "Saving..." : picked.length > 0 ? `Make ${count} alumni` : `Pause ${someKeys(pausing.length)}`}</Button>
+          <Button onClick={() => void finish()} disabled={busy || unsure || !saysToClose(words, name) || picked.length + pausing.length === 0}>{busy ? "Saving..." : picked.length > 0 ? `Make ${count} alumni` : `Pause ${someKeys(pausing.length)}`}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

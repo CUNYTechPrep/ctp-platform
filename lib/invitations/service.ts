@@ -251,7 +251,7 @@ export async function listInvitations(db: Db, input: { status?: InvitationStatus
 /** Cohorts and organizations for the invitation form. */
 export async function invitationFormOptions(db: Db) {
   const [cohorts, organizations] = await Promise.all([
-    db.cohort.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.cohort.findMany({ orderBy: [{ startsOn: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }], select: { id: true, name: true } }),
     db.organization.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   return { cohorts, organizations };

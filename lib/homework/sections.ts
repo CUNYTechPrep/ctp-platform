@@ -12,9 +12,10 @@ import { writeAudits, type AuditWrite } from "../admin/write-audit";
 
 const slug = z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes.");
 
-export const sectionsSchema = z
+const sectionsFile = z
   .object({
-    cohort: slug,
+    /** The address of a semester, like "c13-fall". Its homework folder has the same name. */
+    semester: slug,
     sections: z
       .array(
         z.object({
@@ -50,6 +51,12 @@ export const sectionsSchema = z
     }
   });
 
+/** Older files call the semester `cohort`. */
+export const sectionsSchema = z.preprocess((file) => {
+  if (typeof file !== "object" || file === null || !("cohort" in file) || "semester" in file) return file;
+  const { cohort: semester, ...rest } = file;
+  return { semester, ...rest };
+}, sectionsFile);
 export type SectionsInput = z.infer<typeof sectionsSchema>;
 
 type SavedSection = { name: string; classSessions: { week: number; startsAt: Date }[]; members: { githubLogin: string; userId: string | null; role: SectionRole; interviewPrep: boolean }[] };
@@ -102,12 +109,12 @@ export async function saveSections(
   input: SectionsInput,
   { mayRemove, findGitHub }: { mayRemove?: readonly string[]; findGitHub?: FindGitHubAccount } = {},
 ): Promise<{ ok: true; leftOut: string[]; dropped: string[]; lookedUp: GitHubAccount[] } | { ok: false; message: string }> {
-  const cohort = await db.cohort.findUnique({ where: { slug: input.cohort }, select: { id: true } });
-  if (!cohort) return { ok: false, message: `There's no cohort called ${input.cohort}.` };
+  const semester = await db.semester.findUnique({ where: { slug: input.semester }, select: { id: true, cohortId: true } });
+  if (!semester) return { ok: false, message: `There's no semester called ${input.semester}.` };
   const fellows = input.sections.flatMap(({ members }) => members.filter(({ role }) => role === "FELLOW").map(({ github }) => github));
   const logins = [...new Set(input.sections.flatMap(({ members }) => members.map(({ github }) => github)))];
   const known = await db.sectionMember.findMany({
-    where: { githubLogin: { in: logins }, section: { cohortId: cohort.id } },
+    where: { githubLogin: { in: logins }, section: { semesterId: semester.id } },
     select: { githubLogin: true, githubId: true, user: { select: { accounts: { where: { providerId: "github" }, select: { accountId: true } } } } },
   });
   // Whoever is connected already has shown which GitHub account is theirs.
@@ -127,7 +134,7 @@ export async function saveSections(
   const twice = logins.find((login, index) => githubIds.has(login) && logins.findIndex((other) => githubIds.get(other) === githubIds.get(login)) !== index);
   if (twice) return { ok: false, message: `${logins.find((other) => githubIds.get(other) === githubIds.get(twice))} and ${twice} are the same GitHub account. Keep the login it has now.` };
   const elsewhere = await db.sectionMember.findFirst({
-    where: { OR: [{ githubLogin: { in: fellows } }, { githubId: { in: fellows.flatMap((login) => githubIds.get(login) ?? []) } }], role: "FELLOW", section: { cohortId: cohort.id, slug: { notIn: input.sections.map(({ slug: name }) => name) } } },
+    where: { OR: [{ githubLogin: { in: fellows } }, { githubId: { in: fellows.flatMap((login) => githubIds.get(login) ?? []) } }], role: "FELLOW", section: { semesterId: semester.id, slug: { notIn: input.sections.map(({ slug: name }) => name) } } },
     select: { githubLogin: true, section: { select: { slug: true } } },
   });
   if (elsewhere) return { ok: false, message: `${elsewhere.githubLogin} is already a fellow in ${elsewhere.section.slug}. Put that section in the file too.` };
@@ -142,18 +149,18 @@ export async function saveSections(
     return users.find(({ githubLogin, accounts }) => (githubId ? accounts.some(({ accountId }) => accountId === githubId) : githubLogin === login));
   };
   const leftOut = logins.filter((login) => userOf(login)?.status === "CLOSED");
-  const droppedIds = (await db.cohortMembership.findMany({ where: { cohortId: cohort.id, droppedAt: { not: null } }, select: { userId: true } })).map(({ userId }) => userId);
+  const droppedIds = (await db.cohortMembership.findMany({ where: { cohortId: semester.cohortId, droppedAt: { not: null } }, select: { userId: true } })).map(({ userId }) => userId);
   const isDropped = ({ github, role }: { github: string; role: SectionRole }) => role === "FELLOW" && droppedIds.includes(userOf(github)?.id ?? "");
   const dropped = input.sections.flatMap(({ members }) => members.filter(isDropped).map(({ github }) => github));
   await db.$transaction(async (tx) => {
     const changes: AuditWrite[] = [];
     for (const { name, slug: sectionSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter((member) => !leftOut.includes(member.github) && !isDropped(member));
-      const before = await tx.section.findUnique({ where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
+      const before = await tx.section.findUnique({ where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
       const section = await tx.section.upsert({
-        where: { cohortId_slug: { cohortId: cohort.id, slug: sectionSlug } },
+        where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } },
         update: { name },
-        create: { cohortId: cohort.id, slug: sectionSlug, name },
+        create: { cohortId: semester.cohortId, semesterId: semester.id, slug: sectionSlug, name },
       });
       await tx.classSession.deleteMany({ where: { sectionId: section.id, week: { notIn: classes.map(({ week }) => week) } } });
       for (const { week, startsAt } of classes) {
