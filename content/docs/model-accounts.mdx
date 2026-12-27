@@ -1,0 +1,43 @@
+---
+title: Model accounts
+description: See where the money for the models comes from, set what each account can spend, and pick what uses it.
+for: staff
+---
+
+Open [Model accounts](/admin/tokens/backends), under Tokens. Each account has its use this month, its limit, and what all keys together could spend.
+
+## Set a limit
+
+1. Press **Edit** next to the account, and type the **limit** for a month. Leave it empty for no limit.
+2. Press **Continue**. You see what it does to all keys together.
+3. Press **Save**.
+
+At the limit, everything on that account stops until the 1st, at midnight UTC. Under **When it's full** you can pick another account to go on with, and how much of it.
+
+## When it doesn't fit
+
+The classroom router adds up what every key could spend in a month, and compares that with the account.
+
+- **Close to the limit:** you get a warning, and you can save it. **Warn from** says how close.
+- **Over the limit:** a higher limit for keys, a new key or a switch to that account isn't saved. Raise the account's limit first, or set another limit lower.
+- **A lower limit for the account itself** is always saved. The page then shows how far over the keys are, until it fits.
+
+If a key has no monthly limit for the Claude models, there's nothing to add up. Set **Claude models, for the whole month** on [Limits](/admin/tokens/limits) before you give an account a limit.
+
+## What uses which account
+
+Press **Change** to pick the account for Claude Code, the fellows' app keys and batches. The platform's own key is one key, so pick which one it is, and then its account. If you pick nothing, everything stays the way it is.
+
+The platform's own key has to be one that nobody has. Once you picked it, nobody can pause it, turn it off or link it to someone. To do that, pick another key for the platform first.
+
+To give one key an account, press **Add key** at that account. **Remove** gives it back to the usual one.
+
+## An account that a partner pays for
+
+1. Press **Edit** and tick **An EPL partner pays for this account**. From then on only the keys you add use it.
+2. Press **Add owner** and pick the person. They need an account with the EPL Partner role.
+3. Press **Add key** for each fellow who can use it.
+
+An owner can set a limit too, and the lower one holds. Only they can change theirs. When someone isn't an EPL partner anymore, or their account is closed, they stop being an owner. If they come back later, add them again.
+
+If you untick the box, the owners are removed and their limit goes away. The platform's own key and the accounts for everyone can never be one that a partner pays for.

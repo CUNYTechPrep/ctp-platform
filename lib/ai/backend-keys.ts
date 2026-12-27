@@ -1,0 +1,31 @@
+// From when to when each key used an account of its own (`backend_keys`). The router says which
+// one a key uses now, and only this has the dates. Server only.
+
+import type { Prisma } from "../../generated/prisma/client";
+import type { Db } from "../auth/store";
+import { rolesOf } from "../roles";
+
+/** Ends what's over and starts what's new. A new row for another account, and for another person with the same key. */
+export async function recordBackendIn(tx: Prisma.TransactionClient, routerId: string, backend: string | null): Promise<void> {
+  const key = await tx.routerKey.findUnique({ where: { routerId }, select: { user: { select: { id: true, role: true, extraRoles: true } } } });
+  const open = await tx.backendKey.findMany({ where: { routerId, removedAt: null }, select: { id: true, backend: true, userId: true } });
+  const userId = key?.user.id ?? null;
+  const same = open.find((row) => backend !== null && row.backend === backend && row.userId === userId);
+  const now = new Date();
+  await tx.backendKey.updateMany({ where: { id: { in: open.filter((row) => row !== same).map(({ id }) => id) } }, data: { removedAt: now } });
+  if (backend && !same) await tx.backendKey.create({ data: { routerId, backend, userId, fellow: key ? rolesOf(key.user).includes("FELLOW") : false, addedAt: now } });
+}
+
+/** After the router said that a key has this account now, or none of its own. */
+export const recordBackendOf = (db: Db, routerId: string, backend: string | null): Promise<void> =>
+  db.$transaction(async (tx) => {
+    // The same lock as linkKey, so there's never a row for the person who had the key before.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
+    await recordBackendIn(tx, routerId, backend);
+  });
+
+/** After a key went to someone else. The caller has the lock. */
+export async function recordNewHolder(tx: Prisma.TransactionClient, routerId: string): Promise<void> {
+  const open = await tx.backendKey.findFirst({ where: { routerId, removedAt: null }, select: { backend: true } });
+  if (open) await recordBackendIn(tx, routerId, open.backend);
+}

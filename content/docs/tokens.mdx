@@ -6,12 +6,13 @@ for: staff
 
 Tokens are pieces of words, and they're what the platform pays for. **Out** costs more than **in**. **Read from cache** is the part of **in** that Claude still had from a request just before, and it costs a tenth. **Put in cache** is the part it kept for the next one, and it costs a quarter more. Older replies didn't report them, so they say **Not reported**.
 
-[Tokens](/admin/tokens) has five pages, in the menu on the left. On a phone, press **All tokens pages**.
+[Tokens](/admin/tokens) has six pages, in the menu on the left. On a phone, press **All tokens pages**.
 
 - **Overview** has everything together: each day, this month, and the **keys close to a limit**.
 - **Usage** has what every key used, for each model, person or key.
 - **Keys** has who has which key. Create one there, or stop one.
 - **Limits** has how much one key can use.
+- **Model accounts** has [who pays for what](/docs/model-accounts).
 - **Homework AI** has the help from Claude in the homework.
 
 ## Usage
@@ -55,6 +56,8 @@ Fellows, TAs, instructors and staff can have keys, and more than one. Alumni, me
 3. Copy the key and send it only to them. You see it once.
 4. Press **Done**. It's in the table in a minute or so.
 
+When the money doesn't allow for one more key, the window says which account is full and by how much. Raise that account's limit first, or set another limit lower.
+
 A key that isn't linked to anyone yet has **Choose who** next to it.
 
 To stop a key, press **Stop** next to it. This works on every key, also on ones that apps use:
@@ -83,6 +86,12 @@ At a limit, that part stops working for the key until the month or the hour is o
 Fellows see the limits of their own keys on their dashboard, and can't change them.
 
 When the classroom router doesn't answer, the list has no boxes. It shows what the keys say about their limits, if that's there.
+
+If an account can't pay for what all keys could then spend, nothing is saved, and you see how far over it would go. See [model accounts](/docs/model-accounts).
+
+**Claude models, for the whole month** is the most a key can spend on chat with the Claude models in a month. The other one is for an hour.
+
+To give one key its own limits, press **Limits** next to it. An empty box is the limit for every key.
 
 ## Tokens in one request
 

@@ -11,6 +11,7 @@ export const TOKENS_PAGES = [
   { url: "/admin/tokens/usage", title: "Usage" },
   { url: "/admin/tokens/keys", title: "Keys" },
   { url: "/admin/tokens/limits", title: "Limits" },
+  { url: "/admin/tokens/backends", title: "Model accounts" },
   { url: "/admin/tokens/homework", title: "Homework AI" },
 ] as const;
 export type TokensPath = (typeof TOKENS_PAGES)[number]["url"];

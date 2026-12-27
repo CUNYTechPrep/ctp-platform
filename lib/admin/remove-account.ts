@@ -9,6 +9,7 @@
 import { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
+import { endOwners } from "../ai/owner-rows";
 import type { Router } from "../ai/create-router-key";
 import { setKeyState } from "../ai/stop-router-key";
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
@@ -43,8 +44,9 @@ export async function removeAccount(db: Db, { router, pictures, now }: { router:
   const off: string[] = [];
   for (const routerId of keys) {
     const result = await setKeyState(db, router, { actorId, routerId, state: "off" }, fetcher);
+    if (!result.ok && result.platform) return stillOpen(409, `Key ${routerId} is the platform's own. Pick another one for the platform on the Model accounts page first.`, off);
     // The router says 409 for a key that's off for good already.
-    if (!result.ok && result.status !== 409) {
+    if (!result.ok && (result.status !== 409 || result.over)) {
       return result.status === 404
         ? stillOpen(502, `The classroom router doesn't have key ${routerId}. If it was deleted there, take it off them on the Keys page, under Tokens. Then try again.`, off)
         : stillOpen(502, `The classroom router didn't confirm that key ${routerId} is off. Try again in a minute.`, off);
@@ -89,6 +91,7 @@ async function close(tx: Prisma.TransactionClient, { actorId, userId, off, now }
   await tx.$executeRaw`DELETE FROM verifications WHERE strpos(lower(value), ${`"email":${JSON.stringify(email)}`}) > 0`;
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
+  await endOwners(tx, actorId, { userId: { in: [userId] } });
   await tx.cohortMembership.deleteMany({ where: { userId } });
   await tx.organizationMembership.deleteMany({ where: { userId } });
   // Also a place that was given to their GitHub account and isn't connected yet.

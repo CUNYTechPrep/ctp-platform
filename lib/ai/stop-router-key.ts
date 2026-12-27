@@ -6,7 +6,10 @@
 import { z } from "zod";
 
 import type { Db } from "../auth/store";
+import { recordBackendOf } from "./backend-keys";
 import type { Router } from "./create-router-key";
+import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
+import { tooMuch, type Refused } from "./router-change";
 import { routerIdSchema } from "./router-keys";
 
 const TIMEOUT_MS = 10_000;
@@ -21,10 +24,12 @@ const NOT_WRITTEN = {
 
 export const keyStateSchema = z.object({ routerId: routerIdSchema, state: z.enum(["active", "paused", "off"]) });
 type Asked = z.infer<typeof keyStateSchema>;
-export type StateResult = { ok: true } | { ok: false; status: 404 | 409 | 502 | 503; message: string };
+/** With `over` a 409 is about the money, and with `platform` about the platform's own key. Any other is a key that's off for good. */
+export type StateResult = { ok: true } | Refused;
 
 export async function setKeyState(db: Db, router: Router | null, { actorId, routerId, state }: { actorId: string } & Asked, fetcher: typeof fetch = fetch): Promise<StateResult> {
   if (!router) return { ok: false, status: 503, message: "Pausing keys isn't set up yet." };
+  if (state !== "active" && (await platformKeyOf(db)) === routerId) return PLATFORM_KEY;
   // Written down before the router is asked, so there's no change without a record of who asked for it.
   // What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
   const write = (action: string, more: { asked?: string } = {}) => db.auditLog.create({ data: { actorId, action, targetType: "router_key", targetId: routerId, metadata: { routerId, state, ...more } }, select: { id: true } });
@@ -52,9 +57,11 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {
+      const over = response.status === 409 ? await tooMuch(response) : null;
       await response.body?.cancel().catch(() => {});
       console.error(`classroom router: a key's state didn't change, status ${response.status}`);
       if (response.status < 500) await record("router_key.change_refused");
+      if (over) return over;
       if (response.status === 404) return { ok: false, status: 404, message: "The classroom router doesn't have that key." };
       if (response.status === 409) return { ok: false, status: 409, message: "That key was turned off for good. They need a new one." };
       if (response.status < 500) return { ok: false, status: 502, message: "The classroom router refused. Check its settings." };
@@ -66,5 +73,9 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
     return { ok: false, status: 502, message: "We couldn't tell if that worked. Look at the key in the table in a minute, before you try again." };
   }
   await record(ACTIONS[state]);
+  if (state === "off") {
+    // Its owner doesn't see someone as using their account anymore.
+    await recordBackendOf(db, routerId, null).catch(() => console.error("router backends: a key is off, but our record of its account still says it's used"));
+  }
   return { ok: true };
 }

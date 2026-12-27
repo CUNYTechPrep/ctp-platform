@@ -70,7 +70,7 @@ describe("every action", () => {
 
   it.each([...AUDIT_ACTIONS, "new.thing"])("%s reads well with no fields, wrong ones and extra ones", (action) => {
     for (const metadata of [null, [], "text", extra, { from: 1, to: {}, limits: [], weeks: "x", role: "toString", kind: "constructor", expiresAt: "x", lastDay: "x", routerId: "sk-SECRET", name: "sk-SECRET", ...extra }])
-      for (const targetType of ["user", "invitation", "github_login", "homework_item", "section", "router_key", "router_limits", "new_thing"]) {
+      for (const targetType of ["user", "invitation", "github_login", "homework_item", "section", "router_key", "router_limits", "router_backend", "router_backends", "new_thing"]) {
         const text = JSON.stringify(read(row(action, metadata, { actorId: null, targetType, targetId: "sk-nothing" })));
         expect(text).not.toMatch(/SECRET|undefined|null,|NaN|Invalid|\[object|function/);
       }
@@ -80,8 +80,8 @@ describe("every action", () => {
     const files = ["lib", "app"].flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).map((file) => `${folder}/${file}`)).filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.") && !file.includes("audit-words"));
     const written = new Set(files.flatMap((file) => {
       const code = readFileSync(file, "utf8");
-      if (!/auditLog\.create/.test(code)) return [];
-      return [...code.matchAll(/"((?:user|invitation|badge|homework|excuse|share_flag|section|router_key|router_limits)\.[a-z_]+)"/g)].map(([, action]) => action!);
+      if (!/auditLog\.create|makeChange/.test(code)) return [];
+      return [...code.matchAll(/"((?:user|invitation|badge|homework|excuse|share_flag|section|router_key|router_limits|router_backend)\.[a-z_]+)"/g)].map(([, action]) => action!);
     }));
     // The search still finds them.
     expect(written.size).toBeGreaterThan(20);

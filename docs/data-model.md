@@ -74,6 +74,9 @@ erDiagram
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
 | `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person can have more than one. A paused, expired or turned off key keeps its row. Not in an analytics view. |
+| `backend_owners` | Which EPL partners pay for which of the router's accounts. Only counts while they have the role and an active account, and while the router says that a partner pays: read it with `lib/ai/backend-owners.ts`. Not in an analytics view. |
+| `backend_keys` | From when to when a router key used an account of its own, and who had it. Not in an analytics view. |
+| `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
 | `code_keys` | Replaced by `router_keys`. Nothing reads it, and a later migration removes it. |
 | `cohorts` | A program cohort, for example Spring 2027. `slug` is unique. |
 | `cohort_memberships` | A user's role and track in one cohort. Unique per (user, cohort). |

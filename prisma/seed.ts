@@ -345,6 +345,20 @@ async function seedRouterKeys(): Promise<number> {
 }
 
 /**
+ * The made-up partner account of `pnpm homework:router`: the seeded EPL partner owns it, and two of the
+ * fellows' keys use it. One that was on it before is in the history.
+ */
+async function seedBackends(partnerId: string): Promise<number> {
+  const backend = "anthropic:abc";
+  await db.backendOwner.createMany({ data: [{ backend, userId: partnerId }], skipDuplicates: true });
+  if ((await db.backendKey.count({ where: { backend } })) > 0) return 0;
+  const keys = await db.routerKey.findMany({ where: { routerId: { in: ["00000001", "00000003", "00000004"] } }, select: { routerId: true, userId: true } });
+  const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000);
+  await db.backendKey.createMany({ data: keys.map(({ routerId, userId }, index) => ({ backend, routerId, userId, fellow: true, addedAt: day(20 - index * 3), removedAt: routerId === "00000004" ? day(6) : null })) });
+  return keys.length;
+}
+
+/**
  * Two sections of fake people, and the example homework, published. It goes
  * through the same checks and import as the real homework, so a broken example
  * stops the seed. An instructor still publishes the real one by hand.
@@ -619,6 +633,7 @@ async function main(): Promise<void> {
 
   const badges = await seedBadges();
   const routerKeys = await seedRouterKeys();
+  const backendKeys = await seedBackends(users.epl.id);
   const sampleEvents = await seedSampleEvents();
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);
@@ -630,6 +645,7 @@ async function main(): Promise<void> {
     generatedPeople: fakePeople,
     badges,
     routerKeys,
+    backendKeys,
     sampleEvents,
     homework,
     users: counts.reduce((sum, c) => sum + c._count._all, 0),

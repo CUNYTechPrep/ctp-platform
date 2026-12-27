@@ -87,6 +87,16 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe("someone who owns a model account", () => {
+  it("isn't an owner anymore, and it's written down", async () => {
+    await make("owner", "EPL_PARTNER", { githubLogin: null });
+    await db.backendOwner.create({ data: { backend: `anthropic:r${RUN}`, userId: ids.owner! } });
+    expect(await remove("owner")).toMatchObject({ ok: true });
+    expect(await db.backendOwner.count({ where: { userId: ids.owner! } })).toBe(0);
+    expect(await db.auditLog.findMany({ where: { targetId: ids.owner!, action: "router_backend.owner_removed" }, select: { actorId: true, metadata: true } })).toEqual([{ actorId: ids.staff, metadata: { backend: `anthropic:r${RUN}` } }]);
+  });
+});
+
 describe("the router keys come first", () => {
   it("leaves the account open when the router fails halfway, says which are off, and goes on the next time", async () => {
     await make("half", "FELLOW");

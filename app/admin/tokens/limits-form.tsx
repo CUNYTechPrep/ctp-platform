@@ -5,12 +5,16 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LIMIT_NAMES, LIMIT_ORDER, limitAmount, PERIODS, TOKEN_NAMES, tokenAmount, type KeyPart, type RouterLimit, type RouterLimits, type TokenLimit } from "@/lib/ai/limit-names";
+
+import { AnswerNote } from "./answer-note";
+import { sendChange, type Answer } from "./send-change";
+
+const URL = "/api/admin/router-limits";
 
 /** One limit: its row in the list, and its box. `part` is where it goes in the request. */
 type Row = {
@@ -36,10 +40,11 @@ const moneyRow = ({ name, value, standard, set, max, unit, period }: RouterLimit
 const tokenWords = (value: number | null) => tokenAmount(value ?? 0);
 const tokenRow = ({ name, value, standard, set, min, max }: TokenLimit): Row => ({ part: "tokens", name, label: TOKEN_NAMES[name], value, words: tokenWords, change: { standard, set, unit: "tokens", min, max, whole: true } });
 
-/** Every key has the same limits, so the keys show them too, without the defaults. */
+/** The keys show the limits for every key too, without the defaults. */
 function rowsOfKeys(parts: KeyPart[]): Row[] {
   return LIMIT_ORDER.flatMap((name) => {
-    const part = parts.find((one) => one.name === name);
+    // One with a limit of its own doesn't say what the others have.
+    const part = parts.find((one) => one.name === name && !one.own);
     return part ? [{ part: "limits" as const, name, label: LIMIT_NAMES[name], value: part.limit, words: moneyWords(part) }] : [];
   });
 }
@@ -64,16 +69,16 @@ const WHY = {
 };
 
 /** The limits of every key of the router: what holds now, and the box to change it, in one list. */
-export function LimitsView({ use, keyParts = [] }: { use: RouterLimits; /** What the keys say about their limits, for when the router's own list isn't there. */ keyParts?: KeyPart[] }) {
+export function LimitsView({ use, keyParts = [], checks = false }: { use: RouterLimits; /** The router can say what a change would do, and give a key its own limits. */ checks?: boolean; /** What the keys say about their limits, for when the router's own list isn't there. */ keyParts?: KeyPart[] }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const rows = use.state === "ok" ? [...use.limits.map(moneyRow), ...(use.tokens ?? []).map(tokenRow)] : rowsOfKeys(keyParts);
   return (
     <section aria-labelledby="key-limits" className="grid min-w-0 gap-6">
       <div>
         <h2 id="key-limits" ref={heading} tabIndex={-1} className="font-heading text-xl font-semibold">Limits for each key</h2>
-        <p className="max-w-prose text-muted-foreground">{WHY[use.state]}</p>
+        <p className="max-w-prose text-muted-foreground">{WHY[use.state]}{use.state === "ok" && checks && " A key can have its own with Limits next to it."}</p>
       </div>
-      {use.state === "ok" ? <LimitsForm rows={rows} onSaved={() => heading.current?.focus()} /> : <Groups rows={rows} />}
+      {use.state === "ok" ? <LimitsForm rows={rows} checks={checks} onSaved={() => heading.current?.focus()} /> : <Groups rows={rows} />}
     </section>
   );
 }
@@ -155,14 +160,17 @@ function LimitRow({ row, boxes }: { row: Row; boxes?: Boxes }) {
   );
 }
 
-function LimitsForm({ rows, onSaved }: { rows: Row[]; onSaved: () => void }) {
+function LimitsForm({ rows, checks, onSaved }: { rows: Row[]; checks: boolean; onSaved: () => void }) {
   const router = useRouter();
   const start = JSON.stringify(startOfAll(rows));
   const [from, setFrom] = useState(start);
   const [typed, setTyped] = useState<Record<string, string>>(() => startOfAll(rows));
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** What the router said about it before it's saved, or why saving didn't work. */
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  /** The check was fine, so a problem after that came from saving. */
+  const [looked, setLooked] = useState(true);
   const saved = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   // The router has other limits now, so the boxes start from those.
@@ -175,45 +183,50 @@ function LimitsForm({ rows, onSaved }: { rows: Row[]; onSaved: () => void }) {
   const changed = rows.filter((row) => textOf(row) !== startOf(row));
   const wrong = rows.some((row) => problemWith(row, textOf(row)));
 
-  function review(event: FormEvent) {
+  /** One request with both parts: the router takes all of it or nothing. */
+  const body = () => {
+    const part = (name: Row["part"]) => {
+      const some = changed.filter((row) => row.part === name);
+      return some.length > 0 ? { [name]: Object.fromEntries(some.map((row) => [row.name, next(row)])) } : {};
+    };
+    return { ...part("limits"), ...part("tokens") };
+  };
+
+  async function review(event: FormEvent) {
     event.preventDefault();
     if (busy || wrong || changed.length === 0) return;
-    setError(null);
     saved.current = false;
+    setAnswer(null);
+    if (checks) {
+      setBusy(true);
+      const result = await sendChange(URL, body(), { check: true });
+      setAnswer(result);
+      setLooked(result.ok);
+      setBusy(false);
+    }
     setOpen(true);
   }
 
   async function save() {
     setBusy(true);
-    setError(null);
-    try {
-      // One request with both parts: the router takes all of it or nothing.
-      const part = (name: Row["part"]) => {
-        const some = changed.filter((row) => row.part === name);
-        return some.length > 0 ? { [name]: Object.fromEntries(some.map((row) => [row.name, next(row)])) } : {};
-      };
-      const response = await fetch("/api/admin/router-limits", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ ...part("limits"), ...part("tokens") }) });
-      if (response.ok) {
-        saved.current = true;
-        setOpen(false);
-        toast.success("Limits saved", { description: "It can take a minute until every key follows." });
-        router.refresh();
-      } else {
-        const answer = (await response.json().catch(() => null)) as { message?: string } | null;
-        setError(answer?.message ?? "That didn't work. Try again in a moment.");
-      }
-    } catch {
-      setError("We couldn't tell if that worked. Check your connection, then reload the page.");
-    } finally {
-      setBusy(false);
-    }
+    const result = await sendChange(URL, body());
+    setBusy(false);
+    if (result.ok) {
+      saved.current = true;
+      setOpen(false);
+      toast.success("Limits saved", { description: "It can take a minute until every key follows." });
+      router.refresh();
+    } else setAnswer(result);
   }
 
+  // Without a check that went well, or with too much money, pressing Change can't help.
+  const stopped = answer !== null && !answer.ok && (answer.over.length > 0 || !looked);
+
   return (
-    <form onSubmit={review} noValidate aria-labelledby="key-limits" className="grid min-w-0 gap-8">
+    <form onSubmit={(event) => void review(event)} noValidate aria-labelledby="key-limits" className="grid min-w-0 gap-8">
       <Groups rows={rows} boxes={{ typed, busy, onType: (id, text) => setTyped((all) => ({ ...all, [id]: text })) }} />
       <div>
-        <Button ref={button} type="submit" disabled={busy || wrong || changed.length === 0}>Save limits</Button>
+        <Button ref={button} type="submit" disabled={busy || wrong || changed.length === 0}>{busy && !open ? "Checking..." : "Save limits"}</Button>
       </div>
       <Dialog open={open} onOpenChange={(to) => !busy && setOpen(to)}>
         <DialogContent
@@ -227,7 +240,7 @@ function LimitsForm({ rows, onSaved }: { rows: Row[]; onSaved: () => void }) {
         >
           <DialogHeader>
             <DialogTitle>{changed.length === 1 ? "Change this limit?" : `Change these ${changed.length} limits?`}</DialogTitle>
-            <DialogDescription>It holds for every key, also the ones that apps use.</DialogDescription>
+            <DialogDescription>It holds for every key{checks && " without a limit of its own"}, also the ones that apps use.</DialogDescription>
           </DialogHeader>
           <ul aria-label="What changes" tabIndex={0} className="grid max-h-72 gap-3 overflow-y-auto">
             {changed.map((row) => (
@@ -242,14 +255,10 @@ function LimitsForm({ rows, onSaved }: { rows: Row[]; onSaved: () => void }) {
               </li>
             ))}
           </ul>
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+          <AnswerNote answer={answer} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Back</Button>
-            <Button type="button" onClick={() => void save()} disabled={busy}>{busy ? "Saving..." : "Change"}</Button>
+            {!stopped && <Button type="button" onClick={() => void save()} disabled={busy}>{busy ? "Saving..." : "Change"}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

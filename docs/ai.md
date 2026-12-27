@@ -151,6 +151,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_USAGE_TOKEN` | The router's read-only token, which the router calls `ADMIN_READ_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - The pages about tokens share a menu, in `app/admin/tokens/tokens-frame.tsx`. A new page goes there, and checks for itself who may open it
@@ -233,6 +234,42 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 - The names that staff see are in `lib/ai/limit-names.ts`. A limit that the router has and this list doesn't isn't shown
 - Without `CLASSROOM_ROUTER_LIMITS_TOKEN`, or without an answer, the list has no boxes and says why. The amounts then come from
   the list of keys (`budgets`), when that's there
+
+- With a router that has the accounts below, **Save limits** asks first what the limits would do (`?check=1`). An older
+  router would save such a request, so it's never asked: `routerCanCheck` in `lib/ai/router-answer.ts` looks for the
+  accounts or the limit `claude_month` before
+- **Limits** next to a key sets limits for that one, with a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/limits`. The audit log gets
+  `router_key.limits_change_asked`, and then `router_key.limits_changed` or `router_key.limits_change_refused`
+
+### The model accounts
+
+`/admin/tokens/backends` has the router's backends: its accounts at Anthropic, Workers AI and ElevenLabs. The router
+counts what each one spent, holds the limits, and compares them with what all keys together could spend. The platform
+has no copy of any of it, and never an Anthropic key. The names, limits and amounts are only in the router.
+
+`lib/ai/router-backends.ts` sends a `GET` or a `PUT` to `/admin/backends`, next to the list of keys, with
+`CLASSROOM_ROUTER_BACKENDS_TOKEN`. Without it, or on a router that doesn't have the address (a 401, 403 or 404), the page
+says that it isn't set up, and everything else works as before.
+
+- **Before saving,** the page shows what the router says about the change: it fits, look out, or it can't be done. A change that
+  takes all keys together over an account gets a 409 (`over_backend_limit`) from the router, and nobody can get past it. A lower
+  limit of the account itself is always saved, with a warning. The same holds for a limit for every key or one key, for **Create key** and
+  for resuming a key (`lib/ai/router-change.ts`)
+- **What uses which account:** Claude Code (`claude_code`), the fellows' app keys (`claude`) and batches (`batch`). The platform's own key
+  is one key among the others, so staff pick which one it is, and `platform_key` keeps its id. Then it can have an
+  account of its own. With nothing picked it goes with the fellows' app keys.
+  It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
+  (`lib/ai/platform-key.ts`)
+- **Accounts that a partner pays for** (`partner`) are only for the keys that staff give them. The router keeps them out of
+  everything else, and so does `changeBackends`: before each change it asks the router how things are, and refuses one where the
+  platform's own key or everyone would use such an account, also as the one to go on with
+- **Owners** (`backend_owners`) are EPL partners. `lib/ai/backend-owners.ts` is the one reader, and it checks the role, the account's
+  status and with the router that a partner still pays, every time. The rows go, with an audit entry for each, when the partner stops paying,
+  when someone loses the role and when their account closes (`lib/ai/owner-rows.ts`)
+- **`backend_keys`** has from when to when a key used an account, and who had the key. The router says which key uses which account now.
+  The dates are only here, so a change made in the router itself has none
+- The audit log has every change as `router_backend.…`, asked first and then what came of it. Changing owners is one entry, because the
+  router has nothing to do with it
 
 ### Setting the tokens of a request
 

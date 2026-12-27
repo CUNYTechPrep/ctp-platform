@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { SectionRole } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import { hasRole, rolesOf } from "../roles";
+import { recordNewHolder } from "./backend-keys";
+import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 
 /** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
 export const KEY_KINDS = ["CODE", "MODELS"] as const;
@@ -72,6 +74,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { act
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
     const before = await tx.routerKey.findUnique({ where: { routerId }, select: { id: true, userId: true } });
     if ((before?.userId ?? null) === userId) return { ok: true };
+    if (userId && (await platformKeyOf(tx)) === routerId) return PLATFORM_KEY;
     if (userId) {
       const refusal = await refusalFor(tx, userId);
       if (refusal) return refusal;
@@ -81,6 +84,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId }: { act
     if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId } });
     else if (before) await tx.routerKey.delete({ where: { id } });
     else if (userId) id = (await tx.routerKey.create({ data: { routerId, kind, userId }, select: { id: true } })).id;
+    await recordNewHolder(tx, routerId);
     const metadata = { keyId: id, routerId };
     await tx.auditLog.createMany({
       data: [

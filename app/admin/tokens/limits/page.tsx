@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { routerWith } from "@/lib/ai/create-router-key";
+import { canCheck } from "@/lib/ai/limit-names";
 import { readRouterLimits } from "@/lib/ai/router-limits";
 import { requireRole } from "@/lib/auth/session";
 import { readRuntimeEnv } from "@/lib/env";
@@ -20,7 +21,7 @@ export default async function LimitsPage() {
   const [limits, use] = await Promise.all([readRouterLimits(routerWith(env, "CLASSROOM_ROUTER_LIMITS_TOKEN")), getCodeUse()]);
   return (
     <TokensFrame current="/admin/tokens/limits" title="Limits" description="How much one key can use, and how long one request can be.">
-      <LimitsView use={limits} keyParts={use.state === "ok" ? [...use.keys, ...use.models].flatMap(({ parts = [] }) => parts) : []} />
+      <LimitsView use={limits} checks={canCheck(limits)} keyParts={use.state === "ok" ? [...use.keys, ...use.models].flatMap(({ parts = [] }) => parts) : []} />
     </TokensFrame>
   );
 }

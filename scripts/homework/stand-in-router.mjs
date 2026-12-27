@@ -4,6 +4,8 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
+import { makeBackends, usageReport } from "./stand-in-backends.mjs";
+
 const PORT = Number(process.env.PORT ?? 8790);
 
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
@@ -75,6 +77,7 @@ const limit = (value, max, more = {}) => ({ value, default: value, set: false, m
 const LIMITS = {
   code: limit(10, 90),
   claude: limit(3, 30, { period: "hour" }),
+  claude_month: limit(20, 1000),
   generate: limit(null, 30),
   vision: limit(null, 30),
   summarize: limit(3, 30),
@@ -89,43 +92,93 @@ const LIMITS = {
 /** Tokens in one request. */
 const tokens = (value, max) => ({ value, default: value, set: false, min: 1000, max, unit: "tokens", period: "request" });
 const TOKENS = { prompt: tokens(60_000, 400_000), reply_code: tokens(3000, 12_000), reply_generate: tokens(1500, 12_000), reply_vision: tokens(1500, 12_000), reply_summarize: tokens(1200, 12_000) };
+/** One of the limits, for one key: its own or the one for every key. */
+const limitOf = (key, name) => key.own?.[name] ?? LIMITS[name].value;
 const promptOf = ({ prompt: own = null }) => ({ limit: Math.max(TOKENS.prompt.value, own ?? 0), own });
 
-const budgetsOf = (key) => Object.fromEntries(Object.entries(LIMITS).map(([name, { value, unit, period }]) => [name, { used: name === "code" ? (key.code_usd_used_this_month ?? 0) : (USED[key.id]?.[name] ?? 0), limit: value, unit, period }]));
+const budgetsOf = (key) => Object.fromEntries(Object.entries(LIMITS).map(([name, { value, unit, period }]) => [name, { used: name === "code" ? (key.code_usd_used_this_month ?? 0) : (USED[key.id]?.[name] ?? 0), limit: key.own?.[name] ?? value, ...(key.own?.[name] === undefined ? {} : { own: true }), unit, period }]));
+
+const backends = makeBackends({ keys: () => KEYS, limitOf });
+/** Tries a change, and takes it back when all keys together don't fit in the backends anymore, or when it's only a check. */
+function change(request, response, apply, show) {
+  const check = new URL(request.url, "http://localhost").searchParams.get("check") === "1";
+  const parts = [KEYS, LIMITS, TOKENS];
+  const saved = structuredClone(parts);
+  const before = backends.sums();
+  const undo = backends.save();
+  const back = () => {
+    undo();
+    KEYS.splice(0, Infinity, ...saved[0]);
+    Object.assign(LIMITS, saved[1]);
+    Object.assign(TOKENS, saved[2]);
+  };
+  const problem = apply();
+  if (problem) return back(), response.writeHead(problem).end("{}");
+  const { over, warnings } = backends.compare(before);
+  if (over.length > 0) return back(), response.writeHead(409).end(JSON.stringify({ error: { message: "All keys together don't fit.", code: "over_backend_limit" }, over }));
+  const answer = { ...show(), ...(check ? { check: true } : {}), warnings };
+  if (check) back();
+  return response.end(JSON.stringify(answer));
+}
 
 createServer(async (request, response) => {
   let body = "";
   for await (const chunk of request) body += chunk;
   response.setHeader("content-type", "application/json");
-  if (["GET", "POST"].includes(request.method) && request.url === "/admin/keys") {
+  const { pathname: path, searchParams } = new URL(request.url, "http://localhost");
+  if (["GET", "POST"].includes(request.method) && path === "/admin/keys") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
-    if (request.method === "GET") return response.end(JSON.stringify({ keys: KEYS.map(({ prompt, ...key }) => ({ ...key, budgets: budgetsOf(key), prompt_tokens: promptOf({ prompt }) })) }));
+    if (request.method === "GET") return response.end(JSON.stringify({ keys: KEYS.map(({ prompt, own: _own, ...key }) => ({ ...key, budgets: budgetsOf({ ...key, own: _own }), prompt_tokens: promptOf({ prompt }) })) }));
     const { name, scopes = ["generate", "vision"], expires } = JSON.parse(body);
     const id = randomBytes(4).toString("hex");
-    KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: 10 });
-    return response.writeHead(201).end(JSON.stringify({ id, name, scopes, expires, key: `sk-made-up-${id}` }));
+    const add = () => void KEYS.push({ id, name, scopes, expires, code_usd_used_this_month: 0, code_usd_per_month: LIMITS.code.value });
+    if (searchParams.get("check") !== "1") response.statusCode = 201;
+    return change(request, response, add, () => (searchParams.get("check") === "1" ? {} : { id, name, scopes, expires, key: `sk-made-up-${id}` }));
   }
-  if (request.method === "GET" && request.url.startsWith("/admin/usage?")) {
+  if (request.method === "GET" && path === "/admin/usage" && !searchParams.has("from")) {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     // Workers AI, which runs one of these, doesn't say what it put in its cache. The oldest key has no counts at all.
     const usage = (key, model, i) => ({ key: key.name, key_id: key.id, model, requests: 40 + i * 13, tokens_in: 90_000 + i * 21_000, tokens_out: 9_000 + i * 1_700, ...(i === 0 ? { cached_read: null, cached_read_of: 0 } : { cached_read: 20_000 + i * 9_000, cached_read_of: 90_000 + i * 21_000 }), ...(model === "code" || i === 0 ? { cached_write: null, cached_write_of: 0 } : { cached_write: 3_000 + i * 500, cached_write_of: 90_000 + i * 21_000 }) });
-    const search = new URL(request.url, "http://localhost").searchParams;
-    if (search.get("by") === "day,model") {
-      const days = Array.from({ length: Number(search.get("days")) }, (_, ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10));
+    if (searchParams.get("by") === "day,model") {
+      const days = Array.from({ length: Number(searchParams.get("days")) }, (_, ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10));
       return response.end(JSON.stringify({ rows: days.flatMap((day, ago) => ["code", "generate", "summarize"].slice(0, 1 + (ago % 3)).map((model, i) => ({ ...usage(KEYS[i], model, i + (ago % 4)), day }))) }));
     }
     return response.end(JSON.stringify({ rows: KEYS.map((key, i) => usage(key, key.scopes.includes("code") ? "code" : key.scopes[0], i)) }));
   }
-  if (["GET", "PUT"].includes(request.method) && request.url === "/admin/limits") {
+  if (["GET", "PUT"].includes(request.method) && path === "/admin/limits") {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const asked = request.method === "PUT" ? JSON.parse(body) : {};
     const changes = [[LIMITS, asked.limits], [TOKENS, asked.tokens]].flatMap(([list, part]) => Object.entries(part ?? {}).map(([name, value]) => ({ list, name, value })));
     if (changes.some(({ list, name, value }) => !list[name] || (value !== null && (value > list[name].max || value < (list[name].min ?? 0))))) return response.writeHead(400).end("{}");
-    for (const { list, name, value } of changes) list[name] = { ...list[name], value: value ?? list[name].default, set: value !== null };
-    for (const key of KEYS) key.code_usd_per_month = LIMITS.code.value;
-    return response.end(JSON.stringify({ limits: LIMITS, tokens: TOKENS, changed: null }));
+    const apply = () => {
+      for (const { list, name, value } of changes) list[name] = { ...list[name], value: value ?? list[name].default, set: value !== null };
+      for (const key of KEYS) key.code_usd_per_month = limitOf(key, "code");
+    };
+    return change(request, response, apply, () => ({ limits: LIMITS, tokens: TOKENS, changed: null }));
   }
-  const longer = /^\/admin\/keys\/(\w+)\/prompt-limit$/.exec(request.url ?? "");
+  if (["GET", "PUT"].includes(request.method) && path === "/admin/backends") {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    return request.method === "GET" ? response.end(JSON.stringify(backends.show())) : change(request, response, () => backends.set(JSON.parse(body)), backends.show);
+  }
+  if (request.method === "GET" && path === "/admin/usage") {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    return response.end(JSON.stringify(usageReport(searchParams)));
+  }
+  const alone = /^\/admin\/keys\/(\w+)\/limits$/.exec(path);
+  if (request.method === "PUT" && alone) {
+    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+    const { limits } = JSON.parse(body);
+    if (Object.entries(limits).some(([name, value]) => !LIMITS[name] || (value !== null && (value < 0 || value > LIMITS[name].max)))) return response.writeHead(400).end("{}");
+    const key = () => KEYS.find(({ id }) => id === alone[1]);
+    const apply = () => {
+      if (!key()) return 404;
+      key().own = Object.fromEntries(Object.entries({ ...key().own, ...limits }).filter(([, value]) => value !== null));
+      key().code_usd_per_month = limitOf(key(), "code");
+      return undefined;
+    };
+    return change(request, response, apply, () => ({ id: alone[1] }));
+  }
+  const longer = /^\/admin\/keys\/(\w+)\/prompt-limit$/.exec(path);
   if (request.method === "PUT" && longer) {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const { tokens: own } = JSON.parse(body);
@@ -135,10 +188,10 @@ createServer(async (request, response) => {
     key.prompt = own ?? undefined;
     return response.end(JSON.stringify({ id: key.id, prompt_tokens: promptOf(key) }));
   }
-  const change = /^\/admin\/keys\/(\w+)\/state$/.exec(request.url ?? "");
-  if (request.method === "POST" && change) {
+  const stop = /^\/admin\/keys\/(\w+)\/state$/.exec(path);
+  if (request.method === "POST" && stop) {
     if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
-    const key = KEYS.find(({ id }) => id === change[1]);
+    const key = KEYS.find(({ id }) => id === stop[1]);
     if (!key) return response.writeHead(404).end("{}");
     const { state } = JSON.parse(body);
     if (key.state === "off" && state !== "off") return response.writeHead(409).end("{}");
@@ -165,5 +218,5 @@ createServer(async (request, response) => {
     JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content), prompt_tokens_details: { cached_tokens: cached, cache_write_tokens: marked && !cached ? words(marked) : 0 } } }),
   );
 }).listen(PORT, () => {
-  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\nCLASSROOM_ROUTER_PAUSE_TOKEN=any\nCLASSROOM_ROUTER_LIMITS_TOKEN=any\n`);
+  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\nCLASSROOM_ROUTER_PAUSE_TOKEN=any\nCLASSROOM_ROUTER_LIMITS_TOKEN=any\nCLASSROOM_ROUTER_BACKENDS_TOKEN=any\n`);
 });

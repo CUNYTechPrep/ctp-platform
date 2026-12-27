@@ -6,17 +6,18 @@ import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dayInUtc, dollars, monthQuota, type CodeSpend, type CodeUse, type ModelKey } from "@/lib/ai/code-use";
 import { lastDay, stopped, works } from "@/lib/ai/key-dates";
-import { tokenAmount, type TokenLimit } from "@/lib/ai/limit-names";
+import { tokenAmount, type RouterLimit, type TokenLimit } from "@/lib/ai/limit-names";
 import { paceInWords } from "@/lib/ai/near-limit";
-import type { KeyHolder } from "@/lib/ai/router-keys";
+import type { KeyHolder, KeyKind } from "@/lib/ai/router-keys";
 
 import { ChooseWho } from "./choose-who";
 import { CreateKey } from "./create-key";
+import { KeyLimitsButton } from "./key-limits-button";
 import { PromptLimitButton } from "./prompt-limit";
 import { StopKey } from "./stop-key";
 
 /** What every Claude Code key spent this month, the ones nearest to their budget first. */
-export function CodeUseView({ use, people, now, canCreate = false, canStop = false, prompt = null }: { use: CodeUse; people: KeyHolder[]; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null }) {
+export function CodeUseView({ use, people, now, canCreate = false, canStop = false, prompt = null, limits = null, checks = false, room = {} }: { use: CodeUse; people: KeyHolder[]; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   return (
     <section aria-labelledby="code-use" className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -32,10 +33,10 @@ export function CodeUseView({ use, people, now, canCreate = false, canStop = fal
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>
-        {canCreate && <CreateKey people={people.filter((person) => person.as !== null)} now={now} />}
+        {canCreate && <CreateKey people={people.filter((person) => person.as !== null)} now={now} checks={checks} room={room} />}
       </div>
-      {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} people={people} now={now} canStop={canStop} prompt={prompt} />}
-      {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} people={people} now={now} canStop={canStop} prompt={prompt} />}
+      {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} people={people} now={now} canStop={canStop} prompt={prompt} limits={limits} />}
+      {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} people={people} now={now} canStop={canStop} prompt={prompt} limits={limits} />}
     </section>
   );
 }
@@ -81,7 +82,7 @@ function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number
 }
 
 /** The keys for the other models. They have a limit for each part, and no total. */
-function ModelKeys({ keys, people, now, canStop, prompt }: { keys: ModelKey[]; people: KeyHolder[]; now: Date; canStop: boolean; prompt: TokenLimit | null }) {
+function ModelKeys({ keys, people, now, canStop, prompt, limits }: { keys: ModelKey[]; people: KeyHolder[]; now: Date; canStop: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
   const rows = keys.map((key) => ({ key, who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || (a.who?.name ?? "").localeCompare(b.who?.name ?? "") || a.key.name.localeCompare(b.key.name));
   const note = claudeNote(keys.flatMap(({ parts }) => parts ?? []));
   return (
@@ -113,6 +114,7 @@ function ModelKeys({ keys, people, now, canStop, prompt }: { keys: ModelKey[]; p
                   <TableCell className="space-x-2 text-right whitespace-nowrap">
                     <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" who={who} people={people} />
                     {prompt && key.prompt && key.state !== "off" && <PromptLimitButton routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
+                      {limits && key.parts && key.state !== "off" && <KeyLimitsButton routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
                     {canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
                   </TableCell>
                 </TableRow>
@@ -126,7 +128,7 @@ function ModelKeys({ keys, people, now, canStop, prompt }: { keys: ModelKey[]; p
   );
 }
 
-function Keys({ keys, people, now, canStop, prompt }: { keys: CodeSpend[]; people: KeyHolder[]; now: Date; canStop: boolean; prompt: TokenLimit | null }) {
+function Keys({ keys, people, now, canStop, prompt, limits }: { keys: CodeSpend[]; people: KeyHolder[]; now: Date; canStop: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
   // What's left of a key that doesn't work can't be used, but what it used counts.
   const everyone = monthQuota({ used: keys.reduce((all, { used }) => all + used, 0), limit: keys.reduce((all, key) => all + (works(key, now) ? key.limit : key.used), 0) }, now);
   const rows = keys.map((key) => ({ key, quota: monthQuota(key, now), who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || share(b.key) - share(a.key) || b.key.used - a.key.used);
@@ -175,6 +177,7 @@ function Keys({ keys, people, now, canStop, prompt }: { keys: CodeSpend[]; peopl
                     <TableCell className="space-x-2 text-right whitespace-nowrap">
                       <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" who={who} people={people} />
                       {prompt && key.prompt && key.state !== "off" && <PromptLimitButton routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
+                      {limits && key.parts && key.state !== "off" && <KeyLimitsButton routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
                       {canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
                     </TableCell>
                   </TableRow>
