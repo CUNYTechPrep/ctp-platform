@@ -31,7 +31,7 @@ export const Owner: Story = {
     // There's one account, so nothing to pick, and no address says which.
     await expect(canvas.queryByRole("link", { name: "Example partner" })).toBeNull();
     const menu = within(canvas.getAllByRole("navigation", { name: "Your Claude account" })[0]!);
-    await expect(menu.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Account", "/partner"], ["Fellows and teams", "/partner/fellows"], ["Months before", "/partner/months"], ["Changes", "/partner/changes"], ["Your teams", "/partner/teams"]]);
+    await expect(menu.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Account", "/partner"], ["Fellows and teams", "/partner/fellows"], ["Past usage", "/partner/months"], ["Changes", "/partner/changes"], ["Your teams", "/partner/teams"]]);
   },
 };
 
@@ -53,11 +53,15 @@ export const NobodyUsesIt: Story = {
   },
 };
 
-export const MonthsBefore: Story = {
-  render: () => <PartnerMonthsView page={{ ...page, account: { ...base, months: [{ month: "2027-02", dollars: 1034 }, { month: "2027-01", dollars: null }] } }} />,
+export const PastUsage: Story = {
+  render: () => <PartnerMonthsView page={{ ...page, account: { ...base, months: [{ month: "2027-04", state: "ok", tokensIn: 1_200_000_000, tokensOut: 12_000_000 }, { month: "2027-03", state: "ok", tokensIn: 4_000_000, tokensOut: 0 }, { month: "2027-02", state: "no-tokens" }, { month: "2027-01", state: "few" }] } }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("February 2027").parentElement).toHaveTextContent("About $1,034");
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Past usage");
+    await expect(canvas.getByText("April 2027").parentElement).toHaveTextContent("About 1,200 million in, 12 million out");
+    await expect(canvas.getByText("March 2027").parentElement).toHaveTextContent("About 4 million in, under 1 million out");
+    await expect(canvas.getByText("February 2027").parentElement).toHaveTextContent("Tokens aren't available for this month");
+    await expect(canvasElement).not.toHaveTextContent("$");
     await expect(canvas.getByText("January 2027").parentElement).toHaveTextContent("Not enough use to show");
   },
 };
@@ -157,11 +161,14 @@ export const NoAnswer: Story = { render: () => <PartnerView page={{ state: "unav
 
 /** The teams staff linked them to, on a page of their own. */
 export const Teams: Story = {
-  render: () => <PartnerTeamsView teams={[{ name: "Night Owls", cohort: "C12, Spring", project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", members: ["Ana Lima", "Maya Okafor"] }, { name: "Paper Boats", cohort: "C12, Spring", project: "", projectUrl: null, repoUrl: null, members: [] }]} />,
+  render: () => <PartnerTeamsView teams={[{ name: "Night Owls", cohort: "C12, Spring", project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", members: [{ name: "Ana Lima", profile: "/people/ana", image: null }, { name: "Maya Okafor", profile: null, image: null }] }, { name: "Paper Boats", cohort: "C12, Spring", project: "", projectUrl: null, repoUrl: null, members: [] }]} />,
   play: async ({ canvasElement }) => {
     const [owls, boats] = [...within(canvasElement).getByRole("list", { name: "Your teams" }).children] as HTMLElement[];
     await expect(within(owls!).getByRole("heading", { name: "Night Owls" })).toBeVisible();
-    await expect(within(owls!).getByText("Ana Lima and Maya Okafor.")).toBeVisible();
+    const members = within(within(owls!).getByRole("list", { name: "On Night Owls" }));
+    await expect(members.getAllByRole("listitem").map((line) => line.textContent)).toEqual(["ALAna Lima", "MOMaya Okafor"]);
+    await expect(members.getAllByRole("link")).toHaveLength(1);
+    await expect(members.getByRole("link", { name: "Ana Lima" })).toHaveAttribute("href", "/people/ana");
     await expect(within(owls!).getByRole("link", { name: "Open the project of Night Owls, in a new tab" })).toHaveAttribute("href", "https://night-owls.example.com");
     await expect(within(owls!).getByRole("link", { name: "See the code on GitHub of Night Owls, in a new tab" })).toHaveAttribute("href", "https://github.com/example-night-owls/study-map");
     await expect(boats!).toHaveTextContent("No project yetNobody is on it yet.");

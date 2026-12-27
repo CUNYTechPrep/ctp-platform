@@ -54,7 +54,7 @@ vi.mock("@/lib/ai/router-backends", () => ({ getBackends: async () => ({ state: 
 vi.mock("@/lib/ai/router-limits", () => ({ readRouterLimits: async () => ({ state: "off" }) }));
 vi.mock("@/lib/env", async (original) => ({ ...(await original<object>()), readRuntimeEnv: async () => ({}) }));
 vi.mock("next/link", () => ({ default: ({ children }: { children: unknown }) => children }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), redirect: (to: string) => { throw new Error(`to ${to}`); } }));
 
 const searchParams = Promise.resolve({});
 const { default: OverviewPage } = await import("@/app/admin/tokens/page");
@@ -124,6 +124,14 @@ describe.each([
       expect([name, help !== null, await hasHelpUse(db, reader, ids[name]!, new Date()), rows.find(({ id }) => id === ids[name])!.privatePage]).toEqual([name, sees.includes(name), sees.includes(name), sees.includes(name) ? "AI help" : null]);
     }
   });
+});
+
+it("shows only their keys inside a model too, and gives a filter the address of the line", async () => {
+  be(["WEB_DEV"]);
+  const open = async (params: Record<string, string>) => JSON.stringify(await UsagePage({ searchParams: Promise.resolve(params) }));
+  expect(named(await open({ days: "30", by: "key", model: "code" }))).toEqual(["wendy", "no"]);
+  // What the boxes send.
+  await expect(open({ days: "30", by: "model", sort: "tokens", order: "desc", model: "code", person: "", key: "" })).rejects.toThrow("to /admin/tokens/usage?days=30&by=key&model=code");
 });
 
 it("adds up every key on the first page, also for the staff of one track", async () => {

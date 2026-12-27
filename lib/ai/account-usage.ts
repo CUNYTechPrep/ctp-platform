@@ -3,7 +3,7 @@
 //
 // - This month: the share of the monthly limit, rounded down to steps of 10%. It's worked out once a day
 //   (UTC), for the days that are over, and stays the same until the next day, also when a limit changes.
-// - The months before: whole dollars.
+// - The months that are over: tokens in and out, in whole millions, or two digits when there are more.
 // - Either one only when at least FEWEST_FELLOWS fellows used the account in that month.
 //
 // The numbers come from the router's usage database. Everyone who used the account counts in the sums, also
@@ -28,15 +28,21 @@ export type Share =
   /** There's no monthly limit to compare with. */
   | { state: "no-limit" }
   | { state: "unavailable" };
-export type FinishedMonth = { /** Like 2027-02. */ month: string; /** Whole dollars. Null when too few fellows used it. */ dollars: number | null };
+export type FinishedMonth = { /** Like 2027-02. */ month: string } & (
+  | { state: "ok"; /** Rounded, with what was read from the cache. 0 is less than half a million. */ tokensIn: number; tokensOut: number }
+  | { state: "few" }
+  /** It has the cost only. */
+  | { state: "no-tokens" }
+);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Days and months are in UTC, like in the router. */
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 
 const usd = z.number().nonnegative();
+const tokens = z.number().nonnegative().default(0);
 // Only the usage database can filter by account. Another source would have what every account spent.
-const reportSchema = z.object({ source: z.literal("d1"), since: z.iso.date().nullable(), more: z.literal(false).optional(), total: z.object({ est_usd: usd }), rows: z.array(z.object({ day: z.iso.date(), key_id: z.string(), est_usd: usd })) });
+const reportSchema = z.object({ source: z.literal("d1"), since: z.iso.date().nullable(), more: z.literal(false).optional(), total: z.object({ est_usd: usd, tokens_in: tokens, tokens_out: tokens }), rows: z.array(z.object({ day: z.iso.date(), key_id: z.string(), est_usd: usd })) });
 type Report = z.infer<typeof reportSchema>;
 
 async function readReport(router: Router | null, backend: string, from: string, to: string, fetcher: typeof fetch): Promise<Report | null> {
@@ -99,10 +105,17 @@ export async function loadShare(db: Db, router: Router | null, { backend, limit,
   return shown((await kept()) ?? { percent });
 }
 
+const MILLION = 1_000_000;
+/** To whole millions, and to two digits from 100 million on. An exact number would tell more than a total should. */
+function rounded(count: number): number {
+  const step = Math.max(MILLION, 10 ** (Math.floor(Math.log10(Math.max(count, 1))) - 1));
+  return Math.round(count / step) * step;
+}
+
 /** The months that are over, the newest first, without the ones that started before the day of `since`. Null without an answer. */
 export async function loadMonths(db: Db, router: Router | null, { backend, since, now }: { backend: string; since: Date; now: Date }, fetcher: typeof fetch = fetch): Promise<FinishedMonth[] | null> {
   const months = await Promise.all(
-    Array.from({ length: MONTHS_BEFORE }, async (_, index) => {
+    Array.from({ length: MONTHS_BEFORE }, async (_, index): Promise<FinishedMonth[] | null> => {
       const first = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
       const from = dayOf(first(index + 1));
       if (from < dayOf(since)) return [];
@@ -111,7 +124,10 @@ export async function loadMonths(db: Db, router: Router | null, { backend, since
       if (!report) return null;
       // The database has nothing from before its first day.
       if (report.since === null || report.since > to) return [];
-      return [{ month: from.slice(0, 7), dollars: (await fellowsIn(db, backend, report)) < FEWEST_FELLOWS ? null : Math.round(report.total.est_usd) }];
+      const month = from.slice(0, 7);
+      if ((await fellowsIn(db, backend, report)) < FEWEST_FELLOWS) return [{ month, state: "few" }];
+      const { tokens_in, tokens_out } = report.total;
+      return [tokens_in + tokens_out === 0 ? { month, state: "no-tokens" } : { month, state: "ok" as const, tokensIn: rounded(tokens_in), tokensOut: rounded(tokens_out) }];
     }),
   );
   return months.some((month) => month === null) ? null : months.flatMap((month) => month ?? []);

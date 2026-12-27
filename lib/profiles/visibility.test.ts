@@ -10,10 +10,12 @@ const VISIBILITIES: ProfileVisibility[] = ["PUBLIC", "PLATFORM", "PRIVATE"];
 
 const viewers: Array<{ name: string; viewer: Viewer }> = [
   { name: "signed out", viewer: null },
-  ...ROLES.map((role) => ({ name: `${role} (other)`, viewer: { userId: OTHER, roles: [role] } as Viewer })),
-  { name: "no role (other)", viewer: { userId: OTHER, roles: [] } },
-  { name: "owner without a role", viewer: { userId: OWNER, roles: [] } },
-  { name: "owner as FELLOW", viewer: { userId: OWNER, roles: ["FELLOW"] } },
+  ...ROLES.map((role) => ({ name: `${role} (other)`, viewer: { userId: OTHER, roles: [role], dropped: false } as Viewer })),
+  { name: "dropped fellow (other)", viewer: { userId: OTHER, roles: ["FELLOW"], dropped: true } },
+  { name: "no role (other)", viewer: { userId: OTHER, roles: [], dropped: false } },
+  { name: "owner without a role", viewer: { userId: OWNER, roles: [], dropped: false } },
+  { name: "owner as FELLOW", viewer: { userId: OWNER, roles: ["FELLOW"], dropped: false } },
+  { name: "dropped owner", viewer: { userId: OWNER, roles: ["FELLOW"], dropped: true } },
 ];
 
 const now = new Date("2027-03-10T17:00:00Z");
@@ -35,16 +37,19 @@ describe("canViewProfile", () => {
     ["signed-out visitor sees PUBLIC", null, "PUBLIC", true],
     ["signed-out visitor cannot see PLATFORM", null, "PLATFORM", false],
     ["signed-out visitor cannot see PRIVATE", null, "PRIVATE", false],
-    ["someone without a role sees PUBLIC", { userId: OTHER, roles: [] }, "PUBLIC", true],
-    ["someone without a role cannot see PLATFORM", { userId: OTHER, roles: [] }, "PLATFORM", false],
-    ["someone without a role cannot see PRIVATE", { userId: OTHER, roles: [] }, "PRIVATE", false],
-    ["fellow sees PLATFORM", { userId: OTHER, roles: ["FELLOW"] }, "PLATFORM", true],
-    ["fellow cannot see PRIVATE", { userId: OTHER, roles: ["FELLOW"] }, "PRIVATE", false],
-    ["partner cannot see PRIVATE", { userId: OTHER, roles: ["EPL_PARTNER"] }, "PRIVATE", false],
-    ["staff sees PRIVATE", { userId: OTHER, roles: ["STAFF"] }, "PRIVATE", true],
-    ["a mentor who is also staff sees PRIVATE", { userId: OTHER, roles: ["MENTOR", "STAFF"] }, "PRIVATE", true],
-    ["staff sees PLATFORM", { userId: OTHER, roles: ["STAFF"] }, "PLATFORM", true],
-    ["owner sees own PRIVATE", { userId: OWNER, roles: ["FELLOW"] }, "PRIVATE", true],
+    ["someone without a role sees PUBLIC", { userId: OTHER, roles: [], dropped: false }, "PUBLIC", true],
+    ["someone without a role cannot see PLATFORM", { userId: OTHER, roles: [], dropped: false }, "PLATFORM", false],
+    ["someone without a role cannot see PRIVATE", { userId: OTHER, roles: [], dropped: false }, "PRIVATE", false],
+    ["fellow sees PLATFORM", { userId: OTHER, roles: ["FELLOW"], dropped: false }, "PLATFORM", true],
+    ["fellow cannot see PRIVATE", { userId: OTHER, roles: ["FELLOW"], dropped: false }, "PRIVATE", false],
+    ["dropped fellow sees PUBLIC", { userId: OTHER, roles: ["FELLOW"], dropped: true }, "PUBLIC", true],
+    ["dropped fellow cannot see PLATFORM", { userId: OTHER, roles: ["FELLOW"], dropped: true }, "PLATFORM", false],
+    ["dropped fellow sees their own", { userId: OWNER, roles: ["FELLOW"], dropped: true }, "PRIVATE", true],
+    ["partner cannot see PRIVATE", { userId: OTHER, roles: ["EPL_PARTNER"], dropped: false }, "PRIVATE", false],
+    ["staff sees PRIVATE", { userId: OTHER, roles: ["STAFF"], dropped: false }, "PRIVATE", true],
+    ["a mentor who is also staff sees PRIVATE", { userId: OTHER, roles: ["MENTOR", "STAFF"], dropped: false }, "PRIVATE", true],
+    ["staff sees PLATFORM", { userId: OTHER, roles: ["STAFF"], dropped: false }, "PLATFORM", true],
+    ["owner sees own PRIVATE", { userId: OWNER, roles: ["FELLOW"], dropped: false }, "PRIVATE", true],
   ])("%s", (_name, viewer, visibility, expected) => {
     expect(canViewProfile(viewer, { userId: OWNER, visibility, dropped: false })).toBe(expected);
   });
@@ -52,7 +57,7 @@ describe("canViewProfile", () => {
   it("a dropped fellow's profile is for them and staff, whatever they picked", () => {
     for (const visibility of VISIBILITIES) {
       const profile = { userId: OWNER, visibility, dropped: true };
-      expect(viewers.filter(({ viewer }) => canViewProfile(viewer, profile)).map(({ name }) => name)).toEqual(["STAFF (other)", "owner without a role", "owner as FELLOW"]);
+      expect(viewers.filter(({ viewer }) => canViewProfile(viewer, profile)).map(({ name }) => name)).toEqual(["STAFF (other)", "owner without a role", "owner as FELLOW", "dropped owner"]);
     }
   });
 
@@ -70,6 +75,6 @@ describe("canViewProfile", () => {
   });
 
   it("staff directory filter has no restriction", () => {
-    expect(visibleProfilesWhere({ userId: OTHER, roles: ["STAFF"] }, now)).toEqual({});
+    expect(visibleProfilesWhere({ userId: OTHER, roles: ["STAFF"], dropped: false }, now)).toEqual({});
   });
 });

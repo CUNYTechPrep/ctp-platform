@@ -124,7 +124,7 @@ export function DropMember({ cohort, member }: { cohort: Cohort; member: CohortM
             <li>{keepsKeys ? (keys === 0 ? "They have no router key. They can still get one, because they're also staff, a TA, or a fellow in another cohort." : `Their router ${keys === 1 ? "key keeps" : "keys keep"} working, because they're also staff, a TA, or a fellow in another cohort.`) : keys === 0 ? "They have no router key, and can't get one." : `Their router ${keys === 1 ? "key is" : "keys are"} paused.`}</li>
             <li>Only CTP staff can open their profile, and they aren&apos;t in the directory.</li>
             <li>They can&apos;t do homework or use Claude&apos;s help anymore.</li>
-            <li>They can still sign in and read what they turned in.</li>
+            <li>They can still sign in and read what they turned in. The directory is closed to them, and they see only public profiles and their own.</li>
           </ul>
           <p>If they&apos;re also something else, like a TA or an alum, they keep what that gives them. You can undo this.</p>
         </>
