@@ -13,7 +13,7 @@ type Reads = Db | Prisma.TransactionClient;
 
 /** A cohort that's going on, with this person as one of its fellows. */
 const withFellow = (userId: string, now: Date) => ({ ...goingOn(now), memberships: { some: { userId, role: "FELLOW" as const, droppedAt: null } } });
-const isPartner = () => ({ status: "ACTIVE" as const, ...hasRole("EPL_PARTNER") });
+export const isPartner = () => ({ status: "ACTIVE" as const, ...hasRole("EPL_PARTNER") });
 
 /** The ones among these whom the partner may see by name. */
 export async function fellowsOfPartner(db: Reads, partnerId: string, userIds: readonly string[], now: Date): Promise<Set<string>> {
@@ -38,10 +38,19 @@ export async function isOffCohort(db: Reads, backend: string, userId: string, no
   return user !== null && rolesOf(user).includes("FELLOW") && !(await accountsThatSee(db, [backend], userId, now)).has(backend);
 }
 
+/** Ends what links a partner to teams: in one cohort, or all of them. With one entry in the audit log for each team. */
+export async function endTeamLinks(tx: Prisma.TransactionClient, actorId: string, where: { userId: string | { in: string[] }; cohortId?: string }): Promise<void> {
+  const rows = await tx.teamPartner.findMany({ where, select: { teamId: true, userId: true, team: { select: { name: true, track: true, cohortId: true, semester: { select: { term: true } } } } } });
+  if (rows.length === 0) return;
+  await tx.teamPartner.deleteMany({ where });
+  await writeAudits(tx, rows.map(({ userId, teamId, team: { name, semester, ...team } }) => ({ actorId, action: "team.partner_removed", targetType: "user", targetId: userId, metadata: { ...team, teamId, team: name, term: semester.term } })));
+}
+
 /** For whoever isn't an EPL partner anymore, or whose account closes. With one entry in the audit log for each cohort. */
 export async function endPartnerCohorts(tx: Prisma.TransactionClient, actorId: string, userIds: readonly string[]): Promise<void> {
   const rows = await tx.partnerCohort.findMany({ where: { userId: { in: [...userIds] } }, select: { userId: true, cohortId: true } });
   if (rows.length === 0) return;
+  await endTeamLinks(tx, actorId, { userId: { in: [...userIds] } });
   await tx.partnerCohort.deleteMany({ where: { userId: { in: [...userIds] } } });
   await writeAudits(tx, rows.map(({ userId, cohortId }) => ({ actorId, action: "cohort.partner_removed", targetType: "user", targetId: userId, metadata: { cohortId } })));
 }

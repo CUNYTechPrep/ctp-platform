@@ -15,11 +15,12 @@ const on = (id: string, name: string, is: TeamPerson["is"] = null): TeamPerson =
 const owls: TeamRow = {
   id: "owls", name: "Night Owls", track: "WEB_DEV", section: { id: "friday", name: "Friday 3:00 PM" }, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com",
   members: [on("ana", "Ana Lima"), on("maya", "Maya Okafor"), on("omar", "Omar Haddad", "dropped")],
+  partners: [{ id: "tomas", name: "Tomas Reyes" }],
   before: [{ id: "stay", name: "Ben Cole", from: new Date("2027-02-05T17:00:00Z"), to: new Date("2027-02-20T17:00:00Z") }],
   keys: [{ routerId: "a1b2c3d4", person: "Maya Okafor", left: false }, { routerId: "e5f6a7b8", person: "Omar Haddad", left: true }],
 };
-const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, members: [], before: [], keys: null };
-const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] } };
+const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, members: [], partners: [], before: [], keys: null };
+const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
 
 /** Staff of web dev change its teams, and only read the ones of data science. */
@@ -61,8 +62,26 @@ export const AddATeam: Story = {
     await userEvent.click(form.getByRole("combobox", { name: "Track" }));
     await userEvent.click(await screen.findByRole("option", { name: "Data science" }));
     await userEvent.click(await form.findByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "c12", term: "SPRING", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "" }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "c12", term: "SPRING", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "", partners: [] }]]));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** Staff link a team to partners of its cohort, and read what those will see before they save. */
+export const LinkAPartner: Story = {
+  render: () => <TeamsView page={page} />,
+  play: async ({ canvasElement }) => {
+    const team = within(within(canvasElement).getByRole("article", { name: "Night Owls" }));
+    await expect(team.getByText("EPL partner: Tomas Reyes")).toBeVisible();
+    await userEvent.click(team.getByRole("button", { name: "Edit Night Owls" }));
+    const form = within(await within(document.body).findByRole("dialog"));
+    const partners = form.getByRole("group", { name: "EPL partners who see it" });
+    await expect(partners).toHaveAccessibleDescription(/^They see the team's name, its project and the names of who's on it now, until the cohort is over\. No homework/);
+    await expect(within(partners).getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
+    await userEvent.click(within(partners).getByRole("checkbox", { name: "Tomas Reyes" }));
+    await userEvent.click(within(partners).getByRole("checkbox", { name: "Ivy Chen" }));
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", expect.objectContaining({ id: "owls", partners: ["ivy"] })]]));
   },
 };
 

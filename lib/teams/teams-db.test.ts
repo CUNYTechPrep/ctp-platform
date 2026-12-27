@@ -13,12 +13,13 @@ import { keysSeenBy } from "../ai/keys-seen";
 import { linkKey, listKeyHolders } from "../ai/router-keys";
 import { setKeyState } from "../ai/stop-router-key";
 import type { Db } from "../auth/store";
+import { endPartnerCohorts } from "../cohorts/partners";
 import { dropFellow } from "../cohorts/drop";
-import { loadCohort, setMember } from "../cohorts/service";
+import { loadCohort, setMember, setPartner } from "../cohorts/service";
 import { createAdapter } from "../db";
 import type { StaffRole, Who } from "../permissions";
 import type { Role } from "../roles";
-import { loadTeams, saveTeam, setTeamMember, teamRefusal, teamsOf, teamsToPick } from "./service";
+import { loadTeams, saveTeam, setTeamMember, teamRefusal, teamsOf, teamsOfPartner, teamsToPick } from "./service";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
@@ -181,5 +182,76 @@ describe("a team's key", () => {
     expect(await removeAccount(db, { router, pictures: null, now }, { actorId: ids.admin!, userId: ids.ana! }, fetcher)).toMatchObject({ ok: true });
     expect([state.get(keyId("hosted")), state.get(keyId("own"))]).toEqual(["active", "off"]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ members: [], before: [{ to: now }], keys: [{ routerId: keyId("hosted"), left: true }] });
+  });
+});
+
+describe("an EPL partner", () => {
+  const later = new Date("2099-01-01T12:00:00Z");
+  const partner = (name: string, on = true) => setPartner(db, { actorId: ids.manager!, cohortId, userId: ids[name]!, partner: on });
+  const follow = (...names: string[]) => team({ id: teamId, partners: names.map((name) => ids[name]!) });
+  const sees = async (name: string, at = now) => (await teamsOfPartner(db, ids[name]!, at)).map((one) => one.name);
+  beforeEach(async () => {
+    for (const name of ["tomas", "ivy"]) {
+      const user = await db.user.create({ data: { name: `${name} ${RUN}`, email: `teams-${name}-${randomUUID()}@ctp-test.example`, role: "EPL_PARTNER", emailVerified: true } });
+      made.push((ids[name] = user.id));
+    }
+    expect(await partner("tomas")).toEqual({ ok: true });
+  });
+
+  it("sees the name, the project and who's on it now, and nothing else", async () => {
+    await member("ana");
+    await member("ben");
+    await member("ben", false);
+    expect(await sees("tomas")).toEqual([]);
+    expect(await follow("tomas")).toEqual({ ok: true });
+    expect(await teamsOfPartner(db, ids.tomas!, now)).toEqual([{ name: "Owls", cohort: `teams ${RUN}, Spring`, project: "A map", projectUrl: null, members: [`ana ${RUN}`] }]);
+    expect(await sees("ivy")).toEqual([]);
+    expect(await teamsOf(db, ids.ana!, now)).toMatchObject([{ partners: [`tomas ${RUN}`] }]);
+    expect(await db.backendOwner.count({ where: { userId: ids.tomas! } })).toBe(0);
+  });
+
+  it("has to work with the team's cohort, and the staff of its track link them", async () => {
+    expect(await follow("ivy")).toMatchObject({ ok: false, status: 409 });
+    expect(await team({ id: teamId, name: "Not saved", partners: [ids.tomas!, ids.ana!] })).toMatchObject({ ok: false, status: 409 });
+    // All of the change is left out.
+    expect(await db.team.findUnique({ where: { id: teamId }, select: { name: true, partners: true } })).toEqual({ name: "Owls", partners: [] });
+    for (const actor of ["data", "manager"]) expect(await team({ id: teamId, partners: [ids.tomas!] }, actor)).toMatchObject({ ok: false, status: 403 });
+    expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.partners.map(({ id }) => id)).toEqual([ids.tomas]);
+    expect((await loadTeams(db, staff("COHORT_MANAGER"), slug, "SPRING"))!.partners).toEqual([]);
+  });
+
+  it("stays linked when a change says nothing about partners, and goes when it's taken off", async () => {
+    await follow("tomas");
+    await team({ id: teamId, project: "Another map" });
+    expect(await sees("tomas")).toEqual(["Owls"]);
+    await follow();
+    expect(await sees("tomas")).toEqual([]);
+    expect((await log("team.partner")).map(([action]) => action)).toEqual(["team.partner_added", "team.partner_removed"]);
+  });
+
+  it("sees it only while they work with the cohort, have the role and an open account, and it's going on", async () => {
+    await follow("tomas");
+    await member("ana");
+    await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2093-05-20") } });
+    expect(await sees("tomas", later)).toEqual([]);
+    expect(await teamsOf(db, ids.ana!, later)).toMatchObject([{ name: "Owls", partners: [] }]);
+    for (const [off, on] of [[{ status: "SUSPENDED" }, { status: "ACTIVE" }], [{ role: "MENTOR" }, { role: "EPL_PARTNER" }]] as const) {
+      await db.user.update({ where: { id: ids.tomas! }, data: off });
+      expect(await sees("tomas")).toEqual([]);
+      await db.user.update({ where: { id: ids.tomas! }, data: on });
+    }
+    expect(await sees("tomas")).toEqual(["Owls"]);
+    await partner("tomas", false);
+    expect((await log("team.partner")).map(([action]) => action)).toEqual(["team.partner_added", "team.partner_removed"]);
+    // Working with the cohort again doesn't bring the team back.
+    await partner("tomas");
+    expect(await sees("tomas")).toEqual([]);
+  });
+
+  it("loses it with the role for good", async () => {
+    await follow("tomas");
+    await db.$transaction((tx) => endPartnerCohorts(tx, ids.admin!, [ids.tomas!]));
+    expect(await db.teamPartner.count({ where: { teamId } })).toBe(0);
+    expect((await log("team.partner")).map(([action]) => action)).toEqual(["team.partner_added", "team.partner_removed"]);
   });
 });

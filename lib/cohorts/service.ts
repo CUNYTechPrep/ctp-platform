@@ -8,6 +8,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { lockFor, NOT_STAFF_NOW } from "../admin/roles";
 import { adminsOnly, mayMoveTrack, ONLY_ADMINS, OTHER_TRACK, TRACK_FELLOWS } from "../admin/scope";
 import type { Db } from "../auth/store";
+import { endTeamLinks } from "./partners";
 import { isGoingOn, isoDay, lastDayCame } from "../going-on";
 import { can, type TrackName, type Who } from "../permissions";
 import { isPast, PLACE_TRACKS, runningTerm, TERMS, termToShow, trackIn, type TermName } from "../semesters";
@@ -263,6 +264,7 @@ export async function setPartner(db: Db, { actorId, cohortId, userId, partner }:
     if (!(await lockFor(tx, ["cohorts.manage"], actorId, [userId]))) return NOT_YOURS;
     if (!(await tx.cohort.findUnique({ where: { id: cohortId }, select: { id: true } }))) return NO_COHORT;
     if (partner && !(await tx.user.findFirst({ where: { id: userId, status: "ACTIVE", ...hasRole("EPL_PARTNER") }, select: { id: true } }))) return no(409, "Only someone with the EPL Partner role and an open account can be a partner here.");
+    if (!partner) await endTeamLinks(tx, actorId, { userId, cohortId });
     const { count } = partner ? await tx.partnerCohort.createMany({ data: [{ userId, cohortId }], skipDuplicates: true }) : await tx.partnerCohort.deleteMany({ where: { userId, cohortId } });
     if (count === 0) return CHANGED;
     await writeAudit(tx, { actorId, action: partner ? "cohort.partner_added" : "cohort.partner_removed", targetType: "user", targetId: userId, metadata: { cohortId } });

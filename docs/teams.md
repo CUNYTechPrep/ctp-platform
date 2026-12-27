@@ -7,7 +7,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 | --- | --- |
 | Reading and changing teams | `lib/teams/service.ts` |
 | What the browser may send | `lib/teams/teams.ts` |
-| Tables | `teams`, `team_members`, `router_keys.teamId` |
+| Tables | `teams`, `team_members`, `team_partners`, `router_keys.teamId` |
 
 - **Who changes them:** the staff of the team's track. Whoever can open the cohort reads them, without the keys
 - **Who can be on one:** a fellow or an alum of the cohort who's in the team's track that semester and wasn't dropped. More than one team is fine, and more than five people only gets a note
@@ -15,6 +15,19 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **Taking someone off** asks first, with their name and the team's
 - **History:** leaving sets `leftAt`, and coming back is a new row
 - **Dropped:** they stay in the list with a label for staff, and leave their teammates' dashboards. Undoing the drop brings them back
+
+## EPL partners who see a team
+
+The staff of the team's track pick them in **Edit**, from the partners of its cohort (`partner_cohorts`). A partner can have more than one team, and sees
+them on `/partner/teams`.
+
+- **What they see:** the team's name, its semester, its project and link, and the names of who's on it now. `teamsOfPartner()` picks those fields, and nothing else leaves the server
+- **What they don't:** homework, AI use, emails, private profiles, keys, or who was on it before. A name isn't a link to a profile
+- **What stays the same:** who pays for a backend, who owns a key, and the rounded spending on `/partner`
+- **When it holds:** every request checks the role, the open account, the place in the cohort, and that the cohort isn't over
+- **When it ends:** with the place in the cohort, which ends with the role or the account. The database deletes the link then, so it doesn't come back with the place
+- Fellows see the partner's name with their team, and what the partner sees
+- The audit log has `team.partner_added` and `team.partner_removed`
 
 ## A team's key
 
