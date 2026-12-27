@@ -982,6 +982,7 @@ model HomeworkVersion {
   starters     StarterCode[]
   testCases    TestCase[]
   staffNotes   HomeworkStaffNotes?
+  solution     HomeworkSolution?
   submissions  Submission[]
   publications HomeworkPublication[]
 
@@ -1059,6 +1060,21 @@ model TestCase {
 
   @@unique([versionId, position])
   @@map("test_cases")
+}
+
+/// How a problem can be solved, for its TAs and instructors. lib/homework/solutions.ts is the one reader.
+/// Never load it from a version, and never send it to a fellow or to the router.
+model HomeworkSolution {
+  versionId  String   @id
+  typescript String?
+  python     String?
+  /// Markdown.
+  notes      String?
+  updatedAt  DateTime @updatedAt
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("homework_solutions")
 }
 
 /// STAFF ONLY. Never select this from code behind a fellow's page
