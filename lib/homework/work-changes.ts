@@ -3,12 +3,13 @@
 
 import type { DesignAnswer } from "./design-answers";
 import { DIAGRAM_KINDS, type Diagram, type DiagramKind } from "./diagram";
+import { DIAGRAM_TYPES, type DiagramType } from "./diagram-types";
 import type { Work } from "./work";
 
 type Piece = { id: string; label: string; kind: DiagramKind; columns: string[]; keys: string[] };
 type Arrow = Omit<Diagram["edges"][number], "id">;
 /** A diagram the way it was, without where its pieces sit. */
-type SeenDiagram = { /** Which one it is now, from 0. Null once they removed it. */ at: number | null; title: string; /** A fingerprint of what they wrote about it. */ words: string; pieces: Piece[]; arrows: Arrow[] };
+type SeenDiagram = { /** Which one it is now, from 0. Null once they removed it. */ at: number | null; type?: DiagramType; title: string; /** A fingerprint of what they wrote about it. */ words: string; pieces: Piece[]; arrows: Arrow[] };
 /** Their work as it was at one message. */
 export type SeenWork = { /** A fingerprint of the code or the written answer. */ words: string; diagrams: SeenDiagram[] };
 
@@ -28,6 +29,7 @@ function fingerprint(text: string): string {
 
 const seenDiagram = ({ title, diagram, explanation }: DesignAnswer, at: number): SeenDiagram => ({
   at,
+  ...(diagram.type ? { type: diagram.type } : {}),
   title: title.trim(),
   words: fingerprint(explanation),
   pieces: diagram.nodes.map(({ id, data: { label, kind, columns = [], keys = [] } }) => ({ id, label, kind, columns, keys })),
@@ -45,7 +47,7 @@ const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText);
 const isMaybe = (value: unknown, is: string) => value === undefined || typeof value === is;
 const isPiece = (value: unknown) => isObject(value) && isText(value.id) && isText(value.label) && DIAGRAM_KINDS.some((kind) => kind === value.kind) && isTexts(value.columns) && isTexts(value.keys);
 const isArrow = (value: unknown) => isObject(value) && isText(value.source) && isText(value.target) && isMaybe(value.sourceColumn, "string") && isMaybe(value.targetColumn, "string") && isMaybe(value.label, "string") && isMaybe(value.bothWays, "boolean");
-const isSeenDiagram = (value: unknown) => isObject(value) && (value.at === null || Number.isInteger(value.at)) && isText(value.title) && isText(value.words) && Array.isArray(value.pieces) && value.pieces.every(isPiece) && Array.isArray(value.arrows) && value.arrows.every(isArrow);
+const isSeenDiagram = (value: unknown) => isObject(value) && (value.at === null || Number.isInteger(value.at)) && (value.type === undefined || DIAGRAM_TYPES.some((type) => type === value.type)) && isText(value.title) && isText(value.words) && Array.isArray(value.pieces) && value.pieces.every(isPiece) && Array.isArray(value.arrows) && value.arrows.every(isArrow);
 /** Anything can be in a browser's storage. */
 export const isSeenWork = (value: unknown): value is SeenWork => isObject(value) && isText(value.words) && Array.isArray(value.diagrams) && value.diagrams.every(isSeenDiagram);
 export const isChanges = (value: unknown): value is string[] => isTexts(value) && (value as string[]).length <= MAX_CHANGES + 1 && (value as string[]).every((line) => line.length <= MAX_CHANGE_CHARS);
@@ -97,9 +99,12 @@ function arrowChanges(before: SeenDiagram, now: SeenDiagram): string[] {
   ];
 }
 
+const FOR: Record<DiagramType, string> = { tables: "tables", system: "a system" };
+
 function diagramChanges(before: SeenDiagram, now: SeenDiagram): string[] {
   const old = new Map(before.pieces.map((piece) => [piece.id, piece]));
   return [
+    ...(before.type && now.type && before.type !== now.type ? [`It's for ${FOR[now.type]} now`] : []),
     ...(before.title === now.title ? [] : [now.title ? `It's called ${now.title} now` : `It isn't called ${before.title} anymore`]),
     ...before.pieces.filter(({ id }) => !now.pieces.some((piece) => piece.id === id)).map((piece) => `Removed ${nameOf(piece)}`),
     ...now.pieces.flatMap((piece) => (old.has(piece.id) ? pieceChanges(old.get(piece.id)!, piece) : [added(piece)])),
@@ -124,7 +129,7 @@ export function workChanges(before: SeenWork, now: SeenWork): string[] {
       if (old) return diagramChanges(old, diagram).map((line) => `${start}${line}`);
       // The first one is there as soon as they draw in it, so only its pieces are new.
       const empty: SeenDiagram = { at: index, title: "", words: fingerprint(""), pieces: [], arrows: [] };
-      return [...(index > 0 ? [`Added Diagram ${index + 1}`] : []), ...diagramChanges(empty, diagram).map((line) => `${start}${line}`)];
+      return [...(index > 0 ? [`Added Diagram ${index + 1}${diagram.type ? `, for ${FOR[diagram.type]}` : ""}`] : []), ...diagramChanges(empty, diagram).map((line) => `${start}${line}`)];
     }),
   ];
   const short = lines.map((line) => (line.length > MAX_CHANGE_CHARS ? `${line.slice(0, MAX_CHANGE_CHARS - 1)}…` : line));

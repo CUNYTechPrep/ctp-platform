@@ -4,7 +4,7 @@
 
 import { firstTurn } from "./ai-log";
 import { lineInWords, whoSaid } from "./chat-file";
-import { drawWords, replyLines } from "./draw-replies";
+import { replyLines } from "./draw-replies";
 import { isTheirs, type ChatLine } from "./interview-state";
 import { chatKey, readChat } from "./kept-chat";
 import { drawChatKey, readDrawChats, type DrawMessage } from "./kept-draw-chat";
@@ -49,10 +49,9 @@ export type Turn = { who: string; theirs: boolean; text: string; /** What a copy
 /** Who said what, in order, in the words the homework page has. */
 export function turnsOf(log: KeptChatLog, system: boolean): Turn[] {
   if (log.kind === "interview") return log.lines.map((line) => ({ who: whoSaid(line), theirs: isTheirs(line.kind), text: lineInWords(line, system) }));
-  const words = drawWords(system);
   return log.messages.flatMap((message) => [
     { who: "You", theirs: true, text: message.text },
-    { who: "Reply", theirs: false, text: replyLines(message, words).join("\n") },
+    { who: "Reply", theirs: false, text: replyLines(message, system).join("\n") },
   ]);
 }
 

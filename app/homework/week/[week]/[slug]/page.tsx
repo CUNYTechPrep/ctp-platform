@@ -11,7 +11,7 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import { SharedNotice } from "@/components/homework/shared-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getRouter } from "@/lib/ai/classroom-router";
-import { allowedKinds } from "@/lib/homework/design-answers";
+import { ownType } from "@/lib/homework/diagram-types";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
 import { canStillChange, loadHelpers, loadProblem, progressOf } from "@/lib/homework/fellow";
@@ -52,6 +52,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       {problem.appMap && <AppMap map={problem.appMap} />}
     </div>
   );
+  const drawn = ownType(problem.diagrams);
   const besideAnswer = code !== null || problem.diagrams !== "NONE" || interview !== null;
   const answer = (
     <LatestAnswer
@@ -64,7 +65,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       updatedAt={work?.updatedAt.toISOString() ?? null}
       saveId={work?.saveId ?? null}
       mode={mode}
-      drawing={problem.diagrams === "NONE" ? null : { answers: work?.answers ?? [], kinds: allowedKinds(problem.diagrams) }}
+      drawing={drawn && { answers: work?.answers ?? [], type: drawn }}
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
       repo={problem.kind === "REPO"}

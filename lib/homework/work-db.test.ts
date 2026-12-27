@@ -255,7 +255,14 @@ describe("a design answer", () => {
     const at = await saved("ana", "vet-office", { expectedUpdatedAt: null, answers: [drawn(), { ...drawn(), title: "Second" }] });
     expect((await problem("ana", "vet-office", 2))!.work!.answers.map(({ title }) => title)).toEqual(["Cards", "Second"]);
     await saved("ana", "vet-office", { expectedUpdatedAt: at, answers: [{ ...drawn(), title: "Only" }] }, later(1));
-    expect((await problem("ana", "vet-office", 2))!.work!.answers).toEqual([{ ...drawn(), title: "Only" }]);
+    expect((await problem("ana", "vet-office", 2))!.work!.answers).toEqual([{ title: "Only", explanation: drawn().explanation, diagram: { ...drawn().diagram, type: "tables" } }]);
+  });
+
+  it("can have a diagram of the other type, which keeps it", async () => {
+    const server = { id: "a", position: { x: 0, y: 0 }, data: { label: "server", kind: "server" as const } };
+    const system = { title: "Another way", explanation: "", diagram: { type: "system" as const, nodes: [server], edges: [] } };
+    await saved("ana", "vet-office", { expectedUpdatedAt: null, answers: [drawn(), system] });
+    expect((await problem("ana", "vet-office", 2))!.work!.answers.map(({ diagram }) => diagram.type)).toEqual(["tables", "system"]);
   });
 
   it("takes only the pieces this exercise has, and only where one is drawn", async () => {
@@ -957,8 +964,8 @@ describe("describing a drawing", () => {
   const says = (json: object): RouterAnswer => ({ ok: true, json, tokensIn: 700, tokensOut: 60 });
   const pets = { do: "add_table", table: "pets", columns: ["name"], to: "", label: "", from_column: "", to_column: "" };
   const router = (...answers: RouterAnswer[]) => vi.fn<AskRouter>(async () => answers.shift()!);
-  const draw = async (ask: AskRouter, text = "a pets table with name", slug = "vet-office", now = BEFORE_DUE) =>
-    describeDrawing(db, { place: people.cy!.place, userId: people.cy!.id, itemId: await itemId(slug), now }, { text, diagram: { nodes: [], edges: [] }, earlier: [] }, ask);
+  const draw = async (ask: AskRouter, text = "a pets table with name", slug = "vet-office", now = BEFORE_DUE, type?: "tables" | "system") =>
+    describeDrawing(db, { place: people.cy!.place, userId: people.cy!.id, itemId: await itemId(slug), now }, { text, diagram: { ...(type && { type }), nodes: [], edges: [] }, earlier: [] }, ask);
 
   beforeEach(async () => {
     await db.drawingAsk.deleteMany({ where: { item: { cohortId } } });
@@ -978,6 +985,13 @@ describe("describing a drawing", () => {
     expect(await draw(ask, "a server", "photo-wall")).toMatchObject({ result: "ok", drawn: { changes: [{ do: "add_piece", table: "server", piece: "server" }] } });
     expect(ask.mock.calls[0]![0].reply.name).toBe("system_changes");
     expect(await draw(ask, "a server")).toMatchObject({ result: "ok", drawn: { changes: [], leftOut: true } });
+  });
+
+  it("goes by the diagram's own type, also on the other kind of exercise", async () => {
+    const [onTables, onSystem] = [router(says({ changes: [] })), router(says({ changes: [] }))];
+    await draw(onTables, "a server", "vet-office", BEFORE_DUE, "system");
+    await draw(onSystem, "a pets table", "photo-wall", BEFORE_DUE, "tables");
+    expect([onTables, onSystem].map((ask) => ask.mock.calls[0]![0].reply.name)).toEqual(["system_changes", "table_changes"]);
   });
 
   it("doesn't ask Haiku about the problem's own text", async () => {

@@ -37,7 +37,7 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
   const submission = item.submissions[0] ?? null;
   if ((submission?.updatedAt.toISOString() ?? null) !== expectedUpdatedAt && !isEarlierTry(submission?.saveId, saveId)) return { ok: false, reason: "stale" };
 
-  const work = toWork(submission);
+  const work = toWork(submission, item.diagrams);
   if (isUntouched(item, work, byLanguage(submission?.version.starters ?? []))) return { ok: false, reason: "empty" };
   const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work.claims) : item.kind === "REPO" ? unfinishedLink(work.body) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
   if (unfinished) return { ok: false, reason: "unfinished", message: unfinished };

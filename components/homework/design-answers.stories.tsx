@@ -22,7 +22,7 @@ const answer: DesignAnswer = {
 const meta = {
   title: "Homework/DesignAnswer",
   component: DesignAnswerEditor,
-  args: { initial: [], kinds: ["table"], onChange },
+  args: { initial: [], type: "tables", onChange },
   beforeEach: () => {
     onChange.mockReset();
   },
@@ -30,6 +30,11 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+async function add(canvas: ReturnType<typeof within>, type: RegExp) {
+  await userEvent.click(canvas.getByRole("button", { name: "Add another diagram" }));
+  await userEvent.click(await within(document.body).findByRole("menuitem", { name: type }));
+}
 
 export const Empty: Story = {
   parameters: { about: "Nothing drawn yet. Give it a title, and add a table under Palette." },
@@ -44,22 +49,42 @@ export const Empty: Story = {
 };
 
 export const TwoDiagrams: Story = {
-  parameters: { about: "One drawing. Press Add another diagram for the next one, up to five. Each has its own tab." },
+  parameters: { about: "One drawing. Press Add another diagram and pick Tables or System for the next one, up to five. Each has its own tab." },
   args: { initial: [answer] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Add another diagram" }));
+    await add(canvas, /^System/);
     // The new one opens.
-    await expect(canvas.getByRole("tab", { name: /^Diagram 2/ })).toHaveAttribute("aria-selected", "true");
+    await expect(await canvas.findByRole("tab", { name: /^Diagram 2/ })).toHaveAttribute("aria-selected", "true");
     await expect(canvas.getAllByLabelText("Title").filter((box) => box.checkVisibility())).toHaveLength(1);
     await userEvent.keyboard("{Tab}");
     canvas.getByRole("tab", { name: /^Diagram 2/ }).focus();
     await userEvent.keyboard("{ArrowLeft}");
-    await expect(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title}` })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Tables)` })).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{ArrowRight}");
-    await expect(onChange.mock.lastCall![0]).toHaveLength(2);
+    await expect(onChange.mock.lastCall![0].map(({ diagram }) => diagram.type)).toEqual(["tables", "system"]);
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 2" }));
-    await expect(onChange.mock.lastCall![0]).toEqual([answer]);
+    await expect(onChange.mock.lastCall![0]).toEqual([{ ...answer, diagram: { ...answer.diagram, type: "tables" } }]);
+  },
+};
+
+/** Any exercise can have both types. The pieces under Palette go by the diagram, and an empty one can still change. */
+export const PickingAType: Story = {
+  parameters: { about: "A diagram without anything in it can still become the other type. After that, Add another diagram has both." },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Add a table")).toBeVisible();
+    await userEvent.click(canvas.getByRole("combobox", { name: "Type" }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: "System" }));
+    await expect(onChange.mock.lastCall![0]).toMatchObject([{ diagram: { type: "system", nodes: [] } }]);
+    // The list is closed for good a moment later.
+    await waitFor(() => expect(getComputedStyle(document.body).pointerEvents).not.toBe("none"));
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Name" }), "photo box");
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(onChange.mock.lastCall![0]).toMatchObject([{ diagram: { type: "system", nodes: [{ data: { kind: "box" } }] } }]));
+    // With something in it, the type stays.
+    await expect(canvas.queryByRole("combobox", { name: "Type" })).toBeNull();
+    await expect(canvas.getByText("System")).toBeVisible();
   },
 };
 
@@ -79,14 +104,14 @@ export const KeepsTheChats: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("a pets table")).toBeVisible();
-    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 2: Another way" }));
-    const second = within(canvas.getByRole("tabpanel", { name: "Diagram 2: Another way" }));
+    await userEvent.click(canvas.getByRole("tab", { name: /^Diagram 2: Another way/ }));
+    const second = within(canvas.getByRole("tabpanel", { name: /^Diagram 2: Another way/ }));
     await expect(await second.findByText("a vets table")).toBeVisible();
     await userEvent.type(second.getByLabelText("What to draw"), "a visits table{Enter}");
     await waitFor(() => expect(keptTexts()).toEqual([["a pets table"], ["a vets table", "a visits table"]]));
 
     // Without the first drawing, the other one is the first, and its chat goes along.
-    await userEvent.click(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title}` }));
+    await userEvent.click(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Tables)` }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
     await waitFor(() => expect(keptTexts()).toEqual([["a vets table", "a visits table"]]));
     await expect(canvas.getByText("a vets table")).toBeVisible();
@@ -121,10 +146,11 @@ export const BrowserRefuses: Story = {
 
 export const ToRead: Story = {
   parameters: { about: "What a TA sees. Nothing in it can be changed." },
-  render: () => <DesignAnswerView answers={[answer]} />,
+  render: () => <DesignAnswerView answers={[{ ...answer, diagram: { ...answer.diagram, type: "tables" } }]} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("pets to people: belongs to")).toBeInTheDocument();
+    await expect(canvas.getByText("Tables")).toBeVisible();
     await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1));
   },
 };
