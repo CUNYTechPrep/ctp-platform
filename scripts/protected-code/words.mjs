@@ -5,7 +5,9 @@ const PARTS = [
   { title: "Checks it takes out or changes", kinds: ["check", "early"] },
   { title: "Routes and pages with no check of who's asking", kinds: ["open"] },
   { title: "Protected code it starts to use", kinds: ["use", "address"] },
-  { title: "Tables with private data, or that only some code may change", kinds: ["table"] },
+  { title: "Functions that pass protected code on. A new call of one needs a review too, until the list has it as open", kinds: ["wrapper"] },
+  { title: "Tables and fields with private data, or that only some code may change", kinds: ["table"] },
+  { title: "Marks it takes off in the schema", kinds: ["mark"] },
   { title: "Things that go around the list", kinds: ["around"] },
   { title: "Protected files it changes", kinds: ["file"] },
 ];
@@ -20,10 +22,12 @@ export const code = (text, most = 120) => {
 /** Undoes the spaces that textOf() puts between the pieces of code. */
 const tidy = (text) => text.replace(/ ?\. ?/g, ".").replace(/ \?\.\s?/g, "?.").replace(/ ([,;)\]])/g, "$1").replace(/([([!]) /g, "$1").replace(/(\w) \(/g, "$1(").replace(/\b(if|return|await)\(/g, "$1 (");
 
+const CHANGES_SCHEMA = /\b(create|alter|drop|truncate|grant|revoke)\s+(or\s+replace\s+|unique\s+|materialized\s+)*(table|index|view|type|schema|policy|trigger|function|role|database|extension|sequence|column|select|insert|update|delete|all|usage)\b/i;
 const AROUND = {
   settings: ({ what }) => `reads settings and secrets through ${code(what)}, and not with the helpers in ${code("lib/")}`,
+  sends: ({ text }) => `sends a message itself: ${code(tidy(text))}`,
   outside: ({ text }) => `calls an address that isn't one of our own, or isn't written out: ${code(tidy(text))}`,
-  sql: ({ text }) => `runs its own SQL: ${code(tidy(text))}`,
+  sql: ({ text }) => `runs its own SQL${CHANGES_SCHEMA.test(text) ? ", which changes the database's schema" : ""}: ${code(tidy(text))}`,
   text: ({ text }) => `runs text as code: ${code(tidy(text))}`,
   html: ({ text }) => `puts HTML or a script on the page by hand: ${code(tidy(text))}`,
   machine: ({ what }) => `uses ${code(what)}, which can reach files, programs or the network`,
@@ -38,7 +42,9 @@ const AROUND = {
 };
 const SAID = {
   file: () => "",
-  use: ({ what, from, changed }) => `${changed ? "changes how it uses" : "uses"} ${what === "*" ? "everything" : code(what)} from ${code(from)}`,
+  use: ({ what, from, changed, through }) => `${changed ? "changes how it uses" : "uses"} ${what === "*" ? "everything" : code(what)} from ${code(from)}${through ? `, which reaches ${code(through)}` : ""}`,
+  wrapper: ({ name, through, changed }) => `${changed ? "changes what" : "adds"} ${code(name)}${changed ? " does" : ""}, which reaches ${code(through)}`,
+  mark: ({ what, was, now }) => `${code(what)} was ${code(was)}, and now ${now ? code(now) : "has no mark"}`,
   address: ({ what }) => `calls ${code(what)}`,
   table: ({ what, access, changed }) => `${access === "read" ? "reads" : "changes"} ${code(what)}${changed ? " in another way" : ""}`,
   check: ({ was, now, name }) => (now === null ? `no longer asks ${code(tidy(was))}${was.includes(name) ? "" : ` (from ${code(name)})`}` : `asked ${code(tidy(was))}, and now ${code(tidy(now))}`),

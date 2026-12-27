@@ -2,6 +2,7 @@
 // findings (docs/protected-code.md). It reads and compares, and never runs anything.
 
 import { load } from "./program.mjs";
+import { marksOf, marksTakenOff, readTables, SCHEMA } from "./tables.mjs";
 import { scan } from "./uses.mjs";
 
 const PLAIN_PUBLIC = /\.(avif|gif|ico|jpe?g|json|mp4|pdf|png|txt|webm|webp|woff2?)$/i;
@@ -45,15 +46,24 @@ function without(items, others, keyOf) {
  * @param base, head Maps from a path to its text.
  * @param changes One for each changed file: `path` now, `from` before (null for none), `mode` now.
  * @param owners What readOwners() makes of main's CODEOWNERS.
+ * @param schema Main's schema, which has the marks.
  */
-export function compare(ts, { base, head, changes, owners }) {
+export function compare(ts, { base, head, changes, owners, schema = base.get(SCHEMA) ?? "" }) {
   const findings = changes.flatMap((change) => fileFindings(change, owners));
   if (base.size === 0 && head.size === 0) return findings;
-  const [was, is] = [base, head].map((files) => scan(ts, load(ts, files), owners));
+  const [mine, theirs] = [base, head].map((files) => readTables(files.get(SCHEMA) ?? ""));
+  const marks = marksOf(readTables(schema), theirs);
+  for (const mark of marksTakenOff(mine, theirs)) findings.push({ kind: "mark", path: SCHEMA, ...mark });
 
   const renamed = new Map(changes.filter(({ path, from }) => path && from && path !== from).map(({ path, from }) => [from, path]));
   const now = (path) => renamed.get(path) ?? path;
-  for (const each of [...was.uses, ...was.checks, ...was.entries]) each.path = now(each.path);
+  const before = new Map([...renamed].map(([from, path]) => [path, from]));
+  const is = scan(ts, load(ts, head), owners, marks);
+  // Code that already called a function isn't new when that function only now reaches something protected.
+  const known = new Set(is.wrappers.map(({ path, name }) => `${before.get(path) ?? path} ${name}`));
+  const was = scan(ts, load(ts, base), owners, marks, known);
+  for (const each of [...was.uses, ...was.checks, ...was.entries, ...was.wrappers]) each.path = now(each.path);
+  for (const use of was.uses) if (use.through !== undefined) use.from = now(use.from);
 
   const useKey = ({ path, kind, how, what, from, access, text }) => [path, kind, how, what, from, access, text].join("\0");
   const thingKey = ({ path, kind, how, what, from, access }) => [path, kind, how, what, from, access].join("\0");
@@ -64,6 +74,15 @@ export function compare(ts, { base, head, changes, owners }) {
     if (seen.has(key)) continue;
     seen.add(key);
     findings.push({ ...use, changed: gone.has(thingKey(use)) });
+  }
+
+  const wrapped = new Map(was.wrappers.map((each) => [`${each.path} ${each.name}`, each.text]));
+  const touched = new Set(changes.map(({ path }) => path));
+  for (const { path, name, line, through, text } of is.wrappers) {
+    if (!touched.has(path)) continue;
+    const old = wrapped.get(`${path} ${name}`);
+    // When a line of it is in the list already, that says it.
+    if (old === undefined || (old !== text && !findings.some((each) => each.path === path))) findings.push({ kind: "wrapper", path, line, name, through, changed: old !== undefined });
   }
 
   const checkKey = ({ path, name, text }) => [path, name, text].join("\0");

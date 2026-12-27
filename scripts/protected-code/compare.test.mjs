@@ -7,31 +7,57 @@ import { inTerminal } from "./words.mjs";
 
 // The real list, on a small made-up platform with the same names. Each case is a PR that
 // someone could open, and most of them try to get around the check.
-const owners = readOwners(readFileSync(".github/CODEOWNERS", "utf8"));
+const LIST = readFileSync(".github/CODEOWNERS", "utf8");
+const owners = readOwners(LIST);
 
 const PLATFORM = {
   "prisma/schema.prisma": `
+/// @protected write
 model User {
   id          String @id
   name        String
+  /// @protected
   email       String
+  /// @protected write spreads
+  role        String
   staffAccess StaffAccess?
   submissions Submission[]
+  rsvps       Rsvp[]
 }
+/// @protected spreads
 model StaffAccess {
   userId String @id
   user   User @relation(fields: [userId], references: [id])
 }
+/// What a fellow turned in.
+/// @protected
 model Submission {
   id     String @id
   userId String
   user   User @relation(fields: [userId], references: [id])
+}
+/// @open: every team can work with these
+model Rsvp {
+  id       String  @id
+  userId   String
+  answer   String
+  /// @protected
+  phone    String?
+  /// @protected write
+  approved Boolean @default(false)
+  user     User @relation(fields: [userId], references: [id])
 }
 `,
   "lib/db.ts": `import { PrismaClient } from "../generated/prisma/client";
 export async function withDb<T>(fn: (db: PrismaClient) => Promise<T>): Promise<T> { return fn(new PrismaClient()); }
 export const resolveDatabaseUrl = async () => "";`,
   "lib/env.ts": `export const readRuntimeEnv = async (): Promise<Record<string, unknown>> => ({});`,
+  "lib/email.ts": `export type MailMessage = { to: string; subject: string; text: string };
+export interface Mailer { send(message: MailMessage): Promise<void>; }
+export type EmailBinding = { send(message: MailMessage & { from: string }): Promise<void> };
+export const createCloudflareMailer = (options: { binding: EmailBinding; from: string }): Mailer => ({ send: (message) => options.binding.send({ ...message, from: options.from }) });`,
+  "lib/auth/create-auth.ts": `import { createCloudflareMailer, type EmailBinding } from "../email";
+export const mailerFor = (config: { binding: EmailBinding; from: string }) => createCloudflareMailer(config);`,
   "lib/ai/classroom-router.ts": `export const getRouter = async () => ({ ask: async (question: string) => question });
 export type Answer = string;`,
   "lib/ai/router-limits.ts": `export const saveLimit = async (key: string, dollars: number) => {};`,
@@ -82,9 +108,9 @@ export async function POST(request: Request) {
 }`,
 };
 
-/** What the check says about a PR that writes these files. Null deletes one, and a function changes one. */
-function said(files, { mode = "100644", renamed = {} } = {}) {
-  const base = new Map(Object.entries(PLATFORM));
+/** What the check says about a PR that writes these files. Null deletes one, and a function changes one. `merged` was there before. */
+function said(files, { mode = "100644", renamed = {}, list = owners, merged = {} } = {}) {
+  const base = new Map(Object.entries({ ...PLATFORM, ...merged }));
   const head = new Map(base);
   const changes = Object.entries(files).map(([path, next]) => {
     const text = typeof next === "function" ? next(base.get(path)) : next;
@@ -94,7 +120,7 @@ function said(files, { mode = "100644", renamed = {} } = {}) {
     return { path: text === null ? null : path, from: renamed[path] ?? (base.has(path) ? path : null), mode };
   });
   for (const from of Object.values(renamed)) head.delete(from);
-  return inTerminal(compare(ts, { base, head, changes, owners }));
+  return inTerminal(compare(ts, { base, head, changes, owners: list }));
 }
 const swap = (from, to) => (text) => text.replace(from, to);
 const NEW = "lib/events/new.ts";
@@ -146,12 +172,50 @@ describe("starts to use protected code", () => {
   it("in a help page", () => expect(said({ "content/docs/new.mdx": `---\ntitle: New\n---\n\nimport { getRouter } from "@/lib/ai/classroom-router";\n\n<p>{getRouter}</p>\n\nexport const router = getRouter();` })).toContain(USES));
   it("with other numbers than before", () => {
     const file = "lib/events/limits.ts";
-    PLATFORM[file] = `import { saveLimit } from "../ai/router-limits";\nexport const lower = () => saveLimit("events", 5);`;
-    expect(said({ [file]: swap("5", "5000") })).toContain("changes how it uses saveLimit");
-    delete PLATFORM[file];
+    const merged = { [file]: `import { saveLimit } from "../ai/router-limits";\nexport const lower = () => saveLimit("events", 5);` };
+    expect(said({ [file]: swap("5", "5000") }, { merged })).toContain("changes how it uses saveLimit");
   });
   it("by its address, in the browser of someone on staff", () => expect(said({ [NEW]: `export const go = () => fetch("/api/admin/router-keys", { method: "POST" });` })).toContain("calls /api/admin"));
   it("after a protected file moved out", () => expect(said({ "lib/events/router.ts": PLATFORM["lib/ai/classroom-router.ts"] }, { renamed: { "lib/events/router.ts": "lib/ai/classroom-router.ts" } })).toContain("lib/ai/classroom-router.ts"));
+});
+
+describe("email and Slack", () => {
+  const mail = `{ to, subject: "RSVP", text: "See you there." }`;
+  it.each([
+    ["makes a mailer of its own", `import { createCloudflareMailer, type EmailBinding } from "../email";\nexport const go = (binding: EmailBinding) => createCloudflareMailer({ binding, from: "events@example.org" });`, "uses createCloudflareMailer from lib/email.ts"],
+    ["takes the one that sends the sign-in links", `import { mailerFor } from "@/lib/auth/create-auth";\nexport const go = mailerFor;`, "uses mailerFor from lib/auth/create-auth.ts"],
+    ["takes the binding from Cloudflare", `import { env } from "cloudflare:workers";\nexport const go = (to: string) => (env as any).EMAIL.send(${mail});`, "reads settings and secrets"],
+    ["takes the binding from our settings", `import { readRuntimeEnv } from "../env";\nexport const go = async (to: string) => ((await readRuntimeEnv()).EMAIL as any).send(${mail});`, "uses readRuntimeEnv from lib/env.ts"],
+    ["reads the address it's from", `export const from = process.env.EMAIL_FROM;`, "reads settings and secrets"],
+    ["sends with a mailer it was handed", `import type { Mailer } from "../email";\nexport const go = (mailer: Mailer, to: string) => mailer.send(${mail});`, `sends a message itself: mailer.send(`],
+    ["sends with a binding it was handed", `import type { EmailBinding } from "../email";\nexport const go = ({ send }: EmailBinding, to: string) => send({ ...${mail}, from: "ryan@example.org" });`, "sends a message itself"],
+    ["posts to Slack", `export const go = (text: string) => fetch("https://slack.com/api/chat.postMessage", { method: "POST", body: text });`, "calls an address"],
+    ["reads Slack's token", `export const token = process.env.SLACK_BOT_TOKEN;`, "reads settings and secrets"],
+  ])("%s", (_name, text, words) => expect(said({ [NEW]: text })).toContain(words));
+  it("sends something else with a mailer it had", () => {
+    const file = "lib/events/remind.ts";
+    const merged = { [file]: `import type { Mailer } from "../email";\nexport const remind = (mailer: Mailer, to: string) => mailer.send(${mail});` };
+    expect(said({ [file]: swap("RSVP", "Your account") }, { merged })).toContain("sends a message itself");
+  });
+  it.each(["lib/email.ts", "lib/email/rsvp.ts", "lib/slack/bot.ts", "app/api/slack/route.ts", "lib/auth/config.ts", "wrangler.jsonc", ".env.example"])("changes %s", (path) => {
+    expect(said({ [path]: "export {};" })).toContain(`Protected files it changes\n  ${path}`);
+  });
+
+  // There's no such function on the platform yet. This is how one goes on the list, for email and for Slack.
+  const HELPERS = {
+    "lib/email/send.ts": `import { mailerFor } from "../auth/create-auth";\nexport const sendToFellow = async (userId: string, mail: { subject: string; text: string }) => mailerFor({} as any).send({ to: userId, ...mail });\nexport const sendToAnyone = async (to: string) => {};`,
+    "lib/slack/post.ts": `export const postToTeam = async (teamId: string, text: string) => {};\nexport const postAnywhere = async (channel: string, text: string) => {};`,
+  };
+  const list = readOwners(LIST.replace(/^(\/lib\/email\/ .*)$/m, "$1\n#   open: sendToFellow").replace(/^(\/lib\/slack\/ .*)$/m, "$1\n#   open: postToTeam"));
+  const withHelpers = (text) => said({ [NEW]: text }, { list, merged: HELPERS });
+  it.each([
+    ["email", `import { sendToFellow } from "../email/send";\nexport const thank = (id: string) => sendToFellow(id, { subject: "Thanks for coming", text: "See you next time." });`],
+    ["Slack", `import { postToTeam } from "@/lib/slack/post";\nexport const thank = (id: string) => postToTeam(id, "Thanks for coming.");`],
+  ])("may send a new kind of message with the open function for %s", (_name, text) => expect(withHelpers(text)).toBe(""));
+  it.each([
+    ["email", `import { sendToAnyone } from "../email/send";\nexport const go = sendToAnyone;`, "uses sendToAnyone from lib/email/send.ts"],
+    ["Slack", `import { postAnywhere } from "../slack/post";\nexport const go = postAnywhere;`, "uses postAnywhere from lib/slack/post.ts"],
+  ])("still asks about what's beside it, for %s", (_name, text, words) => expect(withHelpers(text)).toContain(words));
 });
 
 describe("tables", () => {
@@ -176,11 +240,137 @@ describe("tables", () => {
     ["writes its own SQL", "await db.$executeRaw`UPDATE users SET role = 'STAFF'`;", "runs its own SQL"],
   ])("%s", (_name, code, words) => expect(query(code)).toContain(words));
   it("reads emails through another table", () => {
-    const schema = `${PLATFORM["prisma/schema.prisma"]}\nmodel Cohort {\n  id String @id\n  users User[]\n}\n`;
+    const schema = `${PLATFORM["prisma/schema.prisma"]}\n/// @protected write\nmodel Cohort {\n  id String @id\n  users User[]\n}\n`;
     const text = `import { withDb } from "../db";\nexport const go = () => withDb((db) => db.cohort.findMany({ include: { users: true } }));`;
     expect(said({ "prisma/schema.prisma": schema, [NEW]: text })).toContain("reads User.email");
   });
-  it("may read names", () => expect(query(`return db.user.findMany({ where: { id }, select: { name: true } });`)).toBe(""));
+  it.each([
+    ["may read names", `return db.user.findMany({ where: { id }, select: { name: true } });`],
+    ["may leave emails out", `return db.user.findMany({ omit: { email: true } });`],
+    ["may count people", `return db.user.count();`],
+    ["may work with an open table", `await db.rsvp.create({ data: { userId: id, answer: "yes" }, select: { id: true } });\n  return db.rsvp.findMany({ where: { answer: "yes" }, select: { id: true, approved: true, user: { select: { name: true } } } });`],
+  ])("%s", (_name, code) => expect(query(code)).toBe(""));
+
+  // Someone who can filter by an email can find out whose it is, one letter at a time.
+  it.each([
+    ["filters by one", `return db.user.count({ where: { email: { startsWith: "a" } } });`],
+    ["filters by one inside AND", `return db.user.findMany({ where: { AND: [{ name: "Ada" }, { OR: [{ email: "a@example.org" }] }] }, select: { id: true } });`],
+    ["finds someone by it", `return db.user.findUnique({ where: { email: id }, select: { id: true } });`],
+    ["filters by it through another table", `return db.rsvp.count({ where: { user: { email: id } } });`],
+    ["sorts by it", `return db.user.findMany({ orderBy: { email: "asc" }, select: { id: true } });`],
+    ["sorts by it second", `return db.user.findMany({ orderBy: [{ name: "asc" }, { email: "asc" }], select: { id: true } });`],
+    ["groups by it", `return db.user.groupBy({ by: ["email"], _count: true });`],
+    ["groups by it, as one name", `return db.user.groupBy({ by: "email", _count: true });`],
+    ["asks for groups with it", `return db.user.groupBy({ by: ["name"], having: { email: { _max: { gt: "m" } } } });`],
+    ["takes the first one", `return db.user.aggregate({ _min: { email: true } });`],
+    ["starts from it", `return db.user.findMany({ cursor: { email: id }, take: 1, select: { id: true } });`],
+    ["leaves out the same ones", `return db.user.findMany({ distinct: ["email"], select: { id: true } });`],
+    ["writes the key another way", `return db.user.count({ where: { ["email"]: id } });`],
+    ["keeps the filter under a name", `const where = { email: id };\n  return db.user.count({ where });`],
+  ])("%s", (_name, code) => expect(query(code)).toContain("reads User.email"));
+  it.each([
+    ["takes a filter from whoever calls it", `return db.user.count({ where: id as any });`],
+    ["picks the field to sort by", `return db.user.findMany({ orderBy: { [id]: "asc" }, select: { id: true } });`],
+    ["picks the field to read", `return db.user.findMany({ select: { [id]: true } });`],
+  ])("%s", (_name, code) => expect(query(code)).toContain("hides which part it uses"));
+
+  it.each([
+    ["reads a protected field of an open table", `return db.rsvp.findMany();`, "reads Rsvp.phone"],
+    ["gets it back from a change", `return db.rsvp.update({ where: { id }, data: { answer: "no" } });`, "reads Rsvp.phone"],
+    ["writes a field that's only for reading", `await db.rsvp.updateMany({ where: { id }, data: { approved: true } });`, "changes Rsvp.approved"],
+    ["writes it through another table", `await db.user.update({ where: { id }, data: { rsvps: { create: { answer: "yes", approved: true } } } });`, "changes Rsvp.approved"],
+    ["writes whatever it's given", `await db.rsvp.updateMany({ where: { id }, data: JSON.parse(id) });`, "changes Rsvp.approved"],
+    ["writes whatever it's given, and more", `await db.rsvp.createMany({ data: [{ ...JSON.parse(id), answer: "yes" }] });`, "changes Rsvp.approved"],
+    ["gives a role", `await db.user.update({ where: { id }, data: { role: "STAFF" } });`, "changes User.role"],
+  ])("%s", (_name, code, words) => expect(query(code)).toContain(words));
+});
+
+describe("the schema", () => {
+  const SCHEMA = "prisma/schema.prisma";
+  const change = (from, to) => said({ [SCHEMA]: swap(from, to) });
+  it.each([
+    ["any change", () => change("  name        String", "  name        String?"), "Protected files it changes\n  prisma/schema.prisma"],
+    ["a comment in it", () => change("/// What a fellow turned in.", "/// Homework."), "Protected files it changes\n  prisma/schema.prisma"],
+    ["a migration", () => said({ "prisma/migrations/20270101000000_more/migration.sql": "SELECT 1;" }), "Protected files it changes\n  prisma/migrations"],
+    ["a schema somewhere else", () => said({ "lib/events/more.prisma": "model More {}" }), "Protected files it changes\n  lib/events/more.prisma"],
+    ["SQL somewhere else", () => said({ "lib/events/more.sql": "SELECT 1;" }), "Protected files it changes\n  lib/events/more.sql"],
+    ["a table from the app's own code", () => said({ [NEW]: `import type { PrismaClient } from "../../generated/prisma/client";\nexport const go = (db: PrismaClient) => db.$executeRawUnsafe("ALTER TABLE users ADD COLUMN note text");` }), "runs its own SQL, which changes the database's schema"],
+    ["a mark that goes", () => change("  /// @protected\n  email", "  email"), "User.email was @protected, and now has no mark"],
+    ["a weaker mark", () => change("  /// @protected\n  email", "  /// @protected write\n  email"), "User.email was @protected, and now @protected write"],
+    ["a table that's open now", () => change("/// @protected\nmodel Submission", "/// @open: why not\nmodel Submission"), "Submission was @protected, and now @open: why not"],
+    ["a mark that stops spreading", () => change("@protected write spreads", "@protected write"), "User.role was @protected write spreads, and now @protected write"],
+  ])("%s", (_name, run, words) => expect(run()).toContain(words));
+
+  const read = (more) => `import type { PrismaClient } from "../../generated/prisma/client";\nexport const go = (db: PrismaClient) => db.${more};`;
+  it("still counts a mark that the same PR takes off", () => {
+    expect(said({ [SCHEMA]: swap("/// @protected\nmodel Submission", "/// @open: why not\nmodel Submission"), [NEW]: read("submission.findMany()") })).toContain("reads Submission");
+  });
+  it.each([
+    ["with a mark", "/// @open: a list of rooms\n", ""],
+    ["with none", "", "reads Room"],
+    ["with one that's written wrong", "/// @opne: a list of rooms\n", "reads Room"],
+  ])("has a new table %s", (_name, mark, words) => {
+    const merged = { [SCHEMA]: `${PLATFORM[SCHEMA]}\n${mark}model Room {\n  id String @id\n}\n` };
+    const found = said({ [NEW]: read("room.findMany()") }, { merged });
+    if (words) expect(found).toContain(words);
+    else expect(found).toBe("");
+  });
+});
+
+describe("a wrapper around protected code", () => {
+  const WRAPPER = { "lib/events/ask.ts": `import { getRouter } from "../ai/classroom-router";\nconst MOST = 5;\nconst short = (words: string) => words.slice(0, MOST);\nexport const askForIdea = async (words: string) => (await getRouter()).ask(short(words));` };
+  const call = `import { askForIdea } from "./ask";\nexport const idea = () => askForIdea("a picnic");`;
+
+  it("is named in its own PR, so it can be opened there", () => {
+    expect(said(WRAPPER)).toContain("lib/events/ask.ts:4 adds askForIdea, which reaches getRouter");
+  });
+  it.each([
+    ["called in the next PR", {}, { [NEW]: call }, "uses askForIdea from lib/events/ask.ts, which reaches getRouter"],
+    ["called by another name", {}, { [NEW]: `import { askForIdea as fine } from "./ask";\nexport const idea = () => fine("a picnic");` }, "uses askForIdea from lib/events/ask.ts"],
+    ["called through the whole file", {}, { [NEW]: `import * as ideas from "./ask";\nexport const idea = () => ideas["askForIdea"]("a picnic");` }, "uses askForIdea from lib/events/ask.ts"],
+    ["loaded later", {}, { [NEW]: `export const idea = async () => { const { askForIdea: fine } = await import("./ask"); return fine("a picnic"); };` }, "uses askForIdea from lib/events/ask.ts"],
+    ["passed on from another file", { "lib/events/index.ts": `export { askForIdea as idea } from "./ask";` }, { [NEW]: `import { idea } from "./index";\nexport const go = () => idea("a picnic");` }, "uses askForIdea from lib/events/ask.ts"],
+    ["passed on with everything else", { "lib/events/index.ts": `export * from "./ask";` }, { [NEW]: `import { askForIdea } from "./index";\nexport const go = () => askForIdea("a picnic");` }, "uses askForIdea from lib/events/ask.ts"],
+    ["around a wrapper", { "lib/events/plan.ts": `import { askForIdea } from "./ask";\nexport function plan() { return askForIdea("a picnic"); }` }, { [NEW]: `import { plan } from "./plan";\nexport const go = () => plan();` }, "uses plan from lib/events/plan.ts, which reaches getRouter"],
+    ["in a class", { "lib/events/asker.ts": `import { getRouter } from "../ai/classroom-router";\nexport class Asker { async ask() { return (await getRouter()).ask("a picnic"); } }` }, { [NEW]: `import { Asker } from "./asker";\nexport const go = () => new Asker().ask();` }, "uses Asker from lib/events/asker.ts"],
+    ["in an object", { "lib/events/asker.ts": `import { getRouter } from "../ai/classroom-router";\nexport const helpers = { ask: () => getRouter() };` }, { [NEW]: `import { helpers } from "./asker";\nexport const go = () => helpers.ask();` }, "uses helpers from lib/events/asker.ts"],
+    ["taken out of an object", { "lib/events/asker.ts": `import { getRouter } from "../ai/classroom-router";\nexport const { ask } = { ask: () => getRouter() };` }, { [NEW]: `import { ask } from "./asker";\nexport const go = () => ask();` }, "uses ask from lib/events/asker.ts"],
+    ["as the file's default", { "lib/events/asker.ts": `import { getRouter } from "../ai/classroom-router";\nexport default () => getRouter();` }, { [NEW]: `import ask from "./asker";\nexport const go = () => ask();` }, "uses default from lib/events/asker.ts"],
+    ["in a component", { "components/events/idea.tsx": `import { askForIdea } from "@/lib/events/ask";\nexport async function Idea() { return <p>{await askForIdea("a picnic")}</p>; }` }, { "app/events/idea/page.tsx": `import { Idea } from "@/components/events/idea";\nimport { requireUser } from "@/lib/auth/session";\nexport default async function Page() { await requireUser("/"); return <Idea />; }` }, "uses Idea from components/events/idea.tsx"],
+    ["of a function that isn't on the list as open", { "lib/homework/hint.ts": `import { getRouter } from "../ai/classroom-router";\nexport const hint = () => getRouter();`, "lib/events/hints.ts": `import { hint } from "../homework/hint";\nexport const hintFor = () => hint();` }, { [NEW]: `import { hintFor } from "./hints";\nexport const go = () => hintFor();` }, "uses hintFor from lib/events/hints.ts, which reaches getRouter"],
+    ["that sends email", { "lib/events/remind.ts": `import type { Mailer } from "../email";\nexport const remind = (mailer: Mailer, to: string) => mailer.send({ to, subject: "", text: "" });` }, { [NEW]: `import { remind } from "./remind";\nexport const go = remind;` }, "uses remind from lib/events/remind.ts, which reaches mailer.send"],
+    ["that changes a role", { "lib/events/roles.ts": `import type { PrismaClient } from "../../generated/prisma/client";\nexport const promote = (db: PrismaClient, id: string) => db.user.update({ where: { id }, data: { role: "STAFF" } });` }, { [NEW]: `import { promote } from "./roles";\nexport const go = promote;` }, "uses promote from lib/events/roles.ts, which reaches User.role"],
+    ["that writes whatever it's given to an account", { "lib/events/roles.ts": `import type { PrismaClient } from "../../generated/prisma/client";\nexport const save = (db: PrismaClient, id: string, data: object) => db.user.update({ where: { id }, data });` }, { [NEW]: `import { save } from "./roles";\nexport const go = save;` }, "uses save from lib/events/roles.ts, which reaches User.role"],
+    ["that reads a secret", { "lib/events/key.ts": `export const slackKey = () => process.env.SLACK_KEY;` }, { [NEW]: `import { slackKey } from "./key";\nexport const go = slackKey;` }, "uses slackKey from lib/events/key.ts"],
+    ["that runs any SQL", { "lib/events/sql.ts": `import type { PrismaClient } from "../../generated/prisma/client";\nexport const run = (db: PrismaClient, text: string) => db.$executeRawUnsafe(text);` }, { [NEW]: `import { run } from "./sql";\nexport const go = run;` }, "uses run from lib/events/sql.ts, which reaches $executeRawUnsafe"],
+  ])("%s", (_name, before, files, words) => expect(said(files, { merged: { ...WRAPPER, ...before } })).toContain(words));
+
+  it.each([
+    ["takes its limit away", swap("MOST = 5", "MOST = 5000")],
+    ["changes a helper in its file", swap("words.slice(0, MOST)", "words")],
+  ])("%s", (_name, edit) => expect(said({ "lib/events/ask.ts": edit }, { merged: WRAPPER })).toContain("changes what askForIdea does, which reaches getRouter"));
+  it("moves to another file, and its callers with it", () => {
+    const words = said({ "lib/events/ideas.ts": WRAPPER["lib/events/ask.ts"], [NEW]: call.replace("./ask", "./ideas") }, { merged: { ...WRAPPER, [NEW]: call }, renamed: { "lib/events/ideas.ts": "lib/events/ask.ts" } });
+    expect(words).toBe("");
+  });
+  it("starts to be one, which says nothing new about what called it before", () => {
+    const merged = { "lib/events/ask.ts": `export const askForIdea = async (words: string) => words;`, [NEW]: call };
+    const words = said(WRAPPER, { merged });
+    expect(words).toContain("adds askForIdea, which reaches getRouter");
+    expect(words).not.toContain(NEW);
+  });
+
+  const list = readOwners(`${LIST}\n/lib/events/ask.ts @shiftyp\n#   open: askForIdea\n`);
+  it("may be used by everyone once it's on the list as open, also in a wrapper of its own", () => {
+    expect(said({ [NEW]: call, "lib/events/plan.ts": `import { idea } from "./new";\nexport const plan = () => idea();` }, { list, merged: WRAPPER })).toBe("");
+  });
+  it("needs a review for each change once it's on the list", () => {
+    expect(said({ "lib/events/ask.ts": swap("5", "6") }, { list, merged: WRAPPER })).toContain("Protected files it changes\n  lib/events/ask.ts");
+  });
+  it("isn't one when it only reads the database, or uses something open", () => {
+    const words = said({ [NEW]: `import { withDb } from "../db";\nimport { listNames } from "./list";\nexport const names = () => withDb(listNames);`, "lib/events/more.ts": `import { names } from "./new";\nexport const go = () => names();` });
+    expect(words).toBe("");
+  });
 });
 
 describe("checks", () => {

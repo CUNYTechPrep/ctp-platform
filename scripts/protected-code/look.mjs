@@ -11,6 +11,7 @@ import { compare } from "./compare.mjs";
 import { gitReader } from "./git.mjs";
 import { githubClient } from "./github.mjs";
 import { readOwners } from "./owners.mjs";
+import { SCHEMA } from "./tables.mjs";
 
 const { PULL, SHA, GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_API_URL: base, GITHUB_OUTPUT: output } = process.env;
 const MAIN = "main";
@@ -26,12 +27,13 @@ const pulls = PULL ? [await github.pull(Number(PULL))].filter(({ isOpen, into })
 const git = gitReader(process.cwd());
 const main = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 const owners = readOwners(readFileSync(".github/CODEOWNERS", "utf8"));
+const schema = readFileSync(SCHEMA, "utf8");
 
 const reports = pulls.map(({ number }) => {
   execFileSync("git", ["fetch", "--quiet", "--no-tags", "origin", `refs/pull/${number}/head`], { stdio: "inherit" });
   const head = execFileSync("git", ["rev-parse", "FETCH_HEAD"], { encoding: "utf8" }).trim();
   const from = git.mergeBase(main, head);
-  const findings = compare(ts, { base: git.filesAt(from), head: git.filesAt(head), changes: git.changesBetween(from, head), owners });
+  const findings = compare(ts, { base: git.filesAt(from), head: git.filesAt(head), changes: git.changesBetween(from, head), owners, schema });
   console.log(`#${number} at ${head.slice(0, 7)}: ${findings.length} findings`);
   return { number, sha: head, count: findings.length, findings: findings.sort((one, other) => (one.kind === "file") - (other.kind === "file")).slice(0, AT_MOST).map(shorten) };
 });

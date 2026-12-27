@@ -2,7 +2,7 @@
 // say what each name in them really is.
 
 import { dirname, join, posix } from "node:path";
-import { clientTypes, readTables } from "./tables.mjs";
+import { clientTypes, readTables, SCHEMA } from "./tables.mjs";
 
 export const CODE = /\.(tsx?|jsx?|mts|cts|mjs|cjs|mdx)$/;
 const CLIENT = "generated/prisma/client.d.ts";
@@ -48,7 +48,7 @@ const sources = new Map();
 export function load(ts, files) {
   // TypeScript only opens a help page when it's named like code.
   const code = new Map([...files].filter(([path]) => CODE.test(path) && !path.endsWith(".d.ts")).map(([path, content]) => (path.endsWith(".mdx") ? [`${path}.tsx`, codeOfMdx(content)] : [path, content])));
-  const tables = readTables(files.get("prisma/schema.prisma") ?? "");
+  const tables = readTables(files.get(SCHEMA) ?? "");
   const resolve = resolver(code);
   const lib = dirname(ts.getDefaultLibFilePath({}));
   const text = (name) => {

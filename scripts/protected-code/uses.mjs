@@ -24,8 +24,10 @@ const FINE_BEFORE = /^await (params|searchParams|props \. (params|searchParams)|
 /**
  * @param loaded What load() gives back for this version.
  * @param owners What readOwners() gives back for main.
+ * @param marks What marksOf() gives back.
+ * @param known Wrappers of the other version, as `path name`. What calls them is listed here too.
  */
-export function scan(ts, { program, checker, code, tables, resolve, clientFile }, owners) {
+export function scan(ts, { program, checker, code, tables, resolve, clientFile }, owners, marks, known = new Set()) {
   const uses = [];
   const checks = [];
   const entries = [];
@@ -66,10 +68,11 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   // --- Text ----------------------------------------------------------------
 
   /** The code of a node without its comments and line breaks. A function inside it is only "fn", so its own changes don't count here. */
-  const textOf = (root) => {
+  const textOf = (root, isWhole = false) => {
     const out = [];
     const add = (node) => {
-      if (node !== root && (ts.isArrowFunction(node) || ts.isFunctionExpression(node))) return out.push("fn");
+      if (isWhole && ts.isJsxText(node)) return;
+      if (!isWhole && node !== root && (ts.isArrowFunction(node) || ts.isFunctionExpression(node))) return out.push("fn");
       const parts = node.getChildren();
       if (parts.length === 0) {
         const text = node.getText();
@@ -87,6 +90,40 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     return isConst ? declaration.initializer : undefined;
   };
 
+  // --- Wrappers ------------------------------------------------------------
+  //
+  // A function that reaches a protected one is as good as that one. So from the things that
+  // "spread", it goes on to every function that uses one, and to what uses those.
+
+  /** From a function, class or value at the top of a file to the ones it uses. */
+  const leads = new Map();
+  /** The ones that use something that spreads, and what. */
+  const reaches = new Map();
+  const mentions = [];
+  const isTop = (node) => ts.isSourceFile(node.parent) || (ts.isVariableDeclaration(node) && ts.isSourceFile(node.parent.parent.parent));
+  const topOf = (node) => {
+    const top = ts.findAncestor(node, (each) => each.parent && (ts.isFunctionDeclaration(each) || ts.isClassDeclaration(each) || ts.isVariableDeclaration(each) || ts.isExportAssignment(each)) && isTop(each));
+    return top ?? null;
+  };
+  const topOfSymbol = (symbol) => {
+    const declaration = unalias(symbol)?.declarations?.find((each) => code.has(each.getSourceFile().fileName) && !ts.isInterfaceDeclaration(each) && !ts.isTypeAliasDeclaration(each));
+    // Something inside a function is that function's own business.
+    const top = declaration && topOf(declaration);
+    if (!top || (top !== declaration && !(ts.isVariableDeclaration(top) && ts.isBindingElement(declaration) && ts.findAncestor(declaration, ts.isVariableDeclaration) === top))) return null;
+    return top;
+  };
+  const spreadFrom = (node, source) => {
+    const top = topOf(node);
+    if (top && !reaches.has(top)) reaches.set(top, source);
+  };
+  const leadTo = (node, symbol) => {
+    const to = topOfSymbol(symbol);
+    if (!to) return;
+    const from = topOf(node);
+    if (from && from !== to) leads.set(from, (leads.get(from) ?? new Set()).add(to));
+    if (to.getSourceFile() !== node.getSourceFile()) mentions.push({ node, to, name: unalias(symbol).name });
+  };
+
   // --- What's written down -------------------------------------------------
 
   const add = (node, use) => {
@@ -102,14 +139,21 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     return (ts.isCallExpression(at.parent) || ts.isNewExpression(at.parent)) && at.parent.expression === at ? at.parent : at;
   };
   const STORY = /\.stories\.tsx$/;
-  const addProtected = (node, thing) => {
+  const addProtected = (node, thing, symbol) => {
     const kind = kindOf(thing);
     // A story shows a protected page's component with made-up data. That needs no yes.
     if (STORY.test(node.getSourceFile().fileName) && /^app\/.*\.tsx$/.test(thing.path)) return;
+    const { spreads } = owners.protectedBy(thing.path);
+    if (kind === "use" && (spreads.has("*") || spreads.has(thing.name))) spreadFrom(node, thing.name === "*" ? thing.path : thing.name);
+    else if (kind === "use") leadTo(node, symbol);
     if (kind === "use") add(node, { kind: "use", what: thing.name, from: thing.path, text: textOf(callAround(node)) });
     if (kind === "check" || kind === "rule") addCheck(node, thing.name);
   };
-  const around = (node, how, text = textOf(node), what = "") => add(node, { kind: "around", how, what, text });
+  const SPREADS = new Set(["settings", "sends"]);
+  const around = (node, how, text = textOf(node), what = "") => {
+    if (SPREADS.has(how)) spreadFrom(node, (how === "sends" ? textOf(node.expression ?? node) : text).replace(/ ?([.?]+) ?/g, "$1"));
+    add(node, { kind: "around", how, what, text });
+  };
 
   // --- Checks --------------------------------------------------------------
 
@@ -201,10 +245,19 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
 
   // --- Tables --------------------------------------------------------------
 
+  const isAsked = (mark, access) => mark?.access === "private" || (mark?.access === "read-only" && access === "change");
   const addTable = (node, table, access, call, field = "") => {
-    const rule = owners.tables.get(table);
+    const rule = marks.get(table);
     if (!rule) return;
-    if (field ? rule.fields.includes(field) : rule.access === "private" || access === "change") add(node, { kind: "table", what: field ? `${table}.${field}` : table, access, text: textOf(call) });
+    const mark = field ? rule.fields.get(field) : rule;
+    if (mark?.spreads && access === "change") spreadFrom(call, field ? `${table}.${field}` : table);
+    // The table says it all when it's private.
+    if (isAsked(mark, access) && !(field && rule.access === "private")) add(node, { kind: "table", what: field ? `${table}.${field}` : table, access, text: textOf(call) });
+  };
+  /** True for a filter from a protected file that the list lets everyone use, like stillHere. */
+  const isListed = (symbol) => {
+    const thing = protectedThing(symbol);
+    return Boolean(thing && thing.name !== "*" && kindOf(thing) !== "use");
   };
   /** The object literals an argument can be, also through a name or a small function. */
   const objects = (node, depth = 0) => {
@@ -226,6 +279,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       const callee = node.expression;
       if (ts.isPropertyAccessExpression(callee) && ["map", "flatMap"].includes(callee.name.text)) return next(node.arguments[0]);
       const symbol = ts.isIdentifier(callee) ? unalias(symbolAt(callee)) : undefined;
+      if (isListed(symbol)) return [];
       const declaration = symbol?.valueDeclaration;
       return next(declaration && ts.isFunctionDeclaration(declaration) ? declaration : ts.isIdentifier(callee) ? initializerOf(callee) : undefined);
     }
@@ -237,47 +291,86 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
         const inside = depth > 6 ? [] : objects(property.expression);
         return inside.length > 0 ? inside.flatMap((each) => propertiesOf(each, depth + 1)) : [{ name: null, value: undefined, node: property }];
       }
-      const name = property.name && (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) ? property.name.text : null;
+      const key = property.name && ts.isComputedPropertyName(property.name) ? property.name.expression : property.name;
+      if (key !== property.name && !ts.isStringLiteralLike(key)) return [{ name: null, value: undefined, node: property }];
+      const name = key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) ? key.text : null;
       if (!name) return [];
       const value = ts.isPropertyAssignment(property) ? property.initializer : ts.isShorthandPropertyAssignment(property) ? property.name : undefined;
       return [{ name, value, node: property }];
     });
-  /** Follows a query into the tables it reaches through other tables. */
+  const READ_PARTS = new Set(["select", "include", "omit", "where", "cursor", "orderBy", "by", "distinct", "having"]);
+  const WRITE_PARTS = new Set(["data", "create", "update", "upsert", "connectOrCreate", "createMany", "updateMany"]);
+  /** A value that can't be seen from here could name any field. */
+  const isUnseen = (node) => {
+    if (!node) return true;
+    if (isWrapper(node)) return isUnseen(node.expression);
+    if (ts.isArrayLiteralExpression(node)) return node.elements.some((each) => isUnseen(ts.isSpreadElement(each) ? each.expression : each));
+    if (ts.isObjectLiteralExpression(node) || ts.isLiteralExpression(node) || [S.TrueKeyword, S.FalseKeyword, S.NullKeyword].includes(node.kind) || (ts.isIdentifier(node) && node.text === "undefined")) return false;
+    if (ts.isConditionalExpression(node)) return isUnseen(node.whenTrue) || isUnseen(node.whenFalse);
+    if (ts.isBinaryExpression(node)) return isUnseen(node.right) || (node.operatorToken.kind !== S.AmpersandAmpersandToken && isUnseen(node.left));
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && isListed(symbolAt(node.expression))) return false;
+    if (ts.isIdentifier(node) && isListed(symbolAt(node))) return false;
+    return objects(node).length === 0;
+  };
+  const hasPrivate = (table) => {
+    const { access, fields } = marks.get(table);
+    return access !== "private" && [...fields.values()].some((mark) => mark.access === "private");
+  };
+  const anyField = (table, access, call, node) => {
+    for (const field of marks.get(table)?.fields.keys() ?? []) addTable(node, table, access, call, field);
+  };
+  /** Follows a query into the fields it names, and into the tables it reaches through other tables. */
   const follow = (table, value, call, { writes = false, part = "" } = {}) => {
-    const links = tables.get(table);
+    const { fields } = tables.get(table);
+    // by: ["email"]
+    const named = value && ts.isArrayLiteralExpression(value) ? value.elements : value ? [value] : [];
+    if (["by", "distinct"].includes(part) || part.startsWith("_")) for (const each of named) if (ts.isStringLiteralLike(each)) addTable(each, table, "read", call, each.text);
     for (const object of objects(value)) {
       for (const { name, value: inner, node } of propertiesOf(object)) {
+        const access = writes && !READ_PARTS.has(part) ? "change" : "read";
         if (name === null) {
-          if (part === "select" || part === "include") around(node, "hidden");
+          const from = ts.isSpreadAssignment(node) ? node.expression : null;
+          if (from && !isUnseen(from)) continue;
+          if (access === "change") anyField(table, "change", call, node);
+          else if (part === "select" || part === "include" || hasPrivate(table)) around(node, "hidden");
           continue;
         }
-        const to = links.get(name);
+        const to = fields.get(name)?.to;
         if (to) {
           const inside = objects(inner).flatMap((each) => propertiesOf(each));
-          const changes = writes && inside.some((each) => /^(create|update|upsert|delete|connect|disconnect|set)/.test(each.name ?? ""));
+          const changes = access === "change" && inside.some((each) => /^(create|update|upsert|delete|connect|disconnect|set)/.test(each.name ?? ""));
           addTable(node, to, changes ? "change" : "read", call);
           if (part === "include" || part === "select") rowsOf(to, inner, call, node);
-          follow(to, inner, call, { writes, part });
-        } else if (["select", "include", "omit"].includes(name)) follow(table, inner, call, { writes, part: name });
-        else if (["data", "create", "update", "upsert", "connectOrCreate", "createMany", "updateMany"].includes(name) && !links.has(name)) follow(table, inner, call, { writes: true });
-        else follow(table, inner, call, { writes, part: name === "where" ? "where" : part });
-        if (part === "select" && inner?.kind !== S.FalseKeyword) addTable(node, table, "read", call, name);
+          follow(to, inner, call, { writes: access === "change", part });
+        } else if (fields.has(name)) {
+          if (part !== "omit" && (inner?.kind !== S.FalseKeyword || part !== "select")) addTable(node, table, access, call, name);
+        } else if (READ_PARTS.has(name)) {
+          if (hasPrivate(table) && isUnseen(inner)) around(node, "hidden");
+          follow(table, inner, call, { writes, part: name });
+        }
+        else if (WRITE_PARTS.has(name)) {
+          if (writes && isUnseen(inner)) anyField(table, "change", call, node);
+          follow(table, inner, call, { writes });
+        } else follow(table, inner, call, { writes, part: name.startsWith("_") ? name : part });
       }
     }
   };
   /** Without a `select`, Prisma gives every field back. */
   const rowsOf = (table, value, call, node) => {
-    const names = objects(value).flatMap((each) => propertiesOf(each)).map(({ name }) => name);
-    if (names.includes("select")) return;
-    for (const field of owners.tables.get(table)?.fields ?? []) addTable(node, table, "read", call, field);
+    const input = objects(value).flatMap((each) => propertiesOf(each));
+    if (input.some(({ name }) => name === "select")) return;
+    const left = new Set(input.filter(({ name }) => name === "omit").flatMap(({ value: inner }) => objects(inner)).flatMap((each) => propertiesOf(each)).filter((each) => each.value?.kind === S.TrueKeyword).map(({ name }) => name));
+    for (const field of marks.get(table)?.fields.keys() ?? []) if (!left.has(field)) addTable(node, table, "read", call, field);
   };
   const addQuery = (node, table, operation) => {
     const call = callAround(node);
     const writes = WRITES.has(operation);
     addTable(node, table, writes ? "change" : "read", call);
     const input = ts.isCallExpression(call) ? call.arguments[0] : undefined;
-    if (/^find|AndReturn$/.test(operation)) rowsOf(table, input, call, node);
+    if (!["count", "aggregate", "groupBy", "createMany", "updateMany", "deleteMany"].includes(operation)) rowsOf(table, input, call, node);
     follow(table, input, call, { writes });
+    // The whole input came from somewhere else, and the fields with it.
+    if (writes && !operation.startsWith("delete") && isUnseen(input)) anyField(table, "change", call, node);
   };
   const fromClient = (symbol) => {
     const parent = symbol?.declarations?.find((node) => node.getSourceFile().fileName === clientFile)?.parent;
@@ -392,7 +485,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const visitName = (node, name, symbol, object) => {
     const thing = protectedThing(symbol);
     if (thing) {
-      if (thing.name !== "*") return addProtected(node, thing);
+      if (thing.name !== "*") return addProtected(node, thing, symbol);
       const up = node.parent;
       const isPath = (ts.isPropertyAccessExpression(up) && up.expression === node) || (ts.isElementAccessExpression(up) && up.expression === node && ts.isStringLiteralLike(up.argumentExpression));
       const isPattern = ts.isVariableDeclaration(up) && ts.isObjectBindingPattern(up.name) && !up.name.elements.some((each) => each.dotDotDotToken);
@@ -401,9 +494,15 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     }
     // withAuth() and withPermission() hand these over too, and the config has secrets in it.
     if (["config", "kv"].includes(name) && symbol?.declarations?.some((each) => owners.protectedBy(each.getSourceFile().fileName))) return around(node, "settings", name, name);
+    // A mailer can be handed over too. What it sends, and to whom, is up to whoever has it.
+    if (symbol?.declarations?.some((each) => owners.protectedBy(each.getSourceFile().fileName)?.methods.has(name))) return around(callAround(node), "sends");
+    leadTo(node, symbol);
     const client = fromClient(symbol);
     if (client?.owner.startsWith("Table_")) return addQuery(node, client.owner.slice("Table_".length), client.name);
-    if (RAW.has(name)) return around(callAround(node), "sql");
+    if (RAW.has(name)) {
+      if (name.startsWith("$execute") || name.endsWith("Unsafe")) spreadFrom(node, name);
+      return around(callAround(node), "sql");
+    }
     if (client && tableOf.has(name)) {
       const up = ts.isIdentifier(node) && ts.isPropertyAccessExpression(node.parent) ? node.parent : node;
       if (!ts.isPropertyAccessExpression(up.parent) && !ts.isElementAccessExpression(up.parent)) addTable(node, tableOf.get(name), "change", up);
@@ -467,7 +566,54 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   };
 
   const files = [...code.keys()].filter((path) => !TEST.test(path)).map((path) => program.getSourceFile(path));
-  for (const file of files) ts.forEachChild(file, visit);
+  for (const file of files) {
+    ts.forEachChild(file, visit);
+    // `import { env } from "cloudflare:workers"` gives the settings to everything in the file.
+    const hasAll = file.statements.some((each) => ts.isImportDeclaration(each) && each.moduleSpecifier.text?.startsWith("cloudflare:") && !each.importClause?.isTypeOnly);
+    if (hasAll) for (const each of file.statements) for (const top of ts.isVariableStatement(each) ? each.declarationList.declarations : [each]) spreadFrom(top, "cloudflare:workers");
+  }
+
+  const usedBy = new Map();
+  for (const [from, all] of leads) for (const to of all) usedBy.set(to, (usedBy.get(to) ?? new Set()).add(from));
+  const isStop = (top) => {
+    const path = top.getSourceFile().fileName;
+    if (!owners.protectedBy(path)) return false;
+    const names = ts.isExportAssignment(top) ? ["default"] : ts.isIdentifier(top.name ?? top) ? [top.name.text] : [];
+    return names.some((name) => kindOf({ path, name }) !== "use");
+  };
+  const queue = [...reaches.keys()];
+  for (const top of queue) {
+    if (isStop(top)) continue;
+    for (const from of usedBy.get(top) ?? []) {
+      if (reaches.has(from)) continue;
+      reaches.set(from, reaches.get(top));
+      queue.push(from);
+    }
+  }
+  /** What a function does in its own file: its code, and that of the ones there that it uses. */
+  const wholeText = (top) => {
+    const seen = new Set([top]);
+    for (const each of seen) for (const next of leads.get(each) ?? []) if (next.getSourceFile() === top.getSourceFile()) seen.add(next);
+    return [...seen].map((each) => textOf(each, true)).join("\n");
+  };
+  const isWrapping = (top) => reaches.has(top) && !isStop(top);
+  for (const { node, to, name } of mentions) {
+    const path = to.getSourceFile().fileName;
+    // Those of a protected file are on the list already, by name.
+    if (owners.protectedBy(path) || STORY.test(node.getSourceFile().fileName) || !(isWrapping(to) || known.has(`${path} ${name}`))) continue;
+    add(node, { kind: "use", what: name, from: path, through: reaches.get(to) ?? "", text: textOf(callAround(node)) });
+  }
+  const wrappers = [];
+  for (const file of files) {
+    const path = file.fileName;
+    const module = checker.getSymbolAtLocation(file);
+    // Nobody calls a page or a route by its name.
+    if (!module || owners.protectedBy(path) || STORY.test(path) || /^app\/(.*\/)?(route|page|layout|template|default|error|loading|not-found)\.\w+$/.test(path)) continue;
+    for (const symbol of checker.getExportsOfModule(module)) {
+      const top = topOfSymbol(symbol);
+      if (top?.getSourceFile() === file && isWrapping(top)) wrappers.push({ path, name: symbol.name, line: file.getLineAndCharacterOfPosition(top.getStart()).line + 1, through: reaches.get(top), text: wholeText(top) });
+    }
+  }
 
   // --- Routes, server actions and pages ------------------------------------
 
@@ -543,5 +689,5 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   // Reading something before a check is common, and what's read goes nowhere without it. A change stays.
   for (const check of checks) check.before = check.before.filter(({ node, text }) => text === "return" || reach(node).changes);
 
-  return { uses, checks, entries };
+  return { uses, checks, entries, wrappers };
 }

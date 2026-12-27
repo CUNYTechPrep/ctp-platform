@@ -3,7 +3,6 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { patternFor, readOwners } from "./owners.mjs";
 import { load } from "./program.mjs";
-import { readTables } from "./tables.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
 const owners = readOwners(read(".github/CODEOWNERS"));
@@ -33,7 +32,7 @@ describe("CODEOWNERS", () => {
     expect(protectedBy("lib/a/free/c.ts")).toBe(null);
   });
 
-  it.each(["lib/permissions.ts", "lib/ai/classroom-router.ts", "lib/env.ts", "lib/email.ts", "lib/billing/cloudflare.ts", "lib/homework/access.ts", "lib/people/private-page.ts", "app/admin/page.tsx", "app/api/admin/router-keys/route.ts", "prisma/schema.prisma", ".github/CODEOWNERS", ".github/workflows/protected-code.yml", "scripts/protected-code/compare.mjs", "package.json", "pnpm-lock.yaml", "wrangler.jsonc", "proxy.ts", "worker/index.ts", "CLAUDE.md"])("protects %s", (path) => {
+  it.each(["lib/permissions.ts", "lib/ai/classroom-router.ts", "lib/env.ts", "lib/email.ts", "lib/email/send.ts", "lib/slack.ts", "lib/slack/bot.ts", "app/api/slack/route.ts", "lib/auth/config.ts", ".env.example", "lib/billing/cloudflare.ts", "lib/homework/access.ts", "lib/people/private-page.ts", "app/admin/page.tsx", "app/api/admin/router-keys/route.ts", "prisma/schema.prisma", ".github/CODEOWNERS", ".github/workflows/protected-code.yml", "scripts/protected-code/compare.mjs", "package.json", "pnpm-lock.yaml", "wrangler.jsonc", "proxy.ts", "worker/index.ts", "CLAUDE.md"])("protects %s", (path) => {
     expect(owners.protectedBy(path)?.owners.length).toBeGreaterThan(0);
   });
   it("leaves the README and a team's own module to everyone", () => {
@@ -41,10 +40,6 @@ describe("CODEOWNERS", () => {
     expect(owners.ownersOf("lib/events/record.ts")).toEqual([]);
   });
 
-  it("says for every table who may use it", () => {
-    // A new table starts in "private". Move it once others need it.
-    expect([...owners.tables.keys()].sort()).toEqual([...readTables(read("prisma/schema.prisma")).keys()].sort());
-  });
 
   it("only names what's still there", () => {
     const paths = globSync("{app,components,lib,worker}/**/*.{ts,tsx}").filter((path) => !path.includes(".test."));
@@ -57,10 +52,14 @@ describe("CODEOWNERS", () => {
     });
     expect(gone).toEqual([]);
   });
+  it("only names methods that are still there", () => {
+    const gone = owners.rules.flatMap(({ path, methods }) => [...methods].filter((name) => !globSync(path.slice(1)).some((file) => new RegExp(`\\b${name}\\(\\w+: `).test(read(file)))));
+    expect(gone).toEqual([]);
+  });
 
   it("only has paths that are there", () => {
-    // These are for files that would change the build if someone added them.
-    const future = ["/.vscode/", "/.claude/"];
-    expect(owners.rules.map(({ path }) => path).filter((path) => !future.includes(path) && globSync(path.replace(/^\//, "").replace(/\/$/, "")).length === 0)).toEqual([]);
+    // These wait for files that need Ryan from the first one: some change the build, and the others send email or Slack messages.
+    const future = ["/.vscode/", "/.claude/", "/lib/email/", "/lib/slack.*", "/lib/slack/", "/app/api/slack/"];
+    expect(owners.rules.map(({ path }) => path).filter((path) => !future.includes(path) && globSync(path.startsWith("/") || !path.includes("*") ? path.replace(/^\//, "").replace(/\/$/, "") : `prisma/**/${path}`).length === 0)).toEqual([]);
   });
 });

@@ -2,8 +2,9 @@
 
 import { execFileSync } from "node:child_process";
 import { CODE } from "./program.mjs";
+import { SCHEMA } from "./tables.mjs";
 
-const NEEDED = (path) => CODE.test(path) || path === "prisma/schema.prisma";
+const NEEDED = (path) => CODE.test(path) || path === SCHEMA;
 
 export function gitReader(cwd) {
   const git = (args, input) => execFileSync("git", args, { cwd, input, maxBuffer: 1 << 30 });
