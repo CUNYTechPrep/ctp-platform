@@ -31,8 +31,8 @@ for (const { number, sha, count, findings } of JSON.parse(REPORTS)) {
     console.log(`#${number} has a newer version, which gets a run of its own.`);
     continue;
   }
-  const [reviews, comments, pushes] = await Promise.all([github.reviews(number), github.comments(number), reviewers.includes(pull.author) && pull.isBranchHere ? github.pushes(pull.branch) : null]);
-  const state = decide({ findings, pull, reviews, pushes, reviewers });
+  const [reviews, moved, comments, pushes] = await Promise.all([github.reviews(number), github.moved(number), github.comments(number), reviewers.includes(pull.author) && pull.isBranchHere ? github.pushes(pull.branch) : null]);
+  const state = decide({ findings, pull, reviews, moved, pushes, reviewers });
 
   // The status first. The rest is only there to read, and must not hold it up.
   const old = comments.find(({ isBot, body }) => isBot && body.startsWith(MARK));

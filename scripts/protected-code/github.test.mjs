@@ -28,10 +28,17 @@ describe("who pushed to a branch", () => {
 });
 
 it("reads every page of reviews", async () => {
-  const github = client((url) => reply(url.searchParams.get("page") === "1" ? Array.from({ length: 100 }, () => ({ user: { login: "sam" }, state: "COMMENTED", commit_id: "1" })) : [{ user: null, state: "APPROVED", commit_id: "2" }]));
+  const github = client((url) => reply(url.searchParams.get("page") === "1" ? Array.from({ length: 100 }, () => ({ user: { login: "sam" }, state: "COMMENTED", commit_id: "1", submitted_at: "2027-02-01T12:00:00Z" })) : [{ user: null, state: "APPROVED", commit_id: "2", submitted_at: "2027-02-01T13:00:00Z" }]));
   const reviews = await github.reviews(1);
   expect(reviews.length).toBe(101);
-  expect(reviews.at(-1)).toEqual({ user: "", state: "APPROVED", sha: "2" });
+  expect(reviews.at(-1)).toEqual({ user: "", state: "APPROVED", sha: "2", at: "2027-02-01T13:00:00Z" });
+});
+it("finds the last time a PR got another branch to go into", async () => {
+  const event = (name, login, created_at) => ({ event: name, actor: login && { login }, created_at });
+  const moved = (...events) => client(() => reply(events)).moved(1);
+  expect(await moved(event("labeled", "sam", "2027-02-01T12:00:00Z"))).toBe(null);
+  expect(await moved(event("base_ref_changed", "maya", "2027-02-01T12:00:00Z"), event("closed", "sam", "2027-02-01T13:00:00Z"))).toEqual({ actor: "maya", at: "2027-02-01T12:00:00Z" });
+  expect(await moved(event("base_ref_changed", "ryan", "2027-02-01T12:00:00Z"), event("automatic_base_change_succeeded", null, "2027-02-01T13:00:00Z"))).toEqual({ actor: "", at: "2027-02-01T13:00:00Z" });
 });
 it("fails when GitHub does, and doesn't go on with half an answer", async () => {
   await expect(client(() => reply({}, { status: 500 })).reviews(1)).rejects.toThrow("GitHub answered 500");

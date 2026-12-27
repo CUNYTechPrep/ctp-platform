@@ -73,6 +73,7 @@ const OPENING = {
   approved: (who) => `**${who} approved this.** It changes protected code, or starts to use some. Another push needs another look.`,
   own: (who) => `**This is ${who}'s own pull request, so it passes.** It changes protected code, or starts to use some.`,
   mixed: (who) => `**This needs a review, and ${who} can't review their own pull request.** Someone else pushed to this branch. Whoever wrote those commits can open their own pull request with them, and then ${who} can approve it.`,
+  moved: (who) => `**This is ${who}'s own pull request, and someone else changed the branch it goes into.** When ${who} picks the branch, it passes: change it to another one and back.`,
   unknown: (who) => `**This is ${who}'s own pull request, but GitHub didn't say who pushed to its branch.** Run the Protected code workflow again with this number.`,
   clear: () => "**Nothing here needs a special review now.** An earlier version did.",
 };
@@ -94,6 +95,7 @@ export function statusFor(state, count, who) {
   return {
     waiting: { state: "failure", description: `Needs ${who}'s review: ${things} in the comment` },
     mixed: { state: "failure", description: `Someone else pushed to ${who}'s branch, so it needs a pull request of its own` },
+    moved: { state: "failure", description: `Someone else changed the branch this goes into. ${who} has to pick it` },
     unknown: { state: "failure", description: "GitHub didn't say who pushed to this branch. Run the check again" },
     approved: { state: "success", description: `${who} approved this version` },
     own: { state: "success", description: `${who}'s own pull request: ${things} in the comment` },

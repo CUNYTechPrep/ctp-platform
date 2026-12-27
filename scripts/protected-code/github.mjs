@@ -27,7 +27,12 @@ export function githubClient({ repo, token, base = "https://api.github.com", fet
   return {
     pull: async (number) => toPull(await call(`/pulls/${number}`)),
     openPulls: async (into) => (await all(`/pulls?state=open&base=${encodeURIComponent(into)}`)).map(toPull),
-    reviews: async (number) => (await all(`/pulls/${number}/reviews`)).map(({ user, state, commit_id }) => ({ user: user?.login ?? "", state, sha: commit_id })),
+    reviews: async (number) => (await all(`/pulls/${number}/reviews`)).map(({ user, state, commit_id, submitted_at }) => ({ user: user?.login ?? "", state, sha: commit_id, at: submitted_at })),
+    /** The last time a PR got another branch to merge into, by someone or by GitHub when the old one was deleted. */
+    async moved(number) {
+      const last = (await all(`/issues/${number}/events`)).filter(({ event }) => event === "base_ref_changed" || event === "automatic_base_change_succeeded").sort((one, other) => Date.parse(one.created_at) - Date.parse(other.created_at)).at(-1);
+      return last ? { actor: last.actor?.login ?? "", at: last.created_at } : null;
+    },
     /** Who pushed to a branch since it was last made. Null when GitHub won't say or its list ends too early. */
     async pushes(branch) {
       const found = [];

@@ -29,8 +29,8 @@ describe("the comment", () => {
 
 it("tells it in a terminal without marks", () => expect(inTerminal(FINDINGS)).toBe("Protected code it starts to use\n  app/people/[id]/page.tsx:12 uses getRouter from lib/ai/classroom-router.ts\n\nProtected files it changes\n  lib/permissions.ts"));
 
-it.each(["waiting", "mixed", "unknown", "approved", "own", "clear"])("has a status for %s that GitHub takes", (state) => {
+it.each(["waiting", "mixed", "moved", "unknown", "approved", "own", "clear"])("has a status for %s that GitHub takes", (state) => {
   const status = statusFor(state, 3, "a-login-as-long-as-github-allows-them-xx");
   expect(status.description.length).toBeLessThan(141);
-  expect(status.state).toBe(["waiting", "mixed", "unknown"].includes(state) ? "failure" : "success");
+  expect(status.state).toBe(["waiting", "mixed", "moved", "unknown"].includes(state) ? "failure" : "success");
 });
