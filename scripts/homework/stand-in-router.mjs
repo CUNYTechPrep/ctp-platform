@@ -188,7 +188,9 @@ async function answer(request, response) {
       const { prompt: _prompt, own: _own, secret: _secret, ...key } = each;
       return { ...key, ...(key.scopes.includes("code") ? { code_usd_used_this_month: first(each).code_usd_used_this_month ?? 0, code_usd_per_month: limitOf(first(each), "code") } : {}), budgets: budgetsOf(each), prompt_tokens: promptOf(first(each)) };
     }) }));
-    const { name, scopes = ["generate", "vision"], expires, shares_with: other } = JSON.parse(body);
+    const { name, scopes = ["generate", "vision"], expires: lastDay, shares_with: other } = JSON.parse(body);
+    // Null is a key without a last day, like a team's. The real one leaves it out of its answer then, so this one does too.
+    const expires = lastDay ?? undefined;
     const shares = other && KEYS.find((key) => key.id === other);
     if (other && !shares) return response.writeHead(404).end("{}");
     const more = shares ? { shares: first(shares).id } : {};
