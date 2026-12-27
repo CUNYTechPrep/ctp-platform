@@ -92,7 +92,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
       {canWork && (
         <p className="mt-12 text-muted-foreground">
           What you used of Claude&apos;s help today, and what&apos;s left, is on{" "}
-          <Link href="/me#ai-help" className="text-link underline underline-offset-4">your dashboard</Link>.
+          <Link href="/me/ai-help" className="text-link underline underline-offset-4">your dashboard</Link>.
         </p>
       )}
       {tokens && <TokenTable items={tokens} />}

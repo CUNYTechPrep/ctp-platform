@@ -62,11 +62,18 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/app/people/[id]/profile-view", () => ({ PublicProfileView: () => null }));
 vi.mock("@/app/people/[id]/private/private-view", () => ({ PrivateView: () => null }));
-vi.mock("@/app/me/dashboard-view", () => ({ DashboardView: () => null }));
+vi.mock("next/link", () => ({ default: () => null }));
 
 const { default: ProfilePage } = await import("@/app/people/[id]/page");
 const { default: PrivatePage } = await import("@/app/people/[id]/private/page");
-const { default: DashboardPage } = await import("@/app/me/page");
+const DASHBOARD_PAGES = {
+  overview: (await import("@/app/me/page")).default,
+  homework: (await import("@/app/me/homework/page")).default,
+  help: (await import("@/app/me/ai-help/page")).default,
+  logs: (await import("@/app/me/agent-logs/page")).default,
+  badges: (await import("@/app/me/badges/page")).default,
+};
+type DashboardPage = keyof typeof DASHBOARD_PAGES;
 
 const as = (who: Person | null) => (reader = who && { id: ids[who], roles: PEOPLE[who], ...EVERY_STAFF_ACCESS });
 const about = (who: Person) => ({ params: Promise.resolve({ id: addresses[who] }) });
@@ -74,7 +81,7 @@ const about = (who: Person) => ({ params: Promise.resolve({ id: addresses[who] }
 const text = (page: Promise<unknown>) => page.then((made) => JSON.stringify(made), (error: Error) => error.message);
 const profile = (who: Person | null, of: Person = "ana") => (as(who), text(ProfilePage(about(of))));
 const privatePage = (who: Person | null, of: Person = "ana") => (as(who), text(PrivatePage(about(of))));
-const dashboard = (who: Person | null) => (as(who), text(DashboardPage()));
+const dashboard = (who: Person | null, page: DashboardPage) => (as(who), text(DASHBOARD_PAGES[page]()));
 const see = (visibility: ProfileVisibility) => db.profile.update({ where: { id: profileId }, data: { visibility } });
 
 const HOMEWORK = `homework-${RUN}`;
@@ -188,24 +195,33 @@ describe("a fellow's private page", () => {
 });
 
 describe("the dashboard", () => {
-  it("gives a fellow their own homework, keys and badges, and nothing about anyone else's", async () => {
-    const own = await dashboard("ana");
-    for (const mine of [HOMEWORK, `${KEY}"`, `${KEY}-models"`, '"DevOps"', '"TPM"']) expect(own).toContain(mine);
-    expect(own).not.toContain(`${RUN}-ben`);
-    expect(own).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
+  it("gives a fellow their own homework, keys and badges, each on its page, and nothing about anyone else's", async () => {
+    const mine = { overview: [], homework: [HOMEWORK], help: [`${KEY}"`, `${KEY}-models"`], logs: [HOMEWORK], badges: ['"DevOps"', '"TPM"'] } satisfies Record<DashboardPage, string[]>;
+    for (const page of Object.keys(mine) as DashboardPage[]) {
+      const own = await dashboard("ana", page);
+      for (const [where, words] of Object.entries(mine)) for (const each of words) if (where === page) expect(own).toContain(each);
+      expect(own).toContain('"/me/ai-help"');
+      expect(own).not.toContain(`${RUN}-ben`);
+      expect(own).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
+    }
   });
 
-  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has no fellow's homework or key for %s", async (who) => {
-    const seen = await dashboard(who);
-    expect(seen).toContain('"homework":null');
-    expect(seen).toContain('"helpUse":null');
-    expect(seen).toContain('"agentLogs":null');
-    expect(seen).not.toContain(HOMEWORK);
-    expect(seen).not.toContain(`key-${RUN}`);
+  it("asks the router only for the page about AI help", async () => {
+    for (const page of ["overview", "homework", "logs", "badges"] as const) await dashboard("ana", page);
+    expect(routerAsked).toBe(0);
+    await dashboard("ana", "help");
+    expect(routerAsked).toBe(1);
+  });
+
+  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has one page for %s, without a fellow's homework or key", async (who) => {
+    const seen = await dashboard(who, "overview");
+    expect(seen).toContain('"/me"');
+    for (const hidden of ['"/me/', HOMEWORK, `key-${RUN}`]) expect(seen).not.toContain(hidden);
+    for (const page of ["homework", "help", "logs", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
   });
 
   it("needs someone who's signed in", async () => {
-    expect(await dashboard(null)).toBe("to sign-in");
+    for (const page of Object.keys(DASHBOARD_PAGES) as DashboardPage[]) expect(await dashboard(null, page)).toBe("to sign-in");
   });
 });
 
