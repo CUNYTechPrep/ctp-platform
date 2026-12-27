@@ -23,9 +23,9 @@ export const dynamic = "force-dynamic";
 
 // Everything private about the person who's signed in, and only ever theirs. What others see is on /people/[id] (docs/profiles.md).
 export default async function DashboardPage() {
-  const { user, profile, viewer, data: { flagged, manages, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, userId, now }) => {
+  const { user, profile, viewer, data: { flagged, manages, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, seenBy, userId, now }) => {
     const [teams, backendNotices, flagged, manages] = await Promise.all([
-      teamsOf(db, userId, getCodeUse, getBackends, now),
+      teamsOf(db, seenBy, getCodeUse, getBackends, now),
       loadBackendNotices(db, userId, getBackends, now),
       flaggedSections(db, viewer),
       teachesNow(db, userId, now),

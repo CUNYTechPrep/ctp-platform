@@ -56,7 +56,7 @@ const MARCH: Use[] = [["2027-03-01", "ana", 9.13], ["2027-03-02", "ana2", 1.01],
 const FEBRUARY: Use[] = [["2027-02-10", "ana", 40.4], ["2027-02-10", "ben", 1], ["2027-02-11", "ended", 1], ["2027-02-12", "off", 1], ["2027-02-20", "fay", 0.2]];
 const asked: URL[] = [];
 /** The router, with the accounts and the usage reports. */
-const served = ({ march = MARCH, partner = true, usage = true }: { march?: Use[]; partner?: boolean; usage?: boolean } = {}) =>
+const served = ({ march = MARCH, partner = true, usage = true, counted = true }: { march?: Use[]; partner?: boolean; usage?: boolean; /** The report has the tokens. */ counted?: boolean } = {}) =>
   vi.fn<typeof fetch>(async (address) => {
     const url = new URL(String(address));
     if (url.pathname === "/admin/backends") return Response.json(backendsAnswer(partner));
@@ -64,7 +64,7 @@ const served = ({ march = MARCH, partner = true, usage = true }: { march?: Use[]
     const [from, to] = [url.searchParams.get("from")!, url.searchParams.get("to")!];
     const rows = [...march, ...FEBRUARY].filter(([day]) => day >= from && day <= to);
     if (!usage) return new Response("{}", { status: 503 });
-    return Response.json({ source: "d1", since: "2027-02-01", total: { est_usd: rows.reduce((sum, [, , usd]) => sum + usd, 0) }, rows: rows.map(([day, id, est_usd]) => ({ day, key: `label-${id}`, key_id: key(id), requests: 3, est_usd })) });
+    return Response.json({ source: "d1", since: "2027-02-01", total: { est_usd: rows.reduce((sum, [, , usd]) => sum + usd, 0), ...(counted ? { tokens_in: rows.reduce((sum, [, , usd]) => sum + usd * 1_234_567, 0), tokens_out: rows.length * 123_456 } : {}) }, rows: rows.map(([day, id, est_usd]) => ({ day, key: `label-${id}`, key_id: key(id), requests: 3, est_usd })) });
   });
 /** All of the pages about the account as one. Each says the same about who gets in. */
 const load = async (who: string, picked?: string, fetcher: typeof fetch = served(), at = now) => {
@@ -196,11 +196,16 @@ describe("how much is used", () => {
     expect(await share()).toEqual({ state: "ok", percent: 60 });
   });
 
-  it("is in whole dollars for a month that's over, with the same five fellows", async () => {
-    expect((await loadMine()).account.months).toEqual([{ month: "2027-02", dollars: 44 }]);
+  it("is in rounded tokens for a month that's over, with the same five fellows", async () => {
+    expect((await loadMine()).account.months).toEqual([{ month: "2027-02", state: "ok", tokensIn: 54_000_000, tokensOut: 1_000_000 }]);
     // Fay's key alone is missing in April's look at March.
     const april = new Date("2027-04-03T12:00:00Z");
-    expect((await loadMine("pat", undefined, served({ march: MARCH.filter(([, id]) => id !== "fay") }), april)).account.months).toEqual([{ month: "2027-03", dollars: null }, { month: "2027-02", dollars: 44 }]);
+    expect((await loadMine("pat", undefined, served({ march: MARCH.filter(([, id]) => id !== "fay") }), april)).account.months).toEqual([{ month: "2027-03", state: "few" }, { month: "2027-02", state: "ok", tokensIn: 54_000_000, tokensOut: 1_000_000 }]);
+    // An older month can have only what it cost.
+    expect((await loadMine("pat", undefined, served({ counted: false }))).account.months).toEqual([{ month: "2027-02", state: "no-tokens" }]);
+    // From 100 million on there are two digits.
+    const busy = served({ march: MARCH.map(([day, id, usd]) => [day, id, usd * 100]) });
+    expect((await loadMine("pat", undefined, busy, april)).account.months![0]).toMatchObject({ month: "2027-03", tokensIn: 3_300_000_000, tokensOut: 1_000_000 });
     expect((await loadMine("pat", undefined, served({ usage: false }))).account.months).toBeNull();
   });
 });
@@ -265,7 +270,7 @@ describe("what they see", () => {
     // Only these fields, so a new one has to be thought about here.
     expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "share", "teams", "tooLow"]);
     expect(Object.keys(page.account.share).sort()).toEqual(["percent", "state"]);
-    for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["dollars", "month"]);
+    for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["month", "state", "tokensIn", "tokensOut"]);
     for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
     for (const change of page.account.changes) expect(Object.keys(change).sort()).toEqual(["day", "kind", "text"]);
   });

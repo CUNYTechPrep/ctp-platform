@@ -91,7 +91,7 @@ export function UserMenu({
               <Link href="/partner/teams">Your teams</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href="/partner">Your Claude account</Link>
+              <Link href="/partner">Your AI account</Link>
             </DropdownMenuItem>
           </>
         ) : null}

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
 import type { ProfileCardData } from "../../components/ctp/profile-card";
-import { DirectoryView } from "../../app/directory/directory-view";
+import { DirectoryClosed, DirectoryView } from "../../app/directory/directory-view";
 import type { Role } from "../../lib/roles";
 
 const person = (name: string, role: Role, publicId: string, headline: string | null): ProfileCardData => ({
@@ -43,6 +43,17 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+/** For a fellow who was dropped. */
+export const Closed: Story = {
+  render: () => <DirectoryClosed />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "The directory isn't open to you right now" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/me");
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+  },
+};
 
 export const Results: Story = {
   play: async ({ canvasElement }) => {

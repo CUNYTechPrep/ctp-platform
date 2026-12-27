@@ -6,7 +6,8 @@
 // - The owner always sees their own profile.
 // - STAFF sees every profile.
 // - PUBLIC: anyone, including signed-out visitors.
-// - PLATFORM: everyone who's signed in. An account without a role isn't (session.ts).
+// - PLATFORM: members, so everyone who's signed in. An account without a role isn't (session.ts), and a fellow who
+//   was dropped is no member either: they see what a signed-out visitor sees, and their own.
 // - PRIVATE: only the owner and staff.
 // - A fellow who was dropped: only the owner and staff, whatever they picked (lib/cohorts/dropped.ts).
 
@@ -32,9 +33,12 @@ export const VISIBILITY_SHORT: Record<ProfileVisibility, string> = {
 };
 
 /** The viewer: null for a signed-out visitor. */
-export type Viewer = { userId: string; roles: readonly Role[] } | null;
+export type Viewer = { userId: string; roles: readonly Role[]; /** They were dropped: isHiddenByDrop(). */ dropped: boolean } | null;
 
 export type ProfileOwner = { userId: string; visibility: ProfileVisibility; /** They were dropped: isHiddenByDrop(). */ dropped: boolean };
+
+/** Whether they see what's shared with members. */
+export const isMember = (viewer: Viewer): boolean => viewer !== null && viewer.roles.length > 0 && !viewer.dropped;
 
 export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
   if (viewer && viewer.userId === profile.userId) return true;
@@ -44,7 +48,7 @@ export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
     case "PUBLIC":
       return true;
     case "PLATFORM":
-      return viewer !== null && viewer.roles.length > 0;
+      return isMember(viewer);
     case "PRIVATE":
       return false;
   }
@@ -58,6 +62,6 @@ export function canViewProfile(viewer: Viewer, profile: ProfileOwner): boolean {
 export function visibleProfilesWhere(viewer: Viewer, now: Date): Prisma.ProfileWhereInput {
   if (isOnStaff(viewer)) return {};
   const visibilities: ProfileVisibility[] = ["PUBLIC"];
-  if (viewer && viewer.roles.length > 0) visibilities.push("PLATFORM");
+  if (isMember(viewer)) visibilities.push("PLATFORM");
   return { OR: [{ visibility: { in: visibilities }, user: { NOT: hiddenByDrop(now) } }, ...(viewer ? [{ userId: viewer.userId }] : [])] };
 }

@@ -14,6 +14,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **The semester:** it's picked when the team is added, and doesn't change. When the semester is past, the same staff still see the team and its keys
 - **Taking someone off** asks first, with their name and the team's
 - **Links:** the project's own (`projectUrl`) and its repo (`repoUrl`), which has to be `https://github.com/owner/name`. Showing a private repo's address doesn't open it to anyone
+- **Teammates** see each other the same way on their dashboards: a name, and a picture and a link only when the profile is open to them (`lib/profiles/people-to-show.ts`)
 - **History:** leaving sets `leftAt`, and coming back is a new row
 - **Dropped:** they stay in the list with a label for staff, and leave their teammates' dashboards. Undoing the drop brings them back
 
@@ -22,8 +23,8 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 The staff of the team's track pick them in **Edit**, from the partners of its cohort (`partner_cohorts`). A partner can have more than one team, and sees
 them on `/partner/teams`.
 
-- **What they see:** the team's name, its semester, its project with its links, and the names of who's on it now. `teamsOfPartner()` picks those fields, and nothing else leaves the server
-- **What they don't:** homework, AI use, emails, private profiles, keys, or who was on it before. A name isn't a link to a profile
+- **What they see:** the team's name, its semester, its project with its links, and the names of who's on it now, with the picture and a link to the profile only when `visibleProfilesWhere()` lets them open it. `teamsOfPartner()` picks those fields, and nothing else leaves the server
+- **What they don't:** homework, AI use, emails, private profiles, keys, or who was on it before. Someone with a private profile is only a name
 - **What stays the same:** who owns a backend, who owns a key, and the rounded spending on `/partner`
 - **When it holds:** every request checks the role, the open account, the place in the cohort, and that the cohort isn't over
 - **When it ends:** with the place in the cohort, which ends with the role or the account. The database deletes the link then, so it doesn't come back with the place

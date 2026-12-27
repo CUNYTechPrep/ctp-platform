@@ -47,7 +47,7 @@ const SECTIONS = [
   {
     href: "/admin/tokens",
     needs: ["tokens.view"],
-    title: "Tokens",
+    title: "AI",
     body: "What the models used, every key and its limits, the model backends, and Claude's help in the homework.",
     icon: ChartColumn,
   },
@@ -66,7 +66,7 @@ const SECTIONS = [
     icon: UserCog,
   },
   {
-    // For everyone else it's in the menu of the Tokens pages.
+    // For everyone else it's in the menu of the AI pages.
     href: "/admin/tokens/backends",
     needs: [],
     title: "Your model backend",

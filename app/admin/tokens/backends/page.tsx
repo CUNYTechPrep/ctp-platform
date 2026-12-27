@@ -16,7 +16,7 @@ import { can } from "@/lib/permissions";
 import { TokensFrame } from "../tokens-frame";
 import { BackendsView } from "./backends-view";
 
-export const metadata: Metadata = { title: "Model backends | Tokens | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Model backends | AI | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 

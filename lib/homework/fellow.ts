@@ -207,7 +207,7 @@ export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<Homewor
   const fellows = rows
     .filter(({ githubLogin }) => !dropped.some((one) => one.githubLogin === githubLogin))
     .map((row) => ({ ...row, user: row.user ?? accounts.find((account) => account.githubLogin === row.githubLogin) }))
-    .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, roles: ["FELLOW"] }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM", dropped: false })))
+    .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, roles: ["FELLOW"], dropped: false }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM", dropped: false })))
     .map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name }));
   const sameName = (one: (typeof fellows)[number]) => fellows.filter(({ name }) => name.toLowerCase() === one.name.toLowerCase()).length > 1;
   return fellows

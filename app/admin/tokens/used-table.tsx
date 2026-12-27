@@ -61,7 +61,7 @@ function Heading({ column, text, sorting, right = false }: { column: UsageColumn
 }
 
 /** Rows with what each used. The bar is the share of the biggest one, and the numbers say the same. */
-export function UsedTable({ label, first, rows, bars = true, people = true, sorting }: { label: string; first: string; rows: { key: string; name: string; more?: string; used: Used; /** Splits the bar. */ features?: PerFeature }[]; bars?: boolean; people?: boolean; /** Makes the headings links. */ sorting?: Sorting }) {
+export function UsedTable({ label, first, rows, bars = true, people = true, sorting }: { label: string; first: string; rows: { key: string; name: string; more?: string; /** What's in it. */ href?: string; used: Used; /** Splits the bar. */ features?: PerFeature }[]; bars?: boolean; people?: boolean; /** Makes the headings links. */ sorting?: Sorting }) {
   const most = Math.max(...rows.map(({ used }) => total(used)), 1);
   return (
     <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label={label} tabIndex={0}>
@@ -76,10 +76,14 @@ export function UsedTable({ label, first, rows, bars = true, people = true, sort
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map(({ key, name, more, used, features }) => (
+          {rows.map(({ key, name, more, href, used, features }) => (
             <TableRow key={key}>
               <TableHead scope="row" className="h-auto min-w-48 py-2 whitespace-normal text-foreground">
-                {name}
+                {href ? (
+                  <Link href={href} className="text-link underline underline-offset-4">{name}</Link>
+                ) : (
+                  name
+                )}
                 {more && <span className="block text-sm font-normal text-muted-foreground">{more}</span>}
                 {bars && (
                   <span aria-hidden="true" className="my-1 flex h-3 gap-0.5 overflow-hidden rounded-r-sm" style={{ width: `${(total(used) / most) * 100}%` }}>

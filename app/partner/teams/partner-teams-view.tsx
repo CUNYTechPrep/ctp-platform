@@ -1,4 +1,5 @@
 import { EmptyState } from "@/components/ctp/empty-state";
+import { PeopleList } from "@/components/ctp/people-list";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PartnerTeam } from "@/lib/teams/service";
@@ -23,7 +24,7 @@ export function PartnerTeamsView({ teams }: { teams: PartnerTeam[] }) {
                 <CardContent className="grid gap-2 text-sm">
                   <p className="break-words">{project || "No project yet"}</p>
                   <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
-                  <p className="break-words">{members.length === 0 ? "Nobody is on it yet." : `${new Intl.ListFormat("en").format(members)}.`}</p>
+                  {members.length === 0 ? <p>Nobody is on it yet.</p> : <PeopleList label={`On ${name}`} people={members} />}
                 </CardContent>
               </Card>
             </li>

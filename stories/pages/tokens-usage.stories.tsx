@@ -33,9 +33,12 @@ export const EachModel: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvasElement.querySelector('nav[aria-label="Tokens"] [aria-current="page"]')).toHaveTextContent("Usage");
+    await expect(canvasElement.querySelector('nav[aria-label="AI"] [aria-current="page"]')).toHaveTextContent("Usage");
     const table = canvas.getByRole("region", { name: "Tokens for each model" });
     await expect(names(table)).toEqual(["code", "generate", "summarize"]);
+    // A name opens the keys that used it.
+    await expect(within(table).getByRole("link", { name: "summarize" })).toHaveAttribute("href", "/admin/tokens/usage?days=30&by=key&model=summarize");
+    await expect(canvas.queryByRole("link", { name: "All models" })).toBeNull();
     // The share is of the prompts that came with a count: 150,000 of 300,000.
     await expect(canvas.getByText("Read from cache", { selector: "dt" }).closest("div")).toHaveTextContent("50%150,000 tokens");
     await expect(within(table).getByRole("row", { name: /^code/ })).toHaveTextContent("150,000 (75%)Not reported");
@@ -61,11 +64,42 @@ export const EachPerson: Story = {
   },
 };
 
+/** After a click on generate, or with that model picked in the box. */
+export const OneModelsKeys: Story = {
+  args: { filters: toUsageFilters({ model: "generate" }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "generate" })).toBeVisible();
+    const table = canvas.getByRole("region", { name: "Tokens for each key" });
+    await expect(names(table)).toEqual(["key-twoMaya Okafor", "key-threeSam Rivera"]);
+    // Every model that key used, not only this one.
+    await expect(within(table).getByRole("link", { name: "key-two" })).toHaveAttribute("href", "/admin/tokens/usage?days=30&key=two");
+    await expect(canvas.getByRole("link", { name: "All models" })).toHaveAttribute("href", "/admin/tokens/usage?days=30");
+    const tables = within(canvas.getByRole("navigation", { name: "For each" }));
+    await expect(tables.getByRole("link", { name: "Key" })).toHaveAttribute("aria-current", "page");
+    // Another table keeps the model.
+    await expect(tables.getByRole("link", { name: "Person or team" })).toHaveAttribute("href", "/admin/tokens/usage?days=30&by=person&model=generate");
+  },
+};
+
+/** The models that one key used. */
+export const OneKeysModels: Story = {
+  args: { filters: toUsageFilters({ key: "one" }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "key-one" })).toBeVisible();
+    await expect(names(canvas.getByRole("region", { name: "Tokens for each model" }))).toEqual(["code"]);
+    await expect(canvas.getByRole("link", { name: "All keys" })).toHaveAttribute("href", "/admin/tokens/usage?days=30&by=key");
+  },
+};
+
 export const OnePersonsKeys: Story = {
   args: { filters: toUsageFilters({ by: "key", person: "maya" }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(names(canvas.getByRole("region", { name: "Tokens for each key" }))).toEqual(["key-oneMaya Okafor", "key-twoMaya Okafor"]);
+    await expect(canvas.getByRole("heading", { name: "Maya Okafor" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Everyone" })).toHaveAttribute("href", "/admin/tokens/usage?days=30&by=person");
     await expect(canvas.getByRole("combobox", { name: "Person or team" })).toHaveValue("maya");
     await expect(canvas.getByRole("combobox", { name: "Model" })).toHaveValue("");
     await expect(canvas.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/tokens/usage?days=30&by=key");
