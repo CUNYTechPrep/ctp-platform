@@ -224,6 +224,8 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
   await db.user.deleteMany({ where: { role: null, email: { endsWith: "@example.com" } } });
 
   const people = generateFakePeople();
+  // Two who came in without a track, so staff have someone to put in one.
+  const waiting = new Set(people.filter(({ cohort }) => cohort?.track === "DATA_SCIENCE" && cohort.role === "FELLOW").slice(0, 2).map(({ email }) => email));
   for (const person of people) {
     const role = Role[person.role];
     const user = await db.user.upsert({
@@ -254,7 +256,7 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
       const cohortId = cohortIds[person.cohort.slug];
       const data = {
         role: Role[person.cohort.role],
-        track: person.cohort.track ? Track[person.cohort.track] : null,
+        track: person.cohort.track && !waiting.has(person.email) ? Track[person.cohort.track] : null,
       };
       await db.cohortMembership.upsert({
         where: { userId_cohortId: { userId: user.id, cohortId } },
@@ -591,6 +593,10 @@ async function main(): Promise<void> {
       create: { userId: m.userId, cohortId: cohort.id, role: m.role, track: m.track },
     });
   }
+
+  // The partner works with the current cohort.
+  const partnerCohort = { userId: users.epl.id, cohortId: cohort.id };
+  await db.partnerCohort.upsert({ where: { userId_cohortId: partnerCohort }, update: {}, create: partnerCohort });
 
   // Organization memberships: EPL partner lead at the partner org,
   // alumni working at the employer.
