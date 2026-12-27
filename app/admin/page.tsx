@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/permissions";
-import { canAny, COHORT_PEOPLE, PEOPLE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "@/lib/admin/scope";
+import { canAny, COHORT_PEOPLE, INVITE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "@/lib/admin/scope";
 
 export const metadata: Metadata = {
   title: "Admin | CTP Engineering Platform",
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const SECTIONS = [
   {
     href: "/admin/invitations",
-    needs: PEOPLE_PERMISSIONS,
+    needs: INVITE_PERMISSIONS,
     title: "Invitations",
     body: "Invite people by email or GitHub login, choose their role and cohort, and revoke invitations that are still pending.",
     icon: Mail,
@@ -62,7 +62,7 @@ const SECTIONS = [
     href: "/admin/tracks/web-dev",
     needs: TRACK_PEOPLE,
     title: "Track staff",
-    body: "Who on staff manages web dev and data science fellows, and who can add or remove them.",
+    body: "Who on staff manages web dev and data science fellows, and who teaches them.",
     icon: UserCog,
   },
   {

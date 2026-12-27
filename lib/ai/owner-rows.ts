@@ -20,7 +20,8 @@ const personOf = ({ id, name, email }: { id: string; name: string; email: string
 /** Every row, the oldest first. ownerOf() in backends.ts says what they mean. */
 export async function readOwners(db: Tx): Promise<OwnerRow[]> {
   const rows = await db.backendOwner.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { backend: true, kind: true, user: { select: { ...PERSON, status: true, role: true, extraRoles: true } } } });
-  return rows.map(({ backend, kind, user }) => ({ ...personOf(user, kind), backend, active: user.status === "ACTIVE" && rolesOf(user).includes(OWNER_ROLES[kind]) }));
+  // Someone deleted while this reads can be gone already, and their rows with them.
+  return rows.filter(({ user }) => user).map(({ backend, kind, user }) => ({ ...personOf(user, kind), backend, active: user.status === "ACTIVE" && rolesOf(user).includes(OWNER_ROLES[kind]) }));
 }
 
 /** Everyone who can own a backend. */

@@ -5,8 +5,10 @@ import { useFormContext, useWatch } from "react-hook-form";
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { NO_EXTRAS } from "@/lib/invitations/extras";
 import { EXPIRY_DEFAULT_DAYS, EXPIRY_MAX_DAYS } from "@/lib/invitations/schema";
 import { ROLES, ROLE_LABELS, type Role } from "@/lib/roles";
+import { isTeachingRole } from "@/lib/teaching";
 
 const NONE = "none";
 
@@ -17,7 +19,9 @@ export type Option = { id: string; name: string };
 export function GrantFields({ cohorts, organizations, gives = ROLES }: { cohorts: Option[]; organizations: Option[]; /** The roles they can pick from. */ gives?: readonly Role[] }) {
   const { setValue } = useFormContext();
   // Staff pick a partner's cohorts on the Cohorts page, because they decide whose names the partner sees.
-  const isPartner = useWatch({ name: "role" }) === "EPL_PARTNER";
+  // Sections say which cohort an instructor or a TA is in.
+  const noCohort = (role: Role) => role === "EPL_PARTNER" || isTeachingRole(role);
+  const hidesCohort = noCohort(useWatch({ name: "role" }));
   return (
     <>
       <FormField
@@ -29,7 +33,9 @@ export function GrantFields({ cohorts, organizations, gives = ROLES }: { cohorts
               value={field.value ?? ""}
               onValueChange={(role) => {
                 field.onChange(role);
-                if (role === "EPL_PARTNER") setValue("cohortId", "");
+                if (noCohort(role as Role)) setValue("cohortId", "");
+                // What goes with one role isn't for the next one.
+                for (const [name, value] of Object.entries(NO_EXTRAS)) setValue(name, value);
               }}
             >
               <FormControl>
@@ -72,7 +78,7 @@ export function GrantFields({ cohorts, organizations, gives = ROLES }: { cohorts
           </FormItem>
         )}
       />
-      {!isPartner && (
+      {!hidesCohort && (
         <FormField
           name="cohortId"
           render={({ field }) => (

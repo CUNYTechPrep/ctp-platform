@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { TeamsView } from "../../app/admin/cohorts/[slug]/teams/teams-view";
+import { TaughtTeamsView } from "../../app/teaching/teams/taught-teams-view";
 import type { Who } from "../../lib/permissions";
 import type { TeamPerson, TeamRow, TeamsPage } from "../../lib/teams/service";
 
@@ -18,7 +19,7 @@ const owls: TeamRow = {
   members: [on("ana", "Ana Lima"), on("maya", "Maya Okafor"), on("omar", "Omar Haddad", "dropped")],
   partners: [{ id: "tomas", name: "Tomas Reyes" }],
   before: [{ id: "stay", name: "Ben Cole", from: new Date("2027-02-05T17:00:00Z"), to: new Date("2027-02-20T17:00:00Z") }],
-  keys: [{ routerId: "a1b2c3d4", environment: "STAGING", partner: false }, { routerId: "e5f6a7b8", environment: "PRODUCTION", partner: true }],
+  keys: [{ routerId: "a1b2c3d4", environment: "STAGING", stopped: null, partner: false }, { routerId: "e5f6a7b8", environment: "PRODUCTION", stopped: null, partner: true }],
 };
 const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, members: [], partners: [], before: [], keys: null };
 const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
@@ -99,5 +100,18 @@ export const BigTeam: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("6 people are on this team. Most have up to 5.")).toBeVisible();
     await expect(within(canvasElement).getByRole("combobox", { name: "Add a fellow to Night Owls" })).toBeVisible();
+  },
+};
+
+/** An instructor changes the teams of what they teach, and doesn't see which key a team has. */
+export const ForAnInstructor: Story = {
+  parameters: { pathname: "/teaching/teams" },
+  render: () => <TaughtTeamsView pages={[{ ...page, teams: [{ ...owls, keys: [{ routerId: null, environment: "PRODUCTION", stopped: "is paused", partner: false }] }] }]} />,
+  play: async ({ canvasElement }) => {
+    const team = within(within(canvasElement).getByRole("article", { name: "Night Owls" }));
+    await expect(team.getByText("Production: a key that is paused")).toBeVisible();
+    await expect(team.getByText("Only staff change a key.")).toBeVisible();
+    await expect(team.queryByRole("link", { name: /on Keys/ })).toBeNull();
+    await expect(team.getByRole("button", { name: "Take off Ana Lima" })).toBeVisible();
   },
 };

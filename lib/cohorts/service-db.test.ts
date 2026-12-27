@@ -1,13 +1,15 @@
 // Cohorts against the local Postgres (DATABASE_URL): who can change what, what a change does and what it leaves
 // alone. Fixtures have a per-run suffix and are removed in afterAll.
 
+import { NO_EXTRAS } from "../invitations/extras";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { changeRoles, loadWho } from "../admin/roles";
-import { badgeRefusal, keyRefusal, OTHER_TRACK, useSeenOf } from "../admin/scope";
+import { badgeRefusal } from "../admin/managers";
+import { keyRefusal, OTHER_TRACK, useSeenOf } from "../admin/scope";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { createInvitation } from "../invitations/service";
@@ -17,7 +19,7 @@ import type { TermName } from "../semesters";
 import type { CohortInput, PlaceName } from "./cohorts";
 import { finishCohort } from "./close";
 import { listCohorts, loadCohort, saveCohort, setMember, setPartner, setTrack, type CohortShows } from "./service";
-import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters, withTracks, nowTeaches } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -59,6 +61,7 @@ beforeAll(async () => {
   await cohort("over", "2094-03-10");
   await cohort("old", "2093-05-10");
   const section = await db.section.create({ data: { ...inSemester(cohorts.now!.id), name: "Friday", slug: "friday" } });
+  await db.user.update({ where: { id: ids.ta! }, data: nowTeaches("TA") });
   await db.sectionMember.create({ data: { sectionId: section.id, githubLogin: `cohort-ta-${RUN}`, userId: ids.ta!, role: "TA" } });
 });
 afterAll(async () => {
@@ -197,7 +200,7 @@ describe("a fellow who switches tracks", () => {
   const spring = new Date("2094-11-01T04:00:00Z");
   const dayBefore = new Date(spring.getTime() - 1);
   const move = (actor: string, from: TrackName | null, to: TrackName | null, term: TermName) => setTrack(db, { ...by(actor, "year"), term, userIds: [ids.ana!], from, to });
-  const mayChangeBadges = async (actor: string, at: Date) => (await badgeRefusal(db, await who(actor), ids.ana!, at)) === null;
+  const mayChangeBadges = async (actor: string, at: Date) => (await badgeRefusal(db, { ...(await who(actor)), teaches: [] }, ids.ana!, at)) === null;
 
   it("stays with the staff of the fall track until spring starts, however early the new one is set", async () => {
     await cohort("year");
@@ -247,7 +250,7 @@ describe("EPL partners", () => {
     expect(await set("manager", "mentor", true)).toMatchObject({ ok: false, status: 409 });
     expect(await set("manager", "pat", true)).toEqual({ ok: true });
     expect(names((await page("now")).partners)).toEqual(["pat"]);
-    const values = { role: "EPL_PARTNER" as const, email: `new-partner-${RUN}@ctp-test.example`, githubLogin: "", cohortId: cohorts.now!.id, organizationId: "", expiresInDays: 5 };
+    const values = { role: "EPL_PARTNER" as const, email: `new-partner-${RUN}@ctp-test.example`, githubLogin: "", cohortId: cohorts.now!.id, organizationId: "", expiresInDays: 5, ...NO_EXTRAS };
     expect(await createInvitation(db, { actorId: ids.program!, values, now, findGitHub: async () => ({ ok: false, reason: "missing" }) })).toMatchObject({ ok: false, status: 400, message: expect.stringContaining("Cohorts page") });
   });
 

@@ -2,7 +2,8 @@
 
 import type { Db } from "../auth/store";
 import { isGoingOn } from "../going-on";
-import { PLACE_TRACKS, trackGroups } from "../semesters";
+import { PLACE_TRACKS, trackGroups, tracksOf } from "../semesters";
+import { managesFellow, type Manager } from "../admin/managers";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 import { writeAudit } from "../admin/write-audit";
@@ -77,11 +78,14 @@ async function showFirstLevel(db: Db, userId: string, shown: boolean): Promise<b
 }
 
 /** Every fellow, and whoever still has a badge from when they were one, by name. */
-export async function listBadgeHolders(db: Db, { q, page: asked = 1, now = new Date() }: { q?: string; page?: number; now?: Date }) {
+export async function listBadgeHolders(db: Db, { q, page: asked = 1, now = new Date(), manager, taught = false }: { q?: string; page?: number; now?: Date; /** Who looks. */ manager: Manager; /** Only the fellows they manage as an instructor. */ taught?: boolean }) {
   const page = Math.max(1, asked);
   const where = {
     OR: [{ ...hasRole("FELLOW"), status: "ACTIVE" as const }, { badges: { some: { OR: [{ level: null }, { level: { gt: 1 } }] } } }],
-    ...(q ? { AND: { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] } } : {}),
+    AND: [
+      ...(taught ? [{ cohortMemberships: { some: { role: "FELLOW" as const, droppedAt: null, OR: manager.teaches.map(({ cohortId, semesterId, track }) => ({ cohortId, tracks: { some: { semesterId, track } } })) } } }] : []),
+      ...(q ? [{ OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] }] : []),
+    ],
   };
   const [total, rows] = await Promise.all([
     db.user.count({ where }),
@@ -90,12 +94,15 @@ export async function listBadgeHolders(db: Db, { q, page: asked = 1, now = new D
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * BADGES_PAGE_SIZE,
       take: BADGES_PAGE_SIZE,
-      select: { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: [{ cohort: { startsOn: "asc" } }, { cohort: { createdAt: "asc" } }], select: { role: true, tracks: PLACE_TRACKS.tracks, cohort: { select: { name: true, endsOn: true, semesters: PLACE_TRACKS.cohort.select.semesters } } } } },
+      select: { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: { orderBy: [{ cohort: { startsOn: "asc" } }, { cohort: { createdAt: "asc" } }], select: { role: true, cohortId: true, tracks: PLACE_TRACKS.tracks, cohort: { select: { name: true, endsOn: true, semesters: PLACE_TRACKS.cohort.select.semesters } } } } },
     }),
   ]);
   return {
     total,
     page,
-    rows: rows.map(({ badges, cohortMemberships, role, extraRoles, ...person }) => ({ ...person, roles: rolesOf({ role, extraRoles }), badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name), /** From trackGroups(), for canLookAfter(). */ tracks: trackGroups(cohortMemberships.filter(({ role: as, cohort }) => as === "FELLOW" && isGoingOn(cohort, now)), now) })),
+    rows: rows.map(({ badges, cohortMemberships, role, extraRoles, ...person }) => {
+      const places = cohortMemberships.filter(({ role: as, cohort }) => as === "FELLOW" && isGoingOn(cohort, now));
+      return { ...person, roles: rolesOf({ role, extraRoles }), badges: badgesFrom(badges), cohorts: cohortMemberships.map(({ cohort }) => cohort.name), tracks: tracksOf(trackGroups(places, now)), /** Whoever looks may change their badges. */ mine: managesFellow(manager, places, now) };
+    }),
   };
 }

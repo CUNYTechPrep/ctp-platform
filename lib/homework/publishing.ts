@@ -5,6 +5,7 @@ import type { Db } from "../auth/store";
 import { canPublish, newestPlaces, type HomeworkViewer } from "./access";
 import type { Diagram } from "./diagram";
 import { toProblemCode, versionSelect, type Problem } from "./fellow";
+import type { TrackName } from "../permissions";
 import type { HomeworkKindName } from "./problem-files";
 import { readStaffNotes, type StaffNotes } from "./staff-notes";
 
@@ -62,11 +63,16 @@ async function loadChatTotals(db: Db, semesterIds: string[]): Promise<Map<string
 const openerSelect = { select: { versions: { orderBy: { number: "desc" }, take: 1, select: { title: true } } } } as const;
 const titleOf = (opener: { versions: { title: string }[] } | null) => opener?.versions[0]?.title ?? null;
 
-export const semestersToPublish = (viewer: HomeworkViewer) => [...new Set(newestPlaces(viewer).filter((place) => canPublish(viewer, place.semesterId)).map(({ semesterId }) => semesterId))];
+/** Whose homework someone publishes: a track in a semester. */
+export type Publishes = { semesterId: string; track: TrackName };
+export const semestersToPublish = (viewer: HomeworkViewer): Publishes[] => {
+  const mine = newestPlaces(viewer).filter((place) => canPublish(viewer, place));
+  return mine.filter(({ track }, index) => mine.findIndex((other) => other.track === track) === index).map(({ semesterId, track }) => ({ semesterId, track }));
+};
 
-export async function loadManagedItems(db: Db, semesterIds: string[]): Promise<ManagedItem[]> {
+export async function loadManagedItems(db: Db, publishes: Publishes[]): Promise<ManagedItem[]> {
   const items = await db.homeworkItem.findMany({
-    where: { semesterId: { in: semesterIds } },
+    where: { OR: publishes.map(({ semesterId, track }) => ({ semesterId, track })) },
     orderBy: [{ week: "asc" }, { position: "asc" }],
     select: {
       id: true,
@@ -81,7 +87,7 @@ export async function loadManagedItems(db: Db, semesterIds: string[]): Promise<M
       submissions: { select: { status: true, _count: { select: { hints: true } } } },
     },
   });
-  const chats = await loadChatTotals(db, semesterIds);
+  const chats = await loadChatTotals(db, publishes.map(({ semesterId }) => semesterId));
   return items.flatMap(({ versions, submissions, section, id, opensAfter, ...item }) => {
     const newest = versions[0];
     if (!newest) return [];
@@ -115,9 +121,9 @@ export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> &
 export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, versionId: string): Promise<VersionPreview | null> {
   const version = await db.homeworkVersion.findUnique({
     where: { id: versionId },
-    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { semesterId: true, week: true, kind: true, sheetHeading: true, interviewPrep: true, opensAfter: openerSelect, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
+    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { semesterId: true, track: true, week: true, kind: true, sheetHeading: true, interviewPrep: true, opensAfter: openerSelect, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
   });
-  if (!version || !canPublish(viewer, version.item.semesterId)) return null;
+  if (!version || !canPublish(viewer, version.item)) return null;
   return {
     versionId: version.id,
     number: version.number,

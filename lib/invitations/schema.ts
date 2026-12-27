@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import { ROLES } from "../roles";
+import { extrasFields, NO_EXTRAS } from "./extras";
 
 export const EXPIRY_DEFAULT_DAYS = 14;
 export const EXPIRY_MAX_DAYS = 90;
@@ -63,6 +64,11 @@ export const invitationSchema = z
         "Enter a GitHub login: letters, numbers and single hyphens.",
       ),
     ...grantFields,
+    /** What goes with the role. A page from before this was there sends none. */
+    staffRoles: extrasFields.staffRoles.default(NO_EXTRAS.staffRoles),
+    extraPermissions: extrasFields.extraPermissions.default(NO_EXTRAS.extraPermissions),
+    instructorTracks: extrasFields.instructorTracks.default(NO_EXTRAS.instructorTracks),
+    taTracks: extrasFields.taTracks.default(NO_EXTRAS.taTracks),
   })
   .refine((value) => value.email !== "" || value.githubLogin !== "", {
     message: "Add an email address, a GitHub login, or both.",
@@ -70,6 +76,7 @@ export const invitationSchema = z
   });
 
 export type InvitationInput = z.infer<typeof invitationSchema>;
+export type InvitationFormInput = z.input<typeof invitationSchema>;
 
 /** Many people at once, from a CSV file. They all get the same role, cohort and organization. */
 export const importSchema = z.object({

@@ -64,6 +64,7 @@ erDiagram
     enum[] extraRoles
     enum status
   }
+  teaching_tracks { text userId PK enum[] instructor enum[] ta }
   sessions { text id PK text token UK text userId FK timestamp expiresAt }
   accounts { text id PK text providerId text accountId text userId FK }
   verifications { text id PK text identifier timestamp expiresAt }
@@ -85,6 +86,7 @@ erDiagram
 | --- | --- |
 | `users` | One row per person who can sign in. `role` is the main platform role, and `extraRoles` has any others. `githubLogin` is set on GitHub sign-in and matched against invitations. `status = SUSPENDED` blocks sign-in for a while. `CLOSED` is an account staff removed: the row stays with their work, and only staff see it ([auth.md](auth.md#removing-an-account)). |
 | `staff_access` | What someone on staff may do: their staff roles, and single permissions ([permissions.md](permissions.md)). It counts only with the Staff role. Never in the directory, a profile or an analytics view. |
+| `teaching_tracks` | The tracks someone is an instructor or a TA of ([permissions.md](permissions.md#instructors-and-tas)). It counts only with the role, and opens nothing without a place in a section. Not in an analytics view. |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
@@ -100,7 +102,7 @@ erDiagram
 | `cohort_memberships` | A user's role in one cohort. Nothing reads `track` here, and a later migration removes it. Unique per (user, cohort). `droppedAt` and `droppedById` say that a fellow was dropped ([cohorts.md](cohorts.md#dropping-a-fellow)). |
 | `organizations` | Employers, EPL partners, universities, nonprofits. |
 | `organization_memberships` | A user's job title at an organization. Unique per (user, organization). |
-| `invitations` | How staff grant roles. See below. |
+| `invitations` | How staff grant roles, with the staff roles, single permissions and tracks that come along. See below. |
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
@@ -108,7 +110,7 @@ erDiagram
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
-| `sections`, `section_members`, `class_sessions` | A class group of a semester, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
+| `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |
 | `submissions`, `code_drafts`, `design_answers`, `hints` | One fellow's work on one item, a draft per language, their drawings, and the hints they were given. |
@@ -143,7 +145,8 @@ A test (`lib/roles.test.ts`) fails if the two lists differ in value or order.
 
 | Role | Who | How they get it |
 | --- | --- | --- |
-| `FELLOW`, `STAFF` | Program fellows, staff | Invitation (GitHub sign-in) |
+| `FELLOW`, `STAFF` | Program fellows, full-time staff | Invitation (GitHub sign-in) |
+| `INSTRUCTOR`, `TA` | Who teaches a track, and who helps its sections | Invitation (GitHub or magic link), or the staff of the track |
 | `MENTOR`, `ALUMNI` | Mentors, alumni | Invitation (GitHub or magic link) |
 | `EPL_PARTNER` | Employer partner contacts | Invitation (magic link) |
 
@@ -166,7 +169,7 @@ changes go through `lib/admin/roles.ts`, which writes a `user.roles_changed` row
 
 Someone can have several roles. `role` is the main one and `extraRoles` has the others, so read
 them with `rolesOf()`, and find people with `hasRole()`, both in `lib/roles.ts`. Two CHECKs keep out the main role
-twice, other roles without a main one, and `EPL_PARTNER` with `FELLOW` or `STAFF`. Why:
+twice, other roles without a main one, and `EPL_PARTNER` with a role that needs GitHub. Why:
 [ADR](adr/2026-12-26-several-roles.md).
 
 ## Audit log

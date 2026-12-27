@@ -10,6 +10,8 @@ const roleClasses: Record<Role, string> = {
   ALUMNI: "bg-role-alumni text-role-alumni-foreground",
   STAFF: "bg-role-staff text-role-staff-foreground",
   EPL_PARTNER: "bg-role-epl-partner text-role-epl-partner-foreground",
+  INSTRUCTOR: "bg-role-instructor text-role-instructor-foreground",
+  TA: "bg-role-ta text-role-ta-foreground",
 };
 
 /** Every role somebody has, the main one first. An account that staff invited and that isn't finished has none. */

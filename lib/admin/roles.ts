@@ -23,11 +23,16 @@ export type RoleSource = "admin" | "csv" | "cohort";
  * Admins is right until the transaction ends. Take the router_keys lock before this one, never after.
  */
 export async function lockFor(tx: Tx, permissions: readonly Permission[], actorId: string, userIds: string[]): Promise<Who | null> {
+  await lockAccounts(tx, actorId, userIds);
+  const who = await loadWho(tx, actorId);
+  return who && permissions.some((permission) => can(who, permission)) ? who : null;
+}
+
+/** The locks alone, for lib/admin/managers.ts, which asks for something else after them. */
+export async function lockAccounts(tx: Tx, actorId: string, userIds: string[]): Promise<void> {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('staff-access'))::text`;
   // In one order, so two of these never wait for each other.
   await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${[...new Set([actorId, ...userIds])]}) ORDER BY id FOR UPDATE`;
-  const who = await loadWho(tx, actorId);
-  return who && permissions.some((permission) => can(who, permission)) ? who : null;
 }
 
 /** What someone may do, as it's stored now. Null without an open account. */
