@@ -12,7 +12,7 @@ Text from Haiku comes another way, through CTP's classroom router. See
 | Environment | `AI` | `VECTORIZE` |
 | --- | --- | --- |
 | Local (`pnpm dev`, `pnpm start`) and CI | not bound | not bound |
-| Preview and staging | bound | index `ctp-profiles-staging` |
+| Staging | bound | index `ctp-profiles-staging` |
 | Production | bound | index `ctp-profiles` |
 
 They are only in `env.staging` and `env.production` in `wrangler.jsonc`.
@@ -24,7 +24,7 @@ So code must work without them: `getAi()` and `getVectorIndex()` throw an
 `AiUnavailableError` that says where they run, and `aiAvailable()` lets a page
 show a fallback (for example "Matching suggestions appear on staging") instead
 of an error. Build and test the logic with the fakes and pure functions below,
-then try it on your PR's preview URL.
+then try it on staging once your PR is merged.
 
 ## Code
 

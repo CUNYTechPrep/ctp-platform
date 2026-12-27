@@ -23,7 +23,7 @@ body:
     id: where
     attributes:
       label: Where
-      options: [Local, PR preview, Staging, Production]
+      options: [Local, Staging, Production]
     validations:
       required: true
   - type: input

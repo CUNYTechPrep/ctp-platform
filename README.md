@@ -97,8 +97,8 @@ that gets deployed.
   interactive `wrangler login`.
 - Staging and production are `env.staging` and `env.production` in
   `wrangler.jsonc`, each with its own Worker, KV namespace and R2 bucket. CI
-  uploads a preview version per PR, deploys staging on every push to `main`,
-  and deploys production by hand. Setup: [docs/deploys.md](docs/deploys.md).
+  deploys staging on every push to `main`, and production by hand. A PR isn't
+  deployed. Setup: [docs/deploys.md](docs/deploys.md).
 
 ## Layout
 

@@ -32,7 +32,7 @@ export type VectorIndexBinding = {
 export class AiUnavailableError extends Error {
   constructor(binding: "AI" | "VECTORIZE") {
     super(
-      `${binding === "AI" ? "Workers AI" : "Vectorize"} is not bound here. It runs on staging, previews and production only (docs/ai.md).`,
+      `${binding === "AI" ? "Workers AI" : "Vectorize"} is not bound here. It runs on staging and production only (docs/ai.md).`,
     );
     this.name = "AiUnavailableError";
   }

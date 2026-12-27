@@ -10,8 +10,8 @@ can see it, and how to work on it locally.
   This repo is public and fellows work in it, so no real problem, hint, solution
   or test goes in it. Not in a test, a story, a commit message or a PR.
 - **Made-up ones** are in `examples/homework/`. `pnpm db:seed` loads and
-  publishes them, so every page has something to show on your own computer, on
-  previews and on staging. Read all of it, hints and solutions included.
+  publishes them, so every page has something to show on your own computer
+  and on staging. Read all of it, hints and solutions included.
 
 Both are the same files and go through the same checks and the same import.
 The reasons are in [Homework lives in the database, imported from a private repo, with made-up examples here](adr/2026-12-22-homework-imported-from-a-private-repo.md).

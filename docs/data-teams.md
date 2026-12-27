@@ -2,7 +2,7 @@
 
 Two rules keep fellows away from each other's private data:
 
-1. **Fellows build against fake people.** Every dev, preview and staging
+1. **Fellows build against fake people.** Every dev and staging
    database is filled by `pnpm db:seed` with invented people. No real person's
    row is ever copied into one. The only real people on staging are the ones who
    signed in there to try it.

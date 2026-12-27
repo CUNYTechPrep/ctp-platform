@@ -10,7 +10,7 @@ export async function signInOptions() {
   return { samples: localSignInOn(env) ? SAMPLE_PEOPLE : undefined, turnstileSiteKey: readTurnstile(env)?.siteKey };
 }
 
-/** Whether the platform runs on someone's own computer, with `pnpm local` or by hand. Staging and previews count as live. */
+/** Whether the platform runs on someone's own computer, with `pnpm local` or by hand. Staging counts as live. */
 export async function runsLocally(): Promise<boolean> {
   return onThisComputer(await readRuntimeEnv());
 }
