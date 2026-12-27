@@ -32,7 +32,7 @@ function fakeIndex() {
 describe("bindings", () => {
   it("say clearly when Workers AI or Vectorize is missing", async () => {
     await expect(getAi({})).rejects.toThrow(AiUnavailableError);
-    await expect(getAi({})).rejects.toThrow(/staging, previews and production only/);
+    await expect(getAi({})).rejects.toThrow(/staging and production only/);
     await expect(getVectorIndex({})).rejects.toThrow(/Vectorize/);
     expect(await aiAvailable({})).toBe(false);
   });

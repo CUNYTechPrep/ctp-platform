@@ -88,7 +88,7 @@ Everything private to the person who's signed in. There's no id in the address, 
 
 | Page | Has | For |
 | --- | --- | --- |
-| `/me` | Their account, how they sign in, a card for each role (`lib/dashboard/role-cards.ts`), their teams, and a note when an EPL partner owns the backend their key uses | Everyone |
+| `/me` | Their account, how they sign in, a card for each role (`lib/dashboard/role-cards.ts`), their teams, and a note when an EPL partner or someone on staff owns the backend their key uses | Everyone |
 | `/me/homework` | What's still to do, and what they turned in | A fellow, also one who was dropped |
 | `/me/ai-help` | What they used of Claude's help and what's left | A fellow in a section |
 | `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |
@@ -241,9 +241,32 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 
 ### People (`/admin/people`)
 
-Every open account, newest first (50 per page), with a search by name, email or GitHub login: name, email, roles, status (active or
+Every open account, newest first (50 per page), with a search and filters: name, email, roles, status (active or
 suspended), cohort names, a link to the public profile where one exists, and one to a fellow's private page. **Closed** (`?show=closed`) has the accounts that
 were removed, each with a link to what's kept.
+
+**Filters** (`lib/admin/people-filters.ts` reads them from the address, `people-search.ts` finds the people) all count together:
+
+- Account role, cohort, staff role and permission are for everyone on staff. A permission finds who has it, through a staff role or added.
+- Track, team and class are for whoever may open the cohort pages. They go by the semester that's running.
+- Router key is for whoever handles keys, and only finds people whose keys they handle. A key that's off or past its last day doesn't count.
+- Model backend is for Admins, and for whoever owns one. It goes by what the router says, and finds nobody without its answer.
+- `filtersFor()` decides. A filter that isn't theirs isn't on the page, and the page ignores it in the address.
+
+**Several people at once** (`POST /api/admin/people/batch`, `lib/admin/batch.ts`, `lib/ai/batch-backend.ts`): tick people, or take everyone who
+matches, and put them on a model backend, in a track or on a team.
+
+- Up to 300 people, and 20 for a team.
+- With `?check=1` it only says who would change and who wouldn't, and why. Saving takes the people that were shown, never a filter.
+- Who may change what is the same as for one person, and it's checked for each one. Tracks and teams go through `setTrack()` and
+  `setTeamMember()`. A look runs the same function and takes it back.
+- **A model backend:** the router moves all keys at once or none, so its limits count for all of them together. Only a person's own keys
+  move, also paused ones. A team's key stays.
+- After a move, our record (`backend_keys`) gets what the router says about all of the person's keys that aren't off. When the two don't agree,
+  the look says that the person changes, and saving once more makes the record.
+- Someone who can't change a track or a team doesn't read there who's in it.
+- Each person's change has its own entries in the audit log. The note is optional, and goes with each of them.
+- Staff roles, permissions, removing accounts and dropping fellows stay one at a time.
 
 **Remove** closes an account, after a window that says what goes and what stays ([auth.md](auth.md#removing-an-account)).
 

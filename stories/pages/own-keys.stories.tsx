@@ -3,7 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { NewKey, ShownKey } from "@/app/me/keys/new/new-key";
 import { OwnKeysView } from "@/app/me/keys/own-keys-view";
-import type { KeyPart } from "@/lib/ai/limit-names";
+import type { KeyPart, RouterLimit } from "@/lib/ai/limit-names";
 import type { OwnKey, OwnKeys } from "@/lib/ai/own-keys";
 
 const meta = { title: "Pages/OwnKeys", parameters: { layout: "padded" } } satisfies Meta;
@@ -11,7 +11,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const answer = (body: unknown, status = 200) => fn(async () => Response.json(body, { status }));
-const key = (id: string, name: string, more: Partial<OwnKey> = {}): OwnKey => ({ id, name, kind: "CODE", environment: null, stopped: null, canTurnOff: true, lastDay: "May 15, 2027", use: { requests: 214, tokens: 1_204_500, lastDay: "2027-03-14" }, partner: false, ...more });
+const key = (id: string, name: string, more: Partial<OwnKey> = {}): OwnKey => ({ id, name, kind: "CODE", environment: null, stopped: null, canTurnOff: true, lastDay: "May 15, 2027", use: { requests: 214, tokens: 1_204_500, lastDay: "2027-03-14" }, owner: null, ...more });
 const part = (name: KeyPart["name"], used: number, limit: number): KeyPart => ({ name, used, limit, unit: "usd", period: "month" });
 const own: OwnKeys = {
   team: null,
@@ -21,7 +21,7 @@ const own: OwnKeys = {
 };
 const team: OwnKeys = {
   team: { id: "owls", name: "Night Owls", cohort: "C12, Spring" },
-  keys: [key("d", "Vercel", { kind: "MODELS", environment: "PRODUCTION", lastDay: "No last day", partner: true }), key("e", "Models", { kind: "MODELS", environment: "STAGING", stopped: "is paused", canTurnOff: false })],
+  keys: [key("d", "Vercel", { kind: "MODELS", environment: "PRODUCTION", lastDay: "No last day", owner: "PARTNER" }), key("e", "Models", { kind: "MODELS", environment: "STAGING", stopped: "is paused", canTurnOff: false })],
   limits: [{ names: ["Vercel"], parts: [part("generate", 1.4, 3)] }],
   whyNot: "A key here is paused, so there can't be a new one. Ask staff about it.",
 };
@@ -46,11 +46,38 @@ export const Keys: Story = {
   },
 };
 
+/** They left staff, and the keys they had keep their limits. */
+export const LimitsOfTheirOwn: Story = {
+  tags: ["!design-system"],
+  render: () => <OwnKeysView own={{ ...own, limits: [{ names: ["Laptop"], parts: [part("code", 8.4, 10)] }, { names: ["Practice project"], parts: [part("generate", 0.7, 3)] }] }} teams={[]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Some of yours have limits of their own/)).toBeVisible();
+    await expect(canvas.queryByText(/share one set/)).toBeNull();
+  },
+};
+
 export const NoKeysYet: Story = {
   tags: ["!design-system"],
   render: () => <OwnKeysView own={{ team: null, keys: [], limits: [], whyNot: null }} teams={[]} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("No keys yet.")).toBeVisible();
+  },
+};
+
+/** Whoever owns a backend may be able to read what's sent, so it says so next to the key. One that doesn't work anymore says nothing. */
+export const OnSomeoneElsesBackend: Story = {
+  render: () => <OwnKeysView own={{ ...own, keys: [key("a", "Laptop", { owner: "PARTNER" }), key("b", "Desktop"), key("c", "Old laptop", { stopped: "is off", canTurnOff: false, owner: "PARTNER" })] }} teams={[{ ...team, keys: [key("d", "Vercel", { kind: "MODELS", environment: "PRODUCTION", owner: "STAFF" }), key("e", "Practice site", { kind: "MODELS", environment: "STAGING", owner: "OTHER" })] }]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [laptop, desktop] = within(canvas.getByRole("list", { name: "Your keys" })).getAllByRole("listitem");
+    const MAY = "owns the model backend it uses. This platform doesn't show them what you write, but they may be able to read your prompts and the answers through their AI provider.";
+    await expect(laptop).toHaveTextContent(`An EPL partner ${MAY}`);
+    await expect(desktop).not.toHaveTextContent("owns the model backend");
+    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone on staff ${MAY}`);
+    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone other than CTP ${MAY}`);
+    await expect(canvas.getAllByText(/may be able to read your prompts/)).toHaveLength(3);
+    await expect(canvas.getByRole("link", { name: "What they can see of Laptop" })).toHaveAttribute("href", "/docs/token-use#when-someone-else-owns-the-backend");
   },
 };
 
@@ -74,7 +101,7 @@ export const TurningOneOff: Story = {
 
 /** The form, what's wrong with it, and then the key. */
 export const MakingOne: Story = {
-  render: () => <NewKey team={null} lastDay="May 15, 2027" />,
+  render: () => <NewKey team={null} canShare own={null} lastDay="May 15, 2027" />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ error: "conflict", message: "There's no room for one more key right now. Ask staff." }, 409));
     const canvas = within(canvasElement);
@@ -95,13 +122,54 @@ export const MakingOne: Story = {
   },
 };
 
+const limit = (name: RouterLimit["name"], value: number | null, more: Partial<RouterLimit> = {}): RouterLimit => ({ name, value, standard: value, set: false, max: 100, unit: "usd", period: "month", ...more });
+const everyKey = [limit("code", 5), limit("claude", 0.5, { period: "hour" }), limit("claude_month", null), limit("generate", 1), limit("speak", 6000, { unit: "credits", max: 120_000 })];
+
+/** Staff can give a new key limits of its own. */
+export const WithItsOwnLimits: Story = {
+  render: () => <NewKey team={null} canShare own={{ others: true, limits: everyKey }} lastDay="May 15, 2027" />,
+  play: async ({ canvasElement }) => {
+    const fetcher = spyOn(window, "fetch").mockImplementation(answer({ error: "conflict", message: "Try lower ones." }, 409));
+    const [canvas, screen] = [within(canvasElement), within(document.body)];
+    await expect(canvas.queryByRole("textbox", { name: "Claude Code" })).toBeNull();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Trying things");
+    await userEvent.click(canvas.getByRole("combobox", { name: "Its limits" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Its own" }));
+    // Without an amount it has the limits of every key.
+    await userEvent.click(await canvas.findByRole("button", { name: "Make the key" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Try lower ones.");
+    await expect(fetcher).toHaveBeenLastCalledWith("/api/me/keys", expect.objectContaining({ body: JSON.stringify({ name: "Trying things", kind: "CODE", limits: {} }) }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Claude Code" }), "20");
+    await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("Say why in a few words."));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Why?" }), "For trying the platform");
+    await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
+    await waitFor(() => expect(fetcher).toHaveBeenLastCalledWith("/api/me/keys", expect.objectContaining({ body: JSON.stringify({ name: "Trying things", kind: "CODE", limits: { code: 20 }, note: "For trying the platform" }) })));
+  },
+};
+
+/** A first key has nothing to share with, and not everyone on staff may set amounts. */
+export const FirstKeyOfStaff: Story = {
+  tags: ["!design-system"],
+  render: () => <NewKey team={null} canShare own={{ others: false, limits: null }} lastDay="May 15, 2027" />,
+  play: async ({ canvasElement }) => {
+    const fetcher = spyOn(window, "fetch").mockImplementation(answer({ error: "unavailable", message: "Try again." }, 503));
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("combobox", { name: "Its limits" })).toBeNull();
+    await expect(canvas.queryByText("Limits of this key")).toBeNull();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Laptop");
+    await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/me/keys", expect.objectContaining({ body: JSON.stringify({ name: "Laptop", kind: "CODE" }) })));
+  },
+};
+
 /** While it's being made they stay, because the answer is the only time they see it. */
 export const LeavingWhileItsMade: Story = {
   tags: ["!design-system"],
   render: () => (
     <>
       <a href="/me/badges" className="text-link underline underline-offset-4">Badges</a>
-      <NewKey team={null} lastDay="May 15, 2027" />
+      <NewKey team={null} canShare own={null} lastDay="May 15, 2027" />
     </>
   ),
   play: async ({ canvasElement }) => {
@@ -122,7 +190,7 @@ export const LeavingWhileItsMade: Story = {
 };
 
 export const ForATeam: Story = {
-  render: () => <NewKey team={{ id: "owls", name: "Night Owls" }} lastDay={null} />,
+  render: () => <NewKey team={{ id: "owls", name: "Night Owls" }} canShare own={null} lastDay={null} />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-2", name: "Vercel", expires: null }, 201));
     const [canvas, screen] = [within(canvasElement), within(document.body)];

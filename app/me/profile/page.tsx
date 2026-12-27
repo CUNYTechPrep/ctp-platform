@@ -4,11 +4,13 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireUser } from "@/lib/auth/session";
+import { requireUser, withViewer } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatars/keys";
+import { hasPage, loadDashboard } from "@/lib/dashboard/pages";
 import type { ProfileVisibility } from "@/lib/profiles/visibility";
 
 import { AvatarUploader } from "./avatar-uploader";
+import { ProfileIntro } from "./intro";
 import { ProfileEditor } from "./profile-editor";
 
 export const metadata: Metadata = {
@@ -19,13 +21,15 @@ export const dynamic = "force-dynamic";
 
 export default async function ProfileSettingsPage() {
   const { user, profile } = await requireUser("/me/profile");
+  // The same rule as the dashboard's own menu, so the link always leads to a page they have.
+  const badges = await withViewer(async (_session, db) => hasPage((await loadDashboard(db, user, new Date())).pages, "/me/badges"));
   const displayName = user.name.trim() || user.email;
 
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Edit your profile"
-        description={<>What the platform shows about you. Visibility decides who can see it. Fellows pick which badges it shows on <Link href="/me/badges" className="text-link underline underline-offset-4">their dashboard</Link>.</>}
+        description={<ProfileIntro badges={badges} />}
         actions={
           <Button asChild variant="outline">
             <Link href={`/people/${profile.publicId}`}>View your profile</Link>

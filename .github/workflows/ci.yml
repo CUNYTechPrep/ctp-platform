@@ -106,114 +106,11 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # Deploys (docs/deploys.md). Each job runs only after `check` passes, and
-  # skips with a notice until the Cloudflare secrets exist in its GitHub
-  # environment. Secrets live in environments, not at repo level, so a PR can
-  # only reach them after a reviewer approves the environment.
+  # The staging deploy (docs/deploys.md). It runs only after `check` passes, and
+  # skips with a notice until its secrets exist in the GitHub environment.
+  # Secrets live in environments that only `main` can use, never at repo level,
+  # so a PR can't reach them. PRs are not deployed.
   # ---------------------------------------------------------------------------
-
-  preview:
-    name: Preview deploy (staging Worker, alias pr-N)
-    needs: check
-    # Fork PRs get no secrets, so they get no preview.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: preview
-    permissions:
-      contents: read
-      pull-requests: write
-    env:
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      # The PR's own commit. What's built is GITHUB_SHA, GitHub's merge of it into the base branch, which nobody finds in the PR, so previews name both.
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      WRANGLER_SEND_METRICS: "false"
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Check that the Cloudflare secrets are set
-        id: ready
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::Preview skipped: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the preview environment (docs/deploys.md)."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Check out with history (to compare with main)
-        if: steps.ready.outputs.go == 'true'
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Skip when there are migrations that main doesn't have
-        id: migrations
-        if: steps.ready.outputs.go == 'true'
-        # Previews share the staging database, which only gets migrations from main.
-        # Compared with main and not the PR's base, which may be another PR with a migration.
-        run: |
-          changed="$(git diff --name-only origin/main...HEAD -- prisma/migrations)"
-          if [ -n "$changed" ]; then
-            echo "::notice::Preview skipped: prisma/migrations is ahead of main, and previews use the staging database. Check it locally; staging gets it after merge."
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Set up pnpm (version from package.json)
-        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
-        uses: pnpm/action-setup@v4
-
-      - name: Set up Node 22
-        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
-        run: pnpm install --frozen-lockfile
-
-      - name: Build for staging
-        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
-        run: pnpm build:staging
-
-      - name: Upload a preview version of the staging Worker
-        id: upload
-        if: steps.ready.outputs.go == 'true' && steps.migrations.outputs.changed == 'false'
-        # A version upload does not change what staging serves; it only adds a preview URL.
-        run: |
-          # Without this, tee's success hides a failed upload.
-          set -o pipefail
-          pnpm exec wrangler versions upload --preview-alias "pr-${PR_NUMBER}" \
-            --message "PR #${PR_NUMBER} at ${HEAD_SHA::7}, merged as ${GITHUB_SHA::7}" 2>&1 | tee upload.log
-          url="$(grep -Eo 'https://pr-[0-9]+-[a-z0-9.-]+\.workers\.dev' upload.log | head -n 1 || true)"
-          if [ -z "$url" ]; then
-            echo "::error::The upload finished, but wrangler printed no preview URL. See its output above."
-            exit 1
-          fi
-          echo "url=${url}" >> "$GITHUB_OUTPUT"
-
-      - name: Comment the preview URL on the PR
-        if: steps.upload.outputs.url != ''
-        env:
-          URL: ${{ steps.upload.outputs.url }}
-        run: |
-          marker='<!-- ctp-preview -->'
-          body="${marker}
-          Preview for ${HEAD_SHA::7}, merged into the base branch as ${GITHUB_SHA::7}: ${URL}
-
-          Uses the staging database (fake people, and whoever signed in to try it). Sign-in sends you to staging, so test signed-in pages there."
-          existing="$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | head -n 1)"
-          if [ -n "$existing" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${existing}" -f body="$body" > /dev/null
-          else
-            gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" -f body="$body" > /dev/null
-          fi
 
   deploy-staging:
     name: Deploy to staging

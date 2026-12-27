@@ -12,7 +12,7 @@ Text from Haiku comes another way, through CTP's classroom router. See
 | Environment | `AI` | `VECTORIZE` |
 | --- | --- | --- |
 | Local (`pnpm dev`, `pnpm start`) and CI | not bound | not bound |
-| Preview and staging | bound | index `ctp-profiles-staging` |
+| Staging | bound | index `ctp-profiles-staging` |
 | Production | bound | index `ctp-profiles` |
 
 They are only in `env.staging` and `env.production` in `wrangler.jsonc`.
@@ -24,7 +24,7 @@ So code must work without them: `getAi()` and `getVectorIndex()` throw an
 `AiUnavailableError` that says where they run, and `aiAvailable()` lets a page
 show a fallback (for example "Matching suggestions appear on staging") instead
 of an error. Build and test the logic with the fakes and pure functions below,
-then try it on your PR's preview URL.
+then try it on staging once your PR is merged.
 
 ## Code
 
@@ -190,8 +190,8 @@ for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM
 create-only token, and links the new key to them. Somebody can have more than one, and they share their limits (see below).
 
 - The key is in the answer to that one request, and staff see it once. It's never saved or logged
-- `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router
-  and the last day (null for none). If that can't be written, no key is made. Then `router_key.created`, with the
+- `audit_logs` gets `router_key.create_asked` before the router is asked, with the kind, the key's name in the router,
+  the last day (null for none) and whether it shares its limits or has its own. If that can't be written, no key is made. Then `router_key.created`, with the
   key's id and the end the router gave it, or `router_key.create_refused`. Without one of those, the answer was
   unclear, or the database stopped. Staff still get a key that was made, and see what's missing
 - One owner gets one new key at a time, whoever asks. Before `create_asked` is written, `notNow()` looks for a key that's still being made
@@ -221,6 +221,12 @@ create-only token, and links the new key to them. Somebody can have more than on
   router is asked, and again in the transaction that links the key. A key that can't be linked is turned off, and nobody sees it
 - **Shared limits:** a new key sends `shares_with`, the router's id of the first key of that person or team. The router says `shared_limits: true` in its
   list when it knows that. An older one doesn't, and then nobody can make a second key here. A key without the `shares` we asked for is turned off
+- **Limits of its own, for staff:** someone on staff can ask for a key that doesn't share, with `limits` in the request
+  ([the record](adr/2026-12-27-staff-keys-with-their-own-limits.md)). It starts with the limits of every key. Whoever has `keys.staff` can set others in the
+  same form, with a note for the audit log. The router gets those before anyone sees the key, and when it doesn't take them the key is turned off again.
+  The same goes for a key that isn't theirs anymore by then. Without `keys.staff` it starts with the lowest limit that staff set on one of their keys,
+  and when the router doesn't say what those are there's no new key.
+  It works with a router that can't share limits too. A key like this uses the usual backend, and not the one of their first key
 - **How many:** `MOST_KEYS` working ones, and ten new ones in a day. The router's own cap for a day is for everyone together
 - **A paused key** stops them from making a new one, and from turning that key off. Otherwise they could go around staff
 - **Shown once:** the key is in the answer to `POST /api/me/keys` and then only in that page's memory. The page asks before they leave
@@ -290,13 +296,15 @@ says that it isn't set up, and everything else works as before.
   account of its own. With nothing picked it goes with the fellows' app keys.
   It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
   (`lib/ai/platform-key.ts`)
+- **Several people at once:** `lib/ai/batch-backend.ts` moves the keys of the people that staff picked on `/admin/people` ([profiles.md](profiles.md#people-adminpeople)). It's one
+  `PUT` with all keys, so they all fit or nobody moves. Who may do it is the same as for one key
 - **Every account has one owner:** CTP, one person on staff, or one EPL partner. `ownerOf()` in `lib/ai/backends.ts` works it out from the router and
   `backend_owners`. The router knows only whether an account is CTP's: it has `partner` for every other one, also of someone on staff
 - **An account that isn't CTP's** is only for the keys that are given to it. The router keeps it out of
   everything else, and so does `changeBackends`: before each change it asks the router how things are, and refuses one where the
   platform's own key or everyone would use such an account, also as the one to go on with
 - **Who changes what:** Admins (`router.accounts`) change CTP's and the partners'. Only the owner changes one of someone on staff, also without that
-  permission. An Admin sees it, and can give it another owner. `mayChangeBackend()` and `mayChangeOwner()` say so, and `changeBackends` and `setOwner` ask them on the server
+  permission. An Admin sees it, can put keys on it, and can give it another owner. `mayChangeBackend()`, `mayAddKeys()` and `mayChangeOwner()` say so, and `changeBackends` and `setOwner` ask them on the server
 - **Changing the owner** (`PUT /api/admin/backend-owners`) sends the router the new state first: the old owner's limit goes, and one that isn't CTP's has no failover. With a
   partner as the new owner, the keys of fellows and teams outside their cohorts go back to the usual accounts. The page shows all of it before it's saved. It's one row for each account, and it counts from that day
 - **`backend_owners`** counts only while the person has the role that goes with its `kind` and an active account. The row goes, with an audit entry, when
@@ -318,6 +326,9 @@ says that it isn't set up, and everything else works as before.
   then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
   the same rule as the partner's list. It says that the partner sees their name only when they do
+- **Whoever owns an account may be able to read its prompts at the provider.** We don't show them here, but we can't promise that nobody reads them. So the
+  dashboard, the team's card and Keys say so, next to each key on a backend of a partner or of someone on staff (`MAY_READ` in `lib/ai/backends.ts`),
+  for everyone who has such a key. The router says where a key is. It goes on after the owner loses the role or leaves, until the key is on CTP's again
 - The audit log has every change as `router_backend.…`, asked first and then what came of it. A new owner is there with the one before
 
 ### Setting the tokens of a request

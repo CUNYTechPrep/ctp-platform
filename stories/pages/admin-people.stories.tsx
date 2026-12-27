@@ -9,6 +9,8 @@ import { LAST_ADMIN } from "../../lib/admin/staff-access";
 import type { StaffLeaves } from "../../lib/admin/take-off-staff";
 import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
 import type { Teaching } from "../../lib/teaching";
+import type { BatchChoices, BatchPlan } from "../../lib/admin/batch-words";
+import type { FilterChoices } from "../../lib/admin/people-search";
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const refused = createFetchStub(() => jsonResponse({ error: "conflict", message: "Their roles changed since you opened this page." }, 409));
@@ -25,6 +27,7 @@ const leaves: StaffLeaves = {
   invitations: [{ who: "ada@example.org", role: "MENTOR" }, { who: "@example-new-fellow", role: "FELLOW" }],
 };
 const takesOff = createFetchStub(() => jsonResponse({ ok: true, leaves, seen: "made-up" }));
+const staysTa = createFetchStub(() => jsonResponse({ ok: true, leaves: { ...leaves, sections: [], keys: 0, stays: { sections: ["Friday, C12"], keys: 2 } }, seen: "made-up" }));
 const lastAdmin = createFetchStub(() => jsonResponse({ error: "conflict", message: LAST_ADMIN }, 409));
 
 const createdAt = new Date("2027-01-25");
@@ -34,7 +37,7 @@ const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Na
 const meta = {
   title: "Pages/Admin people",
   component: PeopleView,
-  args: { list: { total: rows.length, page: 1, pageSize: 50, rows }, q: "", pageCount: 1, myId: "carlos", actor: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS } },
+  args: { list: { total: rows.length, page: 1, pageSize: 50, rows }, filters: { q: "" }, pageCount: 1, myId: "carlos", actor: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS } },
   parameters: { pathname: "/admin/people" },
   decorators: [
     (Story) => (
@@ -70,7 +73,7 @@ export const Everyone: Story = {
   },
 };
 
-export const NobodyFound: Story = { args: { list: { total: 0, page: 1, pageSize: 50, rows: [] }, q: "zed" } };
+export const NobodyFound: Story = { args: { list: { total: 0, page: 1, pageSize: 50, rows: [] }, filters: { q: "zed" } } };
 
 export const AddsARole: Story = {
   play: async ({ canvasElement }) => {
@@ -195,6 +198,20 @@ export const TakesSomeoneOffStaff: Story = {
   },
 };
 
+/** They stay a TA, so their keys go on working as they are. */
+export const TakesATaOffStaff: Story = {
+  args: { list: { total: 1, page: 1, pageSize: 50, rows: [row("ines", "Ines Duarte", ["STAFF", "TA"], "ACTIVE", 2)] } },
+  beforeEach: staysTa.install,
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, "Ines Duarte");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Staff" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await dialog.findByRole("heading", { name: "Take Ines Duarte off staff?" })).toBeVisible();
+    await expect(dialog.getByText("No router key.")).toBeVisible();
+    await expect(dialog.getByText(/^2 router keys of their own, with the limits they have now\./)).toHaveTextContent("separate limits");
+  },
+};
+
 /** They're the last Admin, for example. The dialog stays, and nothing was changed. */
 export const CantTakeThemOffStaff: Story = {
   beforeEach: lastAdmin.install,
@@ -304,5 +321,130 @@ export const Teaches: Story = {
     await userEvent.click(within(dialog.getByRole("group", { name: "TA" })).getByRole("checkbox", { name: "Web dev" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent()).toEqual([{ userId: "daniel", from: { INSTRUCTOR: ["DATA_SCIENCE"], TA: [] }, to: { INSTRUCTOR: ["DATA_SCIENCE"], TA: ["WEB_DEV"] } }]));
+  },
+};
+
+// Several people at once
+
+const batch: BatchChoices = {
+  backends: [
+    { id: "anthropic:main", name: "Main Claude account", why: null },
+    { id: "anthropic:second", name: "Second account", why: null },
+    { id: "anthropic:example", name: "Example account", why: "It needs an owner first." },
+  ],
+  tracks: ["WEB_DEV", "DATA_SCIENCE"],
+  term: "FALL",
+  teams: [{ id: "owls", name: "Night Owls", semester: "C12, Fall" }],
+};
+const choices: FilterChoices = {
+  role: [{ value: "FELLOW", label: "Fellow" }, { value: "STAFF", label: "Staff" }],
+  track: [{ value: "WEB_DEV", label: "Web dev" }, { value: "DATA_SCIENCE", label: "Data science" }, { value: "none", label: "Not decided yet" }],
+  team: [{ value: "none", label: "No team" }, { value: "owls", label: "Night Owls", group: "C12, Fall" }],
+  cohort: [{ value: "c12", label: "C12" }],
+  section: [{ value: "friday", label: "Friday 3:00 PM", group: "C12, Fall" }],
+  staff: [{ value: "ADMIN", label: "Admin" }],
+  can: [{ value: "billing.view", label: "See the billing report: what Workers AI and the calls to Anthropic cost" }],
+  key: [{ value: "yes", label: "Has a key" }, { value: "no", label: "No key" }],
+  backend: [{ value: "anthropic:main", label: "Main Claude account" }],
+};
+const plan = (id: string, name: string, skip: string | null = null, now: string | null = "The usual ones"): BatchPlan => ({ id, name, now, skip });
+const looked = [plan("maya", "Maya Okafor"), plan("priya", "Priya Nair", "They have no key of their own that works.", null)];
+const batchPost = createFetchStub(() => jsonResponse({ ok: true, people: looked }));
+const tooMuch = createFetchStub(() => jsonResponse({ error: "conflict", message: "All keys together could spend more than there is, so this can't be done.", people: looked, over: [{ backend: "anthropic:second", name: "Second account", kind: "over", keysTotal: 65, limit: 60, withFailover: 60, over: 5 }] }, 409));
+// Someone else changed one of them between the look and the save.
+const someLeft = createFetchStub(() => jsonResponse({ ok: true, people: [plan("maya", "Maya Okafor", null, "No team"), plan("priya", "Priya Nair", someLeft.spy.mock.calls.length > 1 ? "They're on it already." : null, "No team")] }));
+const batchSent = () => (batchPost.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
+const pickBackend = async (dialog: ReturnType<typeof within>) => {
+  await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Model backend" }), "Second account");
+  await userEvent.click(dialog.getByRole("button", { name: /^Look at/ }));
+};
+
+export const Filters: Story = {
+  args: { choices, filters: { q: "", track: "DATA_SCIENCE", can: "billing.view" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("combobox", { name: "Track this semester" })).toHaveDisplayValue("Data science");
+    // One of the others is in use, so they're open.
+    await expect(canvas.getByRole("combobox", { name: "Permission" })).toBeVisible();
+    await expect(canvas.getByText("6 accounts with these filters, newest first.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/people");
+    // Without anything to change, there's nothing to tick.
+    await expect(canvas.queryByRole("checkbox")).toBeNull();
+  },
+};
+
+export const PutsSeveralOnABackend: Story = {
+  args: { batch, choices },
+  beforeEach: batchPost.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Model backend" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Pick Maya Okafor" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Pick Priya Nair" }));
+    await expect(canvas.getByRole("status")).toHaveTextContent("2 picked");
+    const dialog = await press(canvasElement, "Model backend");
+    await expect(dialog.getByText(/Example account can't be picked/)).toBeVisible();
+    await expect(dialog.getByRole("option", { name: "Example account" })).toBeDisabled();
+    await pickBackend(dialog);
+    await expect(await dialog.findByText("1 person would change: Second account.")).toBeInTheDocument();
+    await expect(within(dialog.getByRole("group", { name: "Stays as it is" })).getByText(/no key of their own/)).toBeInTheDocument();
+    await userEvent.type(dialog.getByRole("textbox"), "A made-up reason");
+    await userEvent.click(dialog.getByRole("button", { name: "Change 1 person" }));
+    await waitFor(() => expect(batchSent()).toEqual([
+      ["/api/admin/people/batch?check=1", { what: "backend", people: { ids: ["maya", "priya"] }, backend: "anthropic:second" }],
+      // Only who was shown as changing.
+      ["/api/admin/people/batch", { what: "backend", people: { ids: ["maya"] }, backend: "anthropic:second", note: "A made-up reason" }],
+    ]));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(canvas.getByText("Nobody picked")).toBeInTheDocument();
+  },
+};
+
+export const PicksEveryoneWhoMatches: Story = {
+  args: { batch, choices, list: { total: 87, page: 1, pageSize: 50, rows }, filters: { q: "", track: "DATA_SCIENCE" }, pageCount: 2 },
+  tags: ["!design-system"],
+  beforeEach: batchPost.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Pick all 87" }));
+    await expect(canvas.getByRole("checkbox", { name: "Pick Daniel Park" })).toBeChecked();
+    const dialog = await press(canvasElement, "Track");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Semester" }), "Spring");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Track" }), "Data science");
+    await userEvent.click(dialog.getByRole("button", { name: "Look at 87 people" }));
+    await waitFor(() => expect(batchSent()).toEqual([["/api/admin/people/batch?check=1", { what: "track", people: { filters: { q: "", track: "DATA_SCIENCE" } }, term: "SPRING", track: "DATA_SCIENCE" }]]));
+    await userEvent.click(await dialog.findByRole("button", { name: "Back" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    // Taking one away leaves the rest of this page.
+    await waitFor(() => expect(getComputedStyle(document.body).pointerEvents).not.toBe("none"));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Pick Daniel Park" }));
+    await expect(canvas.getByRole("status")).toHaveTextContent("5 picked");
+  },
+};
+
+export const TheyDontFitTogether: Story = {
+  args: { batch },
+  beforeEach: tooMuch.install,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("checkbox", { name: "Everyone here" }));
+    const dialog = await press(canvasElement, "Model backend");
+    await pickBackend(dialog);
+    await expect(await dialog.findByText(/that's \$5.00 too much/)).toBeInTheDocument();
+    await expect(dialog.queryByRole("button", { name: /^Change/ })).toBeNull();
+  },
+};
+
+export const SomeDidNotChange: Story = {
+  args: { batch },
+  beforeEach: someLeft.install,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("checkbox", { name: "Everyone here" }));
+    const dialog = await press(canvasElement, "Team");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Team" }), "Night Owls (C12, Fall)");
+    await userEvent.click(dialog.getByRole("button", { name: /^Look at/ }));
+    await userEvent.click(await dialog.findByRole("button", { name: "Change 2 people" }));
+    await expect(await dialog.findByText("Changed 1 of 2 people.")).toBeInTheDocument();
+    await expect(within(dialog.getByRole("group", { name: "Not changed" })).getByText("Priya Nair")).toBeInTheDocument();
   },
 };

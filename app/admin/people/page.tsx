@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { batchChoices } from "@/lib/admin/batch-choices";
 import { listPeople, PEOPLE_PAGE_SIZE } from "@/lib/admin/people";
+import { filtersFor, NO_FILTERS, peopleHref, readPeopleFilters } from "@/lib/admin/people-filters";
+import { filterChoices, peopleWhere } from "@/lib/admin/people-search";
+import { getCodeUse } from "@/lib/ai/classroom-router-usage";
+import { getBackends } from "@/lib/ai/router-backends";
 import { requirePermission, withViewer } from "@/lib/auth/session";
 import { loadHomeworkViewer } from "@/lib/homework/access";
 import { can } from "@/lib/permissions";
 
-import { peopleHref, PeopleView } from "./people-view";
+import { PeopleView } from "./people-view";
 
 export const metadata: Metadata = {
   title: "People | Admin | CTP Engineering Platform",
@@ -18,13 +23,22 @@ export default async function AdminPeoplePage({ searchParams }: { searchParams: 
   const { user } = await requirePermission("/admin/people", "people.view");
   const params = await searchParams;
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
-  const q = first(params.q).trim().slice(0, 80);
   const asked = Number.parseInt(first(params.page), 10);
   const page = asked >= 1 && asked <= 10_000 ? asked : 1;
-  // Closed accounts have a page of their own with what's kept.
+  // Closed accounts have a page of their own with what's kept, and nothing to filter by.
   const closed = first(params.show) === "closed" && can(user, "people.closed");
-  const list = await withViewer(async (_session, db) => listPeople(db, { q, page, closed, viewer: await loadHomeworkViewer(db, user), who: user }));
+  const allowed = filtersFor(user, user.ownsBackend);
+  const read = readPeopleFilters(params, allowed);
+  const filters = closed ? { ...NO_FILTERS, q: read.q } : read;
+  // Only for someone who can filter by it, and the router's answer is kept for a minute.
+  const [backends, use] = await Promise.all([!closed && allowed.has("backend") ? getBackends() : null, filters.key || filters.backend ? getCodeUse() : undefined]);
+  const looking = { who: user, userId: user.id, router: { use, backends: backends ?? undefined } };
+  const { list, choices, batch } = await withViewer(async (_session, db) => {
+    const where = await peopleWhere(db, filters, looking);
+    const [found, picks, changes] = await Promise.all([loadHomeworkViewer(db, user).then((viewer) => listPeople(db, { where, page, closed, viewer, who: user })), closed ? {} : filterChoices(db, allowed, looking), closed ? null : batchChoices(db, { who: user, userId: user.id, backends })]);
+    return { list: found, choices: picks, batch: changes };
+  });
   const pageCount = Math.max(1, Math.ceil(list.total / PEOPLE_PAGE_SIZE));
-  if (page > pageCount) redirect(peopleHref(q, pageCount, closed));
-  return <PeopleView list={list} q={q} closed={closed} pageCount={pageCount} myId={user.id} actor={{ roles: user.roles, staffRoles: user.staffRoles, extraPermissions: user.extraPermissions }} />;
+  if (page > pageCount) redirect(peopleHref(filters, pageCount, closed));
+  return <PeopleView list={list} filters={filters} choices={choices} batch={batch} closed={closed} pageCount={pageCount} myId={user.id} actor={{ roles: user.roles, staffRoles: user.staffRoles, extraPermissions: user.extraPermissions }} />;
 }

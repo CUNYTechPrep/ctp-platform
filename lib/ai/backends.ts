@@ -50,6 +50,12 @@ const NAMES: Record<string, string> = { [MAIN_ACCOUNT]: "Main Claude account", "
 export const backendName = ({ id, name }: { id: string; name?: string | null }) => name ?? NAMES[id] ?? `Claude account ${id.split(":")[1] ?? id}`;
 /** Someone who owns a backend, or could. */
 export type OwnerPerson = { id: string; name: string; /** Their email. It tells two people with one name apart. */ handle: string; kind: "STAFF" | "PARTNER" };
+export type OwnerKind = OwnerPerson["kind"];
+/** Whose backend a key uses, for whoever uses the key. OTHER is one that isn't CTP's and that has no owner here, like after they left. */
+export type ToldOwner = OwnerKind | "OTHER";
+export const OWNER_IN_WORDS: Record<ToldOwner, string> = { PARTNER: "An EPL partner", STAFF: "Someone on staff", OTHER: "Someone other than CTP" };
+/** What we don't show an owner, they may still find in their own account at the provider. It depends on the provider and on the settings there. */
+export const MAY_READ = "but they may be able to read your prompts and the answers through their AI provider.";
 export type OwnerRow = OwnerPerson & { backend: string; /** False without the role or with a suspended account. Then they don't count as its owner. */ active: boolean };
 /** Every backend has one owner. SEVERAL is from before that, until staff pick one. NONE is one that isn't CTP's, and whose owner left. */
 export type OwnedBy = { kind: "CTP" } | { kind: "STAFF" | "PARTNER"; person: OwnerPerson } | { kind: "SEVERAL"; people: OwnerPerson[] } | { kind: "NONE" };
@@ -69,8 +75,10 @@ export const ownerMark = (owned: OwnedBy) => ("person" in owned ? `${owned.kind}
 /** `admin` has router.accounts. */
 export type BackendActor = { id: string; admin: boolean };
 const isTheirs = (actor: BackendActor, owned: OwnedBy) => owned.kind === "STAFF" && owned.person.id === actor.id;
-/** May change its limits and its keys. A backend of someone on staff is only for them to change. */
+/** May change its limits and take keys off it. A backend of someone on staff is only for them to change. */
 export const mayChangeBackend = (actor: BackendActor, owned: OwnedBy) => (owned.kind === "STAFF" ? isTheirs(actor, owned) : owned.kind !== "NONE" && actor.admin);
+/** May put keys on it. Admins do that on every backend that has an owner, and its limits hold all the same. */
+export const mayAddKeys = (actor: BackendActor, owned: OwnedBy) => owned.kind !== "NONE" && (actor.admin || isTheirs(actor, owned));
 export const mayChangeOwner = (actor: BackendActor, owned: OwnedBy) => actor.admin || isTheirs(actor, owned);
 export const maySeeBackend = (actor: BackendActor, owned: OwnedBy) => actor.admin || isTheirs(actor, owned);
 

@@ -180,5 +180,7 @@ export const FellowIsTold: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
+    await expect(within(canvasElement).getAllByText(/they may be able to read your prompts and the answers through their AI provider/)).toHaveLength(3);
+    await expect(canvasElement).not.toHaveTextContent("anything you write");
   },
 };

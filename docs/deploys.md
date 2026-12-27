@@ -3,7 +3,6 @@
 | Environment | Worker | Database | Who deploys | When |
 | --- | --- | --- | --- | --- |
 | Local and CI | none (`wrangler dev`) | local Postgres, fake people | you | `pnpm build` and `pnpm start` |
-| Preview | a preview version of the staging Worker, alias `pr-<number>` | staging | CI | every push to a PR from a branch in this repo |
 | Staging | `ctp-platform-staging` | staging (Neon), fake people and whoever signs in to try it | CI | every push to `main` |
 | Production | `ctp-platform` | production (Neon), real people | CI, by hand | **Actions → Deploy to production → Run workflow**, after approval |
 
@@ -16,20 +15,11 @@ bindings. Bindings are not inherited, so a new binding goes in all three.
 ## What CI does
 
 `.github/workflows/ci.yml` runs `check` (typecheck, lint, tests, stories, build
-and the page-error gate) on every push and PR. After it passes:
-
-- **preview** (PRs from branches in this repo): builds for staging and runs
-  `wrangler versions upload --preview-alias pr-<number>`. That adds a preview
-  URL without changing what staging serves, and CI comments the URL on the PR
-  (one comment, updated on each push). Skipped for forks, and for PRs that
-  change `prisma/migrations`, because previews share the staging database and
-  staging only gets migrations from `main`. A failed upload, or one without a
-  preview URL, fails the job. The comment then still has the last preview that
-  worked, and it names its commit.
-- **deploy-staging** (pushes to `main`): `pnpm db:deploy`, `pnpm db:seed`
-  (refuses a database that real people were in first, see
-  [data-teams.md](data-teams.md#the-seed-refuses-real-people)),
-  `pnpm build:staging`, then `vinext-cloudflare deploy --skip-build`.
+and the page-error gate) on every push and PR. After it passes on
+`main`, **deploy-staging** runs `pnpm db:deploy`, `pnpm db:seed` (refuses a
+database that real people were in first, see
+[data-teams.md](data-teams.md#the-seed-refuses-real-people)),
+`pnpm build:staging`, then `vinext-cloudflare deploy --skip-build`.
 
 `.github/workflows/deploy-production.yml` runs only by hand from `main`. It
 checks that CI passed on that commit, runs `pnpm db:deploy` against production
@@ -39,16 +29,15 @@ for production and deploys.
 Each job skips with a notice until its secrets exist, so merging this before
 the setup below leaves CI green.
 
-## Limits of previews
+## Trying a change
 
-- Previews run each PR's code against the staging database, so that code can read
-  what's in it: the fake people, and the name, email and work of anyone who signed
-  in to staging. Sign in there to test, and not with anything private.
-- Sign-in on a preview URL sends you back to staging, because
-  `BETTER_AUTH_URL` and the GitHub OAuth callback are the staging URL. Check
-  signed-out pages on the preview, and signed-in pages on staging after merge.
-- A PR that adds a migration gets no preview, and neither does one on top of it.
-  Test it locally with `pnpm db:migrate`.
+A PR isn't deployed. Try it on your own computer: check out its branch and run
+`pnpm local` ([local.md](local.md)). Once it's merged and its checks pass on `main`, CI
+puts it on staging.
+
+- What needs Cloudflare, like Workers AI, can only be tried on staging.
+- Staging holds fake people, and the name, email and work of anyone who signed in
+  to try it. Sign in there to test, and not with anything private.
 
 ## One-time setup (Ryan)
 
@@ -66,11 +55,13 @@ shows them, with **Connection pooling** on and off.
    not create staging as a child of the production branch: a child branch
    copies every real person into a database fellows can reach. Note its two
    connection strings.
+3. Before real people are in production: how far back it can go, protection,
+   snapshots and one practice run ([restore.md](restore.md#before-real-people-are-in-it)).
 
 ### Cloudflare
 
-1. Workers Paid on the account (needed for preview URLs at this size, for
-   Workers AI and Vectorize, and for magic-link email).
+1. Workers Paid on the account (needed for Workers AI and Vectorize, and for
+   magic-link email).
 2. KV namespaces, then put the ids in `wrangler.jsonc` in place of the
    placeholders (`...0001` staging, `...0002` production):
 
@@ -114,16 +105,17 @@ In the repo's **Settings → Environments**:
 
 | Environment | Secrets | Protection |
 | --- | --- | --- |
-| `preview` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | **Required reviewers** (you, or each sprint's TPMs) |
 | `staging` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (staging, the direct address) | Deployment branches: `main` only |
 | `production` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL` (production, the direct address) | **Required reviewers** (you); deployment branches: `main` only |
 | `tpm-brief` | The TPM brief's, not a deploy ([tpm-brief.md](tpm-brief.md#turn-it-on-ryan)) | Deployment branches: `main` only |
 
-Why reviewers on `preview`: a PR from a branch in this repo runs that PR's own
-version of the workflow. Without approval, a changed workflow could print the
-Cloudflare token, which can deploy any Worker on the account. With required
-reviewers, a reviewer approves each preview after glancing at the PR's changes
-to `.github/`. Keep secrets in environments, never at repo level.
+Keep secrets in environments, never at repo level: a PR from a branch in this repo
+runs that PR's own version of the workflows, so it could print any secret it can
+reach. The Cloudflare token can deploy any Worker on the account.
+
+There may still be an environment named `preview`, from when each PR had its own
+deploy. Nothing uses it. Don't add secrets to it, because any PR could reach them.
+Ryan can delete it: **Settings → Environments → preview**.
 
 ### Search engines and AI crawlers
 
@@ -150,11 +142,8 @@ To block AI crawlers when the platform has its address, add a rule in Cloudflare
 
 ### Check it
 
-1. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in. This
-   comes first, because only a deploy turns preview URLs on. Until then every preview fails.
-2. Push a branch and open a PR: CI waits for your approval on `preview`, then
-   comments a `pr-<number>` URL.
-3. Put your GitHub login in a section on staging
+1. Merge to `main`: **deploy-staging** runs. Open the staging URL and sign in.
+2. Put your GitHub login in a section on staging
    ([homework.md](homework.md#sections-and-dates)) and open
    `/homework/week/2/coat-check` there. When you see the problem, paste this into the
    browser's console. It asks for the page 45 times at once and counts the answers
@@ -164,4 +153,4 @@ To block AI crawlers when the platform has its address, add a rule in Cloudflare
    (await Promise.all(Array.from({ length: 45 }, async () => { const page = await fetch(location.href); return page.ok && (await page.text()).includes("Coat check</h1>"); }))).filter(Boolean).length
    ```
 
-4. Run **Deploy to production** from the Actions tab and approve it.
+3. Run **Deploy to production** from the Actions tab and approve it.

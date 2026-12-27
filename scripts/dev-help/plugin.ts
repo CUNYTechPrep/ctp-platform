@@ -1,7 +1,7 @@
 // Vite plugin that keeps the development help out of a deployed platform.
 //
 // The development help is for whoever runs the platform on their own computer
-// (docs/help-pages.md). A build for staging, a preview or production has
+// (docs/help-pages.md). A build for staging or production has
 // CLOUDFLARE_ENV set. In such a build each page and route of the development help is
 // replaced by one that only answers "not found", so nothing imports the dev docs, the
 // design system pages or the stories any more. The build stops if one is in it anyway.

@@ -261,7 +261,7 @@ For each environment, once:
 
 4. Ask for a sign-in link in a private window.
 
-- A hostname counts for its subdomains too. Previews use staging's keys, but [sign-in there goes to staging](deploys.md#limits-of-previews) anyway.
+- A hostname counts for its subdomains too.
 - To turn the check off, delete `TURNSTILE_SITE_KEY` with `wrangler secret delete`.
 - When Cloudflare doesn't answer, no link goes out and the page says to try again.
 - Locally, Cloudflare's [test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) always pass. They're in `.env.example`.

@@ -5,10 +5,10 @@
 import { writeAudits } from "../admin/write-audit";
 import type { Db, Tx } from "../auth/store";
 import { hasRole, rolesOf, type Role } from "../roles";
-import type { OwnerPerson, OwnerRow } from "./backends";
+import type { OwnerKind, OwnerPerson, OwnerRow } from "./backends";
 
 type Reads = Db | Tx;
-export type OwnerKind = OwnerPerson["kind"];
+export type { OwnerKind };
 export const OWNER_ROLES = { STAFF: "STAFF", PARTNER: "EPL_PARTNER" } as const satisfies Record<OwnerKind, Role>;
 /** Who can be an owner of this kind. */
 export const canOwn = (kind: OwnerKind) => ({ status: "ACTIVE" as const, ...hasRole(OWNER_ROLES[kind]) });

@@ -1,6 +1,6 @@
 # Postgres on Neon with Prisma as the ORM
 
-- **Status:** Accepted. Previews share staging's database since [Staging and production Wrangler environments, with a preview version per PR](2026-12-21-staging-production-and-preview-versions.md).
+- **Status:** Accepted. There are no preview environments since [No deploy for a PR](2026-12-27-no-deploy-for-a-pr.md).
 - **Date:** 2026-12-19
 
 ## Context

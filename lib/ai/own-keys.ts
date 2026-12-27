@@ -6,16 +6,21 @@ import { z } from "zod";
 
 import type { Db, Tx } from "../auth/store";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { keysOnPartners } from "./backend-keys";
+import { ownersToTell } from "./backend-keys";
 import { limitsOf, type CodeUse, type ModelKey } from "./code-use";
-import { answersTo, createRouterKey, notNow, ofOwner, SHARING_UNKNOWN, sharesWithFor, type KeyOwner, type Router } from "./create-router-key";
+import { answersTo, createRouterKey, notNow, ofOwner, SHARING_UNKNOWN, sharesWithFor, type KeyOwner, type OwnKeyRules, type Router } from "./create-router-key";
 import { lastDay, nextMiddleOfMay, stopped, works } from "./key-dates";
+import type { Backends, ToldOwner } from "./backends";
 import { KEY_NAME_MAX, MOST_KEYS, type KeyEnvironment } from "./key-owner";
-import type { KeyPart } from "./limit-names";
+import { canCheck, limitsFit, LIMIT_ORDER, type KeyPart, type LimitName, type RouterLimit, type RouterLimits } from "./limit-names";
 import type { Refused } from "./router-change";
 import { KEY_KINDS, onTeam, refusalFor, teamKeySchema, type KeyKind, type Refusal } from "./router-keys";
 import type { KeyUse30 } from "./router-usage";
+import { readRouterLimits, saveKeyLimits } from "./router-limits";
 import { setKeyState } from "./stop-router-key";
+import { auditNoteSchema, NOTE_NEEDED, saysWhy } from "../admin/audit-note";
+import { loadWho } from "../admin/roles";
+import { can } from "../permissions";
 
 type Reads = Db | Tx;
 
@@ -28,13 +33,19 @@ export const newOwnKeySchema = z
     name: z.string().trim().min(1, "Give the key a name.").max(KEY_NAME_MAX, `A name has at most ${KEY_NAME_MAX} characters.`).regex(/^(?!sk-)[^\p{Cc}]*$/u, "That looks like a key. Give it a name instead."),
     kind: z.enum(KEY_KINDS),
     team: teamKeySchema.optional(),
+    /** Only for staff: the key has limits of its own. The ones that aren't in it are like every key's. */
+    limits: z.partialRecord(z.enum(LIMIT_ORDER as [LimitName, ...LimitName[]]), z.number().nonnegative().max(1_000_000)).optional(),
+    note: auditNoteSchema,
   })
-  .refine(({ kind, team }) => !team || kind === "MODELS", "A team's key is for the models.");
+  .refine(({ kind, team }) => !team || kind === "MODELS", "A team's key is for the models.")
+  .refine(({ team, limits }) => !team || !limits, "The keys of a team share their limits.")
+  .refine(({ limits, note }) => Object.keys(limits ?? {}).length === 0 || saysWhy(note), { path: ["note"], message: NOTE_NEEDED });
 export const turnOffSchema = z.strictObject({ id: z.uuid() });
 
-const no = <Status extends 404 | 409 | 503>(status: Status, message: string) => ({ ok: false, status, message }) as const;
+const no = <Status extends 403 | 404 | 409 | 422 | 503>(status: Status, message: string) => ({ ok: false, status, message }) as const;
 const NOT_ON_TEAM = no(404, "You're not on that team.");
 const NO_ANSWER = "The classroom router isn't answering, so you can't make a key right now. Try again in a minute.";
+const LIMITS_UNKNOWN = "The classroom router didn't say what the limits of your keys are, so you can't make one with its own right now. Try again in a minute, and ask staff if it goes on.";
 export const NOT_SET_UP = "Making keys isn't set up here yet.";
 const MOST = `That's ${MOST_KEYS} working keys, and there can't be more. Turn off one that nobody uses first.`;
 
@@ -50,15 +61,60 @@ type Row = { routerId: string };
  * Why there can't be one more key, by what the router says about the ones they have. Null when there can.
  * A key that isn't in its list yet counts as a working one.
  */
-export function whyNoMore(rows: readonly Row[], use: CodeUse, now: Date): string | null {
+export function whyNoMore(rows: readonly Row[], use: CodeUse, now: Date, /** The new one doesn't share theirs. */ ownLimits = false): string | null {
   if (rows.length === 0) return null;
   if (use.state !== "ok") return use.state === "off" ? NOT_SET_UP : NO_ANSWER;
   const known = new Map([...use.keys, ...use.models].map((key) => [key.id, key]));
   // Staff pause a key when something is wrong, and a new one would go around that.
   if (rows.some(({ routerId }) => known.get(routerId)?.state === "paused")) return "A key here is paused, so there can't be a new one. Ask staff about it.";
   // An older router would give the new key limits of its own.
-  if (!use.sharing) return "For now there can be one key. Ask staff when you need another one.";
+  if (!use.sharing && !ownLimits) return "For now there can be one key. Ask staff when you need another one.";
   return rows.filter(({ routerId }) => works(known.get(routerId) ?? {}, now)).length >= MOST_KEYS ? MOST : null;
+}
+
+/**
+ * The same for a key with limits of its own, for someone who can't set amounts: so many sets of limits in one month,
+ * also when some of the keys are off. It counts what works, what was made this month and what was used this month.
+ */
+export function whyNoMoreLimits(rows: readonly (Row & { createdAt: Date })[], use: CodeUse, now: Date): string | null {
+  const month = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
+  const counted = rows.flatMap(({ routerId, createdAt }) => {
+    const key: Pick<ModelKey, "id" | "shares" | "state" | "expires" | "parts"> = known.get(routerId) ?? { id: routerId };
+    // Without its numbers we can't tell that nobody used it.
+    const used = key.parts?.some(({ period, used }) => period === "month" && used > 0) ?? true;
+    return works(key, now) || createdAt.getTime() >= month || used ? [limitsOf(key)] : [];
+  });
+  return new Set(counted).size >= MOST_KEYS ? `You had ${MOST_KEYS} keys with limits of their own this month, and there can't be more. Wait until the 1st, or ask staff.` : null;
+}
+
+/**
+ * The lower limits that staff set on any of this person's keys, for a new one that doesn't share them. Null when we can't
+ * tell now: a number that the router leaves out isn't the same as no lower limit.
+ */
+async function lowerLimits(rows: readonly (Row & { kind: KeyKind })[], use: CodeUse, kind: KeyKind, readLimits: () => Promise<RouterLimits>): Promise<Partial<Record<LimitName, number>> | null> {
+  if (rows.length === 0) return {};
+  if (use.state !== "ok") return null;
+  const all = [...use.keys, ...use.models];
+  const known = new Map(all.map((key) => [key.id, key]));
+  if (rows.some((row) => row.kind === kind && !known.has(row.routerId))) return null;
+  // One that shares has the limits of another key, which may be nobody's now.
+  const sets = new Set(rows.flatMap(({ routerId }) => { const key = known.get(routerId); return key ? [limitsOf(key)] : []; }));
+  const same = (kind === "CODE" ? use.keys : use.models).filter((key) => sets.has(limitsOf(key)));
+  if (same.some(({ parts }) => !parts)) return null;
+  const set = all.filter((key) => sets.has(limitsOf(key))).flatMap(({ parts = [] }) => parts).flatMap(({ name, limit, own }) => (own && limit !== null && limitsFit(kind, name) ? [{ name, limit }] : []));
+  // An older router has no monthly limit for Claude. One that has it for every key also has to say it for these.
+  const noMonth = same.some(({ parts = [] }) => parts.some(({ name }) => name === "claude") && !parts.some(({ name }) => name === "claude_month"));
+  if (set.length === 0 && !noMonth) return {};
+  const general = await readLimits();
+  if (general.state !== "ok" || (noMonth && canCheck(general))) return null;
+  const lower: Partial<Record<LimitName, number>> = {};
+  for (const { name, limit } of set) {
+    const every = general.limits.find((one) => one.name === name);
+    if (!every) return null;
+    if (limit < Math.min(every.value ?? Infinity, lower[name] ?? Infinity)) lower[name] = limit;
+  }
+  return lower;
 }
 
 /** What has to hold when the request is written down. Two requests at once wait for each other here, so together they can't get more than there can be. */
@@ -72,25 +128,61 @@ async function oneMore(tx: Tx, { actorId, owner, seen, now }: { actorId: string;
   return asks.filter(({ id }) => answerTo(id)?.action !== "router_key.create_refused").length >= MOST_A_DAY ? no(409, `You made ${MOST_A_DAY} keys in a day. Try again tomorrow, or ask staff.`) : null;
 }
 
+/** Whether someone can have keys with limits of their own, and may set those. The second one takes `keys.staff`, like the limits of any key of staff. */
+async function staffLimits(db: Reads, userId: string): Promise<{ own: boolean; amounts: boolean }> {
+  const who = await loadWho(db, userId);
+  const own = who?.roles.includes("STAFF") ?? false;
+  return { own, amounts: own && can(who!, "keys.staff") };
+}
+const ONLY_STAFF = "Only staff can have a key with limits of its own.";
+const NOT_AMOUNTS = "Your staff roles don't cover setting limits, so leave them as they are for every key.";
+
 export type OwnKeyResult = { ok: true; key: string; name: string; expires: string | null } | Refused;
 /** Null means that it isn't set up. `use` is asked fresh, because a minute can matter here. */
-export type Routers = { maker: Router | null; stopper: Router | null; readUse: () => Promise<CodeUse> };
+export type Routers = { maker: Router | null; stopper: Router | null; /** Sets the limits of one key. */ limiter?: Router | null; readUse: () => Promise<CodeUse> };
 
-/** Makes a key for this person or for a team they're on. It spends the same limits as the ones they have. */
-export async function createOwnKey(db: Db, { maker, stopper, readUse }: Routers, { userId, name, kind, team }: { userId: string } & z.infer<typeof newOwnKeySchema>, fetcher: typeof fetch = fetch, now = new Date()): Promise<OwnKeyResult> {
+/** Makes a key for this person or for a team they're on. It spends the same limits as the ones they have, unless someone on staff asks for its own. */
+export async function createOwnKey(db: Db, { maker, stopper, limiter = null, readUse }: Routers, { userId, name, kind, team, limits, note }: { userId: string } & z.infer<typeof newOwnKeySchema>, fetcher: typeof fetch = fetch, now = new Date()): Promise<OwnKeyResult> {
   const refusal = await mayMake(db, userId, team?.id ?? null);
   if (refusal) return refusal;
   // Without the second one, a key that goes wrong couldn't be turned off again.
   if (!maker || !stopper) return no(503, NOT_SET_UP);
+  const amounts = Object.keys(limits ?? {}) as LimitName[];
+  const may = limits ? await staffLimits(db, userId) : { own: false, amounts: false };
+  if (limits) {
+    if (!may.own) return no(403, ONLY_STAFF);
+    if (amounts.length > 0 && !may.amounts) return no(403, NOT_AMOUNTS);
+    if (amounts.length > 0 && !limiter) return no(503, "Setting limits isn't set up yet.");
+    if (!amounts.every((each) => limitsFit(kind, each))) return no(422, "One of these limits isn't for this kind of key.");
+  }
   const owner: KeyOwner = team ? { teamId: team.id } : { userId };
-  const [rows, use] = await Promise.all([db.routerKey.findMany({ where: owner, select: { routerId: true } }), readUse()]);
-  const why = whyNoMore(rows, use, now);
+  const [rows, use] = await Promise.all([db.routerKey.findMany({ where: owner, select: { routerId: true, kind: true, createdAt: true } }), readUse()]);
+  const why = whyNoMore(rows, use, now, limits !== undefined) ?? (limits && !may.amounts ? whyNoMoreLimits(rows, use, now) : null);
   if (why) return no(use.state === "ok" ? 409 : 503, why);
-  const sharesWith = await sharesWithFor(db, owner, use);
+  const lower = limits && !may.amounts ? await lowerLimits(rows, use, kind, () => readRouterLimits(limiter, fetcher)) : {};
+  if (!lower) return no(503, LIMITS_UNKNOWN);
+  const start = { ...limits, ...lower };
+  const sharesWith = limits ? null : await sharesWithFor(db, owner, use);
   if (sharesWith === "unknown") return SHARING_UNKNOWN;
   const seen = rows.map(({ routerId }) => routerId);
   const first = (tx: Tx) => oneMore(tx, { actorId: userId, owner, seen, now });
-  const own = { name, last: (tx: Tx) => mayMake(tx, userId, team?.id ?? null) };
+  const own: OwnKeyRules = {
+    name,
+    last: async (tx) => {
+      const not = await mayMake(tx, userId, team?.id ?? null);
+      if (not || !limits) return not;
+      const still = await staffLimits(tx, userId);
+      return !still.own ? no(409, ONLY_STAFF) : may.amounts && !still.amounts ? no(409, NOT_AMOUNTS) : null;
+    },
+    // Nobody has the key yet, so it's never used with other limits than these.
+    ...(Object.keys(start).length > 0
+      ? { finish: async (routerId: string): Promise<Refused | null> => {
+          const saved = await saveKeyLimits(db, limiter, { actorId: userId, routerId, limits: start, note: amounts.length > 0 ? note : "The same as another key of theirs" }, fetcher);
+          if (saved.ok) return null;
+          return saved.over ? no(409, "With these limits, all keys together could spend more than there is, so there's no new key. Try lower ones.") : no(saved.status === 422 ? 422 : 409, saved.status === 422 ? "The classroom router didn't take one of these limits, so there's no new key." : "We couldn't set these limits, so there's no new key. Try again in a minute.");
+        } }
+      : {}),
+  };
   const made = await createRouterKey(db, maker, { actorId: userId, kind, sharesWith, first, own, ...(team ? { userId: null, team, lastDay: null } : { userId, lastDay: nextMiddleOfMay(now) }) }, fetcher, stopper);
   if (made.ok) return { ok: true, key: made.key, name, expires: made.expires };
   // What the router said is for staff: the amounts, and which backend is full.
@@ -126,32 +218,36 @@ export type OwnKey = {
   lastDay: string | null;
   /** Null when the router didn't say. */
   use: KeyUse30 | null;
-  /** An EPL partner owns the model backend it uses. */
-  partner: boolean;
+  /** Whoever owns the model backend it uses, when that isn't CTP or they themselves. */
+  owner: ToldOwner | null;
 };
 /** The keys of one person or one team, with each set of limits once. */
-export type OwnKeys = { /** Null for their own. */ team: { id: string; name: string; cohort: string } | null; keys: OwnKey[]; /** What the working keys spend, by key when they don't share. */ limits: { names: string[]; parts: KeyPart[] }[]; /** Why they can't make one more, or null. */ whyNot: string | null };
+export type OwnKeys = { /** Null for their own. */ team: { id: string; name: string; cohort: string } | null; keys: OwnKey[]; /** What the working keys spend, by key when they don't share. */ limits: { names: string[]; parts: KeyPart[] }[]; /** Why they can't make one more, or null. */ whyNot: string | null; /** A new one can have limits of its own. */ ownLimits?: true };
 
 /** What they call a key, or what it's for when nobody gave it a name. */
 const nameOf = (name: string | null, kind: KeyKind) => name ?? (kind === "CODE" ? "Claude Code" : "Models");
-const KEYS = { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }], select: { id: true, routerId: true, name: true, kind: true, environment: true } };
+const KEYS = { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }], select: { id: true, routerId: true, name: true, kind: true, environment: true, createdAt: true } };
 const theirs = (userId: string) => ({ where: onTeam(userId), orderBy: [{ cohort: { startsOn: { sort: "desc" as const, nulls: "last" as const } } }, { name: "asc" as const }], select: { id: true, name: true, semester: { select: SEMESTER_NAME }, keys: KEYS } });
 
+/** For staff: why they can't make one more in either way, or null. */
+const whyNot = (rows: readonly (Row & { createdAt: Date })[], use: CodeUse, now: Date, amounts: boolean) => (whyNoMore(rows, use, now) === null ? null : (whyNoMore(rows, use, now, true) ?? (amounts ? null : whyNoMoreLimits(rows, use, now))));
+
 /** Everything on their page about keys. `readKeyUse` is asked for each key that isn't off. */
-export async function loadOwnKeys(db: Db, userId: string, { readUse, readKeyUse, canMake, canTurnOff }: { readUse: () => Promise<CodeUse>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys. */ canMake: boolean; /** It can turn them off, which it can also do without making any. */ canTurnOff: boolean }, now = new Date()): Promise<{ own: OwnKeys; teams: OwnKeys[] }> {
-  const [mine, teams, refusal, use] = await Promise.all([db.routerKey.findMany({ where: { userId }, ...KEYS }), db.team.findMany(theirs(userId)), mayMake(db, userId, null), readUse()]);
+export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackends, readKeyUse, canMake, canTurnOff }: { readUse: () => Promise<CodeUse>; readBackends: () => Promise<Backends>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys. */ canMake: boolean; /** It can turn them off, which it can also do without making any. */ canTurnOff: boolean }, now = new Date()): Promise<{ own: OwnKeys; teams: OwnKeys[] }> {
+  const [mine, teams, refusal, use, staff] = await Promise.all([db.routerKey.findMany({ where: { userId }, ...KEYS }), db.team.findMany(theirs(userId)), mayMake(db, userId, null), readUse(), staffLimits(db, userId)]);
   const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
   const all = [...mine, ...teams.flatMap(({ keys }) => keys)];
-  const onPartners = await keysOnPartners(db, all.map(({ routerId }) => routerId));
+  const owners = await ownersToTell(db, userId, all.map(({ routerId }) => routerId), readBackends);
   const used = new Map(await Promise.all(all.filter(({ routerId }) => known.get(routerId)?.state !== "off").map(async ({ routerId }) => [routerId, await readKeyUse(routerId)] as const)));
   const toKeys = (rows: typeof mine, team: OwnKeys["team"]): OwnKeys => ({
     team,
     keys: rows.map(({ id, routerId, name, kind, environment }): OwnKey => {
       const key = known.get(routerId);
-      return { id, name: nameOf(name, kind), kind, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, partner: onPartners.has(routerId) };
+      return { id, name: nameOf(name, kind), kind, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, owner: owners.get(routerId)?.owner ?? null };
     }),
     limits: limitsFor(rows.flatMap(({ routerId, name, kind }) => { const key = known.get(routerId); return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : []; })),
-    whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : whyNoMore(rows, use, now),
+    whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : team === null && staff.own ? whyNot(rows, use, now, staff.amounts) : whyNoMore(rows, use, now),
+    ...(team === null && staff.own ? { ownLimits: true as const } : {}),
   });
   return { own: toKeys(mine, null), teams: teams.map(({ keys, semester, ...team }) => toKeys(keys, { ...team, cohort: semesterName(semester) })) };
 }
@@ -168,9 +264,21 @@ function limitsFor(keys: ModelKey[]): OwnKeys["limits"] {
 /** The last day of a new key of their own, for the page that makes it. */
 export const lastDayOfNew = (now: Date) => lastDay(new Date(`${nextMiddleOfMay(now)}T17:00:00Z`).toISOString());
 
+export type NewKeyPage = {
+  team: { id: string; name: string } | null;
+  /** The key can spend the limits of the ones they have, or it's their first one. */
+  canShare: boolean;
+  /** For staff: the key can have limits of its own. */
+  own: { /** They have other keys, so there's something to pick. */ others: boolean; /** The ones for every key, when they may set others here. */ limits: RouterLimit[] | null } | null;
+};
 /** What the page for a new key needs. Null when they can't make one, or aren't on that team. */
-export async function loadNewKey(db: Db, userId: string, teamId: string | null, { readUse, canMake }: { readUse: () => Promise<CodeUse>; canMake: boolean }, now = new Date()): Promise<{ team: { id: string; name: string } | null } | null> {
+export async function loadNewKey(db: Db, userId: string, teamId: string | null, { readUse, readLimits, canMake }: { readUse: () => Promise<CodeUse>; readLimits: () => Promise<RouterLimits>; canMake: boolean }, now = new Date()): Promise<NewKeyPage | null> {
   if (!canMake || (await mayMake(db, userId, teamId))) return null;
-  const [team, rows] = await Promise.all([teamId === null ? null : db.team.findUnique({ where: { id: teamId }, select: { id: true, name: true } }), db.routerKey.findMany({ where: teamId === null ? { userId } : { teamId }, select: { routerId: true } })]);
-  return whyNoMore(rows, rows.length > 0 ? await readUse() : { state: "unavailable" }, now) ? null : { team };
+  const [team, rows, may] = await Promise.all([teamId === null ? null : db.team.findUnique({ where: { id: teamId }, select: { id: true, name: true } }), db.routerKey.findMany({ where: teamId === null ? { userId } : { teamId }, select: { routerId: true, createdAt: true } }), teamId === null ? staffLimits(db, userId) : { own: false, amounts: false }]);
+  const use: CodeUse = rows.length > 0 ? await readUse() : { state: "unavailable" };
+  const canShare = whyNoMore(rows, use, now) === null;
+  const canOwn = may.own && whyNoMore(rows, use, now, true) === null && (may.amounts || whyNoMoreLimits(rows, use, now) === null);
+  if (!canShare && !canOwn) return null;
+  const limits = may.amounts ? await readLimits() : null;
+  return { team, canShare, own: canOwn ? { others: rows.length > 0, limits: limits?.state === "ok" && canCheck(limits) ? limits.limits : null } : null };
 }
