@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { KeyUse } from "@/components/ctp/key-limits";
+import { PeopleList } from "@/components/ctp/people-list";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
@@ -55,7 +56,7 @@ export function OwnTeams({ teams }: { teams: OwnTeam[] }) {
             <CardContent className="grid gap-2 text-sm">
               {project && <p className="break-words">{project}</p>}
               <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
-              <p>{others.length === 0 ? "Nobody else is on it yet." : `With ${new Intl.ListFormat("en").format(others)}.`}</p>
+              {others.length === 0 ? <p>Nobody else is on it yet.</p> : <PeopleList label={`Also on ${name}`} people={others} />}
               {partners.length > 0 && <p>EPL {partners.length === 1 ? "partner" : "partners"}: {new Intl.ListFormat("en").format(partners)}. They see {PARTNER_SEES}.</p>}
               {keys.length > 0 && <TeamKeys team={name} keys={keys} />}
             </CardContent>

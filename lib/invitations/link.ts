@@ -5,7 +5,7 @@
 //
 // Opening the link only shows a page. The sign-in starts when the person presses
 // the button there (POST /api/invite), so a mail scanner that opens every link
-// can't use it up.
+// can't use it up. What's private in an address comes after the ? (docs/observability.md).
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -16,7 +16,7 @@ import { statusWhere } from "./status";
 const sign = (secret: string, invitationId: string) => createHmac("sha256", secret).update(`invitation-link:${invitationId}`).digest("hex");
 
 export function invitationLink(config: { secret: string; baseURL: string }, invitationId: string): string {
-  return `${config.baseURL}/invite/${encodeURIComponent(invitationId)}-${sign(config.secret, invitationId)}`;
+  return `${config.baseURL}/invite?link=${encodeURIComponent(invitationId)}-${sign(config.secret, invitationId)}`;
 }
 
 /** The invitation id in a link's token, or null when we didn't make the token. */

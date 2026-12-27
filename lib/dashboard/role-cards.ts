@@ -20,13 +20,13 @@ const CARDS: Record<Role, Omit<RoleCard, "key" | "title">> = {
     links: [
       { href: "/admin/people", text: "People" },
       { href: "/admin/invitations", text: "Invitations" },
-      { href: "/admin/tokens", text: "Tokens" },
+      { href: "/admin/tokens", text: "AI" },
       { href: "/admin", text: "All of admin" },
     ],
   },
   MENTOR: { about: "Find fellows, and the others in CTP.", links: [DIRECTORY, HELP] },
   ALUMNI: { about: "Find people from your cohort, and the others in CTP.", links: [DIRECTORY, HELP] },
-  EPL_PARTNER: { about: "The teams you follow, the Claude account you own, and the people in CTP.", links: [{ href: "/partner/teams", text: "Your teams" }, { href: "/partner", text: "Your Claude account" }, DIRECTORY, HELP] },
+  EPL_PARTNER: { about: "The teams you follow, the AI account you own, and the people in CTP.", links: [{ href: "/partner/teams", text: "Your teams" }, { href: "/partner", text: "Your AI account" }, DIRECTORY, HELP] },
   // Until they're in a section.
   INSTRUCTOR: { about: NO_SECTION, links: [HELP] },
   TA: { about: NO_SECTION, links: [HELP] },

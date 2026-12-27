@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+import { useOverPage } from "./use-over-page";
+
 export type ComboboxOption = { value: string; /** Small text after it, like a section. */ hint?: string; /** Not a name like the others. It's found only from its first letter on, and comes after them. */ last?: boolean };
 
 const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -34,20 +36,28 @@ type ComboboxProps = {
   className?: string;
 };
 
+/** On top of the page, so the browser's own look for that has to go first. */
+const OVER = "fixed inset-auto m-0 overflow-y-auto rounded-md border border-border bg-popover text-sm text-popover-foreground shadow-md";
+
 /** A text box with a list to pick from. The list narrows as they type, and they can keep something that isn't in it. */
 export function Combobox({ label, value, options, onChange, onLeave, noMatch, placeholder, maxLength, readOnly = false, autoFocus, className }: ComboboxProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  /** The list, or the line that says nothing fits. */
+  const over = useRef<HTMLElement>(null);
+  const setOver = (element: HTMLElement | null) => {
+    over.current = element;
+  };
   const [open, setOpen] = useState(false);
   // Until they type, a list they open has everything in it.
   const [typing, setTyping] = useState(false);
   const [active, setActive] = useState(-1);
   const shown = typing ? found(options, value) : options;
   const showList = open && !readOnly;
+  useOverPage(input, over, { open: showList, most: 256, least: 320 });
 
   useEffect(() => {
-    if (showList && active >= 0) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+    if (showList && active >= 0) over.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [showList, active]);
 
   const show = () => {
@@ -112,7 +122,7 @@ export function Combobox({ label, value, options, onChange, onLeave, noMatch, pl
       <ChevronDown className="pointer-events-none absolute top-2.5 right-3 size-4 text-muted-foreground" aria-hidden="true" />
       {showList &&
         (shown.length > 0 ? (
-          <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label} className="absolute z-50 mt-1 max-h-64 w-full sm:min-w-80 overflow-y-auto rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-md" onMouseDown={(event) => event.preventDefault()}>
+          <ul ref={setOver} popover="manual" id={`${id}-list`} role="listbox" aria-label={label} className={cn(OVER, "p-1")} onMouseDown={(event) => event.preventDefault()}>
             {shown.map((option, index) => (
               // The keyboard stays in the text box, which moves through these with the arrow keys.
               <li
@@ -130,7 +140,7 @@ export function Combobox({ label, value, options, onChange, onLeave, noMatch, pl
             ))}
           </ul>
         ) : (
-          <p role="status" className="absolute z-50 mt-1 w-full sm:min-w-80 rounded-md border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
+          <p ref={setOver} popover="manual" role="status" className={cn(OVER, "px-3 py-2")}>
             {noMatch}
           </p>
         ))}

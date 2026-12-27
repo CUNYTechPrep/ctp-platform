@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { stringVar, type RuntimeEnv } from "../env";
 import { lastDayBefore, type BillingMonth } from "./months";
+import { logError } from "../observability/log";
 
 const TIMEOUT_MS = 10_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,6 +38,7 @@ export async function readCloudflareBill(env: RuntimeEnv, month: BillingMonth, f
   // Cloudflare answers with nothing when the day its invoices start on isn't in the range. The month before always has it.
   const first = new Date(`${month.from}T00:00:00Z`);
   const from = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
+  let status: number | null = null;
   try {
     const response = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${account}/billable-usage?${new URLSearchParams({ from, to: month.to })}`, {
       headers: { authorization: `Bearer ${token}`, accept: "application/json" },
@@ -44,14 +46,14 @@ export async function readCloudflareBill(env: RuntimeEnv, month: BillingMonth, f
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    status = response.status;
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      throw new Error(`status ${response.status}`);
+      throw new Error("Cloudflare refused");
     }
     return toBill(answerSchema.parse(await response.json()).result ?? [], month);
   } catch (error) {
-    // A schema error can have parts of the answer in it.
-    console.error(`cloudflare billing: no report, ${error instanceof Error && /^status \d+$/.test(error.message) ? error.message : "because it didn't answer in time or not in its format"}`);
+    logError("billing.cloudflare.no_report", { status }, error);
     return { state: "unavailable" };
   }
 }
@@ -63,7 +65,7 @@ function toBill(answer: z.infer<typeof chargeSchema>[], month: BillingMonth): Cl
   const ours = charges.filter(isWorkersAi);
   const currencies = new Set(ours.map(({ BillingCurrency }) => BillingCurrency));
   if (currencies.size > 1) throw new Error("more than one currency");
-  if (charges.length > 0 && ours.length === 0) console.warn(`cloudflare billing: no charge for Workers AI among ${[...new Set(charges.map(({ ServiceName, ServiceFamilyName }) => `${ServiceFamilyName ?? ""}/${ServiceName}`.slice(0, 80)))].slice(0, 30).join(", ")}`);
+  if (charges.length > 0 && ours.length === 0) logError("billing.cloudflare.no_workers_ai", { count: charges.length });
   const starts = charges.map(({ ChargePeriodStart }) => time(ChargePeriodStart));
   const ends = charges.map(({ ChargePeriodEnd }) => time(ChargePeriodEnd));
   const latest = answer.map(({ BillingPeriodStart }) => time(BillingPeriodStart)).sort((a, b) => b - a)[0];

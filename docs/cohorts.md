@@ -45,6 +45,7 @@ Every cohort has both, and `lib/semesters.ts` has every rule about them.
 | Homework | They read what they turned in, from their dashboard. Nothing else opens, and Claude's help is off |
 | Profile | Only they and staff can open it. They're in no directory, kudos list or list of answers to share in class |
 | Router keys | Paused, and nobody can resume one or give them another |
+| Other people | They see what a signed-out visitor does: public profiles by their link. The directory, and profiles and pictures shared with members, are closed |
 | EPL partners | Don't see their name |
 | Badges, track, section | Kept, and back when the drop is undone |
 
@@ -55,6 +56,9 @@ Every cohort has both, and `lib/semesters.ts` has every rule about them.
 - **They stay dropped** when the cohort is finished
 - **Why** goes in a note on the audit entry, and a drop needs one ([notes](data-model.md#notes))
 - **A sections file** changes nothing for them, also when they aren't in it anymore
+
+`session.user.dropped` says that whoever looks was dropped. A new page that shows people to members asks `isMember(viewerOf(session))`
+or goes through `canViewProfile()`.
 
 A new list of fellows leaves them out with `notDroppedFrom()` or `stillHere()`. A new thing that fellows can do starts with
 `fellowPlace()`, which is null for them.
