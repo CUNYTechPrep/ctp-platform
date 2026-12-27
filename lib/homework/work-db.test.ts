@@ -26,8 +26,7 @@ import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
-import { flagToShare, loadFlagged } from "./share";
-import { REVIEWS } from "./share-state";
+import { countFlagged, flaggedSections, flagToShare, loadFlagged } from "./share";
 import { saveSections, sectionsSchema } from "./sections";
 import { turnIn } from "./turn-in";
 import { startOfDayInNewYork } from "./weeks";
@@ -755,19 +754,19 @@ describe("sharing an answer in class", () => {
     return (await db.submission.findFirstOrThrow({ where: { userId: people[who]!.id, item: { slug } } })).id;
   };
   const flag = async (who: string, id: string, note: string | null) => flagToShare(db, await viewerOf(who), id, note);
-  const flagged = async (who: string, week: number | null, slug = "tuesday") => {
+  const flagged = async (who: string, kind: "CODE" | "WRITING" | null, slug = "tuesday") => {
     const section = (await reviewSections(db, await viewerOf(who))).find((candidate) => candidate.slug === slug)!;
-    return loadFlagged(db, section, REVIEWS.find((review) => review.week === week) ?? null);
+    return loadFlagged(db, section, kind);
   };
 
-  it("lists it for its review class, and tells the fellow with the note", async () => {
+  it("lists it for the class, and tells the fellow with the note", async () => {
     const id = await turnedIn("cy", "longest-name");
     expect(await flag("ta", id, "Your loop")).toBe("saved");
-    expect(await flagged("ta", 3)).toEqual([{ submissionId: id, fellow: "cy", left: false, week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
-    expect([await flagged("ta", 4), await flagged("teacher", 3, "friday")]).toEqual([[], []]);
-    expect((await problem("cy", "longest-name"))!.shared).toEqual({ note: "Your loop", review: { week: 3, at: null } });
+    expect(await flagged("ta", "CODE")).toEqual([{ submissionId: id, fellow: "cy", left: false, week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
+    expect([await flagged("ta", "WRITING"), await flagged("teacher", "CODE", "friday")]).toEqual([[], []]);
+    expect((await problem("cy", "longest-name"))!.shared).toEqual({ note: "Your loop" });
     expect((await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE))[0]!.items.map(({ shared }) => shared)).toEqual([true, false, false, false]);
-    expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", week: 3, left: false } });
+    expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", left: false } });
 
     // The instructor changes the note, and then takes the flag off.
     expect(await flag("teacher", id, "Your test names")).toBe("saved");
@@ -783,7 +782,21 @@ describe("sharing an answer in class", () => {
     ]);
     expect(await flagged("ta", null)).toEqual([]);
     expect((await problem("cy", "longest-name"))!.shared).toBeNull();
-    expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ share: { note: null, week: 3 } });
+    expect(await loadReviewedWork(db, await viewerOf("ta"), id, BEFORE_DUE)).toMatchObject({ share: { note: null } });
+  });
+
+  it("puts the one flagged last first, and counts them for whoever teaches the section", async () => {
+    const [first, second] = [await turnedIn("cy", "longest-name"), await turnedIn("cy", "thirsty-plants")];
+    await flag("ta", second, "");
+    await flag("ta", first, "");
+    await db.shareFlag.update({ where: { submissionId: second }, data: { createdAt: new Date("2026-01-01") } });
+    expect((await flagged("ta", null)).map(({ submissionId }) => submissionId)).toEqual([first, second]);
+    const [section] = await reviewSections(db, await viewerOf("ta"));
+    expect(await countFlagged(db, section!)).toBe(2);
+    const sections = async (who: string) => (await flaggedSections(db, await viewerOf(who))).map(({ slug, count }) => [slug, count]);
+    expect([await sections("ta"), await sections("teacher"), await sections("cy")]).toEqual([[["tuesday", 2]], [["tuesday", 2]], []]);
+    const { rows } = await loadSectionGrid(db, section!, null, BEFORE_DUE);
+    expect(rows.flatMap(({ cells }) => cells.filter((cell) => cell.flagged).map(({ submissionId }) => submissionId)).sort()).toEqual([first, second].sort());
   });
 
   it("stays when the fellow changes the work before it's due", async () => {
@@ -791,7 +804,7 @@ describe("sharing an answer in class", () => {
     await flag("ta", id, "");
     const { updatedAt } = await db.submission.findUniqueOrThrow({ where: { id } });
     await saved("cy", "longest-name", { expectedUpdatedAt: updatedAt.toISOString(), language: "python", code: { python: "better" } }, later(5000));
-    expect(await flagged("ta", 3)).toMatchObject([{ submissionId: id, note: "" }]);
+    expect(await flagged("ta", "CODE")).toMatchObject([{ submissionId: id, note: "" }]);
   });
 
   it("is for the staff who can read the work, and only once it's turned in", async () => {
@@ -799,7 +812,7 @@ describe("sharing an answer in class", () => {
     expect([await flag("cy", cys, "me"), await flag("bo", anas, "x"), await flag("ta", anas, "x"), await flag("teacher", "nothing", "x")]).toEqual(["missing", "missing", "missing", "missing"]);
     await flag("teacher", anas, "for ana");
     expect(await flag("ta", anas, null)).toBe("missing");
-    expect(await flagged("teacher", 3, "friday")).toMatchObject([{ fellow: "ana", note: "for ana" }]);
+    expect(await flagged("teacher", "CODE", "friday")).toMatchObject([{ fellow: "ana", note: "for ana" }]);
     // Neither the fellow's own page of the work nor another fellow's homework says anything about it.
     expect(await loadReviewedWork(db, await viewerOf("ana"), anas, BEFORE_DUE)).toMatchObject({ own: true, share: null });
     expect((await problem("bo", "longest-name"))!.shared).toBeNull();

@@ -88,11 +88,12 @@ export const PartnerPays: Story = {
 
 /** Someone with more than one role sees each of them. Being an instructor comes from their section. */
 export const SeveralRoles: Story = {
-  args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", roles: ["STAFF", "MENTOR"], signIn: "You sign in with GitHub as carlos.", cards: roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR")), badges: [], homework: null, agentLogs: null, helpUse: null },
+  args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", roles: ["STAFF", "MENTOR"], signIn: "You sign in with GitHub as carlos.", cards: roleCards(["STAFF", "MENTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }]), badges: [], homework: null, agentLogs: null, helpUse: null },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Staff", "Mentor", "Instructor"]);
     await expect(canvas.getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
+    await expect(canvas.getByRole("link", { name: "Flagged to share, Friday 3:00 PM (2)" })).toBeVisible();
     await expect(canvas.queryByRole("navigation", { name: "On this page" })).toBeNull();
   },
 };
