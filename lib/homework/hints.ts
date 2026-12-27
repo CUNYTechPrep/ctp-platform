@@ -86,7 +86,7 @@ export async function nextHint(db: Db, { place, userId, itemId, now, ask, router
     hintsSince(db, userId, now),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
   ]);
-  const work = toWork(submission);
+  const work = toWork(submission, item.diagrams);
   const hash = workHash(work);
   const hints = submission.hints.map(({ tier, text }) => ({ tier, text }));
   const state = {

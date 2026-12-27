@@ -15,6 +15,7 @@ import type { HomeworkPlace } from "./access";
 import { outOfTries, takeTry } from "./ai-tries";
 import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
+import { ownType, type DiagramType } from "./diagram-types";
 import { canStillChange, openTo, outIn } from "./fellow";
 import { giveHint, hintBlock, lockFellow } from "./hints";
 import { CLOSING_QUESTIONS, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, WHICH_DIAGRAM, WILL_DRAW, type KeptWords, type Say } from "./interview-state";
@@ -50,7 +51,7 @@ type Chat = {
   untouched: boolean;
   closed: boolean;
   /** What they draw, on a design problem. */
-  draws: "tables" | "system" | null;
+  draws: DiagramType | null;
   today: number;
 };
 
@@ -85,7 +86,7 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
   ]);
   // A version from before the interviewer was turned on has nothing for it to work from.
   if (!notes?.interview) return null;
-  const work = toWork(submission);
+  const work = toWork(submission, item.diagrams);
   return {
     versionId: version.id,
     prompt: version.prompt,
@@ -98,7 +99,7 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
     lines: item.chat,
     untouched: submission === null || isUntouched(item, work, byLanguage(version.starters)),
     closed: !canStillChange(submission?.status ?? null, dueAt(classes, item.week), now),
-    draws: item.diagrams === "NONE" ? null : item.diagrams === "ALL" ? "system" : "tables",
+    draws: ownType(item.diagrams),
     // Out of tries is the end of the day too.
     today: noTries ? Math.max(today, MESSAGES_A_DAY) : today,
   };

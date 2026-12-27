@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { copyText } from "@/lib/copy-text";
 import { keptPairs, readChats, readSessions, sessionTurns, turnsAsText, turnsOf, type AgentLogsFor, type KeptChatLog, type LogHomework, type Turn } from "@/lib/homework/agent-logs";
 import { chatFile, drawingChatFile, sessionFile } from "@/lib/homework/chat-file";
-import { drawWords, replyLines } from "@/lib/homework/draw-replies";
+import { replyLines } from "@/lib/homework/draw-replies";
 import { dropOldSessions, MAX_SESSIONS, SESSION_DAYS, type Session } from "@/lib/homework/kept-sessions";
 import { cn } from "@/lib/utils";
 
@@ -119,8 +119,7 @@ function ChatRow({ log, homework }: { log: KeptChatLog; homework: LogHomework | 
 
   function download() {
     const now = new Date();
-    const words = drawWords(system);
-    saveText(log.kind === "interview" ? chatFile({ title, system, lines: log.lines, now }) : drawingChatFile({ title: `${title}${which}`, turns: log.messages.map((message) => ({ said: message.text, reply: replyLines(message, words) })), now }));
+    saveText(log.kind === "interview" ? chatFile({ title, system, lines: log.lines, now }) : drawingChatFile({ title: `${title}${which}`, turns: log.messages.map((message) => ({ said: message.text, reply: replyLines(message, system) })), now }));
   }
 
   return (

@@ -2,16 +2,16 @@
 // the lines it already shows, so there's nothing new to load or to guard. The
 // chat beside a drawing can be kept the same way.
 
-import { drawWords, replyLines } from "./draw-replies";
+import { replyLines } from "./draw-replies";
 import { HINT_ABOUT } from "./hint-rules";
 import { feedbackNote, isTheirs, type ChatLine } from "./interview-state";
 
 /** Who said a line, as the page and the file put it. */
 export const whoSaid = ({ kind, tier }: Pick<ChatLine, "kind" | "tier">) => (isTheirs(kind) ? "You" : kind === "HINT" && tier ? `Hint ${tier} of 4: ${HINT_ABOUT[tier - 1]}` : kind === "FEEDBACK" ? "Feedback" : "Interviewer");
 
-/** All of a line, with what goes under it on the page. `system` is an exercise with pieces of a system, and not only tables. */
+/** All of a line, with what goes under it on the page. `system` is an exercise about pieces of a system, and not only tables. */
 export const lineInWords = ({ kind, text, drawn }: ChatLine, system: boolean) =>
-  [text, ...(drawn ? [replyLines({ text, ...drawn }, drawWords(system)).join("\n")] : []), ...(kind === "FEEDBACK" ? [feedbackNote(text)] : [])].join("\n\n");
+  [text, ...(drawn ? [replyLines({ text, ...drawn }, system).join("\n")] : []), ...(kind === "FEEDBACK" ? [feedbackNote(text)] : [])].join("\n\n");
 
 type File = { name: string; text: string };
 

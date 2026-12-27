@@ -151,6 +151,14 @@ describe("on a design problem", () => {
     expect(messages.at(-1)!.content).toContain("<not_in_drawing>\nAdd a table called owners\n</not_in_drawing>");
     expect(reply.schema).toMatchObject({ properties: { kind: { enum: ["answer", "question", "drawing"] }, draw: { type: "boolean" } } });
   });
+  it("hears which type each diagram has", async () => {
+    const answers = (["tables", "system"] as const).map((type) => ({ title: "", explanation: "", diagram: { type, nodes: [], edges: [] } }));
+    const ask = router(says({ reply: "Yes.", draw: false, diagram: 1 }));
+    await askInterviewer(ask, { ...design, work: { ...design.work, answers } });
+    const { messages } = ask.mock.calls[0]![0];
+    expect(messages.at(-1)!.content).toMatch(/Diagram 1 \(tables\)[^]*Diagram 2 \(system\)/);
+    expect(messages[0]!.content).toContain("the diagram is for tables, set draw to false");
+  });
   it("says which of their diagrams it's about, and asks when that isn't clear", async () => {
     const answers = ["Books", "Loans"].map((title) => ({ title, explanation: "", diagram: { nodes: [], edges: [] } }));
     const two: InterviewQuestion = { ...design, work: { ...design.work, answers }, openDiagram: 2 };

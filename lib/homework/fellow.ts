@@ -66,8 +66,8 @@ export const openTo = (place: HomeworkPlace, userId: string, out: Out) =>
     AND: [outFor(place, userId, out), meantFor(place, userId), { OR: [{ opensAfterId: null }, { opensAfter: { submissions: { some: { userId, status: "SUBMITTED" } } } }] }],
   }) satisfies Prisma.HomeworkItemWhereInput;
 
-const pickWork = (row: Parameters<typeof toWork>[0]) => {
-  const { body, claims, drafts, answers } = toWork(row);
+const pickWork = (...saved: Parameters<typeof toWork>) => {
+  const { body, claims, drafts, answers } = toWork(...saved);
   return { body, claims, drafts, answers };
 };
 
@@ -263,7 +263,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       submittedAt: submission.submittedAt,
       updatedAt: submission.updatedAt,
       saveId: submission.saveId,
-      ...pickWork(submission),
+      ...pickWork(submission, item.diagrams),
     },
   };
 }

@@ -152,7 +152,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
           answer={drawn.answer}
           // Without the drawing next to it, there's nothing to put it in.
           state={drawn.state === "open" && (!drawing || closed) ? "not-used" : drawn.state}
-          words={words}
+          words={drawWords(drawn.system ?? drawing?.system ?? false)}
           diagram={drawing?.drawings[drawn.drawing ?? -1]?.diagram ?? { nodes: [], edges: [] }}
           onUse={(next) => backToBox(() => drawing?.use(line, next))()}
           onDrop={backToBox(() => drawing?.drop(line))}

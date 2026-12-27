@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { allowedKinds, designAnswersSchema, unfinishedDiagram, usesAllowedKinds, type DesignAnswer } from "./design-answers";
+import { designAnswersSchema, unfinishedDiagram, usesAllowedKinds, type DesignAnswer } from "./design-answers";
 import { MAX_DIAGRAMS } from "./design-limits";
+import { DIAGRAM_KINDS } from "./diagram";
+import { kindsOf, ownType, type DiagramType } from "./diagram-types";
 
 const answer = (data: Partial<DesignAnswer["diagram"]["nodes"][number]["data"]> = {}, explanation = "Why."): DesignAnswer => ({
   title: "",
@@ -12,17 +14,25 @@ const empty: DesignAnswer = { title: "", diagram: { nodes: [], edges: [] }, expl
 
 describe("the pieces a fellow can add", () => {
   it("is tables only, or everything except an app map's stored data", () => {
-    expect(allowedKinds("NONE")).toEqual([]);
-    expect(allowedKinds("TABLES")).toEqual(["table"]);
-    expect(allowedKinds("ALL")).toEqual(expect.arrayContaining(["table", "server", "database", "queue"]));
-    expect(allowedKinds("ALL")).not.toContain("store");
+    expect([ownType("NONE"), ownType("TABLES"), ownType("ALL")]).toEqual([null, "tables", "system"]);
+    expect(kindsOf("tables")).toEqual(["table"]);
+    expect([...kindsOf("system")].sort()).toEqual(DIAGRAM_KINDS.filter((kind) => kind !== "store").sort());
   });
 
-  it("refuses the others, and marks that belong to an app map", () => {
+  it("goes by the diagram's own type, and by the exercise for one that has none", () => {
+    const typed = (type: DiagramType, one: DesignAnswer): DesignAnswer => ({ ...one, diagram: { ...one.diagram, type } });
+    const server = answer({ kind: "server" });
     expect(usesAllowedKinds([answer()], "TABLES")).toBe(true);
-    expect(usesAllowedKinds([answer(), answer({ kind: "server" })], "TABLES")).toBe(false);
-    expect(usesAllowedKinds([answer({ kind: "server" })], "ALL")).toBe(true);
+    expect(usesAllowedKinds([answer(), server], "TABLES")).toBe(false);
+    expect(usesAllowedKinds([answer(), typed("system", server)], "TABLES")).toBe(true);
+    expect(usesAllowedKinds([server], "ALL")).toBe(true);
+    expect(usesAllowedKinds([server, typed("tables", server)], "ALL")).toBe(false);
+    expect(usesAllowedKinds([typed("system", server)], "NONE")).toBe(false);
+  });
+
+  it("refuses marks that belong to an app map, and a type that isn't one", () => {
     expect(usesAllowedKinds([answer({ youAreHere: true })], "ALL")).toBe(false);
+    expect(designAnswersSchema.safeParse([{ ...empty, diagram: { ...empty.diagram, type: "sequence" } }]).success).toBe(false);
   });
 });
 
