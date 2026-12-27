@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/ctp/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { mayMoveTrack } from "@/lib/admin/scope";
 import { daysInWords, WHEN_LABELS } from "@/lib/cohorts/cohorts";
@@ -34,12 +33,7 @@ export function CohortView({ cohort, actor }: { cohort: CohortPage; /** What the
     <div className="flex flex-col gap-10">
       <PageHeader
         title={cohort.name}
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <Badge variant={cohort.when === "now" ? "secondary" : "outline"}>{WHEN_LABELS[cohort.when]}</Badge>
-            {daysInWords(cohort.startsOn, cohort.endsOn)}
-          </span>
-        }
+        description={`${WHEN_LABELS[cohort.when]}. ${daysInWords(cohort.startsOn, cohort.endsOn)}.`}
         actions={
           <>
             {manages && <CohortDialog cohort={cohort} />}

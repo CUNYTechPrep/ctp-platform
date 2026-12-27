@@ -67,10 +67,10 @@ export function MemberGroup({ cohort, track, title, members, moves, manages }: P
           <li key={member.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
             {picks && <Checkbox aria-label={member.name} checked={picked.has(member.id)} onCheckedChange={(on) => pick(member.id, on === true)} disabled={busy} />}
             <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 font-medium">
+              <div className="flex flex-wrap items-center gap-2 font-medium">
                 {member.publicId ? <Link href={`/people/${member.publicId}`} className="underline-offset-4 hover:underline">{member.name}</Link> : member.name}
                 {member.alum && <Badge variant="outline">Alumni</Badge>}
-              </p>
+              </div>
               <p className="truncate text-sm text-muted-foreground">{member.email}</p>
             </div>
             {manages && !member.adminsOnly && <RemoveMember cohort={cohort} member={member} />}
