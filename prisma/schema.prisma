@@ -115,6 +115,7 @@ model User {
   accounts                Account[]
   profile                 Profile?
   cohortMemberships       CohortMembership[]
+  drops                   CohortMembership[] @relation("DroppedBy")
   organizationMemberships OrganizationMembership[]
   invitationsSent         Invitation[]             @relation("InvitedBy")
   invitationsAccepted     Invitation[]             @relation("AcceptedBy")
@@ -279,6 +280,8 @@ model RouterKey {
   routerId  String        @unique
   kind      RouterKeyKind
   userId    String
+  /// A drop paused it, so undoing the drop resumes it. Any other change to the key takes this away.
+  pausedByDrop Boolean    @default(false)
   createdAt DateTime      @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -389,11 +392,15 @@ model CohortMembership {
   /// Role within this cohort (for example FELLOW or MENTOR).
   role      Role
   track     Track?
+  /// Set when a fellow was dropped. They keep their account and their old work, and lib/cohorts/dropped.ts says what goes.
+  droppedAt   DateTime?
+  droppedById String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  cohort Cohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cohort    Cohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  droppedBy User?  @relation("DroppedBy", fields: [droppedById], references: [id], onDelete: SetNull)
 
   @@unique([userId, cohortId])
   @@index([cohortId])
