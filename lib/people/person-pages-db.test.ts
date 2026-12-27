@@ -220,7 +220,9 @@ describe("the dashboard", () => {
   it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has one page for %s, without a fellow's homework or key", async (who) => {
     const seen = await dashboard(who, "overview");
     expect(seen).toContain('"/me"');
-    for (const hidden of ['"/me/', HOMEWORK, `key-${RUN}`]) expect(seen).not.toContain(hidden);
+    // The page about keys is for whoever can have one. A partner can't.
+    expect(seen.includes('"/me/keys"')).toBe(!["partner", "noRole"].includes(who));
+    for (const hidden of [/"\/me\/(?!keys")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
     for (const page of ["homework", "help", "logs", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
   });
 

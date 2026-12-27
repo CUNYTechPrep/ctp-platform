@@ -129,7 +129,9 @@ const lastDay = (fields: Fields) => {
   return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? DAY.format(new Date(day)) : null;
 };
 const environment = (fields: Fields, name = "environment") => wordFrom(ENVIRONMENT_LABELS, textIn(fields, name));
-const newKey = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
+const newKey = ({ fields }: About) => [...detail("Called", notAKey(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields))];
+/** Made by the person who owns it. */
+const isOwn = ({ row }: About) => row.targetType === "user" && row.actorId !== null && row.actorId === row.targetId;
 const linked = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Key's id", keyId(fields))];
 const holder = ({ row, names }: About) => detail("Whose key it is now", names.keys.get(row.targetId) ?? "Not linked to anyone");
 const STATES: Record<string, string> = { active: "resume", paused: "pause", off: "turn off" };
@@ -275,8 +277,8 @@ const WORDS: Record<string, Words> = {
     nobody: SCRIPT,
   },
   "section.member_removed": { say: ({ target }) => [" took ", target, " out of a section"], details: (about) => [...section(about), ...detail("Was", sectionRole(about.fields, "role"))], nobody: SCRIPT },
-  "router_key.create_asked": { say: did("asked the router to make a key for"), details: newKey },
-  "router_key.created": { say: did("created a key for"), details: newKey },
+  "router_key.create_asked": { say: (about) => (isOwn(about) ? [" asked the router to make a key of their own"] : did("asked the router to make a key for")(about)), details: newKey },
+  "router_key.created": { say: (about) => (isOwn(about) ? [" made a key of their own"] : did("created a key for")(about)), details: newKey },
   "router_key.create_refused": { say: ({ target }) => [" couldn't create a key for ", target, ", because the router refused"], details: newKey },
   "team.created": { say: ({ fields }) => [" added the team ", teamIn(fields)], details: teamDetails },
   "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },

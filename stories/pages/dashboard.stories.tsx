@@ -53,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 export const OnATeam: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} teams={[{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", partner: true, stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", partner: false, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }]} />
+      <Overview {...maya} teams={[{ id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: ["Ana Lima", "Ben Cole"], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", name: null, shares: false, partner: true, stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", name: null, shares: false, partner: false, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }]} />
     </On>
   ),
   play: async ({ canvasElement }) => {
