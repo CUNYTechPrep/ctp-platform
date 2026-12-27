@@ -242,7 +242,7 @@ export const StaffRoles: Story = {
     await userEvent.click(dialog.getByText("Add single permissions"));
     // It comes with the Program role, so it can't be taken away by itself.
     await expect(dialog.getByRole("checkbox", { name: /^Invite mentors, alumni and partners/ })).toBeDisabled();
-    await userEvent.click(dialog.getByRole("checkbox", { name: "Add and remove web dev staff" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Manage web dev staff" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent()).toEqual([{ userId: "sam", from: { staffRoles: ["PROGRAM"], extraPermissions: [] }, to: { staffRoles: ["PROGRAM", "WEB_DEV"], extraPermissions: ["web_dev.staff"] } }]));
   },

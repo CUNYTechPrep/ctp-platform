@@ -49,7 +49,7 @@ const active = { status: "ACTIVE" } as const;
  * Who can get a key: fellows, staff, and whoever is a TA or an instructor now. Alumni, mentors and
  * partners can't by that role alone. It's the same rule as `inProgram` in lib/homework/access.ts.
  */
-const canHaveKey = (now: Date) => ({ ...active, OR: [{ ...hasRole("FELLOW"), NOT: droppedOut(now) }, hasRole("STAFF"), { role: { not: null }, sectionMemberships: { some: looksAfter(now) } }] });
+export const canHaveKey = (now: Date) => ({ ...active, OR: [{ ...hasRole("FELLOW"), NOT: droppedOut(now) }, hasRole("STAFF"), { role: { not: null }, sectionMemberships: { some: looksAfter(now) } }] });
 
 /** Everyone who can get a key, and whoever still has one from before. */
 export async function listKeyHolders(db: Db, now = new Date(), who: Who | null = null): Promise<KeyHolder[]> {

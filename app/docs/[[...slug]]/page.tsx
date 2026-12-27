@@ -39,7 +39,7 @@ export default async function DocsPage({ params }: Props) {
         <DocsSearch />
         <DocsNav menu={groups} current={page.url} sections={isDesign ? toc.filter(({ depth }) => depth === 2) : undefined} />
       </div>
-      <article className={isDesign ? "min-w-0 [&>p]:max-w-prose [&>ul]:max-w-prose" : "min-w-0 max-w-3xl"}>
+      <article className={isDesign ? "min-w-0 [&>p]:max-w-prose [&>ul]:max-w-prose" : "min-w-0 max-w-3xl [&>ol]:max-w-reading [&>p]:max-w-reading [&>ul]:max-w-reading"}>
         <PageHeader title={page.data.title} className="pb-4" />
         <p className="rounded-lg bg-accent p-4 text-accent-foreground">
           <strong>TL;DR</strong> {page.data.description}

@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { chatFile, whoSaid } from "@/lib/homework/chat-file";
-import { FEEDBACK_NOTE, isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
+import { feedbackNote, INTERVIEWER_NOTE, isTheirs, MAX_MESSAGE_CHARS, type ChatLine, type Interview } from "@/lib/homework/interview-state";
 import { cn } from "@/lib/utils";
 
 const OUT: Record<NonNullable<Interview["out"]>, string> = {
@@ -31,7 +31,8 @@ const OUT_LOOKING: typeof OUT = {
 
 const WHY_NOT_DONE: Record<NonNullable<Interview["done"]>, string> = {
   empty: "“I'm done” opens once you've written something.",
-  finished: "That's all the feedback for this problem. Turn it in when you're ready.",
+  answer: "There's a question above for you to answer. What comes next comes by itself.",
+  finished: "That's both closing questions. Turn in your work when you're ready.",
 };
 
 /** What a control beside the message box can read and change. */
@@ -39,7 +40,7 @@ export type MessageBox = { text: string; setText: (text: string) => void; disabl
 
 const FEEDBACK_POINT = /^(Keep|Look again at|Next time): “/;
 
-/** Each part is a heading or a point on its own line, and what's said about it under that. */
+/** From when the interviewer gave feedback, in a chat this browser kept. Each part is a heading or a point on its own line, and what's said about it under that. */
 function Feedback({ text }: { text: string }) {
   return (
     <div className="mr-auto grid w-full gap-4 rounded-lg border-2 border-primary p-4">
@@ -56,7 +57,7 @@ function Feedback({ text }: { text: string }) {
           </section>
         );
       })}
-      <p className="border-t border-border pt-3 text-sm text-muted-foreground">{FEEDBACK_NOTE}</p>
+      <p className="border-t border-border pt-3 text-sm text-muted-foreground">{feedbackNote(text)}</p>
     </div>
   );
 }
@@ -140,6 +141,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
         )}
       </CardHeader>
       <CardContent className="grid gap-4">
+        {out !== "off" && <p className="max-w-prose text-sm text-muted-foreground">{INTERVIEWER_NOTE}</p>}
         <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className="max-h-[max(28rem,80dvh)] overflow-y-auto" onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (atEnd.current = scrollHeight - scrollTop - clientHeight < 40)}>
           <ol className="grid gap-3">
             <li className="mr-auto grid w-full max-w-[72ch] min-w-0 gap-3 rounded-lg bg-accent p-3 text-accent-foreground">
@@ -207,12 +209,13 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
                     <Button type="button" variant="outline" size="sm" disabled={sending || stuck !== null} onClick={() => void say({ action: "stuck" })}>
                       I&apos;m stuck
                     </Button>
-                    <Button type="button" variant="outline" size="sm" disabled={sending || done !== null} onClick={() => void say({ action: "done" })}>
-                      {interview.next === "question" ? <>I&apos;m done</> : lines.some(({ kind }) => kind === "FEEDBACK") ? "Get feedback again" : "Get my feedback"}
-                    </Button>
+                    {done !== "answer" && done !== "finished" && (
+                      <Button type="button" variant="outline" size="sm" disabled={sending || done !== null} onClick={() => void say({ action: "done" })}>
+                        I&apos;m done
+                      </Button>
+                    )}
                   </div>
                   {stuck && <p className="text-sm text-muted-foreground">{stuck === "locked" && out === null ? "Give it another try, or tell me what you tried. Then the next hint opens." : WHY_NO_HINT[stuck]}</p>}
-                  {interview.next === "feedback" && !done && <p className="text-sm text-muted-foreground">Feedback is on your work and on how you talked it through. If you change your work, you can ask again.</p>}
                   {done && done !== stuck && <p className="text-sm text-muted-foreground">{WHY_NOT_DONE[done]}</p>}
                 </div>
               )}
@@ -236,7 +239,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
             </section>
           )}
           <div className="grid gap-2 border-t border-border pt-4">
-            <p className="max-w-prose text-sm text-muted-foreground">{looking ? "This chat is yours, and only you can read it. You can't read a fellow's chat, and they can't read yours." : out === "off" ? "You don't have to talk to turn in your work." : "This is practice. You aren't graded by AI, and nothing you say here has any bearing on the FE ladder. Your TA can't read it. You don't have to talk to turn in your work."}</p>
+            <p className="max-w-prose text-sm text-muted-foreground">{looking ? "This chat is yours, and only you can read it. You can't read a fellow's chat, and they can't read yours." : out === "off" ? "You don't have to talk to turn in your work." : "This is practice, and it has no bearing on the FE ladder. You don't have to talk to turn in your work."}</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
                 {kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."} CTP counts your messages, and doesn&apos;t save what they say.
