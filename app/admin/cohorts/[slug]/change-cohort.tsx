@@ -131,7 +131,7 @@ const some = (keys: number) => (keys === 1 ? "one router key" : `${keys} router 
 
 export function DropMember({ cohort, member }: { cohort: Cohort; member: CohortMember }) {
   const router = useRouter();
-  const { name, keys, keepsKeys } = member;
+  const { name, keys, keepsKeys, teamKeys } = member;
   return (
     <Ask
       name={name}
@@ -142,6 +142,7 @@ export function DropMember({ cohort, member }: { cohort: Cohort; member: CohortM
         <>
           <ul className="list-disc pl-5">
             <li>{keepsKeys ? (keys === 0 ? "They have no router key, and can still get one, because they're also staff, a TA, or a fellow in another cohort." : `Their router ${keys === 1 ? "key keeps" : "keys keep"} working, because they're also staff, a TA, or a fellow in another cohort.`) : keys === 0 ? "They have no router key, and can't get one." : `Their router ${keys === 1 ? "key is" : "keys are"} paused.`}</li>
+            {teamKeys.length > 0 && <li>{`The key of the team ${new Intl.ListFormat("en").format(teamKeys)} is in their name, and stays on for its project. If they shouldn't use it anymore, make the team a new one first, then turn this one off.`}</li>}
             <li>Only CTP staff can open their profile, and they aren&apos;t in the directory.</li>
             <li>They can&apos;t do homework or use Claude&apos;s help anymore.</li>
             <li>They can still sign in and read what they turned in.</li>
