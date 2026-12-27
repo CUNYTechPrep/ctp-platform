@@ -56,3 +56,12 @@ export const partsOf = (scopes: readonly string[]) => LIMIT_ORDER.filter((name) 
 
 /** A router that has the monthly limit for Claude can also give one key its own limits, and say what a change would do before it's saved. */
 export const canCheck = (use: RouterLimits) => use.state === "ok" && use.limits.some(({ name }) => name === "claude_month");
+
+/** What one key's limits are where they aren't the ones for every key, in words. A limit of its own with the same amount doesn't count. */
+export function ownLimits({ parts = [], prompt }: { parts?: readonly KeyPart[]; prompt?: PromptLimit }, general: readonly RouterLimit[] | null): string[] {
+  const own = parts.filter(({ name, limit, own }) => own && !general?.some((all) => all.name === name && all.value === limit));
+  return [
+    ...own.map(({ name, limit, unit, period }) => `${LIMIT_NAMES[name]} ${limit === null ? "without a limit" : limit === 0 ? "turned off" : `${limitAmount(limit, unit)} ${PERIODS[period]}`}`),
+    ...(prompt && prompt.own !== null ? [`${own.length > 0 ? "prompts" : "Prompts"} up to ${tokenAmount(prompt.limit)}`] : []),
+  ];
+}
