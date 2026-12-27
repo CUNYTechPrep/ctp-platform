@@ -95,6 +95,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
 export type ReviewedWork = {
   /** Whether the reader wrote it. */
   own: boolean;
+  /** The version it was written for. */
+  versionId: string;
   /** The account that wrote it, when staff closed it. The page then goes back to what's kept of it. */
   closedId: string | null;
   fellow: string;
@@ -133,6 +135,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     where: { id: submissionId },
     select: {
       userId: true,
+      versionId: true,
       status: true,
       submittedAt: true,
       ...workSelect,
@@ -157,6 +160,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const own = viewer.userId === submission.userId;
   return {
     own,
+    versionId: submission.versionId,
     closedId: closed ? submission.userId : null,
     fellow: user.name.trim() || "No name",
     week: item.week,

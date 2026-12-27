@@ -28,7 +28,8 @@ One folder for each problem: `<semester>/week-01/01-longest-name/`. The first pa
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
 | `staff/hints.md` | Four hints, each with a note and the hint itself, and the words a hint may never use | yes, to the staff-only tables |
 | `staff/facts.md` | What the interviewer can share, what it hands back, and how it closes | yes, when `interviewer` is `true` |
-| `staff/solution.ts`, `staff/solution.py` | A finished version. The tests are checked against it | **never** |
+| `staff/solution.ts`, `staff/solution.py` | A finished version, only for code problems. The command runs the tests against it | yes, to a staff-only table |
+| `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
 `TICK`, `ENTRY` or `REPO`). The rest are optional: `hints` (`true` unless you write `false`),
@@ -69,6 +70,16 @@ Once a problem is out in one section, an import can't move it to another week,
 position, kind, section or track, or change what it's drawn with, what it opens after or who gets it.
 
 A problem is for web dev unless its settings say `track: data-science`. A problem for one section has that section's track. An instructor sees and publishes only the homework of their own track.
+
+### Solutions
+
+A TA or an instructor of the track sees how a problem can be solved, in a box that's closed at first: on the problem's page, next to a fellow's answer, and in the preview. Without one it says **No solution yet**.
+
+- `lib/homework/solutions.ts` is the one reader. Nobody who's a fellow in that semester gets one, also when they're a TA of the other track. Platform staff who don't teach don't either
+- No request to the router has a solution in it, and neither does anything a fellow loads. `lib/homework/solutions-db.test.ts` checks both
+- A changed solution makes no new version. It takes the place of the one with the newest version, and nothing waits for **Publish now**
+- A solution that's not in the files anymore is taken off the newest version too
+- The platform never runs code, so only the command checks that a solution passes the tests
 
 To see another folder locally, set `HOMEWORK_DIR` in `.env` before `pnpm db:seed`.
 
