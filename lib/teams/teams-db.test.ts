@@ -213,7 +213,7 @@ describe("a team's key", () => {
     const use = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [{ id: keyId("hosted"), name: "models-secret-name", state: "paused", expires: "2093-06-01T04:00:00.000Z", parts }, { id: keyId("own"), name: "models-ben" }] });
     const seen = await teamsOf(db, ids.ana!, use, now);
     expect(seen).toMatchObject([{ keys: [{ environment: "PRODUCTION", stopped: "is paused", lastDay: "May 31, 2093", parts }] }]);
-    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "partner", "parts", "stopped"]);
+    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "name", "partner", "parts", "shares", "stopped"]);
     for (const hidden of [keyId("hosted"), keyId("own"), "models-"]) expect(JSON.stringify(seen)).not.toContain(hidden);
     expect(await teamsOf(db, ids.ana!, async () => ({ state: "unavailable" }), now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
     // Whether a partner owns the backend a key uses. Someone on staff who owns one isn't a partner.

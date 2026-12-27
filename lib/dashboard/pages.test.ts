@@ -23,6 +23,10 @@ describe("the pages of a dashboard", () => {
     expect(oldParts(pagesFor(viewer(), [badge]))).toEqual({ badges: "/me/badges" });
   });
 
+  it("have one about keys for whoever has a key or could have one", () => {
+    expect(titles(viewer(place("TA")), [], true)).toEqual(["Overview", "Keys"]);
+  });
+
   it("leave what they turned in for a fellow who was dropped", () => {
     expect(titles(viewer(place("FELLOW", true)), [])).toEqual(["Overview", "Homework"]);
   });

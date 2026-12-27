@@ -75,6 +75,9 @@ export const PAGES = {
   "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
   "/me/badges": { variants: [{ name: "my badges", path: "/me/badges", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART }] },
+  // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
+  "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
+  "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
@@ -397,6 +400,18 @@ export const APIS = [
     route: "/api/me/badges",
     method: "PUT",
     path: "/api/me/badges",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/me/keys",
+    method: "POST",
+    path: "/api/me/keys",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/me/keys/off",
+    method: "POST",
+    path: "/api/me/keys/off",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
   {
