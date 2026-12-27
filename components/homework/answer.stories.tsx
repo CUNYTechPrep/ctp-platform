@@ -576,7 +576,7 @@ const inOneChat = (reply: string, { draw = true, answer = { changes: [ADD_BOOKS]
 /** A design problem has one chat. It draws what they say, answers what they ask, or does both. */
 export const DrawingWithTheInterviewer: Story = {
   parameters: { about: "Say what's in your design, and press Use this. The reply is written already." },
-  args: { ...WithTheInterviewer.args, itemId: "oneChat", userId: "me", code: null, drawing: { answers: [], kinds: ["table"] }, beside: <p>Draw the tables for a library.</p> },
+  args: { ...WithTheInterviewer.args, itemId: "oneChat", userId: "me", code: null, drawing: { answers: [], type: "tables" }, beside: <p>Draw the tables for a library.</p> },
   decorators: WithTheInterviewer.decorators,
   beforeEach: inOneChat("Yes, a book can have two authors."),
   play: async ({ canvasElement }) => {
@@ -594,7 +594,7 @@ export const DrawingWithTheInterviewer: Story = {
     await waitFor(() => expect(within(log).getByText("Yes, a book can have two authors.")).toBeVisible());
     await expect(await within(log).findByText("How it would look")).toBeVisible();
     await expect(within(drawing).queryByText("books")).toBeNull();
-    await expect(post).toHaveBeenLastCalledWith("/api/homework/items/oneChat/drawing", { openedBy: "me", text: "A books table with title. Can one have two authors?", diagram: { nodes: [], edges: [] }, earlier: [] });
+    await expect(post).toHaveBeenLastCalledWith("/api/homework/items/oneChat/drawing", { openedBy: "me", text: "A books table with title. Can one have two authors?", diagram: { type: "tables", nodes: [], edges: [] }, earlier: [] });
     await userEvent.click(within(log).getByRole("button", { name: "Use this" }));
     await waitFor(() => expect(within(drawing).getByText("books")).toBeInTheDocument());
     await expect(within(log).getByText("It's in your drawing.")).toBeVisible();
@@ -602,6 +602,34 @@ export const DrawingWithTheInterviewer: Story = {
     await waitFor(() => expect(within(drawing).queryByText("books")).toBeNull());
     await expect(within(log).getByText("Undone.")).toBeVisible();
     await expect(canvas.getByLabelText("Your message")).toHaveFocus();
+  },
+};
+
+/** The interviewer hears what changed in the drawing since the message before, so it doesn't take back what was right then. */
+export const ChangingTheDrawingInBetween: Story = {
+  tags: ["!design-system"],
+  args: { ...DrawingWithTheInterviewer.args, drawing: { answers: ["Books", "Loans"].map((title) => ({ title, explanation: "", diagram: { nodes: [], edges: [] } })), type: "tables" } },
+  decorators: WithTheInterviewer.decorators,
+  beforeEach: inOneChat("There's no books table."),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const say = (text: string) => userEvent.type(canvas.getByLabelText("Your message"), `${text}{Enter}`);
+    const sent = () => post.mock.calls.filter(([path]) => path.endsWith("/chat")).map(([, body]) => body as { changed?: string[]; kept: { changed?: string[] }[] });
+    await say("a books table with title");
+    await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
+    await say("And now?");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await expect(sent()[0]).not.toHaveProperty("changed");
+    await expect(sent()[1]!.changed).toEqual(["Diagram 1: Added the table books: title"]);
+
+    // Undo is a change too, and so is a diagram that's gone. The older change goes along where it was.
+    await userEvent.click(await canvas.findByRole("button", { name: "Undo" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
+    await expect(await canvas.findByRole("heading", { name: "Your diagram" })).toBeVisible();
+    await say("And without it?");
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    await expect(sent()[2]!.changed).toEqual(["Removed what was Diagram 1, Books, with books", "What was Diagram 2, Loans is Diagram 1 now"]);
+    await expect(sent()[2]!.kept.map(({ changed }) => changed ?? null)).toEqual([null, null, ["Diagram 1: Added the table books: title"], null]);
   },
 };
 
@@ -625,7 +653,7 @@ export const AskingAboutADrawing: Story = {
 /** Out of messages. What they say still gets drawn, and nothing goes to the interviewer. */
 export const DrawingPastTheMessages: Story = {
   parameters: { about: "Every message for the interviewer is used. You can still say what to draw." },
-  args: { ...DrawingWithTheInterviewer.args, drawing: { answers: [], kinds: ["table"] }, interview: { hints: [], sent: 30, out: "problem-limit", common: [{ question: "Can a book have two authors?", answer: "It can." }], stuck: "empty", done: "finished", closed: false } },
+  args: { ...DrawingWithTheInterviewer.args, drawing: { answers: [], type: "tables" }, interview: { hints: [], sent: 30, out: "problem-limit", common: [{ question: "Can a book have two authors?", answer: "It can." }], stuck: "empty", done: "finished", closed: false } },
   decorators: WithTheInterviewer.decorators,
   beforeEach: inOneChat(""),
   play: async ({ canvasElement }) => {
@@ -641,13 +669,13 @@ export const DrawingPastTheMessages: Story = {
 /** Each drawing has a tab, and the chat draws in the one that's open. */
 export const TwoDrawings: Story = {
   parameters: { about: "Two diagrams, each in a tab, and one chat. What you say goes in the one that's open. The reply is written already." },
-  args: { ...DrawingWithTheInterviewer.args, drawing: { answers: ["Books", "Loans"].map((title) => ({ title, explanation: "", diagram: { nodes: [], edges: [] } })), kinds: ["table"] } },
+  args: { ...DrawingWithTheInterviewer.args, drawing: { answers: ["Books", "Loans"].map((title) => ({ title, explanation: "", diagram: { nodes: [], edges: [] } })), type: "tables" } },
   decorators: WithTheInterviewer.decorators,
   beforeEach: inOneChat("Here's what I made of that."),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const drawing = (number: number) => canvas.getByRole("group", { name: new RegExp(`^Diagram ${number}`), hidden: true });
-    const second = canvas.getByRole("tab", { name: "Diagram 2: Loans" });
+    const second = canvas.getByRole("tab", { name: "Diagram 2: Loans (Tables)" });
     await expect(canvas.getByText("Drawing on Diagram 1: Books")).toBeVisible();
     await expect(drawing(2)).not.toBeVisible();
     await userEvent.click(second);
@@ -659,7 +687,7 @@ export const TwoDrawings: Story = {
     await expect(post).toHaveBeenCalledWith("/api/homework/items/oneChat/chat", expect.objectContaining({ openDiagram: 2 }));
 
     // Undo is about the drawing the change went in, whichever is open.
-    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Tables)" }));
     await expect(canvas.getByText("On Diagram 2: Loans")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(within(drawing(2)).queryByText("books")).toBeNull());
@@ -676,12 +704,12 @@ export const NamingAnotherDrawing: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your message"), "a books table with title, in the loans one{Enter}");
-    await waitFor(() => expect(canvas.getByRole("tab", { name: "Diagram 2: Loans" })).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(canvas.getByRole("tab", { name: "Diagram 2: Loans (Tables)" })).toHaveAttribute("aria-selected", "true"));
     await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
     await waitFor(() => expect(within(canvas.getByRole("group", { name: /^Diagram 2/ })).getByText("books")).toBeInTheDocument());
 
     // Without the first one, the change is still about the same drawing.
-    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Tables)" }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
     await expect(await canvas.findByRole("heading", { name: "Your diagram" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
@@ -727,7 +755,7 @@ export const OnlyTheReplyCame: Story = {
 
 /** A TA or an instructor sees the drawing the way fellows do, with the chat. Nothing they say in it is sent. */
 export const LookingAtADrawing: Story = {
-  args: { mode: "look", toClaude: true, code: null, drawing: { answers: [], kinds: ["table"] } },
+  args: { mode: "look", toClaude: true, code: null, drawing: { answers: [], type: "tables" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");

@@ -1,3 +1,4 @@
+import { NOTE_NEEDED, saysWhy } from "@/lib/admin/audit-note";
 import { withPermission } from "@/lib/admin/staff-request";
 import { takeOffStaff, takeOffStaffSchema } from "@/lib/admin/take-off-staff";
 import { routerWith } from "@/lib/ai/create-router-key";
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
   return withPermission(request, "staff.manage", async ({ db, actorId }) => {
     const parsed = takeOffStaffSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", parsed.error.issues[0]?.message ?? "Choose the roles again.");
+    if (!saysWhy(parsed.data.note, parsed.data.seen !== null)) return errorResponse(422, "validation", NOTE_NEEDED);
     const result = await takeOffStaff(db, { router: routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_PAUSE_TOKEN"), now: new Date() }, { actorId, ...parsed.data });
     // Some keys can be off, also when it stopped halfway.
     if (parsed.data.seen !== null) forgetRouter();

@@ -13,13 +13,13 @@ import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { FindGitHubAccount } from "../auth/github-account";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
-import { canPublish, canReadSubmission, canReviewSection, loadHomeworkViewer, reviewSections, type HomeworkViewer } from "./access";
+import { canAnswerFor, canPublish, canReadSubmission, canReviewSection, loadHomeworkViewer, reviewSections, type HomeworkViewer } from "./access";
 import { importProblems } from "./import";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
 import { saveSections, sectionsSchema } from "./sections";
 import { readStaffNotes } from "./staff-notes";
-import { inSemester, twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -44,11 +44,13 @@ const sections = (tuesday: { github: string; role: "FELLOW" | "TA" | "INSTRUCTOR
     ],
   });
 
+/** What someone's account has, by their name here. */
+const also = (name: string) => (name === "teacher" ? teaches("INSTRUCTOR") : name === "ta" ? teaches("TA") : {});
 async function viewer(name: string): Promise<HomeworkViewer> {
   const user = await db.user.upsert({
     where: { email: `${login(name)}@ctp-test.example` },
     update: {},
-    create: { name, role: "FELLOW", email: `${login(name)}@ctp-test.example`, emailVerified: true, githubLogin: login(name) },
+    create: { name, role: "FELLOW", email: `${login(name)}@ctp-test.example`, emailVerified: true, githubLogin: login(name), ...also(name) },
   });
   return loadHomeworkViewer(db, user);
 }
@@ -76,15 +78,25 @@ describe("sections and access", () => {
     expect(await saveSections(db, sections([{ github: login("tue"), role: "FELLOW" }, { github: login("ta"), role: "TA" }]))).toMatchObject({ ok: true });
     const [tue, fri, ta, teacher, stranger] = await Promise.all(["tue", "fri", "ta", "teacher", "stranger"].map(viewer));
     const { semesterId } = inSemester(cohortId);
-    const tuesday = { id: tue!.places[0]!.sectionId, semesterId };
-    const friday = { id: fri!.places[0]!.sectionId, semesterId };
-    const work = { authorClosed: false, userId: tue!.userId, semesterId, sectionId: null, authorSections: [tuesday] };
+    const track = "WEB_DEV" as const;
+    const tuesday = { id: tue!.places[0]!.sectionId, semesterId, track } as const;
+    const friday = { id: fri!.places[0]!.sectionId, semesterId, track } as const;
+    const work = { authorClosed: false, userId: tue!.userId, semesterId, track, sectionId: null, authorSections: [tuesday] };
 
     expect([tue, fri, ta, teacher, stranger].map((who) => canReadSubmission(who!, work))).toEqual([true, false, true, true, false]);
     // The author is in this section too, and the homework is from the other semester.
     expect(canReadSubmission(ta!, { ...work, semesterId: inSemester(cohortId, "FALL").semesterId })).toBe(false);
+    // A TA reads the other sections of the track too, and answers only in their own.
+    const inOther = { ...work, authorSections: [friday] };
+    expect([ta, teacher, fri].map((who) => canReadSubmission(who!, inOther))).toEqual([true, true, false]);
+    expect([ta, teacher, fri].map((who) => canAnswerFor(who!, inOther))).toEqual([false, true, false]);
+    expect([ta, teacher].map((who) => canAnswerFor(who!, work))).toEqual([true, true]);
+    // The other track is somebody else's.
+    const otherTrack = { ...work, track: "DATA_SCIENCE" as const, authorSections: [{ ...tuesday, track: "DATA_SCIENCE" as const }] };
+    expect([ta, teacher].map((who) => canReadSubmission(who!, otherTrack))).toEqual([false, false]);
+    expect(canPublish(teacher!, { semesterId, track: "DATA_SCIENCE" })).toBe(false);
     // Homework for the other section only, by someone who moved to this one.
-    expect([ta, teacher].map((who) => canReadSubmission(who!, { ...work, sectionId: friday.id }))).toEqual([false, true]);
+    expect([ta, teacher].map((who) => canAnswerFor(who!, { ...work, sectionId: friday.id }))).toEqual([false, true]);
     // Homework for this section only, by someone who moved to the other one, or left.
     for (const authorSections of [[friday], []]) expect([ta, teacher, fri].map((who) => canReadSubmission(who!, { ...work, sectionId: tuesday.id, authorSections }))).toEqual([true, true, false]);
     // Someone who isn't in a section anymore.
@@ -92,9 +104,9 @@ describe("sections and access", () => {
     expect([canReviewSection(ta!, tuesday), canReviewSection(ta!, friday)]).toEqual([true, false]);
     expect([canReviewSection(teacher!, tuesday), canReviewSection(teacher!, friday)]).toEqual([true, true]);
     const slugs = async (who: HomeworkViewer) => (await reviewSections(db, who)).map(({ slug }) => slug);
-    expect(await Promise.all([tue, ta, teacher, stranger].map((who) => slugs(who!)))).toEqual([[], ["tuesday"], ["friday", "tuesday"], []]);
-    expect([tue, ta, teacher, stranger].map((who) => canPublish(who!, semesterId))).toEqual([false, false, true, false]);
-    expect(canPublish(teacher!, "another-cohort")).toBe(false);
+    expect(await Promise.all([tue, ta, teacher, stranger].map((who) => slugs(who!)))).toEqual([[], ["tuesday", "friday"], ["friday", "tuesday"], []]);
+    expect([tue, ta, teacher, stranger].map((who) => canPublish(who!, { semesterId, track }))).toEqual([false, false, true, false]);
+    expect(canPublish(teacher!, { semesterId: "another-cohort", track })).toBe(false);
     expect(stranger!.places).toEqual([]);
   });
 
@@ -217,10 +229,20 @@ describe("importing and publishing", () => {
     expect(await importProblems(db, [{ ...one, week: two.week, position: two.position }])).toEqual({ ok: false, errors: [expect.stringContaining("are both week")] });
   });
 
+  it("keeps the tracks apart: two can share a spot, and a published one keeps its track", async () => {
+    const [one, two] = problems.filter(({ slug }) => slug !== "longest-name").slice(0, 2) as [ParsedProblem, ParsedProblem];
+    const track = async () => (await db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug: one.slug }, select: { track: true } })).track;
+    expect(await importProblems(db, [{ ...one, week: two.week, position: two.position, track: "DATA_SCIENCE" }])).toMatchObject({ ok: true });
+    expect(await track()).toBe("DATA_SCIENCE");
+    expect(await importProblems(db, [one])).toMatchObject({ ok: true });
+    expect(await track()).toBe("WEB_DEV");
+    expect(await importProblems(db, [{ ...problems.find(({ slug }) => slug === "longest-name")!, track: "DATA_SCIENCE" }])).toEqual({ ok: false, errors: [expect.stringContaining("track")] });
+  });
+
   it("saves nothing at all when one problem can't be saved", async () => {
     const before = await db.homeworkVersion.count({ where: { item: { cohortId } } });
     const moved = problems.map((problem) => ({ ...problem, prompt: `${problem.prompt} Again.`, position: problem.slug === "longest-name" ? 9 : problem.position }));
-    expect(await importProblems(db, moved)).toEqual({ ok: false, errors: [expect.stringContaining("already published")] });
+    expect(await importProblems(db, moved)).toEqual({ ok: false, errors: [expect.stringContaining("already out")] });
     // Drawings that fellows already made have to stay readable.
     expect(await importProblems(db, [{ ...problems.find(({ slug }) => slug === "longest-name")!, diagrams: "TABLES" }])).toEqual({ ok: false, errors: [expect.stringContaining("drawn with")] });
     expect(await importProblems(db, [{ ...problems[0]!, semesterSlug: "nowhere" }])).toEqual({ ok: false, errors: ["There's no semester called nowhere."] });

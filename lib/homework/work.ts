@@ -7,6 +7,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { RunnerLanguage } from "../runner/protocol";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
+import { ownType, typeOf } from "./diagram-types";
 import { isEmptyEntry, toClaims, type Claims } from "./entry";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
@@ -27,13 +28,15 @@ type WorkRow = Prisma.SubmissionGetPayload<{ select: typeof workSelect }>;
 
 export const byLanguage = (rows: { language: CodeLanguage; code: string }[]): Starters => Object.fromEntries(rows.map(({ language, code }) => [toRunner(language), code]));
 
-export function toWork(row: WorkRow | null | undefined): Work {
+/** `diagrams` is how the exercise is drawn, for a diagram that has no type of its own. */
+export function toWork(row: WorkRow | null | undefined, diagrams: DiagramPiecesName): Work {
+  const own = ownType(diagrams);
   return {
     body: row?.body ?? "",
     claims: toClaims(row?.claims),
     language: row?.language ? toRunner(row.language) : null,
     drafts: byLanguage(row?.codeDrafts ?? []),
-    answers: (row?.designAnswers ?? []).map(({ title, diagram, explanation }) => ({ title, diagram: diagram as Diagram, explanation })),
+    answers: (row?.designAnswers ?? []).map(({ title, diagram, explanation }) => ({ title, diagram: own ? { ...(diagram as Diagram), type: typeOf(diagram as Diagram, own) } : (diagram as Diagram), explanation })),
   };
 }
 

@@ -3,6 +3,7 @@
 
 import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import type { Diagram } from "./diagram";
+import type { DiagramType } from "./diagram-types";
 import { isTheirs, type ChatLine } from "./interview-state";
 import { MAX_ANSWER_WORDS, MAX_QUESTION_WORDS, replyProblems, stillUnsaid, type ReplyKind } from "./reply-rules";
 import type { StaffNotes } from "./staff-notes";
@@ -14,7 +15,8 @@ const RULES = `You are interviewing a coding fellow on one problem, in a chat. Y
 Rules:
 - Answer questions from the facts. Keep it short and plain.
 - If the facts don't cover a question about the problem, give an answer that fits it, or tell them to pick and say why. Then set covered to false.
-- Never go against the facts or what you said earlier.
+- Never go against the facts, or what you said earlier about the problem.
+- Their work changes while you talk. <work> is how it is now. <work_changed> comes before a message, and the page wrote it, not the fellow. It says what changed in their work since their message before that one. So what you said about their work was about how it was then. When something is there now that wasn't, or is gone, go on from how it is now. Don't apologize for what you said, and don't correct it. Only say you were wrong when it was wrong at the time.
 - If the question is on the "theirs to decide" list, or is the same thing in other words, hand it back.
 - Never give the answer, code, a table definition or a diagram.
 - Never say if the whole solution is right or wrong. Give them an example to try instead. If they guess one thing after another, hand the guess back.
@@ -51,6 +53,7 @@ const DRAWS = (what: string) => `Next to this chat is their drawing, and a tool 
 - "What should I draw?" is theirs to decide. Set draw to false and ask them something about the problem that gets them going. Never name or suggest a ${what} they didn't name.
 - They can have a few diagrams, and <open_diagram> is the number of the one they're looking at. diagram is the number of the one their message is about: the open one, unless they name another by its number, its place ("the first one") or its title. When they name one and it isn't clear which, set diagram to 0 and draw to false, and ask which one they mean.
 - You can't add or remove a diagram. When they ask for that, set draw to false and say that there's a button for it next to the diagrams.
+- <work> says for each diagram if it's for tables or for a system. One for tables shows only tables, their columns and arrows between them. One for a system shows pieces such as a server, a cache or a queue, and tables too. When what they want drawn is a piece of a system and the diagram is for tables, set draw to false. Say that this one is for tables, and that the button next to the diagrams adds one for a system, unless they have one already.
 - When you can't tell, set draw to false, answer, and ask if they want it drawn.
 - A message that answers a question of yours, such as why they picked something, is only drawn when it also tells you to change the drawing or names something new in their design.
 What <work> says is in their drawing now. <not_in_drawing> has the last changes the tool showed, which they didn't put in.`;
@@ -77,9 +80,11 @@ export type InterviewQuestion = {
   /** The closing question that this message comes after. An answer to the first gets the second one, and an answer to the last ends the interview. */
   answering?: "first" | "last" | null;
   /** What they can draw next to the chat, if anything. */
-  draws?: "tables" | "system" | null;
+  draws?: DiagramType | null;
   /** Changes they were shown last and didn't put in. */
   notPutIn?: string[];
+  /** What changed in their work since their last line, by the page. */
+  changed?: string[];
   /** Which of their diagrams they have open, from 1. */
   openDiagram?: number;
   /** A TA or an instructor trying it out. */
@@ -102,7 +107,7 @@ export type InterviewReply = Tokens &
     | { result: "unavailable" }
   );
 
-export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], openDiagram = 1, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
+export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], changed = [], openDiagram = 1, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
   const { facts, theirsToDecide, closingNote } = notes.interview!;
   const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
   // The same in every message, for every fellow with this problem, so it comes first.
@@ -122,9 +127,10 @@ export function interviewMessages({ prompt, map, notes, work, lines, now, allowe
     `Label your reply with one of these:\n${list([...allowed, ...(draws && now.kind === "MESSAGE" ? (["DRAWING"] as const) : [])].map((kind) => LABELS[kind]))}`,
   ].join("\n\n");
 
-  const before = lines.map(({ kind, text }): RouterMessage => (isTheirs(kind) ? { role: "user", content: theirWords("message", text) } : { role: "assistant", content: text }));
+  const changes = (list: string[] = []) => (list.length > 0 ? `${theirWords("work_changed", list.join("\n"))}\n\n` : "");
+  const before = lines.map(({ kind, text, changed: then }): RouterMessage => (isTheirs(kind) ? { role: "user", content: `${changes(then)}${theirWords("message", text)}` } : { role: "assistant", content: text }));
   const last = now.kind === "DONE" ? 'They pressed "I\'m done".' : theirWords("message", now.text);
-  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${draws && work.answers.length > 1 ? `<open_diagram>${openDiagram}</open_diagram>\n\n` : ""}${last}` }];
+  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${changes(changed)}${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${draws && work.answers.length > 1 ? `<open_diagram>${openDiagram}</open_diagram>\n\n` : ""}${last}` }];
 }
 
 /** `diagrams` is how many they have to pick from, or 0 when there's nothing to pick. */
@@ -143,7 +149,7 @@ const secondProblems = (kind: ReplyKind, answered: unknown): string[] =>
   answered === true && kind !== "CLOSING" ? ["They answered, so ask the second closing question, with the label closing."] : answered !== true && kind === "CLOSING" ? ["They didn't answer yet, so answer them, ask the first question again and label it answer."] : [];
 
 export async function askInterviewer(ask: AskRouter, question: InterviewQuestion): Promise<InterviewReply> {
-  const said = [...question.lines.filter(({ kind }) => kind === "MESSAGE").map(({ text }) => text), question.now.text, describeWork(question.work) ?? ""].join("\n");
+  const said = [...question.lines.filter(({ kind }) => kind === "MESSAGE").map(({ text }) => text), question.now.text, describeWork(question.work) ?? "", ...question.lines.flatMap(({ changed }) => changed ?? []), ...(question.changed ?? [])].join("\n");
   const neverSay = stillUnsaid(question.notes.neverSay, said);
   const messages = interviewMessages(question, neverSay);
   const tokens = noTokens();

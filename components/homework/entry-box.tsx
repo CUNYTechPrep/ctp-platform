@@ -111,7 +111,7 @@ function TurnsBox({ id, example, claim: { turns, link }, readOnly, logHelper, on
         }}
       />
       <p id={`${id}-note`} className="text-sm text-muted-foreground">
-        {example} Your TA and instructor can read it. We hide the keys, passwords and email addresses that we recognize, but check for anything else private.
+        {example} The TAs and the instructors of your track can read it. We hide the keys, passwords and email addresses that we recognize, but check for anything else private.
       </p>
       {value.length >= MAX_TURNS_CHARS && (
         <p role="status" className="text-sm">
@@ -163,7 +163,7 @@ export function EntryBox({ claims, helpers, readOnly, logHelper, onChange }: { c
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 text-sm text-muted-foreground">
-        <p>Turn one in every week, with a sentence or two for each of the four, and who helped you. Nobody grades it. Your TA and instructor can read it, and your instructor goes by these entries when deciding on promotions at the end of each sprint.</p>
+        <p>Turn one in every week, with a sentence or two for each of the four, and who helped you. Nobody grades it. The TAs and the instructors of your track can read it, and your instructor goes by these entries when deciding on promotions at the end of each sprint.</p>
         <p>Nothing strong to claim in one of them? Say what you did there and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
       {DIMENSIONS.map(({ id, name, example }) => (

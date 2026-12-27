@@ -76,6 +76,9 @@ export const PAGES = {
   "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
   "/me/badges": { variants: [{ name: "my badges", path: "/me/badges", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART }] },
+  // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
+  "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
+  "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
@@ -192,6 +195,13 @@ export const PAGES = {
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
     ],
   },
+  "/teaching/badges": {
+    variants: [
+      { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
+    ],
+  },
+  "/teaching/teams": { variants: [{ name: "teams I teach", path: "/teaching/teams", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens": {
     variants: [
       { name: "tokens", path: "/admin/tokens", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -385,6 +395,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(404) },
   },
   {
+    route: "/api/admin/invitations/[id]/grant",
+    method: "POST",
+    path: "/api/admin/invitations/gate-nobody/grant",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/invitations/import",
     method: "POST",
     path: "/api/admin/invitations/import",
@@ -397,9 +413,27 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
   {
+    route: "/api/me/keys",
+    method: "POST",
+    path: "/api/me/keys",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
+    route: "/api/me/keys/off",
+    method: "POST",
+    path: "/api/me/keys/off",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
     route: "/api/admin/people/roles",
     method: "POST",
     path: "/api/admin/people/roles",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/people/teaching",
+    method: "POST",
+    path: "/api/admin/people/teaching",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
@@ -614,6 +648,13 @@ export const APIS = [
     route: "/api/homework/submissions/[id]/share",
     method: "POST",
     path: "/api/homework/submissions/gate-nothing/share",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so whoever looks after a section gets as far as the check of it.
+    route: "/api/admin/homework/dates",
+    method: "PUT",
+    path: "/api/admin/homework/dates",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { TRACKS } from "../permissions";
 import { TERM_SLUGS, TERMS } from "../semesters";
+import { auditNoteSchema } from "../admin/audit-note";
 
 /** The most people in one change. A cohort has about 90 in a track. */
 export const MOST_AT_ONCE = 500;
@@ -35,9 +36,9 @@ const track = z.enum(TRACKS).nullable();
 export const PLACES = ["MEMBER", "MENTOR", "STAFF"] as const;
 export type PlaceName = (typeof PLACES)[number];
 export const memberSchema = z.strictObject({ cohortId: id, userId: id, as: z.enum(PLACES), member: z.boolean() });
-export const dropSchema = z.strictObject({ cohortId: id, userId: id, drop: z.boolean() });
+export const dropSchema = z.strictObject({ cohortId: id, userId: id, drop: z.boolean(), note: auditNoteSchema });
 /** `from` is what the page showed, so nobody undoes a change they haven't seen. */
-export const trackSchema = z.strictObject({ cohortId: id, term: z.enum(TERMS), userIds: z.array(id).min(1).max(MOST_AT_ONCE), from: track, to: track });
+export const trackSchema = z.strictObject({ cohortId: id, term: z.enum(TERMS), userIds: z.array(id).min(1).max(MOST_AT_ONCE), from: track, to: track, note: auditNoteSchema });
 export const partnerSchema = z.strictObject({ cohortId: id, userId: id, partner: z.boolean() });
 /** What staff type to finish a cohort, like "close cohort c11". Capitals and spaces around it don't matter. */
 export const closingWords = (name: string) => `close cohort ${name}`.toLowerCase().trim().replace(/\s+/g, " ");

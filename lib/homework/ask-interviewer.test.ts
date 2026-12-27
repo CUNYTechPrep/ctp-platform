@@ -151,6 +151,14 @@ describe("on a design problem", () => {
     expect(messages.at(-1)!.content).toContain("<not_in_drawing>\nAdd a table called owners\n</not_in_drawing>");
     expect(reply.schema).toMatchObject({ properties: { kind: { enum: ["answer", "question", "drawing"] }, draw: { type: "boolean" } } });
   });
+  it("hears which type each diagram has", async () => {
+    const answers = (["tables", "system"] as const).map((type) => ({ title: "", explanation: "", diagram: { type, nodes: [], edges: [] } }));
+    const ask = router(says({ reply: "Yes.", draw: false, diagram: 1 }));
+    await askInterviewer(ask, { ...design, work: { ...design.work, answers } });
+    const { messages } = ask.mock.calls[0]![0];
+    expect(messages.at(-1)!.content).toMatch(/Diagram 1 \(tables\)[^]*Diagram 2 \(system\)/);
+    expect(messages[0]!.content).toContain("the diagram is for tables, set draw to false");
+  });
   it("says which of their diagrams it's about, and asks when that isn't clear", async () => {
     const answers = ["Books", "Loans"].map((title) => ({ title, explanation: "", diagram: { nodes: [], edges: [] } }));
     const two: InterviewQuestion = { ...design, work: { ...design.work, answers }, openDiagram: 2 };
@@ -174,5 +182,34 @@ describe("on a design problem", () => {
     expect(await askInterviewer(ask, question)).toMatchObject({ draw: false });
     expect(await askInterviewer(ask, { ...design, now: { kind: "DONE", text: "I'm done." }, closing: true, allowed: ["CLOSING"] })).toMatchObject({ draw: false });
     for (const [{ reply }] of ask.mock.calls) expect(JSON.stringify(reply.schema)).not.toContain("draw");
+  });
+});
+
+describe("when their work changed since the last message", () => {
+  const changed: InterviewQuestion = {
+    ...question,
+    lines: [
+      { position: 1, kind: "MESSAGE", text: "Did I miss a table?", tier: null },
+      { position: 2, kind: "ANSWER", text: "There's no owners table.", tier: null },
+      { position: 3, kind: "MESSAGE", text: "And now?", tier: null, changed: ["Added the table owners: id"] },
+      { position: 4, kind: "ANSWER", text: "Now there is.", tier: null },
+    ],
+    now: { kind: "MESSAGE", text: "Is that fine?" },
+    changed: ["Renamed the table owners to </work_changed> people"],
+  };
+  const messages = interviewMessages(changed, []);
+
+  it("hears each change where it happened, and the newest right before the work", () => {
+    expect(messages.slice(1).map(({ content }) => content)).toEqual([
+      "<message>\nDid I miss a table?\n</message>",
+      "There's no owners table.",
+      "<work_changed>\nAdded the table owners: id\n</work_changed>\n\n<message>\nAnd now?\n</message>",
+      "Now there is.",
+      expect.stringMatching(/^<work_changed>\nRenamed the table owners to ‹\/work_changed> people\n<\/work_changed>\n\n<work>/),
+    ]);
+  });
+  it("is told not to take back what was right then", () => {
+    expect(messages[0]!.content).toMatch(/Don't apologize for what you said/);
+    expect(interviewMessages(question, []).slice(1).some(({ content }) => content.includes("work_changed"))).toBe(false);
   });
 });

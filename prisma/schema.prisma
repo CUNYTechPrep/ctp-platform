@@ -44,6 +44,10 @@ enum Role {
   ALUMNI
   STAFF
   EPL_PARTNER
+  /// Teaches. Opens nothing without a track (TeachingTracks) and a section in it.
+  INSTRUCTOR
+  /// The same, for whoever helps in a class.
+  TA
 }
 
 /// What someone on staff looks after. lib/permissions.ts has the same ones, and what each may do.
@@ -117,6 +121,7 @@ model User {
   updatedAt     DateTime   @updatedAt
 
   staffAccess             StaffAccess?
+  teachingTracks          TeachingTracks?
   sessions                Session[]
   accounts                Account[]
   profile                 Profile?
@@ -161,6 +166,19 @@ model StaffAccess {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("staff_access")
+}
+
+/// The tracks someone teaches or is a TA in. Each list counts only with its account role (lib/teaching.ts).
+model TeachingTracks {
+  userId     String   @id
+  instructor Track[]  @default([])
+  ta         Track[]  @default([])
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("teaching_tracks")
 }
 
 model Session {
@@ -293,6 +311,8 @@ model RouterKey {
   /// The id the router gave the key.
   routerId         String          @unique
   kind             RouterKeyKind
+  /// What its owner calls it, like "Laptop". Null for a key that staff made.
+  name             String?
   /// Whose it is, when a person owns it. A key has one owner: a person or a team. The database checks that.
   userId           String?
   /// A drop paused it, so undoing the drop resumes it. Any other change to the key takes this away.
@@ -325,12 +345,12 @@ enum BackendOwnerKind {
 /// it only counts while the person has the role and an active account. One row for each backend. Older ones can have
 /// several until staff pick one.
 model BackendOwner {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// The router's id for the account, like anthropic:abc. Never its key.
   backend   String
   userId    String
   kind      BackendOwnerKind @default(PARTNER)
-  createdAt DateTime @default(now())
+  createdAt DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -613,21 +633,26 @@ model OrganizationMembership {
 /// The DB CHECK constraint (added by hand in the init migration) requires at
 /// least one of email and githubLogin. Store both lowercase; matching is exact.
 model Invitation {
-  id             String    @id @default(cuid())
-  email          String?
-  githubLogin    String?
+  id               String      @id @default(cuid())
+  email            String?
+  githubLogin      String?
   /// The number of the GitHub account that had this login when staff wrote the invitation. With one, only that account matches.
-  githubId       String?
-  role           Role
-  cohortId       String?
-  organizationId String?
-  invitedById    String
-  expiresAt      DateTime
-  acceptedAt     DateTime?
-  acceptedById   String?
-  revokedAt      DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  githubId         String?
+  role             Role
+  cohortId         String?
+  organizationId   String?
+  invitedById      String
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  acceptedById     String?
+  revokedAt        DateTime?
+  /// What a staff invitation also gives, as in StaffAccess, and the tracks for an instructor or a TA, as in TeachingTracks.
+  staffRoles       StaffRole[] @default([])
+  extraPermissions String[]    @default([])
+  instructorTracks Track[]     @default([])
+  taTracks         Track[]     @default([])
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
   cohort       Cohort?       @relation(fields: [cohortId], references: [id], onDelete: SetNull)
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
@@ -653,6 +678,8 @@ model AuditLog {
   targetType String
   targetId   String
   metadata   Json?
+  /// Why, in the words of who did it (lib/admin/audit-note.ts). Only the audit log page shows it. It's never in the platform's own logs.
+  note       String?
   /// What it's about, to say who can read it (lib/admin/audit-scopes.ts). Without any it's for Admins.
   scopes     String[] @default([])
   createdAt  DateTime @default(now())
@@ -756,9 +783,9 @@ model ExperimentAssignment {
 
 enum SectionRole {
   FELLOW
-  /// Reads the submissions of this section only.
+  /// Answers this section, and reads the others of its track. Takes the TA role in that track.
   TA
-  /// Reads every section of the cohort and publishes homework.
+  /// Answers every section of the track and publishes its homework. Takes the Instructor role in that track.
   INSTRUCTOR
 }
 
@@ -816,17 +843,20 @@ model Section {
   id         String   @id @default(cuid())
   cohortId   String
   semesterId String
+  track      Track    @default(WEB_DEV)
   name       String
   slug       String
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  cohort        Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  semester      Semester        @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  cohort        Cohort                @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester      Semester              @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
   members       SectionMember[]
   classSessions ClassSession[]
   homeworkItems HomeworkItem[]
   teams         Team[]
+  homeworkDates HomeworkDate[]
+  publications  HomeworkPublication[]
 
   @@unique([semesterId, slug])
   @@index([cohortId])
@@ -881,6 +911,8 @@ model HomeworkItem {
   id            String        @id @default(cuid())
   cohortId      String
   semesterId    String
+  /// The sections of this track have it.
+  track         Track         @default(WEB_DEV)
   /// Set when only one section has it, for example a fireside recording.
   sectionId     String?
   week          Int
@@ -916,6 +948,7 @@ model HomeworkItem {
   drawingAsks DrawingAsk[]
   voiceUses   VoiceUse[]
   chat        ChatMessage[]
+  dates       HomeworkDate[]
 
   @@unique([semesterId, slug])
   @@index([semesterId, week])
@@ -944,19 +977,61 @@ model HomeworkVersion {
   interviewerOn Boolean       @default(false)
   /// Hash of the imported files, so an unchanged problem gets no new version.
   contentHash   String
-  /// Null until an instructor publishes it. Fellows never see an unpublished version.
+  /// Published by hand for every section. For one section it's in homework_publications, and most
+  /// homework goes out by itself. lib/homework/out.ts decides what's out, so don't ask this column.
   publishedAt   DateTime?
   createdAt     DateTime      @default(now())
 
-  item        HomeworkItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  starters    StarterCode[]
-  testCases   TestCase[]
-  staffNotes  HomeworkStaffNotes?
-  submissions Submission[]
+  item         HomeworkItem          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  starters     StarterCode[]
+  testCases    TestCase[]
+  staffNotes   HomeworkStaffNotes?
+  solution     HomeworkSolution?
+  submissions  Submission[]
+  publications HomeworkPublication[]
 
   @@unique([itemId, number])
   @@index([itemId, publishedAt])
   @@map("homework_versions")
+}
+
+/// When homework goes out in a section, in place of the start of that week's class.
+/// It's about a whole week or about one item, and the one about the item counts more.
+model HomeworkDate {
+  id        String    @id @default(cuid())
+  sectionId String
+  /// This or itemId, never both. The database checks it.
+  week      Int?
+  itemId    String?
+  /// It waits until an instructor picks a time or publishes it.
+  held      Boolean   @default(false)
+  /// Null when it's held, and only then.
+  goesOutAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  section Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  item    HomeworkItem? @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, week])
+  @@unique([sectionId, itemId])
+  @@index([itemId])
+  @@map("homework_dates")
+}
+
+/// A version that's out in a section, because an instructor published it there, or because it went
+/// out by itself and the date changed afterwards. What's out stays out.
+model HomeworkPublication {
+  versionId   String
+  sectionId   String
+  publishedAt DateTime
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  section Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@id([versionId, sectionId])
+  @@index([sectionId])
+  @@map("homework_publications")
 }
 
 /// The partial solution, one per language.
@@ -989,6 +1064,21 @@ model TestCase {
 
   @@unique([versionId, position])
   @@map("test_cases")
+}
+
+/// How a problem can be solved, for its TAs and instructors. lib/homework/solutions.ts is the one reader.
+/// Never load it from a version, and never send it to a fellow or to the router.
+model HomeworkSolution {
+  versionId  String   @id
+  typescript String?
+  python     String?
+  /// Markdown.
+  notes      String?
+  updatedAt  DateTime @updatedAt
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("homework_solutions")
 }
 
 /// STAFF ONLY. Never select this from code behind a fellow's page

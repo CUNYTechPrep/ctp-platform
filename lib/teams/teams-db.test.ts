@@ -1,6 +1,7 @@
 // Teams and the keys they own, against the local Postgres (DATABASE_URL) and a made-up router. Fixtures have a per-run
 // suffix and are removed in afterAll.
 
+import type { Manager } from "../admin/managers";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,7 +44,7 @@ const fetcher = vi.fn<typeof fetch>(async (address, init) => {
   return new Response(JSON.stringify({ id, state: asked }));
 });
 const readUse = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [...state].map(([id, is]) => ({ id, name: id, ...(is === "active" ? {} : { state: is }) })) });
-const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
+const staff = (...staffRoles: StaffRole[]): Manager => ({ roles: ["STAFF"], staffRoles, extraPermissions: [], teaches: [] });
 const keyId = (name: string) => `${name}-${ids.ana!.slice(-6)}`;
 const team = (more: object = {}, actor = "web") => saveTeam(db, { actorId: ids[actor]!, id: null, cohortId, term: "SPRING", track: "WEB_DEV", name: "Owls", sectionId: null, project: "A map", projectUrl: "", ...more });
 const member = (name: string, on = true, actor = "web") => setTeamMember(db, { actorId: ids[actor]!, now, teamId, userId: ids[name]!, member: on });
@@ -212,7 +213,7 @@ describe("a team's key", () => {
     const use = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [{ id: keyId("hosted"), name: "models-secret-name", state: "paused", expires: "2093-06-01T04:00:00.000Z", parts }, { id: keyId("own"), name: "models-ben" }] });
     const seen = await teamsOf(db, ids.ana!, use, now);
     expect(seen).toMatchObject([{ keys: [{ environment: "PRODUCTION", stopped: "is paused", lastDay: "May 31, 2093", parts }] }]);
-    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "partner", "parts", "stopped"]);
+    expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "name", "partner", "parts", "shares", "stopped"]);
     for (const hidden of [keyId("hosted"), keyId("own"), "models-"]) expect(JSON.stringify(seen)).not.toContain(hidden);
     expect(await teamsOf(db, ids.ana!, async () => ({ state: "unavailable" }), now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
     // Whether a partner owns the backend a key uses. Someone on staff who owns one isn't a partner.

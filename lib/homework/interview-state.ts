@@ -3,11 +3,12 @@
 import type { ChatKind } from "../../generated/prisma/enums";
 import type { HintBlock } from "./hints";
 import type { DrawMessage } from "./kept-draw-chat";
+import type { SeenWork } from "./work-changes";
 
-export type ChatLine = { position: number; kind: ChatKind; text: string; /** For a hint: 1 to 4. */ tier: number | null; /** What came of a message that said what to draw. Only their browser has it, with the reply it goes under. */ drawn?: DrawnHere };
+export type ChatLine = { position: number; kind: ChatKind; text: string; /** For a hint: 1 to 4. */ tier: number | null; /** What came of a message that said what to draw. Only their browser has it, with the reply it goes under. */ drawn?: DrawnHere; /** On a line of theirs: what changed in their work since the one before it, in words. */ changed?: string[]; /** Their work at that line. Only on the last one, to find the next changes. */ seen?: SeenWork };
 
 /** `drawing` is which of their drawings, from 0. Null once they removed it. */
-export type DrawnHere = Pick<DrawMessage, "answer" | "state"> & { drawing: number | null };
+export type DrawnHere = Pick<DrawMessage, "answer" | "state" | "system"> & { drawing: number | null };
 
 /** When a message is about one of a few diagrams, and nobody can tell which. */
 export const WHICH_DIAGRAM = "Which diagram do you mean? Say its number or its title.";
@@ -15,7 +16,7 @@ export const WHICH_DIAGRAM = "Which diagram do you mean? Say its number or its t
 export const WILL_DRAW = "Here's what I made of that.";
 
 /** The words of one line, sent back by the browser. The platform doesn't keep them. */
-export type KeptWords = Pick<ChatLine, "position" | "text">;
+export type KeptWords = Pick<ChatLine, "position" | "text" | "changed">;
 
 export type Interview = {
   /** The hints they've had here, each with their press of the button. The rest of the chat is only in their browser. */
@@ -56,4 +57,4 @@ export const WRITTEN_FEEDBACK = "I can't read it right now, so read it the way a
 export const feedbackNote = (feedback: string) => `${feedback.includes(WRITTEN_FEEDBACK) ? "No AI wrote this. These are questions to ask yourself." : "AI wrote this, and it can be wrong."} ${FEEDBACK_NOTE}`;
 
 /** What the fellow can do. */
-export type Say = { action: "message"; text: string; /** Changes they were shown last and didn't put in, in words. */ notPutIn?: string[]; /** Which of their diagrams they have open, from 1. */ openDiagram?: number } | { action: "stuck" } | { action: "done" };
+export type Say = { /** What changed in their work since their last line. */ changed?: string[] } & ({ action: "message"; text: string; /** Changes they were shown last and didn't put in, in words. */ notPutIn?: string[]; /** Which of their diagrams they have open, from 1. */ openDiagram?: number } | { action: "stuck" } | { action: "done" });

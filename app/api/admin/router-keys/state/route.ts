@@ -1,3 +1,4 @@
+import { NOTE_NEEDED, saysWhy } from "@/lib/admin/audit-note";
 import { withPermission } from "@/lib/admin/staff-request";
 import { routerWith } from "@/lib/ai/create-router-key";
 import { forgetRouter, refusalResponse } from "@/lib/ai/router-answer";
@@ -13,6 +14,7 @@ export async function POST(request: Request) {
   return withPermission(request, KEY_PERMISSIONS, async ({ db, actorId, who }) => {
     const parsed = keyStateSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", "Pick a key and what to do with it.");
+    if (!saysWhy(parsed.data.note, parsed.data.state === "off")) return errorResponse(422, "validation", NOTE_NEEDED);
     const refusal = await routerKeyRefusal(db, who, parsed.data.routerId);
     if (refusal) return errorResponse(403, "forbidden", refusal);
     const result = await setKeyState(db, routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_PAUSE_TOKEN"), { actorId, ...parsed.data });

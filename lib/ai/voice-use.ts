@@ -66,7 +66,7 @@ export async function loadPlatformVoice(db: Db, who: Who, days: Period, now: Dat
 /** One person's own, for each piece of homework. Null is every semester. Whoever calls it checked who's asking (lib/ai/help-use.ts). */
 export async function loadVoiceOf(db: Db, semesterId: string | null, userId: string): Promise<VoiceItem[]> {
   const rows = await db.$queryRawUnsafe<Row[]>(`SELECT "itemId", ${SUMS} FROM voice_uses WHERE "userId" = $1 AND NOT looking AND ($2::text IS NULL OR "itemId" IN (SELECT id FROM homework_items WHERE "semesterId" = $2::text)) GROUP BY "itemId"`, userId, semesterId);
-  const titles = await titlesOf(db, rows.map(({ itemId }) => itemId!), true);
+  const titles = await titlesOf(db, rows.map(({ itemId }) => itemId!), userId);
   const place = (row: Row) => titles.get(row.itemId!)!;
   return rows.sort((a, b) => place(a).week - place(b).week || place(a).position - place(b).position).map((row) => ({ itemId: row.itemId!, week: place(row).week, title: place(row).title, used: toUsed(row) }));
 }

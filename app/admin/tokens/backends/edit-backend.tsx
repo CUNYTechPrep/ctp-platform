@@ -49,6 +49,7 @@ export function EditBackend({ backend, partner, others }: { backend: Backend; /*
 
   return (
     <ChangeDialog
+      why={"limit" in changed || "failoverMax" in changed}
       trigger={<Button variant="outline" size="sm">Edit<span className="sr-only"> {backendName(backend)}</span></Button>}
       title={`Edit ${backendName(backend)}`}
       description="You see what it does to all keys together before it's saved."

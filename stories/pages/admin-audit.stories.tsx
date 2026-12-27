@@ -23,7 +23,7 @@ const rows: Partial<AuditRow>[] = [
   { id: "asked-2", action: "router_limits.change_asked", targetType: "router_limits", targetId: "all", metadata: { limits: { generate: 12, code: null } } },
   { id: "asked-3", action: "router_key.create_asked", targetId: "maya", metadata: { kind: "CODE", name: "code-0000000b", lastDay: "2027-05-15" } },
   { action: "user.roles_changed", targetId: "priya", metadata: { from: ["MENTOR"], to: ["ALUMNI", "MENTOR"], source: "admin" } },
-  { action: "badge.given", targetId: "maya", metadata: { badge: "LEVEL", from: "FE1", to: "FE2" } },
+  { action: "badge.given", targetId: "maya", metadata: { badge: "LEVEL", from: "FE1", to: "FE2" }, note: "Led two code reviews.\nThree teammates named them." },
   { actorId: "tomas", action: "excuse.approved", targetId: "maya", metadata: { itemId: "item", from: "ASKED", to: "APPROVED" } },
   { action: "invitation.created", targetType: "invitation", targetId: "invite", metadata: { role: "FELLOW", email: "someone.with.a.very.long.address.in.their.invitation@students.example.com", cohortId: "spring", expiresAt: "2027-01-09T17:00:00Z" } },
   { actorId: null, action: "section.member_added", targetType: "github_login", targetId: "ben-codes", metadata: { sectionId: "tue", role: "TA" } },
@@ -60,6 +60,7 @@ export const Everything: Story = {
     await expect(list.getByText("The router refused")).toBeVisible();
     await expect(list.getByText("We don't know if it happened")).toBeVisible();
     await expect(canvas.queryByText(/secret words/)).toBeNull();
+    await expect(list.getByText(/Led two code reviews/)).toHaveTextContent("Note: Led two code reviews. Three teammates named them.");
     await expect(list.getAllByRole("link", { name: "Priya Nair" })[0]).toHaveAttribute("href", "/admin/audit?person=priya");
     await expect(canvas.getByRole("link", { name: "Older" })).toHaveAttribute("href", "/admin/audit?before=1_entry");
     // Nothing on the page changes the log.

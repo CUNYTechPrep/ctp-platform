@@ -29,7 +29,7 @@ type Story = StoryObj<typeof meta>;
 export const Own: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/Nobody but you, your TA and your instructors/)).toBeVisible();
+    await expect(canvas.getByText(/Nobody but you and the TAs and instructors of your track/)).toBeVisible();
     const [open, done] = canvas.getAllByRole("list").map((list) => within(list).getAllByRole("listitem"));
     await expect(open).toHaveLength(4);
     await expect(open![0]).toHaveTextContent("Was due Friday, February 5");
@@ -52,7 +52,7 @@ export const Own: Story = {
 
 export const ForTheirTa: Story = {
   args: { feed: { own: false, todo, items } },
-  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody but this fellow, their TA/)).toBeVisible(),
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody but this fellow and the TAs/)).toBeVisible(),
 };
 
 export const NothingYet: Story = {

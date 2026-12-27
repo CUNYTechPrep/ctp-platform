@@ -15,7 +15,9 @@ import { endOwners } from "../ai/owner-rows";
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import { statusWhere } from "../invitations/status";
 import { STAFF_ACCESS, storedAccess, type StaffAccess } from "../permissions";
+import { teachesOrHelps } from "../cohorts/dropped";
 import { rolesOf, type Role } from "../roles";
+import { storedTeaching, TEACHING, TEACHING_ROLES } from "../teaching";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { endStaffAccess, keysOf, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
 import { roleChangeProblem, roleChangeSchema, sameRoles } from "./role-change";
@@ -23,8 +25,9 @@ import { loadWho, lockFor, otherAdmins, writeRoles } from "./roles";
 import { changeRefusal } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
 import { writeAudits } from "./write-audit";
+import { auditNoteSchema } from "./audit-note";
 
-export const takeOffStaffSchema = roleChangeSchema.pick({ userId: true, from: true, to: true }).extend({ /** Null to only ask what goes. */ seen: z.string().max(64).nullable() }).strict();
+export const takeOffStaffSchema = roleChangeSchema.pick({ userId: true, from: true, to: true }).extend({ /** Null to only ask what goes. */ seen: z.string().max(64).nullable(), note: auditNoteSchema }).strict();
 
 /** What someone loses with the Staff role. */
 export type StaffLeaves = {
@@ -34,6 +37,8 @@ export type StaffLeaves = {
   keys: number;
   /** How many model backends they own. */
   accounts: number;
+  /** What stays, because they're still an instructor or a TA. */
+  stays: { sections: string[]; keys: number };
   /** The open invitations they sent. */
   invitations: { who: string; role: Role }[];
 };
@@ -46,7 +51,7 @@ type Asked = { actorId: string; userId: string; from: Role[]; to: Role[] };
 
 /** Every place as a TA or an instructor, also one that was given to their GitHub account and isn't connected yet. */
 const looksAfterAny = async (db: Db | Prisma.TransactionClient, userId: string, githubLogin: string | null) =>
-  ({ role: { not: "FELLOW" }, OR: [{ userId }, ...forGitHubAccount({ githubLogin, githubIds: await gitHubIdsOf(db, userId) }).map((match) => ({ ...match, userId: null }))] }) satisfies Prisma.SectionMemberWhereInput;
+  ({ role: { in: [...TEACHING_ROLES] }, OR: [{ userId }, ...forGitHubAccount({ githubLogin, githubIds: await gitHubIdsOf(db, userId) }).map((match) => ({ ...match, userId: null }))] }) satisfies Prisma.SectionMemberWhereInput;
 
 /** Everything that goes, or why it can't be done. */
 async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, to }: Asked, now: Date): Promise<{ ok: true; leaves: StaffLeaves; seen: string; githubLogin: string | null } | Stopped> {
@@ -58,6 +63,7 @@ async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, 
       role: true,
       extraRoles: true,
       staffAccess: STAFF_ACCESS,
+      teachingTracks: TEACHING,
       invitationsSent: { where: statusWhere("pending", now), orderBy: { createdAt: "asc" }, select: { email: true, githubLogin: true, role: true } },
       _count: { select: { routerKeys: true, ownsBackends: true } },
     },
@@ -74,25 +80,31 @@ async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, 
   if (problem) return refused(409, problem);
   const access = storedAccess(user.staffAccess);
   if (access.staffRoles.includes("ADMIN") && user.status === "ACTIVE" && (await otherAdmins(db, userId)) === 0) return refused(409, LAST_ADMIN);
-  const sections = await db.sectionMember.findMany({ where: await looksAfterAny(db, userId, user.githubLogin), orderBy: [{ section: { cohort: { startsOn: { sort: "desc", nulls: "last" } } } }, { section: { semester: { term: "desc" } } }, { section: { name: "asc" } }], select: { role: true, section: { select: { name: true, semester: { select: SEMESTER_NAME } } } } });
+  const sections = await db.sectionMember.findMany({ where: await looksAfterAny(db, userId, user.githubLogin), orderBy: [{ section: { cohort: { startsOn: { sort: "desc", nulls: "last" } } } }, { section: { semester: { term: "desc" } } }, { section: { name: "asc" } }], select: { role: true, section: { select: { name: true, track: true, semester: { select: SEMESTER_NAME } } } } });
+  const teaching = storedTeaching(to, user.teachingTracks);
+  const kept = ({ role, section }: (typeof sections)[number]) => role !== "FELLOW" && teaching[role].includes(section.track);
+  // The same as for anyone else: a key takes a section now.
+  const keepsKeys = (await db.user.count({ where: { id: userId, AND: [teachesOrHelps(now)] } })) > 0;
   const leaves: StaffLeaves = {
     access,
-    sections: sections.map(({ role, section }) => ({ role, name: section.name, cohort: semesterName(section.semester) })),
-    keys: user._count.routerKeys,
+    sections: sections.filter((place) => !kept(place)).map(({ role, section }) => ({ role, name: section.name, cohort: semesterName(section.semester) })),
+    keys: keepsKeys ? 0 : user._count.routerKeys,
+    stays: { sections: sections.filter(kept).map(({ section }) => `${section.name}, ${semesterName(section.semester)}`), keys: keepsKeys ? user._count.routerKeys : 0 },
     accounts: user._count.ownsBackends,
     invitations: user.invitationsSent.map(({ email, githubLogin, role }) => ({ who: email ?? `@${githubLogin}`, role })),
   };
   return { ok: true, leaves, githubLogin: user.githubLogin, seen: createHash("sha256").update(JSON.stringify({ leaves, to })).digest("hex") };
 }
 
-export async function takeOffStaff(db: Db, { router, now }: { router: Router | null; now: Date }, { seen, ...asked }: Asked & { seen: string | null }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
+export async function takeOffStaff(db: Db, { router, now }: { router: Router | null; now: Date }, { seen, note, ...asked }: Asked & { seen: string | null; note?: string }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
   const { actorId, userId, from, to } = asked;
   const first = await look(db, asked, now);
   if (!first.ok || seen === null) return first.ok ? { ok: true, saved: false, leaves: first.leaves, seen: first.seen } : first;
   const CHANGED = "Something changed since you looked. Open this again.";
   if (first.seen !== seen) return refused(409, CHANGED);
 
-  const keys = await turnKeysOff(db, router, { actorId, userId, still: STILL }, fetcher);
+  const staysOn = first.leaves.stays.keys > 0;
+  const keys = staysOn ? { ok: true as const, off: [] } : await turnKeysOff(db, router, { actorId, userId, still: STILL }, fetcher);
   if (!keys.ok) return keys;
 
   return db.$transaction(
@@ -102,15 +114,17 @@ export async function takeOffStaff(db: Db, { router, now }: { router: Router | n
       await lockFor(tx, ["staff.manage"], actorId, [userId]);
       const last = await look(tx, asked, now);
       if (!last.ok) return stopped(last.status, last.message, STILL, keys.off);
-      if (last.seen !== seen || (await keysOf(tx, userId)).some((routerId) => !keys.off.includes(routerId))) return stopped(409, CHANGED, STILL, keys.off);
+      if (last.seen !== seen || (!staysOn && (await keysOf(tx, userId)).some((routerId) => !keys.off.includes(routerId)))) return stopped(409, CHANGED, STILL, keys.off);
 
       await endStaffAccess(tx, actorId, userId);
-      const places = await tx.sectionMember.findMany({ where: await looksAfterAny(tx, userId, last.githubLogin), select: { id: true, sectionId: true, role: true } });
+      const teaching = storedTeaching(to, await tx.teachingTracks.findUnique({ where: { userId } }));
+      const all = await tx.sectionMember.findMany({ where: await looksAfterAny(tx, userId, last.githubLogin), select: { id: true, sectionId: true, role: true, section: { select: { track: true } } } });
+      const places = all.filter(({ role, section }) => role === "FELLOW" || !teaching[role].includes(section.track));
       await tx.sectionMember.deleteMany({ where: { id: { in: places.map(({ id }) => id) } } });
       await writeAudits(tx, places.map(({ sectionId, role }) => ({ actorId, action: "section.member_removed", targetType: "user", targetId: userId, metadata: { sectionId, role } })));
       await endOwners(tx, actorId, { userId: { in: [userId] }, kind: "STAFF" });
       await revokeInvitations(tx, actorId, { invitedById: userId }, now);
-      await writeRoles(tx, { actorId, source: "admin", changes: [{ userId, from, to }] });
+      await writeRoles(tx, { actorId, source: "admin", note, changes: [{ userId, from, to }] });
       return { ok: true, saved: true, leaves: last.leaves, seen };
     },
     { timeout: 20_000 },

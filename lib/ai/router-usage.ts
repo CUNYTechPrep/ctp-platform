@@ -29,7 +29,7 @@ const told = (value: number | null | undefined, of: number | undefined) => (valu
 const toUsed = (row: z.infer<typeof counts>): Used => ({ requests: row.requests, tokensIn: row.tokens_in, tokensOut: row.tokens_out, tokensCached: told(row.cached_read, row.cached_read_of), tokensStored: told(row.cached_write, row.cached_write_of), cachedOf: row.cached_read_of ?? 0, people: 0 });
 
 /** The list of keys is the address we have, and the usage is next to it. Without tokens a row has nothing to show. */
-async function read<Row extends z.infer<typeof counts>>(env: RuntimeEnv, days: Period, by: string, schema: z.ZodType<Row>, fetcher: typeof fetch): Promise<{ state: "off" } | { state: "unavailable" } | { state: "ok"; rows: Row[]; more: boolean }> {
+async function read<Row extends Omit<z.infer<typeof counts>, "model">>(env: RuntimeEnv, days: Period, by: string, schema: z.ZodType<Row>, fetcher: typeof fetch, /** Also rows without tokens, like pictures and speech. */ all = false): Promise<{ state: "off" } | { state: "unavailable" } | { state: "ok"; rows: Row[]; more: boolean }> {
   const [url, token] = ["CLASSROOM_ROUTER_USAGE_URL", "CLASSROOM_ROUTER_USAGE_TOKEN"].map((name) => stringVar(env, name));
   if (!url || !token || !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:|\/)).*\/keys$/.test(url)) return { state: "off" };
   try {
@@ -40,7 +40,7 @@ async function read<Row extends z.infer<typeof counts>>(env: RuntimeEnv, days: P
       return { state: "unavailable" };
     }
     const { rows, more = false } = z.object({ rows: z.array(schema), more: z.boolean().optional() }).parse(await response.json());
-    return { state: "ok", more, rows: rows.filter((row) => row.tokens_in + row.tokens_out > 0) };
+    return { state: "ok", more, rows: rows.filter((row) => all || row.tokens_in + row.tokens_out > 0) };
   } catch {
     console.error("classroom router: no usage, because it didn't answer in time or not in its format");
     return { state: "unavailable" };
@@ -57,4 +57,14 @@ export async function readRouterUsage(env: RuntimeEnv, days: Period, fetcher: ty
 export async function readRouterDays(env: RuntimeEnv, days: Period, fetcher: typeof fetch = fetch): Promise<RouterDays> {
   const usage = await read(env, days, "day,model", dayRow, fetcher);
   return usage.state === "ok" ? { state: "ok", rows: usage.rows.map((row) => ({ day: row.day, model: row.model, used: toUsed(row) })) } : usage;
+}
+
+/** What one key did in the last 30 days: how many requests and tokens, and the last day with one, in UTC. */
+export type KeyUse30 = { requests: number; tokens: number; lastDay: string | null };
+/** Null when the router didn't say. The caller checks whose key it is. */
+export async function readKeyUse(env: RuntimeEnv, routerId: string, fetcher: typeof fetch = fetch): Promise<KeyUse30 | null> {
+  const usage = await read(env, 30, `day&key=${encodeURIComponent(routerId)}`, dayRow.omit({ model: true }), fetcher, true);
+  if (usage.state !== "ok") return null;
+  const used = usage.rows.filter(({ requests }) => requests > 0);
+  return { requests: used.reduce((sum, row) => sum + row.requests, 0), tokens: used.reduce((sum, row) => sum + row.tokens_in + row.tokens_out, 0), lastDay: used.map(({ day }) => day).sort().at(-1) ?? null };
 }

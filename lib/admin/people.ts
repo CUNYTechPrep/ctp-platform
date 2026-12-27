@@ -1,7 +1,8 @@
 // Staff's list of every account. Changing roles is in roles.ts, and removing an account in remove-account.ts.
 
+import { storedTeaching, TEACHING } from "../teaching";
 import type { Db } from "../auth/store";
-import { canReviewSection, MEMBER_ROWS, placeToRead, viewerFrom, type HomeworkViewer } from "../homework/access";
+import { canReadSection, MEMBER_ROWS, placeToRead, viewerFrom, type HomeworkViewer } from "../homework/access";
 import { privatePageLabel } from "../people/private-page";
 import { can, STAFF_ACCESS, storedAccess, type Who } from "../permissions";
 import { rolesOf } from "../roles";
@@ -28,6 +29,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
         role: true,
         extraRoles: true,
         staffAccess: STAFF_ACCESS,
+        teachingTracks: TEACHING,
         status: true,
         createdAt: true,
         profile: { select: { publicId: true } },
@@ -44,13 +46,15 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
     page,
     pageSize: PEOPLE_PAGE_SIZE,
     rows: rows.map((row) => {
-      const place = placeToRead(viewerFrom(row.id, rolesOf(row), row.sectionMemberships, new Date()));
+      const teaching = storedTeaching(rolesOf(row), row.teachingTracks);
+      const place = placeToRead(viewerFrom(row.id, rolesOf(row), row.sectionMemberships, new Date(), teaching));
       return {
       id: row.id,
       name: row.name,
       email: row.email,
       roles: rolesOf(row),
       ...storedAccess(row.staffAccess),
+      teaching,
       /** Only an Admin may change or remove this account. */
       adminsOnly: guarded.has(row.id),
       status: row.status,
@@ -59,7 +63,7 @@ export async function listPeople(db: Db, input: { q?: string; page?: number; /**
       keys: row._count.routerKeys,
       cohorts: row.cohortMemberships.map((m) => (m.droppedAt ? `${m.cohort.name} (dropped)` : m.cohort.name)),
       /** What staff find on the fellow's private page. Null for everyone who has none. */
-      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReviewSection(input.viewer, { id: place.sectionId, semesterId: place.semesterId }), helpUse: !place.dropped && helpSeen.has(row.id) }),
+      privatePage: place && privatePageLabel({ homework: input.viewer !== undefined && canReadSection(input.viewer, place), helpUse: !place.dropped && helpSeen.has(row.id) }),
       };
     }),
   };

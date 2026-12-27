@@ -21,8 +21,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the profile pag
 const RUN = randomUUID().slice(0, 8);
 const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
 const db = prisma as unknown as Db;
-/** Ana is the fellow. Ben is another one, in the other section. */
-const PEOPLE = { ana: ["FELLOW"], ben: ["FELLOW"], ta: ["ALUMNI"], otherTa: ["MENTOR"], instructor: ["MENTOR"], staff: ["STAFF"], staffInstructor: ["STAFF"], partner: ["EPL_PARTNER"], noRole: [] } as const satisfies Record<string, readonly Role[]>;
+/** Ana is the fellow. Ben is another one, in the other section. `dataTa` is a TA of data science. */
+const PEOPLE = { ana: ["FELLOW"], ben: ["FELLOW"], ta: ["ALUMNI", "TA"], otherTa: ["MENTOR", "TA"], instructor: ["INSTRUCTOR"], staff: ["STAFF"], staffInstructor: ["STAFF", "INSTRUCTOR"], dataTa: ["MENTOR", "TA"], partner: ["EPL_PARTNER"], noRole: [] } as const satisfies Record<string, readonly Role[]>;
 type Person = keyof typeof PEOPLE;
 const ids = {} as Record<Person, string>;
 const addresses = {} as Record<Person, string>;
@@ -89,8 +89,10 @@ const KEY = `key-${RUN}-ana`;
 const LINK = `/people/`;
 
 beforeAll(async () => {
-  for (const [name, [role]] of Object.entries(PEOPLE) as [Person, readonly [Role]][]) {
-    ids[name] = (await db.user.create({ data: { name, email: `page-${name}-${RUN}@ctp-test.example`, role } })).id;
+  for (const [name, [role, ...extraRoles]] of Object.entries(PEOPLE) as [Person, readonly Role[]][]) {
+    const track = name === "dataTa" ? ("DATA_SCIENCE" as const) : ("WEB_DEV" as const);
+    const teachingTracks = extraRoles.includes("TA") ? { create: { ta: [track] } } : role === "INSTRUCTOR" || extraRoles.includes("INSTRUCTOR") ? { create: { instructor: [track] } } : undefined;
+    ids[name] = (await db.user.create({ data: { name, email: `page-${name}-${RUN}@ctp-test.example`, role, extraRoles, teachingTracks } })).id;
     const made = await db.profile.create({ data: { userId: ids[name], visibility: "PUBLIC" } });
     addresses[name] = made.publicId;
     if (name === "ana") profileId = made.id;
@@ -99,6 +101,7 @@ beforeAll(async () => {
   const member = (name: Person, role: "FELLOW" | "TA" | "INSTRUCTOR") => ({ githubLogin: `${name}-${RUN}`.toLowerCase(), role, userId: ids[name] });
   await db.section.create({ data: { ...inSemester(cohortId), name: "Friday", slug: "friday", members: { create: [member("ana", "FELLOW"), member("ta", "TA"), member("instructor", "INSTRUCTOR"), member("staffInstructor", "INSTRUCTOR")] } } });
   await db.section.create({ data: { ...inSemester(cohortId), name: "Tuesday", slug: "tuesday", members: { create: [member("ben", "FELLOW"), member("otherTa", "TA")] } } });
+  await db.section.create({ data: { ...inSemester(cohortId), name: "Data", slug: "data", track: "DATA_SCIENCE", members: { create: member("dataTa", "TA") } } });
   await db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 1, position: 1, slug: "code", kind: "CODE", sheetHeading: "code", versions: { create: { number: 1, title: HOMEWORK, prompt: "Say it", contentHash: "code", publishedAt: new Date("2026-01-01") } } } });
   await db.badge.createMany({ data: [{ userId: ids.ana, kind: "DEVOPS", shown: false }, { userId: ids.ana, kind: "TPM", shown: true }] });
   await db.routerKey.createMany({ data: [{ routerId: `${RUN}-ana`, kind: "CODE", userId: ids.ana }, { routerId: `${RUN}-ana-models`, kind: "MODELS", userId: ids.ana }, { routerId: `${RUN}-ben`, kind: "CODE", userId: ids.ben }, { routerId: `${RUN}-ben-models`, kind: "MODELS", userId: ids.ben }] });
@@ -126,10 +129,10 @@ describe("a profile", () => {
 
   it("has a link to the private page only for the people who look after them, and says what they find", async () => {
     const link = async (who: Person | null) => /"privatePage":(null|{.*?})/.exec(await profile(who))![1]!;
-    for (const [who, words] of [["ta", "Homework"], ["instructor", "Homework"], ["staff", "AI help"], ["staffInstructor", "Homework and AI help"]] as const) {
+    for (const [who, words] of [["ta", "Homework"], ["otherTa", "Homework"], ["instructor", "Homework"], ["staff", "AI help"], ["staffInstructor", "Homework and AI help"]] as const) {
       expect(JSON.parse(await link(who))).toEqual({ href: `${LINK}${addresses.ana}/private`, text: words });
     }
-    for (const who of [null, "ana", "ben", "otherTa", "partner", "noRole"] as const) expect(await link(who)).toBe("null");
+    for (const who of [null, "ana", "ben", "dataTa", "partner", "noRole"] as const) expect(await link(who)).toBe("null");
   });
 
   it("is the same for its owner, apart from who sees it", async () => {
@@ -145,10 +148,11 @@ describe("a fellow's private page", () => {
     return seen.startsWith("{") ? [...(seen.includes(HOMEWORK) ? ["homework"] : []), ...(seen.includes(KEY) ? ["help"] : [])] : seen;
   };
 
-  it("has the homework for their TA and instructors, and the AI help for staff", async () => {
+  it("has the homework for the TAs and instructors of their track, and the AI help for staff", async () => {
     for (const visibility of ["PUBLIC", "PLATFORM"] as const) {
       await see(visibility);
       expect(await parts("ta")).toEqual(["homework"]);
+      expect(await parts("otherTa")).toEqual(["homework"]);
       expect(await parts("instructor")).toEqual(["homework"]);
       expect(await parts("staff")).toEqual(["help"]);
       expect(await parts("staffInstructor")).toEqual(["homework", "help"]);
@@ -156,7 +160,7 @@ describe("a fellow's private page", () => {
   });
 
   it("isn't there for anyone else, however public the profile is", async () => {
-    for (const who of ["ben", "otherTa", "partner", "noRole"] as const) expect(await parts(who)).toBe("not found");
+    for (const who of ["ben", "dataTa", "partner", "noRole"] as const) expect(await parts(who)).toBe("not found");
     expect(await parts(null)).toBe("to sign-in");
     expect(routerAsked).toBe(0);
   });
@@ -216,7 +220,9 @@ describe("the dashboard", () => {
   it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has one page for %s, without a fellow's homework or key", async (who) => {
     const seen = await dashboard(who, "overview");
     expect(seen).toContain('"/me"');
-    for (const hidden of ['"/me/', HOMEWORK, `key-${RUN}`]) expect(seen).not.toContain(hidden);
+    // The page about keys is for whoever can have one. A partner can't.
+    expect(seen.includes('"/me/keys"')).toBe(!["partner", "noRole"].includes(who));
+    for (const hidden of [/"\/me\/(?!keys")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
     for (const page of ["homework", "help", "logs", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
   });
 

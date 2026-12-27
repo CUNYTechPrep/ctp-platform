@@ -6,8 +6,9 @@ import { meaningOf, putBack, type AskToDraw } from "@/components/homework/descri
 import type { KeptChat } from "@/components/homework/use-kept-chat";
 import { MAX_EARLIER } from "@/lib/homework/design-limits";
 import type { Diagram } from "@/lib/homework/diagram";
+import { typeOf, type DiagramType } from "@/lib/homework/diagram-types";
 import { isTheirs, WILL_DRAW, type ChatLine, type DrawnHere } from "@/lib/homework/interview-state";
-import { placesBetween } from "@/lib/homework/kept-chat";
+import { movedSeen, placesBetween } from "@/lib/homework/kept-chat";
 import { drawChatKey, pageClosed } from "@/lib/homework/kept-draw-chat";
 
 /** One of their drawings. `key` stays the same while the page is open, also when an earlier one is removed. */
@@ -19,7 +20,7 @@ export type Desk = {
   /** The one whose tab is open, by its key. */
   open: number;
   setOpen: (key: number) => void;
-  /** Pieces of a system, and not only tables. */
+  /** The exercise's own type is pieces of a system, and not only tables. */
   system: boolean;
   ask: AskToDraw;
   /** Puts in a whole drawing, and says what happened. */
@@ -78,7 +79,9 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
         if (at === line.drawn.drawing) return [];
         return [{ ...line, drawn: { ...line.drawn, drawing: at === -1 ? null : at, state: at === -1 && line.drawn.state === "open" ? ("not-used" as const) : line.drawn.state } }];
       });
-      if (moved.length > 0) kept.add(moved, true);
+      // The same for what the interviewer saw last. A line can't be in both, because this is on theirs and a drawing is on a reply.
+      const seen = movedSeen(kept.lines, (place) => (keys.includes(before[place] ?? -1) ? keys.indexOf(before[place]!) : null));
+      if (moved.length + seen.length > 0) kept.add([...moved, ...seen], true);
     };
   });
   const allKeys = keys.join(" ");
@@ -101,12 +104,13 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
     // In each drawing only the newest one can go in, so an older one can't undo it by surprise.
     kept.add(here.flatMap(({ line }) => (line.drawn!.state === "open" ? [{ ...line, drawn: { ...line.drawn!, state: "not-used" as const } }] : [])), true);
     setAsking(reply.position);
-    set(reply, { answer: null, state: "open", drawing: place });
+    const system = typeOf(desk.drawings[place]!.diagram, desk.system ? "system" : "tables") === "system";
+    set(reply, { answer: null, state: "open", drawing: place, system });
     try {
       const answer = await desk.ask(theirs.text, desk.drawings[place]!.diagram, earlier);
       // They may have removed it meanwhile.
       const now = placeOf(key);
-      set(reply, { answer, state: now === null ? "not-used" : "open", drawing: now });
+      set(reply, { answer, state: now === null ? "not-used" : "open", drawing: now, system });
     } finally {
       setAsking(null);
     }
@@ -160,9 +164,9 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
 }
 
 /** The drawings of an answer and which one is open, for the editor and the chat next to it. The editor hands over how to change one. */
-export function useDesk(first: { title: string; diagram: Diagram }[]) {
-  const [drawings, setDrawings] = useState<DeskDrawing[]>(() => (first.length > 0 ? first : [{ title: "", diagram: { nodes: [], edges: [] } }]).map(({ title, diagram }, key) => ({ key, title, diagram })));
+export function useDesk(first: { title: string; diagram: Diagram }[], type: DiagramType = "tables") {
+  const [drawings, setDrawings] = useState<DeskDrawing[]>(() => (first.length > 0 ? first : [{ title: "", diagram: { type, nodes: [], edges: [] } }]).map(({ title, diagram }, key) => ({ key, title, diagram })));
   const [open, setOpen] = useState(0);
   const editor = useRef<Desk["replace"] | null>(null);
-  return { drawings, setDrawings, open, setOpen, editor, replace: useCallback<Desk["replace"]>((...what) => editor.current?.(...what), []) };
+  return { system: type === "system", drawings, setDrawings, open, setOpen, editor, replace: useCallback<Desk["replace"]>((...what) => editor.current?.(...what), []) };
 }

@@ -3,7 +3,7 @@
 
 import type { Db } from "../auth/store";
 import type { AgentLogsFor } from "./agent-logs";
-import { allowedKinds } from "./design-answers";
+import { ownType } from "./diagram-types";
 import type { HomeworkFeed } from "./feed";
 
 /** The entry to write now: the next one due that isn't turned in, or else the newest one they can open. */
@@ -20,8 +20,8 @@ export async function loadAgentLogs(db: Db, feed: HomeworkFeed | null, userId: s
   const items = [...feed.todo, ...feed.items].filter(({ kind }) => kind !== "ENTRY" && kind !== "TICK");
   const rows = await db.homeworkItem.findMany({
     where: { id: { in: items.map(({ itemId }) => itemId) } },
-    select: { id: true, versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { diagrams: true } } },
+    select: { id: true, diagrams: true },
   });
-  const systems = new Set(rows.filter(({ versions: [version] }) => version && allowedKinds(version.diagrams).length > 1).map(({ id }) => id));
+  const systems = new Set(rows.filter(({ diagrams }) => ownType(diagrams) === "system").map(({ id }) => id));
   return { userId, homework: items.map(({ itemId, week, title, href }) => ({ itemId, week, title, href, system: systems.has(itemId) })), entry: currentEntry(feed, now) };
 }

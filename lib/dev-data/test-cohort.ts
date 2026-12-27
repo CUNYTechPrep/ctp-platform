@@ -2,6 +2,7 @@
 
 import type { TrackName } from "../permissions";
 import type { TermName } from "../semesters";
+import type { TeachingRole } from "../teaching";
 
 const semesterId = (cohortId: string, term: TermName) => `${cohortId}:${term.toLowerCase()}`;
 
@@ -16,3 +17,10 @@ export const inSemester = (cohortId: string, term: TermName = "SPRING") => ({ co
 export const withTracks = (cohortId: string, tracks: Partial<Record<TermName, TrackName | null>>) => ({
   tracks: { create: Object.entries(tracks).flatMap(([term, track]) => (track ? [{ semesterId: semesterId(cohortId, term as TermName), track }] : [])) },
 });
+/** For a new account: next to its own role, someone is an instructor or a TA of a track. */
+export const teaches = (role: TeachingRole, track: TrackName = "WEB_DEV") => ({ extraRoles: [role], teachingTracks: { create: role === "TA" ? { ta: [track] } : { instructor: [track] } } });
+/** The same for an account that's there already. */
+export const nowTeaches = (role: TeachingRole, track: TrackName = "WEB_DEV") => {
+  const tracks = role === "TA" ? { ta: [track] } : { instructor: [track] };
+  return { extraRoles: [role], teachingTracks: { upsert: { create: tracks, update: tracks } } };
+};

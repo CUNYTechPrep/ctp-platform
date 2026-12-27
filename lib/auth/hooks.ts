@@ -26,7 +26,12 @@ import {
   type SignInDecision,
 } from "./policy";
 import { RATE_LIMIT_MESSAGE, SIGN_IN_BUSY_MESSAGE } from "./messages";
-import type { Role } from "../roles";
+import type { Prisma } from "../../generated/prisma/client";
+import { trackScope } from "../admin/audit-scopes";
+import { teachingAudit, withTeaching } from "../admin/teaching-change";
+import { NO_EXTRAS, storedExtras, teachingOf, type GrantExtras } from "../invitations/extras";
+import { NO_TEACHING, sameTeaching } from "../teaching";
+import { rolesOf, storedRoles, type Role } from "../roles";
 import {
   MAGIC_LINK_EMAIL_RULE,
   MAGIC_LINK_IP_RULE,
@@ -39,7 +44,7 @@ import { invitationIdFromToken } from "./verification";
 import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, gitHubIdsOf, staffCanSignIn, type Db, type InvitationRow, type UserRow } from "./store";
 import { buildEventRow } from "../events/record";
 import { EVERY_STAFF_ACCESS } from "../permissions";
-import { SENDER, senderMayGive } from "../admin/scope";
+import { GRANT, SENDER, senderMayGive } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
 
 export type HookDeps = {
@@ -259,6 +264,21 @@ type GrantAttemptInput = {
   sessionId: string;
 };
 
+/** The staff roles, permissions and tracks an invitation came with. The account had no role until now, so nothing it may still have stored counts. */
+async function saveExtras(tx: Prisma.TransactionClient, userId: string, role: Role, extras: GrantExtras): Promise<void> {
+  const by = { actorId: userId, targetType: "user", targetId: userId };
+  if (role === "STAFF") {
+    const { staffRoles, extraPermissions } = extras;
+    await tx.staffAccess.upsert({ where: { userId }, update: { staffRoles, extraPermissions }, create: { userId, staffRoles, extraPermissions } });
+    if (staffRoles.length + extraPermissions.length > 0) await writeAudit(tx, { ...by, action: "user.staff_access_changed", metadata: { from: [], to: [...staffRoles, ...extraPermissions], source: "invitation" } });
+  }
+  const teaching = teachingOf(extras);
+  if (sameTeaching(teaching, NO_TEACHING)) return;
+  const tracks = { instructor: teaching.INSTRUCTOR, ta: teaching.TA };
+  await tx.teachingTracks.upsert({ where: { userId }, update: tracks, create: { userId, ...tracks } });
+  await writeAudit(tx, teachingAudit({ actorId: userId, userId, from: NO_TEACHING, to: teaching, source: "invitation" }), [...extras.instructorTracks, ...extras.taTracks].map(trackScope));
+}
+
 /**
  * One grant attempt, in a single transaction. Returns false when a conditional
  * write lost a race, so the caller can re-read and decide again.
@@ -273,10 +293,11 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
   try {
     await deps.db.$transaction(async (tx) => {
       let claimed = false;
+      let sent: Prisma.InvitationGetPayload<{ select: typeof GRANT & { invitedBy: typeof SENDER } }> | null = null;
       if (decision.invitationId && invitation) {
         // Changes to staff wait until this is done, and this waits for them. Two sign-ins don't wait for each other.
         await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(hashtext('staff-access'))::text`;
-        const sent = await tx.invitation.findUnique({ where: { id: invitation.id }, select: { role: true, invitedBy: SENDER } });
+        sent = await tx.invitation.findUnique({ where: { id: invitation.id }, select: { ...GRANT, invitedBy: SENDER } });
         if (!sent || !senderMayGive(sent)) throw new GrantConflict("sender");
         // The clock is read here, at claim time. An invitation that expired after the screen must not be claimed.
         const claimAt = deps.now();
@@ -289,7 +310,10 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
       }
 
       if (decision.changesRole) {
-        const updated = await tx.user.updateMany({ where: { id: user.id, role: user.role }, data: { role: decision.role } });
+        // What goes with the role, as it is at this moment: it can be changed until now.
+        const extras = decision.roleSource === "invitation" && sent ? storedExtras(sent) : NO_EXTRAS;
+        const stored = storedRoles(withTeaching([decision.role], teachingOf(extras)));
+        const updated = await tx.user.updateMany({ where: { id: user.id, role: user.role }, data: stored });
         if (updated.count !== 1) throw new GrantConflict("role");
         // The first staff can do everything, or nobody could give out staff roles.
         if (decision.roleSource === "bootstrap") await tx.staffAccess.upsert({ where: { userId: user.id }, update: EVERY_STAFF_ACCESS, create: { userId: user.id, ...EVERY_STAFF_ACCESS } });
@@ -298,8 +322,9 @@ async function attemptGrant(deps: HookDeps, input: GrantAttemptInput): Promise<b
           action: "user.role_changed",
           targetType: "user",
           targetId: input.userId,
-          metadata: { from: user.role, to: decision.role, source: decision.roleSource, method: input.method },
+          metadata: { from: user.role, to: rolesOf(stored).length > 1 ? rolesOf(stored) : decision.role, source: decision.roleSource, method: input.method },
         });
+        if (decision.roleSource === "invitation") await saveExtras(tx, input.userId, decision.role, extras);
         await tx.session.deleteMany({ where: { userId: input.userId, id: { not: input.sessionId } } });
       }
 

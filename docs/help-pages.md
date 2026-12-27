@@ -17,7 +17,7 @@ one MDX file each. Why it's built this way:
 | --- | --- |
 | `members` | Everyone signed in |
 | `homework` | Fellows, TAs and instructors in a section |
-| `reviewers` | TAs and instructors |
+| `reviewers` | TAs and instructors in a section now |
 | `instructors` | Instructors |
 | `staff` | CTP staff |
 

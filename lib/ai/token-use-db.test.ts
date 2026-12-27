@@ -94,9 +94,10 @@ describe("tokens on the whole platform", () => {
 
 describe("tokens on the homework page", () => {
   it("counts the fellows' own, in this semester only", async () => {
-    expect(await loadHomeworkTokens(db, [inSemester(ids.cohort).semesterId])).toEqual([
+    expect(await loadHomeworkTokens(db, [{ semesterId: inSemester(ids.cohort).semesterId, track: "WEB_DEV" }])).toEqual([
       { itemId: ids.item, week: 3, title: "Title of item", used: { requests: 6, tokensIn: 1400, tokensOut: 140, tokensCached: 75, tokensStored: 0, cachedOf: 300, people: 2 }, features: { INTERVIEWER: 440, FEEDBACK: 220, HINTS: 110, DRAWING: 330, LOG: 440 } },
     ]);
+    expect(await loadHomeworkTokens(db, [{ semesterId: inSemester(ids.cohort).semesterId, track: "DATA_SCIENCE" }])).toEqual([]);
     expect(await loadHomeworkTokens(db, [])).toEqual([]);
   });
 });
@@ -116,7 +117,7 @@ describe("a fellow's own tokens", () => {
   it("don't show the title of a draft", async () => {
     await prisma.homeworkVersion.create({ data: { itemId: ids.item, number: 2, title: "A draft", prompt: "", contentHash: `${RUN}-2` } });
     expect((await loadOwnTokens(db, inSemester(ids.cohort).semesterId, ids.ana))[0]!.title).toBe("Title of item");
-    expect((await loadHomeworkTokens(db, [inSemester(ids.cohort).semesterId]))[0]!.title).toBe("A draft");
+    expect((await loadHomeworkTokens(db, [{ semesterId: inSemester(ids.cohort).semesterId, track: "WEB_DEV" }]))[0]!.title).toBe("A draft");
   });
 });
 

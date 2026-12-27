@@ -23,13 +23,14 @@ import { Textarea } from "@/components/ui/textarea";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { Drawn } from "@/lib/homework/describe-drawing";
 import { drawChatKey } from "@/lib/homework/kept-draw-chat";
-import type { DiagramKind } from "@/lib/homework/diagram";
+import type { DiagramType } from "@/lib/homework/diagram-types";
 import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
+import type { WorkOnPage } from "@/lib/homework/work-changes";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
 
@@ -40,7 +41,7 @@ export type AnswerProps = DraftOwner & {
   mode: "work" | "look" | "closed";
   code: { drafts: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage; testsFolded: boolean } | null;
   /** Null when the answer isn't drawn. */
-  drawing: { answers: DesignAnswer[]; kinds: DiagramKind[] } | null;
+  drawing: { answers: DesignAnswer[]; /** The exercise's own type. */ type: DiagramType } | null;
   body: string;
   maxLength: number;
   /** Whether they turn in a link to a repo, which is saved as the body. */
@@ -75,7 +76,7 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void }) {
+function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; work?: () => WorkOnPage }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const draw = useRef<ChatDrawing | null>(null);
   const talk = useInterview({ looking, ...chat, onDraw: (said, diagram) => void draw.current?.draw(said, diagram), openDiagram: desk ? () => draw.current?.sending() ?? 1 : undefined });
@@ -125,6 +126,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const edits = useRef(0);
   /** How many the interviewer has read. */
   const readUpTo = useRef(0);
+  /** What's on the page now, for the interviewer to hear what changed. */
+  const now = useRef<WorkOnPage>({ body, language: code?.language ?? null, drafts: code?.drafts ?? {}, answers: drawing?.answers ?? [] });
   const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
   const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
@@ -139,6 +142,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
 
   const change = (patch: DraftPatch) => {
     draft.saver?.change(patch);
+    now.current = { body: patch.body ?? now.current.body, language: patch.language ?? now.current.language, drafts: { ...now.current.drafts, ...patch.code }, answers: patch.answers ?? now.current.answers };
     if (patch.code || patch.answers || patch.body !== undefined) {
       edits.current += 1;
       setChanged(true);
@@ -223,11 +227,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
-  const desk = useDesk(drawing?.answers ?? []);
+  const desk = useDesk(drawing?.answers ?? [], drawing?.type);
   /** With an interviewer, one chat does both. */
   const oneChat = canDescribe && interview !== null;
   const interviewer = interview && (
-    <InterviewBox fits={Boolean(code ?? drawing)} desk={oneChat ? { ...desk, system: drawing!.kinds.length > 1, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <InterviewBox fits={Boolean(code ?? drawing)} desk={oneChat ? { ...desk, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} work={mode === "look" ? undefined : () => now.current} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -251,7 +255,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               mode === "closed" ? (
                 <DesignAnswerView answers={drawing.answers} />
               ) : (
-                <DesignAnswerEditor title={title} initial={drawing.answers} kinds={drawing.kinds} tab={desk} onChange={(answers, keys) => {
+                <DesignAnswerEditor title={title} initial={drawing.answers} type={drawing.type} tab={desk} onChange={(answers, keys) => {
                     desk.setDrawings(answers.map(({ title: name, diagram }, index) => ({ key: keys[index]!, title: name, diagram })));
                     change({ answers });
                   }} onDescribe={canDescribe && !oneChat ? describe : undefined} editor={oneChat ? desk.editor : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />

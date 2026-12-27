@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { AskFirst } from "@/components/ctp/ask-first";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -44,12 +45,14 @@ export function MemberGroup({ cohort, term, track, title, members, moves, manage
       return next;
     });
 
-  async function move(to: Track) {
+  const people = picked.size === 1 ? (members.find((member) => picked.has(member.id))?.name ?? "1 person") : `${picked.size} people`;
+
+  async function move(to: Track, note?: string) {
     setBusy(true);
-    const people = picked.size === 1 ? members.find((member) => picked.has(member.id))!.name : `${picked.size} people`;
-    const sent = await sendCohortChange("/track", { cohortId: cohort.id, term, userIds: [...picked], from: track, to }, to ? `Put ${people} in ${TRACK_LABELS[to]}` : `Took ${people} out of ${TRACK_LABELS[track!]}`);
+    const sent = await sendCohortChange("/track", { cohortId: cohort.id, term, userIds: [...picked], from: track, to, note }, to ? `Put ${people} in ${TRACK_LABELS[to]}` : `Took ${people} out of ${TRACK_LABELS[track!]}`);
     setBusy(false);
     if (sent.ok || sent.stale) router.refresh();
+    return sent.ok;
   }
 
   return (
@@ -64,11 +67,30 @@ export function MemberGroup({ cohort, term, track, title, members, moves, manage
               <Checkbox id={`${id}-all`} checked={picked.size === members.length ? true : picked.size > 0 ? "indeterminate" : false} onCheckedChange={(on) => setPicked(new Set(on === true ? members.map((member) => member.id) : []))} disabled={busy} />
               <Label htmlFor={`${id}-all`}>Everyone<span className="sr-only"> in {title}</span></Label>
             </span>
-            {moves.map((to) => (
-              <Button key={to ?? "none"} size="sm" variant={to === null ? "outline" : "default"} disabled={busy || picked.size === 0} onClick={() => void move(to)}>
-                {moveInWords(track, to)}
-              </Button>
-            ))}
+            {moves.map((to) => {
+              // Putting people in a track takes nothing away, so it doesn't ask.
+              const button = (
+                <Button key={to ?? "none"} size="sm" variant={to === null ? "outline" : "default"} disabled={busy || picked.size === 0} onClick={track === null ? () => void move(to) : undefined}>
+                  {moveInWords(track, to)}
+                </Button>
+              );
+              if (track === null) return button;
+              return (
+                <AskFirst
+                  key={to ?? "none"}
+                  trigger={button}
+                  name={people}
+                  title={to === null ? `Take ${people} out of ${TRACK_LABELS[track]}?` : `Move ${people} to ${TRACK_LABELS[to]}?`}
+                  body={<p>{`This is for ${TERM_LABELS[term].toLowerCase()} only. ${TRACK_LABELS[track]} staff don't look after them there anymore. Their class, their team and their homework stay as they are.`}</p>}
+                  doIt={to === null ? "Take out" : "Move"}
+                  doing={to === null ? "Taking out..." : "Moving..."}
+                  keep="Cancel"
+                  quiet={to !== null}
+                  why="optional"
+                  onYes={(note) => move(to, note)}
+                />
+              );
+            })}
             {track === null && <TrackFromFile cohort={cohort} term={term} members={members} mine={moves.filter((to) => to !== null)} />}
           </div>
         )}

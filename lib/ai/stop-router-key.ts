@@ -13,6 +13,7 @@ import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { tooMuch, type Refused } from "./router-change";
 import { refusalFor, routerIdSchema } from "./router-keys";
 import { writeAudit } from "../admin/write-audit";
+import { auditNoteSchema } from "../admin/audit-note";
 
 const TIMEOUT_MS = 10_000;
 
@@ -24,14 +25,14 @@ const NOT_WRITTEN = {
   off: "We couldn't write this down, so the key is not turned off and may still work. Try again now. If it can't wait, someone with the router's admin token can turn it off there.",
 } as const;
 
-export const keyStateSchema = z.object({ routerId: routerIdSchema, state: z.enum(["active", "paused", "off"]) });
+export const keyStateSchema = z.object({ routerId: routerIdSchema, state: z.enum(["active", "paused", "off"]), note: auditNoteSchema });
 type Asked = z.infer<typeof keyStateSchema>;
 /** With `over` a 409 is about the money, and with `platform` about the platform's own key. Any other is a key that's off for good. */
 /** What a key is paused for, so that undoing it resumes the same ones. */
 export type PausedBy = "drop" | { cohortId: string };
 export type StateResult = { ok: true } | Refused;
 
-export async function setKeyState(db: Db, router: Router | null, { actorId, routerId, state, pausedBy }: { actorId: string; /** Only for a drop and for finishing a cohort (lib/cohorts/pause-keys.ts). */ pausedBy?: PausedBy } & Asked, fetcher: typeof fetch = fetch): Promise<StateResult> {
+export async function setKeyState(db: Db, router: Router | null, { actorId, routerId, state, note, pausedBy }: { actorId: string; /** Only for a drop and for finishing a cohort (lib/cohorts/pause-keys.ts). */ pausedBy?: PausedBy } & Asked, fetcher: typeof fetch = fetch): Promise<StateResult> {
   if (!router) return { ok: false, status: 503, message: "Pausing keys isn't set up yet." };
   if (state !== "active" && (await platformKeyOf(db)) === routerId) return PLATFORM_KEY;
   if (state === "active") {
@@ -42,7 +43,7 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
   }
   // Written down before the router is asked, so there's no change without a record of who asked for it.
   // What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
-  const write = (action: string, more: { asked?: string } = {}) => writeAudit(db, { actorId, action, targetType: "router_key", targetId: routerId, metadata: { routerId, state, ...more } });
+  const write = (action: string, more: { asked?: string } = {}) => writeAudit(db, { actorId, action, targetType: "router_key", targetId: routerId, metadata: { routerId, state, ...more }, ...(more.asked ? {} : { note }) });
   let asked: string;
   try {
     asked = (await write("router_key.change_asked")).id;

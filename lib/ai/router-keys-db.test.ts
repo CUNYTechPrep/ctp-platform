@@ -10,7 +10,7 @@ import type { Role } from "../../generated/prisma-node/enums";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { keysOf, linkKey, linkKeySchema, listKeyHolders, type KeyKind } from "./router-keys";
-import { inSemester, twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router key tests (see .env)");
@@ -25,7 +25,7 @@ const rowOf = (routerId: string) => db.routerKey.findUnique({ where: { routerId 
 
 beforeAll(async () => {
   for (const [name, role] of [["staff", "STAFF"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["both", "STAFF"], ["alum", "ALUMNI"], ["mentor", "MENTOR"], ["partner", "EPL_PARTNER"], ["ta", "ALUMNI"], ["oldTa", "ALUMNI"]] as [keyof typeof people, Role][]) {
-    people[name] = (await db.user.create({ data: { name: `Key ${name} ${RUN}`, email: `key-${name}-${RUN}@ctp-test.example`, role, extraRoles: name === "both" ? ["FELLOW"] : [] } })).id;
+    people[name] = (await db.user.create({ data: { name: `Key ${name} ${RUN}`, email: `key-${name}-${RUN}@ctp-test.example`, role, extraRoles: name === "both" ? ["FELLOW"] : [], ...(name === "ta" || name === "oldTa" ? teaches("TA") : {}) } })).id;
   }
   const section = (name: "ta" | "oldTa", endsOn: Date) =>
     db.cohort.create({ data: { name: `${name} ${RUN}`, ...twoSemesters(`${name.toLowerCase()}-${RUN}`), endsOn, sections: { create: { semesterId: inSemester(`${name.toLowerCase()}-${RUN}`).semesterId, name: "Friday", slug: "friday", members: { create: { githubLogin: `${name.toLowerCase()}-${RUN}`, role: "TA", userId: people[name] } } } } } });
@@ -57,7 +57,7 @@ describe("router keys", () => {
 
   it("can be more than one for a person, of both kinds", async () => {
     for (const [routerId, kind] of [[KEY, "CODE"], [OTHER, "CODE"], [`${RUN}-3`, "MODELS"]] as const) expect(await link(routerId, people.ana, kind)).toEqual({ ok: true });
-    expect(await keysOf(db, people.ana)).toEqual([{ routerId: KEY, kind: "CODE" }, { routerId: OTHER, kind: "CODE" }, { routerId: `${RUN}-3`, kind: "MODELS" }]);
+    expect(await keysOf(db, people.ana)).toEqual([{ routerId: KEY, kind: "CODE", name: null }, { routerId: OTHER, kind: "CODE", name: null }, { routerId: `${RUN}-3`, kind: "MODELS", name: null }]);
     expect(await keysOf(db, people.ben)).toEqual([]);
     const holders = (await listKeyHolders(db)).filter(({ name }) => name.endsWith(RUN));
     expect(holders.map(({ id, keys, as }) => [id, keys.length, as])).toEqual([[people.ana, 3, "Fellow"], [people.ben, 0, "Fellow"], [people.both, 0, "Staff"], [people.staff, 0, "Staff"], [people.ta, 0, "TA"]]);
@@ -65,7 +65,7 @@ describe("router keys", () => {
 
   it.each(["both", "staff", "ta"] as const)("are for %s too", async (name) => {
     expect(await link(`${RUN}-4-${name}`, people[name])).toEqual({ ok: true });
-    expect(await keysOf(db, people[name])).toEqual([{ routerId: `${RUN}-4-${name}`, kind: "CODE" }]);
+    expect(await keysOf(db, people[name])).toEqual([{ routerId: `${RUN}-4-${name}`, kind: "CODE", name: null }]);
   });
 
   it("aren't for alumni, mentors or partners, and whoever had one still shows up with theirs", async () => {

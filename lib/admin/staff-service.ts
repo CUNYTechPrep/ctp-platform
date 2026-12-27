@@ -8,14 +8,15 @@ import { hasRole, rolesOf } from "../roles";
 import { lockFor, NOT_STAFF_NOW, otherAdmins } from "./roles";
 import { accessProblem, sameAccess, tidyAccess } from "./staff-access";
 import { writeAudit } from "./write-audit";
+import { auditNoteSchema } from "./audit-note";
 
 const accessSchema = z.object({ staffRoles: z.array(z.enum(STAFF_ROLES)).max(STAFF_ROLES.length), extraPermissions: z.array(z.enum(EXTRA_PERMISSIONS as [Permission, ...Permission[]])).max(EXTRA_PERMISSIONS.length) }).strict();
 /** A change says what the page showed, so nobody undoes a change they haven't seen. */
-export const staffAccessSchema = z.object({ userId: z.string().min(1).max(64), from: accessSchema, to: accessSchema }).strict();
+export const staffAccessSchema = z.object({ userId: z.string().min(1).max(64), from: accessSchema, to: accessSchema, note: auditNoteSchema }).strict();
 
 export type StaffAccessResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
 
-export async function changeStaffAccess(db: Db, { actorId, userId, from, to: asked }: { actorId: string; userId: string; from: StaffAccess; to: StaffAccess }): Promise<StaffAccessResult> {
+export async function changeStaffAccess(db: Db, { actorId, userId, from, to: asked, note }: { actorId: string; userId: string; from: StaffAccess; to: StaffAccess; note?: string }): Promise<StaffAccessResult> {
   const to = tidyAccess(asked);
   return db.$transaction(async (tx): Promise<StaffAccessResult> => {
     // Everyone on staff can give up something of their own. accessProblem says who can do more.
@@ -30,7 +31,7 @@ export async function changeStaffAccess(db: Db, { actorId, userId, from, to: ask
     const problem = accessProblem({ actor, from: now, to, isSelf: actorId === userId, otherAdmins: await otherAdmins(tx, userId) });
     if (problem) return { ok: false, status: 403, message: problem };
     await tx.staffAccess.upsert({ where: { userId }, update: to, create: { userId, ...to } });
-    await writeAudit(tx, { actorId, action: "user.staff_access_changed", targetType: "user", targetId: userId, metadata: { from: [...now.staffRoles, ...now.extraPermissions], to: [...to.staffRoles, ...to.extraPermissions] } });
+    await writeAudit(tx, { actorId, action: "user.staff_access_changed", targetType: "user", targetId: userId, metadata: { from: [...now.staffRoles, ...now.extraPermissions], to: [...to.staffRoles, ...to.extraPermissions] }, note });
     return { ok: true };
   });
 }

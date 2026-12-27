@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AskFirst } from "@/components/ctp/ask-first";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ExcuseToRead } from "@/lib/homework/excuse-state";
@@ -43,9 +44,24 @@ function Request({ request, onAnswer }: { request: ExcuseToRead; onAnswer: (requ
           </Button>
         )}
         {status !== "DECLINED" && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void answer(false)} aria-label={`Don't approve ${fellow}, ${title}`}>
-            Don&apos;t approve
-          </Button>
+          <AskFirst
+            trigger={
+              <Button size="sm" variant="outline" disabled={busy} aria-label={`Don't approve ${fellow}, ${title}`}>
+                Don&apos;t approve
+              </Button>
+            }
+            name={fellow}
+            title={`Don't approve this for ${fellow}?`}
+            body={<p>{`They still have to turn in "${title}". They see your answer, and you can change it later.`}</p>}
+            doIt="Don't approve"
+            doing="Saving..."
+            keep="Cancel"
+            quiet
+            onYes={async () => {
+              await answer(false);
+              return true;
+            }}
+          />
         )}
       </div>
     </li>

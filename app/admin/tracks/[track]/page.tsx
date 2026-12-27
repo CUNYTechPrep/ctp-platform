@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { TRACK_PEOPLE } from "@/lib/admin/scope";
 import { listStaff, trackStaff } from "@/lib/admin/staff-service";
+import { trackTeaching } from "@/lib/admin/teaching";
 import { requirePermission, withViewer } from "@/lib/auth/session";
 import { can, staffOf, trackFromSlug } from "@/lib/permissions";
 
@@ -18,6 +19,6 @@ export default async function TrackStaffPage({ params }: { params: Promise<{ tra
   const { user } = await requirePermission(`/admin/tracks/${encodeURIComponent(slug)}`, TRACK_PEOPLE);
   const track = trackFromSlug(slug);
   if (!track) notFound();
-  const people = trackStaff(await withViewer((_session, db) => listStaff(db)), track);
-  return <TrackStaffView track={track} people={people} myId={user.id} mayChange={can(user, staffOf(track))} />;
+  const { staff, teaching } = await withViewer(async (_session, db) => ({ staff: await listStaff(db), teaching: await trackTeaching(db, track) }));
+  return <TrackStaffView track={track} people={trackStaff(staff, track)} teaching={teaching} myId={user.id} mayChange={can(user, staffOf(track))} />;
 }
