@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { backendName, fitInWords, fitOf, mayChangeBackend, mayChangeOwner, maySeeBackend, ownerOf, ownerText, USE_NAMES, USE_ORDER, useInText, type Backend, type BackendActor, type Backends, type OwnerPerson, type OwnerRow } from "@/lib/ai/backends";
+import { backendName, fitInWords, fitOf, mayAddKeys, mayChangeBackend, mayChangeOwner, maySeeBackend, ownerOf, ownerText, USE_NAMES, USE_ORDER, useInText, type Backend, type BackendActor, type Backends, type OwnerPerson, type OwnerRow } from "@/lib/ai/backends";
 import { dayInUtc } from "@/lib/ai/code-use";
 import { limitAmount } from "@/lib/ai/limit-names";
 import { keyText, type KeyRow } from "@/lib/ai/router-key-rows";
@@ -136,7 +136,7 @@ function AccountCard({ backend, backends, keys, owners, people, actor, platformK
         </p>
       )}
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Fact name="Owner" more={owned.kind === "STAFF" && !changes ? "Only they can change it" : undefined}>{ownerText(owned)}</Fact>
+        <Fact name="Owner" more={owned.kind === "STAFF" && !changes ? "Admins can only add keys" : undefined}>{ownerText(owned)}</Fact>
         <Fact name="Used this month" more={runsOut ? (holds !== null && used >= holds ? "That's all of it" : `Runs out around ${dayInUtc(new Date(runsOut))} at this pace`) : undefined}>{limitAmount(used, unit)}</Fact>
         <Fact name={partners ? "CTP's limit a month" : "Limit a month"} more={held(limit)}>{amount(limit)}</Fact>
         {(partners || ownerLimit !== null) && <Fact name="The owner's limit a month" more={held(ownerLimit)}>{amount(ownerLimit)}</Fact>}
@@ -151,7 +151,7 @@ function AccountCard({ backend, backends, keys, owners, people, actor, platformK
       <p className="text-sm">{uses.length > 0 ? `It's the usual backend for ${new Intl.ListFormat("en", { type: "conjunction" }).format(USE_ORDER.filter((use) => uses.includes(use)).map(useInText))}.` : account ? "Only the keys that were given to it use it." : `${id === "elevenlabs" ? "Speech uses" : "The models that aren't Claude use"} it.`}</p>
       {account && (
         <div className="border-t border-border pt-4">
-          <People title={`Keys with this backend${account.keys.length > 0 ? ` (${account.keys.length})` : ""}`} none="No key has it as its own." action={ready && changes && <GiveKey backend={id} name={name} keys={keys.filter((key) => key.works && !account.keys.includes(key.id) && !(account.partner && key.id === platformKey))} />}>
+          <People title={`Keys with this backend${account.keys.length > 0 ? ` (${account.keys.length})` : ""}`} none="No key has it as its own." action={ready && mayAddKeys(actor, owned) && <GiveKey backend={id} name={name} keys={keys.filter((key) => key.works && !account.keys.includes(key.id) && !(account.partner && key.id === platformKey))} />}>
             {account.keys.map((key) => {
               const row = keys.find((one) => one.id === key);
               const text = row ? keyText(row) : `Key ${key}`;

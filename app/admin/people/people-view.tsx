@@ -6,16 +6,19 @@ import { RoleBadges } from "@/components/ctp/role-badge";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { canBatch, type BatchChoices } from "@/lib/admin/batch-words";
 import type { listPeople } from "@/lib/admin/people";
+import { isFiltered, peopleHref, type PeopleFilters } from "@/lib/admin/people-filters";
+import type { FilterChoices } from "@/lib/admin/people-search";
 import { canAny, removeRefusal, rolesToGive, TRACK_MANAGERS } from "@/lib/admin/scope";
 import { accessInWords } from "@/lib/admin/staff-access";
 import { teachingInWords } from "@/lib/admin/teaching-change";
 import { can, type Permission, type Who } from "@/lib/permissions";
 
 import { ChangeRoles } from "./change-roles";
+import { PeopleSearch } from "./people-search-form";
+import { PickOne, PickPeople } from "./pick-people";
 import { RemoveAccount } from "./remove-account";
 import { StaffAccessButton } from "./staff-access";
 import { TeachingButton } from "./teaching";
@@ -26,13 +29,10 @@ export type PeopleList = Awaited<ReturnType<typeof listPeople>>;
 
 const TRACK_STAFF_PERMISSIONS: readonly Permission[] = ["staff.manage", "web_dev.staff", "data_science.staff"];
 
-export function peopleHref(q: string, page: number, closed = false): string {
-  const params = new URLSearchParams({ ...(closed ? { show: "closed" } : {}), ...(q ? { q } : {}), ...(page > 1 ? { page: String(page) } : {}) });
-  return params.size > 0 ? `/admin/people?${params}` : "/admin/people";
-}
-
-/** Every open account, with buttons to change its roles and to remove it, or every closed one. `myId` is the staff member who's looking. */
-export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: { list: PeopleList; q: string; closed?: boolean; pageCount: number; myId: string; /** What the one who looks may do. */ actor: Who }) {
+/** Every open account that fits the filters, with buttons to change one or several at once, or every closed one. `myId` is the staff member who's looking. */
+export function PeopleView({ list, filters, choices = {}, batch = null, closed = false, pageCount, myId, actor }: { list: PeopleList; filters: PeopleFilters; /** What each filter can be. Only the ones they get. */ choices?: FilterChoices; /** What they can change for several people at once. */ batch?: BatchChoices | null; closed?: boolean; pageCount: number; myId: string; /** What the one who looks may do. */ actor: Who }) {
+  const { q } = filters;
+  const picks = batch !== null && canBatch(batch) && list.rows.length > 0;
   const gives = rolesToGive(actor);
   // Everyone on staff can step back from something of their own.
   const managesStaff = TRACK_STAFF_PERMISSIONS.some((permission) => can(actor, permission));
@@ -41,31 +41,28 @@ export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: 
     <div className="flex flex-col gap-8">
       <PageHeader
         title="People"
-        description={`${list.total} ${closed ? "closed " : ""}${list.total === 1 ? "account" : "accounts"}${q ? ` for “${q}”` : ""}, newest first.`}
+        description={`${list.total} ${closed ? "closed " : ""}${list.total === 1 ? "account" : "accounts"}${q ? ` for “${q}”` : ""}${isFiltered(filters) ? " with these filters" : ""}, newest first.`}
         actions={
           <Button asChild variant="outline">
             <Link href="/admin">Back to admin</Link>
           </Button>
         }
       />
-      <FilterLinks label="Accounts" options={[{ href: peopleHref(q, 1), text: "Open", current: !closed }, { href: peopleHref(q, 1, true), text: "Closed", current: closed }]} />
-      <form method="get" action="/admin/people" role="search" className="flex flex-wrap items-end gap-3">
-        {closed && <input type="hidden" name="show" value="closed" />}
-        <div className="flex w-full flex-col gap-2 sm:w-80">
-          <Label htmlFor="people-q">Name, email or GitHub login</Label>
-          <Input id="people-q" name="q" type="search" defaultValue={q} maxLength={80} />
-        </div>
-        <Button type="submit" variant="secondary">
-          Search
-        </Button>
-      </form>
+      <FilterLinks label="Accounts" options={[{ href: peopleHref({ q }), text: "Open", current: !closed }, { href: peopleHref({ q }, 1, true), text: "Closed", current: closed }]} />
+      <PeopleSearch filters={filters} choices={choices} closed={closed} />
       {list.rows.length === 0 ? (
-        <EmptyState title="Nobody found" body={closed ? "Accounts that staff removed are here." : "Try a part of the name or the email. People are here once they have signed in, and removed accounts are under Closed."} />
+        <EmptyState title="Nobody found" body={closed ? "Accounts that staff removed are here." : `${isFiltered(filters) ? "Try fewer filters" : "Try a part of the name or the email"}. People are here once they have signed in, and removed accounts are under Closed.`} />
       ) : (
+        <PickPeople key={peopleHref(filters, list.page)} batch={picks ? batch : null} ids={list.rows.map(({ id }) => id)} total={list.total} filters={filters}>
         <div className="overflow-x-auto rounded-lg border border-border">
           <Table>
             <TableHeader>
               <TableRow>
+                {picks && (
+                  <TableHead className="w-8">
+                    <span className="sr-only">Pick</span>
+                  </TableHead>
+                )}
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Roles</TableHead>
@@ -80,6 +77,11 @@ export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: 
             <TableBody>
               {list.rows.map((person) => (
                 <TableRow key={person.id}>
+                  {picks && (
+                    <TableCell>
+                      <PickOne id={person.id} name={person.name.trim() || person.email} />
+                    </TableCell>
+                  )}
                   <TableCell className="font-medium">{person.name || "No name"}</TableCell>
                   <TableCell className="max-w-56 truncate">{person.email}</TableCell>
                   <TableCell>
@@ -126,12 +128,13 @@ export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: 
             </TableBody>
           </Table>
         </div>
+        </PickPeople>
       )}
       {pageCount > 1 ? (
         <nav aria-label="Pagination" className="flex items-center justify-between">
           {list.page > 1 ? (
             <Button asChild variant="outline">
-              <Link href={peopleHref(q, list.page - 1, closed)} rel="prev">
+              <Link href={peopleHref(filters, list.page - 1, closed)} rel="prev">
                 Previous
               </Link>
             </Button>
@@ -143,7 +146,7 @@ export function PeopleView({ list, q, closed = false, pageCount, myId, actor }: 
           </span>
           {list.page < pageCount ? (
             <Button asChild variant="outline">
-              <Link href={peopleHref(q, list.page + 1, closed)} rel="next">
+              <Link href={peopleHref(filters, list.page + 1, closed)} rel="next">
                 Next
               </Link>
             </Button>
