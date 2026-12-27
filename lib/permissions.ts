@@ -17,19 +17,20 @@ export const PERMISSIONS = {
   "people.closed": "Read what's kept of a removed account",
   "cohorts.manage": "Add and finish cohorts, say who is in them, and drop fellows",
   "profiles.all": "See every profile, also private ones",
-  "help.view": "See what AI help the fellows they look after used",
-  "tokens.view": "See what the platform used, and the keys they look after",
+  "help.view": "See what AI help the fellows they manage used",
+  "tokens.view": "See what the platform used, and the keys they manage",
   "use.everyone": "See what everyone used, whatever their track",
-  "audit.view": "Read the audit log of the tracks and cohorts they look after",
+  "audit.view": "Read the audit log of the tracks and cohorts they manage",
   "audit.all": "Read the whole audit log",
-  "web_dev.fellows": "Look after web dev fellows: badges and router keys",
-  "web_dev.staff": "Add and remove web dev staff",
-  "data_science.fellows": "Look after data science fellows: badges and router keys",
-  "data_science.staff": "Add and remove data science staff",
+  "web_dev.fellows": "Manage web dev fellows: badges, router keys, tracks and teams",
+  "web_dev.staff": "Manage web dev staff",
+  "data_science.fellows": "Manage data science fellows: badges, router keys, tracks and teams",
+  "data_science.staff": "Manage data science staff",
   "staff.manage": "Make someone staff, and give or take staff roles and permissions",
   "keys.staff": "Create, link and stop the router keys of staff, and of nobody in particular",
+  "billing.view": "See the billing report: what Cloudflare bills and what the calls to Anthropic cost",
   "router.limits": "Set the limits for every router key",
-  "router.accounts": "Look after the accounts that pay for the models",
+  "router.accounts": "Manage model accounts",
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
@@ -54,7 +55,7 @@ const TRACK_STAFF: readonly Permission[] = ["help.view", "tokens.view", "audit.v
 
 /** An Admin doesn't look after the fellows of a track. That takes the track's own role. */
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
-  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "router.limits", "router.accounts"],
+  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "billing.view", "router.limits", "router.accounts"],
   WEB_DEV: ["web_dev.fellows", ...TRACK_STAFF],
   DATA_SCIENCE: ["data_science.fellows", ...TRACK_STAFF],
   PROGRAM: ["people.others"],

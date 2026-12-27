@@ -31,6 +31,10 @@ erDiagram
   organizations ||--o{ organization_memberships : "has"
   organizations ||--o{ invitations : "offers seat at"
 
+  cohorts ||--o{ teams : "has"
+  teams ||--o{ team_members : "has"
+  users ||--o{ team_members : "is on"
+  teams |o--o{ router_keys : "owns"
   cohorts ||--o{ sections : "meets as"
   sections ||--o{ section_members : "has"
   sections ||--o{ class_sessions : "meets on"
@@ -77,7 +81,7 @@ erDiagram
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
-| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person can have more than one. A paused, expired or turned off key keeps its row. Not in an analytics view. |
+| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person can have more than one. `teamId` is the team that owns it ([teams.md](teams.md)). A paused, expired or turned off key keeps its row. Not in an analytics view. |
 | `backend_owners` | Which EPL partners pay for which of the router's accounts. Only counts while they have the role and an active account, and while the router says that a partner pays: read it with `lib/ai/backend-owners.ts`. Not in an analytics view. |
 | `backend_keys` | From when to when a router key used an account of its own, and who had it. Not in an analytics view. |
 | `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
@@ -91,6 +95,8 @@ erDiagram
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
+| `teams` | Fellows of one track of a cohort who build a project together, with their section and project. See [teams.md](teams.md). Not in an analytics view. |
+| `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a cohort, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |

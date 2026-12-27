@@ -14,6 +14,8 @@ import { loadHomeworkViewer } from "@/lib/homework/access";
 import { loadHomeworkFeed } from "@/lib/homework/feed";
 import { loadAgentLogs } from "@/lib/homework/load-agent-logs";
 
+import { teamsOf } from "@/lib/teams/service";
+
 import { DashboardView } from "./dashboard-view";
 
 export const metadata: Metadata = {
@@ -27,16 +29,17 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const { user, profile } = await requireUser(DASHBOARD);
   const now = new Date();
-  const { viewer, homework, agentLogs, helpUse, partnerNotice, rows, cohorts } = await withViewer(async (_session, db) => {
+  const { viewer, homework, agentLogs, helpUse, partnerNotice, rows, cohorts, teams } = await withViewer(async (_session, db) => {
     const viewer = await loadHomeworkViewer(db, user, now);
-    const [homework, helpUse, partnerNotice, rows, cohorts] = await Promise.all([
+    const [homework, helpUse, partnerNotice, rows, cohorts, teams] = await Promise.all([
       loadHomeworkFeed(db, viewer, user.id, now),
       loadHelpUse(db, user, user.id, now, getCodeUse),
       loadPartnerNotice(db, user.id, getBackends),
       db.badge.findMany({ where: { userId: user.id }, select: { kind: true, level: true, shown: true } }),
       db.cohortMembership.findMany({ where: { userId: user.id }, select: { role: true } }),
+      teamsOf(db, user.id),
     ]);
-    return { viewer, homework, helpUse, partnerNotice, rows, cohorts, agentLogs: await loadAgentLogs(db, homework, user.id, now) };
+    return { viewer, homework, helpUse, partnerNotice, rows, cohorts, teams, agentLogs: await loadAgentLogs(db, homework, user.id, now) };
   });
 
   return (
@@ -53,6 +56,7 @@ export default async function DashboardPage() {
       agentLogs={agentLogs}
       helpUse={helpUse}
       partnerNotice={partnerNotice}
+      teams={teams}
       now={now}
     />
   );

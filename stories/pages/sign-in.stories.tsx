@@ -50,8 +50,8 @@ export const OnYourOwnComputer: Story = {
   },
 };
 
-/** The home page, for whoever isn't signed in. */
-export const OnTheHomePage: Story = {
+/** What / shows whoever isn't signed in. */
+export const AtTheStart: Story = {
   args: { title: "CTP Engineering Platform" },
   parameters: { pathname: "/" },
   play: async ({ canvasElement }) => {

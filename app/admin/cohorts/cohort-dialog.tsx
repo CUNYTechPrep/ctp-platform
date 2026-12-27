@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cohortSchema, SEASON_LABELS, SEASONS, type SeasonName } from "@/lib/cohorts/cohorts";
 import type { CohortPage } from "@/lib/cohorts/service";
 
-import { sendCohortChange } from "./send";
+import { keysIn, sendCohortChange, someKeys } from "./send";
 
 type Values = { name: string; season: SeasonName | ""; year: string; startsOn: string; endsOn: string };
 type Editable = Pick<CohortPage, "id" | "name" | "season" | "year" | "startsOn" | "endsOn">;
@@ -19,7 +19,7 @@ type Editable = Pick<CohortPage, "id" | "name" | "season" | "year" | "startsOn" 
 const valuesOf = (cohort: Editable | null): Values => ({ name: cohort?.name ?? "", season: cohort?.season ?? "", year: cohort ? String(cohort.year) : "", startsOn: cohort?.startsOn ?? "", endsOn: cohort?.endsOn ?? "" });
 
 /** Adds a cohort, or with one changes its name and days. */
-export function CohortDialog({ cohort }: { cohort: Editable | null }) {
+export function CohortDialog({ cohort, pausedKeys = 0, resumingKeys = 0 }: { cohort: Editable | null; /** Keys that finishing it paused. */ pausedKeys?: number; /** The ones of these that a later last day turns on again. */ resumingKeys?: number }) {
   const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -34,7 +34,11 @@ export function CohortDialog({ cohort }: { cohort: Editable | null }) {
     if (!parsed.success) return setProblems(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse()));
     setProblems({});
     setBusy(true);
-    const sent = await sendCohortChange("", parsed.data, cohort ? "The cohort was saved" : `${parsed.data.name} was added`);
+    const sent = await sendCohortChange("", parsed.data, (body) => {
+      if (!cohort) return `${parsed.data.name} was added`;
+      const { keys, stillPaused } = keysIn(body);
+      return ["The cohort was saved.", keys > 0 && `${keys} router ${keys === 1 ? "key works" : "keys work"} again.`, stillPaused > 0 && `${stillPaused} ${stillPaused === 1 ? "is" : "are"} still paused. Resume ${stillPaused === 1 ? "it" : "them"} on the Keys page.`].filter(Boolean).join(" ");
+    });
     setBusy(false);
     if (!sent.ok) return;
     setOpen(false);
@@ -89,6 +93,7 @@ export function CohortDialog({ cohort }: { cohort: Editable | null }) {
             {field("startsOn", "First day", (props) => <Input {...props} type="date" value={values.startsOn} onChange={(event) => set({ startsOn: event.target.value })} />)}
             {field("endsOn", "Last day", (props) => <Input {...props} type="date" value={values.endsOn} onChange={(event) => set({ endsOn: event.target.value })} />)}
           </div>
+          {pausedKeys > 0 && <p className="text-sm text-muted-foreground">Finishing this cohort paused {someKeys(pausedKeys)}. {resumingKeys > 0 && `With a last day that hasn't come yet, ${someKeys(resumingKeys)} of fellows ${resumingKeys === 1 ? "works" : "work"} again. `}Its alumni stay alumni, and their keys stay paused. Staff can resume one on the Keys page.</p>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button>

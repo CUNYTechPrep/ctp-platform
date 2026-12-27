@@ -40,7 +40,8 @@ const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
 export const PAGES = {
   "/": {
-    variants: [{ name: "home", path: "/", matrix: ALL_COMBOS, expect: everyone(page()) }],
+    // The sign-in, and there's no home page: a signed-in viewer is sent on to their dashboard.
+    variants: [{ name: "the start of the platform", path: "/", matrix: ALL_COMBOS, expect: { "signed-out": page(), fellow: redirect("/me"), partner: redirect("/me"), staff: redirect("/me") } }],
   },
   "/sign-in": {
     variants: [
@@ -136,6 +137,13 @@ export const PAGES = {
       { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  "/admin/cohorts/[slug]/teams": {
+    variants: [
+      { name: "the teams of the current cohort", path: "/admin/cohorts/spring-2027/teams", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a cohort without teams", path: "/admin/cohorts/spring-2026/teams", expect: STAFF_ONLY },
+      { name: "a cohort nobody has heard of", path: "/admin/cohorts/gate-nothing/teams", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
   "/admin/tracks/[track]": {
     variants: [
       { name: "web dev staff", path: "/admin/tracks/web-dev", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
@@ -174,6 +182,12 @@ export const PAGES = {
   },
   "/admin/tokens/keys": { variants: [{ name: "keys", path: "/admin/tokens/keys", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens/limits": { variants: [{ name: "limits", path: "/admin/tokens/limits", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/tokens/billing": {
+    variants: [
+      { name: "billing", path: "/admin/tokens/billing", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "a month that isn't there", path: "/admin/tokens/billing?month=gate", expect: STAFF_ONLY },
+    ],
+  },
   "/admin/tokens/homework": { variants: [{ name: "homework AI", path: "/admin/tokens/homework", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/audit": {
     variants: [
@@ -270,7 +284,7 @@ export const APIS = [
     path: "/api/auth/sign-in/magic-link",
     expect: everyone(status(400)),
   },
-  // The gate sends no form, so this ends on the sign-in page, or on the home page for someone who's signed in.
+  // The gate sends no form, so this ends on the sign-in page, or on the dashboard for someone who's signed in.
   { route: "/api/sign-in-link", method: "POST", path: "/api/sign-in-link", expect: everyone(status(303)) },
   {
     route: "/api/dev/outbox",
@@ -376,6 +390,19 @@ export const APIS = [
     route: "/api/admin/cohorts/finish",
     method: "POST",
     path: "/api/admin/cohorts/finish",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  // The gate sends no body, so no team changes.
+  {
+    route: "/api/admin/teams",
+    method: "POST",
+    path: "/api/admin/teams",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/teams/members",
+    method: "POST",
+    path: "/api/admin/teams/members",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

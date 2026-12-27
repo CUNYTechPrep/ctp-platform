@@ -1,0 +1,28 @@
+// What the browser may send about a team, and a few numbers and types. Pure, shared by the pages and the routes.
+
+import { z } from "zod";
+
+import { TRACKS } from "../permissions";
+
+/** More people than this get a note, and nothing stops it. */
+export const USUAL_SIZE = 5;
+
+const id = z.string().min(1).max(64);
+
+export const teamSchema = z.strictObject({
+  /** Null for a new one. */
+  id: id.nullable(),
+  cohortId: id,
+  /** It stays what it was when the team was added. */
+  track: z.enum(TRACKS, { message: "Pick a track." }),
+  name: z.string().trim().min(1, "Give it a name.").max(60, "Keep the name under 60 characters."),
+  sectionId: id.nullable(),
+  project: z.string().trim().max(200, "Keep it under 200 characters."),
+  projectUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "That has to be an address that starts with https://." }).max(300, "That address is too long.")]),
+});
+export type TeamInput = z.infer<typeof teamSchema>;
+
+export const teamMemberSchema = z.strictObject({ teamId: id, userId: id, member: z.boolean() });
+
+/** A team to give a key to. */
+export type TeamChoice = { id: string; name: string; cohort: string };

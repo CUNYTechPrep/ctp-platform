@@ -57,6 +57,29 @@ export const Staff: Story = {
   },
 };
 
+/** A team owns a key for its project. Its staff can change it, also when its person isn't one of theirs. Only a key for the models can be a team's. */
+export const TeamKey: Story = {
+  render: () => <CodeUseView use={use} canStop people={[person("ana", "Ana Ruiz", "Fellow", ["1", "7"]), { ...person("omar", "Omar Haddad", null, ["6"]), mine: false, teamKeys: [{ routerId: "6", id: "owls", name: "Night Owls", mine: true }] }]} teams={[{ id: "owls", name: "Night Owls", cohort: "Spring 2027" }, { id: "foxes", name: "Foxes", cohort: "Spring 2027" }]} now={now} />,
+  play: async ({ canvasElement }) => {
+    const post = spyOn(window, "fetch").mockImplementation(async () => new Response("{}"));
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    await expect(canvas.getByRole("cell", { name: "models-6 is paused Team Night Owls" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Resume key models-6" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Change uses key code-1" }));
+    await expect(screen.queryByRole("combobox", { name: "Team that owns it" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Change uses key models-7" }));
+    await expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("combobox", { name: "Team that owns it" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Foxes, Spring 2027" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/admin/router-keys", expect.objectContaining({ body: JSON.stringify({ routerId: "7", kind: "MODELS", userId: "ana", teamId: "foxes" }) })));
+    post.mockRestore();
+  },
+};
+
 const part = (name: KeyPart["name"], used: number, more: Partial<KeyPart> = {}): KeyPart => ({ name, used, limit: 1.5, unit: "usd", period: "month", ...more });
 
 /** Under each key, what it used of each part it works for. A key for Claude Code alone has that in its own row. */
@@ -362,7 +385,7 @@ export const OwnLimits: Story = {
   },
 };
 
-/** The staff of one track only get the keys they look after, so the words don't say it's all of them. */
+/** The staff of one track only get their own track's keys, so the words don't say it's all of them. */
 export const OneTrack: Story = {
   render: () => <CodeUseView use={use} people={people} all={false} now={now} />,
   play: async ({ canvasElement }) => {
@@ -373,8 +396,8 @@ export const OneTrack: Story = {
 };
 
 export const OneTrackWithoutKeys: Story = {
-  render: () => <CodeUseView use={{ state: "ok", keys: [], models: [] }} people={[]} all={false} now={now} />,
+  render: () => <CodeUseView use={{ state: "ok", keys: [], models: [] }} people={[]} all={false} called="your track's keys" now={now} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("None of the keys you look after is for Claude Code.")).toBeVisible();
+    await expect(within(canvasElement).getByText("None of your track's keys is for Claude Code.")).toBeVisible();
   },
 };

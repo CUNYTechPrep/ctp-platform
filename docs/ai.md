@@ -154,6 +154,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
+- `/admin/tokens/billing` adds up the same estimates for each account at Anthropic, next to what Cloudflare bills: [billing.md](billing.md)
 - The pages about tokens share a menu, in `app/admin/tokens/tokens-frame.tsx`. A new page goes there, and checks for itself who may open it
 - It only sends a `GET`, and keeps the answer for a minute. It takes `id`, `name`, `scopes`,
   `expires`, `state`, `budgets` and `prompt_tokens`, and for a key with `code` in `scopes` also `code_usd_used_this_month` and
@@ -208,7 +209,8 @@ create-only token, and links the new key to them. Somebody can have more than on
 **Stop** on `/admin/tokens/keys` works on every key the router has, also one that isn't linked to anyone.
 `lib/ai/stop-router-key.ts` sends a `POST` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/state` with the pause-only token.
 
-- `paused` can be resumed, but not for a fellow who was dropped from their cohort. A drop pauses keys the same way ([cohorts.md](cohorts.md#dropping-a-fellow)). `off` is for good: only the router's admin token can turn the key on again
+- `paused` can be resumed, but not for a fellow who was dropped from their cohort. A drop and finishing a cohort pause keys the same way ([cohorts.md](cohorts.md#router-keys-at-the-end)). `router_keys` remembers which of the two it was, until anything else changes the key. `off` is for good: only the router's admin token can turn the key on again
+- A key that a team owns doesn't stop with its person, and the staff of the team's track can stop it too ([teams.md](teams.md))
 - Nothing is deleted. The key stays in the router's list and usage reports, in our tables and in `router_keys`, and
   what it used still counts. An expired key is the same
 - `audit_logs` gets `router_key.change_asked` before the router is asked, and if that can't be written, nothing is sent and

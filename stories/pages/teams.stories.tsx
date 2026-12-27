@@ -1,0 +1,73 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { TeamsView } from "../../app/admin/cohorts/[slug]/teams/teams-view";
+import type { TeamPerson, TeamRow, TeamsPage } from "../../lib/teams/service";
+
+const post = createFetchStub(() => jsonResponse({ ok: true }));
+const meta = { title: "Pages/Teams", parameters: { pathname: "/admin/cohorts/spring-2027/teams" }, beforeEach: post.install } satisfies Meta;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const person = (id: string, name: string) => ({ id, name, email: `${id}@example.com` });
+const on = (id: string, name: string, is: TeamPerson["is"] = null): TeamPerson => ({ ...person(id, name), since: new Date("2027-02-05T17:00:00Z"), is });
+const owls: TeamRow = {
+  id: "owls", name: "Night Owls", track: "WEB_DEV", section: { id: "friday", name: "Friday 3:00 PM" }, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com",
+  members: [on("ana", "Ana Lima"), on("maya", "Maya Okafor"), on("omar", "Omar Haddad", "dropped")],
+  before: [{ id: "stay", name: "Ben Cole", from: new Date("2027-02-05T17:00:00Z"), to: new Date("2027-02-20T17:00:00Z") }],
+  keys: [{ routerId: "a1b2c3d4", person: "Maya Okafor", left: false }, { routerId: "e5f6a7b8", person: "Omar Haddad", left: true }],
+};
+const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, members: [], before: [], keys: null };
+const page: TeamsPage = { cohort: { id: "spring", slug: "spring-2027", name: "Spring 2027" }, teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] } };
+const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
+
+/** Staff of web dev change its teams, and only read the ones of data science. */
+export const WebDevStaff: Story = {
+  render: () => <TeamsView page={page} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const team = within(canvas.getByRole("article", { name: "Night Owls" }));
+    await expect(team.getAllByRole("listitem").filter((item) => item.textContent?.startsWith("Key ")).map(({ textContent }) => textContent)).toEqual(["Key a1b2c3d4, in the name of Maya Okafor", "Key e5f6a7b8, in the name of Omar Haddad. They aren't on the team now, so put someone else's name on it"]);
+    await expect(within(canvas.getByRole("article", { name: "Slow Trains" })).queryByRole("button")).toBeNull();
+    await userEvent.click(team.getByRole("combobox", { name: "Add a fellow to Night Owls" }));
+    // Whoever is on it isn't offered.
+    await expect(within(document.body).getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["Ben Cole, ben@example.com"]);
+    await userEvent.click(within(document.body).getByRole("option", { name: "Ben Cole, ben@example.com" }));
+    await userEvent.click(team.getByRole("button", { name: "Add to Night Owls" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await userEvent.click(team.getByRole("button", { name: "Take off Omar Haddad" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/members", { teamId: "owls", userId: "ben", member: true }], ["/api/admin/teams/members", { teamId: "owls", userId: "omar", member: false }]]));
+  },
+};
+
+export const AddATeam: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [], mine: ["WEB_DEV", "DATA_SCIENCE"] }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("This cohort has no teams yet.")).toBeVisible();
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a team" }));
+    const screen = within(document.body);
+    const form = within(await screen.findByRole("dialog"));
+    await userEvent.type(form.getByRole("textbox", { name: "Link to the project, if there is one" }), "http://foxes.example.com");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(form.getByRole("textbox", { name: "Name" })).toHaveAccessibleDescription("Give it a name.");
+    await expect(form.getByRole("combobox", { name: "Track" })).toHaveAccessibleDescription("Pick a track.");
+    await expect(form.getByRole("textbox", { name: "Link to the project, if there is one" })).toHaveAccessibleDescription("That has to be an address that starts with https://.");
+    await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Foxes");
+    await userEvent.clear(form.getByRole("textbox", { name: "Link to the project, if there is one" }));
+    await userEvent.click(form.getByRole("combobox", { name: "Track" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Data science" }));
+    await userEvent.click(await form.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "spring", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "" }]]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** More than five gets a note, and can still grow. */
+export const BigTeam: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [{ ...owls, keys: [], before: [], members: ["Ana", "Ben", "Cy", "Di", "Eli", "Fay"].map((name) => on(name, name)) }] }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("6 people are on this team. Most have up to 5.")).toBeVisible();
+    await expect(within(canvasElement).getByRole("combobox", { name: "Add a fellow to Night Owls" })).toBeVisible();
+  },
+};
