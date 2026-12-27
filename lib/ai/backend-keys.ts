@@ -5,23 +5,44 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { hasRole, rolesOf } from "../roles";
 
-/** Ends what's over and starts what's new. A new row for another account, and for another owner of the same key. */
-export async function recordBackendIn(tx: Prisma.TransactionClient, routerId: string, backend: string | null): Promise<void> {
-  const key = await tx.routerKey.findUnique({ where: { routerId }, select: { teamId: true, user: { select: { id: true, role: true, extraRoles: true } } } });
-  const open = await tx.backendKey.findMany({ where: { routerId, removedAt: null }, select: { id: true, backend: true, userId: true, teamId: true } });
-  const [userId, teamId] = [key?.user?.id ?? null, key?.teamId ?? null];
-  const same = open.find((row) => backend !== null && row.backend === backend && row.userId === userId && row.teamId === teamId);
-  const now = new Date();
-  await tx.backendKey.updateMany({ where: { id: { in: open.filter((row) => row !== same).map(({ id }) => id) } }, data: { removedAt: now } });
-  if (backend && !same) await tx.backendKey.create({ data: { routerId, backend, userId, teamId, fellow: key?.user ? rolesOf(key.user).includes("FELLOW") : false, addedAt: now } });
+/** Which account each of these keys has now. Null for none of its own. */
+export type KeyBackends = ReadonlyMap<string, string | null>;
+const OPEN = { id: true, routerId: true, backend: true, userId: true, teamId: true } as const;
+
+/** Ends what's over and starts what's new. A new row for another account, and for another owner of the same key. It takes the same few queries for one key and for hundreds. */
+async function recordAll(tx: Prisma.TransactionClient, now: KeyBackends): Promise<void> {
+  const routerId = { in: [...now.keys()] };
+  const keys = new Map((await tx.routerKey.findMany({ where: { routerId }, select: { routerId: true, teamId: true, user: { select: { id: true, role: true, extraRoles: true } } } })).map((key) => [key.routerId, key]));
+  const open = await tx.backendKey.findMany({ where: { routerId, removedAt: null }, select: OPEN });
+  const at = new Date();
+  const [stay, start] = [new Set<string>(), [] as Prisma.BackendKeyCreateManyInput[]];
+  for (const [id, backend] of now) {
+    if (backend === null) continue;
+    const key = keys.get(id);
+    const [userId, teamId] = [key?.user?.id ?? null, key?.teamId ?? null];
+    const same = open.find((row) => row.routerId === id && row.backend === backend && row.userId === userId && row.teamId === teamId);
+    if (same) stay.add(same.id);
+    else start.push({ routerId: id, backend, userId, teamId, fellow: key?.user ? rolesOf(key.user).includes("FELLOW") : false, addedAt: at });
+  }
+  await tx.backendKey.updateMany({ where: { id: { in: open.filter(({ id }) => !stay.has(id)).map(({ id }) => id) } }, data: { removedAt: at } });
+  await tx.backendKey.createMany({ data: start });
+}
+export const recordBackendIn = (tx: Prisma.TransactionClient, routerId: string, backend: string | null): Promise<void> => recordAll(tx, new Map([[routerId, backend]]));
+/** The keys whose open record says something else than the router, with what it says. */
+export async function notRecorded(db: Db, now: KeyBackends): Promise<Map<string, string[]>> {
+  const open = await db.backendKey.findMany({ where: { routerId: { in: [...now.keys()] }, removedAt: null }, select: OPEN });
+  const said = [...now].map(([id, backend]) => ({ id, backend, all: open.filter(({ routerId }) => routerId === id).map((row) => row.backend) }));
+  return new Map(said.filter(({ backend, all }) => all.join() !== (backend ?? "")).map(({ id, all }) => [id, all]));
 }
 
 /** After the router said that a key has this account now, or none of its own. */
-export const recordBackendOf = (db: Db, routerId: string, backend: string | null): Promise<void> =>
+export const recordBackendOf = (db: Db, routerId: string, backend: string | null): Promise<void> => recordBackendsOf(db, new Map([[routerId, backend]]));
+/** The same for several keys: all of them or none. */
+export const recordBackendsOf = (db: Db, now: KeyBackends): Promise<void> =>
   db.$transaction(async (tx) => {
     // The same lock as linkKey, so there's never a row for the person who had the key before.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-    await recordBackendIn(tx, routerId, backend);
+    await recordAll(tx, now);
   });
 
 /** After a key went to someone else. The caller has the lock. */

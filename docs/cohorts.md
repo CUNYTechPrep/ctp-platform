@@ -54,7 +54,6 @@ Every cohort has both, and `lib/semesters.ts` has every rule about them.
 - **A team's key** isn't theirs, so it stays on ([teams.md](teams.md#a-teams-key))
 - **They stay dropped** when the cohort is finished
 - **Why** goes in a note on the audit entry, and a drop needs one ([notes](data-model.md#notes))
-- **What's left to do by hand,** like GitHub: [leaving.md](leaving.md)
 - **A sections file** changes nothing for them, also when they aren't in it anymore
 
 A new list of fellows leaves them out with `notDroppedFrom()` or `stillHere()`. A new thing that fellows can do starts with
