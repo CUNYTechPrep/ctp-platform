@@ -35,7 +35,7 @@ labels). To add one, change the file in a PR.
 ## Pull requests
 
 The PR template asks for a Before and After, the approach, and the definition
-of done from `CLAUDE.md`. Try a PR on your own computer, and on staging once it's
+of done from `AGENTS.md`. Try a PR on your own computer, and on staging once it's
 merged ([deploys.md](deploys.md#trying-a-change)). Shared paths need a code owner's review
 ([migrations.md](migrations.md#code-owners)). Link the issue with `Closes #n`.
 
