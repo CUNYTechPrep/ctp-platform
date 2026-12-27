@@ -28,7 +28,7 @@ One rule, in `lib/profiles/visibility.ts`: `canViewProfile(viewer, profile)`.
   directory uses it. `lib/profiles/visibility.test.ts` checks that the two agree
   for every viewer role, every visibility and both owner and non-owner.
 - Every read goes through one of the two: the public profile page, a fellow's private page, the
-  directory, the avatar route and the admin people list (which shows profile
+  directory, the members of a team (`lib/profiles/people-to-show.ts`), the avatar route and the admin people list (which shows profile
   links only, never the profile content).
 
 ### Why a hidden profile answers 404, not 403

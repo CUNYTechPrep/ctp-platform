@@ -51,6 +51,10 @@ const staff = (...staffRoles: StaffRole[]): Manager => ({ roles: ["STAFF"], staf
 const keyId = (name: string) => `${name}-${ids.ana!.slice(-6)}`;
 const team = (more: object = {}, actor = "web") => saveTeam(db, { actorId: ids[actor]!, id: null, cohortId, term: "SPRING", track: "WEB_DEV", name: "Owls", sectionId: null, project: "A map", projectUrl: "", ...more });
 const member = (name: string, on = true, actor = "web") => setTeamMember(db, { actorId: ids[actor]!, now, teamId, userId: ids[name]!, member: on });
+/** Someone who's signed in and looks. */
+const as = (name: string, role: Role = "FELLOW") => ({ userId: ids[name]!, roles: [role] });
+/** Someone in a list whose profile isn't open, or isn't there. */
+const nameOnly = (name: string) => ({ name: `${name} ${RUN}`, profile: null, image: null });
 const own = (name: string, holder: string, kind: "CODE" | "MODELS" = "MODELS") => linkKey(db, { actorId: ids.web!, routerId: keyId(name), kind, userId: ids[holder]! });
 const give = (name: string, environment: KeyEnvironment = "PRODUCTION", id = teamId, kind: "CODE" | "MODELS" = "MODELS") => linkKey(db, { actorId: ids.web!, routerId: keyId(name), kind, userId: null, team: { id, environment } });
 const keysOfTeam = async (who = staff("WEB_DEV")) => (await loadTeams(db, who, slug, "SPRING"))!.teams[0]!.keys;
@@ -131,12 +135,12 @@ describe("a team", () => {
   it("is on the dashboard of its fellows, without whoever was dropped", async () => {
     await member("ana");
     await member("ben");
-    expect(await teamsOf(db, ids.ana!, readUse, noBackends)).toMatchObject([{ name: "Owls", others: [`ben ${RUN}`] }]);
-    expect(await teamsOf(db, ids.dee!, readUse, noBackends)).toEqual([]);
+    expect(await teamsOf(db, as("ana"), readUse, noBackends)).toMatchObject([{ name: "Owls", others: [nameOnly("ben")] }]);
+    expect(await teamsOf(db, as("dee"), readUse, noBackends)).toEqual([]);
     expect(await setMember(db, { actorId: ids.manager!, cohortId, userId: ids.ben!, as: "MEMBER", member: false })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Take them off the team first") });
     await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ben!, now }, fetcher);
-    expect(await teamsOf(db, ids.ana!, readUse, noBackends)).toMatchObject([{ others: [] }]);
-    expect(await teamsOf(db, ids.ben!, readUse, noBackends)).toEqual([]);
+    expect(await teamsOf(db, as("ana"), readUse, noBackends)).toMatchObject([{ others: [] }]);
+    expect(await teamsOf(db, as("ben"), readUse, noBackends)).toEqual([]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]!.members.map(({ is }) => is)).toEqual([null, "dropped"]);
   });
 });
@@ -214,36 +218,36 @@ describe("a team's key", () => {
     await own("own", "ben");
     const parts = [{ name: "generate" as const, used: 0.31, limit: 3, unit: "usd" as const, period: "month" as const }];
     const use = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: [{ id: keyId("hosted"), name: "models-secret-name", state: "paused", expires: "2093-06-01T04:00:00.000Z", parts }, { id: keyId("own"), name: "models-ben" }] });
-    const seen = await teamsOf(db, ids.ana!, use, noBackends, now);
+    const seen = await teamsOf(db, as("ana"), use, noBackends, now);
     expect(seen).toMatchObject([{ keys: [{ environment: "PRODUCTION", stopped: "is paused", lastDay: "May 31, 2093", parts }] }]);
     expect(Object.keys(seen[0]!.keys[0]!).sort()).toEqual(["environment", "lastDay", "name", "owner", "parts", "shares", "stopped"]);
     for (const hidden of [keyId("hosted"), keyId("own"), "models-"]) expect(JSON.stringify(seen)).not.toContain(hidden);
-    expect(await teamsOf(db, ids.ana!, async () => ({ state: "unavailable" }), noBackends, now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
+    expect(await teamsOf(db, as("ana"), async () => ({ state: "unavailable" }), noBackends, now)).toMatchObject([{ keys: [{ stopped: null, lastDay: null, parts: null }] }]);
     // Who owns the backend a key uses, and never their name. Staff see only whether it's a partner.
     const backend = `teams-${RUN}:own`;
     await db.backendKey.create({ data: { routerId: keyId("hosted"), backend, teamId, fellow: false, addedAt: now } });
     const owner = await db.backendOwner.create({ data: { backend, userId: ids.manager!, kind: "STAFF" } });
-    expect(await teamsOf(db, ids.ana!, use, noBackends, now)).toMatchObject([{ keys: [{ owner: "STAFF" }] }]);
+    expect(await teamsOf(db, as("ana"), use, noBackends, now)).toMatchObject([{ keys: [{ owner: "STAFF" }] }]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: false }] });
     // For staff only while they have the role. The team is told whatever became of the owner.
     const tess = await db.user.create({ data: { name: `tess ${RUN}`, email: `teams-tess-${randomUUID()}@ctp-test.example`, role: "MENTOR", emailVerified: true } });
     made.push(tess.id);
     await db.backendOwner.update({ where: { id: owner.id }, data: { userId: tess.id, kind: "PARTNER" } });
-    expect(await teamsOf(db, ids.ana!, use, noBackends, now)).toMatchObject([{ keys: [{ owner: "PARTNER" }] }]);
+    expect(await teamsOf(db, as("ana"), use, noBackends, now)).toMatchObject([{ keys: [{ owner: "PARTNER" }] }]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: false }] });
     await db.user.update({ where: { id: tess.id }, data: { role: "EPL_PARTNER" } });
-    expect(await teamsOf(db, ids.ana!, use, noBackends, now)).toMatchObject([{ keys: [{ owner: "PARTNER" }] }]);
+    expect(await teamsOf(db, as("ana"), use, noBackends, now)).toMatchObject([{ keys: [{ owner: "PARTNER" }] }]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ keys: [{ partner: true }] });
     await db.$transaction((tx) => endOwners(tx, ids.manager!, { userId: { in: [tess.id] } }));
     // The router knows where the key is, also when our own record of it is missing.
     await db.backendKey.deleteMany({ where: { backend } });
     const on = (partner: boolean) => async () => ({ state: "ok", uses: {}, backends: [{ id: backend, account: { partner, keys: [keyId("hosted")] } }] }) as unknown as Backends;
-    expect(await teamsOf(db, ids.ana!, use, on(true), now)).toMatchObject([{ keys: [{ owner: "OTHER" }] }]);
-    expect(await teamsOf(db, ids.ana!, use, on(false), now)).toMatchObject([{ keys: [{ owner: null }] }]);
+    expect(await teamsOf(db, as("ana"), use, on(true), now)).toMatchObject([{ keys: [{ owner: "OTHER" }] }]);
+    expect(await teamsOf(db, as("ana"), use, on(false), now)).toMatchObject([{ keys: [{ owner: null }] }]);
     await member("ben", false);
-    expect(await teamsOf(db, ids.ben!, use, noBackends, now)).toEqual([]);
+    expect(await teamsOf(db, as("ben"), use, noBackends, now)).toEqual([]);
     await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ana!, now }, fetcher);
-    expect(await teamsOf(db, ids.ana!, use, noBackends, now)).toEqual([]);
+    expect(await teamsOf(db, as("ana"), use, noBackends, now)).toEqual([]);
   });
 
   it("stays on when a fellow of the team is dropped or removed, and staff can still pause and resume it", async () => {
@@ -267,7 +271,7 @@ describe("an EPL partner", () => {
   const later = new Date("2099-01-01T12:00:00Z");
   const partner = (name: string, on = true) => setPartner(db, { actorId: ids.manager!, cohortId, userId: ids[name]!, partner: on });
   const follow = (...names: string[]) => team({ id: teamId, partners: names.map((name) => ids[name]!) });
-  const sees = async (name: string, at = now) => (await teamsOfPartner(db, ids[name]!, at)).map((one) => one.name);
+  const sees = async (name: string, at = now) => (await teamsOfPartner(db, as(name, "EPL_PARTNER"), at)).map((one) => one.name);
   beforeEach(async () => {
     for (const name of ["tomas", "ivy"]) {
       const user = await db.user.create({ data: { name: `${name} ${RUN}`, email: `teams-${name}-${randomUUID()}@ctp-test.example`, role: "EPL_PARTNER", emailVerified: true } });
@@ -282,10 +286,33 @@ describe("an EPL partner", () => {
     await member("ben", false);
     expect(await sees("tomas")).toEqual([]);
     expect(await follow("tomas")).toEqual({ ok: true });
-    expect(await teamsOfPartner(db, ids.tomas!, now)).toEqual([{ name: "Owls", cohort: `teams ${RUN}, Spring`, project: "A map", projectUrl: null, repoUrl: null, members: [`ana ${RUN}`] }]);
+    expect(await teamsOfPartner(db, as("tomas", "EPL_PARTNER"), now)).toEqual([{ name: "Owls", cohort: `teams ${RUN}, Spring`, project: "A map", projectUrl: null, repoUrl: null, members: [nameOnly("ana")] }]);
     expect(await sees("ivy")).toEqual([]);
-    expect(await teamsOf(db, ids.ana!, readUse, noBackends, now)).toMatchObject([{ partners: [`tomas ${RUN}`] }]);
+    expect(await teamsOf(db, as("ana"), readUse, noBackends, now)).toMatchObject([{ partners: [`tomas ${RUN}`] }]);
     expect(await db.backendOwner.count({ where: { userId: ids.tomas! } })).toBe(0);
+  });
+
+  it("sees a member's picture and profile only when that profile is open to them, like a teammate does", async () => {
+    await member("ana");
+    await member("ben");
+    await follow("tomas");
+    const avatarKey = `${randomUUID()}.png`;
+    const shown = async () => {
+      const [[own], [partners]] = [await teamsOf(db, as("ana"), readUse, noBackends, now), await teamsOfPartner(db, as("tomas", "EPL_PARTNER"), now)];
+      const ben = partners!.members.find(({ name }) => name === `ben ${RUN}`);
+      expect(own!.others).toEqual([ben]);
+      return ben;
+    };
+    const { publicId } = await db.profile.create({ data: { userId: ids.ben!, avatarKey, headline: "Not for the list" }, select: { publicId: true } });
+    for (const visibility of ["PUBLIC", "PLATFORM"] as const) {
+      await db.profile.update({ where: { userId: ids.ben! }, data: { visibility } });
+      expect(await shown()).toEqual({ name: `ben ${RUN}`, profile: `/people/${publicId}`, image: `/api/avatars/${avatarKey}` });
+    }
+    await db.profile.update({ where: { userId: ids.ben! }, data: { visibility: "PRIVATE" } });
+    expect(await shown()).toEqual(nameOnly("ben"));
+    // Without a role, someone sees what a visitor sees.
+    await db.profile.update({ where: { userId: ids.ben! }, data: { visibility: "PLATFORM" } });
+    expect((await teamsOf(db, { userId: ids.ana!, roles: [] }, readUse, noBackends, now))[0]!.others).toEqual([nameOnly("ben")]);
   });
 
   it("has to work with the team's cohort, and the staff of its track link them", async () => {
@@ -312,7 +339,7 @@ describe("an EPL partner", () => {
     await member("ana");
     await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2093-05-20") } });
     expect(await sees("tomas", later)).toEqual([]);
-    expect(await teamsOf(db, ids.ana!, readUse, noBackends, later)).toMatchObject([{ name: "Owls", partners: [] }]);
+    expect(await teamsOf(db, as("ana"), readUse, noBackends, later)).toMatchObject([{ name: "Owls", partners: [] }]);
     for (const [off, on] of [[{ status: "SUSPENDED" }, { status: "ACTIVE" }], [{ role: "MENTOR" }, { role: "EPL_PARTNER" }]] as const) {
       await db.user.update({ where: { id: ids.tomas! }, data: off });
       expect(await sees("tomas")).toEqual([]);

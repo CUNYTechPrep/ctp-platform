@@ -71,7 +71,7 @@ This one is for everyone with an account.
   through their AI provider. That depends on the provider and on the account's settings, and we can't see those. An earlier owner may still have the earlier
   prompts. The same goes for a backend of someone on staff. The dashboard, the team's card and Keys say that they may be able to
   ([ai.md](ai.md#the-model-backends), [your token use](../content/docs/token-use.mdx#when-someone-else-owns-the-backend))
-- **Of a team they follow:** its project, its links and who's on it now. We show them no homework, AI use or private profiles
+- **Of a team they follow:** its project, its links and who's on it now. A member's picture and profile are there only when their profile is open to members. We show them no homework, AI use or private profiles
   ([teams.md](teams.md#epl-partners-who-see-a-team))
 
 ## What developers and the data teams see
