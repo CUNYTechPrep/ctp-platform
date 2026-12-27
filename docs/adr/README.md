@@ -16,7 +16,7 @@ depend on, for example:
 - a convention that every feature must follow
 
 Small choices (a helper name, a component's props, a single library call) do not
-need a record. `CLAUDE.md` says the same: an architecture or stack decision adds
+need a record. `AGENTS.md` says the same: an architecture or stack decision adds
 a record here.
 
 ## File names and headings
