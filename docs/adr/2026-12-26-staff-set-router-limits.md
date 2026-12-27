@@ -1,6 +1,6 @@
 # Staff set the router's spending limits on the platform
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 
 ## Context

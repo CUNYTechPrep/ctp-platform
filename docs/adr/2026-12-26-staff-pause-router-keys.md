@@ -1,6 +1,6 @@
 # Staff pause router keys and turn them off on the platform, and no key is deleted
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 
 ## Context
