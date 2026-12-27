@@ -103,7 +103,7 @@ export const Dropped: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^You're not in a cohort right now/)).toBeVisible();
-    await expect(canvas.queryByRole("link", { name: "Homework" })).toBeNull();
+    await expect(canvas.getAllByRole("link").map((link) => link.getAttribute("href"))).not.toContain("/homework");
     await expect(canvas.queryByRole("heading", { name: "To do" })).toBeNull();
     await expect(canvas.getByRole("link", { name: "The longest name on the list" })).toHaveAttribute("href", "/homework/review/a");
   },
