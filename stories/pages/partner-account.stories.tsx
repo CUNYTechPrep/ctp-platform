@@ -10,7 +10,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const account: PartnerAccount = {
-  id: "anthropic:abc", name: "Example partner", share: { state: "ok", percent: 40 }, months: [{ month: "2027-02", dollars: 1034 }, { month: "2027-01", dollars: null }], ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false, others: 1, cohorts: ["Spring 2027"],
+  id: "anthropic:abc", name: "Example partner", share: { state: "ok", percent: 40 }, months: [{ month: "2027-02", dollars: 1034 }, { month: "2027-01", dollars: null }], ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false, others: 1, cohorts: ["C12"],
   fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }, { name: "Ben Cole", since: null }],
   picked: null,
   changes: [{ day: "2027-03-11", kind: "fellows", text: "CTP removed Cy Park" }, { day: "2027-03-09", kind: "limits", text: "You set the owners' limit to $40.00 a month" }, { day: "2027-03-03", kind: "fellows", text: "CTP added Cy Park" }, { day: "2027-03-01", kind: "owners", text: "CTP made you an owner" }],

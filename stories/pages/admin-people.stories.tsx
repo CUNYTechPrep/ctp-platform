@@ -17,7 +17,7 @@ const pictureLeft = createFetchStub(() => jsonResponse({ ok: true, pictureLeft: 
 
 const leaves: StaffLeaves = {
   access: { staffRoles: ["WEB_DEV"], extraPermissions: ["people.others"] },
-  sections: [{ name: "Friday", cohort: "Spring 2027", role: "INSTRUCTOR" }],
+  sections: [{ name: "Friday", cohort: "C12", role: "INSTRUCTOR" }],
   keys: 1,
   accounts: 0,
   invitations: [{ who: "ada@example.org", role: "MENTOR" }, { who: "@example-new-fellow", role: "FELLOW" }],
@@ -26,7 +26,7 @@ const takesOff = createFetchStub(() => jsonResponse({ ok: true, leaves, seen: "m
 const lastAdmin = createFetchStub(() => jsonResponse({ error: "conflict", message: LAST_ADMIN }, 409));
 
 const createdAt = new Date("2027-01-25");
-const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, ...(roles.includes("STAFF") ? EVERY_STAFF_ACCESS : { staffRoles: [], extraPermissions: [] }), adminsOnly: roles.includes("STAFF"), status, createdAt, publicId: id, keys, cohorts: ["Spring 2027"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
+const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, ...(roles.includes("STAFF") ? EVERY_STAFF_ACCESS : { staffRoles: [], extraPermissions: [] }), adminsOnly: roles.includes("STAFF"), status, createdAt, publicId: id, keys, cohorts: ["C12"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
 const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("maya", "Maya Okafor", ["FELLOW"], "ACTIVE", 2), row("ines", "Ines Duarte", ["STAFF"], "ACTIVE", 1), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
 
 const meta = {
@@ -175,7 +175,7 @@ export const TakesSomeoneOffStaff: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(await dialog.findByRole("heading", { name: "Take Ines Duarte off staff?" })).toBeVisible();
     await expect(dialog.getByText("Staff roles: Web dev staff, with 1 more permission.")).toBeVisible();
-    await expect(dialog.getByText("Friday, Spring 2027 (Instructor)")).toBeVisible();
+    await expect(dialog.getByText("Friday, C12 (Instructor)")).toBeVisible();
     await expect(dialog.getByText("1 router key, turned off for good.")).toBeVisible();
     await expect(dialog.getByText("ada@example.org (Mentor)")).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Take off staff" }));
