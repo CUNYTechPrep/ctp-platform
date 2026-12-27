@@ -13,7 +13,8 @@ import { createInvitation } from "../invitations/service";
 import type { StaffRole, TrackName, Who } from "../permissions";
 import { rolesOf, type Role } from "../roles";
 import type { CohortInput } from "./cohorts";
-import { finishCohort, listCohorts, loadCohort, saveCohort, setMember, setPartner, setTrack } from "./service";
+import { finishCohort } from "./close";
+import { listCohorts, loadCohort, saveCohort, setMember, setPartner, setTrack } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -165,24 +166,22 @@ describe("EPL partners", () => {
 });
 
 describe("finishing a cohort", () => {
-  const finish = (actor: string, into: string, people: string[]) => finishCohort(db, { ...by(actor, into), userIds: people.map((name) => ids[name]!) });
+  const finish = (actor: string, into: string, people: string[]) => finishCohort(db, { router: null, readUse: async () => ({ state: "off" }) }, { ...by(actor, into), userIds: people.map((name) => ids[name]!), keys: [] });
 
-  it("makes alumni of the ones staff picked, who keep their place, their track and their keys", async () => {
+  it("makes alumni of the ones staff picked, who keep their place and their track", async () => {
     await put("cy", "over", "DATA_SCIENCE");
     await put("dee", "over");
     await put("ana", "over");
     await put("ta", "over");
-    await db.routerKey.create({ data: { routerId: `${RUN}-cy`, kind: "CODE", userId: ids.cy! } });
     const why = async (reader: string) => Object.fromEntries((await page("over", reader)).members.map(({ name, notFinishing }) => [name.replace(` ${RUN}`, ""), notFinishing]));
     // Ana is in the one that's going on. The TA is there too, and that comes first.
     expect(await why("manager")).toEqual({ ana: "other-cohort", cy: null, dee: null, ta: "other-cohort" });
     for (const actor of ["web", "program", "ana"]) expect(await finish(actor, "over", ["cy"])).toMatchObject(DENIED);
     expect(await finish("manager", "over", ["cy", "ana"])).toMatchObject({ ok: false, status: 409 });
     expect(await accountRoles("cy")).toEqual(["FELLOW"]);
-    expect(await finish("manager", "over", ["cy"])).toEqual({ ok: true });
+    expect(await finish("manager", "over", ["cy"])).toEqual({ ok: true, keys: 0 });
     expect([await accountRoles("cy"), await accountRoles("dee")]).toEqual([["ALUMNI"], ["FELLOW"]]);
     expect(await db.cohortMembership.findUnique({ where: { userId_cohortId: { userId: ids.cy!, cohortId: cohorts.over!.id } }, select: { role: true, track: true } })).toEqual({ role: "FELLOW", track: "DATA_SCIENCE" });
-    expect(await db.routerKey.count({ where: { userId: ids.cy! } })).toBe(1);
     expect(await entries("user.roles_changed", ids.cy!)).toEqual([{ actorId: ids.manager, metadata: { from: ["FELLOW"], to: ["ALUMNI"], source: "cohort" } }]);
     expect(await why("manager")).toMatchObject({ cy: "alum" });
   });
@@ -193,6 +192,6 @@ describe("finishing a cohort", () => {
     await db.cohortMembership.deleteMany({ where: { userId: ids.ta!, cohortId: cohorts.now!.id } });
     expect((await page("over", "manager")).members.find(({ id }) => id === ids.ta)?.notFinishing).toBe("admins-only");
     expect(await finish("manager", "over", ["dee", "ta"])).toMatchObject(DENIED);
-    expect(await finish("admin", "over", ["dee", "ta"])).toEqual({ ok: true });
+    expect(await finish("admin", "over", ["dee", "ta"])).toEqual({ ok: true, keys: 0 });
   });
 });

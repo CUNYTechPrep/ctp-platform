@@ -7,14 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import type { Closing, ClosingKey } from "@/lib/cohorts/close";
 import type { CohortPage, NotFinishing } from "@/lib/cohorts/service";
 
-import { sendCohortChange } from "../send";
+import { keysIn, sendCohortChange, someKeys } from "../send";
 
 const WHY: Record<Exclude<NotFinishing, "alum">, string> = { dropped: "They were dropped", "other-cohort": "They're a fellow in another cohort now", "admins-only": "Only an Admin can change their account" };
+const STILL = "they're also staff, a TA, or a fellow somewhere else";
 
-/** Makes the fellows alumni. Staff look over the list first, and can leave people out. */
-export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members } }: { cohort: Pick<CohortPage, "id" | "name" | "endsOn" | "canFinish" | "members"> }) {
+/** Makes the fellows alumni and pauses their keys. Staff look over both lists first, and can leave people out. */
+export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members }, closing }: { cohort: Pick<CohortPage, "id" | "name" | "endsOn" | "canFinish" | "members">; closing: Closing }) {
   const router = useRouter();
   const field = useId();
   const [open, setOpen] = useState(false);
@@ -24,13 +26,23 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members } 
   const staying = members.flatMap(({ notFinishing, ...member }) => (notFinishing === null || notFinishing === "alum" ? [] : [{ ...member, why: WHY[notFinishing] }]));
   const picked = ready.filter((member) => !left.has(member.id));
   const count = `${picked.length} ${picked.length === 1 ? "fellow" : "fellows"}`;
+  // A fellow who isn't becoming an alum now keeps their keys. A team's key is always in the list.
+  const keys = closing.keys.filter((key) => key.team || !key.fellow || picked.some((member) => member.id === key.userId));
+  const pausing = keys.filter(({ stays }) => stays === null);
+  const on = keys.filter(({ stays }) => stays !== null);
+  const alumniKeys = closing.keys.filter(({ fellow, stays }) => !fellow && stays === null);
+  const unsure = closing.router !== "ok" && pausing.length > 0;
 
   if (!canFinish) return <p className="text-muted-foreground">{endsOn ? "You can do this from the last day on." : "Set the last day first, under Edit."}</p>;
-  if (ready.length === 0) return <p className="text-muted-foreground">{staying.length > 0 ? `Nobody can become an alum here right now. ${[...new Set(staying.map(({ why }) => why))].join(". ")}.` : "It has no fellows who could become alumni."}</p>;
+  if (ready.length === 0 && alumniKeys.length === 0) return <p className="text-muted-foreground">{staying.length > 0 ? `Nobody can become an alum here right now. ${[...new Set(staying.map(({ why }) => why))].join(". ")}.` : "It has no fellows who could become alumni."}</p>;
 
   async function finish() {
     setBusy(true);
-    const sent = await sendCohortChange("/finish", { cohortId: id, userIds: picked.map((member) => member.id) }, `${count} of ${name} ${picked.length === 1 ? "is an alum" : "are alumni"} now`);
+    const sent = await sendCohortChange("/finish", { cohortId: id, userIds: picked.map((member) => member.id), keys: pausing.map(({ routerId }) => routerId) }, (body) => {
+      const { keys: paused } = keysIn(body);
+      const made = picked.length > 0 ? `${count} of ${name} ${picked.length === 1 ? "is an alum" : "are alumni"} now` : null;
+      return [made, paused > 0 ? `${someKeys(paused)} ${paused === 1 ? "is" : "are"} paused` : null].filter(Boolean).join(", and ") || "Saved";
+    });
     setBusy(false);
     if (sent.ok) setOpen(false);
     if (sent.ok || sent.stale) router.refresh();
@@ -46,42 +58,50 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members } 
       }}
     >
       <DialogTrigger asChild>
-        <Button className="justify-self-start">Make its fellows alumni</Button>
+        <Button className="justify-self-start">{ready.length > 0 ? "Make its fellows alumni" : "Pause the keys of its alumni"}</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Make the fellows of {name} alumni?</DialogTitle>
-          <DialogDescription>Take away the tick for anyone who should stay a fellow.</DialogDescription>
+          <DialogTitle>{ready.length > 0 ? `Make the fellows of ${name} alumni?` : `Pause the keys of the alumni of ${name}?`}</DialogTitle>
+          <DialogDescription>{ready.length > 0 ? "Take away the tick for anyone who should stay a fellow. They keep their keys, too." : "Its fellows are alumni already, and these router keys still work."}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 text-sm">
-          <ul className="list-disc pl-5">
-            <li>They keep their account, profile and badges. They can also sign in with an email link from now on.</li>
-            <li>They can&apos;t open homework anymore, unless they&apos;re a TA in a cohort that&apos;s going on.</li>
-            <li>Their router keys keep working. Turn them off on the Keys page if they shouldn&apos;t.</li>
-          </ul>
-          <ul aria-label="Fellows" className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border">
-            {ready.map((member) => (
-              <li key={member.id} className="flex items-center gap-3 px-3 py-2">
-                <Checkbox
-                  id={`${field}-${member.id}`}
-                  checked={!left.has(member.id)}
-                  disabled={busy}
-                  onCheckedChange={(on) =>
-                    setLeft((now) => {
-                      const next = new Set(now);
-                      if (on === true) next.delete(member.id);
-                      else next.add(member.id);
-                      return next;
-                    })
-                  }
-                />
-                <Label htmlFor={`${field}-${member.id}`} className="min-w-0 font-normal break-words">{member.name}</Label>
-              </li>
-            ))}
-          </ul>
+          {ready.length > 0 && (
+            <>
+              <ul className="list-disc pl-5">
+                <li>They keep their account, profile and badges. They can also sign in with an email link from now on.</li>
+                <li>They can&apos;t open homework anymore, unless they&apos;re a TA in a cohort that&apos;s going on.</li>
+                <li>Their router keys are paused, except the ones of a team.</li>
+              </ul>
+              <ul aria-label="Fellows" className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                {ready.map((member) => (
+                  <li key={member.id} className="flex items-center gap-3 px-3 py-2">
+                    <Checkbox
+                      id={`${field}-${member.id}`}
+                      checked={!left.has(member.id)}
+                      disabled={busy}
+                      onCheckedChange={(on) =>
+                        setLeft((now) => {
+                          const next = new Set(now);
+                          if (on === true) next.delete(member.id);
+                          else next.add(member.id);
+                          return next;
+                        })
+                      }
+                    />
+                    <Label htmlFor={`${field}-${member.id}`} className="min-w-0 font-normal break-words">{member.name}</Label>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {unsure && <p role="status" className="font-medium">{closing.router === "off" ? "The classroom router isn't set up here, so the keys can't be paused and this can't be done." : "The classroom router didn't answer, so the keys can't be paused now. Reload the page in a minute."}</p>}
+          <Keys title="These router keys are paused" keys={pausing} empty="No router key is paused." />
+          {pausing.length > 0 && <p className="text-muted-foreground">Does a team&apos;s project use one of these? Close this and give the key to the team first, on the Keys page under Tokens. The staff who look after that fellow&apos;s keys can do that.</p>}
+          {on.length > 0 && <Keys title="These keep working" keys={on} />}
           {staying.length > 0 && (
             <div>
-              <p className="font-medium">These stay as they are</p>
+              <p className="font-medium">These people stay as they are</p>
               <ul className="list-disc pl-5">
                 {staying.map((member) => (
                   <li key={member.id}>{member.name}: {member.why}</li>
@@ -92,9 +112,26 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members } 
         </div>
         <DialogFooter className="gap-2">
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
-          <Button onClick={() => void finish()} disabled={busy || picked.length === 0}>{busy ? "Saving..." : `Make ${count} alumni`}</Button>
+          <Button onClick={() => void finish()} disabled={busy || unsure || picked.length + pausing.length === 0}>{busy ? "Saving..." : picked.length > 0 ? `Make ${count} alumni` : `Pause ${someKeys(pausing.length)}`}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Keys({ title, keys, empty }: { title: string; keys: ClosingKey[]; empty?: string }) {
+  const id = useId();
+  if (keys.length === 0) return empty ? <p>{empty}</p> : null;
+  return (
+    <div className="grid gap-2">
+      <p id={id} className="font-medium">{title} ({keys.length})</p>
+      <ul aria-labelledby={id} tabIndex={0} className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+        {keys.map(({ routerId, name, person, kind, stays, team }) => (
+          <li key={routerId} className="px-3 py-2 break-words">
+            {person} <span className="text-muted-foreground">{kind === "CODE" ? "Claude Code" : "Models"} key {name}{stays && `, ${team ? `the team ${team} owns it` : STILL}`}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

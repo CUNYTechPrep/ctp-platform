@@ -27,9 +27,11 @@ const NOT_WRITTEN = {
 export const keyStateSchema = z.object({ routerId: routerIdSchema, state: z.enum(["active", "paused", "off"]) });
 type Asked = z.infer<typeof keyStateSchema>;
 /** With `over` a 409 is about the money, and with `platform` about the platform's own key. Any other is a key that's off for good. */
+/** What a key is paused for, so that undoing it resumes the same ones. */
+export type PausedBy = "drop" | { cohortId: string };
 export type StateResult = { ok: true } | Refused;
 
-export async function setKeyState(db: Db, router: Router | null, { actorId, routerId, state, byDrop = false }: { actorId: string; /** Only for a drop (lib/cohorts/drop.ts). */ byDrop?: boolean } & Asked, fetcher: typeof fetch = fetch): Promise<StateResult> {
+export async function setKeyState(db: Db, router: Router | null, { actorId, routerId, state, pausedBy }: { actorId: string; /** Only for a drop and for finishing a cohort (lib/cohorts/pause-keys.ts). */ pausedBy?: PausedBy } & Asked, fetcher: typeof fetch = fetch): Promise<StateResult> {
   if (!router) return { ok: false, status: 503, message: "Pausing keys isn't set up yet." };
   if (state !== "active" && (await platformKeyOf(db)) === routerId) return PLATFORM_KEY;
   if (state === "active") {
@@ -81,7 +83,7 @@ export async function setKeyState(db: Db, router: Router | null, { actorId, rout
     return { ok: false, status: 502, message: "We couldn't tell if that worked. Look at the key in the table in a minute, before you try again." };
   }
   await record(ACTIONS[state]);
-  await db.routerKey.updateMany({ where: { routerId }, data: { pausedByDrop: byDrop && state === "paused" } }).catch(() => console.error("router keys: we couldn't write down if a drop paused a key"));
+  await db.routerKey.updateMany({ where: { routerId }, data: { pausedByDrop: state === "paused" && pausedBy === "drop", pausedByCohortId: state === "paused" && typeof pausedBy === "object" ? pausedBy.cohortId : null } }).catch(() => console.error("router keys: we couldn't write down what paused a key"));
   if (state === "off") {
     // Its owner doesn't see someone as using their account anymore.
     await recordBackendOf(db, routerId, null).catch(() => console.error("router backends: a key is off, but our record of its account still says it's used"));

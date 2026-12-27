@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { CohortMember, CohortPage, CohortPartner, CohortPerson } from "@/lib/cohorts/service";
 
-import { sendCohortChange } from "../send";
+import { keysIn, sendCohortChange, someKeys } from "../send";
 
 type Cohort = Pick<CohortPage, "id" | "name">;
 
@@ -122,13 +122,6 @@ export function RemovePartner({ cohort, partner }: { cohort: Cohort; partner: Co
   );
 }
 
-/** What the drop route answers. */
-const keysIn = (body: unknown) => {
-  const { keys = 0, stillPaused = 0, kept = 0 } = (body ?? {}) as { keys?: number; stillPaused?: number; kept?: number };
-  return { keys, stillPaused, kept };
-};
-const some = (keys: number) => (keys === 1 ? "one router key" : `${keys} router keys`);
-
 export function DropMember({ cohort, member }: { cohort: Cohort; member: CohortMember }) {
   const router = useRouter();
   const { name, keys, keepsKeys, teamKeys } = member;
@@ -141,7 +134,7 @@ export function DropMember({ cohort, member }: { cohort: Cohort; member: CohortM
       body={
         <>
           <ul className="list-disc pl-5">
-            <li>{keepsKeys ? (keys === 0 ? "They have no router key, and can still get one, because they're also staff, a TA, or a fellow in another cohort." : `Their router ${keys === 1 ? "key keeps" : "keys keep"} working, because they're also staff, a TA, or a fellow in another cohort.`) : keys === 0 ? "They have no router key, and can't get one." : `Their router ${keys === 1 ? "key is" : "keys are"} paused.`}</li>
+            <li>{keepsKeys ? (keys === 0 ? "They have no router key. They can still get one, because they're also staff, a TA, or a fellow in another cohort." : `Their router ${keys === 1 ? "key keeps" : "keys keep"} working, because they're also staff, a TA, or a fellow in another cohort.`) : keys === 0 ? "They have no router key, and can't get one." : `Their router ${keys === 1 ? "key is" : "keys are"} paused.`}</li>
             {teamKeys.length > 0 && <li>{`The key of the team ${new Intl.ListFormat("en").format(teamKeys)} is in their name, and stays on for its project. If they shouldn't use it anymore, make the team a new one first, then turn this one off.`}</li>}
             <li>Only CTP staff can open their profile, and they aren&apos;t in the directory.</li>
             <li>They can&apos;t do homework or use Claude&apos;s help anymore.</li>
@@ -153,7 +146,7 @@ export function DropMember({ cohort, member }: { cohort: Cohort; member: CohortM
       onYes={async () => {
         const sent = await sendCohortChange("/drop", { cohortId: cohort.id, userId: member.id, drop: true }, (body) => {
           const { keys: paused, kept } = keysIn(body);
-          return `${name} was dropped${paused > 0 ? `, and ${some(paused)} paused` : kept > 0 ? `. Their router ${kept === 1 ? "key wasn't" : "keys weren't"} paused` : ""}`;
+          return `${name} was dropped${paused > 0 ? `, and ${someKeys(paused)} paused` : kept > 0 ? `. Their router ${kept === 1 ? "key wasn't" : "keys weren't"} paused` : ""}`;
         });
         if (sent.ok || sent.stale) router.refresh();
         return sent.ok;
@@ -177,7 +170,7 @@ export function UndoDrop({ cohort, member }: { cohort: Cohort; member: CohortMem
       onYes={async () => {
         const sent = await sendCohortChange("/drop", { cohortId: cohort.id, userId: member.id, drop: false }, (body) => {
           const { stillPaused } = keysIn(body);
-          return `${name} is back${stillPaused > 0 ? `, but ${some(stillPaused)} ${stillPaused === 1 ? "is" : "are"} still paused. Resume ${stillPaused === 1 ? "it" : "them"} on the Keys page` : ""}`;
+          return `${name} is back${stillPaused > 0 ? `, but ${someKeys(stillPaused)} ${stillPaused === 1 ? "is" : "are"} still paused. Resume ${stillPaused === 1 ? "it" : "them"} on the Keys page` : ""}`;
         });
         if (sent.ok || sent.stale) router.refresh();
         return sent.ok;

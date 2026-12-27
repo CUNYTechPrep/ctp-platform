@@ -110,7 +110,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, teamId 
     }
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";
-    if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId, teamId: team?.id ?? null, pausedByDrop: false } });
+    if (before && userId) await tx.routerKey.update({ where: { id }, data: { userId, teamId: team?.id ?? null, pausedByDrop: false, pausedByCohortId: null } });
     else if (before) await tx.routerKey.delete({ where: { id } });
     else if (userId) id = (await tx.routerKey.create({ data: { routerId, kind, userId, teamId: team?.id ?? null }, select: { id: true } })).id;
     await recordNewHolder(tx, routerId);

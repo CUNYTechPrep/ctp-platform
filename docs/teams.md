@@ -21,7 +21,7 @@ the team's track. The audit log has who did it (`router_key.team_set`).
 
 - Only a key for the models. One for Claude Code is for one person
 - It's still in one person's name (`router_keys.userId`), so what it used counts for them
-- It stays on when that person is dropped, or when their account is removed. The team's page then says to put someone else's name on it
+- It stays on when its cohort is finished, when that person is dropped, or when their account is removed. The team's page then says to put someone else's name on it
 - The staff of the track can always see it, stop it and set its limits, also when its person is an alum
 - Its own last day still ends it
 
