@@ -310,7 +310,7 @@ The page-error gate checks the 404 in every build.
 
 On your dashboard, `/me`. That's `AFTER_SIGN_IN` in `lib/auth/redirect.ts`, the one place to change it. Set it to
 `OWN_PROFILE` to end on the profile: `/people/me` sends each person to theirs, because the address isn't known before
-they're signed in. The page-error gate's entry for `/sign-in` and a test in `redirect.test.ts` say it too. With `?next=`, they go to that page instead.
+they're signed in. The page-error gate's entry for `/sign-in` and a test in `redirect.test.ts` say it too. The home page, which is the sign-in when signed out, uses it too. With `?next=` on `/sign-in`, they go to that page instead.
 
 ## Route protection
 

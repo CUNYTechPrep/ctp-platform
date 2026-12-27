@@ -107,6 +107,9 @@ The fellow's homework and AI help, for the people who look after them. `lib/peop
 - The profile and `/admin/people` link to it, and the link names the parts that the reader finds.
 - Why it's apart from the profile: [the decision](adr/2026-12-26-dashboard-apart-from-profile.md).
 
+Fellows also have their agent logs on their own dashboard. Nobody else gets that part,
+staff included, because their browser keeps the logs ([homework.md](homework.md#who-sees-what)).
+
 ## Badges
 
 What a fellow has earned: a level on the FE ladder (FE1 to FE4) and a badge for each

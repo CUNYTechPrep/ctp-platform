@@ -62,12 +62,13 @@ of a failure is in [data-model.md](data-model.md#per-request-client-rule-workers
 - dynamic segments (`[slug]`, `[...key]`) are matched against the concrete
   paths in the expectations, so a dynamic route is tested with real seeded data.
 
-**Viewers** are the three in `scripts/page-gate/config.mjs`:
+**Viewers** are the four in `scripts/page-gate/config.mjs`:
 
 | Viewer | Who | How the gate signs in |
 | --- | --- | --- |
 | `signed-out` | no cookie | nothing |
 | `fellow` (platform user) | `maya.okafor@example.com` (seed) | test session, see below |
+| `partner` (EPL partner) | `tomas.reyes@example.com` (seed) | test session |
 | `staff` | `carlos.benitez@example.com` (seed) | test session |
 
 Viewport and theme combinations (`desktop-light`, `desktop-dark`, `mobile-light`,
@@ -155,7 +156,7 @@ say who may see it.
 1. Add the page under `app/` as usual. Run `pnpm build`. The build fails and
    names the route: `page /new/thing (app/new/thing/page.tsx) has no expectation`.
 2. Add an entry to `PAGES` (or an API check to `APIS`) with the path, and an
-   expectation for each of the three viewers. Use `everyone(page())` for a public
+   expectation for each of the four viewers. Use `everyone(page())` for a public
    page. Add `matrix` if the page needs a theme or width beyond the default.
 3. For a dynamic route, add one variant per case that matters (a public profile,
    a hidden one, ...). Use seeded profiles (`PROFILES` in `config.mjs`); if the seed lacks one, add it to
@@ -226,8 +227,8 @@ Environment:
 | `PAGE_GATE_CHROMIUM` | Path to a Chromium binary, if Playwright's own is not installed. |
 | `PAGE_GATE_CONCURRENCY` | Default for `--concurrency`. |
 
-Typical run in CI: about 2 and a half minutes for 460 checks (28 page routes, 35 route handlers,
-3 viewers, December 2026), plus the build itself. The gate needs
+A run has about 720 checks (35 page routes, 39 route handlers, 4 viewers, December 2026), plus the
+build itself. In CI, 460 checks took about 2 and a half minutes. The gate needs
 `dist/` to be newer than the sources under `app/`, `lib/`, `components/`, `content/`, `worker/`,
 `public/` and `proxy.ts`. It refuses to run otherwise, so a stale bundle cannot pass.
 
