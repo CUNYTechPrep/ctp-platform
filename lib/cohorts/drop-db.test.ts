@@ -202,7 +202,7 @@ describe("while someone is dropped", () => {
     expect(await setMember(db, { actorId: ids.admin!, cohortId, userId: ids.ana!, as: "MEMBER", member: false, now })).toMatchObject({ ok: false, status: 409 });
     expect(await setTrack(db, { actorId: ids.web!, cohortId, term: "SPRING", userIds: [ids.ana!], from: "WEB_DEV", to: null })).toMatchObject({ ok: false, status: 409 });
     await db.cohort.update({ where: { id: cohortId }, data: { endsOn: new Date("2027-03-10") } });
-    expect(await finishCohort(db, { router, readUse }, { actorId: ids.admin!, cohortId, userIds: [ids.ana!], keys: [], now })).toMatchObject({ ok: false, status: 409 });
+    expect(await finishCohort(db, { router, readUse }, { actorId: ids.admin!, cohortId, userIds: [ids.ana!], keys: [], words: `close cohort drops ${RUN}`, now })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Something changed") });
     await db.cohort.update({ where: { id: cohortId }, data: { endsOn: null } });
   });
 });

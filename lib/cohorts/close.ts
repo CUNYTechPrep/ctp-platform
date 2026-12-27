@@ -21,7 +21,7 @@ import type { Db } from "../auth/store";
 import { lastDayCame } from "../going-on";
 import { can, type Who } from "../permissions";
 import { hasRole, rolesOf, type Role } from "../roles";
-import type { finishSchema } from "./cohorts";
+import { closingWords, saysToClose, type finishSchema } from "./cohorts";
 import { keepKeysWithout } from "./dropped";
 import { pausedInWords, pauseKeys, resumeKeys, workingAmong, type KeyTools } from "./pause-keys";
 import { fellowsElsewhere, lockCohort, PEOPLE } from "./service";
@@ -64,11 +64,12 @@ export async function loadClosing(db: Db, who: Who, cohortId: string, use: CodeU
 type Asked = { actorId: string; now: Date } & z.infer<typeof finishSchema>;
 
 /** Who becomes an alum, or why this can't be done. */
-async function look(db: Reads, { actorId, cohortId, userIds, now }: Asked): Promise<{ ok: true; who: Who; people: { id: string; role: Role | null; extraRoles: Role[] }[] } | No> {
+async function look(db: Reads, { actorId, cohortId, userIds, words, now }: Asked): Promise<{ ok: true; who: Who; people: { id: string; role: Role | null; extraRoles: Role[] }[] } | No> {
   const who = await loadWho(db, actorId);
   if (!who || !can(who, "cohorts.manage")) return no(403, NOT_STAFF_NOW);
-  const cohort = await db.cohort.findUnique({ where: { id: cohortId }, select: { endsOn: true } });
+  const cohort = await db.cohort.findUnique({ where: { id: cohortId }, select: { name: true, endsOn: true } });
   if (!cohort) return no(404, "There's no such cohort.");
+  if (!saysToClose(words, cohort.name)) return no(409, `Type "${closingWords(cohort.name)}" first. Reload the page if it says something else.`);
   if (!lastDayCame(cohort, now)) return no(409, "This cohort isn't over yet. Its last day has to come first.");
   const [people, guarded, elsewhere] = await Promise.all([
     db.user.findMany({ where: { id: { in: userIds }, status: { not: "CLOSED" }, ...hasRole("FELLOW"), cohortMemberships: { some: { cohortId, role: "FELLOW", droppedAt: null } } }, select: { id: true, role: true, extraRoles: true } }),

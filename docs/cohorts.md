@@ -63,6 +63,7 @@ A new list of fellows leaves them out with `notDroppedFrom()` or `stillHere()`. 
 - **Paused:** the keys of the fellows who become alumni now, and of anyone who's an alum of the cohort already
 - **Left on:** the keys that its teams own (`router_keys.teamId`), and every key of someone who can still have one: staff, a TA or an instructor now, or a fellow in another cohort that's going on. Someone staff leave out stays a fellow with their keys
 - **Staff see both lists first.** The page sends the keys it showed, and one it didn't show stops the whole thing. So the key of a project that no team owns yet isn't paused unnoticed
+- **Staff type "close cohort c11"** with the cohort's own name. Capitals and extra spaces don't matter. The server checks it too (`saysToClose`)
 - **The keys come first,** like in a drop. The router has to confirm each one, or nobody becomes an alum. Trying again goes on from there
 - **Opening the cohort again,** with a last day that hasn't come, resumes only the keys in `router_keys.pausedByCohortId` whose person can have one, so of fellows. Its alumni stay alumni and their keys stay paused, until staff resume one by hand. Saving the cohort once more tries the ones that are still paused
 

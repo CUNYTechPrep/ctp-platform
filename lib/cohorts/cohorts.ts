@@ -39,8 +39,11 @@ export const dropSchema = z.strictObject({ cohortId: id, userId: id, drop: z.boo
 /** `from` is what the page showed, so nobody undoes a change they haven't seen. */
 export const trackSchema = z.strictObject({ cohortId: id, term: z.enum(TERMS), userIds: z.array(id).min(1).max(MOST_AT_ONCE), from: track, to: track });
 export const partnerSchema = z.strictObject({ cohortId: id, userId: id, partner: z.boolean() });
+/** What staff type to finish a cohort, like "close cohort c11". Capitals and spaces around it don't matter. */
+export const closingWords = (name: string) => `close cohort ${name}`.toLowerCase().trim().replace(/\s+/g, " ");
+export const saysToClose = (typed: string, name: string) => typed.toLowerCase().trim().replace(/\s+/g, " ") === closingWords(name);
 /** Nobody in `userIds` is for a cohort whose fellows are alumni already, with keys that still work. `keys` are the ones the page said it would pause. */
-export const finishSchema = z.strictObject({ cohortId: id, userIds: z.array(id).max(MOST_AT_ONCE), keys: z.array(z.string().min(1).max(32)).max(5 * MOST_AT_ONCE) }).refine(({ userIds, keys }) => userIds.length + keys.length > 0, "Pick someone first.");
+export const finishSchema = z.strictObject({ cohortId: id, userIds: z.array(id).max(MOST_AT_ONCE), keys: z.array(z.string().min(1).max(32)).max(5 * MOST_AT_ONCE), /** What they typed to say they mean it. */ words: z.string().max(300) }).refine(({ userIds, keys }) => userIds.length + keys.length > 0, "Pick someone first.");
 
 /** The addresses of a new cohort's semesters. Their homework folders have the same name. */
 export const semesterSlugs = (cohort: string) => TERMS.map((term) => ({ term, slug: `${cohort}-${TERM_SLUGS[term]}` }));

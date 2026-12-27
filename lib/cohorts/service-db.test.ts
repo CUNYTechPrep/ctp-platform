@@ -239,7 +239,7 @@ describe("EPL partners", () => {
 });
 
 describe("finishing a cohort", () => {
-  const finish = (actor: string, into: string, people: string[]) => finishCohort(db, { router: null, readUse: async () => ({ state: "off" }) }, { ...by(actor, into), userIds: people.map((name) => ids[name]!), keys: [] });
+  const finish = (actor: string, into: string, people: string[]) => finishCohort(db, { router: null, readUse: async () => ({ state: "off" }) }, { ...by(actor, into), userIds: people.map((name) => ids[name]!), keys: [], words: `close cohort ${into} ${RUN}` });
 
   it("makes alumni of the ones staff picked, who keep their place and their track", async () => {
     await put("cy", "over", "DATA_SCIENCE");

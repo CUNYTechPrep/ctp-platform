@@ -191,8 +191,15 @@ export const Finish: Story = {
     await expect(ask.getByText("Ida Berg: They're a fellow in another cohort now")).toBeVisible();
     await expect(ask.queryByRole("checkbox", { name: "Omar Haddad" })).toBeNull();
     await userEvent.click(ask.getByRole("checkbox", { name: "Ben Cole" }));
-    await userEvent.click(ask.getByRole("button", { name: "Make 3 fellows alumni" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "c12", userIds: ["ana", "maya", "lee"], keys: ["1", "3", "5"] }]]));
+    const words = ask.getByRole("textbox", { name: "To go on, type close cohort c11" });
+    const finish = ask.getByRole("button", { name: "Make 3 fellows alumni" });
+    await expect(finish).toBeDisabled();
+    await userEvent.type(words, "close cohort c12");
+    await expect(finish).toBeDisabled();
+    await userEvent.clear(words);
+    await userEvent.type(words, " Close cohort C11 ");
+    await userEvent.click(finish);
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "c12", userIds: ["ana", "maya", "lee"], keys: ["1", "3", "5"], words: " Close cohort C11 " }]]));
   },
 };
 
@@ -215,8 +222,11 @@ export const KeysOfAlumni: Story = {
   render: () => <CohortView cohort={{ ...over, members: over.members.filter(({ alum }) => alum) }} term="SPRING" closing={{ ...closing, keys: closing.keys.filter(({ fellow }) => !fellow) }} actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Pause the keys of its alumni" }));
-    await userEvent.click((await dialog()).getByRole("button", { name: "Pause one router key" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "c12", userIds: [], keys: ["5"] }]]));
+    const ask = await dialog();
+    await expect(ask.getByRole("button", { name: "Pause one router key" })).toBeDisabled();
+    await userEvent.type(ask.getByRole("textbox", { name: "To go on, type close cohort c11" }), "close cohort c11");
+    await userEvent.click(ask.getByRole("button", { name: "Pause one router key" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/cohorts/finish", { cohortId: "c12", userIds: [], keys: ["5"], words: "close cohort c11" }]]));
   },
 };
 

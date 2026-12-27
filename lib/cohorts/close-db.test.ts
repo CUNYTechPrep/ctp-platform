@@ -44,7 +44,7 @@ const readUse = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: 
 const tools = { router, readUse };
 const keyId = (name: string) => `${name}-${ids.ana!.slice(-6)}`;
 const states = (...names: string[]) => names.map((name) => state.get(keyId(name)));
-const finish = (people: string[], keys: string[], more: Partial<Parameters<typeof finishCohort>[1]> = {}, actor = "manager") => finishCohort(db, { ...tools, ...more }, { actorId: ids[actor]!, cohortId, userIds: people.map((name) => ids[name]!), keys: keys.map(keyId), now }, fetcher);
+const finish = (people: string[], keys: string[], more: Partial<Parameters<typeof finishCohort>[1]> = {}, actor = "manager", words = `close cohort close ${RUN}`) => finishCohort(db, { ...tools, ...more }, { actorId: ids[actor]!, cohortId, userIds: people.map((name) => ids[name]!), keys: keys.map(keyId), words, now }, fetcher);
 const accountRoles = async (name: string) => rolesOf(await db.user.findUniqueOrThrow({ where: { id: ids[name]! } }));
 const manager: Who = { roles: ["STAFF"], staffRoles: ["COHORT_MANAGER"], extraPermissions: [] };
 const page = async () => Object.fromEntries((await loadClosing(db, manager, cohortId, await readUse(), now)).keys.map(({ routerId, stays }) => [routerId.split("-")[0], stays]));
@@ -147,6 +147,13 @@ describe("finishing a cohort", () => {
     expect(await finish(["ana"], ["code", "alum"], {}, "web")).toMatchObject({ ok: false, status: 403 });
     expect(fetcher).not.toHaveBeenCalled();
   });
+});
+
+it("asks for the words, with this cohort's own name", async () => {
+  for (const words of ["", "close cohort", "close cohort c11", `close ${RUN}`]) expect(await finish(["ana", "ben"], ["code", "ben", "alum"], {}, "manager", words)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining(`Type "close cohort close ${RUN.toLowerCase()}" first.`) });
+  expect(states("code", "ben", "alum")).toEqual(["active", "active", "active"]);
+  expect(await accountRoles("ana")).toEqual(["FELLOW"]);
+  expect(await finish(["ana", "ben"], ["code", "ben", "alum"], {}, "manager", `  Close COHORT close ${RUN} `)).toMatchObject({ ok: true });
 });
 
 describe("opening it again", () => {

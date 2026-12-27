@@ -5,7 +5,7 @@ import { mayMoveTrack } from "../admin/scope";
 import { lastDayCame } from "../going-on";
 import type { StaffRole, Who } from "../permissions";
 import { TERMS } from "../semesters";
-import { cohortSchema, daysInWords, slugFor } from "./cohorts";
+import { closingWords, cohortSchema, daysInWords, saysToClose, slugFor } from "./cohorts";
 
 const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });
 const c12 = { id: null, name: "C12", fallStartsOn: "2026-08-31", fallEndsOn: "2026-12-18", springStartsOn: "2027-01-25", springEndsOn: "2027-05-14" };
@@ -33,6 +33,12 @@ describe("a cohort that staff type in", () => {
     expect(lastDayCame({ endsOn }, new Date("2027-05-14T04:00:00Z"))).toBe(true);
     expect(lastDayCame({ endsOn: null }, new Date("2099-01-01"))).toBe(false);
   });
+});
+
+it("knows the words that finish a cohort", () => {
+  expect(closingWords("C11")).toBe("close cohort c11");
+  for (const typed of ["close cohort c11", " Close Cohort C11  "]) expect(saysToClose(typed, "C11")).toBe(true);
+  for (const typed of ["", "c11", "close cohort", "close cohort c12", "close cohort c11!"]) expect(saysToClose(typed, "C11")).toBe(false);
 });
 
 describe("a fellow's track", () => {
