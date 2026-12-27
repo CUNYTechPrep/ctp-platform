@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 
 import { routerWith } from "@/lib/ai/create-router-key";
+import { readOwners } from "@/lib/ai/owner-rows";
 import { getBackends } from "@/lib/ai/router-backends";
-import { requirePermission } from "@/lib/auth/session";
-import { readAnthropicUse } from "@/lib/billing/anthropic";
+import { requirePermission, withViewer } from "@/lib/auth/session";
 import { readCloudflareBill } from "@/lib/billing/cloudflare";
 import { billingMonths, pickMonth } from "@/lib/billing/months";
+import { readRouterUse } from "@/lib/billing/router";
 import { readRuntimeEnv } from "@/lib/env";
 
 import { TokensFrame } from "../tokens-frame";
@@ -20,11 +21,11 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const { user } = await requirePermission("/admin/tokens/billing", "billing.view");
   const now = new Date();
   const month = pickMonth([(await searchParams).month].flat()[0], now);
-  const [env, backends] = await Promise.all([readRuntimeEnv(), getBackends()]);
-  const [cloudflare, anthropic] = await Promise.all([readCloudflareBill(env, month), readAnthropicUse(routerWith(env, "CLASSROOM_ROUTER_USAGE_TOKEN"), backends, month)]);
+  const [env, backends, owners] = await Promise.all([readRuntimeEnv(), getBackends(), withViewer((_session, db) => readOwners(db))]);
+  const [cloudflare, router] = await Promise.all([readCloudflareBill(env, month), readRouterUse(routerWith(env, "CLASSROOM_ROUTER_USAGE_TOKEN"), backends, owners, month)]);
   return (
-    <TokensFrame who={user} current="/admin/tokens/billing" title="Billing" description="What Cloudflare bills, and what the calls to Anthropic cost, for whole accounts. Nothing here is about one person.">
-      <BillingView month={month} months={billingMonths(now)} cloudflare={cloudflare} anthropic={anthropic} />
+    <TokensFrame who={user} current="/admin/tokens/billing" title="Billing" description="What Workers AI costs, and what each model backend used. Nothing here is about one person.">
+      <BillingView month={month} months={billingMonths(now)} cloudflare={cloudflare} router={router} />
     </TokensFrame>
   );
 }

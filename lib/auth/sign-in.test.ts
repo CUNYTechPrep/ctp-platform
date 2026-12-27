@@ -19,6 +19,7 @@ import { EMAIL_DAILY_LIMIT_MESSAGE, EMAIL_UNAVAILABLE_MESSAGE, SIGN_IN_BUSY_MESS
 import { applySignInGrant, methodFromEndpoint, screenSessionCreate, validateUserInfoHook, type HookDeps } from "./hooks";
 import { MAGIC_LINK_IP_RULE, createMemoryStore, hashKeyPart } from "./rate-limit";
 import { type Db } from "./store";
+import { twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the sign-in integration tests (see .env)");
@@ -128,7 +129,7 @@ beforeAll(async () => {
   });
   orgId = org.id;
   const cohort = await db.cohort.create({
-    data: { name: `Test Cohort ${RUN}`, slug: `test-cohort-${RUN}`, season: "SPRING", year: 2099 },
+    data: { name: `Test Cohort ${RUN}`, ...twoSemesters(`test-cohort-${RUN}`) },
   });
   cohortId = cohort.id;
 });

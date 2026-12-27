@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/ctp/empty-state";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import type { KeyHolder } from "@/lib/ai/router-keys";
+import type { KeyHolder } from "@/lib/ai/key-owner";
 import type { RouterUsage } from "@/lib/ai/router-usage";
 import { total } from "@/lib/ai/tokens";
 import { sortHref, USAGE_GROUPS, usageHref, usageTable, type UsageFilters, type UsageGroup } from "@/lib/ai/usage-table";
@@ -12,7 +12,7 @@ import { sortHref, USAGE_GROUPS, usageHref, usageTable, type UsageFilters, type 
 import { CACHE_NOTE, cachedShare, number, PeriodLinks, RouterSays, Tile, UsedTable } from "./used-table";
 
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
-const TABLES: Record<UsageGroup, string> = { model: "Tokens for each model", person: "Tokens for each person's keys", key: "Tokens for each key" };
+const TABLES: Record<UsageGroup, string> = { model: "Tokens for each model", person: "Tokens for each person's and team's keys", key: "Tokens for each key" };
 
 /** Every request through the classroom router: with fellows' own keys, and the platform's. */
 export function UsageView({ usage, people, filters }: { usage: RouterUsage; people: KeyHolder[]; filters: UsageFilters }) {
@@ -21,7 +21,7 @@ export function UsageView({ usage, people, filters }: { usage: RouterUsage; peop
   const filtered = Boolean(model || person || key);
   const boxes = [
     { name: "model", label: "Model", every: "All models", value: model, options: choices.models },
-    { name: "person", label: "Person", every: "Everyone", value: person, options: choices.people },
+    { name: "person", label: "Person or team", every: "Everyone", value: person, options: choices.people },
     { name: "key", label: "Key", every: "All keys", value: key, options: choices.keys },
   ];
   return (

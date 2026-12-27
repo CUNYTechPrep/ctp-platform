@@ -25,7 +25,7 @@ export default async function ProfileSettingsPage() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Edit your profile"
-        description={<>What the platform shows about you. Visibility decides who can see it. Fellows pick which badges it shows on <Link href="/me" className="text-link underline underline-offset-4">their dashboard</Link>.</>}
+        description={<>What the platform shows about you. Visibility decides who can see it. Fellows pick which badges it shows on <Link href="/me/badges" className="text-link underline underline-offset-4">their dashboard</Link>.</>}
         actions={
           <Button asChild variant="outline">
             <Link href={`/people/${profile.publicId}`}>View your profile</Link>

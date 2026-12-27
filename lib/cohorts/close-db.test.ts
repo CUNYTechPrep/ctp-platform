@@ -15,6 +15,7 @@ import type { StaffRole, Who } from "../permissions";
 import { rolesOf, type Role } from "../roles";
 import { finishCohort, loadClosing, resumeAfterReopening } from "./close";
 import { dropFellow } from "./drop";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -43,7 +44,7 @@ const readUse = async (): Promise<CodeUse> => ({ state: "ok", keys: [], models: 
 const tools = { router, readUse };
 const keyId = (name: string) => `${name}-${ids.ana!.slice(-6)}`;
 const states = (...names: string[]) => names.map((name) => state.get(keyId(name)));
-const finish = (people: string[], keys: string[], more: Partial<Parameters<typeof finishCohort>[1]> = {}, actor = "manager") => finishCohort(db, { ...tools, ...more }, { actorId: ids[actor]!, cohortId, userIds: people.map((name) => ids[name]!), keys: keys.map(keyId), now }, fetcher);
+const finish = (people: string[], keys: string[], more: Partial<Parameters<typeof finishCohort>[1]> = {}, actor = "manager", words = `close cohort close ${RUN}`) => finishCohort(db, { ...tools, ...more }, { actorId: ids[actor]!, cohortId, userIds: people.map((name) => ids[name]!), keys: keys.map(keyId), words, now }, fetcher);
 const accountRoles = async (name: string) => rolesOf(await db.user.findUniqueOrThrow({ where: { id: ids[name]! } }));
 const manager: Who = { roles: ["STAFF"], staffRoles: ["COHORT_MANAGER"], extraPermissions: [] };
 const page = async () => Object.fromEntries((await loadClosing(db, manager, cohortId, await readUse(), now)).keys.map(({ routerId, stays }) => [routerId.split("-")[0], stays]));
@@ -64,7 +65,7 @@ beforeEach(async () => {
   for (const name of ["ana", "ben", "both", "gone"]) await make(name, "FELLOW");
   await make("alum", "ALUMNI");
   const cohort = async (endsOn: string | null) => {
-    const { id } = await db.cohort.create({ data: { name: `close ${RUN}`, slug: `close-${randomUUID()}`, season: "SPRING", year: 2093, endsOn: endsOn ? new Date(endsOn) : null } });
+    const { id } = await db.cohort.create({ data: { name: `close ${RUN}`, ...twoSemesters(`close-${randomUUID()}`), endsOn: endsOn ? new Date(endsOn) : null } });
     cohorts.push(id);
     return id;
   };
@@ -72,10 +73,10 @@ beforeEach(async () => {
   await db.cohortMembership.createMany({ data: ["ana", "ben", "both", "gone", "alum"].map((name) => ({ userId: ids[name]!, cohortId, role: "FELLOW" as const })) });
   await db.cohortMembership.create({ data: { userId: ids.both!, cohortId: other, role: "FELLOW" } });
   await db.cohortMembership.update({ where: { userId_cohortId: { userId: ids.gone!, cohortId } }, data: { droppedAt: now } });
-  ({ id: teamId } = await db.team.create({ data: { cohortId, track: "WEB_DEV", name: "Owls" }, select: { id: true } }));
+  ({ id: teamId } = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: "Owls" }, select: { id: true } }));
   const key = async (name: string, holder: string, more: { is?: "paused" | "off"; team?: boolean; kind?: "CODE" } = {}) => {
     state.set(keyId(name), more.is ?? "active");
-    await db.routerKey.create({ data: { routerId: keyId(name), kind: more.kind ?? "MODELS", userId: ids[holder]!, teamId: more.team ? teamId : null } });
+    await db.routerKey.create({ data: { routerId: keyId(name), kind: more.kind ?? "MODELS", ...(more.team ? { teamId, environment: "PRODUCTION" as const } : { userId: ids[holder]! }) } });
   };
   await key("code", "ana", { kind: "CODE" });
   await key("team", "ana", { team: true });
@@ -83,7 +84,6 @@ beforeEach(async () => {
   await key("ben", "ben");
   await key("both", "both");
   await key("gone", "gone");
-  // In the name of someone who isn't in the cohort anymore.
   await key("hosted", "gone", { team: true });
   await key("alum", "alum");
 });
@@ -117,7 +117,7 @@ describe("finishing a cohort", () => {
   });
 
   it("doesn't pause a key that became a team's since the page was opened", async () => {
-    await linkKey(db, { actorId: ids.admin!, routerId: keyId("ben"), kind: "MODELS", userId: ids.ben!, teamId });
+    await linkKey(db, { actorId: ids.admin!, routerId: keyId("ben"), kind: "MODELS", userId: null, team: { id: teamId, environment: "STAGING" } });
     expect(await finish(["ana", "ben"], ["code", "ben", "alum"])).toEqual({ ok: true, keys: 2 });
     expect(states("ben")).toEqual(["active"]);
   });
@@ -146,6 +146,13 @@ describe("finishing a cohort", () => {
     expect(await finish(["ana"], ["code", "alum"], {}, "web")).toMatchObject({ ok: false, status: 403 });
     expect(fetcher).not.toHaveBeenCalled();
   });
+});
+
+it("asks for the words, with this cohort's own name", async () => {
+  for (const words of ["", "close cohort", "close cohort c11", `close ${RUN}`]) expect(await finish(["ana", "ben"], ["code", "ben", "alum"], {}, "manager", words)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining(`Type "close cohort close ${RUN.toLowerCase()}" first.`) });
+  expect(states("code", "ben", "alum")).toEqual(["active", "active", "active"]);
+  expect(await accountRoles("ana")).toEqual(["FELLOW"]);
+  expect(await finish(["ana", "ben"], ["code", "ben", "alum"], {}, "manager", `  Close COHORT close ${RUN} `)).toMatchObject({ ok: true });
 });
 
 describe("opening it again", () => {

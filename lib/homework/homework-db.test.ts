@@ -19,6 +19,7 @@ import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
 import { saveSections, sectionsSchema } from "./sections";
 import { readStaffNotes } from "./staff-notes";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -53,7 +54,7 @@ async function viewer(name: string): Promise<HomeworkViewer> {
 }
 
 beforeAll(async () => {
-  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
   actorId = (await db.user.create({ data: { name: "Publisher", role: "FELLOW", email: `${login("publisher")}@ctp-test.example`, emailVerified: true } })).id;
   const folders = readProblemFolders(join(root, "examples/homework")).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files }));
   const parsed = parseProblems(folders);
@@ -74,13 +75,14 @@ describe("sections and access", () => {
   it("connects people to the section they were added to, and gives nobody else anything", async () => {
     expect(await saveSections(db, sections([{ github: login("tue"), role: "FELLOW" }, { github: login("ta"), role: "TA" }]))).toMatchObject({ ok: true });
     const [tue, fri, ta, teacher, stranger] = await Promise.all(["tue", "fri", "ta", "teacher", "stranger"].map(viewer));
-    const tuesday = { id: tue!.places[0]!.sectionId, cohortId };
-    const friday = { id: fri!.places[0]!.sectionId, cohortId };
-    const work = { authorClosed: false, userId: tue!.userId, cohortId, sectionId: null, authorSections: [tuesday] };
+    const { semesterId } = inSemester(cohortId);
+    const tuesday = { id: tue!.places[0]!.sectionId, semesterId };
+    const friday = { id: fri!.places[0]!.sectionId, semesterId };
+    const work = { authorClosed: false, userId: tue!.userId, semesterId, sectionId: null, authorSections: [tuesday] };
 
     expect([tue, fri, ta, teacher, stranger].map((who) => canReadSubmission(who!, work))).toEqual([true, false, true, true, false]);
-    // The author is in this section too, and the homework is from another cohort.
-    expect(canReadSubmission(ta!, { ...work, cohortId: "another-cohort" })).toBe(false);
+    // The author is in this section too, and the homework is from the other semester.
+    expect(canReadSubmission(ta!, { ...work, semesterId: inSemester(cohortId, "FALL").semesterId })).toBe(false);
     // Homework for the other section only, by someone who moved to this one.
     expect([ta, teacher].map((who) => canReadSubmission(who!, { ...work, sectionId: friday.id }))).toEqual([false, true]);
     // Homework for this section only, by someone who moved to the other one, or left.
@@ -91,7 +93,7 @@ describe("sections and access", () => {
     expect([canReviewSection(teacher!, tuesday), canReviewSection(teacher!, friday)]).toEqual([true, true]);
     const slugs = async (who: HomeworkViewer) => (await reviewSections(db, who)).map(({ slug }) => slug);
     expect(await Promise.all([tue, ta, teacher, stranger].map((who) => slugs(who!)))).toEqual([[], ["tuesday"], ["friday", "tuesday"], []]);
-    expect([tue, ta, teacher, stranger].map((who) => canPublish(who!, cohortId))).toEqual([false, false, true, false]);
+    expect([tue, ta, teacher, stranger].map((who) => canPublish(who!, semesterId))).toEqual([false, false, true, false]);
     expect(canPublish(teacher!, "another-cohort")).toBe(false);
     expect(stranger!.places).toEqual([]);
   });
@@ -221,7 +223,7 @@ describe("importing and publishing", () => {
     expect(await importProblems(db, moved)).toEqual({ ok: false, errors: [expect.stringContaining("already published")] });
     // Drawings that fellows already made have to stay readable.
     expect(await importProblems(db, [{ ...problems.find(({ slug }) => slug === "longest-name")!, diagrams: "TABLES" }])).toEqual({ ok: false, errors: [expect.stringContaining("drawn with")] });
-    expect(await importProblems(db, [{ ...problems[0]!, cohortSlug: "nowhere" }])).toEqual({ ok: false, errors: ["There's no cohort called nowhere."] });
+    expect(await importProblems(db, [{ ...problems[0]!, semesterSlug: "nowhere" }])).toEqual({ ok: false, errors: ["There's no semester called nowhere."] });
     expect(await db.homeworkVersion.count({ where: { item: { cohortId } } })).toBe(before);
   });
 

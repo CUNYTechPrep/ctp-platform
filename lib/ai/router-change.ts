@@ -9,8 +9,8 @@ import { backendName, type Fit } from "./backends";
 import type { Router } from "./create-router-key";
 import { writeAudit } from "../admin/write-audit";
 
-export type Refused = { ok: false; status: 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true };
-export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[] } | Refused;
+export type Refused = { ok: false; status: 403 | 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true };
+export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[]; /** Whose keys don't use the backend anymore, after a new owner. */ stops?: string[] } | Refused;
 
 /** The list of keys is the address in the settings, and the rest is next to it. */
 export const nextToKeys = (router: Router | null, name: "limits" | "backends" | "usage") => (router && /\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, `/${name}`) : null);

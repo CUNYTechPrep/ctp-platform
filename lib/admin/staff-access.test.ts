@@ -31,10 +31,14 @@ describe("an Admin who is web dev staff and not data science staff", () => {
   });
   it("can't touch a data science fellow", () => {
     expect(can(me, "data_science.fellows")).toBe(false);
-    expect(canLookAfter(me, ["DATA_SCIENCE"])).toBe(false);
-    expect(canLookAfter(me, ["WEB_DEV", "DATA_SCIENCE"])).toBe(false);
-    expect(canLookAfter(me, ["WEB_DEV"])).toBe(true);
+    expect(canLookAfter(me, [["DATA_SCIENCE"]])).toBe(false);
+    expect(canLookAfter(me, [["WEB_DEV"], ["DATA_SCIENCE"]])).toBe(false);
+    // Data science now, and web dev in the semester that comes next.
+    expect(canLookAfter(me, [["DATA_SCIENCE", "WEB_DEV"]])).toBe(true);
+    expect(canLookAfter(me, [[], ["DATA_SCIENCE"]])).toBe(false);
+    expect(canLookAfter(me, [["WEB_DEV"]])).toBe(true);
     expect(canLookAfter(me, [])).toBe(true);
+    expect(canLookAfter(me, [[]])).toBe(true);
   });
   it("can't give themselves data science, in a role or as one permission", () => {
     expect(change(me, me, has("ADMIN", "WEB_DEV", "DATA_SCIENCE"), { isSelf: true })).toBe(NEEDS_SOMEONE_ELSE);

@@ -12,6 +12,7 @@ import type { Role } from "../roles";
 import { changeRoles, loadWho } from "./roles";
 import { badgeRefusal, keyRefusal, NOT_THEIRS, OTHER_TRACK, routerKeyRefusal } from "./scope";
 import { changeStaffAccess } from "./staff-service";
+import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -24,7 +25,7 @@ const has = (...staffRoles: StaffRole[]): StaffAccess => ({ staffRoles, extraPer
 const make = async (name: string, role: Role, more: { staffRoles?: StaffRole[]; tracks?: (TrackName | null | undefined)[] } = {}) => {
   const { staffRoles = [], tracks = [] } = more;
   ids[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `staff-${name}-${RUN}@ctp-test.example`, role, emailVerified: true, ...(role === "STAFF" ? { staffAccess: { create: { staffRoles } } } : {}) } })).id;
-  for (const [index, track] of tracks.entries()) if (track !== undefined) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId: ids[`cohort${index}`]!, role: "FELLOW", track } });
+  for (const [index, track] of tracks.entries()) if (track !== undefined) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId: ids[`cohort${index}`]!, role: "FELLOW", ...withTracks(ids[`cohort${index}`]!, { SPRING: track }) } });
 };
 const access = async (name: string) => storedAccess((await db.staffAccess.findUnique({ where: { userId: ids[name]! } })));
 const change = (actor: string, name: string, from: StaffAccess, to: StaffAccess) => changeStaffAccess(db, { actorId: ids[actor]!, userId: ids[name]!, from, to });
@@ -32,7 +33,7 @@ const who = async (name: string): Promise<Who> => (await loadWho(db, ids[name]!)
 
 beforeAll(async () => {
   // The first one is over.
-  for (const index of [0, 1, 2]) ids[`cohort${index}`] = (await db.cohort.create({ data: { name: `Staff ${RUN} ${index}`, slug: `staff-${RUN}-${index}`, season: "SPRING", year: 2020 + index, endsOn: index === 0 ? new Date("2020-06-01") : null } })).id;
+  for (const index of [0, 1, 2]) ids[`cohort${index}`] = (await db.cohort.create({ data: { name: `Staff ${RUN} ${index}`, ...twoSemesters(`staff-${RUN}-${index}`), endsOn: index === 0 ? new Date("2020-06-01") : null } })).id;
   await make("me", "STAFF", { staffRoles: ["ADMIN", "WEB_DEV"] });
   await make("ds", "STAFF", { staffRoles: ["DATA_SCIENCE"] });
   await make("new", "STAFF");

@@ -52,7 +52,8 @@ export async function writeRoles(tx: Tx, { actorId, source, changes }: { actorId
   for (const [key, ids] of groups) await tx.user.updateMany({ where: { id: { in: ids } }, data: JSON.parse(key) as ReturnType<typeof storedRoles> });
   await tx.session.deleteMany({ where: { userId: { in: changes.filter(({ from, to }) => signsOut(from, to)).map(({ userId }) => userId) } } });
   const noPartners = changes.filter(({ to }) => !to.includes("EPL_PARTNER")).map(({ userId }) => userId);
-  await endOwners(tx, actorId, { userId: { in: noPartners } });
+  await endOwners(tx, actorId, { userId: { in: noPartners }, kind: "PARTNER" });
+  await endOwners(tx, actorId, { userId: { in: changes.filter(({ to }) => !to.includes("STAFF")).map(({ userId }) => userId) }, kind: "STAFF" });
   await endPartnerCohorts(tx, actorId, noPartners);
   await writeAudits(tx, changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source } })));
 }

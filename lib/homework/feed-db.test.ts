@@ -15,6 +15,7 @@ import { loadAgentLogs } from "./load-agent-logs";
 import { loadProblem } from "./fellow";
 import { loadReviewedWork } from "./review";
 import { saveSections, sectionsSchema } from "./sections";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -49,7 +50,7 @@ const submit = async (slug: string, at: Date, status: "SUBMITTED" | "DRAFT" = "S
 const ask = (slug: string, status: ExcuseStatus, askedAt: Date, decidedAt: Date | null = null) => db.excuseRequest.create({ data: { userId: ids.ana!, itemId: items[slug]!.id, status, reason: "A private reason", askedAt, decidedAt } });
 
 beforeAll(async () => {
-  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2099 } })).id;
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
   const member = (name: string, role: "FELLOW" | "TA" | "INSTRUCTOR") => ({ github: `${name}-${RUN}`, role });
   await saveSections(
     db,
@@ -67,7 +68,7 @@ beforeAll(async () => {
   }
   const add = async (slug: string, position: number, kind: HomeworkKind, section: string | null = null) => {
     const item = await db.homeworkItem.create({
-      data: { cohortId, sectionId: section && (await sectionId(section)), week: 1, position, slug, kind, sheetHeading: slug, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: day(1) } } },
+      data: { ...inSemester(cohortId), sectionId: section && (await sectionId(section)), week: 1, position, slug, kind, sheetHeading: slug, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: day(1) } } },
       include: { versions: true },
     });
     items[slug] = { id: item.id, versionId: item.versions[0]!.id };
@@ -160,7 +161,7 @@ describe("what's still to do", () => {
   });
 
   it("starts with what's due first, and ends with what has no date", async () => {
-    const later = await db.homeworkItem.create({ data: { cohortId, week: 2, position: 1, slug: "later", kind: "CODE", sheetHeading: "later", versions: { create: { number: 1, title: "later", prompt: "Say it", contentHash: "later", publishedAt: day(1) } } } });
+    const later = await db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 2, position: 1, slug: "later", kind: "CODE", sheetHeading: "later", versions: { create: { number: 1, title: "later", prompt: "Say it", contentHash: "later", publishedAt: day(1) } } } });
     try {
       expect((await feed("ana"))!.todo.at(-1)).toMatchObject({ title: "later", state: "not-started", at: null });
     } finally {
@@ -170,7 +171,7 @@ describe("what's still to do", () => {
 
   it("says nothing about homework that isn't open to them", async () => {
     const add = (slug: string, rest: { opensAfterId?: string; interviewPrep?: boolean }, publishedAt: Date | null) =>
-      db.homeworkItem.create({ data: { cohortId, week: 1, position: 9, slug, kind: "CODE", sheetHeading: slug, ...rest, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt } } } });
+      db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 1, position: 9, slug, kind: "CODE", sheetHeading: slug, ...rest, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt } } } });
     const added = [await add("part-2", { opensAfterId: items.code!.id }, day(1)), await add("prep", { interviewPrep: true }, day(1)), await add("draft", {}, null)];
     try {
       for (const reader of ["ana", "teacher"]) expect(await todo(reader)).toEqual(["code: past-due", "design: past-due", "entry: past-due", "other: past-due", "friday-only: past-due"]);
@@ -203,8 +204,8 @@ describe("who gets it", () => {
 
   it("isn't there for a fellow of an earlier cohort who is a TA now", async () => {
     await submit("code", day(3));
-    const next = await db.cohort.create({ data: { name: `feed-next-${RUN}`, slug: `feed-next-${RUN}`, season: "FALL", year: 2099 } });
-    await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `ana-${RUN}`, userId: ids.ana!, role: "TA" } } } });
+    const next = await db.cohort.create({ data: { name: `feed-next-${RUN}`, ...twoSemesters(`feed-next-${RUN}`) } });
+    await db.section.create({ data: { ...inSemester(next.id), name: "Friday", slug: "friday", members: { create: { githubLogin: `ana-${RUN}`, userId: ids.ana!, role: "TA" } } } });
     try {
       for (const reader of ["ana", "teacher"]) expect(await feed(reader)).toBeNull();
     } finally {
@@ -216,8 +217,8 @@ describe("who gets it", () => {
 it("shows someone who was their TA in an earlier cohort only what they can still open", async () => {
   await submit("code", day(3));
   await ask("entry", "ASKED", day(5));
-  const next = await db.cohort.create({ data: { name: `feed-later-${RUN}`, slug: `feed-later-${RUN}`, season: "FALL", year: 2099 } });
-  await db.section.create({ data: { cohortId: next.id, name: "Friday", slug: "friday", members: { create: { githubLogin: `frita-${RUN}`, userId: ids.frita!, role: "TA" } } } });
+  const next = await db.cohort.create({ data: { name: `feed-later-${RUN}`, ...twoSemesters(`feed-later-${RUN}`) } });
+  await db.section.create({ data: { ...inSemester(next.id), name: "Friday", slug: "friday", members: { create: { githubLogin: `frita-${RUN}`, userId: ids.frita!, role: "TA" } } } });
   try {
     expect(await short("frita")).toEqual(["code: turned-in"]);
     expect(await short("teacher")).toEqual(["entry: excuse-asked", "code: turned-in"]);

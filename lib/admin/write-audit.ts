@@ -4,10 +4,14 @@
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { forTracks, keyIn, scopesOf, type Behind } from "./audit-scopes";
+import type { TrackName } from "../permissions";
+import { trackGroups, type PlaceTracks } from "../semesters";
 import { fellowPlaces } from "./scope";
 
 export type AuditWrite = { /** Null or nothing when a script or the platform did it. */ actorId?: string | null; action: string; targetType: string; targetId: string; metadata?: Prisma.InputJsonValue };
 type Tx = Db | Prisma.TransactionClient;
+/** Null for a place without a track. */
+const tracksAt = (places: readonly PlaceTracks[], now: Date) => trackGroups(places, now).flatMap((group): readonly (TrackName | null)[] => (group.length > 0 ? group : [null]));
 
 /** With `also` for what can't be found anymore when it's written, like the tracks of someone who just left them. */
 export async function writeAudits(tx: Tx, entries: readonly AuditWrite[], also: readonly string[] = []): Promise<{ id: string }[]> {
@@ -22,22 +26,27 @@ export async function writeAudit(tx: Tx, entry: AuditWrite, also?: readonly stri
 
 /** What entries about this fellow are about now. For an entry that's written after they left their cohorts. */
 export async function fellowScopes(tx: Tx, userId: string): Promise<string[]> {
-  const user = await tx.user.findUnique({ where: { id: userId }, select: { cohortMemberships: fellowPlaces(new Date()) } });
-  return forTracks((user?.cohortMemberships ?? []).map(({ track }) => track));
+  const now = new Date();
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { cohortMemberships: fellowPlaces(now) } });
+  return forTracks(tracksAt(user?.cohortMemberships ?? [], now));
 }
 
 async function lookUp(tx: Tx, entries: readonly AuditWrite[]): Promise<Behind> {
+  const now = new Date();
   const targets = (type: string) => entries.filter(({ targetType }) => targetType === type).map(({ targetId }) => targetId);
   const keyIds = [...new Set(entries.flatMap((entry) => keyIn(entry) ?? []))];
   const invited = [...new Set(targets("invitation"))];
   const holders = keyIds.length > 0 ? await tx.routerKey.findMany({ where: { routerId: { in: keyIds } }, select: { routerId: true, userId: true, team: { select: { track: true } } } }) : [];
   const accounts = keyIds.length > 0 ? await tx.backendKey.findMany({ where: { routerId: { in: keyIds }, removedAt: null }, select: { routerId: true, backend: true } }) : [];
   const invitations = invited.length > 0 ? await tx.invitation.findMany({ where: { id: { in: invited } }, select: { id: true, cohortId: true, role: true } }) : [];
-  const people = [...new Set([...targets("user"), ...holders.map(({ userId }) => userId)])];
-  const fellows = people.length > 0 ? await tx.user.findMany({ where: { id: { in: people } }, select: { id: true, cohortMemberships: fellowPlaces(new Date()) } }) : [];
+  const owners = targets("team");
+  const teams = owners.length > 0 ? await tx.team.findMany({ where: { id: { in: owners } }, select: { id: true, track: true } }) : [];
+  const people = [...new Set([...targets("user"), ...holders.flatMap(({ userId }) => userId ?? [])])];
+  const fellows = people.length > 0 ? await tx.user.findMany({ where: { id: { in: people } }, select: { id: true, cohortMemberships: fellowPlaces(now) } }) : [];
   return {
-    fellows: new Map(fellows.map(({ id, cohortMemberships }) => [id, cohortMemberships.map(({ track }) => track)])),
+    fellows: new Map(fellows.map(({ id, cohortMemberships }) => [id, tracksAt(cohortMemberships, now)])),
     keys: new Map(keyIds.map((id) => [id, { userId: holders.find(({ routerId }) => routerId === id)?.userId ?? null, team: holders.find(({ routerId }) => routerId === id)?.team?.track ?? null, accounts: accounts.filter(({ routerId }) => routerId === id).map(({ backend }) => backend) }])),
+    teams: new Map(teams.map(({ id, track }) => [id, track])),
     invitations: new Map(invitations.map(({ id, cohortId, role }) => [id, { cohortId, fellow: role === "FELLOW" }])),
   };
 }

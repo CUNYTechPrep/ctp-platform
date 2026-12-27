@@ -26,6 +26,7 @@ import { readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import { saveSections, sectionsSchema } from "./sections";
 import { turnIn } from "./turn-in";
+import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework integration tests (see .env)");
@@ -62,12 +63,12 @@ const weeks = (name: string) => loadWeeks(db, people[name]!.place, people[name]!
 const problem = (name: string, slug: string, week = 2) => loadProblem(db, people[name]!.place, people[name]!.id, week, slug);
 const viewerOf = async (name: string) => loadHomeworkViewer(db, await db.user.findUniqueOrThrow({ where: { email: `${name}-${RUN}@ctp-test.example` } }));
 const grid = async (week: number | null, now = NOW) => {
-  const section = await db.section.findFirstOrThrow({ where: { cohortId, slug: "friday" }, select: { id: true, name: true, slug: true, cohortId: true } });
+  const section = await db.section.findFirstOrThrow({ where: { cohortId, slug: "friday" }, select: { id: true, name: true, slug: true, cohortId: true, semesterId: true } });
   return loadSectionGrid(db, section, week, now);
 };
 
 beforeAll(async () => {
-  cohortId = (await db.cohort.create({ data: { name: COHORT, slug: COHORT, season: "SPRING", year: 2098 } })).id;
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
   const fellow = (name: string, interviewPrep?: boolean) => ({ github: `${name}-${RUN}`, role: "FELLOW", interviewPrep });
   const sections = [
     { name: "Friday", slug: "friday", classes: CLASSES, members: [fellow("ana", true), fellow("bo", true), fellow("dee"), fellow("eli", true), { github: `ta-${RUN}`, role: "TA" }] },
@@ -241,7 +242,7 @@ describe("importing the two parts", () => {
 
   it("publishes Part 1 first, and tells the instructor what waits for what", async () => {
     expect(await publishVersion(db, await versionId("b"), null)).toBe("opens-after");
-    expect((await loadManagedItems(db, [cohortId])).find(({ title }) => title === "b")).toMatchObject({ opensAfter: "a", interviewPrep: true });
+    expect((await loadManagedItems(db, [inSemester(cohortId).semesterId])).find(({ title }) => title === "b")).toMatchObject({ opensAfter: "a", interviewPrep: true });
     expect(await loadVersionPreview(db, await viewerOf("teacher"), await versionId("b"))).toMatchObject({ opensAfter: "a", interviewPrep: true });
     expect(await publishVersion(db, await versionId("a"), null)).toBe("published");
     expect(await publishVersion(db, await versionId("b"), null)).toBe("published");

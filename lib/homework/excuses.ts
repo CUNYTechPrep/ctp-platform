@@ -51,11 +51,11 @@ export async function settleExcuse(tx: Pick<Db, "excuseRequest">, { userId, item
 export async function answerExcuse(db: Db, viewer: HomeworkViewer, id: string, { approve, askedAt }: { approve: boolean; askedAt: Date }, now: Date): Promise<"answered" | "changed" | "missing"> {
   const request = await db.excuseRequest.findUnique({
     where: { id },
-    select: { userId: true, itemId: true, item: { select: { cohortId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, cohortId: true } } } } } } },
+    select: { userId: true, itemId: true, item: { select: { semesterId: true, sectionId: true } }, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, semesterId: true } } } } } } },
   });
   if (!request || request.userId === viewer.userId || request.user.status === "CLOSED") return "missing";
   const { item, user } = request;
-  if (!canReadSubmission(viewer, { userId: request.userId, authorClosed: false, cohortId: item.cohortId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
+  if (!canReadSubmission(viewer, { userId: request.userId, authorClosed: false, semesterId: item.semesterId, sectionId: item.sectionId, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
   return db.$transaction(async (tx) => {
     // Two people can answer at once. The second waits here, and then its record says what the first did.
     await tx.$queryRaw`SELECT id FROM excuse_requests WHERE id = ${id} FOR UPDATE`;

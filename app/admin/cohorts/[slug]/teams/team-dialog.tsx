@@ -4,22 +4,24 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
+import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
-import { teamSchema } from "@/lib/teams/teams";
+import { PARTNER_SEES, teamSchema } from "@/lib/teams/teams";
 
 import { sendTeamChange } from "../../send";
 
 const NO_SECTION = "none";
-type Values = { name: string; track: TrackName | ""; sectionId: string; project: string; projectUrl: string };
-const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "" });
+type Values = { name: string; track: TrackName | ""; sectionId: string; project: string; projectUrl: string; repoUrl: string; partners: string[] };
+const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
 
-/** Adds a team, or with one changes its name, section and project. */
-export function TeamDialog({ page: { cohort, sections, mine }, team }: { page: TeamsPage; team: TeamRow | null }) {
+/** Adds a team, or with one changes it. */
+export function TeamDialog({ page: { cohort, term, sections, mine, partners }, team }: { page: TeamsPage; team: TeamRow | null }) {
   const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -30,7 +32,7 @@ export function TeamDialog({ page: { cohort, sections, mine }, team }: { page: T
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const parsed = teamSchema.safeParse({ ...values, projectUrl: values.projectUrl.trim(), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id });
+    const parsed = teamSchema.safeParse({ ...values, projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term });
     if (!parsed.success) return setProblems(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse()));
     setProblems({});
     setBusy(true);
@@ -66,7 +68,7 @@ export function TeamDialog({ page: { cohort, sections, mine }, team }: { page: T
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{team ? `Edit ${team.name}` : "Add a team"}</DialogTitle>
-          <DialogDescription>{team ? "Its fellows see this on their dashboard." : "You add its fellows after this. Its track can't be changed later."}</DialogDescription>
+          <DialogDescription>{team ? "Its fellows see this on their dashboard." : `It's for ${TERM_LABELS[term].toLowerCase()}. You add its fellows after this. Its track can't be changed later.`}</DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={(event) => void save(event)} className="grid gap-4">
           {field("name", "Name", (props) => <Input {...props} value={values.name} onChange={(event) => set({ name: event.target.value })} />)}
@@ -88,6 +90,21 @@ export function TeamDialog({ page: { cohort, sections, mine }, team }: { page: T
           ))}
           {field("project", "Project, in a few words", (props) => <Input {...props} value={values.project} onChange={(event) => set({ project: event.target.value })} />)}
           {field("projectUrl", "Link to the project, if there is one", (props) => <Input {...props} type="url" placeholder="https://" value={values.projectUrl} onChange={(event) => set({ projectUrl: event.target.value })} />)}
+          <div className="grid gap-2">
+            {field("repoUrl", "GitHub repo, if there is one", (props) => <Input {...props} type="url" placeholder="https://github.com/owner/name" value={values.repoUrl} onChange={(event) => set({ repoUrl: event.target.value })} />)}
+            <p className="text-sm text-muted-foreground">A private repo stays private. Only people GitHub lets in can open it.</p>
+          </div>
+          <fieldset className="grid gap-2" aria-describedby={`${id}-sees`} disabled={busy}>
+            <legend className="mb-2 text-sm font-medium">EPL partners who see it</legend>
+            {partners.map((partner) => (
+              <div key={partner.id} className="flex items-center gap-2">
+                <Checkbox id={`${id}-${partner.id}`} checked={values.partners.includes(partner.id)} onCheckedChange={(on) => set({ partners: on === true ? [...values.partners, partner.id] : values.partners.filter((one) => one !== partner.id) })} />
+                <Label htmlFor={`${id}-${partner.id}`} className="font-normal">{partner.name}</Label>
+              </div>
+            ))}
+            <p id={`${id}-sees`} className="text-sm text-muted-foreground">{partners.length === 0 ? "No EPL partner works with this cohort. Someone who manages cohorts adds them on the cohort's page." : `They see ${PARTNER_SEES}, until the cohort is over. No homework, AI use, emails or private profiles. It doesn't change who owns a key or a backend.`}</p>
+            {problems.partners && <p className="text-sm text-destructive">{problems.partners}</p>}
+          </fieldset>
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button>

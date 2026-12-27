@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { daysInWords, WHEN_LABELS } from "@/lib/cohorts/cohorts";
 import type { CohortRow } from "@/lib/cohorts/service";
 import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
+import { TERM_LABELS } from "@/lib/semesters";
 
 import { CohortDialog } from "./cohort-dialog";
 
@@ -17,7 +18,7 @@ export function CohortsView({ cohorts, manages }: { cohorts: CohortRow[]; /** Ma
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Cohorts"
-        description="When each cohort runs, and who is in it."
+        description="When each cohort runs, and who is in it. The tracks are the ones of the semester that's running."
         actions={
           <>
             {manages && <CohortDialog cohort={null} />}
@@ -51,7 +52,7 @@ export function CohortsView({ cohorts, manages }: { cohorts: CohortRow[]; /** Ma
                     <p className="text-sm whitespace-nowrap text-muted-foreground">{daysInWords(cohort.startsOn, cohort.endsOn)}</p>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={cohort.when === "now" ? "secondary" : "outline"}>{WHEN_LABELS[cohort.when]}</Badge>
+                    <Badge variant={cohort.when === "now" ? "secondary" : "outline"}>{cohort.when === "now" ? `${WHEN_LABELS.now}, ${TERM_LABELS[cohort.term].toLowerCase()}` : WHEN_LABELS[cohort.when]}</Badge>
                   </TableCell>
                   {TRACKS.map((track) => (
                     <TableCell key={track} className="text-right tabular-nums">{cohort.tracks[track]}</TableCell>

@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 
 import { ClosedAccountView } from "../../app/admin/people/closed/[id]/closed-account-view";
 
-const cohort = "Spring 2027";
+const cohort = "C12";
 
 const meta = {
   title: "Pages/Closed account",
@@ -25,6 +25,7 @@ const meta = {
         { itemId: "three", week: 2, position: 1, cohort, title: "Library hold", progress: "excused", submittedAt: null, submissionId: null },
         { itemId: "four", week: 2, position: 2, cohort, title: "Vet office", progress: "not-excused", submittedAt: null, submissionId: null },
       ],
+      voice: [],
       tokens: [{ itemId: "one", week: 1, title: "The longest name", used: { requests: 3, tokensIn: 4200, tokensOut: 600, tokensCached: null, tokensStored: null, cachedOf: 0, people: 1 }, features: { HINTS: 1800, INTERVIEWER: 3000 } }],
     },
   },

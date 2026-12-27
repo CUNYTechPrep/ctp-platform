@@ -4,7 +4,7 @@ import type { SectionRole } from "../../generated/prisma/enums";
 import { ROLES } from "../roles";
 import { inProgram } from "./access";
 
-const place = (role: SectionRole) => ({ places: [{ role, sectionId: "s", sectionName: "Friday", sectionSlug: "friday", cohortId: "c" }] });
+const place = (role: SectionRole) => ({ places: [{ role, sectionId: "s", sectionName: "Friday", sectionSlug: "friday", cohortId: "c", semesterId: "c" }] });
 
 it("counts fellows and staff as in the program, and nobody else by their account alone", () => {
   expect(ROLES.filter((role) => inProgram([role], null))).toEqual(["FELLOW", "STAFF"]);
