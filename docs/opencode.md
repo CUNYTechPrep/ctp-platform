@@ -31,10 +31,12 @@ OpenCode also reads a folder `.opencode/`, and runs the plugins in it. This repo
 ## What it asks
 
 - Every command, apart from `git status`, `git diff`, `git diff --staged`, `git log --oneline -20`, `pnpm typecheck` and `pnpm lint`. So it asks before it runs tests, installs, pushes, deploys or deletes
+- Every search through the files. OpenCode can't leave a file out of a search, so look at where it wants to search: not in `.env` or `.dev.vars`
+- Opening a web page, and running a small program of its own that can do that
 - Files outside the repo
 - Changes to `package.json`, OpenCode's own settings (`opencode.json` and `.opencode/`), Git's own files, the settings of the linter, and the files with your secrets
 
-It doesn't open `.env` or `.dev.vars`. A command that you allow can still read them, so look at what it wants to run. Sharing a conversation on the web is off.
+It doesn't open `.env` or `.dev.vars`. A command or a search that you allow can still read them, so look at what it wants to do. Don't start it with `--auto`: then it doesn't ask. Sharing a conversation on the web is off.
 
 ## Limits
 
