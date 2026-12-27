@@ -177,8 +177,11 @@ hint button's place when a problem has `interviewer: true`.
   (`lib/homework/reply-rules.ts`). One more try, and then a written line.
 - **I'm stuck** gives the four hints, in order. The next one opens after a change,
   or after they say what they tried.
-- **I'm done** brings the closing note in, and two closing questions. It doesn't
-  turn anything in.
+- **I'm done** brings the closing note in, and two closing questions. One press is enough: their
+  answer to the first brings the second, which starts from what they said and is about the other of
+  cost and what breaks it. When they ask something instead, it answers and asks the first one again.
+  Haiku says which of the two it was (`answered`), and a reply that doesn't go with it is asked for once more.
+  When they can't type, one press gives both written questions. It doesn't turn anything in.
 - After both, the button gives **feedback** (`lib/homework/write-feedback.ts`), up
   to three times: one thing to keep and one to look at again, for their work and for
   how they talked it through. Each quotes the fellow, and the quote has to be there
@@ -186,8 +189,8 @@ hint button's place when a problem has `interviewer: true`.
   about their language or how sure they sound. How many tests pass comes from their
   last run in the browser. With fewer than two real messages it says there's too
   little to go by. When Haiku is out, they get questions to ask themselves.
-- The page says that nobody is graded by AI, and that none of this has any bearing
-  on the FE ladder.
+- The note under the feedback says that AI wrote it and can be wrong, that it's no grade and has no bearing
+  on the FE ladder, and that nobody else sees it unless they share it (`feedbackNote`). It goes with the downloaded file too.
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Feedback has a
   limit of its own, three for a problem, so Haiku still writes it past the other two. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages, and feedback is the questions to ask themselves.
