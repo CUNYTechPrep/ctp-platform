@@ -204,7 +204,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   const unfinished = own?.finish ? await own.finish(made.id).then((not) => not ?? stillTheirs(own)).catch(() => NO_LIMITS) : null;
   if (unfinished) {
     const off = (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher).catch(() => null))?.ok === true;
-    if (!off) console.error("router keys: a new key without its limits couldn't be turned off");
+    if (!off) logError("router keys: a new key without its limits couldn't be turned off");
     return { ...unfinished, message: off ? unfinished.message : `${unfinished.message} We couldn't turn it off either. Turn it off in your list, or tell staff when it isn't there.` };
   }
   if (sharesWith && linked) await sameBackend(db, made.id, sharesWith);
