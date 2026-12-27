@@ -1,0 +1,63 @@
+name: Scratch
+on:
+  push:
+    branches: [scratch/scorecard-live-check]
+permissions:
+  contents: read
+jobs:
+  look:
+    name: Compare the code
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      reports: ${{ steps.look.outputs.reports }}
+    steps:
+      - name: Check out main, with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up pnpm (version from package.json)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install main's packages, for TypeScript
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Compare
+        id: look
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PULL: 187
+          SHA: ''
+        run: node scripts/protected-code/look.mjs
+
+  migrations:
+    name: Migration rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out with history (to compare with the base branch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: No edits to applied migrations, new ones in order
+        env:
+          BASE: main
+        run: node scripts/check-migrations.mjs "origin/$BASE"
