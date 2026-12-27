@@ -37,7 +37,7 @@ export async function pauseKeys(db: Db, router: Router | null, { actorId, keys, 
     const failed = some.find(({ result }) => !result.ok && (result.status !== 409 || result.platform || result.over));
     if (failed && !failed.result.ok) {
       const { routerId, result } = failed;
-      const why = result.status === 404 ? `The classroom router doesn't have key ${routerId}. If it was deleted there, take it off them on the Keys page, under Tokens. Then try again.` : `The classroom router didn't confirm that key ${routerId} is paused. Try again in a minute.`;
+      const why = result.status === 404 ? `The classroom router doesn't have key ${routerId}. If it was deleted there, take it off them on the Keys page, under AI. Then try again.` : `The classroom router didn't confirm that key ${routerId} is paused. Try again in a minute.`;
       return { ok: false, why, done };
     }
   }
