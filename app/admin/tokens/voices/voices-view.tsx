@@ -57,7 +57,7 @@ export function VoicesView({ use, account }: { use: RouterVoices; account: Accou
               <div className="flex flex-wrap items-center gap-2">
                 {theirs?.sample && <Sample url={theirs.sample} name={voice.name} />}
                 {!usual && (
-                  <Change now={now} next={{ ...now, default: voice.name }} onSaved={saved} button="Make default" label={`Make ${voice.name} the default`} title={`Make ${voice.name} the default?`} done={`${voice.name} is the default`}>
+                  <Change now={now} next={{ ...now, default: voice.name }} onSaved={saved} button="Make default" label={`Make default: ${voice.name}`} title={`Make ${voice.name} the default?`} done={`${voice.name} is the default`}>
                     Apps that name no voice will speak with this one, in place of {now.default}.
                   </Change>
                 )}

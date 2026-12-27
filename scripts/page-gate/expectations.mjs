@@ -563,6 +563,13 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    // The gate sends no body, so no voice changes.
+    route: "/api/admin/router-voices",
+    method: "PUT",
+    path: "/api/admin/router-voices",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/backend-owners",
     method: "PUT",
     path: "/api/admin/backend-owners",

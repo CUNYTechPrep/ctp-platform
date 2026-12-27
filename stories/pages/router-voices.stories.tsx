@@ -34,7 +34,7 @@ export const Voices: Story = {
       await expect(canvas.queryByRole("button", { name: "Listen to deep" })).toBeNull();
       await userEvent.click(canvas.getByRole("button", { name: "Remove deep" }));
       const dialog = within(await body.findByRole("dialog", { name: "Remove deep?" }));
-      await expect(dialog.getByText(/Apps that ask for deep stop speaking/)).toBeVisible();
+      await waitFor(() => expect(dialog.getByText(/Apps that ask for deep stop speaking/)).toBeVisible());
       await expect(dialog.getByRole("button", { name: "Remove" })).toBeDisabled();
       await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "Too slow");
       await userEvent.click(dialog.getByRole("button", { name: "Remove" }));
@@ -55,10 +55,10 @@ export const Add: Story = {
     try {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Add voice" }));
       const dialog = within(await body.findByRole("dialog", { name: "Add a voice" }));
-      await expect(dialog.getByText("The first 8 of 10. Type part of a name to find more.")).toBeVisible();
+      await waitFor(() => expect(dialog.getByText("The first 8 of 10. Type part of a name to find more.")).toBeVisible());
       await userEvent.type(dialog.getByRole("textbox", { name: "Find a voice" }), "bold");
       // Their names are only text.
-      await expect(dialog.getByRole("radio", { name: "<b>Bold</b>" })).toBeVisible();
+      await waitFor(() => expect(dialog.getByRole("radio", { name: "<b>Bold</b>" })).toBeVisible());
       await userEvent.clear(dialog.getByRole("textbox", { name: "Find a voice" }));
       await userEvent.type(dialog.getByRole("textbox", { name: "Find a voice" }), "eco");
       await userEvent.click(dialog.getByRole("radio", { name: "Señor Eco" }));
@@ -89,7 +89,7 @@ export const TypeAnId: Story = {
     try {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Add voice" }));
       const dialog = within(await body.findByRole("dialog", { name: "Add a voice" }));
-      await expect(dialog.getByText(/can't list voices/)).toBeVisible();
+      await waitFor(() => expect(dialog.getByText(/can't list voices/)).toBeVisible());
       const id = dialog.getByRole("textbox", { name: "ElevenLabs voice id" });
       await expect(id).toHaveAccessibleDescription(/Nobody checks this id/);
       await userEvent.type(id, "a/b");
