@@ -57,6 +57,9 @@ export const PROBLEMS = {
   "router.new_key.refused": "classroom router: no new key",
   "router.usage.no_answer": "classroom router: no usage, because it didn't answer in time or not in its format",
   "router.usage.refused": "classroom router: no usage",
+  "slack.post.no_answer": "slack: a post didn't get an answer in time, or none that we can read",
+  "slack.post.refused": "slack: a post wasn't taken",
+  "slack.post.too_many": "slack: a team posted as often as it can in an hour",
 } as const;
 
 export type Problem = keyof typeof PROBLEMS;

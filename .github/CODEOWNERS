@@ -64,7 +64,7 @@
 /lib/email/                       @shiftyp
 #   spreads: *
 
-# Slack: the bot goes here, the same way. Nothing's here yet
+# Slack: the bot, which only posts. The same way (docs/slack.md)
 /lib/slack.*                      @shiftyp
 #   spreads: *
 /lib/slack/                       @shiftyp
@@ -156,7 +156,7 @@
 
 # What goes into a log, and what's counted
 /lib/observability/               @shiftyp
-#   open: logError rowId routeName methodName routeTypeName
+#   open: logError rowId routeName methodName routeTypeName slackCode
 
 # How it's built, checked and deployed, with this list and its check. Files at the
 # top of the repo are all in, because a new one can change the build by its name alone
