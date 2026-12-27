@@ -121,7 +121,7 @@ export const PAGES = {
   "/admin/invitations": {
     variants: [
       { name: "invite people", path: "/admin/invitations", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "an old link to the list", path: "/admin/invitations?status=pending", expect: { ...STAFF_ONLY, staff: redirect("/admin/invitations/sent?status=pending") } },
+      { name: "an old link to the list", path: "/admin/invitations?status=pending", expect: { ...STAFF_ONLY, staff: redirect("/admin/invitations/sent") } },
     ],
   },
   "/admin/invitations/sent": {
@@ -206,7 +206,7 @@ export const PAGES = {
       { name: "the account a partner owns", path: "/partner", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
       // It looks the same as an account that doesn't exist.
       { name: "somebody else's account", path: "/partner?account=anthropic:other", matrix: ["desktop-light"], expect: { ...PARTNERS_ONLY, partner: status(404) } },
-      { name: "an old link to the changes", path: "/partner?changes=limits", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/changes?changes=limits") } },
+      { name: "an old link to the changes", path: "/partner?changes=limits", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/changes") } },
     ],
   },
   "/partner/fellows": {
