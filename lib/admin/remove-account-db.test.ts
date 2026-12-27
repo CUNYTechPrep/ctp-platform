@@ -319,7 +319,7 @@ describe("a closed account", () => {
 
   it("is in no list or picker, and has no profile page", async () => {
     expect(await findProfile(db, publicId)).toBeNull();
-    expect((await listDirectory(db, { userId: ids.staff!, roles: ["STAFF"] }, { q: `ana ${RUN}` })).rows).toEqual([]);
+    expect((await listDirectory(db, { userId: ids.staff!, roles: ["STAFF"], dropped: false }, { q: `ana ${RUN}` })).rows).toEqual([]);
     expect((await listBadgeHolders(db, { filters: { q: `ana ${RUN}` }, manager: { ...ADMIN, teaches: [] } })).rows).toEqual([]);
     expect(JSON.stringify(await loadHelpers(db, inSemester(cohortId), ids.ben!))).not.toContain(`ana ${RUN}`);
     expect((await listPeople(db, { q: `ana ${RUN}` })).rows).toEqual([]);

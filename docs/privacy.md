@@ -51,7 +51,8 @@ up to 30 days.
 
 This one is for everyone with an account.
 
-- **They pick who sees it:** everyone, whoever is signed in, or only them and CTP staff. A new one is for whoever is signed in. A profile
+- **They pick who sees it:** everyone, whoever is signed in, or only them and CTP staff. A new one is for whoever is signed in. A
+  fellow who was dropped counts as signed out here. A profile
   someone can't open looks the same as one that doesn't exist ([profiles.md](profiles.md#visibility),
   [your profile](../content/docs/your-account.mdx))
 - **The dashboard is theirs alone.** Anything new that's private goes there, and never on the profile
