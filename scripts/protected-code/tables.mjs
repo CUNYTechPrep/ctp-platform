@@ -3,6 +3,8 @@
 
 export const WRITES = new Set(["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]);
 export const READS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy"]);
+/** The queries that are about one row. What they give back has a method for each table it leads to, like `.findUnique({ where }).teams()`. */
+export const ONE_ROW = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "create", "update", "upsert", "delete"]);
 export const RAW = new Set(["$queryRaw", "$queryRawUnsafe", "$queryRawTyped", "$executeRaw", "$executeRawUnsafe"]);
 
 export const SCHEMA = "prisma/schema.prisma";
@@ -27,7 +29,7 @@ function markOf(notes, line) {
   return { access: kind === "open" ? "open" : write ? "read-only" : "private", spreads: Boolean(spreads), line, text: said[0], why };
 }
 
-/** Map from a table to its mark and its fields. A field that leads to another table has that table as `to`. */
+/** Map from a table to its mark and its fields. A field that leads to another table has that table as `to`, and `many` when it leads to a list. */
 export function readTables(schema) {
   const names = new Set([...schema.matchAll(/^\s*model\s+(\w+)\s*\{/gm)].map(([, name]) => name));
   const tables = new Map();
@@ -44,8 +46,8 @@ export function readTables(schema) {
       tables.set(name, table);
     } else if (line.startsWith("}")) table = null;
     else if (table) {
-      const [, field, type] = /^(\w+)\s+(\w+)/.exec(line) ?? [];
-      if (field) table.fields.set(field, { to: names.has(type) ? type : null, mark: markOf(notes, index + 1), line: index + 1 });
+      const [, field, type, list] = /^(\w+)\s+(\w+)(\[\])?/.exec(line) ?? [];
+      if (field) table.fields.set(field, { to: names.has(type) ? type : null, ...(names.has(type) && list ? { many: true } : {}), mark: markOf(notes, index + 1), line: index + 1 });
     }
     notes = [];
   });
@@ -96,10 +98,11 @@ export const leftOutOf = (table) => new Set([...(table?.fields ?? [])].filter(([
 export const propertyOf = (table) => table[0].toLowerCase() + table.slice(1);
 
 export function clientTypes(tables) {
-  const calls = [...READS, ...WRITES].map((name) => `  ${name}(...input: any[]): Promise<any>;`).join("\n");
+  const calls = (table) => [...READS, ...WRITES].map((name) => `  ${name}(...input: any[]): ${ONE_ROW.has(name) ? `One_${table}` : "Promise<any>"};`).join("\n");
+  const next = ({ fields }) => [...fields].flatMap(([name, { to, many }]) => (to ? [`  ${name}(...input: any[]): ${many ? "Promise<any>" : `One_${to}`};`] : [])).join("\n");
   const raw = [...RAW].map((name) => `  ${name}<T = any>(...input: any[]): Promise<T>;`).join("\n");
   return [
-    ...[...tables.keys()].map((name) => `export interface Table_${name} {\n${calls}\n}`),
+    ...[...tables].flatMap(([name, table]) => [`export interface Table_${name} {\n${calls(name)}\n}`, `export interface One_${name} extends Promise<any> {\n${next(table)}\n}`]),
     `export declare class PrismaClient {\n  constructor(...input: any[]);\n${[...tables.keys()].map((name) => `  ${propertyOf(name)}: Table_${name};`).join("\n")}`,
     raw,
     "  $transaction<T>(work: (tx: PrismaClient) => Promise<T>, ...rest: any[]): Promise<T>;",

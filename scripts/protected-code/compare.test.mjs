@@ -299,8 +299,51 @@ describe("tables", () => {
     ["may use a part of a const", `const parts = { name: { select: { id: true, name: true } } } as const;\n  return db.rsvp.findMany({ select: { user: parts.name } });`],
     ["may use a const inside a small function", `const select = { id: true } as const;\n  const names = (now: Date) => ({ select });\n  return db.user.findMany(names(new Date()));`],
     ["may pick between two that are written out", `return db.user.findMany({ select: id ? { id: true } : { name: true } });`],
+    ["may wait for a row, or for what goes wrong", `const user = db.user.findUnique({ where: { id } });\n  await user.catch(() => null);\n  await Promise.all([user, db.rsvp.findFirst()]);\n  return user.then((one) => one.name).finally(() => {});`],
+    ["may go on from a row to an open table", `return db.user.findUnique({ where: { id } }).rsvps({ where: { answer: "yes" }, select: { id: true } });`],
+    ["may go on from a row to names", `return db.rsvp.findUnique({ where: { id } }).user({ select: { name: true } });`],
+    ["may go on from a row to a whole account, which comes without the email", `return db.rsvp.findUnique({ where: { id } }).user();`],
     ["may work with an open table", `await db.rsvp.create({ data: { userId: id, answer: "yes" }, select: { id: true } });\n  return db.rsvp.findMany({ where: { answer: "yes" }, select: { id: true, approved: true, user: { select: { name: true } } } });`],
   ])("%s", (_name, code) => expect(query(code)).toBe(""));
+
+  it.each([
+    ["to a protected table", `return db.user.findUnique({ where: { id } }).submissions();`, "reads Submission"],
+    ["from the first one", `return db.user.findFirst().submissions({ select: { id: true } });`, "reads Submission"],
+    ["from a change", `return db.user.update({ where: { id }, data: { name: "Ada" } }).submissions();`, "reads Submission"],
+    ["with the name in quotes", `return db.user.findUnique({ where: { id } })["submissions"]();`, "reads Submission"],
+    ["with a const in between", `const user = db.user.findUnique({ where: { id } });\n  return user.submissions();`, "reads Submission"],
+    ["taken out of it", `const { submissions: all } = db.user.findUnique({ where: { id } });\n  return all();`, "reads Submission"],
+    ["to an email", `return db.rsvp.findUnique({ where: { id } }).user({ select: { email: true } });`, "reads User.email"],
+    ["to an email in a filter", `return db.staffAccess.findUnique({ where: { userId: id } }).user({ where: { email: id } });`, "reads User.email"],
+    ["two in a row", `return db.rsvp.findUnique({ where: { id } }).user().submissions();`, "reads Submission"],
+    ["two in a row, to an email", `return db.rsvp.findUnique({ where: { id } }).user().rsvps({ select: { user: { select: { email: true } } } });`, "reads User.email"],
+    ["without a type", `const all = db as any;\n  return all.user.findUnique({ where: { id } }).submissions();`, "reads Submission"],
+    ["without a type, with a const in between", `const one = (db as any).rsvp.findUnique({ where: { id } });\n  return one.user().submissions();`, "reads Submission"],
+    ["with an input that can't be seen", `return db.rsvp.findUnique({ where: { id } }).user(JSON.parse(id));`, "hides which part it uses"],
+    ["with an input that changes", `const args: any = {};\n  args.select = JSON.parse(id);\n  return db.rsvp.findUnique({ where: { id } }).user(args);`, "hides which part it uses"],
+    ["by a key", `return (db.user.findUnique({ where: { id } }) as any as ReturnType<typeof db.user.findUnique>)[id as "rsvps"]();`, "hides which part it uses"],
+    ["with the method for later", `const next = db.rsvp.findUnique({ where: { id } }).user;\n  return next(JSON.parse(id));`, "hides which part it uses"],
+    ["in a function that doesn't know the type", `const more = (row: any) => row[id]();\n  return more(db.user.findUnique({ where: { id } }));`, "hides which part it uses"],
+  ])("goes on from a row %s", (_name, code, words) => expect(query(code)).toContain(words));
+
+  const ARGS = `export const ARGS: any = { select: { id: true } };`;
+  const reads = `import type { PrismaClient } from "../../generated/prisma/client";\nimport { ARGS } from "./args";\nexport const go = (db: PrismaClient) => db.user.findMany(ARGS);`;
+  it.each([
+    ["by its own name", `import { ARGS } from "./args";\nARGS.select = {};`],
+    ["imported as another name", `import { ARGS as other } from "./args";\nother.select = {};`],
+    ["passed on as another name", `import { other } from "./more";\nother.select = {};`, `export { ARGS as other } from "./args";`],
+    ["passed on as another name twice", `import { other as third } from "./more";\nthird.select = {};`, `import { ARGS as first } from "./args";\nexport { first as other };`],
+    ["as the default of a file", `import other from "./more";\nother.select = {};`, `export { ARGS as default } from "./args";`],
+    ["with the name in quotes", `import * as all from "./args";\nall["ARGS"].select = {};`],
+    ["by a key", `import * as all from "./args";\nexport const set = (key: "ARGS") => { all[key].select = {}; };`],
+    ["with the whole file", `import * as all from "./args";\nfor (const each of Object.values(all)) each.select = {};`],
+    ["taken out of the file", `import * as all from "./args";\nconst { ARGS: other } = all;\nother.select = {};`],
+  ])("sees a const that another file changes, %s", (_name, text, more = "export {};") =>
+    expect(said({ "lib/events/args.ts": ARGS, "lib/events/more.ts": more, "lib/events/other.ts": text, [NEW]: reads })).toContain("hides which part it uses"));
+  it("lets a const that nothing changes have another name", () => {
+    const text = `import type { PrismaClient } from "../../generated/prisma/client";\nimport { other } from "./more";\nimport * as all from "./args";\nexport const size = all.MOST;\nexport const go = (db: PrismaClient) => db.user.findMany(other);`;
+    expect(said({ "lib/events/args.ts": `${ARGS}\nexport const MOST = 5;`, "lib/events/more.ts": `export { ARGS as other } from "./args";`, [NEW]: text })).toBe("");
+  });
 
   // Someone who can filter by an email can find out whose it is, one letter at a time.
   it.each([
@@ -340,6 +383,10 @@ describe("tables", () => {
     ["changes a part of a const", `const parts: any = { name: { select: { id: true } } };\n  parts.name.select.email = true;\n  return db.rsvp.findMany({ select: { user: parts.name } });`],
     ["hands over the method", `return [JSON.parse(id)].map(db.user.findMany);`],
     ["keeps the method for later", `const read = db.user.findMany;\n  return read(JSON.parse(id));`],
+    ["gives the input a prototype", `return db.user.findMany({ __proto__: JSON.parse(id) });`],
+    ["gives the input a prototype, in quotes", `return db.user.findMany({ "__proto__": { omit: { email: false } } });`],
+    ["gives the select a prototype", `return db.user.findMany({ select: { id: true, __proto__: JSON.parse(id) } });`],
+    ["gives the filter a prototype", `return db.user.findMany({ where: { "__proto__": JSON.parse(id) }, select: { id: true } });`],
     ["picks the field to read", `return db.user.findMany({ select: { [id]: true } });`],
   ])("%s", (_name, code) => expect(query(code)).toContain("hides which part it uses"));
 

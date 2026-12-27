@@ -4,7 +4,7 @@
 // Names are followed with TypeScript, so another name, a file in between, `import * as`
 // or `await import()` changes nothing.
 
-import { leftOutOf, propertyOf, RAW, READS, WRITES } from "./tables.mjs";
+import { leftOutOf, ONE_ROW, propertyOf, RAW, READS, WRITES } from "./tables.mjs";
 
 const TEST = /\.test\.\w+$/;
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
@@ -339,18 +339,36 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   };
   /** Every place that has a name, by its text. Only made when a query has its input in a const. */
   let places = null;
+  /** The names of whole files, from `import * as all`. */
+  const wholes = [];
   const placesOf = (text) => {
     if (!places) {
       places = new Map();
       const look = (node) => {
-        if (ts.isIdentifier(node)) places.set(node.text, [...(places.get(node.text) ?? []), node]);
+        // all["NAME"] is a place too.
+        if (ts.isIdentifier(node) || (ts.isStringLiteralLike(node) && (ts.isElementAccessExpression(node.parent) || ts.isBindingElement(node.parent)))) places.set(node.text, [...(places.get(node.text) ?? []), node]);
+        if (ts.isNamespaceImport(node)) wholes.push(node.name);
         ts.forEachChild(node, look);
       };
       for (const path of code.keys()) look(program.getSourceFile(path));
     }
     return places.get(text) ?? [];
   };
-  const isMethod = (symbol) => fromClient(symbol)?.owner.startsWith("Table_") ?? false;
+  const isMethod = (symbol) => /^(Table|One)_/.test(fromClient(symbol)?.owner ?? "");
+  /** Whether a whole file with this const in it is used other than by a name that's written out. */
+  const isInWhole = (symbol) => {
+    // That also finds the whole files.
+    placesOf(symbol.name);
+    return wholes.some((name) => {
+      const file = unalias(checker.getSymbolAtLocation(name));
+      if (!file || !(file.flags & ts.SymbolFlags.Module) || !checker.getExportsOfModule(file).some((each) => unalias(each) === symbol)) return false;
+      return placesOf(name.text).some((node) => {
+        const up = node.parent;
+        if (node === name || unalias(symbolAt(node)) !== file || ts.findAncestor(node, ts.isTypeNode)) return false;
+        return !((ts.isPropertyAccessExpression(up) && up.expression === node) || (ts.isElementAccessExpression(up) && up.expression === node && ts.isStringLiteralLike(up.argumentExpression)));
+      });
+    });
+  };
   /** Whether a value only goes into queries and into other objects that nothing changes, from where it's used here. */
   const staysAsIs = (node, seen) => {
     const up = node.parent;
@@ -380,13 +398,21 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (!real || seen.has(real)) return Boolean(real);
     if (kept.has(real)) return kept.get(real);
     seen.add(real);
-    const answer = placesOf(real.name).every((node) => {
+    // Every name it goes by. An import or export can give it another one.
+    const names = new Set([real.name]);
+    const isSame = (node) => {
       const up = node.parent;
       if (unalias(symbolAt(node)) !== real) return true;
+      if ((ts.isImportSpecifier(up) || ts.isExportSpecifier(up)) && up.propertyName) {
+        if (![up.name, up.propertyName].every((each) => ts.isIdentifier(each) && each.text !== "default")) return false;
+        names.add(up.name.text).add(up.propertyName.text);
+      }
       if (((ts.isVariableDeclaration(up) || ts.isFunctionDeclaration(up)) && up.name === node) || ts.isImportSpecifier(up) || ts.isExportSpecifier(up)) return true;
       if (ts.findAncestor(node, (each) => ts.isTypeNode(each) && !ts.isExpressionWithTypeArguments(each))) return true;
       return staysAsIs(ts.isShorthandPropertyAssignment(up) ? up : node, seen);
-    });
+    };
+    let answer = !isInWhole(real);
+    for (const name of names) answer &&= placesOf(name).every(isSame);
     kept.set(real, answer);
     return answer;
   };
@@ -402,13 +428,18 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const isConstName = (node) => ts.isIdentifier(node) && initializerOf(node) !== undefined;
   /** A const that something changes, or gets hold of, after it's made. */
   const isChanged = (node) => Boolean(node) && (isWrapper(node) ? isChanged(node.expression) : isConstName(node) && !isListed(symbolAt(node)) && !isKept(symbolAt(node)));
+  /** `__proto__: x` gives an object more than what's written in it. */
+  const isPrototype = ({ name }) => {
+    const key = name && ts.isComputedPropertyName(name) ? bare(name.expression) : name;
+    return Boolean(key) && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) && key.text === "__proto__";
+  };
   /** True when all of what a query asks for is written out: right there, or in a const that nothing changes. */
   const isWritten = (node, depth = 0) => {
     if (!node || depth > 6) return false;
     const next = (each) => isWritten(each, depth + 1);
     if (isWrapper(node)) return next(node.expression);
     if (ts.isLiteralExpression(node) || [S.TrueKeyword, S.FalseKeyword, S.NullKeyword].includes(node.kind) || (ts.isIdentifier(node) && node.text === "undefined")) return true;
-    if (ts.isObjectLiteralExpression(node)) return node.properties.every((each) => !ts.isSpreadAssignment(each) || next(each.expression));
+    if (ts.isObjectLiteralExpression(node)) return node.properties.every((each) => (ts.isSpreadAssignment(each) ? next(each.expression) : !isPrototype(each)));
     if (ts.isConditionalExpression(node)) return next(node.whenTrue) && next(node.whenFalse);
     if (ts.isBinaryExpression(node)) return next(node.right) && (node.operatorToken.kind === S.AmpersandAmpersandToken || next(node.left));
     if (partOf(node)) return next(partOf(node));
@@ -449,6 +480,12 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
           if (from && !isUnseen(from)) continue;
           if (access === "change") anyField(table, "change", call, node);
           else if (part === "select" || part === "include" || hasPrivate(table)) around(node, "hidden");
+          continue;
+        }
+        if (name === "__proto__") {
+          if (access === "change") anyField(table, "change", call, node);
+          else if (leadsToPrivate.has(table)) around(node, "hidden");
+          follow(table, inner, call, { writes, part });
           continue;
         }
         const to = fields.get(name)?.to;
@@ -505,6 +542,34 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     // The whole input came from somewhere else, and the fields with it.
     if (writes && !operation.startsWith("delete") && isUnseen(input)) anyField(table, "change", call, node);
   };
+  /** A table that's reached from one row, like `.findUnique({ where }).teams({ where })`. It's a query of its own. */
+  const addNext = (node, table, field) => {
+    const call = callAround(node);
+    const { to } = tables.get(table).fields.get(field);
+    const input = ts.isCallExpression(call) ? call.arguments[0] : undefined;
+    addTable(node, table, "read", call, field);
+    addTable(node, to, "read", call);
+    if (leadsToPrivate.has(to) && (!isCalled(node, call) || (input && !isWritten(input)))) around(call, "hidden");
+    rowsOf(to, input, call, node);
+    follow(to, input, call);
+  };
+  /** The table whose row a query gives back, by the names in it, where the type got lost. */
+  const oneRowOf = (node, depth = 0) => {
+    const call = bare(node);
+    if (depth > 6) return null;
+    if (ts.isIdentifier(call)) return initializerOf(call) ? oneRowOf(initializerOf(call), depth + 1) : null;
+    if (!ts.isCallExpression(call)) return null;
+    const [object, name] = partsOf(bare(call.expression));
+    if (!object) return null;
+    const [, table] = partsOf(bare(object));
+    if (ONE_ROW.has(name) && tableOf.has(table)) return tableOf.get(table);
+    const from = oneRowOf(object, depth + 1);
+    const next = from && tables.get(from).fields.get(name);
+    return next?.to && !next.many ? next.to : null;
+  };
+  /** The two sides of `x.name` or `x["name"]`. */
+  const partsOf = (node) => (ts.isPropertyAccessExpression(node) ? [node.expression, node.name.text] : ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) ? [node.expression, node.argumentExpression.text] : []);
+  const isOneRow = (type) => Boolean(type.symbol?.name.startsWith("One_") && isFromClient(type.symbol));
   const fromClient = (symbol) => {
     const parent = symbol?.declarations?.find((node) => node.getSourceFile().fileName === clientFile)?.parent;
     return parent && (ts.isInterfaceDeclaration(parent) || ts.isClassDeclaration(parent)) ? { owner: parent.name.text, name: symbol.name } : null;
@@ -615,7 +680,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const dynamicKey = (node) => {
     const type = checker.getTypeAtLocation(node.expression);
     if (isGlobalObject(node.expression)) return around(node, "hidden");
-    if (isClient(type)) around(node, "hidden");
+    if (isClient(type) || isOneRow(type)) around(node, "hidden");
   };
   /** A name, wherever it's written: `x`, `y.x`, `y["x"]` or `const { x } = y`. */
   const visitName = (node, name, symbol, object) => {
@@ -640,6 +705,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (SQL_PARTS.has(name) && isFromClient(symbol)) return addSql(node);
     const client = fromClient(symbol);
     if (client?.owner.startsWith("Table_")) return addQuery(node, client.owner.slice("Table_".length), client.name);
+    if (client?.owner.startsWith("One_")) return addNext(node, client.owner.slice("One_".length), client.name);
     if (RAW.has(name)) {
       if (name.startsWith("$execute") || name.endsWith("Unsafe")) spreadFrom(node, name);
       return addSql(node);
@@ -653,6 +719,8 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       // The type got lost on the way, so the names have to do.
       const table = ts.isPropertyAccessExpression(object) ? object.name.text : ts.isElementAccessExpression(object) && ts.isStringLiteralLike(object.argumentExpression) ? object.argumentExpression.text : null;
       if (table && tableOf.has(table) && (WRITES.has(name) || READS.has(name)) && !symbol) return addQuery(node, tableOf.get(table), name);
+      const from = symbol ? null : oneRowOf(object);
+      if (from && tables.get(from).fields.get(name)?.to) return addNext(node, from, name);
       if (name === "process" && isGlobalObject(object)) return addProcess(node.parent);
       if (["api", "handler", "$context"].includes(name) && /auth$/i.test(object.getText())) return around(callAround(node), "sign-in");
       if (name === "constructor" && ts.isCallExpression(callAround(node))) return around(callAround(node), "text");
@@ -707,6 +775,10 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     }
     // Object.assign(db, ...), new Proxy(db, ...) or `db.user = ...` make another client out of ours.
     if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.arguments?.length > 0 && isMaker(node.expression) && node.arguments.some((each) => isClient(checker.getTypeAtLocation(ts.isSpreadElement(each) ? each.expression : each)))) around(node, "client");
+    // A row that's handed over without its type can lead anywhere from there.
+    if (ts.isCallExpression(node) && !isFromClient(checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression))) {
+      for (const each of node.arguments) if (isOneRow(checker.getTypeAtLocation(each)) && checker.getContextualType(each)?.flags & ts.TypeFlags.Any) around(node, "hidden");
+    }
     if (ts.isSpreadAssignment(node) && isClient(checker.getTypeAtLocation(node.expression))) around(node, "client");
     if (ts.isBinaryExpression(node) && ts.isAssignmentOperator(node.operatorToken.kind)) {
       for (let at = bare(node.left); ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at); at = bare(at.expression)) if (isClient(checker.getTypeAtLocation(at.expression))) around(node, "client");
