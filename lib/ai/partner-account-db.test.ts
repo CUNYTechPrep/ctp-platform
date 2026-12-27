@@ -12,7 +12,7 @@ import type { Backends } from "./backends";
 import type { CodeUse } from "./code-use";
 import { writeAudit, type AuditWrite } from "../admin/write-audit";
 import type { ChangeKind } from "./account-changes";
-import { loadPartnerNotice, loadPartnerPage } from "./partner-account";
+import { loadPartnerNotice, loadPartnerPage, type PartnerPart } from "./partner-account";
 import { isTeamOffCohort } from "../cohorts/partners";
 import { linkKey } from "./router-keys";
 import { readBackends } from "./router-backends";
@@ -64,7 +64,14 @@ const served = ({ march = MARCH, partner = true, usage = true }: { march?: Use[]
     if (!usage) return new Response("{}", { status: 503 });
     return Response.json({ source: "d1", since: "2027-02-01", total: { est_usd: rows.reduce((sum, [, , usd]) => sum + usd, 0) }, rows: rows.map(([day, id, est_usd]) => ({ day, key: `label-${id}`, key_id: key(id), requests: 3, est_usd })) });
   });
-const load = (who: string, picked?: string, fetcher: typeof fetch = served(), at = now) => loadPartnerPage(db, { userId: people[who]!, account: picked }, { router, usage: router, use, now: at, fetcher });
+/** All of the pages about the account as one. Each says the same about who gets in. */
+const load = async (who: string, picked?: string, fetcher: typeof fetch = served(), at = now) => {
+  const open = <Part extends PartnerPart>(part: Part) => loadPartnerPage(db, { userId: people[who]!, account: picked, part }, { router, usage: router, use: async () => use, now: at, fetcher });
+  const [first, fellows, months, changes] = [await open("account"), await open("fellows"), await open("months"), await open("changes")];
+  if (first.state === "ok" && fellows.state === "ok" && months.state === "ok" && changes.state === "ok") return { ...first, account: { ...first.account, ...fellows.account, ...months.account, ...changes.account } };
+  expect([fellows, months, changes]).toEqual([first, first, first]);
+  return first as Exclude<typeof first, { state: "ok" }>;
+};
 const loadMine = async (who = "pat", picked?: string, fetcher?: typeof fetch, at?: Date) => {
   const page = await load(who, picked, fetcher, at);
   if (page.state !== "ok") throw new Error(page.state);
@@ -262,6 +269,22 @@ describe("what they see", () => {
   });
 });
 
+describe("each page", () => {
+  it("has only its own part, and asks about the keys only when it's about them", async () => {
+    const readUse = vi.fn(async () => use);
+    const fields = async (part: PartnerPart) => {
+      const page = await loadPartnerPage(db, { userId: people.pat!, part }, { router, usage: router, use: readUse, now, fetcher: served() });
+      return page.state === "ok" ? Object.keys(page.account).filter((field) => field !== "id" && field !== "name").sort() : page.state;
+    };
+    expect(await fields("account")).toEqual(["ctpLimit", "holds", "ownLimit", "share", "tooLow"]);
+    expect(await fields("months")).toEqual(["months"]);
+    expect(readUse).not.toHaveBeenCalled();
+    expect(await fields("fellows")).toEqual(["cohorts", "fellows", "others", "teams"]);
+    expect(await fields("changes")).toEqual(["changes", "picked"]);
+    expect(readUse).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("the changes to the limits and the owners", () => {
   const ids: string[] = [];
   const write = async (at: string, entry: AuditWrite) => {
@@ -270,7 +293,7 @@ describe("the changes to the limits and the owners", () => {
     await db.auditLog.update({ where: { id }, data: { createdAt: day(at) } });
   };
   const changes = async (kind?: ChangeKind, who = "pat") => {
-    const page = await loadPartnerPage(db, { userId: people[who]!, changes: kind }, { router, usage: router, use, now, fetcher: served() });
+    const page = await loadPartnerPage(db, { userId: people[who]!, part: "changes", changes: kind }, { router, usage: router, use: async () => use, now, fetcher: served() });
     if (page.state !== "ok") throw new Error(page.state);
     return page.account.changes.map(({ day, text }) => `${day} ${text}`.replaceAll(` ${RUN}`, ""));
   };
