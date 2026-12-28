@@ -115,4 +115,11 @@ describe("picking turns", () => {
     expect(suggestedAt("You: I never said this.", turns)).toEqual([]);
     expect(suggestedAt("You: only touch the search file.\n\nAgent: Done", turns)).toEqual([]);
   });
+
+  it("marks text that doesn't say who said what once, also when a suggestion has two parts of it", () => {
+    const session = [{ who: "Session" as const, text: "Why is it slow?\nIt reads every row.\nAdd an index then." }, { who: "Session" as const, text: "Done." }];
+    expect(suggestedAt("You: Why is it slow?\n\nAgent: It reads every row.\n\nYou: Add an index then.", session)).toEqual([0]);
+    expect(suggestedAt("You: Why is it slow?\n\nAgent: Done.", session)).toEqual([0, 1]);
+    expect(suggestedAt("Agent: It reads every row.\n\nYou: Why is it slow?", session)).toEqual([]);
+  });
 });

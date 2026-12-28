@@ -69,6 +69,7 @@ export const OnATeam: Story = {
     // Ben's profile is private.
     await expect(others.getByText("Ben Cole").closest("a")).toBeNull();
     await expect(team.getByText("EPL partner: Tomas Reyes. They see the team's name, its project with its links, and the names of who's on it now, with the pictures and profiles that members can open.")).toBeVisible();
+    await expect(team.getByRole("link", { name: "Public page of Night Owls" })).toHaveAttribute("href", "/projects/owls");
     await expect(team.getByRole("link", { name: "Open the project of Night Owls, in a new tab" })).toHaveAttribute("href", "https://owls.example.com");
     // What the project used, for each of its sites, and never a key or whose it was.
     const production = team.getByRole("list", { name: "Limits of the production key of Night Owls" });
@@ -216,6 +217,17 @@ export const AdvancementNothingYet: Story = {
   render: () => <AdvancementView frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], semesters: [], entry: null }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("No homework is out yet this semester.")).toBeVisible();
+  },
+};
+
+/** Someone who was never a fellow can have a role badge. They aren't on the ladder, so there's no level. */
+export const AdvancementWithoutLevel: Story = {
+  tags: ["!design-system"],
+  render: () => <AdvancementView frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], semesters: [], entry: null }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("list", { name: "Levels" })).toBeNull();
+    await expect(canvas.getByRole("switch", { name: "Show DevOps on my profile" })).toBeVisible();
   },
 };
 

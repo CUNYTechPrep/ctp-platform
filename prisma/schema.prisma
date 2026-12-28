@@ -973,6 +973,8 @@ enum HomeworkKind {
   ENTRY
   /// A small task done in a repo. They turn in its link.
   REPO
+  /// A set of questions, each answered by picking or with code (lib/homework/questions.ts).
+  QUESTIONS
 }
 
 enum DiagramPieces {
@@ -1036,6 +1038,7 @@ model Section {
   teams         Team[]
   homeworkDates HomeworkDate[]
   publications  HomeworkPublication[]
+  quizClosings  QuizClosing[]
 
   @@unique([semesterId, slug])
   @@index([cohortId])
@@ -1113,6 +1116,9 @@ model HomeworkItem {
   interviewerOn Boolean       @default(false)
   /// Only fellows on interview prep get it.
   interviewPrep Boolean       @default(false)
+  /// Questions for in class. A quiz has no dates: an instructor opens and closes it in each section.
+  /// @protected write
+  quiz          Boolean       @default(false)
   /// Part 2 of something. A fellow gets it once their own work on this other item is
   /// turned in (openTo in lib/homework/fellow.ts), and nothing of it before.
   opensAfterId  String?
@@ -1133,6 +1139,7 @@ model HomeworkItem {
   voiceUses   VoiceUse[]
   chat        ChatMessage[]
   dates       HomeworkDate[]
+  closings    QuizClosing[]
 
   @@unique([semesterId, slug])
   @@index([semesterId, week])
@@ -1156,6 +1163,8 @@ model HomeworkVersion {
   appMap        Json?
   /// The order the tests pass their inputs in. Json does not keep it.
   testParams    String[]      @default([])
+  /// For a set of questions, what fellows see of them. The right answers are in homework_answer_keys.
+  questions     Json?
   /// All three go to the item when this version is published.
   diagrams      DiagramPieces @default(NONE)
   hintsOn       Boolean       @default(true)
@@ -1172,6 +1181,7 @@ model HomeworkVersion {
   testCases    TestCase[]
   staffNotes   HomeworkStaffNotes?
   solution     HomeworkSolution?
+  answerKey    HomeworkAnswerKey?
   submissions  Submission[]
   publications HomeworkPublication[]
 
@@ -1219,6 +1229,21 @@ model HomeworkPublication {
   @@id([versionId, sectionId])
   @@index([sectionId])
   @@map("homework_publications")
+}
+
+/// A quiz that's over in a section. Nobody there can change an answer after it, and it doesn't open again.
+/// @protected write
+model QuizClosing {
+  itemId    String
+  sectionId String
+  closedAt  DateTime
+
+  item    HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  section Section      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, sectionId])
+  @@index([sectionId])
+  @@map("quiz_closings")
 }
 
 /// The partial solution, one per language.
@@ -1269,6 +1294,20 @@ model HomeworkSolution {
   version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
 
   @@map("homework_solutions")
+}
+
+/// The right answers to a set of questions. lib/homework/question-keys.ts is the one reader, and it says who sees what and when.
+/// Never load it from a version, and never send it to the router.
+/// @protected
+model HomeworkAnswerKey {
+  versionId String   @id
+  /// One for each question, in their order (KeyPart in lib/homework/questions.ts).
+  parts     Json
+  updatedAt DateTime @updatedAt
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("homework_answer_keys")
 }
 
 /// STAFF ONLY. Never select this from code behind a fellow's page
@@ -1341,6 +1380,8 @@ model Submission {
   body        String           @default("")
   /// For ENTRY items, one claim for each dimension (lib/homework/entry.ts).
   claims      Json?
+  /// For a set of questions, what they answered, by the number of the question (lib/homework/questions.ts).
+  replies     Json?
   /// For code, the language they have open, which is the one they turn in.
   language    CodeLanguage?
   /// The page's own name for the last save, and which try it was. When an answer gets

@@ -3,6 +3,7 @@ import { ChevronRight, Flag } from "lucide-react";
 import { AppLink } from "@/components/ctp/app-link";
 import { PROGRESS, ProgressBadge } from "@/components/homework/progress-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { scoreInWords } from "@/lib/homework/questions";
 import type { GridColumn, SectionGrid as Grid } from "@/lib/homework/review";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
@@ -11,8 +12,11 @@ import { cn } from "@/lib/utils";
 function byWeek(columns: GridColumn[]) {
   const weeks: { week: number; due: Date | null; columns: GridColumn[] }[] = [];
   for (const column of columns) {
-    if (weeks.at(-1)?.week !== column.week) weeks.push({ week: column.week, due: column.due, columns: [] });
-    weeks.at(-1)!.columns.push(column);
+    if (weeks.at(-1)?.week !== column.week) weeks.push({ week: column.week, due: null, columns: [] });
+    const week = weeks.at(-1)!;
+    // A quiz is over when it's closed, which isn't when the week is due.
+    if (!column.quiz) week.due ??= column.due;
+    week.columns.push(column);
   }
   return weeks;
 }
@@ -80,6 +84,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   ) : (
                     <ProgressBadge progress={cell.progress} />
                   )}
+                  {cell.score && <span className="mt-1 block text-xs text-muted-foreground">{scoreInWords(cell.score)}</span>}
                   {cell.noOneHelped && <span className="mt-1 block text-xs text-muted-foreground">No one helped</span>}
                 </TableCell>
               ))}

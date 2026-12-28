@@ -113,7 +113,7 @@ describe("where it never goes", () => {
     const files = ["app", "lib", "components"].flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: "utf8" }).map((file) => join(dir, file))).filter((file) => /\.tsx?$/.test(file) && !/\.(test|stories)\.tsx?$/.test(file));
     const using = (pattern: RegExp) => files.filter((file) => pattern.test(readFileSync(join(root, file), "utf8"))).sort();
     expect(using(/\bhomeworkSolution\b|\bsolution:\s*(true|\{\s*select)/)).toEqual(["lib/homework/solutions.ts"]);
-    expect(using(/homework\/solutions"|"\.\/solutions"/)).toEqual(["app/admin/homework/[id]/page.tsx", "app/homework/review/[id]/page.tsx", "app/homework/week/[week]/[slug]/page.tsx", "lib/homework/import.ts"]);
+    expect(using(/homework\/solutions"|"\.\/solutions"/)).toEqual(["app/admin/homework/[id]/page.tsx", "app/homework/review/[id]/page.tsx", "app/homework/week/[week]/[slug]/page.tsx", "lib/homework/import.ts", "lib/homework/question-keys.ts"]);
   });
 });
 

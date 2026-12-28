@@ -409,7 +409,7 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
   const web = mayaFirst(inTrack("SPRING", "WEB_DEV"));
   const data = inTrack("SPRING", "DATA_SCIENCE");
   const teams = [
-    { name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5), partner: true },
+    { id: "seed-night-owls", name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5), partner: true },
     { name: "Paper Boats", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9) },
     { name: "Slow Trains", term: "SPRING" as const, track: "DATA_SCIENCE" as const, sectionId: null, project: "Which subway delays cost students the most time", projectUrl: null, people: data.slice(0, 4) },
     { name: "Lost Umbrellas", term: "FALL" as const, track: "WEB_DEV" as const, sectionId: null, project: "Find what you left on the train", projectUrl: null, people: mayaFirst(inTrack("FALL", "WEB_DEV")).slice(0, 4) },
@@ -530,8 +530,12 @@ async function seedHomework(): Promise<number> {
   if (Object.keys(broken).length > 0) throw new Error(`The solutions in ${folder} don't pass their tests:\n${JSON.stringify(broken, null, 2)}`);
   const result = await importProblems(db as unknown as Db, parsed.problems);
   if (!result.ok) throw new Error(result.errors.join("\n"));
+  const friday = await db.section.findFirstOrThrow({ where: { slug: "friday", semester: { slug: HOMEWORK_SEMESTER_SLUG } }, select: { id: true } });
+  const quizzes = new Set(parsed.problems.filter(({ quiz }) => quiz).map(({ slug }) => slug));
   for (const { versionId, slug } of result.problems) {
-    const published = await publishVersion(db as unknown as Db, versionId, null);
+    // A quiz is open in one section, so there's one to try and one to open. Whoever closed it by hand keeps it closed.
+    const published = await publishVersion(db as unknown as Db, versionId, null, quizzes.has(slug) ? { sectionIds: [friday.id] } : {});
+    if (published === "quiz-closed") continue;
     if (published === "opens-after") throw new Error(`${slug} opens after a problem that isn't published yet and isn't in ${folder}. Put that one in the folder too.`);
     if (published !== "published" && published !== "already") throw new Error(`${slug} couldn't be published: ${published}.`);
   }

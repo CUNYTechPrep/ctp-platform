@@ -1,6 +1,8 @@
 // What an instructor sees before anything reaches a fellow: every item with its
 // newest version, a preview, and how many hints were asked for.
 
+import { toQuestions, type Question } from "./questions";
+import { loadQuizSections, type QuizSection } from "./quiz";
 import type { Db } from "../auth/store";
 import { canPublish, newestPlaces, type HomeworkViewer } from "./access";
 import type { Diagram } from "./diagram";
@@ -11,6 +13,7 @@ import type { HomeworkKindName } from "./problem-files";
 import { readStaffNotes, type StaffNotes } from "./staff-notes";
 
 export type ManagedItem = {
+  quiz: boolean;
   itemId: string;
   week: number;
   position: number;
@@ -91,6 +94,7 @@ export async function loadManagedItems(db: Db, publishes: Publishes[], plans?: S
       kind: true,
       sheetHeading: true,
       interviewPrep: true,
+      quiz: true,
       section: { select: { name: true } },
       opensAfter: openerSelect,
       versions: { orderBy: { number: "desc" }, select: { id: true, number: true, title: true, publishedAt: true } },
@@ -130,6 +134,10 @@ export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> &
   /** A newer version is out, so this draft can't go out anymore. */
   replaced: boolean;
   sheetHeading: string;
+  /** Null when it isn't a set of questions. */
+  questions: Question[] | null;
+  /** Where it's open. Null when it isn't a quiz. */
+  quiz: { itemId: string; sections: QuizSection[] } | null;
   staffNotes: StaffNotes | null;
 };
 
@@ -137,7 +145,7 @@ export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> &
 export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, versionId: string, now = new Date()): Promise<VersionPreview | null> {
   const version = await db.homeworkVersion.findUnique({
     where: { id: versionId },
-    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { id: true, sectionId: true, semesterId: true, track: true, week: true, kind: true, sheetHeading: true, interviewPrep: true, opensAfter: openerSelect } } },
+    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { id: true, sectionId: true, semesterId: true, track: true, week: true, kind: true, quiz: true, sheetHeading: true, interviewPrep: true, opensAfter: openerSelect } } },
   });
   if (!version || !canPublish(viewer, version.item)) return null;
   const names = await db.section.findMany({ where: { id: { in: (await sectionsOf(db, version.item)).map(({ id }) => id) } }, orderBy: { slug: "asc" }, select: { id: true, name: true } });
@@ -160,6 +168,8 @@ export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, version
     prompt: version.prompt,
     appMap: version.appMap as Diagram | null,
     code: toProblemCode(version, "typescript"),
+    questions: version.item.kind === "QUESTIONS" ? toQuestions(version.questions) : null,
+    quiz: version.item.quiz ? { itemId: version.item.id, sections: await loadQuizSections(db, version.item.id, new Date()) } : null,
     staffNotes: await readStaffNotes(db, version.id),
   };
 }
