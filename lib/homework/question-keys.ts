@@ -1,9 +1,8 @@
 // The only code that reads and writes the right answers to a set of questions, and decides who sees what of them.
 //
 // - A TA or an instructor of the homework's track sees all of it (maySeeSolutions).
-// - A fellow sees how many they got right once it's turned in and closed for them.
-// - They see which ones, the right answers and why once it's closed in every section that has it, so nobody can
-//   pass them on to a section that still has to do it.
+// - A fellow sees how many they got right, which ones, the right answers and why once it's closed in every section that has it.
+//   Until then they see nothing, so nobody can pass anything on to a section that still has to do it.
 // - A finished version of code is never for a fellow.
 //
 // Nothing here goes to the router.
@@ -16,8 +15,8 @@ import { scoreOf, toQuestions, toReplies, type KeyPart, type Score } from "./que
 import { maySeeSolutions } from "./solutions";
 import { dueOf } from "./weeks";
 
-/** `key` is null until every section is done with it. It has no code in it. */
-export type Results = { score: Score; key: KeyPart[] | null };
+/** "waiting" until every section is done with it. The key has no solutions of code in it. */
+export type Results = { score: Score; key: KeyPart[] } | "waiting";
 
 const toKey = (parts: Prisma.JsonValue | undefined): KeyPart[] => (Array.isArray(parts) ? (parts as unknown as KeyPart[]) : []);
 
@@ -52,10 +51,11 @@ async function isOverEverywhere(db: Db, itemId: string, now: Date): Promise<bool
 
 /** For the fellow who answered. Only call it for work that's turned in and can't change anymore. */
 export async function loadResults(db: Db, { itemId, versionId, questions, replies, now }: { itemId: string; versionId: string; questions: Parameters<typeof scoreOf>[0]; replies: Parameters<typeof scoreOf>[1]; now: Date }): Promise<Results | null> {
-  const [row, over] = await Promise.all([db.homeworkAnswerKey.findUnique({ where: { versionId }, select: { parts: true } }), isOverEverywhere(db, itemId, now)]);
+  if (!(await isOverEverywhere(db, itemId, now))) return "waiting";
+  const row = await db.homeworkAnswerKey.findUnique({ where: { versionId }, select: { parts: true } });
   if (!row) return null;
   const key = toKey(row.parts);
-  return { score: scoreOf(questions, replies, key), key: over ? key.map(({ right, why }) => ({ right, solution: null, why: right === null ? null : why })) : null };
+  return { score: scoreOf(questions, replies, key), key: key.map(({ right, why }) => ({ right, solution: null, why: right === null ? null : why })) };
 }
 
 /** The scores of turned-in work, for a section's grid. Whoever calls it has checked that this reader may read that work. */
