@@ -1,5 +1,5 @@
 // The weekly self-advocacy entry: one claim for each dimension, each with something
-// that shows it (turns from their agent log, or a link), and who helped them that week. No server code, so the page can use it.
+// that shows it (turns they picked from a chat, or a link), and who helped them that week. No server code, so the page can use it.
 
 import { z } from "zod";
 
@@ -7,7 +7,7 @@ import { hideSecrets } from "./ai-log";
 
 /** `example` is what could show it: pasted for Agents, and a link for the others. */
 export const DIMENSIONS = [
-  { id: "agents", name: "Agents", example: "Paste the part that shows it: what you asked, what the agent said, and what you did next." },
+  { id: "agents", name: "Agents", example: "Pick the part that shows it: what you asked, what the agent said, and what you did next." },
   { id: "execution", name: "Execution", example: "A pull request with the issue it closes, or a solved problem with its tests." },
   { id: "ownership", name: "Ownership", example: "Work you broke down, a deploy you shipped, or a slip you flagged early." },
   { id: "collaboration", name: "Collaboration", example: "A review that caught a bug, or a decision you wrote up." },
@@ -20,14 +20,31 @@ export const MAX_TURNS_CHARS = 10_000;
 
 /** The link is as they typed it, so it may not be an address. */
 const claimSchema = z.object({ text: z.string().max(MAX_CLAIM_CHARS), link: z.string().max(MAX_LINK_CHARS) }).strict();
-/** Agents has turns from their log, not a link. Entries from before that can still have a link, and no `turns`. */
-const agentsSchema = claimSchema.extend({ turns: z.string().max(MAX_TURNS_CHARS).optional() }).strict();
+/** Which kind of chat turns come from. It says nothing about which chat, and there's no way back to it. */
+export const PICKED_FROM = ["session", "interview", "drawing"] as const;
+export type PickedFrom = (typeof PICKED_FROM)[number];
+export const SPEAKERS = ["You", "Agent", "Interviewer", "Reply", "Session"] as const;
+export const MAX_PICKS = 20;
+export const MAX_PICKED = 60;
+const pickedTurnSchema = z.object({ who: z.enum(SPEAKERS), text: z.string().min(1).max(MAX_TURNS_CHARS), /** Something between this one and the one before is left out. */ gap: z.literal(true).optional() }).strict();
+const pickSchema = z.object({ from: z.enum(PICKED_FROM), turns: z.array(pickedTurnSchema).min(1).max(MAX_PICKED) }).strict();
+export type PickedTurn = z.infer<typeof pickedTurnSchema>;
+/** Turns a fellow picked from one chat. "You" is the fellow. */
+export type PickedTurns = z.infer<typeof pickSchema>;
+/** Agents has turns, not a link: `picked` ones, and in entries from before that, `turns` they pasted. Older ones can still have a link. */
+const agentsSchema = claimSchema.extend({ turns: z.string().max(MAX_TURNS_CHARS).optional(), picked: z.array(pickSchema).max(MAX_PICKS).optional() }).strict();
+/** All the turns of an entry together, pasted and picked. */
+export const turnsLength = ({ turns = "", picked = [] }: { turns?: string; picked?: PickedTurns[] }) => turns.length + picked.reduce((sum, pick) => sum + pick.turns.reduce((all, { text }) => all + text.length, 0), 0);
 /** Fellows can add as many as they want. This only keeps one save from getting huge. */
 export const MAX_KUDOS = 100;
 export const MAX_WHO_CHARS = 100;
 export const MAX_KUDO_CHARS = 500;
-/** The blanks in “[who] helped me with [helpedWith], and now [now].” */
-const kudoSchema = z.object({ who: z.string().max(MAX_WHO_CHARS), helpedWith: z.string().max(MAX_KUDO_CHARS), now: z.string().max(MAX_KUDO_CHARS) }).strict();
+/**
+ * The blanks in “[who] helped me with [helpedWith], and now [now].” `to` is the profile of the fellow they picked from the
+ * list, under the line that says that this fellow reads it. Without it, only whoever reads the entry does. A name alone is never enough,
+ * because people can change theirs.
+ */
+const kudoSchema = z.object({ who: z.string().max(MAX_WHO_CHARS), helpedWith: z.string().max(MAX_KUDO_CHARS), now: z.string().max(MAX_KUDO_CHARS), to: z.guid().optional() }).strict();
 /** `noOne` is an answer too, and then the list is empty. */
 const kudosSchema = z
   .object({ noOne: z.boolean(), people: z.array(kudoSchema).max(MAX_KUDOS) })
@@ -37,7 +54,7 @@ export type Kudo = z.infer<typeof kudoSchema>;
 export type Kudos = z.infer<typeof kudosSchema>;
 
 /** The whole entry, because it saves while they type. */
-export const claimsSchema = z.object({ agents: agentsSchema, execution: claimSchema, ownership: claimSchema, collaboration: claimSchema, kudos: kudosSchema }).strict();
+export const claimsSchema = z.object({ agents: agentsSchema.refine((claim) => turnsLength(claim) <= MAX_TURNS_CHARS, "Those are more turns than fit. Take some out."), execution: claimSchema, ownership: claimSchema, collaboration: claimSchema, kudos: kudosSchema }).strict();
 export type Claim = z.infer<typeof agentsSchema>;
 export type Claims = z.infer<typeof claimsSchema>;
 
@@ -47,8 +64,17 @@ export const NO_CLAIMS: Claims = { agents: EMPTY, execution: EMPTY, ownership: E
 /** Turns that are fine to keep: without what looks like a key or a password, and no longer than what fits. Hiding can make a text longer. The database refuses a zero character, and half of an emoji where it was cut. */
 export const safeTurns = (text: string) => hideSecrets(text.replaceAll("\0", "")).slice(0, MAX_TURNS_CHARS).replace(/\p{Surrogate}/gu, "…");
 
+/** Picked turns the way they're saved and shown. One with nothing left in it goes. */
+export function safePick({ from, turns }: PickedTurns): PickedTurns | null {
+  const safe = turns.map(({ text, ...turn }) => ({ ...turn, text: safeTurns(text).trim() })).filter(({ text }) => text !== "");
+  return safe.length > 0 ? { from, turns: safe } : null;
+}
+
 /** The entry as it's saved. The page hides secrets too, but a save can go out before it does. */
-export const safeClaims = ({ agents, ...claims }: Claims): Claims => ({ ...claims, agents: agents.turns === undefined ? agents : { ...agents, turns: safeTurns(agents.turns) } });
+export const safeClaims = ({ agents: { turns, picked, ...agents }, ...claims }: Claims): Claims => ({
+  ...claims,
+  agents: { ...agents, ...(turns !== undefined && { turns: safeTurns(turns) }), ...(picked !== undefined && { picked: picked.flatMap((pick) => safePick(pick) ?? []) }) },
+});
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
@@ -79,8 +105,14 @@ export function toClaims(saved: unknown): Claims {
 /** One that is turned in. */
 export type Entry = { submissionId: string; week: number; claims: Claims };
 
+/** Homework they turned in here, as a link. Only the fellow, and the TAs and instructors of the track can open it. */
+const OWN_WORK = /^\/homework\/review\/[\w-]{1,100}$/;
+export const workLink = (submissionId: string) => `/homework/review/${submissionId}`;
+export const isWorkLink = (text: string) => OWN_WORK.test(text.trim());
+
 /** The link as an address that is safe to put on a page, or null. */
 export function safeLink(text: string): string | null {
+  if (isWorkLink(text)) return text.trim();
   try {
     const url = new URL(text.trim());
     return url.protocol === "https:" && url.hostname.includes(".") && !url.username && !url.password ? url.href : null;
@@ -100,7 +132,7 @@ export function kudoSentence({ who, helpedWith, now }: Kudo): string {
   return `${name} helped me with ${help}, and now ${change}${/[!?]$/.test(change!) ? "" : "."}`;
 }
 
-export const isEmptyEntry = (claims: Claims) => DIMENSIONS.every(({ id }) => isBlank(claims[id].text + claims[id].link)) && isBlank(claims.agents.turns ?? "") && !claims.kudos.noOne && namedKudos(claims.kudos).length === 0;
+export const isEmptyEntry = (claims: Claims) => DIMENSIONS.every(({ id }) => isBlank(claims[id].text + claims[id].link)) && isBlank(claims.agents.turns ?? "") && !claims.agents.picked?.length && !claims.kudos.noOne && namedKudos(claims.kudos).length === 0;
 
 /** What is missing before an entry can be turned in, or null. */
 export function unfinishedEntry(claims: Claims): string | null {

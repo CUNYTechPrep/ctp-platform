@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
-import { claimsSchema, isEmptyEntry, kudoSentence, MAX_TURNS_CHARS, namedKudos, NO_CLAIMS, safeClaims, safeLink, toClaims, unfinishedEntry, type Claim, type Claims, type Kudos } from "./entry";
+import { claimsSchema, isEmptyEntry, kudoSentence, isWorkLink, MAX_TURNS_CHARS, namedKudos, NO_CLAIMS, safeClaims, safeLink, toClaims, unfinishedEntry, workLink, type Claim, type Claims, type Kudos } from "./entry";
+import { unfinishedPull } from "./pull-link";
 
 const LINK = "https://example.com/1";
 const claim: Claim = { text: "I fixed it.", link: LINK };
@@ -80,4 +81,27 @@ it("reads an entry from before kudos were a sentence, and one bad part doesn't b
   expect(toClaims({ ...full, kudos: { noOne: false, people: [sam, { who: 3 }, "?"] } })).toEqual({ ...full, kudos: { noOne: false, people: [sam] } });
   expect(toClaims({ ...full, execution: "?" })).toEqual({ ...full, execution: NO_CLAIMS.execution });
   expect(toClaims({ kudos: { noOne: true, people: [] } })).toEqual({ ...NO_CLAIMS, kudos: { noOne: true, people: [] } });
+});
+
+it("keeps the turns they picked, without keys, and nothing about which chat it was", () => {
+  const picked = [{ from: "interview" as const, turns: [{ who: "You" as const, text: "my password: hunter2" }, { who: "Interviewer" as const, text: "Why?", gap: true as const }, { who: "You" as const, text: " \0 " }] }];
+  const saved = safeClaims({ ...full, agents: { text: "I asked.", link: "", picked } });
+  expect(saved.agents.picked).toEqual([{ from: "interview", turns: [{ who: "You", text: "my password: [hidden]" }, { who: "Interviewer", text: "Why?", gap: true }] }]);
+  expect(toClaims(saved)).toEqual(saved);
+  expect(isEmptyEntry({ ...NO_CLAIMS, agents: { text: "", link: "", picked: saved.agents.picked } })).toBe(false);
+  expect(claimsSchema.safeParse({ ...full, agents: { text: "", link: "", picked: [{ ...picked[0], itemId: "a" }] } }).success).toBe(false);
+});
+
+it("takes no more turns than fit, pasted and picked together, and still reads an entry that has more", () => {
+  const long = { text: "I asked.", link: "", turns: "a".repeat(MAX_TURNS_CHARS), picked: [{ from: "session" as const, turns: [{ who: "Agent" as const, text: "b" }] }] };
+  expect(claimsSchema.safeParse({ ...full, agents: long }).success).toBe(false);
+  expect(toClaims({ ...full, agents: long }).agents).toEqual(long);
+});
+
+it("links homework they turned in here, and only that page", () => {
+  expect(safeLink(workLink("abc-1"))).toBe("/homework/review/abc-1");
+  for (const text of ["/admin", "//evil.example/homework/review/a", "/homework/review/a/../../admin", "/homework/review/a?x=1"]) expect(isWorkLink(text) || safeLink(text) !== null).toBe(false);
+  expect(unfinishedEntry({ ...full, execution: { text: "I did it.", link: workLink("abc") } })).toBeNull();
+  // A part of a small task is turned in as the link to its pull request.
+  expect(unfinishedPull(workLink("abc"))).not.toBeNull();
 });

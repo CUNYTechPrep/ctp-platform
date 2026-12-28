@@ -55,6 +55,8 @@ erDiagram
   homework_versions ||--o{ test_cases : "is checked by"
   homework_versions ||--o| homework_staff_notes : "staff only"
   homework_versions ||--o| homework_solutions : "solved by"
+  homework_versions ||--o| homework_answer_keys : "answered by"
+  homework_items ||--o{ quiz_closings : "closed in"
   homework_items ||--o{ submissions : "answered by"
   users ||--o{ submissions : "writes"
   submissions ||--o{ code_drafts : "keeps"
@@ -121,6 +123,8 @@ erDiagram
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
+| `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |
+| `quiz_closings` | When a quiz was closed in a section. |
 | `homework_solutions` | How a version can be solved. Only TAs and instructors see it, through `lib/homework/solutions.ts`. |
 | `homework_dates`, `homework_publications` | When a week or an item goes out in a section, in place of the start of its class, and the versions that are out in one section only or went out before a date changed. [homework.md](homework.md#when-it-goes-out) has the rule. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |

@@ -10,13 +10,16 @@ import type { TrackName } from "../permissions";
 import type { RunnerTest } from "../runner/protocol";
 import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
+import { isQuestionFile, parseQuestions, type QuestionSet, type ReadTests } from "./question-files";
 import { closingProblems, factProblems } from "./reply-rules";
 
-export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO"] as const;
+export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO", "QUESTIONS"] as const;
 export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 
-/** The files an import may send. */
-export const IMPORT_FILES = ["problem.md", "starter.ts", "starter.py", "map.json", "tests.json", "staff/hints.md", "staff/facts.md", "staff/solution.ts", "staff/solution.py", "staff/solution.md"] as const;
+/** The files an import may send. A set of questions has more, in code/ (isQuestionFile). */
+export const IMPORT_FILES = ["problem.md", "questions.md", "starter.ts", "starter.py", "map.json", "tests.json", "staff/hints.md", "staff/facts.md", "staff/solution.ts", "staff/solution.py", "staff/solution.md"] as const;
+
+export const isImportFile = (name: string) => (IMPORT_FILES as readonly string[]).includes(name) || isQuestionFile(name);
 
 const MAX_SOLUTION_CHARS = 40_000;
 
@@ -52,6 +55,10 @@ export type ParsedProblem = {
   interview: InterviewNotes | null;
   /** Only for TAs and instructors (solutions.ts). It isn't part of a version: a new one doesn't change what fellows get. */
   solution: Solution | null;
+  /** A quiz for in class. It's only out in a section once an instructor opens it there. */
+  quiz: boolean;
+  /** Only for a set of questions. The key isn't part of a version either. */
+  questionSet: QuestionSet | null;
 };
 
 /** `notes` is markdown. */
@@ -100,6 +107,8 @@ const settingsSchema = z
     opensAfter: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of Part 1's folder without its number, like tidy-notes.").optional(),
     /** Only fellows on interview prep get it. */
     interviewPrep: yesNo.default(false),
+    /** A set of questions for in class. */
+    quiz: yesNo.default(false),
   })
   .strict();
 
@@ -221,8 +230,9 @@ export function parseFacts(markdown: string, neverSay: readonly string[]): { ok:
 // tests.json
 // ---------------------------------------------------------------------------
 
+const functionNames = z.object({ typescript: z.string().regex(/^[A-Za-z_$][\w$]*$/), python: z.string().regex(/^[A-Za-z_]\w*$/) });
 const testsSchema = z.object({
-  function: z.object({ typescript: z.string().regex(/^[A-Za-z_$][\w$]*$/), python: z.string().regex(/^[A-Za-z_]\w*$/) }),
+  function: functionNames,
   params: z.array(z.string().min(1)).max(10),
   tests: z
     .array(
@@ -235,6 +245,22 @@ const testsSchema = z.object({
     )
     .min(3, "A code problem needs at least three tests."),
 });
+
+/** Every test gives the function what it takes. */
+function checkInputs(name: string, { params, tests }: { params: string[]; tests: RunnerTest[] }, errors: string[]) {
+  for (const test of tests) {
+    const given = Object.keys(test.input).sort();
+    // As JSON, because a name can have a comma in it.
+    if (JSON.stringify(given) !== JSON.stringify([...params].sort())) errors.push(`${name}: "${test.name}" gives ${given.join(", ") || "no inputs"}, but the function takes ${params.join(", ")}.`);
+  }
+}
+
+/** A question can be in one language, and a problem is always in both. */
+const readQuestionTests: ReadTests = (name, text, errors) => {
+  const parsed = parseJson(name, text, testsSchema.extend({ function: functionNames.partial() }), errors);
+  if (parsed) checkInputs(name, parsed, errors);
+  return parsed;
+};
 
 function parseJson<T>(name: string, text: string, schema: z.ZodType<T>, errors: string[]): T | null {
   let value: unknown;
@@ -251,9 +277,10 @@ function parseJson<T>(name: string, text: string, schema: z.ZodType<T>, errors: 
 }
 
 /** Default column heading: "W1 Problem 1: The longest name on the list". */
-function defaultSheetHeading(kind: HomeworkKindName, week: number, position: number, title: string): string {
+function defaultSheetHeading(kind: HomeworkKindName, week: number, position: number, title: string, quiz: boolean): string {
   if (kind === "ENTRY") return `W${week} Self-advocacy`;
   if (kind === "REPO") return `W${week} Small task: ${title}`;
+  if (kind === "QUESTIONS") return `W${week} ${quiz ? "Quiz" : "Questions"}: ${title}`;
   return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;
 }
 
@@ -268,7 +295,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   const [, semesterSlug, weekText, positionText, slug] = place as unknown as [string, string, string, string, string];
 
   for (const name of Object.keys(files)) {
-    if (!(IMPORT_FILES as readonly string[]).includes(name)) errors.push(`${name} can't be imported.`);
+    if (!isImportFile(name)) errors.push(`${name} can't be imported.`);
   }
 
   const problemFile = splitSettings(files["problem.md"] ?? "");
@@ -277,7 +304,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   if (!settings.success) {
     return { ok: false, errors: [...errors, ...settings.error.issues.map((issue) => `problem.md settings${issue.path.length > 0 ? ` (${issue.path.join(".")})` : ""}: ${issue.message}`)] };
   }
-  const { title, week, position, kind, diagrams, hints, interviewer } = settings.data;
+  const { title, week, position, kind, diagrams, hints, interviewer, quiz } = settings.data;
   const helped = kind === "CODE" || kind === "WRITING";
   if (interviewer && !helped) errors.push(`There's nothing to talk about on ${kind === "ENTRY" ? "an" : "a"} ${kind} item.`);
   if (interviewer && !hints) errors.push("The interviewer gives the hints, so it needs hints: true.");
@@ -286,6 +313,16 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
   if (settings.data.opensAfter === slug) errors.push("It can't open after itself.");
   if (problemFile.body === "") errors.push("problem.md has no text for fellows to read.");
+
+  if (quiz && kind !== "QUESTIONS") errors.push("Only a QUESTIONS item can be a quiz.");
+  if (quiz && settings.data.opensAfter) errors.push("An instructor opens a quiz, so it can't open after something else.");
+  let questionSet: QuestionSet | null = null;
+  if (kind === "QUESTIONS") {
+    for (const name of ["starter.ts", "starter.py", "tests.json", "map.json"] as const) if (files[name] !== undefined) errors.push(`${name} is for a code problem. A question's own files go in code/.`);
+    const parsed = parseQuestions(files, readQuestionTests);
+    if (parsed.ok) questionSet = parsed.value;
+    else errors.push(...parsed.errors);
+  } else if (Object.keys(files).some((name) => name === "questions.md" || isQuestionFile(name))) errors.push("Only a QUESTIONS item has questions.md and code/.");
 
   let starters: ParsedProblem["starters"] = null;
   let testParams: string[] = [];
@@ -300,11 +337,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
     if (parsed) {
       testParams = parsed.params;
       tests = parsed.tests;
-      for (const test of tests) {
-        const given = Object.keys(test.input).sort();
-        // As JSON, because a name can have a comma in it.
-        if (JSON.stringify(given) !== JSON.stringify([...testParams].sort())) errors.push(`tests.json: "${test.name}" gives ${given.join(", ") || "no inputs"}, but the function takes ${testParams.join(", ")}.`);
-      }
+      checkInputs("tests.json", parsed, errors);
       const names = parsed.function;
       if (files["starter.ts"] && !new RegExp(`\\b(function|const|let)\\s+${names.typescript.replace(/\$/g, "\\$")}(?![\\w$])`).test(files["starter.ts"])) errors.push(`starter.ts has no function called ${names.typescript}, which the tests call.`);
       if (files["starter.py"] && !new RegExp(`^def\\s+${names.python}\\b`, "m").test(files["starter.py"])) errors.push(`starter.py has no function called ${names.python}, which the tests call.`);
@@ -337,7 +370,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
 
   const text = (name: (typeof IMPORT_FILES)[number]) => (files[name]?.trim() ? files[name].trimEnd() : null);
   const solution: Solution = { typescript: text("staff/solution.ts"), python: text("staff/solution.py"), notes: text("staff/solution.md") };
-  if (kind !== "CODE" && (solution.typescript || solution.python)) errors.push("Only a CODE item has a solution in code. Write staff/solution.md for this one.");
+  if (kind !== "CODE" && (solution.typescript || solution.python)) errors.push(kind === "QUESTIONS" ? "The solution of a question goes in staff/code/, in the folder with its number." : "Only a CODE item has a solution in code. Write staff/solution.md for this one.");
   if (Object.values(solution).some((part) => (part?.length ?? 0) > MAX_SOLUTION_CHARS)) errors.push(`A solution file can have ${MAX_SOLUTION_CHARS} characters at most.`);
   // Without the line itself, because this can end up in a log.
   const read = `${problemFile.body}\n${files["starter.ts"] ?? ""}\n${files["starter.py"] ?? ""}`;
@@ -354,7 +387,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       kind,
       title,
       prompt: problemFile.body,
-      sheetHeading: settings.data.sheet ?? defaultSheetHeading(kind, week, position, title),
+      sheetHeading: settings.data.sheet ?? defaultSheetHeading(kind, week, position, title, quiz),
       sectionSlug: settings.data.section ?? null,
       track: settings.data.track,
       opensAfter: settings.data.opensAfter ?? null,
@@ -368,6 +401,8 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       ...staff,
       interview,
       solution: Object.values(solution).some((part) => part !== null) ? solution : null,
+      quiz,
+      questionSet,
     },
   };
 }

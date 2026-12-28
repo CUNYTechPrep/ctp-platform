@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
-import { PARTNER_SEES, teamSchema } from "@/lib/teams/teams";
+import { PARTNER_SEES, PUBLIC_SEES, teamSchema } from "@/lib/teams/teams";
 
 import { sendTeamChange } from "../../send";
 
@@ -92,8 +92,9 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
           {field("projectUrl", "Link to the project, if there is one", (props) => <Input {...props} type="url" placeholder="https://" value={values.projectUrl} onChange={(event) => set({ projectUrl: event.target.value })} />)}
           <div className="grid gap-2">
             {field("repoUrl", "GitHub repo, if there is one", (props) => <Input {...props} type="url" placeholder="https://github.com/owner/name" value={values.repoUrl} onChange={(event) => set({ repoUrl: event.target.value })} />)}
-            <p className="text-sm text-muted-foreground">A private repo stays private. Only people GitHub lets in can open it.</p>
+            <p className="text-sm text-muted-foreground">A private repo stays private. Only people GitHub lets in can open it, but its address is on the public page.</p>
           </div>
+          <p className="text-sm text-muted-foreground">The project has a public page. Anyone with its link sees {PUBLIC_SEES}.</p>
           <fieldset className="grid gap-2" aria-describedby={`${id}-sees`} disabled={busy}>
             <legend className="mb-2 text-sm font-medium">EPL partners who see it</legend>
             {partners.map((partner) => (

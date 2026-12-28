@@ -9,9 +9,11 @@ import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 import { writeAudit } from "../admin/write-audit";
 import { NO_NAME } from "../profiles/name";
+import { loadWeeks } from "../homework/fellow";
 import { loadEntrySemesters, loadStandings, type EntrySemester, type Standings } from "./advocacy";
 import type { BadgeFilters } from "./filters";
-import { countEntries, type EntryWeek } from "./standing";
+import { countEntries } from "./standing";
+import { toWeekCounts, type WeekCount } from "./weeks";
 
 export const BADGES_PAGE_SIZE = 50;
 
@@ -105,15 +107,16 @@ function filtered({ filters: { q, section, missing } = {}, manager, taught = fal
 }
 const BY_NAME = [{ name: "asc" as const }, { id: "asc" as const }];
 const PLACES = { orderBy: [{ cohort: { startsOn: "asc" } }, { cohort: { createdAt: "asc" } }], select: { role: true, cohortId: true, tracks: PLACE_TRACKS.tracks, cohort: { select: { name: true, endsOn: true, semesters: PLACE_TRACKS.cohort.select.semesters } } } } satisfies Prisma.User$cohortMembershipsArgs;
-const HOLDER = { id: true, name: true, githubLogin: true, role: true, extraRoles: true, badges: { select: BADGE_SELECT }, cohortMemberships: PLACES } satisfies Prisma.UserSelect;
+const HOLDER = { id: true, name: true, githubLogin: true, role: true, extraRoles: true, profile: { select: { publicId: true } }, badges: { select: BADGE_SELECT }, cohortMemberships: PLACES } satisfies Prisma.UserSelect;
 
-function toHolder({ badges, cohortMemberships, role, extraRoles, ...person }: Prisma.UserGetPayload<{ select: typeof HOLDER }>, manager: Manager, standings: Standings, now: Date) {
+function toHolder({ badges, cohortMemberships, role, extraRoles, profile, ...person }: Prisma.UserGetPayload<{ select: typeof HOLDER }>, manager: Manager, standings: Standings, now: Date) {
   // The cohort is read a moment after the place, so one that was just deleted is missing.
   const there = cohortMemberships.filter(({ cohort }) => cohort);
   const places = there.filter(({ role: as, cohort }) => as === "FELLOW" && isGoingOn(cohort, now));
   const standing = standings.of.get(person.id);
   return {
     ...person,
+    publicId: profile?.publicId ?? null,
     roles: rolesOf({ role, extraRoles }),
     badges: badgesFrom(badges),
     cohorts: there.map(({ cohort }) => cohort.name),
@@ -137,7 +140,7 @@ export async function listBadgeHolders(db: Db, { page: asked = 1, ...asking }: A
 }
 
 type Neighbour = { id: string; name: string } | null;
-export type FellowToRead = BadgeHolder & { weeks: EntryWeek[]; semesters: EntrySemester[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
+export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; semesters: EntrySemester[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
 
 /** One fellow with their entries. Null for a closed account, and for anyone whose badges the reader can't change. */
 export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): Promise<FellowToRead | null> {
@@ -147,8 +150,10 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const standings = await loadStandings(db, manager, now);
   const person = toHolder(row, manager, standings, now);
   if (!person.mine) return null;
-  const [semesters, list] = await Promise.all([
+  const place = standings.of.get(userId)?.place;
+  const [semesters, homework, list] = await Promise.all([
     loadEntrySemesters(db, manager, person, now),
+    place ? loadWeeks(db, place, userId, now) : [],
     db.user.findMany({ where: { AND: [filtered(asking, standings, now), { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
   ]);
   const others = list.filter((one) => one.id === userId || toHolder(one, manager, standings, now).mine);
@@ -157,5 +162,5 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
     const one = at === -1 ? undefined : others[index];
     return one ? { id: one.id, name: one.name.trim() || one.githubLogin || NO_NAME } : null;
   };
-  return { ...person, weeks: standings.of.get(userId)?.weeks ?? [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
+  return { ...person, weeks: toWeekCounts(homework, semesters.filter(({ semesterId }) => semesterId === place?.semesterId).flatMap(({ thanks }) => thanks), now), semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }

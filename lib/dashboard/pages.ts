@@ -8,22 +8,22 @@ import type { Role } from "../roles";
 
 const PAGES = [
   { url: "/me", title: "Overview" },
+  { url: "/me/advancement", title: "Advancement" },
   { url: "/me/homework", title: "Homework" },
   { url: "/me/ai-help", title: "AI help" },
   { url: "/me/keys", title: "Keys" },
   { url: "/me/agent-logs", title: "Agent logs" },
-  { url: "/me/badges", title: "Badges" },
 ] as const;
 export type DashboardPath = (typeof PAGES)[number]["url"];
 export type DashboardPages = readonly { url: DashboardPath; title: string }[];
 export type Dashboard = { viewer: HomeworkViewer; /** All of theirs, also the ones others don't see. */ badges: BadgeToSee[]; pages: DashboardPages };
 
-const OLD_PARTS = { "homework-feed": "/me/homework", "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/badges" } as const satisfies Record<string, DashboardPath>;
+const OLD_PARTS = { "homework-feed": "/me/homework", "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/advancement" } as const satisfies Record<string, DashboardPath>;
 
 /** A fellow who was dropped still reads what they turned in. The help and the logs are for one who's in a section now. */
 export function pagesFor(viewer: HomeworkViewer, badges: readonly BadgeToSee[], /** They have a router key, or could have one. */ keys = false): DashboardPages {
   const fellow = fellowPlace(viewer) !== null;
-  const has: Record<DashboardPath, boolean> = { "/me": true, "/me/homework": placeToRead(viewer) !== null, "/me/ai-help": fellow, "/me/keys": keys, "/me/agent-logs": fellow, "/me/badges": badges.length > 0 };
+  const has: Record<DashboardPath, boolean> = { "/me": true, "/me/homework": placeToRead(viewer) !== null, "/me/ai-help": fellow, "/me/keys": keys, "/me/agent-logs": fellow, "/me/advancement": badges.length > 0 };
   return PAGES.filter(({ url }) => has[url]);
 }
 

@@ -10,10 +10,12 @@ import { DesignAnswerView } from "@/components/homework/design-answers";
 import { InlineCode } from "@/components/homework/inline-code";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
+import { QuestionSet } from "@/components/homework/question-set";
 import { ReadCode } from "@/components/homework/read-code";
 import { ShareFlag } from "@/components/homework/share-flag";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
+import { scoreInWords, scoreOf } from "@/lib/homework/questions";
 import { loadReviewedWork } from "@/lib/homework/review";
 import { FLAG_FILTERS } from "@/lib/homework/share-state";
 import { loadSolution } from "@/lib/homework/solutions";
@@ -44,22 +46,23 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
           <ArrowLeft className="size-4" aria-hidden="true" /> {back.text}
         </Link>
       )}
-      <PageHeader title={work.fellow} description={`${work.title}. ${when}${work.due ? ` It was due ${formatClassTime(work.due)}.` : ""}`} actions={<ProgressBadge progress={work.progress} />} />
+      <PageHeader title={work.fellow} description={`${work.title}. ${when}${work.due ? ` ${work.quiz ? "The quiz closed" : "It was due"} ${formatClassTime(work.due)}.` : ""}`} actions={<ProgressBadge progress={work.progress} />} />
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
         <div className="grid min-w-0 content-start gap-6">
           <ProblemText>{work.prompt}</ProblemText>
           {work.appMap && <AppMap map={work.appMap} />}
-          {work.solution && <SolutionBox {...work.solution} language={work.code[0]?.language} />}
+          {work.solution && (work.solution.solution || !work.questions) && <SolutionBox {...work.solution} language={work.code[0]?.language} />}
         </div>
         <div className="grid min-w-0 content-start gap-6">
           <section aria-labelledby="work" className="grid gap-3">
             <h2 id="work" className="font-heading text-xl font-semibold">
               Their work
             </h2>
-            {work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
+            {work.questions?.key && <p className="font-medium">{scoreInWords(scoreOf(work.questions.questions, work.questions.replies, work.questions.key))}</p>}
+            {work.questions ? <QuestionSet questions={work.questions.questions} replies={work.questions.replies} answerKey={work.questions.key} readOnly /> : work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
           </section>
           {work.share && <ShareFlag submissionId={id} fellow={work.fellow} note={work.share.note} left={work.share.left} />}
-          <EntryList title="Entries from other weeks" entries={work.entries} />
+          <EntryList title="Entries from other weeks" entries={work.entries} by={work.own ? "you" : work.fellow} />
           {work.hints.length > 0 && (
             <section aria-labelledby="hints" className="grid gap-3">
               <h2 id="hints" className="font-heading text-xl font-semibold">
