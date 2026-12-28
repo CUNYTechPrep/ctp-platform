@@ -5,7 +5,10 @@ import type { TeamBadgeSet } from "./sets";
 export type EarnedBadge = { badge: string; week: number };
 type Sprints = TeamBadgeSet["sprints"];
 
-export const sprintWeeks = ({ first, weeks }: Sprints, sprint: number): number[] => Array.from({ length: weeks }, (_, at) => first + (sprint - 1) * weeks + at);
+export function sprintWeeks({ first, weeks, count, last }: Sprints, sprint: number): number[] {
+  const start = first + (sprint - 1) * weeks;
+  return Array.from({ length: sprint === count ? last - start + 1 : weeks }, (_, at) => start + at);
+}
 
 /** The sprint a week is in. 0 before the first one, and the last one for good after it. */
 export const sprintOf = ({ first, weeks, count }: Sprints, week: number): number => Math.min(count, Math.max(0, Math.floor((week - first) / weeks) + 1));

@@ -24,12 +24,15 @@ async function sprintsNow(db: Db, place: Place, now: Date) {
   const { sprints } = TEAM_BADGES[place.track]!;
   const classes = await classesOf(db, place);
   const week = currentWeek(classes, now);
-  return Array.from({ length: sprints.count }, (_, at) => at + 1).map((sprint) => {
+  const all = Array.from({ length: sprints.count }, (_, at) => at + 1).map((sprint) => {
     const weeks = sprintWeeks(sprints, sprint);
     const last = classes.find((one) => one.week === weeks.at(-1))?.startsAt;
-    const over = last !== undefined && last <= now;
-    return { sprint, weeks, is: over ? ("over" as const) : week !== null && weeks.includes(week) ? ("now" as const) : ("ahead" as const) };
+    return { sprint, weeks, over: last !== undefined && last <= now };
   });
+  // The next one starts right after the last class of the one before.
+  const next = all.findIndex(({ over }) => !over);
+  const started = next > 0 || (week !== null && week >= all[0]!.weeks[0]!);
+  return all.map(({ over, ...one }, at) => ({ ...one, is: over ? ("over" as const) : at === next && started ? ("now" as const) : ("ahead" as const) }));
 }
 
 /** Who can be picked: the people on the team now, without anyone who was dropped or whose account is closed. */

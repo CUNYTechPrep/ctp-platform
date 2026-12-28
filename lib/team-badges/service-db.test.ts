@@ -162,12 +162,12 @@ const pick = (name: string, more: { member?: string | null; seen?: string | null
 it("lets the people on a team pick who has a role, and nobody else", async () => {
   const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
   expect(await pick("Ana", { member: bo })).toEqual({ ok: true });
-  expect((await roles("Bo"))!.sprints.map(({ sprint, weeks, is, holders }) => [sprint, weeks, is, holders])).toEqual([[1, [3, 4], "ahead", { TPM: { member: bo, name: `Bo ${RUN}` } }], [2, [5, 6], "ahead", {}], [3, [7, 8], "ahead", {}], [4, [9, 10], "ahead", {}]]);
+  expect((await roles("Bo"))!.sprints.map(({ sprint, weeks, is, holders }) => [sprint, weeks, is, holders])).toEqual([[1, [3, 4], "ahead", { TPM: { member: bo, name: `Bo ${RUN}` } }], [2, [5, 6], "ahead", {}], [3, [7, 8], "ahead", {}], [4, [9, 10], "ahead", {}], [5, [11, 12, 13], "ahead", {}]]);
   // Someone of another track, a TA and a mentor have no page, and can't pick for a team by its id.
   for (const name of ["Dee", "Helper", "Mentor"]) expect([await roles(name), await pick(name, { member: ana, seen: bo })], name).toMatchObject([undefined, { ok: false, status: 404 }]);
   // Only someone on this team, for a role and a sprint that there are.
   expect(await pick("Ana", { sprint: 2, member: "someone" })).toMatchObject({ ok: false, status: 409 });
-  for (const wrong of [{ sprint: 5 }, { role: "BOSS" }]) expect(await pick("Ana", { member: ana, ...wrong })).toMatchObject({ ok: false, status: 404 });
+  for (const wrong of [{ sprint: 6 }, { role: "BOSS" }]) expect(await pick("Ana", { member: ana, ...wrong })).toMatchObject({ ok: false, status: 404 });
   // The page has no account ids and no email.
   expect(JSON.stringify(await roles("Ana"))).not.toMatch(new RegExp(`@|${ids.Ana}|${ids.Bo}`));
 });
@@ -187,7 +187,7 @@ it("keeps a pick once the sprint is over, and takes one that was missing", async
   const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
   await pick("Ana", { member: ana });
   const over = day("2093-03-28");
-  expect((await roles("Ana", over))!.sprints.map(({ is }) => is)).toEqual(["over", "now", "ahead", "ahead"]);
+  expect((await roles("Ana", over))!.sprints.map(({ is }) => is)).toEqual(["over", "now", "ahead", "ahead", "ahead"]);
   expect(await pick("Ana", { member: bo, seen: ana }, over)).toMatchObject({ ok: false, status: 409, message: "That sprint is over, so who had the role stays." });
   expect(await pick("Ana", { role: "DEVOPS", member: bo }, over)).toEqual({ ok: true });
 });

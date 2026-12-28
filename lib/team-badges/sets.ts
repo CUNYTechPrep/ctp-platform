@@ -19,8 +19,8 @@ export type TeamBadgeKind = {
 };
 export type TeamBadgeSet = {
   kinds: readonly TeamBadgeKind[];
-  /** The board starts fresh each sprint: `count` of them, each `weeks` long, from week `first`. A badge of another week is in none. */
-  sprints: { first: number; weeks: number; count: number };
+  /** The board starts fresh each sprint: `count` of them, each `weeks` long, from week `first`. The last one goes on to week `last`. A badge of another week is in none. */
+  sprints: { first: number; weeks: number; count: number; last: number };
   /** The roles that someone on the team has each sprint. The id is kept with each pick, so it never changes. */
   roles: readonly { id: string; name: string }[];
 };
@@ -34,7 +34,7 @@ export const TEAM_BADGES: Partial<Record<TrackName, TeamBadgeSet>> = {
       { id: MILESTONE, name: "Milestone", plural: "Milestones", picture: "/badges/milestone.webp", about: "The team finished everything it planned for the week." },
       { id: HOMEWORK, name: "Homework", plural: "Homework", picture: "/badges/homework.webp", about: "Everyone on the team is done with the week's homework.", streak: "/badges/streak.webp" },
     ],
-    sprints: { first: 3, weeks: 2, count: 4 },
+    sprints: { first: 3, weeks: 2, count: 5, last: 13 },
     roles: ROLE_BADGES.map((id) => ({ id, name: roleBadgeLabel(id) })),
   },
 };

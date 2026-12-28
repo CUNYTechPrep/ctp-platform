@@ -24,6 +24,7 @@ const owls: TeamRoles = {
     { sprint: 2, weeks: [5, 6], is: "now", holders: { TPM: ana, DEVOPS: { member: null, name: "Gus Hale" } } },
     { sprint: 3, weeks: [7, 8], is: "ahead", holders: { TPM: ben } },
     { sprint: 4, weeks: [9, 10], is: "ahead", holders: {} },
+    { sprint: 5, weeks: [11, 12, 13], is: "ahead", holders: {} },
   ],
 };
 
