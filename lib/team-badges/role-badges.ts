@@ -54,7 +54,7 @@ export async function giveRoleBadges(db: Db, teams: readonly (RepoTeam & { name:
   const picks = await db.teamRole.findMany({ where: { teamId: { in: teams.map(({ id }) => id) }, earnedAt: null, user: { ...hasRole("FELLOW"), status: "ACTIVE" } }, select: { teamId: true, sprint: true, role: true, userId: true } });
   const pending = picks.filter(({ teamId, role, sprint }) => overFor(teamId, sprint) !== null && isRoleBadge(role) && notCounted(role, teams.find(({ id }) => id === teamId)!.repoLabels.length > 0) === null);
   if (pending.length === 0) return;
-  const repos = await loadRoleRepos(db, teams.filter(({ id }) => pending.some(({ teamId }) => teamId === id)), countsFrom(teams[0]?.semester));
+  const repos = await loadRoleRepos(db, teams.filter(({ id }) => pending.some(({ teamId }) => teamId === id)), countsFrom(teams[0]?.semester, [...calendars.values()].flat()));
   for (const { teamId, sprint, role, userId } of pending) {
     const [repo, dates] = [repos.get(teamId), overFor(teamId, sprint)];
     if (!repo || !dates || !isRoleBadge(role) || !isEarned(roleProgress(role, repo, dates, now), dates, now)) continue;
@@ -91,8 +91,9 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
         const team = mine.find((one) => one.id === id)!;
         const { holders, ...sprint } = sprints.find(({ is }) => is === "now") ?? sprints.filter(({ is }) => is === "over").at(-1) ?? sprints[0]!;
         const yours = team.roles.some((one) => one.sprint === sprint.sprint);
-        const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint.sprint, await classesOf(db, team, team.sectionId));
-        const repo = (await loadRoleRepos(db, [team], countsFrom(team.semester))).get(id);
+        const classes = await classesOf(db, team, team.sectionId);
+        const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint.sprint, classes);
+        const repo = (await loadRoleRepos(db, [team], countsFrom(team.semester, classes))).get(id);
         const not = notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : "The platform can't count this yet, because your repo doesn't have CTP's GitHub app.");
         const before = team.roles.filter((one) => one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, earned: earned.some((each) => each.teamId === id && each.sprint === one.sprint) })).sort((a, b) => a.sprint - b.sprint);
         return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now) : null, before };

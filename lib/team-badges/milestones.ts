@@ -41,10 +41,15 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
 /** Everything that was planned is done. Never for a week with nothing planned, or while something can be missing here. */
 export const isFinished = (plan: Plan | undefined): boolean => plan !== undefined && !plan.unseen && plan.features.length > 0 && plan.features.every(({ done }) => done);
 
-/** What's from before the semester doesn't count. Without a date yet, everything does. */
-export const countsFrom = (semester: { startsOn: Date | null } | undefined): Date => semester?.startsOn ?? new Date(0);
-
 type Classes = readonly { week: number; startsAt: Date }[];
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+
+/** What's from before the semester doesn't count, or from a week before its first class when that's earlier. Without a date yet, everything does. */
+export function countsFrom(semester: { startsOn: Date | null } | undefined, classes: Classes): Date {
+  if (!semester?.startsOn) return new Date(0);
+  return new Date(Math.min(semester.startsOn.getTime(), ...classes.map(({ startsAt }) => startsAt.getTime() - WEEK)));
+}
+
 const startOf = (classes: Classes, week: number) => classes.find((one) => one.week === week)?.startsAt;
 
 /** The week whose milestone is due next: by the start of that week's class. Null after the last class. */

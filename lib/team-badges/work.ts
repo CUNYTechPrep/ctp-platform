@@ -46,7 +46,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
   const ids = [...new Set(teams.flatMap(({ members }) => members.map(({ userId }) => userId)))];
   const cohortId = teams[0]?.cohortId;
   const [repos, done, here] = await Promise.all([
-    loadRepoWork(db, teams, countsFrom(teams[0]?.semester)),
+    loadRepoWork(db, teams, countsFrom(teams[0]?.semester, classes)),
     homework !== null ? doneWeeks(db, { semesterId, track, userIds: ids }, now) : new Map<string, never[]>(),
     cohortId ? db.user.findMany({ where: { AND: [{ id: { in: ids } }, notDroppedFrom(cohortId)] }, select: { id: true } }) : [],
   ]);

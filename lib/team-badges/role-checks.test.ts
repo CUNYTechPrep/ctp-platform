@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { countsFrom } from "./milestones";
 import { isEarned, mainDays, notCounted, roleProgress, weekdays, type Build, type RoleRepo } from "./role-checks";
 
 const at = (day: number, hour = 20) => new Date(Date.UTC(2027, 2, day, hour));
@@ -67,6 +68,13 @@ describe("Security", () => {
     expect(checks("SECURITY", { builds: [scan], alerts: [alert(1, 8)] }, at(12))).toEqual(["done", "missed", "done"]);
     expect(checks("SECURITY", { builds: [scan], alerts: [alert(8, null)] }, at(9))).toEqual(["done", "done", "open"]);
   });
+});
+
+it("counts from the semester's start, or from the first class when that's earlier", () => {
+  const startsOn = new Date("2027-01-25T00:00:00Z");
+  expect(countsFrom({ startsOn }, classes)).toEqual(startsOn);
+  expect(countsFrom({ startsOn: at(20) }, classes)).toEqual(new Date("2027-02-19T20:00:00Z"));
+  expect(countsFrom({ startsOn: null }, classes)).toEqual(new Date(0));
 });
 
 it("says when a role can't be counted, and then nobody earns it", () => {

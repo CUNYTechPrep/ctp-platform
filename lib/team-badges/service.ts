@@ -46,7 +46,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
   const [teams, classes] = await Promise.all([teamsIn(db, place), classesOf(db, place)]);
   const [weeks, repos] = await Promise.all([
     doneWeeks(db, { ...place, userIds: [...new Set(teams.flatMap(({ members }) => members.map(({ userId }) => userId)))] }, now),
-    loadRepoWork(db, teams, countsFrom(teams[0]?.semester)),
+    loadRepoWork(db, teams, countsFrom(teams[0]?.semester, classes)),
   ]);
   const all = [...new Set([...weeks.values()].flatMap((theirs) => theirs.map(({ week }) => week)))];
   const earned = (team: TeamHere): EarnedBadge[] => {
