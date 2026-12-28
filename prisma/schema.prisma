@@ -153,6 +153,7 @@ model User {
   modelGrant              ModelGrant?
   teams                   TeamMember[]
   ownsBackends            BackendOwner[]
+  teamRoles               TeamRole[]
   partnerCohorts          PartnerCohort[]
   backendKeys             BackendKey[]
 
@@ -575,6 +576,7 @@ model Team {
   /// When its keys used a backend of their own.
   backendKeys BackendKey[]
   badges      TeamBadge[]
+  roles       TeamRole[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
@@ -614,6 +616,23 @@ model TeamBadge {
 
   @@unique([teamId, badge, week])
   @@map("team_badges")
+}
+
+/// Who has a role on a team in one sprint. The people on the team pick it themselves.
+/// @protected write
+model TeamRole {
+  teamId String
+  sprint Int
+  /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have roles of its own without a migration.
+  role   String
+  userId String
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, sprint, role])
+  @@index([userId])
+  @@map("team_roles")
 }
 
 /// An EPL partner who follows a team of a cohort they work with. It ends with their place in the cohort.
