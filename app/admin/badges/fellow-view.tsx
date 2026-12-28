@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Eye, Lock } from "lucide-react";
 import Link from "next/link";
 
+import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
@@ -24,7 +25,6 @@ import { TRACK_LABELS } from "@/lib/permissions";
 import { NO_NAME } from "@/lib/profiles/name";
 
 import { ChangeBadges } from "./change-badges";
-import { GiveFeedback } from "./give-feedback";
 
 type Row = { id: string; week: number; children: ReactNode };
 

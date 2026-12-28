@@ -1,12 +1,14 @@
-// Saying that a part of a weekly entry counts as evidence, and what to do better. Only whoever decides about the
-// fellow's level does that, and the fellow reads it on their advancement page.
+// Saying that a part of a weekly entry counts as evidence, and what to do better. Whoever decides about the
+// fellow's level does that, and so does a TA of their section. The fellow reads it on their advancement page.
 
 import { createHash } from "node:crypto";
 
 import { writeAudit } from "../admin/write-audit";
 import { lockManager, managesFellow, managesTeams } from "../admin/managers";
 import { fellowPlaces } from "../admin/scope";
+import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
+import { canAnswerFor, type HomeworkViewer } from "../homework/access";
 import { toClaims, DIMENSIONS, type Claims, type Dimension } from "../homework/entry";
 import type { EntryFeedback, FeedbackChange } from "./evidence";
 
@@ -25,42 +27,68 @@ export function feedbackOn(claims: Claims, rows: readonly Row[]): EntryFeedback 
   return Object.fromEntries(DIMENSIONS.map(({ id }) => [id, on(id)])) as EntryFeedback;
 }
 
+type Tx = Prisma.TransactionClient;
 export type FeedbackResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
 
 const NOT_THERE = { ok: false, status: 404, message: "That entry isn't there, or it isn't yours to answer." } as const;
 const CHANGED = { ok: false, status: 409, message: "This part changed since you opened the page. It shows the latest now, so look again." } as const;
 
-/** Saves it and writes it to the audit log, or does neither. */
-export async function giveFeedback(db: Db, { actorId, submissionId, part, accepted, note = "", seen }: FeedbackChange & { actorId: string }, now = new Date()): Promise<FeedbackResult> {
+const ENTRY = { status: true, claims: true, userId: true, item: { select: { kind: true, week: true, semesterId: true, track: true, sectionId: true } } } as const;
+const isTurnedIn = (entry: { status: string; item: { kind: string } } | null) => entry?.status === "SUBMITTED" && entry.item.kind === "ENTRY";
+/** The fellow can save at the same moment, and two people can answer. The second one waits here, and then sees what the first did. */
+const lockEntry = (tx: Tx, id: string) => tx.$queryRaw`SELECT "id" FROM "submissions" WHERE "id" = ${id} FOR UPDATE`;
+
+/** From the staff of the fellow's track, or an instructor. Saves it and writes it to the audit log, or does neither. */
+export async function giveFeedback(db: Db, { actorId, ...change }: FeedbackChange & { actorId: string }, now = new Date()): Promise<FeedbackResult> {
+  const { submissionId } = change;
   return db.$transaction(async (tx): Promise<FeedbackResult> => {
     const whose = await tx.submission.findUnique({ where: { id: submissionId }, select: { userId: true } });
     if (!whose || whose.userId === actorId) return NOT_THERE;
     const { userId } = whose;
     const manager = await lockManager(tx, actorId, [userId], now);
     if (!manager) return NOT_THERE;
-    // The fellow can save at the same moment, and two people can answer. The second one waits here, and then sees what the first did.
-    await tx.$queryRaw`SELECT "id" FROM "submissions" WHERE "id" = ${submissionId} FOR UPDATE`;
+    await lockEntry(tx, submissionId);
     const places = fellowPlaces(now);
     const [entry, person] = [
-      await tx.submission.findUnique({ where: { id: submissionId }, select: { status: true, claims: true, item: { select: { kind: true, week: true, semesterId: true, track: true } }, feedback: { where: { part } } } }),
+      await tx.submission.findUnique({ where: { id: submissionId }, select: ENTRY }),
       await tx.user.findUnique({ where: { id: userId }, select: { status: true, cohortMemberships: { ...places, select: { ...places.select, cohortId: true } } } }),
     ];
-    if (entry?.status !== "SUBMITTED" || entry.item.kind !== "ENTRY" || !person || person.status === "CLOSED") return NOT_THERE;
+    if (!entry || !isTurnedIn(entry) || !person || person.status === "CLOSED") return NOT_THERE;
     if (!managesFellow(manager, person.cohortMemberships, now) || !managesTeams(manager, entry.item)) return NOT_THERE;
-
-    const claims = toClaims(entry.claims);
-    const words = wordsOf(claims, part);
-    const before = entry.feedback[0];
-    if (words !== seen.words || (before?.at.toISOString() ?? null) !== seen.at) return CHANGED;
-    if (accepted && claims[part].text.trim() === "") return { ok: false, status: 409, message: "There's nothing written in this part." };
-
-    const where = { submissionId_part: { submissionId, part } };
-    if (accepted || note) await tx.evidenceFeedback.upsert({ where, update: { accepted, note, words, at: now }, create: { submissionId, part, accepted, note, words, at: now } });
-    else if (before) await tx.evidenceFeedback.delete({ where });
-    else return { ok: true };
-
-    const was = before?.accepted === true && before.words === words;
-    await writeAudit(tx, { actorId, action: accepted === was ? "evidence.note_changed" : accepted ? "evidence.accepted" : "evidence.taken_back", targetType: "user", targetId: userId, metadata: { part, week: entry.item.week } });
-    return { ok: true };
+    return save(tx, actorId, entry, change, now);
   });
+}
+
+/** From a TA of the fellow's section, or an instructor, where they read the homework. Whoever may answer for an excuse there may answer this. */
+export async function giveFeedbackAsReviewer(db: Db, viewer: HomeworkViewer, change: FeedbackChange, now = new Date()): Promise<FeedbackResult> {
+  return db.$transaction(async (tx): Promise<FeedbackResult> => {
+    await lockEntry(tx, change.submissionId);
+    const entry = await tx.submission.findUnique({
+      where: { id: change.submissionId },
+      select: { ...ENTRY, user: { select: { status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: { id: true, semesterId: true, track: true } } } } } } },
+    });
+    if (!entry || !isTurnedIn(entry)) return NOT_THERE;
+    const { semesterId, track, sectionId } = entry.item;
+    if (!canAnswerFor(viewer, { userId: entry.userId, authorClosed: entry.user.status === "CLOSED", semesterId, track, sectionId, authorSections: entry.user.sectionMemberships.map(({ section }) => section) })) return NOT_THERE;
+    return save(tx, viewer.userId, entry, change, now);
+  });
+}
+
+type EntryToAnswer = { userId: string; claims: unknown; item: { week: number } };
+
+async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionId, part, accepted, note = "", seen }: FeedbackChange, now: Date): Promise<FeedbackResult> {
+  const claims = toClaims(entry.claims);
+  const words = wordsOf(claims, part);
+  const before = await tx.evidenceFeedback.findUnique({ where: { submissionId_part: { submissionId, part } } });
+  if (words !== seen.words || (before?.at.toISOString() ?? null) !== seen.at) return CHANGED;
+  if (accepted && claims[part].text.trim() === "") return { ok: false, status: 409, message: "There's nothing written in this part." };
+
+  const where = { submissionId_part: { submissionId, part } };
+  if (accepted || note) await tx.evidenceFeedback.upsert({ where, update: { accepted, note, words, at: now }, create: { submissionId, part, accepted, note, words, at: now } });
+  else if (before) await tx.evidenceFeedback.delete({ where });
+  else return { ok: true };
+
+  const was = before?.accepted === true && before.words === words;
+  await writeAudit(tx, { actorId, action: accepted === was ? "evidence.note_changed" : accepted ? "evidence.accepted" : "evidence.taken_back", targetType: "user", targetId: entry.userId, metadata: { part, week: entry.item.week } });
+  return { ok: true };
 }

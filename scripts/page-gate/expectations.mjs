@@ -706,6 +706,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {
+    route: "/api/homework/submissions/[id]/feedback",
+    method: "POST",
+    path: "/api/homework/submissions/gate-nothing/feedback",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
     // The gate sends no body, so whoever looks after a section gets as far as the check of it.
     route: "/api/admin/homework/dates",
     method: "PUT",

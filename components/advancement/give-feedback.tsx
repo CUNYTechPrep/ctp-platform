@@ -13,7 +13,7 @@ import type { PartFeedback } from "@/lib/badges/evidence";
 import type { Dimension } from "@/lib/homework/entry";
 
 /** Accepting one part of an entry as evidence, and a note about it. The fellow reads both. */
-export function GiveFeedback({ submissionId, part, about, empty, state: { words, feedback } }: { submissionId: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; state: PartFeedback }) {
+export function GiveFeedback({ submissionId, part, about, empty, fromHomework = false, state: { words, feedback } }: { submissionId: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; /** They came from the homework, as a TA or an instructor. */ fromHomework?: boolean; state: PartFeedback }) {
   const router = useRouter();
   const id = useId();
   const [note, setNote] = useState<string | null>(null);
@@ -23,7 +23,8 @@ export function GiveFeedback({ submissionId, part, about, empty, state: { words,
   async function save(change: { accepted: boolean; note: string }, done: string) {
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/evidence", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ submissionId, part, ...change, seen: { words, at: feedback?.at ?? null } }) });
+      const [url, body] = fromHomework ? [`/api/homework/submissions/${encodeURIComponent(submissionId)}/feedback`, {}] : ["/api/admin/evidence", { submissionId }];
+      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ ...body, part, ...change, seen: { words, at: feedback?.at ?? null } }) });
       if (response.ok) toast.success(done);
       else {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
@@ -67,7 +68,7 @@ export function GiveFeedback({ submissionId, part, about, empty, state: { words,
           <Label htmlFor={id}>A note for them</Label>
           <Textarea id={id} rows={2} autoFocus maxLength={MAX_AUDIT_NOTE} value={note} disabled={busy} aria-describedby={`${id}-about`} onChange={(event) => setNote(event.target.value)} />
           <p id={`${id}-about`} className="text-sm text-muted-foreground">
-            They read this on their advancement page, and so does whoever else decides about their level.
+            They read this on their advancement page, and so does everyone else who gives them feedback.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={busy || note.trim() === has}>
