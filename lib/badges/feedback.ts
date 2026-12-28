@@ -6,8 +6,7 @@ import { createHash } from "node:crypto";
 import { writeAudit } from "../admin/write-audit";
 import { lockManager, managesFellow, managesTeams } from "../admin/managers";
 import { fellowPlaces } from "../admin/scope";
-import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { canAnswerFor, type HomeworkViewer } from "../homework/access";
 import { toClaims, DIMENSIONS, type Claims, type Dimension } from "../homework/entry";
 import type { EntryFeedback, FeedbackChange } from "./evidence";
@@ -27,7 +26,6 @@ export function feedbackOn(claims: Claims, rows: readonly Row[]): EntryFeedback 
   return Object.fromEntries(DIMENSIONS.map(({ id }) => [id, on(id)])) as EntryFeedback;
 }
 
-type Tx = Prisma.TransactionClient;
 export type FeedbackResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
 
 const NOT_THERE = { ok: false, status: 404, message: "That entry isn't there, or it isn't yours to answer." } as const;
