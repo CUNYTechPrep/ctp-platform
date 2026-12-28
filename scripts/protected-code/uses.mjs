@@ -798,7 +798,9 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
         // `$transaction([row])` and `Promise.all([row])` wait for it too.
         if (isFromClient(callee) || (!isInside && isBuiltIn(callee) && callee.parent?.name === "PromiseConstructor")) return null;
       }
-      return isLost ? up : null;
+      // `const { db } = read` keeps the type. What's unusual in the pattern itself is up to visitPattern().
+      const isPlain = (ts.isVariableDeclaration(up) || ts.isParameter(up)) && !up.type && !ts.isIdentifier(up.name);
+      return isLost && !isPlain ? up : null;
     }
   };
   const fromClient = (symbol) => {
@@ -1007,6 +1009,26 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       if (isBlank(shown) || given) return around([given?.valueDeclaration, part.valueDeclaration].find(isHere) ?? node, "hidden");
     }
   };
+  /** `const { "getRouter": ask } = helpers` is the same as without the quotes. */
+  const visitQuoted = (pattern) => {
+    for (const { propertyName: key } of pattern.elements) {
+      const name = key && ts.isComputedPropertyName(key) ? bare(key.expression) : key;
+      if (name && ts.isStringLiteralLike(name)) visitName(name, name.text, checker.getTypeAtLocation(pattern).getProperty(name.text), null);
+    }
+  };
+  /** `const { db } = read`, where the client gets out of the pattern without its type: by a key that can't be seen, with everything else that's in it, or with something of any type in its place. */
+  const visitPattern = (pattern) => {
+    const type = checker.getTypeAtLocation(pattern);
+    if (!holdsClient(type)) return;
+    for (const element of pattern.elements) {
+      const key = element.propertyName ?? element.name;
+      const isKeyHidden = ts.isComputedPropertyName(key) && !ts.isStringLiteralLike(bare(key.expression));
+      const name = ts.isComputedPropertyName(key) ? bare(key.expression) : key;
+      const part = !element.dotDotDotToken && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) ? checker.getNonNullableType(type).getProperty(name.text) : undefined;
+      const isReplaced = Boolean(element.initializer && part) && holdsClient(typeOfPart(part)) && hidesClient(checker.getTypeAtLocation(element), typeOfPart(part));
+      if (isKeyHidden || isReplaced || (element.dotDotDotToken && isClient(type))) around(element, "hidden");
+    }
+  };
   /** `const { teams } = row`, where the row's type got lost, or the name is in quotes or can't be seen. */
   const visitPicked = (element) => {
     const key = element.propertyName && ts.isComputedPropertyName(element.propertyName) ? bare(element.propertyName.expression) : (element.propertyName ?? element.name);
@@ -1028,6 +1050,19 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     const from = unalias(symbolAt(at))?.valueDeclaration;
     const key = from && ts.isBindingElement(from) && ts.isObjectBindingPattern(from.parent) ? (from.propertyName ?? from.name) : undefined;
     return key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) ? key.text : undefined;
+  };
+  /** Whether a value got its type from someone's word for it: `x as Shop`, where x could be anything. */
+  const isClaimed = (node, depth = 0) => {
+    if (depth > 6) return true;
+    if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) return isBlank(checker.getTypeAtLocation(node.expression)) || isClaimed(node.expression, depth + 1);
+    if (isWrapper(node) || ts.isAwaitExpression(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return isClaimed(node.expression, depth + 1);
+    const value = ts.isIdentifier(node) ? initializerOf(node) : undefined;
+    return Boolean(value) && isClaimed(value, depth + 1);
+  };
+  /** Whether what a method does is written out: in our own code, or in a package. Then it's no query, whatever its name is. */
+  const isWrittenOut = (symbol, object) => {
+    const has = (node) => !code.has(node.getSourceFile().fileName) || Boolean(node.body) || Boolean(node.initializer && ts.isFunctionLike(bare(node.initializer)));
+    return Boolean(symbol?.declarations?.length) && symbol.declarations.every((node) => node.getSourceFile().fileName !== clientFile && has(node)) && !isClaimed(object);
   };
   /** A name, wherever it's written: `x`, `y.x`, `y["x"]` or `const { x } = y`. */
   const visitName = (node, name, symbol, object) => {
@@ -1066,9 +1101,9 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (object) {
       // The type got lost on the way, so the names have to do.
       const table = tableNamed(object);
-      if (table && tableOf.has(table) && (WRITES.has(name) || READS.has(name)) && (!symbol || isTableLike(checker.getTypeAtLocation(object)))) return addQuery(node, tableOf.get(table), name);
+      if (table && tableOf.has(table) && (WRITES.has(name) || READS.has(name)) && (!symbol || (isTableLike(checker.getTypeAtLocation(object)) && !isWrittenOut(symbol, object)))) return addQuery(node, tableOf.get(table), name);
       // A query, and nothing says on which table.
-      if (QUERIES.has(name)) return around(callAround(node), "hidden");
+      if (QUERIES.has(name) && !isWrittenOut(symbol, object)) return around(callAround(node), "hidden");
       const from = symbol ? null : oneRowOf(object);
       if (from && tables.get(from).fields.get(name)?.to) return addNext(node, from, name);
       if (name === "process" && isGlobalObject(object)) return addProcess(node.parent);
@@ -1105,6 +1140,10 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return visitImport(node);
     if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
     if (ts.isExternalModuleReference(node)) return visitLoad(node, node.expression);
+    if (ts.isObjectBindingPattern(node)) {
+      visitPattern(node);
+      visitQuoted(node);
+    }
     if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) visitPicked(node);
     if (ts.isIdentifier(node)) {
       const up = node.parent;

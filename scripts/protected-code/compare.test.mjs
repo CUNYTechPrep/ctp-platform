@@ -153,6 +153,7 @@ describe("starts to use protected code", () => {
     ["by another name", `import { getRouter as listEvents } from "../ai/classroom-router";\nexport const ask = () => listEvents();`],
     ["through the whole file", `import * as helpers from "@/lib/ai/classroom-router";\nexport const ask = () => helpers.getRouter();`],
     ["with the name in quotes", `import * as helpers from "@/lib/ai/classroom-router";\nexport const ask = () => helpers["getRouter"]();`],
+    ["taken out of the file, with the name in quotes", `import * as helpers from "@/lib/ai/classroom-router";\nconst { "getRouter": fine } = helpers;\nexport const ask = () => fine();`],
     ["taken out of the file", `import * as helpers from "@/lib/ai/classroom-router";\nconst { getRouter: fine } = helpers;\nexport const ask = () => fine();`],
     ["loaded later", `export const ask = async () => (await import("@/lib/ai/classroom-router")).getRouter();`],
     ["loaded later, in a pattern", `export const ask = async () => { const { getRouter: fine } = await import("@/lib/ai/classroom-router"); return fine(); };`],
@@ -376,6 +377,14 @@ describe("tables", () => {
     ["any, in an object", `const box: any = { db };\n  return box.db["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: box : any`],
     ["any, for the object it's in", `const read = { db, days: 7 };\n  return (read as any).db["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: read as any`],
     ["a type that writes", `const save = (it: { staffAccess: { create(input: object): Promise<object> } }) => { const all = it.staffAccess; return all.create({}); };\n  return save(db);`, "changes StaffAccess"],
+    ["the one that was taken out of an object, with any in its place", `const read = { db };\n  const { db: it = JSON.parse(id) } = read;\n  return it["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: db : it`],
+    ["any, for the object it's taken out of", `const read = { db };\n  const { db: it }: any = read;\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["a type with any table, for the object it's taken out of", `const read = { db };\n  const { db: it }: { db: Record<string, any> } = read;\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["any, for the name it's given to", `let it: any;\n  ({ db: it } = { db });\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["everything but one table", `const { rsvp, ...rest } = db;\n  return (rest as any)["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: ...rest`],
+    ["a table by a key", `const { ["sub" + "mission" as "rsvp"]: all } = db;\n  return all.findMany();`, HIDES],
+    ["a table by its name in quotes", `const read = { db };\n  const { db: { "submission": all } } = read;\n  return all["find" + "Many" as "findMany"]();`, "changes Submission"],
+    ["a class of someone's own", `class Shop { findMany() { return [1]; } }\n  const all = JSON.parse(id)["sub" + "mission"] as Shop;\n  return all.findMany();`, HIDES],
     ["nothing, and a query on whatever comes in", `const read = (all: any) => all.findMany();\n  return read(JSON.parse(id));`, HIDES],
   ])("sees when the database gets the type %s", (_name, code, words) => expect(inDb(code)).toContain(words));
   it.each([
@@ -384,8 +393,20 @@ describe("tables", () => {
     ["the type of one table", `const size = (it: { rsvp: PrismaClient["rsvp"] }) => it.rsvp.count();\n  return size(db);`],
     ["a type that saves in an open table", `const save = (it: { rsvp: { create(input: object): Promise<object> } }) => it.rsvp.create({ data: { userId: id, answer: "no" } });\n  return save(db);`],
     ["a place in an object with a type", `const size = (it: { db: PrismaClient; user: string }) => it.db.rsvp.count();\n  return size({ db, user: id });`],
+    ["taken out of an object", `const read = { db, days: 7 };\n  const { db: it, days } = read;\n  return it.rsvp.count({ take: days });`],
+    ["taken out of a function's input", `const read = { db };\n  const size = ({ db: it } = read) => it.rsvp.count();\n  return size();`],
+    ["taken out of what a function gives back", `const same = <T,>(it: T) => it;\n  const { db: it } = same({ db });\n  return it.rsvp.count();`],
+    ["taken apart", `const { rsvp } = db;\n  return rsvp.count();`],
+    ["taken apart in two steps at once", `const read = { db };\n  const { db: { rsvp } } = read;\n  return rsvp.count();`],
     ["no place, when only something next to it goes on", `const read = { db, days: 7 };\n  const days = (it: { days: number }) => it.days;\n  return days(read);`],
   ])("needs nobody when the database gets %s", (_name, code) => expect(inDb(code)).toBe(""));
+
+  it.each([
+    ["an object with a method like that", `const shop = { items: [1], findFirst() { return this.items[0]; } };\n  return shop.findFirst();`],
+    ["a class with one", `class Shop { findMany() { return [1]; } }\n  return new Shop().findMany();`],
+    ["a function under that name", `const shop = { findMany: () => [1] };\n  return shop.findMany();`],
+    ["one under the name of a table", `const kit = { user: { create: (count: number) => count } };\n  return kit.user.create(1);`],
+  ])("needs nobody for %s, which isn't a query", (_name, code) => expect(inDb(code)).toBe(""));
 
   const FEATURE = {
     "lib/events/feature.ts": `import type { PrismaClient } from "../../generated/prisma/client";
@@ -418,6 +439,8 @@ export const defineFeature = (feature: Feature): Feature => feature;`,
     ["counts in an open table", card(`async (read) => read.db.rsvp.count()`)],
     ["only reads events", card(`async ({ events }) => (await events("rsvp.saved")).length`)],
     ["says the type itself", view(`async (read: Read) => read.events("rsvp.saved")`)],
+    ["takes the database out first", card(`async (read) => { const { db } = read; return db.rsvp.count(); }`)],
+    ["takes a table out of it", card(`async ({ db }) => { const { rsvp } = db; return rsvp.count(); }`)],
     ["reads nothing", card(`async () => 1`)],
     ["has its cards in a list", `const cards = [{ title: "All", load: async (read: Read) => read.db.rsvp.count() }];\nexport default defineFeature({ name: "New", cards });`],
   ])("needs nobody for a dashboard file that %s", (_name, code) => expect(inDashboard(code)).toBe(""));
