@@ -5,11 +5,9 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
-import type { Db } from "../auth/store";
 import { changeBadge } from "../badges/service";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadHomeworkViewer } from "../homework/access";
 import { NO_CLAIMS } from "../homework/entry";
@@ -22,8 +20,7 @@ import { loadBoard, loadOwnTeams } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const db = createNodeClient(url);
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `team-badges-${RUN}`;
 const day = (date: string) => new Date(`${date}T20:00:00Z`);
@@ -82,7 +79,7 @@ afterAll(async () => {
   await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
   await db.cohort.deleteMany({ where: { name: COHORT } });
   await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
-  await prisma.$disconnect();
+  await db.$disconnect();
 });
 
 it("gives a team the badge of a week once everyone is done, also late or excused", async () => {
