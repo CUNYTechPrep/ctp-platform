@@ -1,0 +1,69 @@
+// What a team planned for a week, and who does what of it, from its repo on GitHub (docs/github-app.md). A planned feature is an
+// issue with the label "type: feature" and the week's milestone, the same as in the TPM brief. Moving one to a later week is good
+// planning, so nothing here says that something moved. Server only.
+
+import type { Db } from "../auth/store";
+import { repoOf } from "../github/store";
+
+const FEATURE = "type: feature";
+
+export type RepoTeam = { id: string; repoUrl: string | null; repoLabels: readonly string[] };
+export type Feature = { number: number; title: string; url: string; assigneeIds: string[]; done: boolean };
+export type Plan = { url: string; features: Feature[]; /** The milestone has issues from before the app that the platform can't see yet. */ unseen: boolean };
+export type RepoWork = { plans: Map<number, Plan>; issues: { title: string; assigneeIds: string[]; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
+
+/** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app. `since` leaves out an earlier semester. */
+export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Date): Promise<Map<string, RepoWork>> {
+  const linked = teams.flatMap((team) => (team.repoUrl ? [{ ...team, name: repoOf(team.repoUrl) }] : []));
+  if (linked.length === 0) return new Map();
+  const repos = await db.gitHubRepo.findMany({ where: { fullName: { in: linked.map(({ name }) => name) } }, include: { milestones: true, issues: { orderBy: { number: "asc" } }, reviews: { where: { submittedAt: { gte: since } } } } });
+  return new Map(
+    linked.flatMap(({ id, name, repoLabels }) => {
+      const repo = repos.find(({ fullName }) => fullName === name);
+      if (!repo) return [];
+      const weekOf = new Map(repo.milestones.map(({ number, week }) => [number, week]));
+      const issues = repo.issues.filter(({ pull, notPlanned, closedAt }) => !pull && !notPlanned && (closedAt === null || closedAt >= since)).map((issue) => ({ ...issue, week: issue.milestone === null ? null : (weekOf.get(issue.milestone) ?? null) }));
+      const planned = issues.filter(({ labels }) => labels.includes(FEATURE) && (repoLabels.length === 0 || labels.some((label) => repoLabels.includes(label))));
+      const plans = new Map<number, Plan>();
+      for (const { number, week, issues: count } of [...repo.milestones].sort((a, b) => a.number - b.number)) {
+        if (week === null) continue;
+        const features = planned.filter(({ milestone }) => milestone === number).map(({ number: issue, title, assigneeIds, closedAt }) => ({ number: issue, title, url: `https://github.com/${name}/issues/${issue}`, assigneeIds, done: closedAt !== null }));
+        const unseen = repo.issues.filter(({ milestone }) => milestone === number).length < count;
+        // Two milestones for one week are one plan.
+        const before = plans.get(week);
+        plans.set(week, before ? { ...before, features: [...before.features, ...features], unseen: before.unseen || unseen } : { url: `https://github.com/${name}/milestone/${number}`, features, unseen });
+      }
+      return [[id, { plans, issues, reviews: repo.reviews }] as const];
+    }),
+  );
+}
+
+/** Everything that was planned is done. Never for a week with nothing planned, or while something can be missing here. */
+export const isFinished = (plan: Plan | undefined): boolean => plan !== undefined && !plan.unseen && plan.features.length > 0 && plan.features.every(({ done }) => done);
+
+type Classes = readonly { week: number; startsAt: Date }[];
+const startOf = (classes: Classes, week: number) => classes.find((one) => one.week === week)?.startsAt;
+
+/** The week whose milestone is due next: by the start of that week's class. Null after the last class. */
+export const milestoneWeek = (classes: Classes, now: Date): number | null => classes.find(({ startsAt }) => startsAt > now)?.week ?? null;
+
+/** The weeks a team finished. One that's still ahead waits for its turn, because more can be planned for it. */
+export function finishedWeeks({ plans }: RepoWork, classes: Classes, now: Date): number[] {
+  const current = milestoneWeek(classes, now);
+  return [...plans].flatMap(([week, plan]) => (isFinished(plan) && classes.some((one) => one.week === week) && (current === null || week <= current) ? [week] : []));
+}
+
+export type PersonsWork = { /** Closed for this week, and what they're on. */ closed: string[]; open: string[]; closedInSprint: number; reviewedInSprint: number };
+/** What someone does for a week: the issues they're assigned to, and the pull requests they reviewed. */
+export function workOf({ issues, reviews }: RepoWork, gitHubIds: readonly string[], { classes, week, sprintFrom }: { classes: Classes; week: number; /** The first week of the sprint. */ sprintFrom: number }): PersonsWork {
+  const theirs = issues.filter(({ assigneeIds }) => assigneeIds.some((id) => gitHubIds.includes(id)));
+  // A milestone's week begins with the class before it.
+  const [weekStart, sprintStart] = [week, sprintFrom].map((from) => startOf(classes, from - 1) ?? new Date(0)) as [Date, Date];
+  const closedSince = (from: Date) => theirs.filter(({ closedAt }) => closedAt !== null && closedAt >= from);
+  return {
+    closed: theirs.filter(({ closedAt, week: due }) => closedAt !== null && (closedAt >= weekStart || due === week)).map(({ title }) => title),
+    open: theirs.filter(({ closedAt, week: due }) => closedAt === null && (due === null || due <= week)).map(({ title }) => title),
+    closedInSprint: closedSince(sprintStart).length,
+    reviewedInSprint: new Set(reviews.filter(({ reviewerId, submittedAt }) => gitHubIds.includes(reviewerId) && submittedAt >= sprintStart).map(({ pull }) => pull)).size,
+  };
+}
