@@ -84,7 +84,7 @@ Read** to the token.
 
 ## The classroom router
 
-Homework hints, the interviewer, the AI log helper and describing a drawing ask Haiku through CTP's classroom router, which keeps the
+Homework hints, the interviewer, finding good turns for the weekly entry, and describing a drawing ask Haiku through CTP's classroom router, which keeps the
 provider's key and the spending cap. `lib/ai/classroom-router.ts` is the only
 code in the app that asks it for text, in OpenAI's chat format, for Claude too. The TPM brief has a script of its own ([tpm-brief.md](tpm-brief.md)).
 
@@ -131,7 +131,7 @@ interviewer is saved twice, as a hint and as a line of the chat, and counts once
 got no answer, or that sounded like someone is in trouble, isn't saved, so its tokens
 are missing. The router's own count is the one to pay by.
 
-Those still count as a try. `lib/homework/ai-tries.ts` counts every time the interviewer, the log helper or a
+Those still count as a try. `lib/homework/ai-tries.ts` counts every time the interviewer, finding good turns or a
 described drawing asks Haiku, before it's asked, and never gives one back. At 150 a day it stops until tomorrow, as at the
 other daily limits. That's more than those add up to. `ai_tries` has only the number and the day, never why.
 Hints from **Get a hint** have no tries to give back, so their own limit is enough. **I'm stuck** in the chat takes a try.
