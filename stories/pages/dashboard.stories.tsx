@@ -66,6 +66,7 @@ export const OnATeam: Story = {
     // Ben's profile is private.
     await expect(others.getByText("Ben Cole").closest("a")).toBeNull();
     await expect(team.getByText("EPL partner: Tomas Reyes. They see the team's name, its project with its links, and the names of who's on it now, with the pictures and profiles that members can open.")).toBeVisible();
+    await expect(team.getByRole("link", { name: "Public page of Night Owls" })).toHaveAttribute("href", "/projects/owls");
     await expect(team.getByRole("link", { name: "Open the project of Night Owls, in a new tab" })).toHaveAttribute("href", "https://owls.example.com");
     // What the project used, for each of its sites, and never a key or whose it was.
     const production = team.getByRole("list", { name: "Limits of the production key of Night Owls" });

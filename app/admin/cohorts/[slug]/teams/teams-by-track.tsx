@@ -6,7 +6,7 @@ import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
 import { modelsInWords } from "@/lib/ai/models";
 import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
-import { USUAL_SIZE } from "@/lib/teams/teams";
+import { hasProject, projectPage, USUAL_SIZE } from "@/lib/teams/teams";
 
 import { AddToTeam, TakeOffTeam } from "./change-team";
 import { TeamModels } from "./team-models";
@@ -43,6 +43,7 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
           <h3 id={`team-${id}`} className="font-heading text-lg font-semibold break-words">{name}</h3>
           <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", project || "No project yet"].join(". ")}</p>
           <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
+          {hasProject(team) && <p className="text-sm"><Link href={projectPage(id)} className="text-link underline underline-offset-4">Public page<span className="sr-only"> of {name}</span></Link></p>}
           {partners.length > 0 && <p className="text-sm break-words">EPL {partners.length === 1 ? "partner" : "partners"}: {partners.map(({ name }) => name).join(", ")}</p>}
         </div>
         {mine && <TeamDialog page={page} team={team} />}
