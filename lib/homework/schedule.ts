@@ -29,7 +29,7 @@ export type Cell = When & {
   /** What the window starts with, on the clock in New York. */
   clock: string | null;
 };
-export type ScheduleItem = { itemId: string; versionId: string; title: string; /** One for each section. Null where the section doesn't have it. */ cells: (Cell | null)[]; warnings: string[] };
+export type ScheduleItem = { itemId: string; versionId: string; title: string; /** Someone opens it in class, so it has no time. */ quiz: boolean; /** One for each section. Null where the section doesn't have it. */ cells: (Cell | null)[]; warnings: string[] };
 export type ScheduleWeek = { week: number; cells: Cell[]; items: ScheduleItem[] };
 export type Schedule = { semesterId: string; track: TrackName; title: string; sections: { id: string; name: string }[]; weeks: ScheduleWeek[]; items: ManagedItem[] };
 
@@ -82,7 +82,7 @@ export async function loadSchedules(db: Db, publishes: (Publishes & { title: str
       cells: sections.map((section) => {
         const { classes, set: own } = about(section);
         const plan = planOf({ week }, own, classes);
-        const there = section.items.filter((item) => item.week === week);
+        const there = section.items.filter((item) => item.week === week && !item.quiz);
         const when = whenOf({ out: null, plan }, now);
         const fixed = there.every(({ out }) => out !== null);
         // The time of a week that has begun is when it went out, as long as something did.
@@ -96,9 +96,9 @@ export async function loadSchedules(db: Db, publishes: (Publishes & { title: str
           const { classes, set: own } = about(section);
           const when = whenOf(there, now);
           const first = section.items.find(({ itemId }) => itemId === opensAfter.get(item.itemId));
-          return { sectionId: section.id, ...when, by: there.plan.by, usual: usualOf(planOf({ week }, own, classes).at), fixed: there.out !== null, clock: there.plan.at && toNewYorkClock(there.plan.at), warnings: warningsOf(there, when, { name: section.name, classes, first }, now) };
+          return { sectionId: section.id, ...when, by: there.plan.by, usual: usualOf(planOf({ week }, own, classes).at), fixed: there.quiz || there.out !== null, clock: there.plan.at && toNewYorkClock(there.plan.at), warnings: there.quiz ? [] : warningsOf(there, when, { name: section.name, classes, first }, now) };
         });
-        return { itemId: item.itemId, versionId: item.newest.versionId, title: item.title, warnings: cells.flatMap((cell) => cell?.warnings ?? []), cells: cells.map((cell) => { if (!cell) return null; const { warnings: _warnings, ...rest } = cell; return rest; }) };
+        return { itemId: item.itemId, versionId: item.newest.versionId, title: item.title, quiz: item.quiz, warnings: cells.flatMap((cell) => cell?.warnings ?? []), cells: cells.map((cell) => { if (!cell) return null; const { warnings: _warnings, ...rest } = cell; return rest; }) };
       }),
     }));
     return { semesterId, track, title, sections: sections.map(({ id, name }) => ({ id, name })), weeks, items: managed };
@@ -127,12 +127,13 @@ export async function setDates(db: Db, viewer: HomeworkViewer, { sectionIds, wee
   const ids = [...new Set(sectionIds)];
   const [sections, item] = await Promise.all([
     db.section.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, cohortId: true, semesterId: true, track: true } }),
-    itemId === undefined ? null : db.homeworkItem.findUnique({ where: { id: itemId }, select: { semesterId: true, track: true, sectionId: true } }),
+    itemId === undefined ? null : db.homeworkItem.findUnique({ where: { id: itemId }, select: { semesterId: true, track: true, sectionId: true, quiz: true } }),
   ]);
   if (sections.length !== ids.length || sections.some((section) => !canPublish(viewer, section))) return missing;
   const { semesterId, track, cohortId } = sections[0]!;
   if (sections.some((section) => section.semesterId !== semesterId || section.track !== track)) return missing;
   if (itemId !== undefined && (!item || (item.sectionId !== null && ids.some((one) => one !== item.sectionId)) || item.semesterId !== semesterId || item.track !== track)) return missing;
+  if (item?.quiz) return no("A quiz has no date. Open it from its own page when class starts.");
   const goesOutAt = typeof when === "object" ? fromNewYorkClock(when.clock) : null;
   if (typeof when === "object" && !goesOutAt) return { ok: false, status: 422, message: "Pick a date and a time." };
   if (goesOutAt && goesOutAt <= now) return { ok: false, status: 422, message: "That time has passed. Pick a later one, or publish it now." };
@@ -145,7 +146,8 @@ export async function setDates(db: Db, viewer: HomeworkViewer, { sectionIds, wee
     // Every section is checked before anything is written, because a refusal here takes nothing back.
     for (const { id: sectionId, name } of sections) {
       const place = { semesterId, track, sectionId };
-      const there = await loadSectionItems(tx, place, now, only);
+      // A quiz doesn't go out with its week.
+      const there = (await loadSectionItems(tx, place, now, only)).filter(({ quiz }) => !quiz);
       if (there.length > 0 && there.every(({ out }) => out !== null)) return no(`${itemId === undefined ? `Week ${week}` : "This one"} is out already in ${name}. What's out stays out.`);
       if (when === "usual") {
         const [set, classes] = await Promise.all([tx.homeworkDate.findMany({ where: { sectionId }, select: { week: true, itemId: true, goesOutAt: true } }), tx.classSession.findMany({ where: { sectionId }, select: { week: true, startsAt: true } })]);

@@ -3,13 +3,16 @@
 import type { ReactNode } from "react";
 
 import type { Day, Part } from "@/components/ctp/stacked-days";
+import type { Speed } from "@/lib/observability/read-counts";
+import type { LogSearch } from "./cloudflare-logs";
 import type { Read } from "./read";
 
 /** What a card shows. The dashboard draws it, so every card looks the same. */
 export type Shown =
   | { kind: "number"; value: string; note?: string }
   | { kind: "days"; parts: Part[]; days: Day[] }
-  | { kind: "list"; rows: { name: string; value: string; note?: string }[]; /** What it says without any rows. */ empty: string };
+  | { kind: "speeds"; /** Over the names: "Page" or "Change". */ of: string; rows: { name: string; /** P95. */ slow: string; /** P50. */ middle: string; log?: LogSearch }[]; empty: string }
+  | { kind: "list"; rows: { name: string; value: string; note?: string; /** Makes the name a link to Cloudflare's logs. */ log?: LogSearch }[]; /** What it says without any rows. */ empty: string };
 
 export type Card = { title: string; /** One line on what's counted. */ about?: string; load: (read: Read) => Promise<Shown> };
 
@@ -41,7 +44,17 @@ export function most<Row extends { count: number }>(rows: readonly Row[], nameOf
   return [...totals].map(([name, total]) => ({ name, count: total })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, howMany);
 }
 
-export const list = (rows: { name: string; count?: number; value?: string; note?: string }[], empty = "Nothing yet."): Shown => ({ kind: "list", rows: rows.map((row) => ({ name: row.name, value: row.value ?? count(row.count ?? 0), note: row.note })), empty });
+export const list = (rows: { name: string; count?: number; value?: string; note?: string; log?: LogSearch }[], empty = "Nothing yet."): Shown => ({ kind: "list", rows: rows.map((row) => ({ name: row.name, value: row.value ?? count(row.count ?? 0), note: row.note, log: row.log })), empty });
+
+/** Rows that are pages or changes, with the way to each one in Cloudflare's logs. */
+export const routes = <Row extends { name: string }>(rows: readonly Row[]) => rows.map((row) => ({ ...row, log: { route: row.name } }));
+
+/** How long each page or change took, with P95 and P50 once over the times. Put ABOUT_SPEEDS on the card, because not everyone knows what P95 is. */
+export function speeds(rows: readonly Speed[], empty = "Nothing yet."): Extract<Shown, { kind: "speeds" }> {
+  const kinds = new Set(rows.map(({ kind }) => kind));
+  return { kind: "speeds", of: kinds.size > 1 ? "Page or change" : kinds.has("action") ? "Change" : "Page", rows: routes(rows.map(({ route, middle, slow }) => ({ name: route, slow: time(slow), middle: time(middle) }))), empty };
+}
+export const ABOUT_SPEEDS = "19 of 20 were faster than P95. Half were faster than P50, the usual time.";
 
 /**
  * A bar for each day, split by name. A name's place decides its color, so give `names` in one order when you know them.

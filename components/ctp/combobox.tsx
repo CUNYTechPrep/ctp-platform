@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 import { useOverPage } from "./use-over-page";
 
-export type ComboboxOption = { value: string; /** Small text after it, like a section. */ hint?: string; /** Not a name like the others. It's found only from its first letter on, and comes after them. */ last?: boolean };
+export type ComboboxOption = { value: string; /** Tells it apart from another one with the same words. */ id?: string; /** Small text after it, like a section. */ hint?: string; /** Not a name like the others. It's found only from its first letter on, and comes after them. */ last?: boolean };
 
 const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
 /** Every word they typed starts a word of the option, so "sa ri" finds Samira Rivera. */
@@ -25,6 +25,8 @@ type ComboboxProps = {
   value: string;
   options: ComboboxOption[];
   onChange: (value: string) => void;
+  /** They picked this one from the list. Without it, a pick is the same as typing the words. */
+  onPick?: (option: ComboboxOption) => void;
   /** They went on to something else, so what's in the box is what they mean. */
   onLeave?: () => void;
   /** Said when nothing in the list fits what they typed, which they can keep. */
@@ -40,7 +42,7 @@ type ComboboxProps = {
 const OVER = "fixed inset-auto m-0 overflow-y-auto rounded-md border border-border bg-popover text-sm text-popover-foreground shadow-md";
 
 /** A text box with a list to pick from. The list narrows as they type, and they can keep something that isn't in it. */
-export function Combobox({ label, value, options, onChange, onLeave, noMatch, placeholder, maxLength, readOnly = false, autoFocus, className }: ComboboxProps) {
+export function Combobox({ label, value, options, onChange, onPick, onLeave, noMatch, placeholder, maxLength, readOnly = false, autoFocus, className }: ComboboxProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   /** The list, or the line that says nothing fits. */
@@ -67,7 +69,8 @@ export function Combobox({ label, value, options, onChange, onLeave, noMatch, pl
     setActive(options.findIndex((option) => option.value === value));
   };
   const pick = (option: ComboboxOption) => {
-    onChange(option.value);
+    if (onPick) onPick(option);
+    else onChange(option.value);
     setOpen(false);
   };
 
@@ -126,7 +129,7 @@ export function Combobox({ label, value, options, onChange, onLeave, noMatch, pl
             {shown.map((option, index) => (
               // The keyboard stays in the text box, which moves through these with the arrow keys.
               <li
-                key={`${option.value} ${option.hint ?? ""}`}
+                key={`${option.value} ${option.hint ?? ""} ${option.id ?? ""}`}
                 id={`${id}-${index}`}
                 role="option"
                 aria-selected={option.value === value}

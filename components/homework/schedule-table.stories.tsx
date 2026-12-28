@@ -27,18 +27,18 @@ const meta = {
           week: 2,
           cells: [cell("fri", "out", FRI[2]), cell("tue", "out", TUE[2], { fixed: false })],
           items: [
-            { itemId: "coat", versionId: "coat-1", title: "Coat check", warnings: [], cells: [cell("fri", "out", FRI[2]), cell("tue", "out", TUE[2])] },
-            { itemId: "extra", versionId: "extra-1", title: "One more loop", warnings: ["Tuesday 6:30 PM: it was imported after its time, so it waits. Pick a time or publish it."], cells: [null, cell("tue", "late", TUE[2])] },
+            { itemId: "coat", versionId: "coat-1", title: "Coat check", quiz: false, warnings: [], cells: [cell("fri", "out", FRI[2]), cell("tue", "out", TUE[2])] },
+            { itemId: "extra", versionId: "extra-1", title: "One more loop", quiz: false, warnings: ["Tuesday 6:30 PM: it was imported after its time, so it waits. Pick a time or publish it."], cells: [null, cell("tue", "late", TUE[2])] },
           ],
         },
         {
           week: 3,
           cells: [cell("fri", "date", FRI[3]), cell("tue", "date", new Date("2027-02-17T14:00:00Z"), { by: "week", usual: { at: TUE[3].toISOString(), text: formatClassTime(TUE[3]) } })],
           items: [
-            { itemId: "hold", versionId: "hold-2", title: "Library hold", warnings: [], cells: [cell("fri", "date", FRI[3]), cell("tue", "held", null, { by: "item", usual: { at: TUE[3].toISOString(), text: formatClassTime(TUE[3]) } })] },
+            { itemId: "hold", versionId: "hold-2", title: "Library hold", quiz: false, warnings: [], cells: [cell("fri", "date", FRI[3]), cell("tue", "held", null, { by: "item", usual: { at: TUE[3].toISOString(), text: formatClassTime(TUE[3]) } })] },
           ],
         },
-        { week: 4, cells: [cell("fri", "none", null), cell("tue", "none", null)], items: [{ itemId: "vet", versionId: "vet-1", title: "The vet's office", warnings: ["Friday 3:00 PM: week 4 has no class date yet, so it doesn't go out."], cells: [cell("fri", "none", null), cell("tue", "none", null)] }] },
+        { week: 4, cells: [cell("fri", "none", null), cell("tue", "none", null)], items: [{ itemId: "vet", versionId: "vet-1", title: "The vet's office", quiz: false, warnings: ["Friday 3:00 PM: week 4 has no class date yet, so it doesn't go out."], cells: [cell("fri", "none", null), cell("tue", "none", null)] }] },
       ],
     },
   },

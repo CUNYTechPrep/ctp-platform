@@ -49,7 +49,7 @@ export const MAX_NOT_PUT_IN_CHARS = 500;
 export const isTheirs = (kind: ChatKind) => kind === "MESSAGE" || kind === "STUCK" || kind === "DONE";
 
 /** Goes at the top of the chat. */
-export const INTERVIEWER_NOTE = "I'm AI, and I can be wrong. This isn't part of any grade, and the platform doesn't show this chat to anyone else.";
+export const INTERVIEWER_NOTE = "I'm AI, and I can be wrong. This isn't graded, and the platform shares nothing you say here with CTP staff or anyone else.";
 
 // The interviewer gave feedback once. A browser may still have some, so it still shows, with what goes with it.
 const FEEDBACK_NOTE = "It's practice, it isn't part of any grade, and the platform doesn't show it to anyone else. It has no bearing on the FE ladder.";

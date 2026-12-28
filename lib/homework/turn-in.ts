@@ -4,11 +4,13 @@ import { unfinishedDiagram } from "./design-answers";
 import { nextUpdate } from "./drafts";
 import { loadOut } from "./out";
 import { isEarlierTry } from "./save-id";
-import { unfinishedEntry, unfinishedLink } from "./entry";
+import { unfinishedEntry } from "./entry";
 import { settleExcuse } from "./excuses";
-import { canStillChange, openTo } from "./fellow";
+import { canStillChange, isQuizOver, openTo } from "./fellow";
 import { lockFellow } from "./hints";
-import { dueAt } from "./weeks";
+import { pullProblem } from "./pull-link";
+import { toQuestions } from "./questions";
+import { dueOf } from "./weeks";
 import { byLanguage, isUntouched, toWork, workSelect } from "./work";
 
 export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "empty" | "past-due" } | { ok: false; reason: "unfinished"; message: string };
@@ -28,9 +30,11 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
       kind: true,
       diagrams: true,
       week: true,
+      quiz: true,
+      closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
       submissions: {
         where: { userId },
-        select: { id: true, status: true, updatedAt: true, saveId: true, ...workSelect, version: { select: { starters: { select: { language: true, code: true } } } } },
+        select: { id: true, status: true, updatedAt: true, saveId: true, ...workSelect, version: { select: { questions: true, starters: { select: { language: true, code: true } } } } },
       },
     },
   });
@@ -38,13 +42,17 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
   const submission = item.submissions[0] ?? null;
   if ((submission?.updatedAt.toISOString() ?? null) !== expectedUpdatedAt && !isEarlierTry(submission?.saveId, saveId)) return { ok: false, reason: "stale" };
 
+  // What was saved is turned in by closing it, so there's nothing left to do here.
+  if (isQuizOver(item, out.has(itemId))) return { ok: false, reason: "closed" };
+
   const work = toWork(submission, item.diagrams);
-  if (isUntouched(item, work, byLanguage(submission?.version.starters ?? []))) return { ok: false, reason: "empty" };
-  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work.claims) : item.kind === "REPO" ? unfinishedLink(work.body) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
+  if (isUntouched({ ...item, questions: toQuestions(submission?.version.questions) }, work, byLanguage(submission?.version.starters ?? []))) return { ok: false, reason: "empty" };
+  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work.claims) : item.kind === "REPO" ? // What they turned in before stays the way it is, also a link to a repo.
+      submission?.status === "SUBMITTED" ? null : await pullProblem(db, { userId, itemId, link: work.body }) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
   if (unfinished) return { ok: false, reason: "unfinished", message: unfinished };
 
   const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
-  const due = dueAt(classes, item.week);
+  const due = dueOf(item, classes);
   const late = due !== null && now >= due;
   if (submission?.status === "SUBMITTED") return canStillChange("SUBMITTED", due, now) ? { ok: true, updatedAt: submission.updatedAt, late: false } : { ok: false, reason: "closed" };
 

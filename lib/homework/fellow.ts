@@ -16,12 +16,14 @@ import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
 import type { SharedAnswer } from "./share-state";
 import { itemsOf, loadOut, type Out } from "./out";
-import { currentWeek, dueAt, type ClassDate } from "./weeks";
+import { loadResults, type Results } from "./question-keys";
+import { toQuestions, type Question, type Replies } from "./questions";
+import { currentWeek, dueAt, dueOf, type ClassDate } from "./weeks";
 import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** Only interview prep gets it. */ interviewPrep: boolean };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** Only interview prep gets it. */ interviewPrep: boolean };
 /** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
 export type Waiting = { week: number; slug: string; title: string };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
@@ -43,6 +45,12 @@ export const isSettled = (progress: Progress) => progress === "turned-in" || pro
 export function canStillChange(status: SubmissionStatus | null, due: Date | null, now: Date): boolean {
   return status !== "SUBMITTED" || due === null || now < due;
 }
+
+/**
+ * Whether a quiz is over in someone's section, so nothing about it can change. That goes for a draft too, unlike
+ * homework. One that was never opened there counts as over: a fellow who moved keeps what they did, and no more.
+ */
+export const isQuizOver = ({ quiz, closings }: { quiz: boolean; closings: { closedAt: Date }[] }, isOut: boolean) => quiz && (closings.length > 0 || !isOut);
 
 /** What is out in this section (lib/homework/out.ts). Staff see all of it. */
 export const outIn = (place: HomeworkPlace, out: Out) => ({ ...itemsOf(place), id: { in: [...out.keys()] } }) satisfies Prisma.HomeworkItemWhereInput;
@@ -67,8 +75,8 @@ export const openTo = (place: HomeworkPlace, userId: string, out: Out) =>
   }) satisfies Prisma.HomeworkItemWhereInput;
 
 const pickWork = (...saved: Parameters<typeof toWork>) => {
-  const { body, claims, drafts, answers } = toWork(...saved);
-  return { body, claims, drafts, answers };
+  const { body, claims, drafts, answers, replies } = toWork(...saved);
+  return { body, claims, drafts, answers, replies };
 };
 
 async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
@@ -87,6 +95,8 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
         slug: true,
         week: true,
         kind: true,
+        quiz: true,
+        closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
         interviewPrep: true,
         opensAfterId: true,
         submissions: { where: workOf(userId, everything), select: { status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { id: true } } } },
@@ -105,15 +115,15 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
     const first = isOpen(item) ? null : byId.get(item.opensAfterId!);
     // With Part 1 closed too, this would give away its name.
     if (first === undefined || (first && !isOpen(first))) continue;
-    const due = dueAt(classes, item.week);
-    const week = weeks.get(item.week) ?? { week: item.week, due, current: item.week === current, items: [], waiting: [] };
+    const due = dueOf(item, classes);
+    const week = weeks.get(item.week) ?? { week: item.week, due: dueAt(classes, item.week), current: item.week === current, items: [], waiting: [] };
     weeks.set(item.week, week);
     if (first) {
       week.waiting.push({ week: first.week, slug: first.slug, title: titleOf(first) });
       continue;
     }
     const submission = item.submissions[0];
-    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, kind: item.kind, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag) });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag) });
   }
   return [...weeks.values()];
 }
@@ -128,6 +138,7 @@ export type ProblemWork = {
   claims: Claims;
   drafts: Partial<Record<RunnerLanguage, string>>;
   answers: DesignAnswer[];
+  replies: Replies;
 };
 
 export type Problem = {
@@ -147,6 +158,13 @@ export type Problem = {
   code: { starters: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage } | null;
   work: ProblemWork | null;
   excuse: Excuse | null;
+  quiz: boolean;
+  /** Nothing about it can change anymore. Only for a quiz. */
+  quizOver: boolean;
+  /** Null when it isn't a set of questions, and for a quiz they missed: other sections may still have to do it. */
+  questions: Question[] | null;
+  /** How they did, once it's turned in and can't change (question-keys.ts). */
+  results: Results | null;
   /** Set when their answer was flagged to share in class. */
   shared: SharedAnswer | null;
   /** For the weekly entry, the ones from other weeks. */
@@ -160,6 +178,7 @@ export const versionSelect = {
   prompt: true,
   appMap: true,
   testParams: true,
+  questions: true,
   starters: { select: { language: true, functionName: true, code: true } },
   testCases: { orderBy: { position: "asc" }, select: { name: true, note: true, input: true, expected: true } },
 } as const satisfies Prisma.HomeworkVersionSelect;
@@ -192,14 +211,14 @@ export async function loadEntries(db: Db, semesterId: string, userId: string, ma
   return rows.filter(({ item }) => mayRead(item.sectionId)).map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) }));
 }
 
-const helperSelect = { id: true, name: true, status: true, githubLogin: true, profile: { select: { visibility: true } } } satisfies Prisma.UserSelect;
+const helperSelect = { id: true, name: true, status: true, githubLogin: true, profile: { select: { visibility: true, publicId: true } } } satisfies Prisma.UserSelect;
 
 /**
  * Every other fellow in the cohort, in all its sections, by name. Two with the same name in one section have their
  * GitHub login too. Someone with a private profile or a suspended account isn't in here, the same as in the directory.
- * Fellows can type any name themselves.
+ * Fellows can type any name themselves. `to` is the public id of their profile, once they have one: kudos with it reach that fellow.
  */
-export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<HomeworkPlace, "cohortId" | "semesterId">, userId: string): Promise<{ name: string; section: string }[]> {
+export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<HomeworkPlace, "cohortId" | "semesterId">, userId: string): Promise<{ name: string; section: string; to?: string }[]> {
   const rows = await db.sectionMember.findMany({ where: { role: "FELLOW", section: { semesterId }, ...stillHere(cohortId) }, select: { githubLogin: true, user: { select: helperSelect }, section: { select: { name: true } } } });
   // Someone who signed in and hasn't opened their homework yet isn't linked to their place, and can still have a private profile.
   const accounts = await db.user.findMany({ where: { githubLogin: { in: rows.flatMap(({ user, githubLogin }) => (user ? [] : [githubLogin])) } }, select: helperSelect });
@@ -208,10 +227,10 @@ export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<Homewor
     .filter(({ githubLogin }) => !dropped.some((one) => one.githubLogin === githubLogin))
     .map((row) => ({ ...row, user: row.user ?? accounts.find((account) => account.githubLogin === row.githubLogin) }))
     .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, roles: ["FELLOW"], dropped: false }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM", dropped: false })))
-    .map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name }));
+    .map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name, to: user?.profile?.publicId }));
   const sameName = (one: (typeof fellows)[number]) => fellows.filter(({ name }) => name.toLowerCase() === one.name.toLowerCase()).length > 1;
   return fellows
-    .map((one) => ({ name: (sameName(one) ? `${one.name} (${one.login})` : one.name).slice(0, MAX_WHO_CHARS), section: one.section }))
+    .map((one) => ({ name: (sameName(one) ? `${one.name} (${one.login})` : one.name).slice(0, MAX_WHO_CHARS), section: one.section, ...(one.to && { to: one.to }) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.section.localeCompare(b.section));
 }
 
@@ -225,6 +244,8 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       week: true,
       slug: true,
       kind: true,
+      quiz: true,
+      closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
       diagrams: true,
       submissions: { where: workOf(userId, everything), select: { versionId: true, status: true, submittedAt: true, updatedAt: true, saveId: true, ...workSelect, shareFlag: { select: { note: true } } } },
       excuses: { where: workOf(userId, everything), select: { status: true, reason: true } },
@@ -242,7 +263,16 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
   ]);
 
   const language = submission?.language ?? lastUsed?.language;
+  const due = dueOf(item, classes);
+  const quizOver = isQuizOver(item, out.has(item.id));
+  const questions = item.kind === "QUESTIONS" ? toQuestions(version.questions) : null;
+  const work = submission && pickWork(submission, item.diagrams);
+  const isFinal = submission?.status === "SUBMITTED" && (quizOver || !canStillChange(submission.status, due, now));
   return {
+    quiz: item.quiz,
+    quizOver: quizOver && !everything,
+    questions: quizOver && !submission && !everything ? null : questions,
+    results: questions && work && isFinal ? await loadResults(db, { itemId: item.id, versionId: version.id, questions, replies: work.replies, now }) : null,
     itemId: item.id,
     versionId: version.id,
     week: item.week,
@@ -253,7 +283,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     appMap: version.appMap as Diagram | null,
     hintsOn: (out.get(item.id)?.newest ?? version).hintsOn,
     diagrams: item.diagrams,
-    due: dueAt(classes, item.week),
+    due,
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
     shared: submission?.shareFlag ? { note: submission.shareFlag.note } : null,
@@ -263,7 +293,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       submittedAt: submission.submittedAt,
       updatedAt: submission.updatedAt,
       saveId: submission.saveId,
-      ...pickWork(submission, item.diagrams),
+      ...work!,
     },
   };
 }

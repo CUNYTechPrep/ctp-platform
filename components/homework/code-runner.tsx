@@ -18,8 +18,11 @@ export type CodeRunnerProps = {
   initialLanguage?: RunnerLanguage;
   tests?: RunnerTests;
   testsFolded?: boolean;
+  languages?: readonly RunnerLanguage[];
   readOnly?: boolean;
   label?: string;
+  /** For a page with more than one code box. */
+  resultsLabel?: string;
   onChange?: (code: string, language: RunnerLanguage) => void;
   onLanguageChange?: (language: RunnerLanguage) => void;
   /** How the tests went, once they're over. Null when they start again. */
@@ -30,7 +33,7 @@ export type CodeRunnerProps = {
 };
 
 /** A code box with Run and Run tests. The code runs in this browser, and nothing is sent to the platform. */
-export function CodeRunner({ initialDrafts, initialLanguage = "typescript", tests, testsFolded, readOnly, label, onChange, onLanguageChange, onTests, makeRunner, className }: CodeRunnerProps) {
+export function CodeRunner({ initialDrafts, initialLanguage = "typescript", tests, testsFolded, languages, readOnly, label, resultsLabel, onChange, onLanguageChange, onTests, makeRunner, className }: CodeRunnerProps) {
   const [language, setLanguage] = useState(initialLanguage);
   const drafts = useRef<CodeDrafts>({ ...initialDrafts });
   const { view, busy, run, stop, clear, warm } = useRunner(makeRunner);
@@ -62,6 +65,7 @@ export function CodeRunner({ initialDrafts, initialLanguage = "typescript", test
       <CodeEditor
         initialDrafts={initialDrafts}
         language={language}
+        languages={languages}
         readOnly={readOnly}
         label={label}
         onChange={(code, changedLanguage) => {
@@ -91,7 +95,7 @@ export function CodeRunner({ initialDrafts, initialLanguage = "typescript", test
           </Button>
         )}
       </div>
-      <RunResults view={view} tests={tests} language={language} testsFolded={testsFolded} />
+      <RunResults view={view} tests={tests} language={language} testsFolded={testsFolded} label={resultsLabel} />
     </div>
   );
 }

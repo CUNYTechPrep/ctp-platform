@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { kudoSentence, MAX_KUDOS, MAX_KUDO_CHARS, MAX_WHO_CHARS, namedKudos, type Kudo, type Kudos } from "@/lib/homework/entry";
 
 /** A fellow in any section of the cohort. */
-export type Helper = { name: string; section: string };
+export type Helper = { name: string; section: string; /** Their profile, when they can read kudos about them. */ to?: string };
 
 const NO_ONE = "No one this week";
 const plain = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "");
@@ -47,14 +47,20 @@ export function KudosBox({ kudos: { noOne, people }, helpers, readOnly, onChange
   const save = (next: Kudo[]) => onChange({ noOne: false, people: next });
   const patch = (at: number, values: Partial<Kudo>) => save(lines.map((line, index) => (index === at ? { ...line, ...values } : line)));
   // It's only an answer on its own, so it isn't in the list once there's a second person.
-  const options = [...(lines.length === 1 ? [{ value: NO_ONE, last: true }] : []), ...helpers.map(({ name, section }) => ({ value: name, hint: section }))];
+  const options = [...(lines.length === 1 ? [{ value: NO_ONE, last: true }] : []), ...helpers.map(({ name, section, to }) => ({ value: name, id: to, hint: section }))];
 
-  function changeWho(at: number, who: string) {
+  /** `to` only comes with a pick from the list. Typing the same name isn't one, because the page says that nobody else reads it then. */
+  function changeWho(at: number, who: string, to?: string) {
     if (lines.length === 1 && isNoOne(who)) {
       if (!noOne) setBefore(lines[0]!);
       onChange({ noOne: true, people: [] });
-    } else if (noOne) save([{ ...before, who: nameOver(who) }]);
-    else patch(at, { who });
+    } else if (noOne) {
+      save([{ who: nameOver(who), helpedWith: before.helpedWith, now: before.now, ...(to && { to }) }]);
+    }
+    else {
+      const line = lines[at]!;
+      save(lines.map((one, index) => (index === at ? { who, helpedWith: line.helpedWith, now: line.now, ...(to && { to }) } : one)));
+    }
   }
 
   /** "No one" on its own is that answer too, but only once they've left the box. It could still become a name. */
@@ -66,11 +72,11 @@ export function KudosBox({ kudos: { noOne, people }, helpers, readOnly, onChange
   return (
     <fieldset className="grid min-w-0 gap-4 rounded-lg border border-border bg-card p-4">
       <legend className="px-1 font-heading text-lg font-semibold">Who helped you this week, and how?</legend>
-      <p className="text-sm text-muted-foreground">Finish the sentence for at least one person, and add as many as you like. If they aren&apos;t a fellow, type their name.</p>
-      {lines.map(({ who, helpedWith, now }, index) => (
+      <p className="text-sm text-muted-foreground">Finish the sentence for at least one person, and add as many as you like. Pick a fellow from the list, and they get to read it as kudos, with your name. A name you type yourself is only for the people who read your entry.</p>
+      {lines.map(({ who, helpedWith, now, to }, index) => (
         <div key={index} role="group" aria-label={`Person ${index + 1}`} className="grid gap-3 not-first-of-type:border-t not-first-of-type:border-border not-first-of-type:pt-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-            <Combobox label="Who helped you" className="w-full sm:w-56" placeholder="Pick or type a name" value={who} options={options} noMatch="No fellow has that name. You can still use it." maxLength={MAX_WHO_CHARS} readOnly={readOnly} autoFocus={added && index === lines.length - 1} onChange={(value) => changeWho(index, value)} onLeave={leaveWho} />
+            <Combobox label="Who helped you" className="w-full sm:w-56" placeholder="Pick or type a name" value={who} options={options} noMatch="No fellow has that name. You can still use it." maxLength={MAX_WHO_CHARS} readOnly={readOnly} autoFocus={added && index === lines.length - 1} onChange={(value) => changeWho(index, value)} onPick={({ value, id }) => changeWho(index, value, id)} onLeave={leaveWho} />
             {!noOne && (
               <>
                 <span>helped me with</span>
@@ -89,6 +95,7 @@ export function KudosBox({ kudos: { noOne, people }, helpers, readOnly, onChange
               )}
             </div>
           )}
+          {to && <p className="text-sm text-muted-foreground">{who} can read this on their own page once you turn it in.</p>}
         </div>
       ))}
       {noOne && <p className="text-sm text-muted-foreground">That&apos;s a full answer. Your TA or instructor will check in with you.</p>}
