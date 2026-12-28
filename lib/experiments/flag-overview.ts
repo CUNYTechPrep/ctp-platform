@@ -11,11 +11,11 @@ import type { DashboardDays } from "../platform/days";
 import { daysUntil, mayMakeUp } from "../platform/read";
 import { ROLES, rolesOf } from "../roles";
 import type { Rollout } from "./flag-rollout";
-import { flagAppliesTo } from "./flags";
+import { flagAppliesTo, settingCounts } from "./flags";
 import { LOCKED_FLAGS } from "./locked-flags";
 
 export type FlagMove = { at: Date; from: Rollout; to: Rollout };
-export type FlagSeen = { key: string; description: string; /** Protected code uses it, so only staff with the permission change it. */ locked: boolean; rollout: Rollout; updatedAt: Date; /** How many people have it now. */ reaches: number; uses: FlagUse[]; /** The newest first. */ moves: FlagMove[] };
+export type FlagSeen = { key: string; description: string; /** Protected code uses it, so only staff with the permission change it. */ locked: boolean; /** It was on when it was locked, and it's off until staff set it. */ waits: boolean; rollout: Rollout; updatedAt: Date; /** How many people have it now. */ reaches: number; uses: FlagUse[]; /** The newest first. */ moves: FlagMove[] };
 export type FlagOverview = { flags: FlagSeen[]; /** Everyone with an open account. */ people: number; counts: "ok" | "sample" | "off" | "unavailable"; allDays: string[] };
 
 const rollout = z.object({ enabled: z.boolean(), percent: z.number(), roles: z.array(z.enum(ROLES)) });
@@ -24,7 +24,7 @@ const moved = z.object({ from: rollout, to: rollout.optional() });
 const MOVES = 200;
 
 export async function loadFlags(db: Db, env: RuntimeEnv, days: DashboardDays, now: Date, fetcher: typeof fetch = fetch): Promise<FlagOverview> {
-  const rows = await db.featureFlag.findMany({ orderBy: { key: "asc" }, select: { key: true, description: true, enabled: true, rolloutPercent: true, roles: true, updatedAt: true } });
+  const rows = await db.featureFlag.findMany({ orderBy: { key: "asc" }, select: { key: true, description: true, enabled: true, rolloutPercent: true, roles: true, setWhileLocked: true, updatedAt: true } });
   const people = await db.user.findMany({ where: { status: "ACTIVE" }, select: { id: true, role: true, extraRoles: true } });
   const log = await db.auditLog.findMany({ where: { targetType: "feature_flag", action: { in: ["flag.rolled_out", "flag.turned_off"] } }, orderBy: { createdAt: "desc" }, take: MOVES, select: { targetId: true, metadata: true, createdAt: true } });
   const allDays = daysUntil(days, now);
@@ -32,12 +32,14 @@ export async function loadFlags(db: Db, env: RuntimeEnv, days: DashboardDays, no
   const made = answer.state === "off" && mayMakeUp(env);
   const flags = await Promise.all(
     rows.map(async (row): Promise<FlagSeen> => {
-      const { key, description, enabled, rolloutPercent, roles, updatedAt } = row;
+      const { key, description, rolloutPercent, roles, updatedAt } = row;
+      const enabled = row.enabled && settingCounts(row);
       const has = await Promise.all(people.map((person) => flagAppliesTo(row, { personId: person.id, roles: rolesOf(person) })));
       return {
         key,
         description,
         locked: LOCKED_FLAGS.includes(key),
+        waits: row.enabled && !enabled,
         rollout: { enabled, percent: rolloutPercent, roles },
         updatedAt,
         reaches: has.filter(Boolean).length,
