@@ -54,3 +54,6 @@ CLASSROOM_ROUTER_VOICES_TOKEN=
 # What Cloudflare bills, at /admin/tokens/billing (docs/billing.md). The account's id, and a token that has only Billing Read. The page says it isn't connected when one is empty.
 CLOUDFLARE_BILLING_ACCOUNT_ID=
 CLOUDFLARE_BILLING_TOKEN=
+# What the deployed platform reads for /admin/platform (docs/platform-dashboard.md): the account's id, and a token that has only Account Analytics Read and Workers Observability Read. Leave them empty here, and the page has sample data.
+CLOUDFLARE_ANALYTICS_ACCOUNT_ID=
+CLOUDFLARE_ANALYTICS_TOKEN=
