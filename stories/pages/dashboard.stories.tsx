@@ -4,7 +4,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { OwnBadges } from "../../app/me/badges/own-badges";
+import { AdvancementView } from "../../app/me/advancement/advancement-view";
 import { DashboardFrame } from "../../app/me/dashboard-frame";
 import { Overview, type OverviewProps } from "../../app/me/overview";
 import { MovedParts } from "../../components/ctp/moved-parts";
@@ -12,6 +12,9 @@ import { PartnerNotice } from "../../components/ctp/partner-notice";
 import { HelpUseSection } from "../../components/homework/help-use";
 import { HomeworkFeed } from "../../components/homework/homework-feed";
 import { Toaster } from "../../components/ui/sonner";
+import type { OwnAdvancement } from "../../lib/badges/own";
+import type { Cell, CellState } from "../../lib/badges/weeks";
+import type { Claims } from "../../lib/homework/entry";
 import { oldParts, type DashboardPages, type DashboardPath } from "../../lib/dashboard/pages";
 import { roleCards } from "../../lib/dashboard/role-cards";
 import { quotaOf } from "../../lib/homework/quota";
@@ -21,7 +24,7 @@ const now = new Date("2027-02-10T20:00:00Z");
 const place = (role: "FELLOW" | "INSTRUCTOR") => ({ role, sectionId: "friday", sectionName: "Friday", sectionSlug: "friday", cohortId: "spring", semesterId: "spring", track: "WEB_DEV" as const });
 const viewer = (role?: "FELLOW" | "INSTRUCTOR") => ({ userId: "me", places: role ? [place(role)] : [] });
 
-const ALL: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/homework", title: "Homework" }, { url: "/me/ai-help", title: "AI help" }, { url: "/me/agent-logs", title: "Agent logs" }, { url: "/me/badges", title: "Badges" }];
+const ALL: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/advancement", title: "Advancement" }, { url: "/me/homework", title: "Homework" }, { url: "/me/ai-help", title: "AI help" }, { url: "/me/agent-logs", title: "Agent logs" }];
 const only = (...urls: DashboardPath[]) => ALL.filter(({ url }) => urls.includes(url));
 /** One page of the dashboard, in the frame they all have. */
 const On = ({ page, pages = ALL, children }: { page: DashboardPath; pages?: DashboardPages; children: ReactNode }) => (
@@ -91,7 +94,7 @@ export const Fellow: Story = {
     await expect(canvas.getByRole("link", { name: "See your profile" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
     await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Your account", "Fellow"]);
     const menu = within(canvas.getAllByRole("navigation", { name: "Your dashboard" })[0]!);
-    await expect(menu.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/me", "/me/homework", "/me/ai-help", "/me/agent-logs", "/me/badges"]);
+    await expect(menu.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/me", "/me/advancement", "/me/homework", "/me/ai-help", "/me/agent-logs"]);
     await expect(menu.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
     // What a partner sees of them is on the first page, and not only with their AI help.
     await expect(canvas.getByText(/An EPL partner owns the model backend your key uses\. They can see your name/)).toBeVisible();
@@ -155,20 +158,64 @@ export const PartnerPays: Story = {
   },
 };
 
-export const Badges: Story = {
-  render: () => (
-    <On page="/me/badges">
-      <OwnBadges
-        badges={[
-          { kind: "LEVEL", label: "FE2", picture: "/badges/fe2.webp", shown: true },
-          { kind: "DEVOPS", label: "DevOps", picture: "/badges/devops.webp", shown: false },
-        ]}
-      />
-    </On>
-  ),
+const frame = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages: ALL, current: "/me/advancement" as const };
+const badges = [
+  { kind: "LEVEL" as const, label: "FE2", picture: "/badges/fe2.webp", shown: true },
+  { kind: "DEVOPS" as const, label: "DevOps", picture: "/badges/devops.webp", shown: false },
+];
+const cell = (state: CellState, of = 3, done = of): Cell => ({ state, of, done, late: state === "late" ? 1 : 0, missing: state === "missing" ? of - done : 0 });
+const claims: Claims = {
+  agents: { text: "I asked before I built anything, and it changed my plan.", link: "", picked: [{ from: "interview", turns: [{ who: "You", text: "Do two people with the same name count as one?" }, { who: "Interviewer", text: "Good question. They don't." }] }] },
+  execution: { text: "I found a bug before it went out.", link: "https://example.com/pull/7" },
+  ownership: { text: "I turned “add search” into four issues before anyone wrote code.", link: "https://example.com/issues/12" },
+  collaboration: { text: "I paired twice this week. Next I want to lead a review.", link: "" },
+  kudos: { noOne: true, people: [] },
+};
+const advancement: OwnAdvancement = {
+  section: "Friday 3:00 PM",
+  level: 2,
+  weeks: [
+    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: cell("on-time"), entry: cell("on-time", 1), kudos: 0 },
+    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1), kudos: 1 },
+    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0), kudos: 0 },
+  ],
+  semesters: [
+    {
+      semesterId: "spring",
+      name: "C12, Spring",
+      track: "Web development",
+      entries: [{ submissionId: "e2", week: 2, claims }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } } }],
+      thanks: [{ submissionId: "k1", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: true }],
+    },
+  ],
+  entry: "/homework/week/3/self-advocacy",
+};
+
+/** What whoever decides about their level sees, for the fellow themselves. */
+export const Advancement: Story = {
+  render: () => <AdvancementView frame={frame} badges={badges} own={advancement} />,
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("switch", { name: "Show DevOps on my profile" }));
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1, name: "Your advancement" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Write this week's entry" })).toHaveAttribute("href", "/homework/week/3/self-advocacy");
+    // This page isn't only theirs, and says so.
+    await expect(canvas.queryByText(/^Only you can open this page/)).toBeNull();
+    await expect(canvas.getByText(/^You, your instructors and the CTP staff of your track can see what's here/)).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "Levels" })).getAllByRole("listitem").map((level) => level.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
+    await expect(canvas.getByText(/the homework count paused there/)).toBeVisible();
+    await expect(canvas.getByText(/reading a failing test/)).toBeVisible();
+    await userEvent.click(canvas.getByText("Read all 2 weeks"));
+    await expect(canvas.getByText("My review found a button that did nothing on a phone.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("switch", { name: "Show DevOps on my profile" }));
     await waitFor(() => expect(save.spy).toHaveBeenCalled());
+  },
+};
+
+/** The first day: a level, and nothing counted yet. */
+export const AdvancementNothingYet: Story = {
+  render: () => <AdvancementView frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], semesters: [], entry: null }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("No homework is out yet this semester.")).toBeVisible();
   },
 };
 
@@ -233,7 +280,7 @@ export const OldLink: Story = {
     try {
       window.location.hash = "teams";
       window.location.hash = "badges";
-      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/me/badges"));
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/me/advancement"));
       await expect(routerMock.replace).not.toHaveBeenCalledWith("/me/teams");
     } finally {
       history.replaceState(null, "", window.location.pathname + window.location.search);

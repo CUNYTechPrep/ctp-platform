@@ -11,16 +11,16 @@ const titles = (...about: Parameters<typeof pagesFor>) => pagesFor(...about).map
 
 describe("the pages of a dashboard", () => {
   it("are all there for a fellow", () => {
-    expect(titles(viewer(place("FELLOW")), [badge])).toEqual(["Overview", "Homework", "AI help", "Agent logs", "Badges"]);
-    expect(oldParts(pagesFor(viewer(place("FELLOW")), [badge]))).toEqual({ "homework-feed": "/me/homework", "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/badges" });
+    expect(titles(viewer(place("FELLOW")), [badge])).toEqual(["Overview", "Advancement", "Homework", "AI help", "Agent logs"]);
+    expect(oldParts(pagesFor(viewer(place("FELLOW")), [badge]))).toEqual({ "homework-feed": "/me/homework", "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/advancement" });
   });
 
-  it("are only the first one for everyone else, and badges for someone who has any", () => {
+  it("are only the first one for everyone else, and advancement for someone who has badges", () => {
     expect(titles(viewer(), [])).toEqual(["Overview"]);
     expect(titles(viewer(place("TA")), [])).toEqual(["Overview"]);
-    expect(titles(viewer(), [badge])).toEqual(["Overview", "Badges"]);
+    expect(titles(viewer(), [badge])).toEqual(["Overview", "Advancement"]);
     // An old link goes nowhere without the page.
-    expect(oldParts(pagesFor(viewer(), [badge]))).toEqual({ badges: "/me/badges" });
+    expect(oldParts(pagesFor(viewer(), [badge]))).toEqual({ badges: "/me/advancement" });
   });
 
   it("have one about keys for whoever has a key or could have one", () => {

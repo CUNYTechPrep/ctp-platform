@@ -1,0 +1,62 @@
+import Link from "next/link";
+
+import { AdvancementCard } from "@/components/advancement/card";
+import { KudosList } from "@/components/advancement/kudos-list";
+import { LevelLadder } from "@/components/advancement/level-ladder";
+import { NewestClaims } from "@/components/advancement/newest-claims";
+import { WeekTable } from "@/components/advancement/week-table";
+import { Button } from "@/components/ui/button";
+import { ladderSteps, type BadgeToSee } from "@/lib/badges/badges";
+import type { OwnAdvancement } from "@/lib/badges/own";
+
+import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
+import { OwnBadges } from "./own-badges";
+
+/** Where a fellow stands, for themselves: the same counts and words that whoever decides about their level has. */
+export function AdvancementView({ frame, badges, own: { section, level, weeks, semesters, entry } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; own: OwnAdvancement }) {
+  const now = weeks.find(({ current }) => current);
+  const kudos = semesters.flatMap(({ thanks }) => thanks);
+  return (
+    <DashboardFrame
+      {...frame}
+      title="Your advancement"
+      description={section ? `${section}.${now ? ` It's Week ${now.week}.` : ""}` : undefined}
+      actions={
+        entry ? (
+          <Button asChild>
+            <Link href={entry}>Write this week&apos;s entry</Link>
+          </Button>
+        ) : (
+          <></>
+        )
+      }
+      who={
+        <>
+          You, your instructors and the CTP staff of your track can see what&apos;s here. Other fellows can&apos;t, apart from the badges you turn on.{" "}
+          <Link href="/docs/advancement#who-sees-what" className="text-link underline underline-offset-4">
+            Who sees what
+          </Link>
+        </>
+      }
+    >
+      <AdvancementCard id="level" title="Level and badges">
+        <LevelLadder steps={ladderSteps(level)} />
+        <p>Your instructor or the CTP staff of your track read your entries after each sprint&apos;s demo and decide.</p>
+        {badges.length > 0 && <OwnBadges badges={badges} />}
+      </AdvancementCard>
+      {section && (
+        <AdvancementCard id="weeks" title="Week by week" who="You, your TAs and instructors, and staff">
+          <WeekTable weeks={weeks} />
+        </AdvancementCard>
+      )}
+      {(section || kudos.length > 0) && (
+        <AdvancementCard id="kudos" title="Kudos for helping" who="You, staff and whoever wrote it">
+          <KudosList kudos={kudos} />
+        </AdvancementCard>
+      )}
+      <AdvancementCard id="self-advocacy" title="Your self-advocacy" who="You and staff, once it's turned in">
+        <NewestClaims semesters={semesters} />
+      </AdvancementCard>
+    </DashboardFrame>
+  );
+}

@@ -72,7 +72,7 @@ const DASHBOARD_PAGES = {
   homework: (await import("@/app/me/homework/page")).default,
   help: (await import("@/app/me/ai-help/page")).default,
   logs: (await import("@/app/me/agent-logs/page")).default,
-  badges: (await import("@/app/me/badges/page")).default,
+  badges: (await import("@/app/me/advancement/page")).default,
 };
 type DashboardPage = keyof typeof DASHBOARD_PAGES;
 

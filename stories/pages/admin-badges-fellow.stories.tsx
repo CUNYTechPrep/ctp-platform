@@ -18,7 +18,7 @@ const first: Claims = {
   collaboration: { text: "My review found a button that did nothing on a phone.", link: "https://example.com/pulls/15" },
   kudos: { noOne: true, people: [] },
 };
-const third: Claims = { ...first, execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" }, kudos: { noOne: false, people: [{ who: "Omar Reyes", helpedWith: "naming tables", now: "they say what they hold" }] } };
+const third: Claims = { ...first, agents: { text: "I asked before I built anything, and it changed my plan.", link: "", picked: [{ from: "interview", turns: [{ who: "You", text: "Do two people with the same name count as one?" }, { who: "Interviewer", text: "Good question. They don't." }, { who: "You", text: "Then I'll go by their id.", gap: true }] }] }, execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" }, kudos: { noOne: false, people: [{ who: "Omar Reyes", helpedWith: "naming tables", now: "they say what they hold" }] } };
 
 const maya: FellowToRead = {
   id: "maya",
@@ -29,13 +29,13 @@ const maya: FellowToRead = {
   cohorts: ["C12"],
   tracks: ["WEB_DEV"],
   mine: true,
+  publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
   entries: { of: 3, turnedIn: 2, missing: 1, excused: 1, section: "Friday 3:00 PM", last: 3 },
   weeks: [
-    { week: 1, progress: "turned-in", due: null },
-    { week: 2, progress: "past-due", due: null },
-    { week: 3, progress: "turned-in-late", due: null },
-    { week: 4, progress: "excused", due: null },
-    { week: 5, progress: "started", due: null },
+    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: { state: "on-time", of: 3, done: 3, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
+    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: { state: "late", of: 3, done: 3, late: 1, missing: 0 }, entry: { state: "missing", of: 1, done: 0, late: 0, missing: 1 }, kudos: 1 },
+    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
+    { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 }, kudos: 0 },
   ],
   semesters: [
     {
@@ -43,7 +43,7 @@ const maya: FellowToRead = {
       name: "C12, Spring",
       track: "Web development",
       entries: [{ submissionId: "e3", week: 3, claims: third }, { submissionId: "e1", week: 1, claims: first }],
-      thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line." }],
+      thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: false }],
     },
   ],
   previous: null,
@@ -76,14 +76,35 @@ export const ByPart: Story = {
     const weeks = within(canvas.getByRole("region", { name: "Execution" })).getAllByText(/^Week \d$/);
     await expect(weeks.map((week) => week.textContent)).toEqual(["Week 3", "Week 1"]);
     await expect(canvas.getByText("2 of 3 turned in, 1 excused.")).toBeVisible();
-    await expect(within(canvas.getByRole("region", { name: "Who they helped" })).getByText("Omar Reyes:")).toBeVisible();
+    const kudos = within(canvas.getByRole("region", { name: "Kudos for helping" }));
+    await expect(kudos.getByText("Omar Reyes")).toBeVisible();
+    await expect(kudos.getByText(/doesn't see this one/)).toBeVisible();
     // The filters stay on the way through the list.
-    await expect(canvas.getByRole("link", { name: "Next: Omar Reyes" })).toHaveAttribute("href", "/admin/badges/omar?section=friday");
+    await expect(canvas.getByRole("link", { name: "Next: Omar Reyes" })).toHaveAttribute("href", "/admin/badges/omar?section=friday&by=part");
     await expect(canvas.getByRole("link", { name: "Back to badges" })).toHaveAttribute("href", "/admin/badges?section=friday");
   },
 };
 
-export const ByWeek: Story = { args: { by: "week" } };
+/** What staff see first: the weeks as counts, and the newest entry with the turns the fellow picked. */
+export const StaffView: Story = {
+  args: { by: "week" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("You're looking at Maya Okafor's advancement page.")).toBeVisible();
+    const weeks = within(canvas.getByRole("region", { name: "Week by week" }));
+    await expect(weeks.getAllByRole("rowheader")).toHaveLength(3);
+    await expect(canvas.getByText(/^Something was late or missing in Week 2/)).toBeVisible();
+    await expect(canvas.getByText("1 piece is missing, and 1 came in late.")).toBeVisible();
+    await expect(canvas.getByText("From an interviewer chat, picked by Maya Okafor")).toBeVisible();
+    await expect(canvas.getByText("[Part of the chat is left out here]")).toBeVisible();
+    // The week before is folded away.
+    await expect(canvas.getByText("I told my team on Tuesday that the last part would slip.", { selector: "details *" })).not.toBeVisible();
+    await userEvent.click(canvas.getByText("Show Week 1"));
+    await expect(canvas.getByText("I finished the list of lost umbrellas, with tests for an empty list.")).toBeVisible();
+    // Staff can't open the work, so there's no link to it.
+    await expect(canvas.queryByRole("link", { name: "See who turned in what" })).toBeNull();
+  },
+};
 
 /** One button for the next level. It asks first, and nothing is saved before that. */
 export const MovesUpALevel: Story = {
