@@ -4,15 +4,13 @@ import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { readAccountVoices, readRouterVoices, saveRouterVoices, voicesSchema } from "./router-voices";
 import { idProblem, nameFrom, nameProblem, type VoiceList } from "./voice-list";
 
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(process.env.DATABASE_URL!);
+const db = prisma;
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
 const voice = (name: string) => ({ name, id: `made0up0${name}00000000` });
 const OWN: VoiceList = { voices: [voice("calm"), voice("bright")], default: "calm" };

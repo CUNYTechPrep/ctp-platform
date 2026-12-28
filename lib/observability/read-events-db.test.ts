@@ -4,12 +4,10 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { readEventCounts } from "./read-events";
 
-const prisma = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) });
+const prisma = createNodeClient(process.env.DATABASE_URL!);
 const RUN = `dashboard-${randomUUID().slice(0, 8)}`;
 const NOW = new Date("2091-03-16T12:00:00Z");
 
@@ -23,7 +21,7 @@ afterAll(async () => {
 });
 
 it("counts whole days in UTC, from the first day until now", async () => {
-  expect(await readEventCounts(prisma as unknown as Db, 7, NOW)).toEqual([
+  expect(await readEventCounts(prisma, 7, NOW)).toEqual([
     { day: "2091-03-10", name: "core.profile.updated", count: 2 },
     { day: "2091-03-16", name: "core.profile.updated", count: 1 },
   ]);

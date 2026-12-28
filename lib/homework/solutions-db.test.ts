@@ -8,11 +8,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { AskRouter } from "../ai/classroom-router";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { inSemester, teaches, twoSemesters } from "../dev-data/test-cohort";
 import { fellowPlace, loadHomeworkViewer } from "./access";
 import { loadInterview, talk } from "./interviewer";
@@ -28,8 +26,8 @@ import { loadSolution } from "./solutions";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `solved-${RUN}`;

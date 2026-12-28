@@ -5,7 +5,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { listPeople } from "../admin/people";
 import { createRouterKey } from "../ai/create-router-key";
 import { linkKey, listKeyHolders } from "../ai/router-keys";
@@ -14,11 +14,9 @@ import type { CodeUse } from "../ai/code-use";
 import { hasHelpUse } from "../ai/help-use";
 import type { AuthInstance } from "../auth/create-auth";
 import { loadSession, viewerOf } from "../auth/session";
-import type { Db } from "../auth/store";
 import { newAvatarKey } from "../avatars/keys";
 import { readAvatar } from "../avatars/service";
 import { memoryAvatarStore } from "../avatars/store";
-import { createAdapter } from "../db";
 import { canReadSubmission, fellowPlace, inProgram, loadHomeworkViewer, placeToTalk } from "../homework/access";
 import { loadHomeworkFeed } from "../homework/feed";
 import { loadAgentLogs } from "../homework/load-agent-logs";
@@ -31,7 +29,7 @@ import type { StaffRole } from "../permissions";
 import { listDirectory } from "../profiles/service";
 import { rolesOf, type Role } from "../roles";
 import { dropFellow, undoDrop } from "./drop";
-import { isHiddenByDrop } from "./dropped";
+import { isHiddenByDrop, teachesOrHelpsNow } from "./dropped";
 import { fellowsOfPartner } from "./partners";
 import { finishCohort } from "./close";
 import { listCohorts, loadCohort, setMember, setTrack } from "./service";
@@ -43,8 +41,8 @@ vi.mock("next/navigation", () => ({ forbidden: vi.fn(), redirect: vi.fn() }));
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const ids: Record<string, string> = {};
 const login = (name: string) => `drop-${name}-${RUN}`;
@@ -258,6 +256,7 @@ describe("what another role gives", () => {
     const mine = await viewer("helper");
     expect(mine.places.map(({ role, dropped }) => [role, dropped])).toEqual([["TA", undefined]]);
     expect(inProgram(["FELLOW"], mine)).toBe(true);
+    expect([await teachesOrHelpsNow(db, ids.helper!, now), await teachesOrHelpsNow(db, ids.quiet!, now)]).toEqual([true, false]);
   });
 
   it("stays for a fellow of another cohort that's going on", async () => {

@@ -12,9 +12,8 @@ import { createHash } from "node:crypto";
 import { signInNote } from "../admin/role-change";
 import { adminsOnly, GRANT, mayGiveRole, PEOPLE_PERMISSIONS, SENDER, senderMayGive } from "../admin/scope";
 import { loadWho, lockFor, NOT_STAFF_NOW, placePeople, writeRoles } from "../admin/roles";
-import type { Prisma } from "../../generated/prisma/client";
 import { canCombine } from "../auth/policy";
-import { hasAccount, type Db } from "../auth/store";
+import { hasAccount, type Db, type Tx } from "../auth/store";
 import { can } from "../permissions";
 import { rolesOf } from "../roles";
 import { isTeachingRole } from "../teaching";
@@ -26,7 +25,7 @@ import { writeAudits } from "../admin/write-audit";
 
 export type ImportResult = { ok: true; saved: boolean; rows: ImportRow[]; seen: string } | { ok: false; status: 400 | 403 | 409; message: string };
 
-const findAccounts = (tx: Prisma.TransactionClient, emails: string[]) =>
+const findAccounts = (tx: Tx, emails: string[]) =>
   tx.user.findMany({
     where: { email: { in: emails }, ...hasAccount },
     select: { id: true, email: true, name: true, role: true, extraRoles: true, status: true, cohortMemberships: { select: { cohortId: true } }, organizationMemberships: { select: { organizationId: true } } },
