@@ -5,9 +5,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import type { Backends } from "./backends";
 import type { CodeUse } from "./code-use";
 import { writeAudit, type AuditWrite } from "../admin/write-audit";
@@ -30,8 +28,8 @@ const CTP = `anthropic:c${RUN}`;
 const key = (name: string) => `${name}-${RUN}`;
 const now = new Date("2027-03-19T12:00:00Z");
 const day = (date: string) => new Date(`${date}T12:00:00Z`);
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const people: Record<string, string> = {};
 const cohorts: Record<string, string> = {};
 

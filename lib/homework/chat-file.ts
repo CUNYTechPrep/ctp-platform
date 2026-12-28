@@ -33,5 +33,5 @@ export const chatFile = ({ title, lines, type = "tables", now }: { title: string
 export const drawingChatFile = ({ title, turns, now }: { title: string; turns: { said: string; reply: string[] }[]; now: Date }): File =>
   fileOf("drawing", title, "What you asked to draw", turns.map(({ said, reply }) => `You\n${said}\n\nReply\n${reply.join("\n")}`), now);
 
-/** A session with their coding agent, as the log helper cleaned it. */
-export const sessionFile = ({ text, now }: { text: string; now: Date }): File => fileOf("log", "Coding agent session", "Cleaned by the log helper", [text], now);
+/** A session with their coding agent, as the page cleaned it. */
+export const sessionFile = ({ text, now }: { text: string; now: Date }): File => fileOf("log", "Coding agent session", "Without the keys we recognized", [text], now);

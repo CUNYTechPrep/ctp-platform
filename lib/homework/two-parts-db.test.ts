@@ -7,11 +7,9 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { AskRouter } from "../ai/classroom-router";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, type HomeworkPlace } from "./access";
 import { saveDraft } from "./drafts";
 import { answerExcuse, askToBeExcused } from "./excuses";
@@ -33,8 +31,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework in
 
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `parts-${RUN}`;
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 
 const CLASSES = ["2027-01-29", "2027-02-05", "2027-02-12"].map((day, index) => ({ week: index + 1, startsAt: `${day}T20:00:00Z` }));
 const NOW = new Date("2027-02-01T12:00:00Z");
@@ -45,7 +43,7 @@ let cohortId = "";
 const people: Record<string, { id: string; place: HomeworkPlace }> = {};
 
 const named = (slug: string) => all.find((problem) => problem.slug === slug)!;
-/** A Part 2 made from another example, so it has hints, an interviewer or a log helper to ask for. */
+/** A Part 2 made from another example, so it has hints, an interviewer or good turns to ask for. */
 const partTwo = (slug: string, from: string, position: number): ParsedProblem => ({ ...named(from), slug, title: `Secret ${slug}`, week: 2, position, opensAfter: "tidy-notes", interviewPrep: true });
 const itemId = async (slug: string) => (await db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug } })).id;
 const versionId = async (slug: string) => (await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug } }, orderBy: { number: "desc" } })).id;

@@ -9,7 +9,6 @@
 
 import type { z } from "zod";
 
-import type { Prisma } from "../../generated/prisma/client";
 import { loadWho, lockFor, NOT_STAFF_NOW, writeRoles } from "../admin/roles";
 import { adminsOnly } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
@@ -17,7 +16,7 @@ import type { CodeUse } from "../ai/code-use";
 import type { Router } from "../ai/create-router-key";
 import { works } from "../ai/key-dates";
 import { canHaveKey, type KeyKind } from "../ai/router-keys";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { lastDayCame } from "../going-on";
 import { can, type Who } from "../permissions";
 import { hasRole, rolesOf, type Role } from "../roles";
@@ -26,7 +25,7 @@ import { keepKeysWithout } from "./dropped";
 import { pausedInWords, pauseKeys, resumeKeys, workingAmong, type KeyTools } from "./pause-keys";
 import { fellowsElsewhere, lockCohort, PEOPLE } from "./service";
 
-type Reads = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 type No = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
 export type FinishResult = { ok: true; /** Keys that were paused. */ keys: number } | No;
 

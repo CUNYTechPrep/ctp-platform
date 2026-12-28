@@ -96,6 +96,22 @@ How much there was each day, and of what. Use it when the parts add up to a tota
 
 <Stories of="stacked-days" />
 
+## Dashboard card
+
+One card of the [platform dashboard](/dev-help/platform-dashboard): a number, a graph for each day, or a list. A feature gives what's in it, and the card draws it.
+
+- Say in the title what's counted, and in the line under it only what the title can't.
+- Made-up numbers always say **Sample data**.
+- A card that can't load says why in its place. It never shows zero.
+
+<Stories of="dashboard-card" />
+
+## Link to Cloudflare's logs
+
+For the name of a page, a change or a problem on [the platform dashboard](/platform). It opens the logs in a new tab and copies the search to paste there. A list on a dashboard card makes these by itself.
+
+<Stories of="cloudflare-link" />
+
 ## Graph for a limit
 
 What's used of a limit, what's left, and where this pace ends. Use it when something runs out and starts over. `quotaOf` in `lib/homework/quota.ts` works out the dotted line and when to warn.

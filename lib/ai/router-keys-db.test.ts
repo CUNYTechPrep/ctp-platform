@@ -5,10 +5,8 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import type { Role } from "../../generated/prisma-node/enums";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { keysOf, linkKey, linkKeySchema, listKeyHolders, type KeyKind } from "./router-keys";
 import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
@@ -16,8 +14,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the router key tests (see .env)");
 
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const people: Record<"staff" | "ana" | "ben" | "both" | "alum" | "mentor" | "partner" | "ta" | "oldTa", string> = { staff: "", ana: "", ben: "", both: "", alum: "", mentor: "", partner: "", ta: "", oldTa: "" };
 const [KEY, OTHER] = [`${RUN}-1`, `${RUN}-2`];
 const link = (routerId: string, userId: string | null, kind: KeyKind = "CODE") => linkKey(db, { actorId: people.staff, routerId, kind, userId });

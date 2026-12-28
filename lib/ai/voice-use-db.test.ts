@@ -4,9 +4,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 import { EVERY_STAFF_ACCESS } from "../permissions";
 import { loadPlatformTokens } from "./token-use";
@@ -15,8 +13,8 @@ import { loadPlatformVoice, loadVoiceOf, saveVoiceUse, type VoiceCounts } from "
 
 const ADMIN = { roles: ["STAFF" as const], ...EVERY_STAFF_ACCESS };
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(process.env.DATABASE_URL!);
+const db = prisma;
 const NOW = new Date("2091-03-20T16:00:00Z");
 const ids = { cohort: "", item: "", ana: "", ben: "", tia: "" };
 const save = (userId: string, counts: VoiceCounts, { looking = false, now = NOW } = {}) => saveVoiceUse(db, { itemId: ids.item, userId, looking, now }, counts);

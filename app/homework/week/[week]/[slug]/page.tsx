@@ -15,6 +15,7 @@ import { getRouter } from "@/lib/ai/classroom-router";
 import { ownType } from "@/lib/homework/diagram-types";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
+import { loadEntryWork } from "@/lib/homework/entry-work";
 import { canStillChange, loadHelpers, loadProblem, progressOf } from "@/lib/homework/fellow";
 import { nextHint } from "@/lib/homework/hints";
 import { loadInterview } from "@/lib/homework/interviewer";
@@ -22,6 +23,7 @@ import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-ac
 import { loadKey } from "@/lib/homework/question-keys";
 import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
 
@@ -35,7 +37,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, staffKey, helpers, interview, followUps, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
+  const { problem, staffKey, helpers, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
@@ -44,9 +46,10 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const [interview, followUps] = problem.questions ? [null, chat] : [chat, null];
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
     const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place, userId) : [];
+    const entryWork = problem.kind === "ENTRY" && canWork ? await loadEntryWork(db, viewer, userId, week, new Date()) : null;
     const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
     const staffKey = canWork || !problem.questions ? null : await loadKey(db, viewer, problem.versionId);
-    return { problem, staffKey, helpers, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
+    return { problem, staffKey, helpers, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
@@ -82,7 +85,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       maxLength={MAX_ANSWER_CHARS}
       repo={problem.kind === "REPO"}
       questions={problem.questions && { questions: problem.questions, replies: work?.replies ?? {}, results: problem.results, testsFolded: false, staffKey }}
-      entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries, helpers } : null}
+      entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries, helpers, work: entryWork } : null}
       interview={interview}
       followUps={followUps}
       hints={hints}
@@ -108,7 +111,18 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       <PageHeader
         title={problem.title}
         description={problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
-        actions={canWork ? <ProgressBadge progress={progressOf({ submission: work, excuse: problem.excuse, due, now })} /> : undefined}
+        actions={
+          canWork ? (
+            <>
+              {problem.kind === "ENTRY" && (
+                <Link href="/me/advancement" className="font-medium text-link underline underline-offset-4">
+                  Your advancement
+                </Link>
+              )}
+              <ProgressBadge progress={progressOf({ submission: work, excuse: problem.excuse, due, now })} />
+            </>
+          ) : undefined
+        }
       />
       {!canWork && (
         <Alert className="mb-6">
@@ -119,8 +133,8 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       {besideAnswer ? (
         answer
       ) : (
-        <div className="grid max-w-3xl gap-8">
-          {text}
+        <div className={cn("grid gap-8", !(entryWork && mode === "work") && "max-w-3xl")}>
+          <div className="max-w-3xl">{text}</div>
           {answer}
         </div>
       )}

@@ -9,6 +9,7 @@ import { chatKey } from "@/lib/homework/kept-chat";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
 import type { Send } from "@/lib/homework/draft-saver";
 import { MAX_TURNS_CHARS, NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
+import type { EntryWorkFor } from "@/lib/homework/entry-work";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 
 const send = fn<Send>();
@@ -341,7 +342,9 @@ const before: Claims = {
   kudos: { noOne: false, people: [{ who: "Sam", helpedWith: "reading the logs", now: "I check them first" }] },
 };
 const OLD_LINK = `https://gist.github.com/maya/${"a1b2c3d4".repeat(4)}`;
-const helpers = [{ name: "Priya Shah", section: "Friday" }, { name: "Sam Ortiz", section: "Friday" }, { name: "Samira Rivera", section: "Tuesday" }, { name: "Theo Park", section: "Tuesday" }];
+const SAMIRA = "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11";
+const OTHER_SAMIRA = "8d2f4c1a-6b7e-4f30-8a19-2c5d7e9f0b43";
+const helpers = [{ name: "Priya Shah", section: "Friday" }, { name: "Sam Ortiz", section: "Friday" }, { name: "Samira Rivera", section: "Tuesday", to: SAMIRA }, { name: "Theo Park", section: "Tuesday" }];
 const entry = { claims: NO_CLAIMS, helpers, before: [{ submissionId: "e1", week: 2, claims: before }] };
 
 /** The weekly entry: a claim for each dimension, and the entries from other weeks. */
@@ -380,22 +383,23 @@ export const WeeklyEntry: Story = {
     await expect(second.getByText(/You can still use it/)).toBeVisible();
     await userEvent.type(second.getByLabelText("What they helped you with"), "my demo");
     await userEvent.type(second.getByLabelText("What's different now"), "it's shorter");
-    const people = [{ who: "Samira Rivera", helpedWith: "my pull request", now: "I write smaller ones" }, { who: "Nora, a mentor", helpedWith: "my demo", now: "it's shorter" }];
+    await expect(first.getByText("Samira Rivera can read this on their own page once you turn it in.")).toBeVisible();
+    const people = [{ who: "Samira Rivera", helpedWith: "my pull request", now: "I write smaller ones", to: SAMIRA }, { who: "Nora, a mentor", helpedWith: "my demo", now: "it's shorter" }];
     const claims = { agents: claim(""), execution: claim("I found a bug before it went out.", "https://example.com/pull/7"), ownership: claim(""), collaboration: claim("I paired twice."), kudos: { noOne: false, people } };
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims })), { timeout: 3_000 });
     await expect(canvas.getByRole("link", { name: "https://example.com/issues/12" })).toHaveAttribute("rel", "noopener noreferrer");
   },
 };
 
-/** Agents takes pasted turns, not a link, and hides a key at once. */
-export const WeeklyEntryAgentTurns: Story = {
-  args: { hints: null, entry: { ...entry, before: [{ submissionId: "e2", week: 1, claims: { ...before, agents: { text: "I asked for a test first.", link: "", turns: "You: Write the test first.\n\nAgent: Here it is, and it fails." } } }] } },
+/** Turns pasted before there was a list to pick from. They can still change them, and a key is hidden at once. */
+export const WeeklyEntryPastedTurns: Story = {
+  args: { hints: null, entry: { ...entry, claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: "You: Why?" } }, before: [{ submissionId: "e2", week: 1, claims: { ...before, agents: { text: "I asked for a test first.", link: "", turns: "You: Write the test first.\n\nAgent: Here it is, and it fails." } } }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const agents = within(canvas.getByRole("group", { name: "Agents" }));
     await expect(agents.queryByLabelText("A link that shows it")).toBeNull();
-    const turns = agents.getByLabelText("A few turns from your agent log");
-    await userEvent.click(turns);
+    const turns = agents.getByLabelText("Turns you pasted");
+    await userEvent.clear(turns);
     await userEvent.paste("You: Why did it fail?\nAgent: The password: hunter2 was wrong.");
     await expect(turns).toHaveValue("You: Why did it fail?\nAgent: The password: [hidden] was wrong.");
     await userEvent.type(turns, " token: abc");
@@ -407,46 +411,123 @@ export const WeeklyEntryAgentTurns: Story = {
   },
 };
 
-/** The help with picking turns is in Agents, right above the box it fills. */
-export const WeeklyEntryPickTurns: Story = {
-  args: { hints: null, toClaude: true, entry: { claims: NO_CLAIMS, helpers, before: [] } },
+const WHO = "entry-example";
+const work: EntryWorkFor = {
+  week: 3,
+  items: [
+    { itemId: "sample-umbrellas", week: 3, title: "Lost umbrellas", kind: "CODE", state: "turned-in", submissionId: "s1" },
+    { itemId: "sample-vet", week: 3, title: "The vet's cards", kind: "WRITING", state: "started", submissionId: null },
+    { itemId: "sample-plants", week: 2, title: "Thirsty plants", kind: "CODE", state: "turned-in-late", submissionId: "s2" },
+  ],
+  homework: [
+    { itemId: "sample-umbrellas", week: 3, title: "Lost umbrellas", href: "/homework/week/3/lost-umbrellas", type: "tables" },
+    { itemId: "sample-plants", week: 2, title: "Thirsty plants", href: null, type: "tables" },
+  ],
+};
+const SAID = [
+  { position: 1, kind: "MESSAGE", tier: null, text: "Do two people with the same name count as one?" },
+  { position: 2, kind: "ANSWER", tier: null, text: "Good question. They don't. How would you tell them apart?" },
+  { position: 3, kind: "MESSAGE", tier: null, text: "I'll go by their id. My secret token: made-up-one" },
+];
+const clearKept = () => Object.keys(localStorage).filter((key) => key.includes(WHO)).forEach((key) => localStorage.removeItem(key));
+const withChat = () => {
+  clearKept();
+  localStorage.setItem(chatKey(WHO, "sample-umbrellas"), JSON.stringify(SAID));
+  return clearKept;
+};
+const twoSided = { hints: null, userId: WHO, toClaude: true, entry: { claims: NO_CLAIMS, helpers, before: [], work } };
+
+/** Their week on the left, for them alone, and the entry on the right. Turns go over only when they add them. */
+export const WeeklyEntryFromTheirWork: Story = {
+  args: twoSided,
+  beforeEach: withChat,
   play: async ({ canvasElement }) => {
-    const picked = "Agent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.";
-    post.mockResolvedValue({ status: 200, data: { advice: { moments: [{ turns: picked, why: "You kept the change small." }], advice: "Say which files it may touch first.", written: false } } });
     const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Only you see this list/)).toBeVisible();
+    // Homework they turned in goes in a part they choose.
+    await expect(canvas.queryByRole("button", { name: "Use The vet's cards" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Use Lost umbrellas" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Put Lost umbrellas in" })).getByRole("button", { name: "Execution" }));
+    await expect(within(canvas.getByRole("group", { name: "Execution" })).getByLabelText("A link that shows it")).toHaveValue("/homework/review/s1");
+    await expect(canvas.getByText("In Execution")).toBeVisible();
+
+    await userEvent.click(canvas.getByRole("button", { name: /^Pick a part of Lost umbrellas/ }));
+    await expect(canvas.getByRole("heading", { name: "Lost umbrellas" })).toHaveFocus();
+    const chat = within(canvas.getByRole("region", { name: "The chat" }));
+    const [first, second, third] = chat.getAllByRole("checkbox");
+    await userEvent.click(first!);
+    await userEvent.click(third!);
+    const preview = within(canvas.getByRole("group", { name: "Turns to add" }));
+    await expect(preview.getByText("I'll go by their id. My secret token: [hidden]")).toBeVisible();
+    await expect(preview.getByText("[Part of the chat is left out here]")).toBeVisible();
+    await expect(second).not.toBeChecked();
+    await userEvent.click(preview.getByRole("button", { name: "Add these 2 turns to Agents" }));
     const agents = within(canvas.getByRole("group", { name: "Agents" }));
-    await userEvent.click(agents.getByRole("button", { name: "Find good turns with AI" }));
-    const top = (element: HTMLElement) => element.getBoundingClientRect().top;
-    const turns = agents.getByLabelText("A few turns from your agent log");
-    await expect(top(agents.getByLabelText("The whole session"))).toBeLessThan(top(agents.getByText("A few turns from your agent log")));
-    await expect(top(agents.getByText("A few turns from your agent log"))).toBeLessThan(top(turns));
-    await userEvent.click(agents.getByLabelText("The whole session"));
-    await userEvent.paste(`You: ${"Add a search box to the list of parts. ".repeat(6)}\n\n${picked}`);
-    await userEvent.click(agents.getByRole("button", { name: "Look it over" }));
-    await userEvent.click(await agents.findByRole("button", { name: "Send it and get suggestions" }));
-    const addTo = within(await agents.findByRole("group", { name: "Add to your entry" }));
-    await userEvent.click(addTo.getByRole("button", { name: "Agents" }));
-    await expect(turns).toHaveValue(picked);
-    await expect(agents.getByText("Added to Agents.")).toBeVisible();
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: picked } } })), { timeout: 3_000 });
+    await expect(agents.getByText("From an interviewer chat, picked by you")).toBeVisible();
+    await expect(canvas.getByText("In Agents")).toBeVisible();
+    const picked = [{ from: "interview", turns: [{ who: "You", text: "Do two people with the same name count as one?" }, { who: "You", text: "I'll go by their id. My secret token: [hidden]", gap: true }] }];
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { ...NO_CLAIMS.agents, picked }, execution: { text: "", link: "/homework/review/s1" } } })), { timeout: 3_000 });
+    await expect(post).not.toHaveBeenCalled();
+    await userEvent.click(agents.getByRole("button", { name: "Take it out" }));
+    await expect(agents.queryByText("From an interviewer chat, picked by you")).toBeNull();
   },
 };
 
-/** A link from before there was a box for turns. Hiding would break it, because its id looks like a key. */
+/** Paste a session, cut what's private, and ask where the good turns are. Claude gets that text and nothing else. */
+export const WeeklyEntryFromASession: Story = {
+  args: twoSided,
+  beforeEach: () => {
+    clearKept();
+    return clearKept;
+  },
+  play: async ({ canvasElement }) => {
+    const moment = "Agent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.";
+    post.mockResolvedValue({ status: 200, data: { advice: { moments: [{ turns: moment, why: "You kept the change small." }], advice: "Say which files it may touch first.", written: false } } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Add a coding session" }));
+    await userEvent.click(canvas.getByLabelText("The whole session"));
+    await userEvent.paste(`You: ${"Add a search box to the list of parts. ".repeat(6)}\n\n${moment}\nPASSWORD=made-up`);
+    await userEvent.click(canvas.getByRole("button", { name: "Look it over" }));
+    const ready = await canvas.findByLabelText<HTMLTextAreaElement>("Cut anything private");
+    await expect(ready.value).toContain("PASSWORD=[hidden]");
+    await expect(canvas.getByText(/This browser keeps it for 30 days/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Pick turns from it" }));
+    await expect(post).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Find good turns with AI" }));
+    await expect(await canvas.findByText("Suggested: You kept the change small.")).toBeVisible();
+    await expect(post).toHaveBeenCalledWith(expect.stringMatching(/\/log$/), expect.objectContaining({ from: "session" }));
+    await expect(JSON.stringify(post.mock.calls)).not.toContain("made-up");
+    // It picks nothing by itself.
+    await expect(canvas.getByText("0 turns picked")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "All your work" }));
+    await expect(canvas.getByRole("heading", { name: "Your work this week" })).toHaveFocus();
+    await expect(canvas.getByRole("button", { name: /^Pick a part of Coding session/ })).toBeVisible();
+  },
+};
+
+/** When Claude can't be asked, there's a list of what to look for. */
+export const WeeklyEntryWithoutAi: Story = {
+  args: { ...twoSided, toClaude: false },
+  beforeEach: withChat,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /^Pick a part of Lost umbrellas/ }));
+    await expect(canvas.queryByRole("button", { name: "Find good turns with AI" })).toBeNull();
+    await expect(canvas.getByText("Look for a moment like one of these:")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    await expect(canvas.getByRole("heading", { name: "Your work this week" })).toBeVisible();
+  },
+};
+
+/** A link from before there were turns. They can take it out. */
 export const WeeklyEntryWithAnOldLink: Story = {
   args: { hints: null, entry: { claims: { ...before, agents: claim("I asked for a check.", OLD_LINK) }, helpers, before: [] } },
   play: async ({ canvasElement }) => {
     const agents = within(within(canvasElement).getByRole("group", { name: "Agents" }));
-    const turns = agents.getByLabelText("A few turns from your agent log");
-    await userEvent.click(turns);
-    await userEvent.tab();
-    await expect(turns).toHaveValue("");
     await expect(agents.getByRole("link", { name: OLD_LINK })).toBeVisible();
-    await userEvent.type(turns, "You: Why?");
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...before, agents: { text: "I asked for a check.", link: OLD_LINK, turns: "You: Why?" } } })), { timeout: 3_000 });
     await userEvent.click(agents.getByRole("button", { name: "Remove the link" }));
     await expect(agents.queryByRole("link", { name: OLD_LINK })).toBeNull();
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...before, agents: { text: "I asked for a check.", link: "", turns: "You: Why?" } } })), { timeout: 3_000 });
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...before, agents: { text: "I asked for a check.", link: "" } } })), { timeout: 3_000 });
   },
 };
 
@@ -454,7 +535,7 @@ export const WeeklyEntryWithAnOldLink: Story = {
 export const WeeklyEntryFullOfTurns: Story = {
   args: { hints: null, entry: { claims: { ...before, agents: { text: "I asked again.", link: "", turns: `${"a ".repeat(MAX_TURNS_CHARS / 2 - 2)}end.` } }, helpers, before: [] } },
   play: async ({ canvasElement }) => {
-    const turns = within(canvasElement).getByLabelText<HTMLTextAreaElement>("A few turns from your agent log");
+    const turns = within(canvasElement).getByLabelText<HTMLTextAreaElement>("Turns you pasted");
     const full = turns.value;
     await userEvent.type(turns, "b", { initialSelectionStart: 1, initialSelectionEnd: 1 });
     await expect(turns).toHaveValue(full);
@@ -481,6 +562,29 @@ export const WeeklyEntryNoOneHelped: Story = {
   },
 };
 
+/** A name they type doesn't go to anyone, also when it's exactly a fellow's. Two with the same words are told apart by who was picked. */
+export const WeeklyEntryTypedOrPicked: Story = {
+  tags: ["!design-system"],
+  args: { hints: null, entry: { claims: { ...before, kudos: NO_CLAIMS.kudos }, helpers: [...helpers, { name: "Samira Rivera", section: "Friday", to: OTHER_SAMIRA }], before: [] } },
+  play: async ({ canvasElement }) => {
+    const help = within(within(canvasElement).getByRole("group", { name: "Who helped you this week, and how?" }));
+    const who = help.getByRole("combobox", { name: "Who helped you" });
+    const saved = (kudo: object) => waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: expect.objectContaining({ kudos: { noOne: false, people: [{ helpedWith: "", now: "", ...kudo }] } }) })), { timeout: 3_000 });
+    await userEvent.type(who, "Samira Rivera");
+    await userEvent.keyboard("{Escape}");
+    await expect(help.queryByText(/can read this/)).toBeNull();
+    await saved({ who: "Samira Rivera" });
+    await userEvent.clear(who);
+    await userEvent.click(help.getByRole("option", { name: /Samira Rivera ?Friday/ }));
+    await expect(help.getByText("Samira Rivera can read this on their own page once you turn it in.")).toBeVisible();
+    await saved({ who: "Samira Rivera", to: OTHER_SAMIRA });
+    // Changing the name takes it back.
+    await userEvent.type(who, "a");
+    await expect(help.queryByText(/can read this/)).toBeNull();
+    await saved({ who: "Samira Riveraa" });
+  },
+};
+
 /** Typed by hand it's the same answer, and typing over it starts a name. */
 export const WeeklyEntryNoOneTyped: Story = {
   args: { hints: null, entry: { claims: { ...before, kudos: NO_CLAIMS.kudos }, helpers, before: [] } },
@@ -504,8 +608,8 @@ export const WeeklyEntryClosed: Story = {
   args: { mode: "closed", hints: null, entry: { ...entry, claims: before }, turnIn: { ...pastDue, turnedIn: "Thursday, February 4 at 8:12 PM", excuse: null } },
   play: async ({ canvasElement }) => {
     const agents = within(within(canvasElement).getByRole("group", { name: "Agents" }));
-    await expect(agents.getByLabelText("A few turns from your agent log")).toHaveAttribute("readonly");
-    await expect(agents.queryByRole("button", { name: /Find good turns with AI|What to look for/ })).toBeNull();
+    await expect(agents.getByLabelText("What you did, and why it's strong")).toHaveAttribute("readonly");
+    await expect(within(canvasElement).queryByText("Your work this week")).toBeNull();
   },
 };
 

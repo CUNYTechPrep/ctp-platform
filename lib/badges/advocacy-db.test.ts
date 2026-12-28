@@ -6,11 +6,9 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import { loadManager, type Manager } from "../admin/managers";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { NO_CLAIMS, type Claims } from "../homework/entry";
 import { importProblems } from "../homework/import";
@@ -18,12 +16,13 @@ import { parseProblems } from "../homework/problem-files";
 import { publishVersion } from "../homework/publish";
 import { saveSections, sectionsSchema } from "../homework/sections";
 import type { StaffRole, TrackName } from "../permissions";
+import { loadOwnSemesters } from "./advocacy";
 import { listBadgeHolders, loadBadgeHolder } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `advocacy-${RUN}`;
 const FRI = ["2093-03-06T20:00:00Z", "2093-03-13T20:00:00Z", "2093-03-20T19:00:00Z"];
@@ -126,7 +125,7 @@ describe("a fellow's page", () => {
   it("has what they turned in, never a draft or why they were excused", async () => {
     const ana = (await open("Ana"))!;
     expect(ana.semesters.flatMap(({ entries }) => entries.map(({ week, claims: { agents } }) => [week, agents.text]))).toEqual([[1, "Ana's first"]]);
-    expect(ana.weeks.map(({ week, progress }) => [week, progress])).toEqual([[1, "turned-in"], [2, "past-due"]]);
+    expect(ana.weeks.map(({ week, entry, homework, kudos }) => [week, entry?.state, homework, kudos])).toEqual([[1, "on-time", null, 0], [2, "missing", null, 2]]);
     expect(JSON.stringify([ana, await open("Bo")])).not.toMatch(/draft|private reason/i);
   });
 
@@ -170,5 +169,28 @@ describe("a fellow's page", () => {
     expect(ana?.semesters.flatMap(({ entries, thanks }) => [entries.length, thanks.length])).toEqual([1, 2]);
     expect(await loadBadgeHolder(db, ids.Dee!, { ...asked(teacher), taught: true })).toBeNull();
     expect(await loadManager(db, ids.Helper!, now)).toBeNull();
+  });
+
+  it("gives the fellow only the kudos they were picked for", async () => {
+    const [ana, bo, cy] = await Promise.all([ids.Ana!, ids.Bo!, ids.Cy!].map((userId) => db.profile.upsert({ where: { userId }, create: { userId }, update: {}, select: { publicId: true } })));
+    const own = async (id: string, publicId: string, dropped = false) => (await loadOwnSemesters(db, { id, publicId, dropped }, now)).flatMap(({ thanks }) => thanks);
+    // By name only, so staff see them and Ana doesn't.
+    expect(await own(ids.Ana!, ana!.publicId)).toEqual([]);
+    expect((await open("Ana"))!.semesters.flatMap(({ thanks }) => thanks.map(({ seen }) => seen))).toEqual([false, false]);
+
+    const row = await db.submission.findFirstOrThrow({ where: { userId: ids.Cy!, item: { week: 1 } } });
+    // The name says Bo and the pick says Ana. Someone who changes their name doesn't get what isn't theirs.
+    await db.submission.update({ where: { id: row.id }, data: { claims: claims("Cy's first", [{ who: `Bo ${RUN}`, helpedWith: "a loop", now: "it ends", to: ana!.publicId }]) } });
+    try {
+      expect(await own(ids.Ana!, ana!.publicId)).toMatchObject([{ from: `Cy ${RUN}`, week: 1, seen: true }]);
+      expect(await own(ids.Bo!, bo!.publicId)).toEqual([]);
+      expect(await own(ids.Cy!, cy!.publicId)).toEqual([]);
+      expect(await own(ids.Ana!, ana!.publicId, true)).toEqual([]);
+      expect((await open("Bo"))!.semesters.flatMap(({ thanks }) => thanks)).toEqual([]);
+      await db.submission.update({ where: { id: row.id }, data: { status: "DRAFT" } });
+      expect(await own(ids.Ana!, ana!.publicId)).toEqual([]);
+    } finally {
+      await db.submission.update({ where: { id: row.id }, data: { status: "SUBMITTED", claims: row.claims! } });
+    }
   });
 });

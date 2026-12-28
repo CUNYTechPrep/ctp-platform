@@ -27,7 +27,6 @@ import "dotenv/config";
 import { fileURLToPath } from "node:url";
 
 import type { Db } from "../lib/auth/store";
-import { createAdapter } from "../lib/db";
 import {
   CURRENT_COHORT_SLUG,
   HOMEWORK_SEMESTER_SLUG,
@@ -48,7 +47,7 @@ import { saveSections } from "../lib/homework/sections";
 import type { Claims } from "../lib/homework/entry";
 import { canBeShared } from "../lib/homework/share-state";
 import { readProblemFolders } from "../scripts/homework/read-folder";
-import { PrismaClient } from "../generated/prisma-node/client";
+import { createNodeClient } from "../lib/db-node";
 import {
   BadgeKind,
   OrganizationKind,
@@ -80,7 +79,7 @@ if (!databaseUrl) {
   throw new Error("DATABASE_URL is not set. Set it in .env (see docs/data-model.md).");
 }
 // Node-runtime client (generated/prisma-node) on the same adapter factory as the app.
-const db = new PrismaClient({ adapter: createAdapter(databaseUrl) });
+const db = createNodeClient(databaseUrl);
 
 const COHORT_SLUG = CURRENT_COHORT_SLUG;
 const EMPLOYER_SLUG = "northside-software";
@@ -410,7 +409,7 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
   const web = mayaFirst(inTrack("SPRING", "WEB_DEV"));
   const data = inTrack("SPRING", "DATA_SCIENCE");
   const teams = [
-    { name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5), partner: true },
+    { id: "seed-night-owls", name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5), partner: true },
     { name: "Paper Boats", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9) },
     { name: "Slow Trains", term: "SPRING" as const, track: "DATA_SCIENCE" as const, sectionId: null, project: "Which subway delays cost students the most time", projectUrl: null, people: data.slice(0, 4) },
     { name: "Lost Umbrellas", term: "FALL" as const, track: "WEB_DEV" as const, sectionId: null, project: "Find what you left on the train", projectUrl: null, people: mayaFirst(inTrack("FALL", "WEB_DEV")).slice(0, 4) },
@@ -523,7 +522,7 @@ const SEED_ENTRIES: Claims[] = [
     kudos: { noOne: true, people: [] },
   },
   {
-    agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", turns: "Me: Show me two ways, without writing them yet.\nAgent: One keeps a list, the other asks each time.\nMe: The second one. The list would get old." },
+    agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", picked: [{ from: "session", turns: [{ who: "You", text: "Show me two ways, without writing them yet." }, { who: "Agent", text: "One keeps a list, the other asks each time." }, { who: "You", text: "The second one. The list would get old." }] }] },
     execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" },
     ownership: { text: "Nothing strong this week. Next week I take the deploy.", link: "" },
     collaboration: { text: "I wrote up why we don't store photos.", link: "https://example.com/issues/18" },
@@ -588,6 +587,8 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
 
   /** Weekly entries of week 1, for every other fellow. Maya has hers for both weeks, and two of them name her. */
   const writeEntries = async (mayaId: string | undefined, others: string[], due: Date) => {
+    // The first two picked Maya from the list, so Maya reads theirs too. The third only typed the name.
+    const to = mayaId && (await db.profile.findUnique({ where: { userId: mayaId }, select: { publicId: true } }))?.publicId;
     const entries = await db.homeworkItem.findMany({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, kind: "ENTRY", week: { in: [1, 2] } }, orderBy: { week: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } } });
     const save = async (id: string, userId: string, week: number, claims: Claims, submittedAt: Date) => {
       const item = entries.find((one) => one.week === week);
@@ -599,7 +600,7 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
     for (const [index, week] of [1, 2].entries()) if (mayaId) await save(`seed-entry-maya-${week}`, mayaId, week, SEED_ENTRIES[index]!, new Date(Math.min(before(1 - index * 7).getTime(), Date.now())));
     for (const [index, userId] of others.entries()) {
       if (index % 2 === 1) continue;
-      const kudos = index < 3 ? { noOne: false, people: [{ who: "Maya Okafor", helpedWith: "reading a failing test", now: "I start from the first line that's red" }] } : { noOne: true, people: [] };
+      const kudos = index < 3 ? { noOne: false, people: [{ who: "Maya Okafor", helpedWith: "reading a failing test", now: "I start from the first line that's red", ...(index < 2 && to && { to }) }] } : { noOne: true, people: [] };
       await save(`seed-entry-other-${index + 1}`, userId, 1, { ...SEED_ENTRIES[1]!, kudos }, before(1));
     }
   };
