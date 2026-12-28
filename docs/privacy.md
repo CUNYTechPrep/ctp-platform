@@ -74,6 +74,8 @@ This one is for everyone with an account.
   ([profiles.md](profiles.md#dashboard-me))
 - **A new badge is hidden** until they show it. Staff see all of them ([profiles.md](profiles.md#badges))
 - **We take the place, the time and the camera out of a picture** before we store it ([profiles.md](profiles.md#avatars))
+- **A team's project has a public page.** It has only the people whose profile is Public, and never says that someone isn't on it
+  ([teams.md](teams.md#the-public-page-of-a-project))
 - **We ask search engines and AI crawlers to leave every page out.** Asking is all we can do on a public page
   ([deploys.md](deploys.md#search-engines-and-ai-crawlers))
 - **We don't keep a router key.** Whoever makes it sees it once ([ai.md](ai.md#keys-that-people-make-themselves))
