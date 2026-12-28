@@ -52,6 +52,8 @@ export const PROBLEMS = {
   "router.key_state.why_not_saved": "router keys: we couldn't write down what paused a key",
   "router.limits.no_answer": "classroom router: no limits, because it didn't answer in time or not in its format",
   "router.limits.refused": "classroom router: no limits",
+  "router.model_grants.not_saved": "model grants: what someone may use couldn't be saved",
+  "router.models.no_answer": "classroom router: it didn't say which models it has",
   "router.new_key.no_answer": "classroom router: no clear answer about a new key",
   "router.new_key.no_limits": "router keys: a new key without its limits couldn't be turned off",
   "router.new_key.no_owner": "router keys: a new key isn't linked to its owner",

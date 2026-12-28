@@ -15,6 +15,7 @@ import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS
 import { isRole, ROLE_LABELS } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
+import { modelsInWords } from "../ai/models";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
 export type AuditPart = string | AuditPerson;
@@ -132,7 +133,10 @@ const lastDay = (fields: Fields) => {
   return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? DAY.format(new Date(day)) : null;
 };
 const environment = (fields: Fields, name = "environment") => wordFrom(ENVIRONMENT_LABELS, textIn(fields, name));
-const newKey = ({ fields }: About) => [...detail("Called", calledIt(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields)), ...detail("Limits", wordFrom({ shared: "Shared with the other keys", own: "Its own" }, textIn(fields, "limits")))];
+/** Names the platform doesn't know are left out. */
+const modelList = (label: string) => (fields: Fields, name: string) => detail(label, modelsInWords(textsIn(fields, name)));
+const keyModels: Words["details"] = (about) => [...holder(about), ...detail("Works for", modelsInWords(textsIn(about.fields, "models")) || "Nothing")];
+const newKey = ({ fields }: About) => [...detail("Called", calledIt(textIn(fields, "label"))), ...detail("For", environment(fields)), ...(textsIn(fields, "models").length > 0 ? modelList("Works for")(fields, "models") : detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind")))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields)), ...detail("Limits", wordFrom({ shared: "Shared with the other keys", own: "Its own" }, textIn(fields, "limits")))];
 /** Made by the person who owns it. */
 const isOwn = ({ row }: About) => row.targetType === "user" && row.actorId !== null && row.actorId === row.targetId;
 const linked = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Key's id", keyId(fields))];
@@ -306,6 +310,10 @@ const WORDS: Record<string, Words> = {
   "router_key.prompt_limit_change_asked": { say: did("asked the router to change the prompt limit of"), details: promptLimit },
   "router_key.prompt_limit_changed": { say: did("changed the prompt limit of"), details: promptLimit },
   "router_key.prompt_limit_change_refused": { say: ({ target }) => [" couldn't change the prompt limit of ", target, ", because the router refused"], details: promptLimit },
+  "router_key.grant_changed": { say: ({ target }) => [" changed which models ", target, " may use"], details: ({ fields }) => [...modelList("Given")(fields, "give"), ...modelList("Taken away")(fields, "take")] },
+  "router_key.models_change_asked": { say: did("asked the router to take models off"), details: keyModels },
+  "router_key.models_changed": { say: did("took models off"), details: keyModels },
+  "router_key.models_change_refused": { say: ({ target }) => [" couldn't take models off ", target, ", because the router refused"], details: keyModels },
   "router_key.limits_change_asked": { say: did("asked the router to change the limits of"), details: keyLimits },
   "router_key.limits_changed": { say: did("changed the limits of"), details: keyLimits },
   "router_key.limits_change_refused": { say: ({ target }) => [" couldn't change the limits of ", target, ", because the router refused"], details: keyLimits },

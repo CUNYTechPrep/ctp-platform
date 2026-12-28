@@ -159,6 +159,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_VOICES_TOKEN` | Only for the voices that apps can speak with. The router's token for that, which the router calls `ADMIN_VOICES_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_SCOPES_TOKEN` | Only for taking models off a key. The router's token for that, which the router calls `ADMIN_SCOPES_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - `/admin/tokens/billing` adds up the same estimates for each account at Anthropic, next to what Cloudflare bills: [billing.md](billing.md)
@@ -187,8 +188,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 
 ### Creating a key
 
-Staff press **Create key** on `/admin/tokens/keys`, and pick a person, a last day and a kind: `CODE` for Claude Code, or `MODELS`
-for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
+Staff press **Create key** on `/admin/tokens/keys`, and pick a person, a last day and the models that the key works for, from the ones this person may use ([below](#which-models-someone-may-use)). `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
 create-only token, and links the new key to them. Somebody can have more than one, and they share their limits (see below).
 
 - The key is in the answer to that one request, and staff see it once. It's never saved or logged
@@ -200,8 +200,9 @@ create-only token, and links the new key to them. Somebody can have more than on
 - A key that didn't get the limits of their other ones is turned off again, and nobody sees it. When that fails too, staff see its name in the router
 - Fellows, staff, and TAs and instructors of a cohort that's still going can have a key. Nobody else can, and
   the server checks it (`lib/ai/router-keys.ts`)
-- The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
-  `/admin` address, so a key can't make another key
+- The router gets the whole list of models as `scopes`, and the answer has to have the same ones. An older router makes a key for `code` alone, or for
+  models without `code`. One that answers `GET /admin/models` can do both on one key, which `canMix()` asks once a minute
+- No key opens an `/admin` address, so a key can't make another key
 - The key's name in the router is its kind and eight random characters, never a person's name
 - If the router doesn't answer clearly, there may be a key that nobody has. The audit log has its name. Find it on `/admin/tokens/keys` and turn it off there
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
@@ -213,6 +214,38 @@ create-only token, and links the new key to them. Somebody can have more than on
   answers 429, and staff see that there's no new key for now
 - The platform can't delete a key. Turn it off instead
 - Without `CLASSROOM_ROUTER_CREATE_TOKEN` there's no button
+
+### Which models someone may use
+
+A person or a team can only get a key for models they may use. `lib/ai/models.ts` has the names and who starts with what, and
+`lib/ai/model-grants.ts` changes it. [The record](adr/2026-12-27-models-for-each-person-and-team.md) says why.
+
+- **At the start:** Claude Code, Text and Summaries. A team has Text and Summaries, because Claude Code is for one person. Staff have everything
+- **Who changes it:** whoever handles that person's or team's keys. On `/admin/people` for the ones they picked, with **Models**, and for teams on the
+  page with the teams of a cohort. A change is a list to give and a list to take away. A model in neither stays as it is for each of them
+- **Where it is:** `model_grants` has the whole list for whoever got a change. Without a row it's the list for the start
+- **Giving** one changes no key. They make a new one for it
+- **Taking one away** takes it off their keys first, also paused ones, and is saved after the router confirmed each key. When the router refuses or
+  doesn't answer, what they may use stays as it was. It sends a `PUT` with the models that are left to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/scopes`, and
+  never one that the key didn't have. A key that doesn't work for Claude Code anymore counts as one for the models from then on
+- **A key without its details** in the router's list, like one without `scopes`, isn't gone. Then nothing is saved. Only one that isn't in the list at all is
+- **Two changes at once** for the same person or team take turns. The second waits up to 15 seconds, and then starts from what the first one left.
+  `model_changes` has a row for whoever goes first (`lib/ai/model-claim.ts`). It's not a lock in a transaction, because a request has one database connection.
+  The row ends by itself after a minute, and stays that long when the router gave no clear answer. A key can't move to someone else meanwhile
+- **Before it's saved** the router is asked for the keys again. When one still works for something it shouldn't, nothing is saved
+- **When someone stops being staff** their list goes, and they start again with what everyone has. That's in the audit log too when they had no list.
+  If they keep their keys because they still teach, those lose the other models first, the same way. When the router doesn't confirm it, they stay on staff.
+  It's the same for someone without a key, so a first one that's being made for them can't come out with more
+- **A key that goes to someone else** can work for more than they may use. Staff read that before they save it, and the server checks that they did
+  in the same step as the move.
+  When the router doesn't say what the key works for, it stays where it is
+- **While a key is being made** for them, nothing is saved. It takes the same lock as a new key, so no key is made with what they could use before
+- **Keys from before** keep what they have. `/admin/tokens/keys` says which ones work for more than their owner may use. Take that model away to take it off
+- `audit_logs` gets `router_key.models_change_asked`, then `router_key.models_changed` or `router_key.models_change_refused` for each key, and
+  `router_key.grant_changed` for the person or team. With only `models_change_asked`, the router gave no clear answer or we couldn't write it down, so
+  look at what the key works for now. Taking a model off a key from before, for someone who may not use it anyway, has no `grant_changed`
+- **Who may change it** is asked again right before the first key changes, and when it's saved, because a change can wait for others
+- Without `CLASSROOM_ROUTER_SCOPES_TOKEN`, or on an older router, a model can only be taken from someone who has no key for it. Turn that key off first
 
 ### Keys that people make themselves
 

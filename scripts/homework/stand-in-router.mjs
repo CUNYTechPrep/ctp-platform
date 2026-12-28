@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { practiceSettings, PRACTICE_PORT } from "../local/practice.mjs";
 import { makeLog, newSecret, PRACTICE_KEY, refusal, sampleAnswer, sentKey } from "./practice-keys.mjs";
 import { makeBackends, usageReport } from "./stand-in-backends.mjs";
+import { answerModels } from "./stand-in-models.mjs";
 import { answerVoices } from "./stand-in-voices.mjs";
 
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
@@ -192,6 +193,7 @@ async function answer(request, response) {
   const { pathname: path, searchParams } = new URL(request.url, "http://localhost");
   // A web page can't send this without asking first, and gets no answer to that.
   if (path.startsWith("/admin/") && !request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+  if (answerModels(request, response, { path, check: searchParams.get("check") === "1", body, keys: KEYS })) return;
   if (["GET", "POST"].includes(request.method) && path === "/admin/keys") {
     if (request.method === "GET") return response.end(JSON.stringify({ shared_limits: true, keys: KEYS.map((each) => {
       const { prompt: _prompt, own: _own, secret: _secret, ...key } = each;

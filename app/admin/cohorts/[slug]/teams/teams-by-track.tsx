@@ -3,11 +3,13 @@ import Link from "next/link";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Badge } from "@/components/ui/badge";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
+import { modelsInWords } from "@/lib/ai/models";
 import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
 import { USUAL_SIZE } from "@/lib/teams/teams";
 
 import { AddToTeam, TakeOffTeam } from "./change-team";
+import { TeamModels } from "./team-models";
 import { TeamDialog } from "./team-dialog";
 
 const DAY = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
@@ -31,7 +33,7 @@ export function TeamsByTrack({ page }: { page: TeamsPage }) {
 }
 
 function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
-  const { id, name, track, section, project, projectUrl, repoUrl, members, partners, before, keys } = team;
+  const { id, name, track, section, project, projectUrl, repoUrl, members, partners, before, keys, may } = team;
   const mine = page.mine.includes(track);
   const free = (page.people[track] ?? []).filter((person) => !members.some((member) => member.id === person.id));
   return (
@@ -62,6 +64,12 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
       )}
       {members.length > USUAL_SIZE && <p className="text-sm">{members.length} people are on this team. Most have up to {USUAL_SIZE}.</p>}
       {mine && <AddToTeam team={team} people={free} />}
+      {may && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p>{may.length > 0 ? `It can make a key for ${modelsInWords(may)}.` : "It can't make a key for any model."}</p>
+          <TeamModels team={team} teams={page.teams.filter((one) => one.may)} />
+        </div>
+      )}
       {keys && keys.length > 0 && (
         <div className="grid gap-1 text-sm">
           <h4 id={`keys-${id}`} className="font-medium">Router keys</h4>

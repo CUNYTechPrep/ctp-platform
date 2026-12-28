@@ -56,12 +56,14 @@ Tokens are pieces of words, and they're what the models cost. **Out** costs more
 
 ## Keys
 
-A person or a [team](/docs/cohorts#teams) owns a key. Fellows, TAs, instructors and staff can have keys, and more than one. Alumni, mentors and partners can't. They make their own on their dashboard, and everyone on a team can make its keys. You can make one for them here too. There are two kinds, and neither can do what the other one does:
+A person or a [team](/docs/cohorts#teams) owns a key. Fellows, TAs, instructors and staff can have keys, and more than one. Alumni, mentors and partners can't. They make their own on their dashboard, and everyone on a team can make its keys. You can make one for them here too. A key works for one or more models:
 
 - **Claude Code:** for coding with an agent, with a budget for each month. For now it works in tools that can use OpenAI's format, such as OpenCode, and not in Claude Code itself.
-- **Models:** for trying the other models on their own computer, or for a team's hosted project.
+- **The other models,** like text, speech or images: for trying them on their own computer, or for a team's hosted project.
 
-1. Press **Create key**, then type a name or a GitHub login to find the person, and pick the kind. For a team, type its name, and pick what the team uses it for.
+Until the classroom router has its next version, a key is for Claude Code alone or for other models.
+
+1. Press **Create key**, then type a name or a GitHub login to find the person, and tick what the key is for. You only see the models they may use. For a team, type its name, and pick what the team uses it for.
 2. Check the **last day**. It starts as the next May 15, and the key stops at the end of that day. Tick **No last day** for a key that doesn't stop. You can't change this later.
 3. Copy the key and send it only to them. You see it once.
 4. Press **Done**. It's in the table in a minute or so.
@@ -76,6 +78,19 @@ When the money doesn't allow for one more key, the window says which account is 
 - Such a key can't go to someone else. Turn it off, and make a new one for whoever needs it. While the classroom router doesn't answer, no key can.
 - Only one key at a time can be made for someone. If it says that another one is being made, try again in a minute.
 - It needs a newer version of the classroom router. Until then nobody can make a second key on their dashboard, and each one you make has its own limits.
+
+### Which models someone may use
+
+Everyone starts with **Claude Code**, **Text** and **Summaries**, and a team with the last two. If a team builds something with speech, give it speech:
+
+1. For a team, open the teams of its [cohort](/admin/cohorts) and press **Change models**. You can tick more teams there.
+2. For people, pick them on [People](/admin/people) and press **Models**.
+3. Choose **Give** or **Take away** next to a model. The rest stays as it is for each of them.
+
+- After you give one, they make a new key for it. The keys they have don't change.
+- When you take one away, it stops working on their keys right away. If the classroom router can't do that for one of their keys, what they may use stays as it was, and it says why. Some of their other keys can have lost the model by then, so save it again.
+- When you give a key to someone else, the window says what it works for that they may not use. You can still save it.
+- A key from before can work for more than its owner may use. The tables say so. Take that model away to take it off the key.
 
 A person can have five working keys, and a team too. They give each one a name, which you see in the tables.
 

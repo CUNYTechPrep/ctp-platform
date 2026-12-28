@@ -150,6 +150,7 @@ model User {
   badges                  Badge[]
   codeKey                 CodeKey?
   routerKeys              RouterKey[]
+  modelGrant              ModelGrant?
   teams                   TeamMember[]
   ownsBackends            BackendOwner[]
   partnerCohorts          PartnerCohort[]
@@ -349,6 +350,38 @@ model RouterKey {
   @@map("router_keys")
 }
 
+/// Which of the router's models a person or a team may use (docs/ai.md). Without a row it's the standard ones, in lib/ai/models.ts.
+/// Change it with lib/ai/model-grants.ts, which also takes a model off their keys. Who changed it is in audit_logs.
+/// @protected
+model ModelGrant {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// It's for a person or for a team, never both. The database checks that.
+  userId    String?  @unique
+  teamId    String?  @unique
+  /// The router's names, like "speak". The whole list.
+  models    String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@map("model_grants")
+}
+
+/// Someone is changing which models a person or a team may use, so a second change waits (lib/ai/model-claim.ts). Gone when it's done.
+/// @protected
+model ModelChange {
+  /// "user:" or "team:" with the id.
+  owner String   @id
+  /// Which change has it.
+  token String   @db.Uuid
+  /// A change that stopped halfway doesn't keep it.
+  until DateTime
+
+  @@map("model_changes")
+}
+
 /// What the owner of a backend is to CTP. It goes with the role they need to stay its owner.
 enum BackendOwnerKind {
   STAFF
@@ -535,6 +568,7 @@ model Team {
   members     TeamMember[]
   partners    TeamPartner[]
   keys        RouterKey[]
+  modelGrant  ModelGrant?
   /// When its keys used a backend of their own.
   backendKeys BackendKey[]
 

@@ -14,6 +14,8 @@ import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { isShared, type CodeUse } from "./code-use";
 import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
 import { ownedAccountOf, recordNewHolder } from "./backend-keys";
+import { isChanging } from "./model-claim";
+import { MODELS, mayUse, type ModelName } from "./models";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { writeAudits } from "../admin/write-audit";
 
@@ -27,10 +29,12 @@ const id = z.string().min(1).max(64);
 /** The team that owns a key, and where its project uses it. */
 export const teamKeySchema = z.strictObject({ id, environment: z.enum(KEY_ENVIRONMENTS) });
 /** With a team there's no person. With neither, it's nobody's. */
-export const linkKeySchema = z.object({ routerId: routerIdSchema, kind: z.enum(KEY_KINDS), userId: id.nullable(), team: teamKeySchema.optional() }).refine(({ userId, team }) => !team || userId === null);
+export const linkKeySchema = z.object({ routerId: routerIdSchema, kind: z.enum(KEY_KINDS), userId: id.nullable(), team: teamKeySchema.optional(), /** What they read that the key works for, and its next owner may not use. */ told: z.array(z.enum(MODELS as [ModelName, ...ModelName[]])).max(MODELS.length).default([]) }).refine(({ userId, team }) => !team || userId === null);
 
 export type Refusal = { ok: false; status: 404 | 409; message: string };
-export type LinkResult = { ok: true } | Refusal;
+/** What staff have to read before a key goes to someone else, from linkNotice() in model-grants.ts. */
+type Notice = { message: string; beyond: ModelName[] };
+export type LinkResult = { ok: true } | (Refusal & Partial<Notice>);
 
 /** The router's ids of someone's keys. The page checks who's asking. */
 export async function keysOf(db: Db, userId: string): Promise<{ routerId: string; kind: KeyKind; name: string | null }[]> {
@@ -53,18 +57,19 @@ export async function listKeyHolders(db: Db, now = new Date(), who: Who | null =
     db.user.findMany({
       where: { OR: [canHaveKey(now), { routerKeys: { some: {} } }] },
       orderBy: [{ name: "asc" }, { id: "asc" }],
-      select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true, name: true } }, cohortMemberships: fellowPlaces(now), teachingTracks: TEACHING, sectionMemberships: { where: looksAfter(now), select: { role: true, section: { select: { semesterId: true, track: true } } } } },
+      select: { id: true, name: true, email: true, githubLogin: true, role: true, extraRoles: true, status: true, routerKeys: { select: { routerId: true, name: true } }, cohortMemberships: fellowPlaces(now), teachingTracks: TEACHING, modelGrant: { select: { models: true } }, sectionMemberships: { where: looksAfter(now), select: { role: true, section: { select: { semesterId: true, track: true } } } } },
     }),
     listTeams(db, who),
   ]);
   const dropped = await droppedOutAmong(db, rows.map(({ id }) => id), now);
-  const people = rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships, teachingTracks, ...user }): KeyHolder => {
+  const people = rows.map(({ id, name, email, githubLogin, status, routerKeys, cohortMemberships, sectionMemberships, teachingTracks, modelGrant, ...user }): KeyHolder => {
     const roles = rolesOf(user);
     // A section deleted while this reads can be gone already.
     const sections = placesThatCount(sectionMemberships.filter(({ section: there }) => there), storedTeaching(roles, teachingTracks), ({ role, section: { semesterId, track } }) => ({ role, semesterId, track }));
     const section = sections.some(({ role }) => role === "INSTRUCTOR") ? "Instructor" : sections.length > 0 ? "TA" : null;
     const as = status !== "ACTIVE" ? null : roles.includes("STAFF") ? "Staff" : (section ?? (roles.includes("FELLOW") && !dropped.has(id) ? "Fellow" : null));
-    return { id, name, handle: githubLogin ?? email, as, mine: who !== null && mayHandleKeys(who, roles, cohortMemberships, now) === null, keys: routerKeys.map(({ routerId }) => routerId), ...named(routerKeys) };
+    const mine = who !== null && mayHandleKeys(who, roles, cohortMemberships, now) === null;
+    return { id, name, handle: githubLogin ?? email, as, mine, ...(mine ? { may: mayUse({ saved: modelGrant?.models ?? null, team: false, staff: roles.includes("STAFF") }) } : {}), keys: routerKeys.map(({ routerId }) => routerId), ...named(routerKeys) };
   });
   return [...people, ...teams];
 }
@@ -75,11 +80,11 @@ async function listTeams(db: Db, who: Who | null): Promise<KeyHolder[]> {
   const rows = await db.team.findMany({
     where: { OR: [{ keys: { some: {} } }, { track: { in: mine } }] },
     orderBy: [{ cohort: { startsOn: { sort: "desc", nulls: "last" } } }, { cohort: { createdAt: "desc" } }, { semester: { term: "desc" } }, { name: "asc" }, { id: "asc" }],
-    select: { id: true, name: true, track: true, semester: { select: SEMESTER_NAME }, keys: { orderBy: { createdAt: "asc" }, select: { routerId: true, environment: true, name: true } } },
+    select: { id: true, name: true, track: true, semester: { select: SEMESTER_NAME }, modelGrant: { select: { models: true } }, keys: { orderBy: { createdAt: "asc" }, select: { routerId: true, environment: true, name: true } } },
   });
-  return rows.flatMap(({ id, name, track, semester, keys }): KeyHolder[] =>
+  return rows.flatMap(({ id, name, track, semester, modelGrant, keys }): KeyHolder[] =>
     // The semesters are read a moment after the teams, so one that was just deleted is missing.
-    semester ? [{ id, name, handle: semesterName(semester), as: "Team", mine: mine.includes(track), keys: keys.map(({ routerId }) => routerId), environments: Object.fromEntries(keys.flatMap(({ routerId, environment }) => (environment ? [[routerId, environment]] : []))), ...named(keys) }] : [],
+    semester ? [{ id, name, handle: semesterName(semester), as: "Team", mine: mine.includes(track), ...(mine.includes(track) ? { may: mayUse({ saved: modelGrant?.models ?? null, team: true }) } : {}), keys: keys.map(({ routerId }) => routerId), environments: Object.fromEntries(keys.flatMap(({ routerId, environment }) => (environment ? [[routerId, environment]] : []))), ...named(keys) }] : [],
   );
 }
 
@@ -94,6 +99,7 @@ export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new
 }
 
 export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for Claude Code is for one person." } as const;
+const MODELS_CHANGING = { ok: false, status: 409, message: "Someone is changing which models they may use right now. Try again in a minute." } as const;
 export const NO_TEAM = { ok: false, status: 404, message: "There's no such team." } as const;
 
 const SHARING_NOT_SAID = "The classroom router didn't say if this key shares its limits with others, so it stays where it is. Try again in a minute.";
@@ -107,12 +113,12 @@ export async function sharedRefusal(db: Db, { routerId, userId, team }: Pick<z.i
   const all = use.state === "ok" ? [...use.keys, ...use.models] : [];
   const one = all.find(({ id }) => id === routerId);
   // Staff can always take one off its owner that the router doesn't have anymore. Nobody else gets it.
-  if (!one) return use.state === "ok" && userId === null && !team ? null : SHARING_NOT_SAID;
+  if (!one) return use.state === "ok" && !use.listed?.includes(routerId) && userId === null && !team ? null : SHARING_NOT_SAID;
   return isShared(one, all) ? `This key shares its limits with the other keys of its ${key.teamId ? "team" : "owner"}, so nobody else can have it. Turn it off, and make a new one for whoever needs it.` : null;
 }
 
 /** Gives a key to a person or a team, moves it to another one, or with neither takes it off whoever has it. */
-export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Prisma.TransactionClient) => Promise<Refusal | null> } }): Promise<LinkResult> {
+export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own, notice }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Prisma.TransactionClient) => Promise<Refusal | null> }; /** Asked in the same step as the move, because what the next owner may use can change until then. */ notice?: (tx: Prisma.TransactionClient) => Promise<Notice | null> }): Promise<LinkResult> {
   return db.$transaction(async (tx): Promise<LinkResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
@@ -131,6 +137,8 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
       return { ok: true };
     }
     const taken = userId !== null || team !== null;
+    // A model is being taken off this key, or off the keys it would join. A new key is one that nobody had, and that change sees it.
+    if (before && (await isChanging(tx, [before.team ? { teamId: before.team.id } : { userId: before.userId! }, ...(team ? [{ teamId: team.id }] : userId ? [{ userId }] : [])]))) return MODELS_CHANGING;
     if (taken && (await platformKeyOf(tx)) === routerId) return PLATFORM_KEY;
     if (userId) {
       const refusal = await refusalFor(tx, userId);
@@ -139,6 +147,8 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
     const owned = taken ? await ownedAccountOf(tx, routerId) : null;
     if (owned?.staff && owned.staff !== actorId) return { ok: false, status: 409, message: "This key uses the model backend of someone on staff. They have to take it off their backend first." };
     if (owned && !owned.staff && (team ? await isTeamOffCohort(tx, owned.backend, team.id) : userId && (await isOffCohort(tx, owned.backend, userId)))) return { ok: false, status: 409, message: `This key uses the backend of an EPL partner, and this ${team ? "team" : "fellow"} isn't in one of their cohorts. On the Model backends page, give the key back to the usual backends first.` };
+    const more = taken && notice ? await notice(tx) : null;
+    if (more) return { ok: false, status: 409, ...more };
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";
     // The name is what the one before called it.

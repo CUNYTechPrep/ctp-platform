@@ -5,6 +5,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PrismaClient } from "../../generated/prisma-node/client";
+import { modelsOf } from "../ai/model-grants";
 import type { Db } from "../auth/store";
 import { createAdapter } from "../db";
 import { importPeople } from "../invitations/import";
@@ -51,7 +52,7 @@ const addRole = async (actor: string, name: string, role: Role) => {
   return changeRoles(db, { actorId: ids[actor]!, userId: ids[name]!, from, to: [...from, role], source: "admin" });
 };
 const remove = (actor: string, name: string) => removeAccount(db, { router, pictures: null, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, turnsOff);
-const takeOff = (actor: string, name: string, change: { from?: Role[]; to?: Role[]; seen: string | null }, fetcher: typeof fetch = turnsOff) => takeOffStaff(db, { router, now: NOW }, { actorId: ids[actor]!, userId: ids[name]!, from: ["STAFF"], to: ["MENTOR"], ...change }, fetcher);
+const takeOff = (actor: string, name: string, change: { from?: Role[]; to?: Role[]; seen: string | null }, fetcher: typeof fetch = turnsOff) => takeOffStaff(db, { router, scopes: router, readUse: async () => ({ state: "unavailable" }), now: NOW }, { actorId: ids[actor]!, userId: ids[name]!, from: ["STAFF"], to: ["MENTOR"], ...change }, fetcher);
 
 beforeAll(async () => {
   await make("admin", "STAFF", ["ADMIN"]);
@@ -127,6 +128,7 @@ describe("taking someone off staff", () => {
     await db.sectionMember.createMany({ data: [{ sectionId: ids.section0!, githubLogin: login("leaving"), userId, role: "INSTRUCTOR" }, { sectionId: ids.section1!, githubLogin: login("leaving"), role: "TA" }] });
     await db.routerKey.create({ data: { routerId: `${RUN}-leaving`, kind: "CODE", userId } });
     await db.backendOwner.create({ data: { backend: `anthropic:q${RUN}`, userId } });
+    await db.modelGrant.create({ data: { userId, models: ["code", "generate", "summarize", "speak"] } });
     await invite("leaving", "sent-by-leaving");
 
     expect(await takeOff("program", "leaving", { seen: null })).toMatchObject({ ok: false, status: 403 });
@@ -154,19 +156,37 @@ describe("taking someone off staff", () => {
     expect(await takeOff("admin", "leaving", { seen: again.seen })).toMatchObject({ ok: true, saved: true });
     expect(turnsOff).toHaveBeenCalledTimes(1);
     expect(await rolesNow("leaving")).toEqual(["MENTOR"]);
+    expect(await db.modelGrant.count({ where: { userId } })).toBe(0);
+    expect(await modelsOf(db, { userId })).toEqual(["code", "generate", "summarize"]);
+    expect((await db.auditLog.findFirst({ where: { targetId: userId, action: "router_key.grant_changed" } }))?.metadata).toEqual({ give: [], take: ["speak"] });
     expect(await db.staffAccess.count({ where: { userId } })).toBe(0);
     expect(await db.sectionMember.count({ where: { githubLogin: login("leaving") } })).toBe(0);
     expect(await db.backendOwner.count({ where: { userId } })).toBe(0);
     expect(await db.invitation.count({ where: { invitedById: userId, revokedAt: null } })).toBe(0);
     expect((await adminsOnly(db, [userId], NOW)).size).toBe(0);
     const written = await db.auditLog.findMany({ where: { targetId: userId, actorId: ids.admin! }, select: { action: true } });
-    expect(written.map(({ action }) => action).sort()).toEqual(["router_backend.owner_removed", "section.member_removed", "section.member_removed", "user.roles_changed", "user.staff_access_changed"]);
+    expect(written.map(({ action }) => action).sort()).toEqual(["router_backend.owner_removed", "router_key.grant_changed", "section.member_removed", "section.member_removed", "user.roles_changed", "user.staff_access_changed"]);
+  });
+
+  it("is in the audit log with the models they lose, also when nothing was saved for them", async () => {
+    await make("no-list", "STAFF", ["PROGRAM"]);
+    const asked = await takeOff("admin", "no-list", { seen: null });
+    if (!asked.ok) throw new Error(asked.message);
+    expect(await takeOff("admin", "no-list", { seen: asked.seen })).toMatchObject({ ok: true, saved: true });
+    expect((await db.auditLog.findMany({ where: { targetId: ids["no-list"]!, action: "router_key.grant_changed" } })).map(({ metadata }) => metadata)).toEqual([{ give: [], take: expect.arrayContaining(["vision", "speak", "safety"]) }]);
   });
 
   it("isn't for yourself, or for someone who isn't on staff", async () => {
     expect(await takeOff("admin", "admin", { seen: null })).toMatchObject({ ok: false, status: 409 });
     expect(await takeOff("admin", "old-ta", { from: await rolesNow("old-ta"), seen: null })).toMatchObject({ ok: false, status: 409 });
   });
+});
+
+it("keeps the models of someone whose other roles change", async () => {
+  await make("granted", "FELLOW");
+  await db.modelGrant.create({ data: { userId: ids.granted!, models: ["speak"] } });
+  expect(await addRole("admin", "granted", "ALUMNI")).toEqual({ ok: true });
+  expect(await modelsOf(db, { userId: ids.granted! })).toEqual(["speak"]);
 });
 
 describe("the last Admin", () => {

@@ -38,7 +38,7 @@ const listed = async () => (await fetch(settings.CLASSROOM_ROUTER_USAGE_URL, { h
 it("shows a team's key once, like a person's own", async () => {
   const shown = [];
   for (const [team, end] of [[undefined, expect.any(String)], [{ id: teamId, environment: "STAGING" }, null], [{ id: teamId, environment: "PRODUCTION" }, null]]) {
-    const made = await createOwnKey(db, routers(), { userId: RUN, name: "Site", kind: "MODELS", ...(team ? { team } : {}) });
+    const made = await createOwnKey(db, routers(), { userId: RUN, name: "Site", models: ["generate"], ...(team ? { team } : {}) });
     expect(made).toEqual({ ok: true, key: expect.stringContaining(PRACTICE_KEY), name: "Site", expires: end });
     expect(await works(made.key)).toBe(200);
     shown.push(made.key);
@@ -49,6 +49,6 @@ it("shows a team's key once, like a person's own", async () => {
 });
 
 it("shows a key that staff make without a last day", async () => {
-  const made = await createRouterKey(db, routers().maker, { actorId: RUN, userId: RUN, kind: "MODELS", lastDay: null });
+  const made = await createRouterKey(db, routers().maker, { actorId: RUN, userId: RUN, models: ["generate"], lastDay: null });
   expect(made).toMatchObject({ ok: true, linked: true, expires: null, key: expect.stringContaining(PRACTICE_KEY) });
 });

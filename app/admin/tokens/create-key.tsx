@@ -4,15 +4,16 @@ import { Check, Copy } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 
+import { firstPicks, ModelPicks } from "@/components/ctp/model-picks";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Fit } from "@/lib/ai/backends";
 import { ENVIRONMENT_LABELS, isTeam, type KeyEnvironment, type KeyHolder } from "@/lib/ai/key-owner";
+import { kindOf, type ModelName } from "@/lib/ai/models";
 import type { KeyKind } from "@/lib/ai/router-keys";
 import { dayInNewYork, latestDay, nextMiddleOfMay, standing } from "@/lib/ai/key-dates";
 import { copyText } from "@/lib/copy-text";
@@ -25,40 +26,36 @@ const URL = "/api/admin/router-keys/create";
 
 type Made = { key: string; linked: boolean; recorded: boolean; /** Null for a person. */ team: KeyEnvironment | null; name: string; until: string | null; /** They picked a last day and the router didn't take it. */ noEnd: boolean };
 
-const KINDS: Record<KeyKind, { name: string; about: string }> = {
-  CODE: { name: "Claude Code", about: "It only works for Claude Code, and has a budget for each month." },
-  MODELS: { name: "Models", about: "It works for the router's other models, for trying things on their own computer. It doesn't work for Claude Code." },
-};
-
 /** Makes a key for a person or a team and shows it once. It's only in this dialog, and gone when the dialog closes. */
-export function CreateKey({ people, now, checks = false, room = {} }: { /** And teams. */ people: KeyHolder[]; now: Date; /** The router can say if one more key fits in what there is. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
+export function CreateKey({ people, now, checks = false, mixes = false, room = {} }: { /** One key can be for Claude Code and other models. */ mixes?: boolean; /** And teams. */ people: KeyHolder[]; now: Date; /** The router can say if one more key fits in what there is. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [picksKind, setPicksKind] = useState<KeyKind>("CODE");
+  /** Null until they change what's ticked first. */
+  const [picks, setPicks] = useState<ModelName[] | null>(null);
   const [environment, setEnvironment] = useState<KeyEnvironment | null>(null);
   const [lastDay, setLastDay] = useState("");
   const [noLastDay, setNoLastDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Whether one more key of this kind fits, as soon as they picked the kind. */
-  const [fits, setFits] = useState<{ kind: KeyKind; answer: Answer } | null>(null);
+  /** Whether one more key like this fits, as soon as they picked what it's for. */
+  const [fits, setFits] = useState<{ of: string; answer: Answer } | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [said, setSaid] = useState<"copied" | "failed" | null>(null);
-  const about = useId();
   const day = useId();
   const keyBox = useRef<HTMLInputElement>(null);
 
   const picked = ownerIn(people, text);
   const team = picked && isTeam(picked) ? picked : null;
-  // Only a key for the models can be a team's.
-  const kind = team ? "MODELS" : picksKind;
-  const answer = fits?.kind === kind ? fits.answer : null;
+  const may = picked?.may ?? [];
+  const models = picks ?? firstPicks(may);
+  const kind = kindOf(models);
+  const answer = fits?.of === models.join() ? fits.answer : null;
   // When it can't be checked they can still try, and the router says no if it has to.
   const full = answer !== null && !answer.ok && answer.over.length > 0;
 
-  async function look(next: KeyKind) {
-    if (checks) setFits({ kind: next, answer: await sendChange(URL, { kind: next }, { method: "POST", check: true }) });
+  async function look(next: readonly ModelName[]) {
+    if (checks && next.length > 0) setFits({ of: next.join(), answer: await sendChange(URL, { models: next }, { method: "POST", check: true }) });
   }
 
   async function create() {
@@ -66,10 +63,10 @@ export function CreateKey({ people, now, checks = false, room = {} }: { /** And 
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(URL, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ ...(team ? { userId: null, team: { id: team.id, environment } } : { userId: picked.id }), kind, lastDay: noLastDay ? null : lastDay }) });
+      const response = await fetch(URL, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ ...(team ? { userId: null, team: { id: team.id, environment } } : { userId: picked.id }), models, lastDay: noLastDay ? null : lastDay }) });
       const body = (await response.json().catch(() => null)) as { key?: string; linked?: boolean; recorded?: boolean; expires?: string | null; message?: string; over?: Fit[] } | null;
       if (response.ok && body?.key) setMade({ key: body.key, linked: body.linked === true, recorded: body.recorded === true, team: team && environment, name: picked.name, until: standing({ expires: body.expires ?? undefined }, now), noEnd: !noLastDay && !body.expires });
-      else if (body?.over) setFits({ kind, answer: { ok: false, message: body.message ?? "No key was made.", over: body.over } });
+      else if (body?.over) setFits({ of: models.join(), answer: { ok: false, message: body.message ?? "No key was made.", over: body.over } });
       else setError(body?.message ?? "Try again in a moment.");
     } catch {
       setError("We couldn't tell if the key was made. Look for a new one in the table in a minute, before you try again.");
@@ -96,14 +93,13 @@ export function CreateKey({ people, now, checks = false, room = {} }: { /** And 
         // The key can't be shown again, so a stray click or Escape doesn't close it. Done does.
         if (busy || made) return;
         setText("");
-        setPicksKind("CODE");
+        setPicks(null);
         setEnvironment(null);
         setLastDay(nextMiddleOfMay(now));
         setNoLastDay(false);
         setError(null);
         setFits(null);
         setOpen(next);
-        if (next) void look("CODE");
       }}
     >
       <DialogTrigger asChild>
@@ -155,36 +151,23 @@ export function CreateKey({ people, now, checks = false, room = {} }: { /** And 
           </DialogFooter>
         </DialogContent>
       ) : (
-        <DialogContent key="pick" className="grid-cols-1" onEscapeKeyDown={closeListFirst}>
+        <DialogContent key="pick" className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto" onEscapeKeyDown={closeListFirst}>
           <DialogHeader>
             <DialogTitle>Create a key</DialogTitle>
             <DialogDescription>For the classroom router. You see it once, so have a place ready for it.</DialogDescription>
           </DialogHeader>
           <OwnerBox owners={people} text={text} busy={busy} onText={(next) => {
             setText(next);
-            // A team's key is another kind, so it's looked at again.
+            // Someone else may use other models, so the ticks start again.
             const owner = ownerIn(people, next);
-            const needs = owner && isTeam(owner) ? "MODELS" : picksKind;
-            if (needs !== kind) void look(needs);
+            if (owner?.id === picked?.id) return;
+            setPicks(null);
+            if (owner) void look(firstPicks(owner.may ?? []));
           }} />
           {team && <EnvironmentBox value={environment} onPick={setEnvironment} busy={busy} />}
-          <div className="grid gap-1.5">
-            <Select value={kind} onValueChange={(next) => { setPicksKind(next as KeyKind); void look(next as KeyKind); }} disabled={busy || team !== null}>
-              <SelectTrigger className="w-full" aria-label="What it's for" aria-describedby={about}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(KINDS).map(([value, { name }]) => (
-                  <SelectItem key={value} value={value}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p id={about} className="text-sm text-muted-foreground">
-              {team ? "It works for the router's other models. A team's key is never for Claude Code." : KINDS[kind].about}{room[kind] && ` ${room[kind]}`}
-            </p>
-          </div>
+          {picked && may.length === 0 && <p className="text-sm">There&apos;s nothing {picked.name} may use yet. Change that {team ? "on the page with the teams" : "on People"} first.</p>}
+          {picked && may.length > 0 && <ModelPicks may={may} mixes={mixes} picked={models} onPick={(next) => { setPicks(next); void look(next); }} busy={busy} />}
+          {picked && models.length > 0 && room[kind] && <p className="text-sm text-muted-foreground">{room[kind]}</p>}
           <div className="grid gap-1.5">
             <Label htmlFor={day}>Last day</Label>
             <Input id={day} type="date" value={lastDay} min={dayInNewYork(now)} max={latestDay(now)} aria-describedby={`${day}-about`} disabled={busy || noLastDay} onChange={(event) => setLastDay(event.target.value)} />
@@ -203,7 +186,7 @@ export function CreateKey({ people, now, checks = false, room = {} }: { /** And 
             </Alert>
           )}
           <DialogFooter>
-            <Button onClick={() => void create()} disabled={busy || full || !picked || (team !== null && environment === null) || (!noLastDay && !lastDay)}>
+            <Button onClick={() => void create()} disabled={busy || full || !picked || models.length === 0 || (team !== null && environment === null) || (!noLastDay && !lastDay)}>
               {busy ? "Creating..." : "Create key"}
             </Button>
           </DialogFooter>

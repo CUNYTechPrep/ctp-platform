@@ -3,6 +3,7 @@
 // invitation use, and the CSV upload (lib/invitations/import.ts) uses the parts.
 
 import type { Prisma } from "../../generated/prisma/client";
+import { endStaffModels } from "../ai/end-staff-models";
 import { endOwners } from "../ai/owner-rows";
 import type { Db } from "../auth/store";
 import { endPartnerCohorts } from "../cohorts/partners";
@@ -60,6 +61,7 @@ export async function writeRoles(tx: Tx, { actorId, source, note, changes }: { a
   await endOwners(tx, actorId, { userId: { in: noPartners }, kind: "PARTNER" });
   await endOwners(tx, actorId, { userId: { in: changes.filter(({ to }) => !to.includes("STAFF")).map(({ userId }) => userId) }, kind: "STAFF" });
   await endPartnerCohorts(tx, actorId, noPartners);
+  await endStaffModels(tx, actorId, changes.filter(({ from, to }) => from.includes("STAFF") && !to.includes("STAFF")).map(({ userId }) => userId));
   await writeAudits(tx, changes.map(({ userId, from, to }) => ({ actorId, action: "user.roles_changed", targetType: "user", targetId: userId, metadata: { from: [...from], to: [...to], source }, note })));
 }
 

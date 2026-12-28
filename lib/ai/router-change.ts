@@ -10,11 +10,11 @@ import type { Router } from "./create-router-key";
 import { writeAudits } from "../admin/write-audit";
 import { logError, rowId } from "../observability/log";
 
-export type Refused = { ok: false; status: 403 | 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true };
+export type Refused = { ok: false; status: 403 | 404 | 409 | 422 | 502 | 503; message: string; /** The backends that all keys together don't fit in. Nothing changed. */ over?: Fit[]; /** The platform needs that key. Nothing changed. */ platform?: true; /** There was no clear answer, so the change can still happen. */ unclear?: true };
 export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[]; /** Whose keys don't use the backend anymore, after a new owner. */ stops?: string[] } | Refused;
 
 /** The list of keys is the address in the settings, and the rest is next to it. */
-export const nextToKeys = (router: Router | null, name: "limits" | "backends" | "usage" | "voices") => (router && /\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, `/${name}`) : null);
+export const nextToKeys = (router: Router | null, name: "limits" | "backends" | "usage" | "voices" | "models") => (router && /\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, `/${name}`) : null);
 export const ofKey = (router: Router, routerId: string, name: string) => `${router.url.replace(/\/+$/, "")}/${encodeURIComponent(routerId)}/${name}`;
 
 export const ask = (router: Router, address: string, timeout: number, fetcher: typeof fetch, body?: unknown, method = body ? "PUT" : "GET") =>
@@ -115,7 +115,7 @@ export async function makeChange(db: Db, router: Router, { address, body, audit,
     warnings = warningsIn(answer);
   } catch {
     logError("router.change.no_answer");
-    return { ok: false, status: 502, message: "We couldn't tell if that worked. Reload the page to see how it is now." };
+    return { ok: false, status: 502, message: "We couldn't tell if that worked. Reload the page to see how it is now.", unclear: true };
   }
   await record(actions.changed);
   return done(warnings);

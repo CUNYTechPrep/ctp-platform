@@ -455,11 +455,11 @@ describe("a hard stop anywhere else", () => {
   });
 
   it("comes with a new key, and a check makes none", async () => {
-    const result = await createRouterKey(db, router, { actorId: people.staff!, userId: people.ana!, kind: "CODE", lastDay: null }, answers(tooMuch, 409));
+    const result = await createRouterKey(db, router, { actorId: people.staff!, userId: people.ana!, models: ["code"], lastDay: null }, answers(tooMuch, 409));
     expect(result).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("no key was made"), over: [{ over: 12.5 }] });
     await db.auditLog.deleteMany({ where: { actorId: people.staff! } });
     const fetcher = answers({ check: true, warnings: [] });
-    expect(await checkNewKey(router, "CODE", fetcher)).toEqual({ ok: true });
+    expect(await checkNewKey(router, ["code"], fetcher)).toEqual({ ok: true });
     expect(fetcher).toHaveBeenCalledWith("https://router.example/admin/keys?check=1", expect.objectContaining({ method: "POST", body: '{"name":"check","scopes":["code"]}' }));
     expect(await entries()).toEqual([]);
   });

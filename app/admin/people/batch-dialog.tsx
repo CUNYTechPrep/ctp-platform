@@ -12,15 +12,17 @@ import { Label } from "@/components/ui/label";
 import type { BatchChoices, BatchPlan } from "@/lib/admin/batch-words";
 import type { PeopleFilters } from "@/lib/admin/people-filters";
 import type { Fit } from "@/lib/ai/backends";
+import { MODELS } from "@/lib/ai/models";
 import { TRACK_LABELS } from "@/lib/permissions";
 import { TERM_LABELS, TERMS } from "@/lib/semesters";
 
+import { ABOUT_MODELS, changesInWords, GiveModels, listsOf, type ModelChanges } from "../give-models";
 import { selectClass } from "./select-class";
 
 const URL = "/api/admin/people/batch";
 /** The ones that were ticked, or everyone who matches. */
 export type Picked = { ids: string[] } | { filters: PeopleFilters };
-type What = "backend" | "track" | "team";
+type What = "backend" | "models" | "track" | "team";
 type Answer = { ok: true; people: BatchPlan[]; warnings: Fit[] } | { ok: false; message: string; over: Fit[]; people: BatchPlan[] };
 
 async function send(body: unknown, check: boolean): Promise<Answer> {
@@ -37,6 +39,7 @@ async function send(body: unknown, check: boolean): Promise<Answer> {
 const USUAL = "usual";
 const WORDS: Record<What, { button: string; title: string; about: string }> = {
   backend: { button: "Model backend", title: "Pick a model backend", about: "Everything their keys do on Claude then uses it. A team's key stays where it is, and a key that someone gets later can start on the usual ones." },
+  models: { button: "Models", title: "Change which models they may use", about: ABOUT_MODELS },
   track: { button: "Track", title: "Put them in a track", about: "This is for one semester. The staff of the track they leave don't look after them there anymore. Their class, their team and their homework stay as they are." },
   team: { button: "Team", title: "Put them on a team", about: "A team they're on already stays. Only fellows in the team's track can be on it." },
 };
@@ -72,6 +75,7 @@ export function BatchDialog({ what, picked, count, batch, onDone }: { what: What
   const [busy, setBusy] = useState(false);
   const [to, setTo] = useState("");
   const [term, setTerm] = useState(batch.term);
+  const [models, setModels] = useState<ModelChanges>({});
   const [note, setNote] = useState("");
   /** What would happen. There from the second step on. */
   const [looked, setLooked] = useState<Answer | null>(null);
@@ -80,8 +84,8 @@ export function BatchDialog({ what, picked, count, batch, onDone }: { what: What
 
   const { button, title, about } = WORDS[what];
   const backends = batch.backends ?? [];
-  const name = what === "backend" ? (to === USUAL ? "the usual ones" : backends.find((one) => one.id === to)?.name) : what === "track" ? batch.tracks.filter((track) => track === to).map((track) => `${TRACK_LABELS[track]}, ${TERM_LABELS[term].toLowerCase()}`)[0] : batch.teams.find((team) => team.id === to)?.name;
-  const body = (who: Picked) => ({ what, people: who, ...(what === "backend" ? { backend: to === USUAL ? null : to } : what === "track" ? { term, track: to } : { teamId: to }) });
+  const name = what === "models" ? changesInWords(models) : what === "backend" ? (to === USUAL ? "the usual ones" : backends.find((one) => one.id === to)?.name) : what === "track" ? batch.tracks.filter((track) => track === to).map((track) => `${TRACK_LABELS[track]}, ${TERM_LABELS[term].toLowerCase()}`)[0] : batch.teams.find((team) => team.id === to)?.name;
+  const body = (who: Picked) => ({ what, people: who, ...(what === "models" ? listsOf(models) : what === "backend" ? { backend: to === USUAL ? null : to } : what === "track" ? { term, track: to } : { teamId: to }) });
   const changes = looked?.people.filter(({ skip }) => skip === null) ?? [];
   const stays = looked?.people.filter(({ skip }) => skip !== null) ?? [];
 
@@ -115,6 +119,7 @@ export function BatchDialog({ what, picked, count, batch, onDone }: { what: What
           setTo("");
           setTerm(batch.term);
           setNote("");
+          setModels({});
         } else if (saved) onDone();
         setLooked(null);
         setSaved(null);
@@ -167,7 +172,7 @@ export function BatchDialog({ what, picked, count, batch, onDone }: { what: What
                 </select>
               </div>
             )}
-            <div className="grid gap-2">
+            {what === "models" ? <GiveModels models={MODELS} changes={models} onChange={setModels} disabled={busy} /> : <div className="grid gap-2">
               <Label htmlFor={`${id}-to`}>{button}</Label>
               <select id={`${id}-to`} className={selectClass} value={to} onChange={(event) => setTo(event.target.value)} disabled={busy}>
                 <option value="">Pick one</option>
@@ -181,7 +186,7 @@ export function BatchDialog({ what, picked, count, batch, onDone }: { what: What
                   {backends.flatMap((one) => (one.why ? [<li key={one.id}>{one.name} can&apos;t be picked. {one.why}</li>] : []))}
                 </ul>
               )}
-            </div>
+            </div>}
             <DialogFooter>
               <Button type="submit" disabled={busy || !name}>{busy ? "Checking..." : `Look at ${people(count)}`}</Button>
             </DialogFooter>

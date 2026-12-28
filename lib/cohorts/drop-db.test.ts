@@ -172,7 +172,7 @@ describe("the keys", () => {
   it("can't be resumed, made or linked for someone who was dropped", async () => {
     expect(await setKeyState(db, router, { actorId: ids.admin!, routerId: `one-${RUN}`, state: "active" }, fetcher)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("dropped") });
     expect(await linkKey(db, { actorId: ids.admin!, routerId: `new-${RUN}`, kind: "MODELS", userId: ids.ana! })).toMatchObject({ ok: false, status: 409 });
-    expect(await createRouterKey(db, router, { actorId: ids.admin!, userId: ids.ana!, kind: "CODE", lastDay: null }, fetcher)).toMatchObject({ ok: false, status: 409 });
+    expect(await createRouterKey(db, router, { actorId: ids.admin!, userId: ids.ana!, models: ["code"], lastDay: null }, fetcher)).toMatchObject({ ok: false, status: 409 });
     expect(fetcher).not.toHaveBeenCalled();
     expect((await listKeyHolders(db, now)).find(({ id }) => id === ids.ana)?.as).toBeNull();
   });

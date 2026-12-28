@@ -46,6 +46,8 @@ CLASSROOM_ROUTER_PAUSE_TOKEN=
 CLASSROOM_ROUTER_LIMITS_TOKEN=
 # Lets staff set the accounts behind the router at /admin/tokens/backends, and EPL partners their own limit. The router's own token for that.
 CLASSROOM_ROUTER_BACKENDS_TOKEN=
+# Lets staff take a model off keys, on People and on the page with the teams. The router's own token for that.
+CLASSROOM_ROUTER_SCOPES_TOKEN=
 
 # Lets Admins choose the voices of apps at /admin/tokens/voices. The router's own token for that.
 CLASSROOM_ROUTER_VOICES_TOKEN=
