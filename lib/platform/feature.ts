@@ -11,6 +11,7 @@ import type { Read } from "./read";
 export type Shown =
   | { kind: "number"; value: string; note?: string }
   | { kind: "days"; parts: Part[]; days: Day[] }
+  | { kind: "speeds"; /** Over the names: "Page" or "Change". */ of: string; rows: { name: string; /** P95. */ slow: string; /** P50. */ middle: string; log?: LogSearch }[]; empty: string }
   | { kind: "list"; rows: { name: string; value: string; note?: string; /** Makes the name a link to Cloudflare's logs. */ log?: LogSearch }[]; /** What it says without any rows. */ empty: string };
 
 export type Card = { title: string; /** One line on what's counted. */ about?: string; load: (read: Read) => Promise<Shown> };
@@ -48,8 +49,11 @@ export const list = (rows: { name: string; count?: number; value?: string; note?
 /** Rows that are pages or changes, with the way to each one in Cloudflare's logs. */
 export const routes = <Row extends { name: string }>(rows: readonly Row[]) => rows.map((row) => ({ ...row, log: { route: row.name } }));
 
-/** How long each page or change took, for `list`. Put ABOUT_SPEEDS on the card, because not everyone knows what P95 is. */
-export const speedRows = (speeds: readonly Speed[]) => routes(speeds.map(({ route, middle, slow }) => ({ name: route, value: `P95 ${time(slow)}`, note: `P50 ${time(middle)}` })));
+/** How long each page or change took, with P95 and P50 once over the times. Put ABOUT_SPEEDS on the card, because not everyone knows what P95 is. */
+export function speeds(rows: readonly Speed[], empty = "Nothing yet."): Extract<Shown, { kind: "speeds" }> {
+  const kinds = new Set(rows.map(({ kind }) => kind));
+  return { kind: "speeds", of: kinds.size > 1 ? "Page or change" : kinds.has("action") ? "Change" : "Page", rows: routes(rows.map(({ route, middle, slow }) => ({ name: route, slow: time(slow), middle: time(middle) }))), empty };
+}
 export const ABOUT_SPEEDS = "19 of 20 were faster than P95. Half were faster than P50, the usual time.";
 
 /**

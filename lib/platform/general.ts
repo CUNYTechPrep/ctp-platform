@@ -2,7 +2,7 @@
 // made the same way as a feature's.
 
 import { EVENT_CATALOG, isCatalogued } from "@/lib/events/catalog";
-import { ABOUT_SPEEDS, byDay, count, list, most, number, routes, speedRows, sum, type Card } from "./feature";
+import { ABOUT_SPEEDS, byDay, count, list, most, number, routes, speeds, sum, type Card } from "./feature";
 
 /** A page that few people opened has a slowest time that says little. */
 const ENOUGH = 10;
@@ -23,13 +23,11 @@ const failing: Card[] = [
 ];
 
 const slowest = (kind: "page" | "action"): Card["load"] => async (read) =>
-  list(
-    speedRows(
-      (await read.speeds())
-        .filter((speed) => speed.kind === kind && speed.count >= ENOUGH)
-        .sort((a, b) => b.slow - a.slow)
-        .slice(0, 10),
-    ),
+  speeds(
+    (await read.speeds())
+      .filter((speed) => speed.kind === kind && speed.count >= ENOUGH)
+      .sort((a, b) => b.slow - a.slow)
+      .slice(0, 10),
     "Not enough requests yet.",
   );
 const slow: Card[] = [
