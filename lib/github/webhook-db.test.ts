@@ -10,16 +10,13 @@ vi.mock("@/lib/db", async (original) => ({ ...(await original<typeof import("../
 
 import { POST } from "@/app/api/github/webhook/route";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadOwnTeams } from "../team-badges/service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const db = createNodeClient(url);
 route.db = db;
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `github-${RUN}`;
@@ -70,7 +67,7 @@ afterEach(async () => {
 afterAll(async () => {
   await db.cohort.deleteMany({ where: { name: COHORT } });
   await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
-  await prisma.$disconnect();
+  await db.$disconnect();
 });
 
 it("lets in only what GitHub signed", async () => {
