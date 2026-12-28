@@ -179,7 +179,8 @@ component with fixture data:
 | `app/admin/badges` | `badges-view.tsx` | `pages/admin-badges` |
 | `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `voices/voices-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/router-voices`, `pages/model-accounts` |
 | `app/platform` | `platform-frame.tsx`, `platform-view.tsx` | `pages/platform` |
-| `app/platform/flags` | `flags-view.tsx`, `flag-controls.tsx` | `pages/flags` |
+| `app/platform/flags` | `flags-view.tsx`, `flag-controls.tsx`, `test-controls.tsx`, `who-gets-it.tsx` | `pages/flags` |
+| `app/platform/experiments` | `experiments-view.tsx` | `pages/experiments` |
 | `app/admin/audit` | `audit-view.tsx` | `pages/admin-audit` |
 | `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |

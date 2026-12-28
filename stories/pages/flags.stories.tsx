@@ -19,14 +19,14 @@ const overview: FlagOverview = {
     {
       key: "events_waitlist",
       description: "A waiting list for events that are full.",
-      locked: false,
+      locked: false, version: null, test: null,
       rollout: waitlist,
       updatedAt: new Date("2027-03-04T15:20:00Z"),
       reaches: 17,
       uses: [...sampleFlagUses(allDays.slice(0, 3), "events_waitlist", 5), ...sampleFlagUses(allDays.slice(3), "events_waitlist", 25)],
       moves: [{ at: new Date("2027-03-04T15:20:00Z"), from: { ...waitlist, percent: 5 }, to: waitlist }],
     },
-    { key: "showcase_new_layout", description: "The new project pages for demo night.", locked: false, rollout: { enabled: false, percent: 0, roles: [] }, updatedAt: new Date("2027-02-20T18:00:00Z"), reaches: 0, uses: [], moves: [] },
+    { key: "showcase_new_layout", description: "The new project pages for demo night.", locked: false, version: null, test: null, rollout: { enabled: false, percent: 0, roles: [] }, updatedAt: new Date("2027-02-20T18:00:00Z"), reaches: 0, uses: [], moves: [] },
   ],
 };
 const request = fn<typeof fetch>();
@@ -128,5 +128,42 @@ export const OnlyLooking: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: /Turn|Add|Change/ })).toBeNull();
     await expect(canvas.getAllByText("Not connected to Cloudflare here.")).toHaveLength(2);
+  },
+};
+
+const test = { id: "made-up", versions: [{ key: "off", weight: 50 }, { key: "short", weight: 50 }], endsAt: new Date("2027-04-02T15:20:00Z") };
+
+/** Splits people between the versions. */
+export const StartATest: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Start A/B test of events_waitlist" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Add a version" }));
+    await expect(dialog.getByRole("spinbutton", { name: "Share of version 1, in percent" })).toHaveValue(34);
+    await userEvent.type(dialog.getByRole("textbox", { name: "Version 3" }), "short");
+    await userEvent.type(dialog.getByRole("textbox", { name: "What you expect, and why" }), "More people sign up with a list.");
+    await userEvent.clear(dialog.getByRole("spinbutton", { name: "Share of version 1, in percent" }));
+    await userEvent.type(dialog.getByRole("spinbutton", { name: "Share of version 1, in percent" }), "40");
+    await userEvent.click(dialog.getByRole("button", { name: "Start the test" }));
+    await expect(await dialog.findByRole("alert")).toHaveTextContent("The shares have to add up to 100%.");
+    await userEvent.clear(dialog.getByRole("spinbutton", { name: "Share of version 1, in percent" }));
+    await userEvent.type(dialog.getByRole("spinbutton", { name: "Share of version 1, in percent" }), "34");
+    await userEvent.click(dialog.getByRole("button", { name: "Start the test" }));
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    await expect(bodies()[0]).toEqual(["POST", { key: "events_waitlist", versions: [{ key: "off", weight: 34 }, { key: "on", weight: 33 }, { key: "short", weight: 33 }], metric: "core.user.signed_in", expects: "More people sign up with a list.", days: 28, percent: 25, roles: ["FELLOW"], seen: "2027-03-04T15:20:00.000Z" }]);
+  },
+};
+
+/** A flag with a test can only be turned off, or its test stopped. */
+export const StopATest: Story = {
+  args: { access: "unlocked", overview: { ...overview, flags: overview.flags.map((flag) => (flag.key === "events_waitlist" ? { ...flag, test } : flag)) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("off 50%, short 50%, until Apr 2")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Change rollout events_waitlist" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Stop the test of events_waitlist" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Everyone gets short" }));
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    await expect(bodies()[0]).toEqual(["PUT", { key: "events_waitlist", test: "made-up", pick: "short" }]);
   },
 };

@@ -7,7 +7,7 @@ It goes beside Cloudflare's own dashboard, which has each error, the logs and th
 - **Counts only.** Never a name, an email, or what one person did. Every fellow, TA and instructor reads your cards, so this goes for them too
 
 `/platform/flags` has the [feature flags](experiments.md#feature-flags): who gets each one, how often it was checked, and the way to change it for
-fellows and for staff with `flags.manage`. So no file in `dashboards/` can be called `flags`.
+fellows and for staff with `flags.manage`. `/platform/experiments` has their [A/B tests](experiments.md#ab-test-of-a-flag) and what came of them. So no file in `dashboards/` can be called `flags`.
 
 ## Add your feature
 

@@ -2,7 +2,7 @@
 // fellow could turn protected code on or off. By file: code that only uses something protected isn't in it (docs/protected-code.md).
 
 const HOME = /(^|\/)experiments\/flags(\.[cm]?[jt]sx?)?$/;
-const ASKS = new Set(["isFlagEnabled", "flagAppliesTo"]);
+const ASKS = new Set(["isFlagEnabled", "flagVersion", "flagAppliesTo"]);
 
 /** @returns {{ line: number, key: string | null }[]} Null for a key that isn't written out, which nobody can look up. */
 export function flagsIn(ts, path, text) {

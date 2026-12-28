@@ -114,7 +114,7 @@ erDiagram
 | `invitations` | How staff grant roles, with the staff roles, single permissions and tracks that come along. See below. |
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
-| `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
+| `feature_flags`, `flag_tests`, `experiment_assignments` | Switches fellows and staff can turn on without a deploy, their A/B tests, and which variant each person or visitor got. See [experiments.md](experiments.md). |
 | `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |

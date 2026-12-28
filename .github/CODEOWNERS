@@ -173,7 +173,9 @@
 #   open: *
 /lib/experiments/flag-changes.*   @shiftyp
 /lib/experiments/flags.*          @shiftyp
-#   open: isFlagEnabled flagAppliesTo
+#   open: isFlagEnabled flagVersion flagAppliesTo
+/lib/experiments/flag-tests.*     @shiftyp
+#   open: *
 
 # How it's built, checked and deployed, with this list and its check. Files at the
 # top of the repo are all in, because a new one can change the build by its name alone

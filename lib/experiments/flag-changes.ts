@@ -4,6 +4,7 @@ import { writeAudit } from "../admin/write-audit";
 import type { Db } from "../auth/store";
 import type { Role } from "../roles";
 import type { FlagChange, Rollout } from "./flag-rollout";
+import { OFF, ON, versionsSchema, type StartTest, type StopTest } from "./flag-tests";
 import { LOCKED_FLAGS } from "./locked-flags";
 
 export type FlagResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
@@ -12,6 +13,7 @@ const STATE = { enabled: true, rolloutPercent: true, roles: true } as const;
 
 /** `all` is for someone who may change locked ones too. */
 export type FlagChanger = { actorId: string; all: boolean };
+const NEWER: FlagResult = { ok: false, status: 409, message: "Someone changed this flag since you opened the page. It shows the latest now, so look again." };
 const locked = (key: string, { all }: FlagChanger, list: readonly string[]): FlagResult | null =>
   !all && list.includes(key) ? { ok: false, status: 403, message: "This flag is locked, because protected code uses it. Ask CTP's staff to change it." } : null;
 
@@ -39,13 +41,57 @@ export async function changeFlag(db: Db, by: FlagChanger, change: FlagChange, li
     const from = rolloutOf(before);
     if ("off" in change) {
       const { count } = await tx.featureFlag.updateMany({ where: { key, enabled: true }, data: { enabled: false } });
+      // Off is for when something breaks, so nobody is asked for a version.
+      await tx.flagTest.updateMany({ where: { flagKey: key, stoppedAt: null }, data: { stoppedAt: new Date() } });
       if (count > 0) await writeAudit(tx, { actorId, action: "flag.turned_off", targetType: "feature_flag", targetId: key, metadata: { from } });
       return { ok: true };
     }
     const to: Rollout = { enabled: true, percent: change.percent, roles: change.roles };
+    if ((await tx.flagTest.count({ where: { flagKey: key, stoppedAt: null } })) > 0) return { ok: false, status: 409, message: "This flag has a test, and new people would change what comes of it. Stop the test first." };
     const { count } = await tx.featureFlag.updateMany({ where: { key, updatedAt: new Date(change.seen) }, data: { enabled: true, rolloutPercent: to.percent, roles: to.roles } });
-    if (count === 0) return { ok: false, status: 409, message: "Someone changed this flag since you opened the page. It shows the latest now, so look again." };
+    if (count === 0) return NEWER;
     if (JSON.stringify(from) !== JSON.stringify(to)) await writeAudit(tx, { actorId, action: "flag.rolled_out", targetType: "feature_flag", targetId: key, metadata: { from, to } });
+    return { ok: true };
+  });
+}
+
+/** Splits the people a flag reaches between versions, and turns the flag on for them. */
+export async function startTest(db: Db, by: FlagChanger, { key, versions, metric, expects, days, percent, roles, seen }: StartTest, list = LOCKED_FLAGS): Promise<FlagResult> {
+  const refused = locked(key, by, list);
+  if (refused) return refused;
+  const { actorId } = by;
+  return db.$transaction(async (tx) => {
+    const before = await tx.featureFlag.findUnique({ where: { key }, select: STATE });
+    if (!before) return { ok: false, status: 404, message: "That flag isn't there." };
+    const [from, to]: Rollout[] = [rolloutOf(before), { enabled: true, percent, roles }];
+    // It holds the flag until this is done, so two people can't both start one.
+    const { count } = await tx.featureFlag.updateMany({ where: { key, updatedAt: new Date(seen), tests: { none: { stoppedAt: null } } }, data: { enabled: true, rolloutPercent: percent, roles } });
+    if (count === 0 && (await tx.flagTest.count({ where: { flagKey: key, stoppedAt: null } })) > 0) return { ok: false, status: 409, message: "This flag has a test already. Stop that one first." };
+    if (count === 0) return NEWER;
+    await tx.flagTest.create({ data: { flagKey: key, versions, metric, expects, endsAt: new Date(Date.now() + days * 24 * 60 * 60 * 1000) } });
+    if (JSON.stringify(from) !== JSON.stringify(to)) await writeAudit(tx, { actorId, action: "flag.rolled_out", targetType: "feature_flag", targetId: key, metadata: { from, to } });
+    await writeAudit(tx, { actorId, action: "flag.test_started", targetType: "feature_flag", targetId: key, metadata: { versions, metric } });
+    return { ok: true };
+  });
+}
+
+/** Ends a test, and gives everyone the flag reaches the version that was picked. */
+export async function stopTest(db: Db, by: FlagChanger, { key, test, pick }: StopTest, list = LOCKED_FLAGS): Promise<FlagResult> {
+  const refused = locked(key, by, list);
+  if (refused) return refused;
+  return db.$transaction(async (tx) => {
+    const open = await tx.flagTest.findFirst({ where: { id: test, flagKey: key, stoppedAt: null }, select: { versions: true } });
+    if (!open) return { ok: false, status: 409, message: "That test was stopped already." };
+    const versions = versionsSchema.safeParse(open.versions);
+    if (![OFF, ...(versions.data ?? []).map((version) => version.key)].includes(pick)) return { ok: false, status: 409, message: "Pick one of the versions." };
+    const { count } = await tx.flagTest.updateMany({ where: { id: test, stoppedAt: null }, data: { stoppedAt: new Date(), picked: pick } });
+    if (count === 0) return { ok: false, status: 409, message: "That test was stopped already." };
+    const flag = await tx.featureFlag.update({ where: { key }, data: { version: pick === OFF || pick === ON ? null : pick }, select: STATE });
+    if (pick === OFF) {
+      await tx.featureFlag.update({ where: { key }, data: { enabled: false }, select: { id: true } });
+      await writeAudit(tx, { actorId: by.actorId, action: "flag.turned_off", targetType: "feature_flag", targetId: key, metadata: { from: rolloutOf(flag) } });
+    }
+    await writeAudit(tx, { actorId: by.actorId, action: "flag.test_stopped", targetType: "feature_flag", targetId: key, metadata: { picked: pick } });
     return { ok: true };
   });
 }
