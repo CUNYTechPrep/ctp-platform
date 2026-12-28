@@ -50,6 +50,12 @@ const viewer = async (name: string, now = NOW) => loadHomeworkViewer(db, await d
 const place = async (name: string) => fellowPlace(await viewer(name))!;
 const item = (slug: string) => db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug }, include: { versions: { orderBy: { number: "desc" } } } });
 const see = async (name: string, slug: string, now = NOW) => loadProblem(db, await place(name), ids[name]!, 1, slug, false, now);
+/** How they did, once it shows. */
+const results = async (...who: Parameters<typeof see>) => {
+  const found = (await see(...who))!.results;
+  if (!found || found === "waiting") throw new Error("No results yet");
+  return found;
+};
 const save = async (name: string, slug: string, replies: Replies, now = NOW) => {
   const { id } = await item(slug);
   const before = await db.submission.findUnique({ where: { itemId_userId: { itemId: id, userId: ids[name]! } }, select: { updatedAt: true } });
@@ -154,18 +160,18 @@ describe("a quiz", () => {
     const missed = await loadHomeworkFeed(db, await viewer("cal"), ids.cal!, new Date(NOW.getTime() + 60_000));
     expect(missed!.todo.some(({ title }) => title === quiz.title)).toBe(false);
   });
-  it("shows the score then, and the right answers only when every section is done", async () => {
+  it("shows how they did only when every section is done", async () => {
     const later = new Date(NOW.getTime() + 60_000);
-    expect((await see("ana", quiz.slug, later))!.results).toMatchObject({ score: { right: 2, of: picks() }, key: null });
-    expect((await see("ben", quiz.slug, later))!.results).toMatchObject({ score: { right: picks() - 1 }, key: null });
+    for (const name of ["ana", "ben"]) expect((await see(name, quiz.slug, later))!.results).toBe("waiting");
     expect(await see("cal", quiz.slug, later)).toMatchObject({ quizOver: true, questions: null, results: null });
     expect(JSON.stringify([await see("ana", quiz.slug, later), await see("cal", quiz.slug, later)])).not.toContain(WHY);
 
     expect(await publishVersion(db, (await item(quiz.slug)).versions[0]!.id, ids.teacher!, { sectionIds: [sections.tuesday!], now: later })).toBe("published");
-    expect((await see("ana", quiz.slug, later))!.results!.key).toBeNull();
+    expect((await see("ana", quiz.slug, later))!.results).toBe("waiting");
     expect(await close("teacher", "tuesday", later)).toEqual({ ok: true });
     const after = new Date(later.getTime() + 1);
-    expect((await see("ana", quiz.slug, after))!.results!.key).toHaveLength(picks());
+    expect(await results("ana", quiz.slug, after)).toMatchObject({ score: { right: 2, of: picks() }, key: { length: picks() } });
+    expect(await results("ben", quiz.slug, after)).toMatchObject({ score: { right: picks() - 1 } });
     expect(JSON.stringify(await see("ana", quiz.slug, after))).toContain(WHY);
   });
 });
@@ -176,10 +182,11 @@ describe("questions for homework", () => {
     expect(await save("ana", homework.slug, { "4": { language: "python", code: { python: "x" } } })).toMatchObject({ ok: false });
     expect(await give("ana", homework.slug)).toMatchObject({ ok: true });
     expect((await see("ana", homework.slug))!.results).toBeNull();
-    expect((await see("ana", homework.slug, FRIDAY_DUE))!.results).toMatchObject({ score: { right: 2, of: 2, code: 2, codeAnswered: 1 }, key: null });
-    const { key } = (await see("ana", homework.slug, ALL_DUE))!.results!;
-    expect(key!.map(({ solution }) => solution)).toEqual([null, null, null, null]);
-    expect(key![3]!.why).toBeNull();
+    expect((await see("ana", homework.slug, FRIDAY_DUE))!.results).toBe("waiting");
+    const { key, score } = await results("ana", homework.slug, ALL_DUE);
+    expect(score).toEqual({ right: 2, of: 2, code: 2, codeAnswered: 1 });
+    expect(key.map(({ solution }) => solution)).toEqual([null, null, null, null]);
+    expect(key[3]!.why).toBeNull();
   });
 });
 
@@ -203,7 +210,7 @@ describe("the right answers", () => {
   it("can be corrected without a new version, and count at once", async () => {
     const key = quiz.questionSet!.key.map((part, index) => (index === 0 ? { ...part, right: [part.right![0] === 0 ? 1 : 0] } : part));
     expect(await importProblems(db, [{ ...quiz, questionSet: { ...quiz.questionSet!, key } }], NOW)).toMatchObject({ problems: [{ change: "solution", version: 1 }] });
-    expect((await see("ana", quiz.slug, ALL_DUE))!.results!.score.right).toBe(1);
+    expect((await results("ana", quiz.slug, ALL_DUE)).score.right).toBe(1);
     expect(JSON.stringify(await db.auditLog.findMany({ where: { targetId: (await item(quiz.slug)).id } }))).not.toContain(WHY);
   });
   it("are read in one place", () => {

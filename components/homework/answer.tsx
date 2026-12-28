@@ -257,7 +257,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 key={mode === "closed" ? "closed" : "open"}
                 questions={questions.questions}
                 replies={mode === "closed" ? questions.replies : replies}
-                answerKey={questions.results?.key ?? (showsKey ? (questions.staffKey ?? null) : null)}
+                answerKey={(questions.results === "waiting" ? null : questions.results?.key) ?? (showsKey ? (questions.staffKey ?? null) : null)}
                 readOnly={mode === "closed"}
                 testsFolded={questions.testsFolded}
                 makeRunner={makeRunner}
