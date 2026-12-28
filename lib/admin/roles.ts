@@ -2,10 +2,9 @@
 // with its audit rows. changeRoles() is what the People page and the form for one
 // invitation use, and the CSV upload (lib/invitations/import.ts) uses the parts.
 
-import type { Prisma } from "../../generated/prisma/client";
 import { endStaffModels } from "../ai/end-staff-models";
 import { endOwners } from "../ai/owner-rows";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { endPartnerCohorts } from "../cohorts/partners";
 import { placementProblem } from "../invitations/placement";
 import { can, STAFF_ACCESS, storedAccess, type Permission, type Who } from "../permissions";
@@ -14,7 +13,6 @@ import { adminsOnly, changeRefusal, mayGiveRole, NOT_THEIRS, PEOPLE_PERMISSIONS 
 import { signsOut, roleChangeProblem, sameRoles } from "./role-change";
 import { writeAudits } from "./write-audit";
 
-type Tx = Prisma.TransactionClient;
 export type RoleSource = "admin" | "csv" | "cohort";
 
 /**

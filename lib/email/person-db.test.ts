@@ -2,14 +2,13 @@
 import "dotenv/config";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { createMemoryStore } from "../auth/rate-limit";
 import { readSent } from "../dev-sent";
-import { createAdapter } from "../db";
 import { MailerError, type MailMessage } from "../email";
 import { A_DAY, checkedEmail, emailPerson, MOST, type PersonEmail } from "./person";
 
-const db = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) });
+const db = createNodeClient(process.env.DATABASE_URL!);
 const TAG = `email-person-${Date.now()}`;
 // Far ahead, so nothing another test wrote is in these 24 hours.
 const NOW = new Date("2091-03-04T15:00:00Z");

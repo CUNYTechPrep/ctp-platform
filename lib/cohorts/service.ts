@@ -7,7 +7,7 @@ import type { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import { lockFor, NOT_STAFF_NOW } from "../admin/roles";
 import { adminsOnly, mayMoveTrack, ONLY_ADMINS, OTHER_TRACK, TRACK_FELLOWS } from "../admin/scope";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { endTeamLinks } from "./partners";
 import { isGoingOn, isoDay, lastDayCame } from "../going-on";
 import { can, type TrackName, type Who } from "../permissions";
@@ -17,7 +17,6 @@ import { activePlace, keepKeysWithout } from "./dropped";
 import { semesterSlugs, slugFor, type CohortInput, type CohortWhen, type memberSchema, type partnerSchema, type trackSchema } from "./cohorts";
 import { writeAudit, writeAudits } from "../admin/write-audit";
 
-type Tx = Prisma.TransactionClient;
 export type CohortResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
 export type SaveCohortResult = { ok: true; slug: string } | Extract<CohortResult, { ok: false }>;
 type By<T> = { actorId: string; now?: Date } & T;

@@ -5,14 +5,13 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { batchSchema } from "./batch-words";
 import { giveBackend } from "../ai/batch-backend";
 import type { Backends } from "../ai/backends";
 import type { CodeUse } from "../ai/code-use";
 import { readBackends } from "../ai/router-backends";
 import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { isoDay } from "../going-on";
 import type { Permission, StaffRole, Who } from "../permissions";
@@ -25,7 +24,7 @@ import { filterChoices, peopleWhere } from "./people-search";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const prisma = createNodeClient(DATABASE_URL);
 const db = prisma as unknown as Db;
 
 const RUN = randomUUID().slice(0, 8);
