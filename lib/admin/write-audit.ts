@@ -2,7 +2,7 @@
 // read it (audit-scopes.ts). A test fails for code that writes one in another way.
 
 import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { forTracks, keyIn, scopesOf, type Behind } from "./audit-scopes";
 import { fieldsOf, textIn } from "./audit-words";
 import type { TrackName } from "../permissions";
@@ -10,29 +10,29 @@ import { trackGroups, type PlaceTracks } from "../semesters";
 import { fellowPlaces } from "./scope";
 
 export type AuditWrite = { /** Null or nothing when a script or the platform did it. */ actorId?: string | null; action: string; targetType: string; targetId: string; metadata?: Prisma.InputJsonValue; /** Why, as they typed it. */ note?: string };
-type Tx = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 /** Null for a place without a track. */
 const tracksAt = (places: readonly PlaceTracks[], now: Date) => trackGroups(places, now).flatMap((group): readonly (TrackName | null)[] => (group.length > 0 ? group : [null]));
 
 /** With `also` for what can't be found anymore when it's written, like the tracks of someone who just left them. */
-export async function writeAudits(tx: Tx, entries: readonly AuditWrite[], also: readonly string[] = []): Promise<{ id: string }[]> {
+export async function writeAudits(tx: Reads, entries: readonly AuditWrite[], also: readonly string[] = []): Promise<{ id: string }[]> {
   if (entries.length === 0) return [];
   const behind = await lookUp(tx, entries);
   return tx.auditLog.createManyAndReturn({ data: entries.map((entry) => ({ ...entry, scopes: [...new Set([...scopesOf(entry, behind), ...also])] })), select: { id: true } });
 }
 
-export async function writeAudit(tx: Tx, entry: AuditWrite, also?: readonly string[]): Promise<{ id: string }> {
+export async function writeAudit(tx: Reads, entry: AuditWrite, also?: readonly string[]): Promise<{ id: string }> {
   return (await writeAudits(tx, [entry], also))[0]!;
 }
 
 /** What entries about this fellow are about now. For an entry that's written after they left their cohorts. */
-export async function fellowScopes(tx: Tx, userId: string): Promise<string[]> {
+export async function fellowScopes(tx: Reads, userId: string): Promise<string[]> {
   const now = new Date();
   const user = await tx.user.findUnique({ where: { id: userId }, select: { cohortMemberships: fellowPlaces(now) } });
   return forTracks(tracksAt(user?.cohortMemberships ?? [], now));
 }
 
-async function lookUp(tx: Tx, entries: readonly AuditWrite[]): Promise<Behind> {
+async function lookUp(tx: Reads, entries: readonly AuditWrite[]): Promise<Behind> {
   const now = new Date();
   const targets = (type: string) => entries.filter(({ targetType }) => targetType === type).map(({ targetId }) => targetId);
   const keyIds = [...new Set(entries.flatMap((entry) => keyIn(entry) ?? []))];

@@ -20,7 +20,7 @@ const STAFF_ONLY = {
   staff: page(),
 };
 
-/** Every fellow, and staff with `platform.view` (lib/platform/access.test.ts has the others). */
+/** Every fellow, TAs and instructors, and staff with `platform.view` (lib/platform/access.test.ts has the others). */
 const PLATFORM_DASHBOARD = { "signed-out": redirect("/sign-in"), fellow: page(), partner: status(403), staff: page() };
 
 /** The design system: fellows and staff, and TAs and instructors (lib/auth/program.ts has tests for those). */

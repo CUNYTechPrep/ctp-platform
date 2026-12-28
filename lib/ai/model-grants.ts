@@ -6,8 +6,7 @@ import type { BatchPlan, BatchResult } from "../admin/batch-words";
 import { loadWho, NOT_STAFF_NOW } from "../admin/roles";
 import { fellowPlaces, keyRefusal, mayHandleKeys } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
-import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { logError } from "../observability/log";
 import { can as allows, keysFor, type Who } from "../permissions";
 import { rolesOf } from "../roles";
@@ -19,7 +18,7 @@ import { claimModels, type Claim } from "./model-claim";
 import { beyond, kindOf, mayUse, modelsInWords, type ModelName } from "./models";
 import { ask, checkChange, makeChange, nextToKeys, ofKey } from "./router-change";
 
-type Reads = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 const SAVED = { select: { models: true } } as const;
 
 /** What this person or team may use now. Nothing for one that isn't there. */
@@ -191,7 +190,7 @@ async function takeOffKeys(db: Db, router: Router | null, claim: Claim, { actorI
  * so that each one starts from what the one before left. `then` calls `still` in its transaction, once it has the router_keys
  * lock. That says why nothing may be saved, or null.
  */
-export async function takeThen<Saved>(db: Db, { router, readUse }: { router: Router | null; readUse: () => Promise<CodeUse> }, taking: Taking, then: (still: (tx: Prisma.TransactionClient) => Promise<string | null>) => Promise<Saved>, fetcher: typeof fetch = fetch): Promise<{ ok: false; message: string; /** It's not theirs to do anymore, so trying again doesn't help. */ refused?: true } | { ok: true; saved: Saved; done: number }> {
+export async function takeThen<Saved>(db: Db, { router, readUse }: { router: Router | null; readUse: () => Promise<CodeUse> }, taking: Taking, then: (still: (tx: Tx) => Promise<string | null>) => Promise<Saved>, fetcher: typeof fetch = fetch): Promise<{ ok: false; message: string; /** It's not theirs to do anymore, so trying again doesn't help. */ refused?: true } | { ok: true; saved: Saved; done: number }> {
   const claim = await claimModels(db, taking.owner, taking.patience).catch(() => null);
   if (!claim) return no(BUSY);
   const progress: Progress = { done: 0, unclear: false };
@@ -200,7 +199,7 @@ export async function takeThen<Saved>(db: Db, { router, readUse }: { router: Rou
     if (refusal) return { ...no(refusal), refused: true };
     const took = await takeOffKeys(db, router, claim, taking, readUse, fetcher, progress);
     if (!took.ok) return took;
-    const still = async (tx: Prisma.TransactionClient) => (!(await claim.finish(tx)) ? TOO_LONG : ((await notNow(tx, taking.owner, took.seen, taking.now))?.message ?? null));
+    const still = async (tx: Tx) => (!(await claim.finish(tx)) ? TOO_LONG : ((await notNow(tx, taking.owner, took.seen, taking.now))?.message ?? null));
     return { ok: true, saved: await then(still), done: progress.done };
   } catch {
     logError("router.model_grants.not_saved");

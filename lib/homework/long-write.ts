@@ -1,4 +1,4 @@
-import type { Prisma } from "../../generated/prisma/client";
+import type { Tx } from "../db";
 
 /**
  * For a transaction that saves a whole file, with a few queries for each person
@@ -11,4 +11,4 @@ export const LONG_WRITE = { maxWait: 10_000, timeout: 60_000 };
  * One import or publish at a time for a cohort. NO KEY, so that someone who joins the
  * cohort meanwhile doesn't wait: their new row only needs the cohort to be there.
  */
-export const lockCohort = (tx: Pick<Prisma.TransactionClient, "$executeRaw">, id: string) => tx.$executeRaw`SELECT 1 FROM "cohorts" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+export const lockCohort = (tx: Pick<Tx, "$executeRaw">, id: string) => tx.$executeRaw`SELECT 1 FROM "cohorts" WHERE "id" = ${id} FOR NO KEY UPDATE`;

@@ -54,6 +54,7 @@
 /prisma.config.ts                 @shiftyp
 /lib/db.*                         @shiftyp
 #   open: withDb
+/lib/db-node.*                    @shiftyp
 
 # Email: what sends it and what it says. The binding is in wrangler.jsonc, and
 # lib/auth/config.ts reads the address it's from. Both are protected further down.

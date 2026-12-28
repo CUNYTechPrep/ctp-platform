@@ -3,8 +3,8 @@
 `/platform` shows what's failing, what's slow and what's being used, for the whole platform and for each feature.
 It goes beside Cloudflare's own dashboard, which has each error, the logs and the servers ([observability.md](observability.md)).
 
-- **Who sees it:** every fellow, because any of them can help with DevOps. Not one who was dropped. On staff it takes `platform.view`: Admins have it, and an Admin can add it to one person ([permissions.md](permissions.md)). `lib/platform/access.ts` decides
-- **Counts only.** Never a name, an email, or what one person did. Every fellow reads your cards, so this goes for them too
+- **Who sees it:** every fellow, because any of them can help with DevOps. Not one who was dropped. Also the TAs and instructors who have a section now. On staff it takes `platform.view`: Admins have it, and an Admin can add it to one person ([permissions.md](permissions.md)). `lib/platform/access.ts` decides
+- **Counts only.** Never a name, an email, or what one person did. Every fellow, TA and instructor reads your cards, so this goes for them too
 
 ## Add your feature
 
