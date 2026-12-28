@@ -1,21 +1,21 @@
 // Finds problem folders on disk: every folder with a problem.md in it.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-import { IMPORT_FILES, type ProblemFolder } from "../../lib/homework/problem-files";
+import { isImportFile, type ProblemFolder } from "../../lib/homework/problem-files";
 
 export function readProblemFolders(root: string): ProblemFolder[] {
   const found: ProblemFolder[] = [];
-  const read = (dir: string, name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : null);
 
   function walk(dir: string) {
     const entries = readdirSync(dir, { withFileTypes: true });
     if (entries.some((entry) => entry.isFile() && entry.name === "problem.md")) {
       const files: Record<string, string> = {};
-      for (const name of IMPORT_FILES) {
-        const text = read(dir, name);
-        if (text !== null) files[name] = text;
+      for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+        const path = join(entry.parentPath, entry.name);
+        const name = relative(dir, path).split(sep).join("/");
+        if (entry.isFile() && isImportFile(name)) files[name] = readFileSync(path, "utf8");
       }
       found.push({ folder: relative(root, dir).split(sep).join("/"), files });
       return;
