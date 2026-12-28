@@ -62,7 +62,7 @@ const CHANGED = no(409, "Someone on your team changed this meanwhile. The page s
 
 /** Picks who has a role, or nobody. Whoever asks has to be on the team now. */
 export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, seen }: RolePick & { actorId: string }, now = new Date()): Promise<PickResult> {
-  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, sectionId: true, cohortId: true } });
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: { term: true } } } });
   if (!team) return no(404, "You aren't on that team now.");
   const when = TEAM_BADGES[team.track]!.roles.some(({ id }) => id === role) ? (await sprintsNow(db, team, now)).find((one) => one.sprint === sprint) : undefined;
   if (!when) return no(404, "There's no such role or sprint.");
@@ -84,7 +84,7 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
 
     if (next) await tx.teamRole.upsert({ where, update: { userId: next.userId }, create: { teamId, sprint, role, userId: next.userId } });
     else await tx.teamRole.delete({ where });
-    await writeAudit(tx, { actorId, action: next ? "team.role_picked" : "team.role_cleared", targetType: "user", targetId: next?.userId ?? before!.userId, metadata: { teamId, team: team.name, role, sprint } });
+    await writeAudit(tx, { actorId, action: next ? "team.role_picked" : "team.role_cleared", targetType: "user", targetId: next?.userId ?? before!.userId, metadata: { teamId, team: team.name, cohortId: team.cohortId, term: team.semester.term, track: team.track, role, sprint } });
     return { ok: true };
   });
 }
