@@ -292,7 +292,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
             </section>
           )}
           <div className="grid gap-2 border-t border-border pt-4">
-            <p className="max-w-prose text-sm text-muted-foreground">{looking ? "This chat is yours, and only you can read it. You can't read a fellow's chat, and they can't read yours." : out === "off" ? "You don't have to talk to turn in your work." : "This is practice, and it has no bearing on the FE ladder. You don't have to talk to turn in your work."}</p>
+            <p className="max-w-prose text-sm text-muted-foreground">{looking ? "This chat is yours, and the platform doesn't show it to anyone else. You can't read a fellow's chat, and they can't read yours." : out === "off" ? "You don't have to talk to turn in your work." : "This is practice, and it has no bearing on the FE ladder. You don't have to talk to turn in your work."}</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
                 {kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."} CTP counts your messages, and doesn&apos;t save what they say.
