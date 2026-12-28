@@ -113,7 +113,7 @@ const entry = () => all.find(({ kind }) => kind === "ENTRY")!;
 
 describe("homework that nobody pressed anything for", () => {
   it("comes out in each section when its own class starts, and not a second before", async () => {
-    const week = (number: number) => all.filter((one) => one.week === number && one.opensAfter === null).map(({ slug }) => slug).sort();
+    const week = (number: number) => all.filter((one) => one.week === number && one.opensAfter === null && !one.quiz).map(({ slug }) => slug).sort();
     for (const [name, days] of [["ana", FRI], ["cy", TUE]] as const) {
       for (const [index, text] of days.entries()) {
         expect(await seen(name, index + 1, before(text))).toEqual([]);

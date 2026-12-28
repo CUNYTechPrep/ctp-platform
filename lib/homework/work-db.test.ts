@@ -446,7 +446,7 @@ describe("the section grid", () => {
       ["cy", true, 1, ["started", "not-started", "turned-in", "not-started", null]],
       [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started", "not-started", null]],
     ]);
-    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
+    expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2]);
   });
 });
 
