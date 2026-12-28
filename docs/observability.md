@@ -13,6 +13,8 @@ All of it is in Cloudflare's dashboard, under **Workers & Pages**. `ctp-platform
 | Which pages and features get used? | [The counts](#which-pages-and-features-get-used) |
 | Is the database up? | `/api/health?check=db` |
 
+For all features together, and for your own, open `/platform` ([platform-dashboard.md](platform-dashboard.md)).
+
 On your own computer there's none of this. Errors are in the terminal, as they are.
 
 ## Logging a problem
@@ -108,7 +110,7 @@ Merging this to `main` turns it on for staging, with the next deploy. Production
 
 1. After the staging deploy, open the Worker → **Observability** and see that Logs, Issues and Traces are on. Then open one log and see that it's an object with `problem` in it.
 2. In **Issues**, add a notification to your email for a new issue.
-3. For the counts: **My Profile → API Tokens → Create Token**, with only **Account → Account Analytics → Read**, for this account. Keep it on your computer. The platform doesn't need it.
+3. For the counts: **My Profile → API Tokens → Create Token**, with only **Account → Account Analytics → Read**, for this account. Keep it on your computer. The platform has a token of its own for `/platform` ([its settings](platform-dashboard.md#settings)).
 4. Look who else is a member of the Cloudflare account. They can read all of this.
 
 To have traces in production too, set `traces.enabled` to `true` under `env.production` in `wrangler.jsonc`, and the test next to `lib/observability/usage.ts` with it. Read [what they keep](#what-cloudflare-doesnt-keep) first.

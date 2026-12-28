@@ -20,6 +20,9 @@ const STAFF_ONLY = {
   staff: page(),
 };
 
+/** Every fellow, and staff with `platform.view` (lib/platform/access.test.ts has the others). */
+const PLATFORM_DASHBOARD = { "signed-out": redirect("/sign-in"), fellow: page(), partner: status(403), staff: page() };
+
 /** The design system: fellows and staff, and TAs and instructors (lib/auth/program.ts has tests for those). */
 const PROGRAM_ONLY = { "signed-out": redirect("/sign-in"), fellow: page(), partner: status(403), staff: page() };
 
@@ -348,6 +351,18 @@ export const PAGES = {
     ],
   },
   // Only on your own computer, which is where the gate runs. A deployed build has none of these (scripts/dev-help/plugin.test.ts).
+  "/platform": {
+    variants: [
+      { name: "platform", path: "/platform", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_DASHBOARD },
+      { name: "30 days", path: "/platform?days=30", expect: PLATFORM_DASHBOARD },
+    ],
+  },
+  "/platform/[feature]": {
+    variants: [
+      { name: "a feature's view", path: "/platform/profiles", matrix: ["desktop-light", "mobile-dark"], expect: PLATFORM_DASHBOARD },
+      { name: "a feature that isn't there", path: "/platform/gate-nothing", expect: { ...PLATFORM_DASHBOARD, fellow: status(404), staff: status(404) } },
+    ],
+  },
   "/dev-help/[[...slug]]": {
     variants: [
       ...["", "/design", "/design/basics", "/design/ctp", "/design/homework", "/homework", "/adr"].map((name) => ({ name: `development help${name && `, ${name.slice(1)}`}`, path: `/dev-help${name}`, matrix: ALL_COMBOS, expect: PROGRAM_ONLY })),
