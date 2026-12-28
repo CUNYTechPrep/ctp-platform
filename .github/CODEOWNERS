@@ -155,6 +155,7 @@
 /app/me/                          @shiftyp
 /app/api/me/                      @shiftyp
 /app/people/                      @shiftyp
+/app/projects/                    @shiftyp
 /app/partner/                     @shiftyp
 /app/api/partner/                 @shiftyp
 

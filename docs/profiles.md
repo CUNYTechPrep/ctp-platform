@@ -79,7 +79,7 @@ same user's profile are resolved by the unique constraint: the loser reads the w
 
 Avatar, name ("New member" when there is none), role badge, headline, pronouns and location, bio, skills, links,
 cohort and organization memberships, and the badges the owner shows. Anyone with the link can open a PUBLIC profile.
-No signed-out page links to one, and search engines are asked not to list them ([deploys.md](deploys.md#search-engines-and-ai-crawlers)).
+The public page of a team's project links to the ones of its people who picked PUBLIC ([teams.md](teams.md#the-public-page-of-a-project)). No other signed-out page links to one, and search engines are asked not to list them ([deploys.md](deploys.md#search-engines-and-ai-crawlers)).
 
 - **Only what other people can see is loaded**, for the owner too. A new private thing goes on the dashboard.
 - The owner sees the same page, plus a line that says who can see it, and links to the dashboard and the editor.
