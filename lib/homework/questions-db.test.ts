@@ -8,10 +8,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { teaches, twoSemesters } from "../dev-data/test-cohort";
 import { fellowPlace, loadHomeworkViewer, reviewSections } from "./access";
 import { saveDraft } from "./drafts";
@@ -30,8 +28,7 @@ import { turnIn } from "./turn-in";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const db = createNodeClient(url);
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `asked-${RUN}`;
@@ -96,7 +93,7 @@ afterAll(async () => {
   await db.homeworkItem.deleteMany({ where: { cohortId } });
   await db.cohort.deleteMany({ where: { id: cohortId } });
   await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
-  await prisma.$disconnect();
+  await db.$disconnect();
 });
 
 const rightReplies = (problem: ParsedProblem): Replies => Object.fromEntries(problem.questionSet!.key.flatMap(({ right }, index) => (right ? [[String(index + 1), { picked: right }]] : [])));
