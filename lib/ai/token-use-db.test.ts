@@ -5,9 +5,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { loadLimitsToday } from "../homework/limits-today";
 import { loadHomeworkTokens, loadOwnTokens, loadPlatformTokens, startOfPeriod } from "./token-use";
 import { toPeriod } from "./tokens";
@@ -16,8 +14,8 @@ import { inSemester, twoSemesters } from "../dev-data/test-cohort";
 
 const ADMIN = { roles: ["STAFF" as const], ...EVERY_STAFF_ACCESS };
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(process.env.DATABASE_URL!);
+const db = prisma;
 const NOW = new Date("2090-03-20T16:00:00Z");
 const ids = { cohort: "", other: "", item: "", otherItem: "", ana: "", ben: "", tia: "" };
 

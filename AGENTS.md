@@ -39,6 +39,7 @@ stories/pages/    Storybook stories for the pages (a component's stories are bes
 policy/           rules for the Cloudflare settings and the workflows (docs/deployment-checks.md)
 docs/             how each part works, and docs/adr (decision records)
 scripts/          build and check scripts, the page-error gate, homework import, the TPM brief, the protected code check
+dashboards/       what each feature shows on the platform dashboard, one file each
 ```
 
 ## Commands
@@ -72,6 +73,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and the design system pages (`content/dev-help/design`, at `/dev-help/design` on your own computer) first, not into one page. A component with stories needs its explanation there; a test checks.
 - **Server components by default.** Add `"use client"` only where a component needs state, effects or browser APIs.
 - **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
+- **Queries leave out protected fields, like `User.email`.** Name one to get it (`select: { email: true }`), and the PR needs Ryan's review. Use the clients from `lib/db.ts` and `lib/db-node.ts`, and the type `Tx` in transactions. See `docs/protected-code.md`.
 - **Schema changes go through migrations.** Edit `prisma/schema.prisma`, run `pnpm db:migrate`, commit the migration with the schema. Never edit an applied migration; CI checks order and drift. Ryan reviews every one. Shared paths need a code owner's review (`.github/CODEOWNERS`). See `docs/migrations.md`.
 - **Roles live in one place.** `lib/roles.ts` and the Prisma `Role` enum must match; a test enforces it.
 - **People can have several roles.** Check `session.user.roles`, or `rolesOf()` for a database row, never `role` on its own. Find people with `hasRole()`. Roles change only through `lib/admin/roles.ts`.
@@ -87,6 +89,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Slack posts go through `postToSlack()` in `lib/slack/post.ts`,** to a team's own channel. No names, no email addresses and nothing a fellow wrote. See `docs/slack.md`.
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
+- **A feature's own numbers go on `/platform`.** Add a file in `dashboards/`, with counts only and nobody's name. See `docs/platform-dashboard.md`.
 - **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
 - **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
 - **Haiku answers through `lib/ai/classroom-router.ts`, and only checked replies are shown.** It can be missing, so always have something written to show instead. Never add a name, an email or a login from an account. See `docs/ai.md`.

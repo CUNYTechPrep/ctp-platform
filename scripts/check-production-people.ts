@@ -6,14 +6,13 @@
 
 import "dotenv/config";
 
-import { PrismaClient } from "../generated/prisma-node/client";
-import { createAdapter } from "../lib/db";
+import { createNodeClient } from "../lib/db-node";
 import { hasMadeUpPeople } from "../lib/dev-data/seed-guard";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is not set.");
 
-const db = new PrismaClient({ adapter: createAdapter(databaseUrl) });
+const db = createNodeClient(databaseUrl);
 const people = await db.user.findMany({ select: { email: true } }).finally(() => db.$disconnect());
 if (hasMadeUpPeople(people.map(({ email }) => email))) {
   console.error("This database has made-up people in it, so it isn't production's, or it was seeded by mistake. Check DATABASE_URL in the production environment (docs/deploys.md).");

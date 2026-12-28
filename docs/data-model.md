@@ -247,7 +247,7 @@ sudo -u postgres psql -c "CREATE DATABASE ctp_dev OWNER ctp;"
 
 cp .env.example .env            # copies an empty DATABASE_URL
 cp .dev.vars.example .dev.vars  # already has the local URL, read by wrangler
-pnpm install                    # runs prisma generate (postinstall)
+pnpm install                    # runs pnpm db:generate (postinstall)
 ```
 
 Copying `.env.example` leaves `DATABASE_URL` empty. Set it in `.env`, which the
@@ -324,7 +324,8 @@ Changing the schema: see [migrations.md](migrations.md).
 | `prisma.config.ts` | Prisma CLI config: schema path, migrations path, seed command, and `DATABASE_URL` (loads `.env`) |
 | `prisma/seed.ts` | Fictional data: one user per role, plus about 90 generated fake people (`lib/dev-data/fake-people.ts`) across two cohorts and four organizations. Refuses to run where real people exist. See [data-teams.md](data-teams.md) |
 | `prisma/migrations/20261221180000_analytics_views` | The `analytics` schema of masked views and the `ctp_data_reader` role. See [data-teams.md](data-teams.md) |
-| `lib/db.ts` | `createPrismaClient`, `createAdapter`, `pickAdapterKind`, `withDb`, `resolveDatabaseUrl` |
+| `lib/db.ts` | `createPrismaClient`, `createAdapter`, `pickAdapterKind`, `withDb`, `resolveDatabaseUrl`, and the types `Db` and `Tx`. Queries leave out the fields marked `@protected` ([protected-code.md](protected-code.md#queries-leave-them-out)) |
+| `lib/db-node.ts` | `createNodeClient`: the same client for scripts, the seed and tests |
 | `generated/prisma/` | Worker client (`runtime = "workerd"`). Git-ignored |
 | `generated/prisma-node/` | Node client for scripts (`runtime = "nodejs"`). Git-ignored |
 | `app/api/health/route.ts` | `GET /api/health` answers `{ ok: true }` without touching the database. `GET /api/health?check=db` runs `SELECT 1` through Prisma and returns 503 if it fails |
