@@ -799,10 +799,12 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
         if (isFromClient(callee) || (!isInside && isBuiltIn(callee) && callee.parent?.name === "PromiseConstructor")) return null;
       }
       // `const { db } = read` keeps the type. What's unusual in the pattern itself is up to visitPattern().
-      const isPlain = (ts.isVariableDeclaration(up) || ts.isParameter(up)) && !up.type && !ts.isIdentifier(up.name);
+      // It only looks at objects, so not when there's a list anywhere in it.
+      const isPlain = (ts.isVariableDeclaration(up) || ts.isParameter(up)) && !up.type && ts.isObjectBindingPattern(up.name) && !hasList(up.name);
       return isLost && !isPlain ? up : null;
     }
   };
+  const hasList = (pattern) => ts.isArrayBindingPattern(pattern) || pattern.elements.some(({ name }) => !ts.isIdentifier(name) && hasList(name));
   const fromClient = (symbol) => {
     const parent = symbol?.declarations?.find((node) => node.getSourceFile().fileName === clientFile)?.parent;
     return parent && (ts.isInterfaceDeclaration(parent) || ts.isClassDeclaration(parent)) ? { owner: parent.name.text, name: symbol.name } : null;
@@ -1051,18 +1053,43 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     const key = from && ts.isBindingElement(from) && ts.isObjectBindingPattern(from.parent) ? (from.propertyName ?? from.name) : undefined;
     return key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) ? key.text : undefined;
   };
-  /** Whether a value got its type from someone's word for it: `x as Shop`, where x could be anything. */
-  const isClaimed = (node, depth = 0) => {
-    if (depth > 6) return true;
-    if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) return isBlank(checker.getTypeAtLocation(node.expression)) || isClaimed(node.expression, depth + 1);
-    if (isWrapper(node) || ts.isAwaitExpression(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return isClaimed(node.expression, depth + 1);
-    const value = ts.isIdentifier(node) ? initializerOf(node) : undefined;
-    return Boolean(value) && isClaimed(value, depth + 1);
+  /**
+   * The object literal or the class that a value is made from, right where it's used or in a `const`. A type doesn't count,
+   * because a table can have the type of someone's class too. Only when nothing here could put another method in it.
+   */
+  const makerOf = (node) => {
+    const at = bare(node);
+    if (ts.isObjectLiteralExpression(at)) {
+      const isSeen = at.properties.every((each) => !ts.isSpreadAssignment(each) && !ts.isComputedPropertyName(each.name));
+      return isSeen && isThisOnlyRead(at) ? at : undefined;
+    }
+    if (ts.isNewExpression(at)) {
+      const symbol = unalias(symbolAt(at.expression));
+      const made = symbol?.valueDeclaration;
+      // A constructor can give back something else, and so can a class it's built on or a decorator.
+      const isOwn = made && ts.isClassDeclaration(made) && !made.heritageClauses && ![made, ...made.members].some((each) => ts.isConstructorDeclaration(each) || each.modifiers?.some(ts.isDecorator));
+      return isOwn && isThisOnlyRead(made) && isOnly(symbol, (each) => ts.isNewExpression(each.parent) || ts.isTypeReferenceNode(each.parent)) ? made : undefined;
+    }
+    const value = ts.isIdentifier(at) ? initializerOf(at) : undefined;
+    const from = value && !ts.isIdentifier(bare(value)) ? makerOf(value) : undefined;
+    return from && isOnly(unalias(symbolAt(at)), isMethodCall) ? from : undefined;
   };
-  /** Whether what a method does is written out: in our own code, or in a package. Then it's no query, whatever its name is. */
+  /** Whether that's so for a piece of code and everything in it. */
+  const holdsAll = (node, isFine) => isFine(node) && !ts.forEachChild(node, (child) => !holdsAll(child, isFine));
+  /** `x.something()` */
+  const isMethodCall = (node) => ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node && ts.isCallExpression(node.parent.parent) && node.parent.parent.expression === node.parent;
+  /** Whether a name is only used like that. Not when it's exported, because another file could do anything with it. */
+  const isOnly = (symbol, isFine) => {
+    const { name } = symbol.valueDeclaration;
+    if (ts.getCombinedModifierFlags(symbol.valueDeclaration) & ts.ModifierFlags.Export) return false;
+    return holdsAll(name.getSourceFile(), (node) => !ts.isIdentifier(node) || node === name || node.text !== name.text || unalias(symbolAt(node)) !== symbol || isFine(node));
+  };
+  /** Whether `this` is only used by name, like `this.items`. Then what's done with a query's name is asked about there. */
+  const isThisOnlyRead = (maker) => holdsAll(maker, (node) => node.kind !== S.ThisKeyword || ts.isPropertyAccessExpression(node.parent));
+  /** Whether what a method does is written out in the object it's called on. Then it's no query, whatever its name is. */
   const isWrittenOut = (symbol, object) => {
-    const has = (node) => !code.has(node.getSourceFile().fileName) || Boolean(node.body) || Boolean(node.initializer && ts.isFunctionLike(bare(node.initializer)));
-    return Boolean(symbol?.declarations?.length) && symbol.declarations.every((node) => node.getSourceFile().fileName !== clientFile && has(node)) && !isClaimed(object);
+    const maker = symbol?.declarations?.length ? makerOf(object) : undefined;
+    return Boolean(maker) && symbol.declarations.every((each) => each.parent === maker && (ts.isMethodDeclaration(each) || (ts.isPropertyAssignment(each) && ts.isFunctionLike(bare(each.initializer)))));
   };
   /** A name, wherever it's written: `x`, `y.x`, `y["x"]` or `const { x } = y`. */
   const visitName = (node, name, symbol, object) => {

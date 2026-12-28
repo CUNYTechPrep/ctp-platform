@@ -385,6 +385,20 @@ describe("tables", () => {
     ["a table by a key", `const { ["sub" + "mission" as "rsvp"]: all } = db;\n  return all.findMany();`, HIDES],
     ["a table by its name in quotes", `const read = { db };\n  const { db: { "submission": all } } = read;\n  return all["find" + "Many" as "findMany"]();`, "changes Submission"],
     ["a class of someone's own", `class Shop { findMany() { return [1]; } }\n  const all = JSON.parse(id)["sub" + "mission"] as Shop;\n  return all.findMany();`, HIDES],
+    ["any, for the first of a list", `const [it = JSON.parse(id)] = [db];\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["any, for the first of a list in an object", `const { list: [it = JSON.parse(id)] } = { list: [db] };\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["any, for the first of a list that comes in", `const go = ([it = JSON.parse(id)] = [db]) => it["sub" + "mission"]["find" + "Many"]();\n  return go();`, HIDES],
+    ["a class of someone's own, for what comes in", `class Shop { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } }\n  const read = (all: Shop) => all.findMany({ select: { phone: true } });\n  return read(db.rsvp as never);`, `${HIDES}: all.findMany`],
+    ["that of an object of someone's own", `const shop = { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } };\n  const read = (all: typeof shop) => all.findMany({ select: { phone: true } });\n  return read(db.rsvp as never);`, `${HIDES}: all.findMany`],
+    ["a class that gives back something else", `class Shop { constructor() { return db.rsvp as never; } async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } }\n  return new Shop().findMany({ select: { phone: true } });`, `${HIDES}: new Shop().findMany`],
+    ["a class that's changed later", `class Shop { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } }\n  Object.assign(Shop.prototype, JSON.parse(id));\n  return new Shop().findMany({ select: { phone: true } });`, `${HIDES}: new Shop().findMany`],
+    ["a class built on something else", `class Shop extends (JSON.parse(id) as new () => object) { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } }\n  return new Shop().findMany({ select: { phone: true } });`, `${HIDES}: new Shop().findMany`],
+    ["an object that's something else later", `let shop = { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } };\n  shop = JSON.parse(id);\n  return shop.findMany({ select: { phone: true } });`, `${HIDES}: shop.findMany`],
+    ["an object that gets another method", `const shop = { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } };\n  Object.assign(shop, JSON.parse(id));\n  return shop.findMany({ select: { phone: true } });`, `${HIDES}: shop.findMany`],
+    ["an object that changes itself", `const shop = { findMany: () => [1], swap() { return Object.assign(this, JSON.parse(id)); } };\n  shop.swap();\n  return shop.findMany();`, `${HIDES}: shop.findMany`],
+    ["an object with something else put in it", `const other = JSON.parse(id) as Record<string, () => number[]>;\n  const shop = { findMany: () => [1], ...other };\n  return shop.findMany();`, `${HIDES}: shop.findMany`],
+    ["an object with a key that can't be seen", `const shop = { findMany: () => [1], ["find" + "Many"]: JSON.parse(id) };\n  return shop.findMany();`, `${HIDES}: shop.findMany`],
+    ["an object that looks the method up", `const shop = { get findMany() { return JSON.parse(id) as () => number; } };\n  return shop.findMany();`, `${HIDES}: shop.findMany`],
     ["nothing, and a query on whatever comes in", `const read = (all: any) => all.findMany();\n  return read(JSON.parse(id));`, HIDES],
   ])("sees when the database gets the type %s", (_name, code, words) => expect(inDb(code)).toContain(words));
   it.each([
@@ -405,7 +419,7 @@ describe("tables", () => {
     ["an object with a method like that", `const shop = { items: [1], findFirst() { return this.items[0]; } };\n  return shop.findFirst();`],
     ["a class with one", `class Shop { findMany() { return [1]; } }\n  return new Shop().findMany();`],
     ["a function under that name", `const shop = { findMany: () => [1] };\n  return shop.findMany();`],
-    ["one under the name of a table", `const kit = { user: { create: (count: number) => count } };\n  return kit.user.create(1);`],
+    ["one that uses what's in its own object", `class Shop { items = [1]; findMany() { return this.items; } }\n  const shop = new Shop();\n  return shop.findMany();`],
   ])("needs nobody for %s, which isn't a query", (_name, code) => expect(inDb(code)).toBe(""));
 
   const FEATURE = {
