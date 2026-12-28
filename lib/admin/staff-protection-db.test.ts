@@ -52,7 +52,7 @@ const addRole = async (actor: string, name: string, role: Role) => {
   return changeRoles(db, { actorId: ids[actor]!, userId: ids[name]!, from, to: [...from, role], source: "admin" });
 };
 const remove = (actor: string, name: string) => removeAccount(db, { router, pictures: null, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, turnsOff);
-const takeOff = (actor: string, name: string, change: { from?: Role[]; to?: Role[]; seen: string | null }, fetcher: typeof fetch = turnsOff) => takeOffStaff(db, { router, now: NOW }, { actorId: ids[actor]!, userId: ids[name]!, from: ["STAFF"], to: ["MENTOR"], ...change }, fetcher);
+const takeOff = (actor: string, name: string, change: { from?: Role[]; to?: Role[]; seen: string | null }, fetcher: typeof fetch = turnsOff) => takeOffStaff(db, { router, scopes: router, readUse: async () => ({ state: "unavailable" }), now: NOW }, { actorId: ids[actor]!, userId: ids[name]!, from: ["STAFF"], to: ["MENTOR"], ...change }, fetcher);
 
 beforeAll(async () => {
   await make("admin", "STAFF", ["ADMIN"]);
@@ -166,6 +166,14 @@ describe("taking someone off staff", () => {
     expect((await adminsOnly(db, [userId], NOW)).size).toBe(0);
     const written = await db.auditLog.findMany({ where: { targetId: userId, actorId: ids.admin! }, select: { action: true } });
     expect(written.map(({ action }) => action).sort()).toEqual(["router_backend.owner_removed", "router_key.grant_changed", "section.member_removed", "section.member_removed", "user.roles_changed", "user.staff_access_changed"]);
+  });
+
+  it("is in the audit log with the models they lose, also when nothing was saved for them", async () => {
+    await make("no-list", "STAFF", ["PROGRAM"]);
+    const asked = await takeOff("admin", "no-list", { seen: null });
+    if (!asked.ok) throw new Error(asked.message);
+    expect(await takeOff("admin", "no-list", { seen: asked.seen })).toMatchObject({ ok: true, saved: true });
+    expect((await db.auditLog.findMany({ where: { targetId: ids["no-list"]!, action: "router_key.grant_changed" } })).map(({ metadata }) => metadata)).toEqual([{ give: [], take: expect.arrayContaining(["vision", "speak", "safety"]) }]);
   });
 
   it("isn't for yourself, or for someone who isn't on staff", async () => {
