@@ -40,6 +40,16 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. The page never says that someone is missing
 
+## The public page of a project
+
+`/projects/<team id>`. Anyone with the address can open it, signed in or not. The record: [a public page for each project](adr/2026-12-28-public-project-page.md).
+
+- **What's on it:** the team's name, the project, its link and its repo's address, and the people on the team now who have a public profile. `publicProject()` picks those fields
+- **It's the same for whoever looks**, staff too, so nobody takes a name for public that isn't
+- **It never says or hints that someone isn't shown.** Without anyone to show, the list is gone
+- **No list of projects.** The team's dashboard and the staff's page of teams have the link. A team without anything about its project has no page (404)
+- It stays when the semester is over. Taking the project, its link and its repo out of the team takes the page down
+
 ## EPL partners who see a team
 
 The staff of the team's track pick them in **Edit**, from the partners of its cohort (`partner_cohorts`). A partner can have more than one team, and sees
@@ -71,4 +81,4 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 - **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. A team isn't one of the
   five fellows it takes to show how much is used. The team's card says that a partner owns the backend, for the team and for staff
 
-Weekly roles, matching people into teams and the showcase pages aren't here.
+Weekly roles and matching people into teams aren't here. The public page has no pictures of the project and no badges yet.
