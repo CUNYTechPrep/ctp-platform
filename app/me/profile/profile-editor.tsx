@@ -237,7 +237,7 @@ export function ProfileEditor({ initial, publicId, updatedAt }: { initial: Profi
                   ? "Only you and CTP staff can see this profile, and it is not listed in the directory."
                   : visibility === "PLATFORM"
                     ? "Signed-in members can see this profile and find it in the directory."
-                    : "Anyone with the link can see this profile, and it is listed in the directory."}
+                    : "Anyone with the link can see this profile, and it is listed in the directory. If you're on a team, the public page of its project shows your name and picture."}
               </FormDescription>
               <FormMessage />
             </FormItem>
