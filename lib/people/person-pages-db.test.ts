@@ -218,12 +218,14 @@ describe("the dashboard", () => {
     expect(routerAsked).toBe(1);
   });
 
-  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has one page for %s, without a fellow's homework or key", async (who) => {
+  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has none of a fellow's pages for %s, and no homework or key of one", async (who) => {
     const seen = await dashboard(who, "overview");
     expect(seen).toContain('"/me"');
     // The page about keys is for whoever can have one. A partner can't.
     expect(seen.includes('"/me/keys"')).toBe(!["partner", "noRole"].includes(who));
-    for (const hidden of [/"\/me\/(?!keys")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
+    // The badges of all teams are for whoever teaches there and for staff.
+    expect(seen.includes('"/me/teams"')).toBe(!["partner", "noRole"].includes(who));
+    for (const hidden of [/"\/me\/(?!(?:keys|teams)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
     for (const page of ["homework", "help", "logs", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
   });
 
