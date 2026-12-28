@@ -170,6 +170,8 @@
 /.vscode/                         @shiftyp
 /worker/                          @shiftyp
 /scripts/                         @shiftyp
+# The rules that the deployment checks go by (docs/deployment-checks.md)
+/policy/                          @shiftyp
 
 # What coding agents read, and run. They look for these in every folder, so they stay the last lines
 CLAUDE.md                         @shiftyp

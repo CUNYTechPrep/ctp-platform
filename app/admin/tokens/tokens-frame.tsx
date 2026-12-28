@@ -11,6 +11,7 @@ export const TOKENS_PAGES = [
   { url: "/admin/tokens/usage", title: "Usage", needs: "tokens.view" },
   { url: "/admin/tokens/keys", title: "Keys", needs: "tokens.view" },
   { url: "/admin/tokens/limits", title: "Limits", needs: "router.limits" },
+  { url: "/admin/tokens/voices", title: "Voices", needs: "router.voices" },
   { url: "/admin/tokens/backends", title: "Model backends", needs: "router.accounts" },
   { url: "/admin/tokens/billing", title: "Billing", needs: "billing.view" },
   { url: "/admin/tokens/homework", title: "Homework AI", needs: "tokens.view" },

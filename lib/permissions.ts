@@ -32,6 +32,7 @@ export const PERMISSIONS = {
   "keys.staff": "Create, link and stop the router keys of staff, and of nobody in particular",
   "billing.view": "See the billing report: what Workers AI and the calls to Anthropic cost",
   "router.limits": "Set the limits for every router key",
+  "router.voices": "Choose the voices that apps can speak with",
   "router.accounts": "Manage model backends",
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
@@ -57,7 +58,7 @@ const TRACK_STAFF: readonly Permission[] = ["help.view", "tokens.view", "audit.v
 
 /** An Admin doesn't look after the fellows of a track. That takes the track's own role. */
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
-  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "billing.view", "router.limits", "router.accounts"],
+  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "billing.view", "router.limits", "router.voices", "router.accounts"],
   WEB_DEV: ["web_dev.fellows", "web_dev.keys", ...TRACK_STAFF],
   DATA_SCIENCE: ["data_science.fellows", "data_science.keys", ...TRACK_STAFF],
   PROGRAM: ["people.others"],
@@ -65,7 +66,7 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = 
 };
 
 /** These come only with the Admin role and can't be added to one person. */
-export const ADMIN_ONLY: readonly Permission[] = ["staff.manage", "use.everyone", "audit.all", "router.limits", "router.accounts"];
+export const ADMIN_ONLY: readonly Permission[] = ["staff.manage", "use.everyone", "audit.all", "router.limits", "router.voices", "router.accounts"];
 
 /** The ones that can be added to one person, on top of their staff roles. */
 export const EXTRA_PERMISSIONS: readonly Permission[] = ALL_PERMISSIONS.filter((permission) => !ADMIN_ONLY.includes(permission) && !ALL_STAFF.includes(permission));

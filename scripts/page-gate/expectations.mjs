@@ -270,6 +270,7 @@ export const PAGES = {
   },
   "/admin/tokens/keys": { variants: [{ name: "keys", path: "/admin/tokens/keys", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens/limits": { variants: [{ name: "limits", path: "/admin/tokens/limits", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/tokens/voices": { variants: [{ name: "voices", path: "/admin/tokens/voices", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
   "/admin/tokens/billing": {
     variants: [
       { name: "billing", path: "/admin/tokens/billing", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -566,6 +567,13 @@ export const APIS = [
     route: "/api/admin/router-backends",
     method: "PUT",
     path: "/api/admin/router-backends",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no voice changes.
+    route: "/api/admin/router-voices",
+    method: "PUT",
+    path: "/api/admin/router-voices",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

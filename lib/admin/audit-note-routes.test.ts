@@ -14,6 +14,7 @@ import { PUT as keyLimits } from "@/app/api/admin/router-keys/limits/route";
 import { PUT as promptLimit } from "@/app/api/admin/router-keys/prompt-limit/route";
 import { POST as keyState } from "@/app/api/admin/router-keys/state/route";
 import { PUT as limits } from "@/app/api/admin/router-limits/route";
+import { PUT as voices } from "@/app/api/admin/router-voices/route";
 
 import { NOTE_NEEDED } from "./audit-note";
 
@@ -35,6 +36,7 @@ vi.mock("@/lib/admin/staff-service", async (original) => ({ ...(await original<o
 vi.mock("@/lib/admin/take-off-staff", async (original) => ({ ...(await original<object>()), takeOffStaff: did }));
 vi.mock("@/lib/ai/router-backends", async (original) => ({ ...(await original<object>()), changeBackends: did }));
 vi.mock("@/lib/ai/router-limits", async (original) => ({ ...(await original<object>()), saveKeyLimits: did, savePromptLimit: did, saveRouterLimits: did }));
+vi.mock("@/lib/ai/router-voices", async (original) => ({ ...(await original<object>()), saveRouterVoices: did }));
 vi.mock("@/lib/ai/stop-router-key", async (original) => ({ ...(await original<object>()), setKeyState: did }));
 
 type Route = (request: Request) => Promise<Response>;
@@ -51,6 +53,7 @@ const needed: [string, Route, object][] = [
   ["moving a level down", badges, { userId: "u", change: { kind: "LEVEL", from: 3, to: 2 } }],
   ["turning off a key for good", keyState, { routerId: "0000000a", state: "off" }],
   ["the limits for every key", limits, { limits: { code: 5 } }],
+  ["the voices of apps", voices, { list: null, seen: { voices: [{ name: "calm", id: "made0up0calm00000000" }], default: "calm" } }],
   ["the limits of one key", keyLimits, { routerId: "0000000a", limits: { code: 5 } }],
   ["the prompt limit of one key", promptLimit, { routerId: "0000000a", tokens: 90_000 }],
   ["the limit of a model backend", backends, { backend: "anthropic:main", set: { limit: 5 } }],
