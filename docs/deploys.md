@@ -91,7 +91,7 @@ shows them, with **Connection pooling** on and off.
    ```
 
    Plus the email settings and [Turnstile's keys](auth.md#cloudflare-turnstile-the-check-on-the-email-form) from `docs/auth.md`, and `HOMEWORK_IMPORT_TOKEN` in
-   production only ([homework.md](homework.md)), and the three `CLASSROOM_ROUTER_`
+   production only ([homework.md](homework.md)), the two for [Resync](homework-repo.md#the-app-that-reads-it), and the three `CLASSROOM_ROUTER_`
    settings for Haiku ([ai.md](ai.md#the-classroom-router)), and the ones for
    [the router's keys](ai.md#what-claude-code-spent), and the two for [the billing report](billing.md#settings). Never set
    `DEV_OUTBOX` on a deployed Worker.
