@@ -7,7 +7,7 @@ import { hideSecrets } from "./ai-log";
 
 /** `example` is what could show it: pasted for Agents, and a link for the others. */
 export const DIMENSIONS = [
-  { id: "agents", name: "Agents", example: "Paste the part that shows it: what you asked, what the agent said, and what you did next." },
+  { id: "agents", name: "Agents", example: "Pick the part that shows it: what you asked, what the agent said, and what you did next." },
   { id: "execution", name: "Execution", example: "A pull request with the issue it closes, or a solved problem with its tests." },
   { id: "ownership", name: "Ownership", example: "Work you broke down, a deploy you shipped, or a slip you flagged early." },
   { id: "collaboration", name: "Collaboration", example: "A review that caught a bug, or a decision you wrote up." },

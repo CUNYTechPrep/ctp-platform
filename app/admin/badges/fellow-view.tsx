@@ -121,7 +121,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
       </AdvancementCard>
 
       {fellow.entries && (
-        <AdvancementCard id="weeks" title="Week by week" who={`${name} and staff`}>
+        <AdvancementCard id="weeks" title="Week by week" who={`${name}, their TAs and instructors, and staff`}>
           <WeekTable weeks={fellow.weeks} />
           <p>{semesterInWords(fellow.weeks)}</p>
           <p className="flex items-start gap-1.5 text-sm text-muted-foreground">

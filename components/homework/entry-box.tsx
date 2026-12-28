@@ -36,7 +36,7 @@ export function ClaimLink({ link }: { link: string }) {
 export function ClaimToRead({ claims, dimension: id, by }: { claims: Claims; dimension: Dimension; /** Who wrote it: "you", or a name. */ by: string }) {
   const picked = claims.agents.picked ?? [];
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-2">
       <p className="whitespace-pre-wrap break-words">{claims[id].text || "Nothing written yet."}</p>
       {id === "agents" && picked.map((one, index) => <PickedTurnsToRead key={index} picked={one} by={by} />)}
       {id === "agents" && claims.agents.turns?.trim() && (
