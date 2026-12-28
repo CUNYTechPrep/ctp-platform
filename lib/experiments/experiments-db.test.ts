@@ -2,8 +2,7 @@
 // (DATABASE_URL). Rows are removed in afterAll.
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PrismaClient } from "../../generated/prisma-node/client";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { assignWith, logExposure } from "./assign";
 import { isFlagEnabled } from "./flags";
 import type { ExperimentDefinition } from "./registry";
@@ -11,7 +10,7 @@ import type { ExperimentDefinition } from "./registry";
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the experiment tests (see .env)");
 
-const db = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = createNodeClient(DATABASE_URL);
 const RUN = `t${Date.now()}`;
 const KEY = `test_${RUN}`;
 const FLAG = `test_flag_${RUN}`;

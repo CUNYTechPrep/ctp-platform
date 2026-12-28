@@ -5,9 +5,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { writeRoles } from "../admin/roles";
 import type { Who } from "../permissions";
 import type { Role } from "../roles";
@@ -32,8 +30,8 @@ const OTHER = `k2-${RUN}`;
 /** Accounts of this run, so two runs at once don't meet. */
 const ABC = `anthropic:a${RUN}`;
 const XYZ = `anthropic:x${RUN}`;
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const router = { url: "https://router.example/admin/keys", token: "made-up-token" };
 const people: Record<string, string> = {};
 

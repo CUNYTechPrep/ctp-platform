@@ -2,8 +2,7 @@
 // person use, so the rules, the locks and the audit entries are the same. A look first runs that same function and takes
 // everything back, so it can't say something else than saving does. Server only.
 
-import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { setTrack } from "../cohorts/service";
 import { goingOn } from "../going-on";
 import { can, fellowsOf, TRACK_LABELS, type TrackName, type Who } from "../permissions";
@@ -20,7 +19,7 @@ export async function tryOut<T>(db: Db, run: (db: Db) => Promise<T>): Promise<T>
   class Undo extends Error {}
   // These functions only ever start one transaction, and that one is undone.
   const only = {
-    $transaction: async (work: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
+    $transaction: async (work: (tx: Tx) => Promise<unknown>) => {
       let result: unknown;
       try {
         await db.$transaction(async (tx) => {

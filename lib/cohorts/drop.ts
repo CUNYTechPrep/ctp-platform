@@ -7,12 +7,11 @@
 
 import type { z } from "zod";
 
-import type { Prisma } from "../../generated/prisma/client";
 import { keysOf } from "../admin/leaving";
 import { loadWho, lockFor, NOT_STAFF_NOW } from "../admin/roles";
 import { adminsOnly, ONLY_ADMINS } from "../admin/scope";
 import type { Router } from "../ai/create-router-key";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { can } from "../permissions";
 import { rolesOf } from "../roles";
 import type { dropSchema } from "./cohorts";
@@ -20,7 +19,7 @@ import { keepKeysWithout } from "./dropped";
 import { pausedInWords, pauseKeys, resumeKeys, workingAmong, type KeyTools } from "./pause-keys";
 import { writeAudit } from "../admin/write-audit";
 
-type Reads = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 type No = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
 export type DropResult = { ok: true; /** Keys that were paused, or that work again. */ keys: number; /** Keys the drop paused that are still paused after undoing it. */ stillPaused: number; /** Keys that stay as they were, because of what else they are. */ kept?: number } | No;
 

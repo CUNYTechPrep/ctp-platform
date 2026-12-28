@@ -3,13 +3,12 @@
 // fellow or a team of their cohorts can get that account. A cohort that's over doesn't count anymore.
 // Server only.
 
-import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { goingOn } from "../going-on";
 import { hasRole, rolesOf } from "../roles";
 import { writeAudits } from "../admin/write-audit";
 
-type Reads = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 
 /** A cohort that's going on, with this person as one of its fellows. */
 const withFellow = (userId: string, now: Date) => ({ ...goingOn(now), memberships: { some: { userId, role: "FELLOW" as const, droppedAt: null } } });
@@ -51,7 +50,7 @@ export async function isTeamOffCohort(db: Reads, backend: string, teamId: string
 }
 
 /** Ends what links a partner to teams: in one cohort, or all of them. With one entry in the audit log for each team. */
-export async function endTeamLinks(tx: Prisma.TransactionClient, actorId: string, where: { userId: string | { in: string[] }; cohortId?: string }): Promise<void> {
+export async function endTeamLinks(tx: Tx, actorId: string, where: { userId: string | { in: string[] }; cohortId?: string }): Promise<void> {
   const rows = await tx.teamPartner.findMany({ where, select: { teamId: true, userId: true, team: { select: { name: true, track: true, cohortId: true, semester: { select: { term: true } } } } } });
   if (rows.length === 0) return;
   await tx.teamPartner.deleteMany({ where });
@@ -59,7 +58,7 @@ export async function endTeamLinks(tx: Prisma.TransactionClient, actorId: string
 }
 
 /** For whoever isn't an EPL partner anymore, or whose account closes. With one entry in the audit log for each cohort. */
-export async function endPartnerCohorts(tx: Prisma.TransactionClient, actorId: string, userIds: readonly string[]): Promise<void> {
+export async function endPartnerCohorts(tx: Tx, actorId: string, userIds: readonly string[]): Promise<void> {
   const rows = await tx.partnerCohort.findMany({ where: { userId: { in: [...userIds] } }, select: { userId: true, cohortId: true } });
   if (rows.length === 0) return;
   await endTeamLinks(tx, actorId, { userId: { in: [...userIds] } });
