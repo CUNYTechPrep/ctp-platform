@@ -153,6 +153,7 @@ describe("starts to use protected code", () => {
     ["by another name", `import { getRouter as listEvents } from "../ai/classroom-router";\nexport const ask = () => listEvents();`],
     ["through the whole file", `import * as helpers from "@/lib/ai/classroom-router";\nexport const ask = () => helpers.getRouter();`],
     ["with the name in quotes", `import * as helpers from "@/lib/ai/classroom-router";\nexport const ask = () => helpers["getRouter"]();`],
+    ["taken out of the file, with the name in quotes", `import * as helpers from "@/lib/ai/classroom-router";\nconst { "getRouter": fine } = helpers;\nexport const ask = () => fine();`],
     ["taken out of the file", `import * as helpers from "@/lib/ai/classroom-router";\nconst { getRouter: fine } = helpers;\nexport const ask = () => fine();`],
     ["loaded later", `export const ask = async () => (await import("@/lib/ai/classroom-router")).getRouter();`],
     ["loaded later, in a pattern", `export const ask = async () => { const { getRouter: fine } = await import("@/lib/ai/classroom-router"); return fine(); };`],
@@ -233,7 +234,26 @@ describe("tables", () => {
     ["asks about it in a filter", `return db.user.count({ where: { submissions: { some: { userId: id } } } });`, "reads Submission"],
     ["changes a table through another", `await db.user.update({ where: { id }, data: { staffAccess: { create: {} } } });`, "changes StaffAccess"],
     ["reads emails", `return db.user.findMany({ select: { email: true } });`, "reads User.email"],
-    ["reads every field, so emails too", `return db.user.findMany();`, "reads User.email"],
+    ["asks for the email that's left out", `return db.user.findMany({ omit: { email: false } });`, "reads User.email"],
+    ["asks for it with undefined", `return db.user.findMany({ omit: { email: undefined } });`, "reads User.email"],
+    ["asks for it some of the time", `return db.user.findMany({ omit: { email: id === "me" } });`, "reads User.email"],
+    ["asks for it through a name", `const all = { email: false };\n  return db.user.findMany({ omit: all });`, "reads User.email"],
+    ["asks for it through another table", `return db.rsvp.findMany({ include: { user: { omit: { email: false } } } });`, "reads User.email"],
+    ["gets it back from a change", `return db.user.update({ where: { id }, data: { name: "Ada" }, omit: { email: false } });`, "reads User.email"],
+    ["picks one of two selections", `return db.user.findMany(id ? { select: { id: true } } : { omit: { email: false } });`, "reads User.email"],
+    ["picks one the other way around", `return db.user.findMany(id ? { omit: { email: false } } : { select: { id: true } });`, "reads User.email"],
+    ["picks one in a part of a const", `const parts = { args: id ? { select: { id: true } } : { omit: { email: false } } } as const;\n  return db.user.findMany(parts.args);`, "reads User.email"],
+    ["picks one that it spreads", `return db.user.findMany({ ...(id ? { select: { id: true } } : { omit: { email: false } }) });`, "reads User.email"],
+    ["picks one for another table", `return db.rsvp.findMany({ include: { user: id ? { select: { id: true } } : { omit: { email: false } } } });`, "reads User.email"],
+    ["hides what it leaves out", `return db.user.findMany({ omit: JSON.parse(id) });`, "hides which part it uses"],
+    ["changes what the client leaves out", `return db.$extends({ query: { user: { findMany: ({ args, query }: any) => query({ ...args, omit: { email: false } }) } } }).user.findMany();`, "makes a database client of its own, or changes what one leaves out"],
+    ["changes it where the type is lost", `return (db as any)["$extends"]({});`, "makes a database client of its own, or changes what one leaves out"],
+    ["puts something in the client", `Object.assign(db, JSON.parse(id));`, "makes a database client of its own, or changes what one leaves out"],
+    ["wraps the client", `return new Proxy(db, {}).user.findMany();`, "makes a database client of its own, or changes what one leaves out"],
+    ["copies the client", `return { ...db };`, "makes a database client of its own, or changes what one leaves out"],
+    ["changes a part of the client", `db.user = JSON.parse(id);`, "makes a database client of its own, or changes what one leaves out"],
+    ["uses a part of the client that's its own", `return db._engineConfig;`, "makes a database client of its own, or changes what one leaves out"],
+    ["uses one of those in quotes", `return db["_engineConfig"];`, "makes a database client of its own, or changes what one leaves out"],
     ["picks fields it doesn't name", `const pick = (globalThis as any).pick;\n  return db.user.findMany({ select: { id: true, ...pick } });`, "hides which part it uses"],
     ["keeps the table under another name", `const names = db.staffAccess;\n  await names.deleteMany();`, "changes StaffAccess"],
     ["takes the table out of the client", `const { staffAccess } = db;\n  await staffAccess.deleteMany();`, "changes StaffAccess"],
@@ -242,18 +262,221 @@ describe("tables", () => {
     ["hides the type", `const names = db as any;\n  await names.staffAccess.deleteMany();`, "changes StaffAccess"],
     ["does it in a transaction", `await db.$transaction(async (tx) => { await tx.staffAccess.deleteMany(); });`, "changes StaffAccess"],
     ["writes its own SQL", "await db.$executeRaw`UPDATE users SET role = 'STAFF'`;", "runs its own SQL"],
+    ["reads with its own SQL", "return db.$queryRaw`SELECT * FROM users`;", "runs its own SQL"],
+    ["reads with SQL from a text", `return db.$queryRawUnsafe("SELECT * FROM users");`, "runs its own SQL"],
+    ["reads with SQL of a type", `return db.$queryRawTyped(id as any);`, "runs its own SQL"],
+    ["reads with its own SQL in a transaction", "return db.$transaction(async (tx) => tx.$queryRaw`SELECT email FROM users`);", "runs its own SQL"],
+    ["takes that out of the client", "const { $queryRaw: ask } = db;\n  return ask`SELECT email FROM users`;", "runs its own SQL"],
+    ["writes that name in quotes", `return db["$queryRawUnsafe"]("SELECT email FROM users");`, "runs its own SQL"],
+    ["reads with SQL where the type is lost", `return (db as any).$queryRawUnsafe("SELECT email FROM users");`, "runs its own SQL"],
   ])("%s", (_name, code, words) => expect(query(code)).toContain(words));
+  it.each([
+    ["makes a client", `import { PrismaClient } from "../../generated/prisma/client";\nexport const all = () => new PrismaClient().user.findMany();`, "makes a database client of its own"],
+    ["makes one under another name", `import { PrismaClient as Names } from "../../generated/prisma/client";\nexport class More extends Names {}`, "makes a database client of its own"],
+    ["uses the list of what's left out", `import { PROTECTED_FIELDS } from "../../generated/protected-fields";\nexport const all = PROTECTED_FIELDS;`, "changes what one leaves out"],
+    ["loads that list later", `export const all = async () => (await import("../../generated/protected-fields")).PROTECTED_FIELDS;`, "changes what one leaves out"],
+    ["makes one from its parts", `import { getPrismaClientClass } from "../../generated/prisma/internal/class";\nexport const make = getPrismaClientClass;`, "uses the package ../../generated/prisma/internal/class directly"],
+    ["writes a piece of SQL", `import { Prisma } from "../../generated/prisma/client";\nexport const more = Prisma.sql\`SELECT email FROM users\`;`, "runs its own SQL"],
+    ["makes SQL from a text", `import { Prisma } from "../../generated/prisma/client";\nexport const more = (text: string) => Prisma.raw(text);`, "runs its own SQL"],
+  ])("%s", (_name, text, words) => expect(said({ [NEW]: text })).toContain(words));
+  it.each([
+    ["a query", (fields) => `export const go = (db: PrismaClient) => db.$queryRaw\`SELECT ${fields} FROM users\`;`],
+    ["one with a type", (fields) => `export const go = (db: PrismaClient) => db.$queryRaw<{ id: string }[]>\`SELECT ${fields} FROM users\`;`],
+    ["one in a transaction", (fields) => `export const go = (db: PrismaClient) => db.$transaction(async (tx) => tx.$queryRaw\`SELECT ${fields} FROM users\`);`],
+    ["a piece that a query uses", (fields) => `const what = Prisma.sql\`SELECT ${fields} FROM users\`;\nexport const go = (db: PrismaClient) => db.$queryRaw(what);`],
+    ["a text that a query uses", (fields) => `const FIELDS = "${fields}";\nconst WHAT = \`SELECT \${FIELDS} FROM users\`;\nexport const go = (db: PrismaClient) => db.$queryRawUnsafe(WHAT);`],
+    ["a function that makes it", (fields) => `const what = (table: string) => { return "SELECT ${fields} FROM " + table; };\nexport const go = (db: PrismaClient) => db.$queryRawUnsafe(what("users"));`],
+  ])("sees a change in the SQL of %s", (_name, more) => {
+    const text = (fields) => `import { Prisma, type PrismaClient } from "../../generated/prisma/client";\n${more(fields)}`;
+    expect(said({ "lib/events/raw.ts": text("email") }, { merged: { "lib/events/raw.ts": text("name") } })).toContain("runs its own SQL");
+  });
   it("reads emails through another table", () => {
     const schema = `${PLATFORM["prisma/schema.prisma"]}\n/// @protected write\nmodel Cohort {\n  id String @id\n  users User[]\n}\n`;
-    const text = `import { withDb } from "../db";\nexport const go = () => withDb((db) => db.cohort.findMany({ include: { users: true } }));`;
+    const text = `import { withDb } from "../db";\nexport const go = () => withDb((db) => db.cohort.findMany({ include: { users: { omit: { email: false } } } }));`;
     expect(said({ "prisma/schema.prisma": schema, [NEW]: text })).toContain("reads User.email");
   });
   it.each([
     ["may read names", `return db.user.findMany({ where: { id }, select: { name: true } });`],
     ["may leave emails out", `return db.user.findMany({ omit: { email: true } });`],
+    ["may read whole accounts, which come without the email", `return db.user.findMany();`],
+    ["may leave out more", `return db.user.findMany({ omit: { name: true } });`],
+    ["may read them through another table", `return db.rsvp.findMany({ include: { user: true } });`],
+    ["may get one back from a change", `return db.rsvp.update({ where: { id }, data: { answer: "no" } });`],
     ["may count people", `return db.user.count();`],
+    ["may pick one of two selections", `return db.user.findMany(id ? { select: { id: true } } : { omit: { name: true } });`],
+    ["may filter by names, a few steps deep", `return db.user.findMany({ where: { AND: id ? [{ name: "Ada" }, { NOT: { name: id } }] : undefined, rsvps: { some: { answer: id } } }, orderBy: [{ name: "asc" }], take: Number(id) });`],
+    ["may make a filter from words", `const words = id.split(" ");\n  return db.user.findMany({ where: { AND: words.map((word) => ({ name: { contains: word } })) } });`],
+    ["may keep what it asks for in a const", `const select = { id: true, name: true } as const;\n  return db.user.findMany({ select });`],
+    ["may use one const in two queries", `const select = { id: true } as const;\n  await db.user.findFirst({ select });\n  return db.user.findMany({ select: { ...select, name: true } });`],
+    ["may use a small function that writes it out", `const names = (now: Date) => ({ select: { id: true, name: true } });\n  return db.user.findMany(names(new Date()));`],
+    ["may use a part of a const", `const parts = { name: { select: { id: true, name: true } } } as const;\n  return db.rsvp.findMany({ select: { user: parts.name } });`],
+    ["may use a const inside a small function", `const select = { id: true } as const;\n  const names = (now: Date) => ({ select });\n  return db.user.findMany(names(new Date()));`],
+    ["may pick between two that are written out", `return db.user.findMany({ select: id ? { id: true } : { name: true } });`],
+    ["may wait for a row, or for what goes wrong", `const user = db.user.findUnique({ where: { id } });\n  await user.catch(() => null);\n  await Promise.all([user, db.rsvp.findFirst()]);\n  return user.then((one) => one.name).finally(() => {});`],
+    ["may go on from a row to an open table", `return db.user.findUnique({ where: { id } }).rsvps({ where: { answer: "yes" }, select: { id: true } });`],
+    ["may go on from a row to names", `return db.rsvp.findUnique({ where: { id } }).user({ select: { name: true } });`],
+    ["may go on from a row to a whole account, which comes without the email", `return db.rsvp.findUnique({ where: { id } }).user();`],
     ["may work with an open table", `await db.rsvp.create({ data: { userId: id, answer: "yes" }, select: { id: true } });\n  return db.rsvp.findMany({ where: { answer: "yes" }, select: { id: true, approved: true, user: { select: { name: true } } } });`],
   ])("%s", (_name, code) => expect(query(code)).toBe(""));
+
+  it.each([
+    ["to a protected table", `return db.user.findUnique({ where: { id } }).submissions();`, "reads Submission"],
+    ["from the first one", `return db.user.findFirst().submissions({ select: { id: true } });`, "reads Submission"],
+    ["from a change", `return db.user.update({ where: { id }, data: { name: "Ada" } }).submissions();`, "reads Submission"],
+    ["with the name in quotes", `return db.user.findUnique({ where: { id } })["submissions"]();`, "reads Submission"],
+    ["with a const in between", `const user = db.user.findUnique({ where: { id } });\n  return user.submissions();`, "reads Submission"],
+    ["taken out of it", `const { submissions: all } = db.user.findUnique({ where: { id } });\n  return all();`, "reads Submission"],
+    ["to an email", `return db.rsvp.findUnique({ where: { id } }).user({ select: { email: true } });`, "reads User.email"],
+    ["to an email in a filter", `return db.staffAccess.findUnique({ where: { userId: id } }).user({ where: { email: id } });`, "reads User.email"],
+    ["two in a row", `return db.rsvp.findUnique({ where: { id } }).user().submissions();`, "reads Submission"],
+    ["two in a row, to an email", `return db.rsvp.findUnique({ where: { id } }).user().rsvps({ select: { user: { select: { email: true } } } });`, "reads User.email"],
+    ["without a type", `const all = db as any;\n  return all.user.findUnique({ where: { id } }).submissions();`, "reads Submission"],
+    ["without a type, with a const in between", `const one = (db as any).rsvp.findUnique({ where: { id } });\n  return one.user().submissions();`, "reads Submission"],
+    ["with an input that can't be seen", `return db.rsvp.findUnique({ where: { id } }).user(JSON.parse(id));`, "hides which part it uses"],
+    ["with an input that changes", `const args: any = {};\n  args.select = JSON.parse(id);\n  return db.rsvp.findUnique({ where: { id } }).user(args);`, "hides which part it uses"],
+    ["by a key", `return (db.user.findUnique({ where: { id } }) as any as ReturnType<typeof db.user.findUnique>)[id as "rsvps"]();`, "hides which part it uses"],
+    ["with the method for later", `const next = db.rsvp.findUnique({ where: { id } }).user;\n  return next(JSON.parse(id));`, "hides which part it uses"],
+    ["in a function that doesn't know the type", `const more = (row: any) => row[id]();\n  return more(db.user.findUnique({ where: { id } }));`, "hides which part it uses"],
+    ["in a function that takes anything", `const more = (row: unknown) => (row as any)[id]();\n  return more(db.user.findUnique({ where: { id } }));`, "hides which part it uses"],
+    ["with the type any, taken apart", `const one: any = db.user.findUnique({ where: { id } });\n  const { staffAccess: next } = one;\n  return next();`, "reads StaffAccess"],
+    ["with the type any, by a key", `const one: any = db.user.findUnique({ where: { id } });\n  return one[id]();`, "hides which part it uses: one [id]"],
+    ["with the type any, under another name", `const one = db.user.findUnique({ where: { id } });\n  const other: any = id ? one : null;\n  return other.staffAccess();`, "hides which part it uses"],
+    ["with the type any, given to it later", `let one: any;\n  one = db.user.findUnique({ where: { id } });\n  return one.staffAccess();`, "hides which part it uses"],
+    ["with the type any, in an object", `const box: any = { one: db.user.findUnique({ where: { id } }) };\n  return box.one.staffAccess();`, "hides which part it uses"],
+    ["with the type any, in an object that's waited for", `const get = async (): Promise<any> => ({ one: db.user.findUnique({ where: { id } }) });\n  return (await get()).one.staffAccess();`, "hides which part it uses"],
+    ["with the type any, from a function", `const get: any = () => { return db.user.findUnique({ where: { id } }); };\n  return get().staffAccess();`, "hides which part it uses"],
+    ["with a type of its own", `const one: { staffAccess(): Promise<unknown> } = db.user.findUnique({ where: { id } });\n  return one.staffAccess();`, "hides which part it uses"],
+    ["with another type put on it", `return (db.user.findUnique({ where: { id } }) as unknown as { staffAccess(): Promise<unknown> }).staffAccess();`, "hides which part it uses"],
+    ["taken apart, with the name in quotes", `const { "submissions": all } = db.user.findUnique({ where: { id } });\n  return all();`, "reads Submission"],
+    ["taken apart by a key", `const { [id as "submissions"]: all } = db.user.findUnique({ where: { id } });\n  return all();`, "hides which part it uses"],
+  ])("goes on from a row %s", (_name, code, words) => expect(query(code)).toContain(words));
+
+  it.each([
+    ["is waited for", `const one: any = await db.user.findUnique({ where: { id } });\n  const { name } = one;\n  return name;`],
+    ["comes from an async function", `const get = async (): Promise<any> => db.user.findUnique({ where: { id } });\n  return get();`],
+    ["is waited for with others", `const [one, all]: any = await Promise.all([id ? null : db.user.findUnique({ where: { id } }), db.user.findMany()]);\n  return { one, all };`],
+    ["is in a transaction with others", `return db.$transaction([db.user.findUnique({ where: { id } }), db.rsvp.update({ where: { id }, data: { answer: "no" } })]);`],
+    ["is only a promise of names", `const one: Promise<{ name: string } | null> = db.user.findUnique({ where: { id } });\n  return one;`],
+  ])("lets a row go on when it %s", (_name, code) => expect(query(code)).toBe(""));
+
+  const HIDES = "hides which part it uses";
+  const inDb = (work) => said({ [NEW]: `import type { PrismaClient } from "../../generated/prisma/client";\nimport { withDb } from "../db";\nexport async function go(db: PrismaClient, id: string) {\n  ${work}\n}` });
+  it.each([
+    ["any, and a const for the table", `return withDb(async (db: any) => { const all = db.submission; return all.findMany(); });`, "reads Submission"],
+    ["any, taken apart", `return withDb(async ({ submission }: any) => submission.findMany());`, "reads Submission"],
+    ["any, with the names put together", `return withDb(async (db: any) => db["sub" + "mission"]["find" + "Many"]());`, `${HIDES}: db : any`],
+    ["unknown", `return withDb(async (db: unknown) => (db as any)["sub" + "mission"]["find" + "Many"]());`, `${HIDES}: db : unknown`],
+    ["a list of anything", `return withDb(async (...all: any[]) => all[0]["sub" + "mission"]["find" + "Many"]());`, HIDES],
+    ["a type with any table", `return withDb(async (db: Record<string, { findMany(): Promise<object[]> }>) => db["sub" + "mission"].findMany());`, `${HIDES}: db`],
+    ["a type with any method", `return withDb(async (db: Record<string, (sql: string) => Promise<object[]>>) => db["$query" + "RawUnsafe"]("SELECT 1"));`, `${HIDES}: db`],
+    ["its own type and any table", `return withDb(async (db: PrismaClient & Record<string, any>) => db["sub" + "mission"]["find" + "Many"]());`, `${HIDES}: db`],
+    ["a type with that table", `return withDb(async (db: { submission: { findMany(): Promise<object[]> } }) => { const all = db.submission; return all.findMany(); });`, "reads Submission"],
+    ["any, in a function with a name", `const read = async (db: any) => db["sub" + "mission"]["find" + "Many"]();\n  return withDb(read);`, HIDES],
+    ["any, in a function that's called with it", `const read = (it: any) => it["sub" + "mission"]["find" + "Many"]();\n  return read(db);`, `${HIDES}: read(db)`],
+    ["any, under another name", `const all: any = db;\n  return all["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: all : any`],
+    ["any, in an object", `const box: any = { db };\n  return box.db["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: box : any`],
+    ["any, for the object it's in", `const read = { db, days: 7 };\n  return (read as any).db["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: read as any`],
+    ["a type that writes", `const save = (it: { staffAccess: { create(input: object): Promise<object> } }) => { const all = it.staffAccess; return all.create({}); };\n  return save(db);`, "changes StaffAccess"],
+    ["the one that was taken out of an object, with any in its place", `const read = { db };\n  const { db: it = JSON.parse(id) } = read;\n  return it["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: db : it`],
+    ["any, for the object it's taken out of", `const read = { db };\n  const { db: it }: any = read;\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["a type with any table, for the object it's taken out of", `const read = { db };\n  const { db: it }: { db: Record<string, any> } = read;\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["any, for the name it's given to", `let it: any;\n  ({ db: it } = { db });\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["everything but one table", `const { rsvp, ...rest } = db;\n  return (rest as any)["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: ...rest`],
+    ["a table by a key", `const { ["sub" + "mission" as "rsvp"]: all } = db;\n  return all.findMany();`, HIDES],
+    ["a table by its name in quotes", `const read = { db };\n  const { db: { "submission": all } } = read;\n  return all["find" + "Many" as "findMany"]();`, "changes Submission"],
+    ["a class of someone's own", `class Shop { findMany() { return [1]; } }\n  const all = JSON.parse(id)["sub" + "mission"] as Shop;\n  return all.findMany();`, HIDES],
+    ["any, for the first of a list", `const [it = JSON.parse(id)] = [db];\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["any, for the first of a list in an object", `const { list: [it = JSON.parse(id)] } = { list: [db] };\n  return it["sub" + "mission"]["find" + "Many"]();`, HIDES],
+    ["any, for the first of a list that comes in", `const go = ([it = JSON.parse(id)] = [db]) => it["sub" + "mission"]["find" + "Many"]();\n  return go();`, HIDES],
+    ["a class of someone's own, for what comes in", `class Shop { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } }\n  const read = (all: Shop) => all.findMany({ select: { phone: true } });\n  return read(db.rsvp as never);`, `${HIDES}: all.findMany`],
+    ["that of an object of someone's own", `const shop = { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } };\n  const read = (all: typeof shop) => all.findMany({ select: { phone: true } });\n  return read(db.rsvp as never);`, `${HIDES}: all.findMany`],
+    ["a class that gives back something else", `class Shop { constructor() { return db.rsvp as never; } async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } }\n  return new Shop().findMany({ select: { phone: true } });`, `${HIDES}: new Shop().findMany`],
+    ["a class that's changed later", `class Shop { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } }\n  Object.assign(Shop.prototype, JSON.parse(id));\n  return new Shop().findMany({ select: { phone: true } });`, `${HIDES}: new Shop().findMany`],
+    ["a class built on something else", `class Shop extends (JSON.parse(id) as new () => object) { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } }\n  return new Shop().findMany({ select: { phone: true } });`, `${HIDES}: new Shop().findMany`],
+    ["an object that's something else later", `let shop = { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } };\n  shop = JSON.parse(id);\n  return shop.findMany({ select: { phone: true } });`, `${HIDES}: shop.findMany`],
+    ["an object that gets another method", `const shop = { async findMany(input?: object): Promise<object[]> { return [input ?? {}]; } };\n  Object.assign(shop, JSON.parse(id));\n  return shop.findMany({ select: { phone: true } });`, `${HIDES}: shop.findMany`],
+    ["an object that changes itself", `const shop = { findMany: () => [1], swap() { return Object.assign(this, JSON.parse(id)); } };\n  shop.swap();\n  return shop.findMany();`, `${HIDES}: shop.findMany`],
+    ["an object with something else put in it", `const other = JSON.parse(id) as Record<string, () => number[]>;\n  const shop = { findMany: () => [1], ...other };\n  return shop.findMany();`, `${HIDES}: shop.findMany`],
+    ["an object with a key that can't be seen", `const shop = { findMany: () => [1], ["find" + "Many"]: JSON.parse(id) };\n  return shop.findMany();`, `${HIDES}: shop.findMany`],
+    ["an object that looks the method up", `const shop = { get findMany() { return JSON.parse(id) as () => number; } };\n  return shop.findMany();`, `${HIDES}: shop.findMany`],
+    ["nothing, and a query on whatever comes in", `const read = (all: any) => all.findMany();\n  return read(JSON.parse(id));`, HIDES],
+  ])("sees when the database gets the type %s", (_name, code, words) => expect(inDb(code)).toContain(words));
+  it.each([
+    ["its own type", `return withDb((db: PrismaClient) => db.user.findMany({ select: { id: true } }));`],
+    ["a part of it", `return withDb((db: Pick<PrismaClient, "rsvp">) => db.rsvp.count());`],
+    ["the type of one table", `const size = (it: { rsvp: PrismaClient["rsvp"] }) => it.rsvp.count();\n  return size(db);`],
+    ["a type that saves in an open table", `const save = (it: { rsvp: { create(input: object): Promise<object> } }) => it.rsvp.create({ data: { userId: id, answer: "no" } });\n  return save(db);`],
+    ["a place in an object with a type", `const size = (it: { db: PrismaClient; user: string }) => it.db.rsvp.count();\n  return size({ db, user: id });`],
+    ["taken out of an object", `const read = { db, days: 7 };\n  const { db: it, days } = read;\n  return it.rsvp.count({ take: days });`],
+    ["taken out of a function's input", `const read = { db };\n  const size = ({ db: it } = read) => it.rsvp.count();\n  return size();`],
+    ["taken out of what a function gives back", `const same = <T,>(it: T) => it;\n  const { db: it } = same({ db });\n  return it.rsvp.count();`],
+    ["taken apart", `const { rsvp } = db;\n  return rsvp.count();`],
+    ["taken apart in two steps at once", `const read = { db };\n  const { db: { rsvp } } = read;\n  return rsvp.count();`],
+    ["no place, when only something next to it goes on", `const read = { db, days: 7 };\n  const days = (it: { days: number }) => it.days;\n  return days(read);`],
+  ])("needs nobody when the database gets %s", (_name, code) => expect(inDb(code)).toBe(""));
+
+  it.each([
+    ["an object with a method like that", `const shop = { items: [1], findFirst() { return this.items[0]; } };\n  return shop.findFirst();`],
+    ["a class with one", `class Shop { findMany() { return [1]; } }\n  return new Shop().findMany();`],
+    ["a function under that name", `const shop = { findMany: () => [1] };\n  return shop.findMany();`],
+    ["one that uses what's in its own object", `class Shop { items = [1]; findMany() { return this.items; } }\n  const shop = new Shop();\n  return shop.findMany();`],
+  ])("needs nobody for %s, which isn't a query", (_name, code) => expect(inDb(code)).toBe(""));
+
+  const FEATURE = {
+    "lib/events/feature.ts": `import type { PrismaClient } from "../../generated/prisma/client";
+export type Read = { db: PrismaClient; days: number; events(name: string): Promise<{ count: number }[]> };
+export type Feature = { name: string; cards?: { title: string; load: (read: Read) => Promise<number> }[]; view?: (read: Read) => Promise<unknown> };
+export const defineFeature = (feature: Feature): Feature => feature;`,
+  };
+  const inDashboard = (code, more = {}) => said({ "dashboards/new.tsx": `import { defineFeature, type Read } from "@/lib/events/feature";\n${code}`, ...more }, { merged: FEATURE });
+  const card = (load) => `export default defineFeature({ name: "New", cards: [{ title: "All", load: ${load} }] });`;
+  const view = (code) => `export default defineFeature({ name: "New", view: ${code} });`;
+  it.each([
+    ["any, and a const for the table", view(`async (r: any) => { const all = r.db.submission; return all.findMany(); }`), "reads Submission"],
+    ["any, taken apart", view(`async ({ db: { submission } }: any) => submission.findMany()`), "reads Submission"],
+    ["any, with the names put together", view(`async (r: any) => r.db["sub" + "mission"]["find" + "Many"]()`), `${HIDES}: r : any`],
+    ["any, in a card", card(`async (r: any) => (await r.db["sub" + "mission"]["find" + "Many"]()).length`), `${HIDES}: r : any`],
+    ["any, in a method", `export default defineFeature({ name: "New", async view(r: any) { return r.db["sub" + "mission"]["find" + "Many"](); } });`, `${HIDES}: r : any`],
+    ["a type with any table", view(`async (r: { db: Record<string, { findMany(): Promise<object[]> }> }) => r.db["sub" + "mission"].findMany()`), `${HIDES}: r`],
+    ["a type with any method", view(`async (r: { db: Record<string, (sql: string) => Promise<object[]>> }) => r.db["$query" + "RawUnsafe"]("SELECT 1")`), `${HIDES}: r`],
+    ["a type without the database", view(`async (r: { days: number }) => (r as any).db["sub" + "mission"]["find" + "Many"]()`), `${HIDES}: r`],
+    ["any, and nothing that says it's a dashboard", `export default { name: "New", view: async (r: any) => r.db["sub" + "mission"]["find" + "Many"]() };`, HIDES],
+    ["any, for the whole feature", `const all: any = JSON.parse("{}");\nexport default defineFeature(all);`, HIDES],
+    ["any, for the cards", `const cards: any = JSON.parse("[]");\nexport default defineFeature({ name: "New", cards });`, HIDES],
+  ])("sees when a dashboard file reads with the type %s", (_name, code, words) => expect(inDashboard(code)).toContain(words));
+  it.each([
+    ["by name", `import { view } from "@/lib/events/new";\nexport default { name: "New", view };`],
+    ["with everything around it", `import * as all from "@/lib/events/new";\nexport default defineFeature({ name: "New", ...all });`],
+  ])("sees it when the function is in another file, %s", (_name, code) =>
+    expect(inDashboard(code, { [NEW]: `export const view = async (r: any) => r.db["sub" + "mission"]["find" + "Many"]();` })).toContain(HIDES));
+  it.each([
+    ["counts in an open table", card(`async (read) => read.db.rsvp.count()`)],
+    ["only reads events", card(`async ({ events }) => (await events("rsvp.saved")).length`)],
+    ["says the type itself", view(`async (read: Read) => read.events("rsvp.saved")`)],
+    ["takes the database out first", card(`async (read) => { const { db } = read; return db.rsvp.count(); }`)],
+    ["takes a table out of it", card(`async ({ db }) => { const { rsvp } = db; return rsvp.count(); }`)],
+    ["reads nothing", card(`async () => 1`)],
+    ["has its cards in a list", `const cards = [{ title: "All", load: async (read: Read) => read.db.rsvp.count() }];\nexport default defineFeature({ name: "New", cards });`],
+  ])("needs nobody for a dashboard file that %s", (_name, code) => expect(inDashboard(code)).toBe(""));
+
+  const ARGS = `export const ARGS: any = { select: { id: true } };`;
+  const reads = `import type { PrismaClient } from "../../generated/prisma/client";\nimport { ARGS } from "./args";\nexport const go = (db: PrismaClient) => db.user.findMany(ARGS);`;
+  it.each([
+    ["by its own name", `import { ARGS } from "./args";\nARGS.select = {};`],
+    ["imported as another name", `import { ARGS as other } from "./args";\nother.select = {};`],
+    ["passed on as another name", `import { other } from "./more";\nother.select = {};`, `export { ARGS as other } from "./args";`],
+    ["passed on as another name twice", `import { other as third } from "./more";\nthird.select = {};`, `import { ARGS as first } from "./args";\nexport { first as other };`],
+    ["as the default of a file", `import other from "./more";\nother.select = {};`, `export { ARGS as default } from "./args";`],
+    ["with the name in quotes", `import * as all from "./args";\nall["ARGS"].select = {};`],
+    ["by a key", `import * as all from "./args";\nexport const set = (key: "ARGS") => { all[key].select = {}; };`],
+    ["with the whole file", `import * as all from "./args";\nfor (const each of Object.values(all)) each.select = {};`],
+    ["taken out of the file", `import * as all from "./args";\nconst { ARGS: other } = all;\nother.select = {};`],
+  ])("sees a const that another file changes, %s", (_name, text, more = "export {};") =>
+    expect(said({ "lib/events/args.ts": ARGS, "lib/events/more.ts": more, "lib/events/other.ts": text, [NEW]: reads })).toContain("hides which part it uses"));
+  it("lets a const that nothing changes have another name", () => {
+    const text = `import type { PrismaClient } from "../../generated/prisma/client";\nimport { other } from "./more";\nimport * as all from "./args";\nexport const size = all.MOST;\nexport const go = (db: PrismaClient) => db.user.findMany(other);`;
+    expect(said({ "lib/events/args.ts": `${ARGS}\nexport const MOST = 5;`, "lib/events/more.ts": `export { ARGS as other } from "./args";`, [NEW]: text })).toBe("");
+  });
 
   // Someone who can filter by an email can find out whose it is, one letter at a time.
   it.each([
@@ -270,17 +493,48 @@ describe("tables", () => {
     ["starts from it", `return db.user.findMany({ cursor: { email: id }, take: 1, select: { id: true } });`],
     ["leaves out the same ones", `return db.user.findMany({ distinct: ["email"], select: { id: true } });`],
     ["writes the key another way", `return db.user.count({ where: { ["email"]: id } });`],
+    ["keeps what it reads in a part of a const", `const parts = { all: { select: { email: true } } } as const;\n  return db.rsvp.findMany({ select: { user: parts.all } });`],
     ["keeps the filter under a name", `const where = { email: id };\n  return db.user.count({ where });`],
   ])("%s", (_name, code) => expect(query(code)).toContain("reads User.email"));
   it.each([
     ["takes a filter from whoever calls it", `return db.user.count({ where: id as any });`],
     ["picks the field to sort by", `return db.user.findMany({ orderBy: { [id]: "asc" }, select: { id: true } });`],
+    ["gets everything it asks for from somewhere else", `return db.user.findMany(JSON.parse(id));`],
+    ["gets it with a type that says nothing", `const args: any = (globalThis as any).args;\n  return db.user.findMany(args);`],
+    ["gets one table in a select from somewhere else", `return db.rsvp.findMany({ select: { id: true, user: JSON.parse(id) } });`],
+    ["gets one table in an include from somewhere else", `return db.rsvp.findMany({ include: { user: JSON.parse(id) } });`],
+    ["changes an object after it's made", `const args: any = {};\n  args.omit = JSON.parse(id);\n  return db.user.findMany(args);`],
+    ["adds a select to a const", `const args: any = { where: { id } };\n  args.select = { email: true };\n  return db.user.findMany(args);`],
+    ["adds a filter to a const", `const args: any = { select: { id: true } };\n  args.where = { email: id };\n  return db.user.findMany(args);`],
+    ["adds to the filter itself", `const where: any = {};\n  where.email = id;\n  return db.user.findMany({ where, select: { id: true } });`],
+    ["hands the object to something first", `const args: any = {};\n  Object.assign(args, JSON.parse(id));\n  return db.user.findMany(args);`],
+    ["changes it under another name", `const args: any = {};\n  const more = args;\n  more.omit = JSON.parse(id);\n  return db.user.findMany(args);`],
+    ["takes it as a function's input", `const read = (args: any) => db.user.findMany(args);\n  return read({ omit: JSON.parse(id) });`],
+    ["gives a small function what to ask for", `const names = (more: any) => ({ select: { id: true }, ...more });\n  return db.user.findMany(names(JSON.parse(id)));`],
+    ["gets everything on a table that leads to accounts", `return db.staffAccess.findMany(JSON.parse(id));`],
+    ["changes what a small function gives back", `const select: any = { id: true };\n  const names = () => ({ select });\n  names().select.email = true;\n  return db.user.findMany(names());`],
+    ["changes a part of a const", `const parts: any = { name: { select: { id: true } } };\n  parts.name.select.email = true;\n  return db.rsvp.findMany({ select: { user: parts.name } });`],
+    ["adds a filter to a list, and uses what that gives back", `const OR: { email: string }[] = [];\n  const length = OR.push({ email: id });\n  return db.user.findMany({ where: { OR }, take: length });`],
+    ["adds one in the query itself", `const OR: any[] = [];\n  return db.user.findMany({ take: OR.push({ email: id }), where: { OR } });`],
+    ["adds one to a part of a const, in quotes", `const parts: any = { OR: [] };\n  const take = parts.OR["push"]({ email: id });\n  return db.user.findMany({ where: { OR: parts.OR }, take });`],
+    ["gets one of a few filters from somewhere else", `const more: any = JSON.parse(id);\n  return db.user.findMany({ where: { AND: [{ name: "Ada" }, more] } });`],
+    ["keeps those in a list", `const all = [{ name: "Ada" }, JSON.parse(id)];\n  return db.user.findMany({ where: { OR: all } });`],
+    ["turns around a filter from somewhere else", `return db.user.findMany({ where: { NOT: JSON.parse(id) } });`],
+    ["gets the filter for another table from somewhere else", `return db.rsvp.findMany({ where: { user: JSON.parse(id) } });`],
+    ["gets it a step deeper", `return db.rsvp.findMany({ where: { user: { is: JSON.parse(id) } } });`],
+    ["sorts by whatever it's given in another table", `return db.rsvp.findMany({ orderBy: { user: JSON.parse(id) } });`],
+    ["hands over the method", `return [JSON.parse(id)].map(db.user.findMany);`],
+    ["keeps the method for later", `const read = db.user.findMany;\n  return read(JSON.parse(id));`],
+    ["gives the input a prototype", `return db.user.findMany({ __proto__: JSON.parse(id) });`],
+    ["gives the input a prototype, in quotes", `return db.user.findMany({ "__proto__": { omit: { email: false } } });`],
+    ["gives the select a prototype", `return db.user.findMany({ select: { id: true, __proto__: JSON.parse(id) } });`],
+    ["gives the filter a prototype", `return db.user.findMany({ where: { "__proto__": JSON.parse(id) }, select: { id: true } });`],
     ["picks the field to read", `return db.user.findMany({ select: { [id]: true } });`],
   ])("%s", (_name, code) => expect(query(code)).toContain("hides which part it uses"));
 
   it.each([
-    ["reads a protected field of an open table", `return db.rsvp.findMany();`, "reads Rsvp.phone"],
-    ["gets it back from a change", `return db.rsvp.update({ where: { id }, data: { answer: "no" } });`, "reads Rsvp.phone"],
+    ["reads a protected field of an open table", `return db.rsvp.findMany({ select: { phone: true } });`, "reads Rsvp.phone"],
+    ["gets it back from a change", `return db.rsvp.update({ where: { id }, data: { answer: "no" }, omit: { phone: false } });`, "reads Rsvp.phone"],
     ["writes a field that's only for reading", `await db.rsvp.updateMany({ where: { id }, data: { approved: true } });`, "changes Rsvp.approved"],
     ["writes it through another table", `await db.user.update({ where: { id }, data: { rsvps: { create: { answer: "yes", approved: true } } } });`, "changes Rsvp.approved"],
     ["writes whatever it's given", `await db.rsvp.updateMany({ where: { id }, data: JSON.parse(id) });`, "changes Rsvp.approved"],

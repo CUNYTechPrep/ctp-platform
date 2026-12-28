@@ -1,12 +1,12 @@
 // Database lookups for sign-in. Every function takes the per-request Prisma
 // client from withDb(); nothing here caches a client.
 
-import type { PrismaClient } from "../../generated/prisma/client";
 import { GRANT, SENDER, senderMayGive } from "../admin/scope";
+import type { Db } from "../db";
 import type { Role } from "../roles";
 import type { UserStatus } from "./policy";
 
-export type Db = PrismaClient;
+export type { Db, Tx } from "../db";
 
 export type UserRow = {
   id: string;

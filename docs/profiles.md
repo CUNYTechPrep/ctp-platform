@@ -79,7 +79,7 @@ same user's profile are resolved by the unique constraint: the loser reads the w
 
 Avatar, name ("New member" when there is none), role badge, headline, pronouns and location, bio, skills, links,
 cohort and organization memberships, and the badges the owner shows. Anyone with the link can open a PUBLIC profile.
-No signed-out page links to one, and search engines are asked not to list them ([deploys.md](deploys.md#search-engines-and-ai-crawlers)).
+The public page of a team's project links to the ones of its people who picked PUBLIC ([teams.md](teams.md#the-public-page-of-a-project)). No other signed-out page links to one, and search engines are asked not to list them ([deploys.md](deploys.md#search-engines-and-ai-crawlers)).
 
 - **Only what other people can see is loaded**, for the owner too. A new private thing goes on the dashboard.
 - The owner sees the same page, plus a line that says who can see it, and links to the dashboard and the editor.
@@ -95,7 +95,7 @@ Everything private to the person who's signed in. There's no id in the address, 
 | `/me/homework` | What's still to do, and what they turned in | A fellow, also one who was dropped |
 | `/me/ai-help` | What they used of Claude's help and what's left | A fellow in a section |
 | `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |
-| `/me/badges` | The switches for which badges the profile shows | Whoever has one |
+| `/me/advancement` | Their level, their weeks as counts, kudos, their entries, and the switches for which badges the profile shows. Not only theirs: [who sees it](homework.md#the-advancement-page) | Whoever has a badge or is a fellow |
 
 - `lib/dashboard/pages.ts` decides who has which page. The menu and each page ask it, and a page they don't have sends them to `/me`.
 - A page loads only what it shows, through `app/me/open-page.ts`. A team adds its page there.

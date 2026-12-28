@@ -2,16 +2,15 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
 import { readCodeUse } from "../../lib/ai/classroom-router-usage";
 import { createRouterKey, routerWith } from "../../lib/ai/create-router-key";
 import { createOwnKey } from "../../lib/ai/own-keys";
-import { createAdapter } from "../../lib/db";
+import { createNodeClient } from "../../lib/db-node";
 import { practiceSettings } from "../local/practice.mjs";
 import { PRACTICE_KEY } from "./practice-keys.mjs";
 import { startPracticeRouter } from "./stand-in-router.mjs";
 
-const db = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL) });
+const db = createNodeClient(process.env.DATABASE_URL);
 const RUN = `practice-${randomUUID().slice(0, 8)}`;
 let router, settings, cohortId, teamId;
 

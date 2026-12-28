@@ -8,9 +8,8 @@ import { EVERY_STAFF_ACCESS, type StaffRole } from "../permissions";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { Role } from "../../generated/prisma-node/enums";
-import { createAdapter } from "../db";
 import { MailerError, type MailMessage, type Mailer } from "../email";
 import { readSignInLink, verifyRequest } from "./sign-in-link";
 import { type AuthConfig } from "./config";
@@ -27,8 +26,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the sign-in int
 const BASE = "http://localhost:8787";
 const RUN = randomUUID().slice(0, 8);
 const DOMAIN = "ctp-test.example";
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 
 const config: AuthConfig = {
   secret: "test-secret-for-sign-in-integration-tests-0123456789",
@@ -105,6 +104,7 @@ async function grant(userId: string, method: "github" | "magic-link", runDeps: H
 
 async function newUser(name: string, role: Role | null, extra: { githubLogin?: string; status?: "ACTIVE" | "SUSPENDED"; emailVerified?: boolean } = {}) {
   return db.user.create({
+    omit: { email: false },
     data: {
       name,
       email: email(name),

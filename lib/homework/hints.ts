@@ -2,7 +2,7 @@
 
 import type { AskRouter } from "../ai/classroom-router";
 import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import type { Diagram } from "./diagram";
 import { canStillChange, openTo } from "./fellow";
@@ -43,7 +43,7 @@ export const hintsOfToday = (userId: string, now: Date) => ({ submission: { user
 const hintsSince = (db: Pick<Db, "hint">, userId: string, now: Date) => db.hint.count({ where: hintsOfToday(userId, now) });
 
 /** Two requests from the same fellow wait for each other until the transaction ends. */
-export const lockFellow = (tx: Pick<Prisma.TransactionClient, "$executeRaw">, userId: string) => tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+export const lockFellow = (tx: Pick<Tx, "$executeRaw">, userId: string) => tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
 
 const givenSelect = { id: true, tier: true, text: true, source: true, tokensIn: true, tokensOut: true, tokensCached: true, tokensStored: true } as const satisfies Prisma.HintSelect;
 type SavedHint = Prisma.HintGetPayload<{ select: typeof givenSelect }>;

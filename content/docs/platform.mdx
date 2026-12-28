@@ -1,0 +1,39 @@
+---
+title: The platform dashboard
+description: What's failing, what's slow and what's being used on this platform. Every fellow can look, because any of you can help fix it.
+for: homework
+---
+
+Open [the platform dashboard](/platform). It's on your own dashboard too. TAs and instructors who have a section now can open it as well.
+
+It only has counts. It never shows a name, an email, or what one person did.
+
+## What's on it
+
+- **What's failing:** how many requests got an error, on which pages, and which problems were logged.
+- **What's slow:** the pages and changes that take the longest. 19 of 20 were faster than the time next to them.
+- **What's being used:** the pages that get opened most, and what people did, like saving a profile.
+
+Below that are the cards of each feature. When a feature has a page of its own, it's in the menu too.
+
+Pick 7 or 30 days at the top. **Problems in the log** is always about the last seven days.
+
+## When a card has no numbers
+
+- **Nothing failed** and **No problems** are good news.
+- **Not enough requests yet** means that no page was opened ten times or more. With fewer, one slow visit would look like a slow page.
+- **Cloudflare didn't answer** or **This took too long to load:** try again later. The other cards still work.
+- **Not connected to Cloudflare here:** this site doesn't have its settings for it yet. Tell CTP staff.
+- **Sample data** is made up. You only see that on your own computer, where nothing is counted.
+
+## When something is failing
+
+1. Look at **Where it failed**. The address tells you which feature it is.
+2. Look at **Problems in the log** for a name that goes with it. Under it is what went wrong.
+3. Tell the team that has the feature: the page, the problem's name, and since which day.
+
+For one error with its details, ask CTP staff. Those are in Cloudflare's own dashboard.
+
+## Your own feature
+
+Your team can add cards for its own feature, or a whole page, with one file. [The guide in the repo](https://github.com/CUNYTechPrep/ctp-platform/blob/main/docs/platform-dashboard.md) has an example.

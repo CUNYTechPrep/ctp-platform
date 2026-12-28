@@ -6,10 +6,9 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import type { CodeUse } from "../ai/code-use";
 import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import type { ProfileVisibility } from "../profiles/visibility";
 import { ROLES, type Role } from "../roles";
 import { EVERY_STAFF_ACCESS, type Who } from "../permissions";
@@ -19,8 +18,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the profile page tests (see .env)");
 
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 /** Ana is the fellow. Ben is another one, in the other section. `dataTa` is a TA of data science. */
 const PEOPLE = { ana: ["FELLOW"], ben: ["FELLOW"], ta: ["ALUMNI", "TA"], otherTa: ["MENTOR", "TA"], instructor: ["INSTRUCTOR"], staff: ["STAFF"], staffInstructor: ["STAFF", "INSTRUCTOR"], dataTa: ["MENTOR", "TA"], partner: ["EPL_PARTNER"], noRole: [] } as const satisfies Record<string, readonly Role[]>;
 type Person = keyof typeof PEOPLE;
@@ -72,7 +71,7 @@ const DASHBOARD_PAGES = {
   homework: (await import("@/app/me/homework/page")).default,
   help: (await import("@/app/me/ai-help/page")).default,
   logs: (await import("@/app/me/agent-logs/page")).default,
-  badges: (await import("@/app/me/badges/page")).default,
+  badges: (await import("@/app/me/advancement/page")).default,
 };
 type DashboardPage = keyof typeof DASHBOARD_PAGES;
 

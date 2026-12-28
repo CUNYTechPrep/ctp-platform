@@ -1,9 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import type { Who } from "../permissions";
 import type { CodeUse } from "./code-use";
 import { createStaffKey } from "./create-router-key";
@@ -14,7 +12,7 @@ import type { ModelName } from "./models";
 import { createOwnKey } from "./own-keys";
 import { linkKey } from "./router-keys";
 
-const db = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) }) as unknown as Db;
+const db = createNodeClient(process.env.DATABASE_URL!);
 const RUN = `grants-${randomUUID().slice(0, 8)}`;
 const people = { admin: `${RUN}-admin`, ana: `${RUN}-ana`, ben: `${RUN}-ben`, wes: `${RUN}-wes` };
 type Name = keyof typeof people;

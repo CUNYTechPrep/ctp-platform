@@ -9,10 +9,9 @@
 import "dotenv/config";
 import { readFileSync } from "node:fs";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../../lib/db-node";
 import { gitHubAccounts } from "../../lib/auth/github-account";
 import type { Db } from "../../lib/auth/store";
-import { createAdapter } from "../../lib/db";
 import { saveSections, sectionsSchema } from "../../lib/homework/sections";
 import { TRACK_LABELS } from "../../lib/permissions";
 import { formatClassTime } from "../../lib/homework/weeks";
@@ -36,7 +35,7 @@ if (!args.includes("--save")) console.log("Nothing saved. Add --save to save it.
 else {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is not set.");
-  const db = new PrismaClient({ adapter: createAdapter(databaseUrl) });
+  const db = createNodeClient(databaseUrl);
   // With the GitHub app's id and secret in .env, GitHub allows more than 60 lookups an hour.
   const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = process.env;
   const findGitHub = gitHubAccounts(clientId && clientSecret ? { clientId, clientSecret } : null);

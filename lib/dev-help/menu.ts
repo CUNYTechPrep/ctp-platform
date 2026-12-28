@@ -17,7 +17,7 @@ const GROUPS: { name: string | null; pages: Listed[] }[] = [
   { name: "People and access", pages: ["privacy", "auth", "permissions", "profiles", "cohorts"].map(doc) },
   { name: "Homework and AI", pages: ["homework", "code-runner", "ai", "billing"].map(doc) },
   { name: "Data", pages: ["data-model", "migrations", "events", "experiments", "data-teams"].map(doc) },
-  { name: "Running it", pages: ["deploys", "restore", "tpm-brief"].map(doc) },
+  { name: "Running it", pages: ["platform-dashboard", "deploys", "restore", "tpm-brief"].map(doc) },
 ];
 
 /** Every decision record is on this page, so the menu only has the page. */
