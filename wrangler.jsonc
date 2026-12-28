@@ -57,7 +57,7 @@
       },
       "upload_source_maps": true,
       // The app's own onRequestError logs an error, cleaned. This turns vinext's own line off.
-      "vars": { "VINEXT_QUIET": "1" },
+      "vars": { "VINEXT_QUIET": "1", "WORKER_NAME": "ctp-platform-staging" },
       "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "ctp_usage_staging" }]
     },
     "production": {
@@ -79,7 +79,7 @@
       },
       "upload_source_maps": true,
       // The app's own onRequestError logs an error, cleaned. This turns vinext's own line off.
-      "vars": { "VINEXT_QUIET": "1" },
+      "vars": { "VINEXT_QUIET": "1", "WORKER_NAME": "ctp-platform" },
       "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "ctp_usage" }]
     }
   }

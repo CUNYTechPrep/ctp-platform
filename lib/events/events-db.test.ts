@@ -5,14 +5,13 @@
 import "dotenv/config";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PrismaClient } from "../../generated/prisma-node/client";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { recordEvent } from "./record";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the events tests (see .env)");
 
-const db = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
+const db = createNodeClient(DATABASE_URL);
 const sql = new pg.Client({ connectionString: DATABASE_URL });
 const SUBJECT = `events-test-${Date.now()}`;
 
