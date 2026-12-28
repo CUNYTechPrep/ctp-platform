@@ -12,7 +12,7 @@ import { SEMESTER_NAME, semesterName } from "../semesters";
 import { onTeam, type BoardPlace, type Place } from "./access";
 import { classesOf } from "./classes";
 import { giveRoleBadges } from "./role-badges";
-import { finishedWeeks, loadRepoWork, milestoneWeek, workOf, type PersonsWork, type RepoWork } from "./milestones";
+import { countsFrom, finishedWeeks, loadRepoWork, milestoneWeek, workOf, type PersonsWork, type RepoWork } from "./milestones";
 import { sprintOf, sprintWeeks, streakOf, topTeams, type EarnedBadge, type Placed } from "./board";
 import { doneWeeks, type DoneWeek } from "./homework";
 import { HOMEWORK, MILESTONE, TEAM_BADGES, type TeamBadgeSet } from "./sets";
@@ -46,7 +46,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
   const [teams, classes] = await Promise.all([teamsIn(db, place), classesOf(db, place)]);
   const [weeks, repos] = await Promise.all([
     doneWeeks(db, { ...place, userIds: [...new Set(teams.flatMap(({ members }) => members.map(({ userId }) => userId)))] }, now),
-    loadRepoWork(db, teams, teams[0]?.semester.startsOn ?? now),
+    loadRepoWork(db, teams, countsFrom(teams[0]?.semester)),
   ]);
   const all = [...new Set([...weeks.values()].flatMap((theirs) => theirs.map(({ week }) => week)))];
   const earned = (team: TeamHere): EarnedBadge[] => {

@@ -10,7 +10,7 @@ import { boardPlaces, type BoardPlace } from "./access";
 import { sprintOf, sprintWeeks } from "./board";
 import { classesOf } from "./classes";
 import { doneWeeks } from "./homework";
-import { isFinished, loadRepoWork, milestoneWeek, workOf, type PersonsWork } from "./milestones";
+import { countsFrom, isFinished, loadRepoWork, milestoneWeek, workOf, type PersonsWork } from "./milestones";
 import { TEAM_BADGES } from "./sets";
 
 const NO_NAME = "Someone without a name";
@@ -46,7 +46,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
   const ids = [...new Set(teams.flatMap(({ members }) => members.map(({ userId }) => userId)))];
   const cohortId = teams[0]?.cohortId;
   const [repos, done, here] = await Promise.all([
-    loadRepoWork(db, teams, teams[0]?.semester.startsOn ?? now),
+    loadRepoWork(db, teams, countsFrom(teams[0]?.semester)),
     homework !== null ? doneWeeks(db, { semesterId, track, userIds: ids }, now) : new Map<string, never[]>(),
     cohortId ? db.user.findMany({ where: { AND: [{ id: { in: ids } }, notDroppedFrom(cohortId)] }, select: { id: true } }) : [],
   ]);

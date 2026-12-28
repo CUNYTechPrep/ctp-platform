@@ -80,6 +80,17 @@ it("gives the badge to the one with the role, when the sprint is over and main s
   expect(entry).toMatchObject({ actorId: null, metadata: { team: "Owls", sprint: 1 } });
 });
 
+it("counts what's there when the semester has no dates yet", async () => {
+  await built(1, "success");
+  const dates = await db.semester.findUniqueOrThrow({ where: { id: SEMESTER }, select: { startsOn: true, endsOn: true } });
+  await db.semester.update({ where: { id: SEMESTER }, data: { startsOn: null, endsOn: null } });
+  try {
+    expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress!.days![0]).toEqual({ day: "2094-03-01", is: "green" });
+  } finally {
+    await db.semester.update({ where: { id: SEMESTER }, data: dates });
+  }
+});
+
 it("gives it once, so one that staff took away stays away", async () => {
   await built(1, "success");
   expect(await has("Ana", "DEVOPS")).toBe(true);

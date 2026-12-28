@@ -41,6 +41,9 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
 /** Everything that was planned is done. Never for a week with nothing planned, or while something can be missing here. */
 export const isFinished = (plan: Plan | undefined): boolean => plan !== undefined && !plan.unseen && plan.features.length > 0 && plan.features.every(({ done }) => done);
 
+/** What's from before the semester doesn't count. Without a date yet, everything does. */
+export const countsFrom = (semester: { startsOn: Date | null } | undefined): Date => semester?.startsOn ?? new Date(0);
+
 type Classes = readonly { week: number; startsAt: Date }[];
 const startOf = (classes: Classes, week: number) => classes.find((one) => one.week === week)?.startsAt;
 
