@@ -9,12 +9,13 @@ export type FlaggedSection = { slug: string; name: string; count: number };
 export type RoleCard = { key: string; title: string; about: string; links: CardLink[] };
 
 const DIRECTORY = { href: "/directory", text: "Directory" };
+const PLATFORM = { href: "/platform", text: "Platform dashboard" };
 const HELP = { href: "/docs", text: "Help pages" };
 
 const NO_SECTION = "You're not in a section right now. Its homework and fellows are here once you are.";
 
 const CARDS: Record<Role, Omit<RoleCard, "key" | "title">> = {
-  FELLOW: { about: "Every week's homework, and how things work.", links: [{ href: "/homework", text: "Homework" }, { href: "/platform", text: "Platform dashboard" }, HELP] },
+  FELLOW: { about: "Every week's homework, and how things work.", links: [{ href: "/homework", text: "Homework" }, PLATFORM, HELP] },
   STAFF: {
     about: "Look after accounts, invitations and AI use.",
     links: [
@@ -44,8 +45,8 @@ export function roleCards(roles: readonly Role[], viewer: HomeworkViewer, flagge
   const review = { href: "/homework/review", text: "Who turned in what" };
   const cardOf = (role: Role): Omit<RoleCard, "key" | "title"> => {
     if (role === "FELLOW" && viewer.droppedOut) return DROPPED;
-    if (role === "INSTRUCTOR" && teaches) return { about: "Every section of your track.", links: [review, ...toShare, { href: "/admin/homework", text: "Publish homework" }, ...(manages ? [{ href: "/teaching/badges", text: "Badges" }, { href: "/teaching/teams", text: "Teams" }] : [])] };
-    if (role === "TA" && assists.length > 0) return { about: `The fellows in ${assists.map(({ sectionName }) => sectionName).join(" and ")}. You can read the work of the other sections too.`, links: [review, ...(teaches ? [] : toShare)] };
+    if (role === "INSTRUCTOR" && teaches) return { about: "Every section of your track.", links: [review, ...toShare, { href: "/admin/homework", text: "Publish homework" }, ...(manages ? [{ href: "/teaching/badges", text: "Badges" }, { href: "/teaching/teams", text: "Teams" }] : []), PLATFORM] };
+    if (role === "TA" && assists.length > 0) return { about: `The fellows in ${assists.map(({ sectionName }) => sectionName).join(" and ")}. You can read the work of the other sections too.`, links: [review, ...(teaches ? [] : [...toShare, PLATFORM])] };
     return CARDS[role];
   };
   return roles.map((role) => ({ key: role, title: ROLE_LABELS[role], ...cardOf(role) }));

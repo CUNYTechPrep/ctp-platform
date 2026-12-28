@@ -19,7 +19,7 @@ describe("the cards on a dashboard", () => {
   it("fills the one of a TA or an instructor from their sections of the newest cohort", () => {
     expect(titles(["STAFF", "INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["Staff", "Instructor"]);
     const [, ta] = roleCards(["ALUMNI", "TA"], viewer(["TA", "Friday"], ["TA", "Tuesday"], ["FELLOW", "Monday", "before"]));
-    expect(ta).toMatchObject({ title: "TA", about: "The fellows in Friday and Tuesday. You can read the work of the other sections too.", links: [{ href: "/homework/review" }] });
+    expect(ta).toMatchObject({ title: "TA", about: "The fellows in Friday and Tuesday. You can read the work of the other sections too.", links: [{ href: "/homework/review" }, { href: "/platform" }] });
     expect(roleCards(["TA"], viewer(["FELLOW", "Friday"], ["TA", "Tuesday", "before"]))[0]!.links).toEqual([{ href: "/docs", text: "Help pages" }]);
   });
 
