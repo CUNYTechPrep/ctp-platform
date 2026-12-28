@@ -94,7 +94,7 @@ describe("a team", () => {
     expect(await team({ name: "Foxes" }, "manager")).toMatchObject({ ok: false, status: 403 });
     expect(await member("ana", true, "data")).toMatchObject({ ok: false, status: 403 });
     expect(await team({ id: teamId, track: "DATA_SCIENCE" }, "data")).toMatchObject({ ok: false, status: 404 });
-    expect(await holders(staff("WEB_DEV"))).toContainEqual({ id: teamId, name: "Owls", handle: `teams ${RUN}, Spring`, as: "Team", mine: true, keys: [], environments: {} });
+    expect(await holders(staff("WEB_DEV"))).toContainEqual({ id: teamId, name: "Owls", handle: `teams ${RUN}, Spring`, as: "Team", mine: true, may: ["generate", "summarize"], keys: [], environments: {} });
     for (const who of [staff("DATA_SCIENCE"), staff("COHORT_MANAGER")]) expect(await holders(who)).not.toContainEqual(expect.objectContaining({ id: teamId }));
   });
 
@@ -182,7 +182,7 @@ describe("a team's key", () => {
 
   it("can be made for the team, without its name in the router", async () => {
     const maker = vi.fn<typeof fetch>(async () => Response.json({ id: keyId("new"), key: "sk-made-up-key-1", scopes: ["generate"] }, { status: 201 }));
-    const make = (kind: "CODE" | "MODELS", id = teamId) => createRouterKey(db, router, { actorId: ids.web!, userId: null, team: { id, environment: "STAGING" }, kind, lastDay: null }, maker);
+    const make = (kind: "CODE" | "MODELS", id = teamId) => createRouterKey(db, router, { actorId: ids.web!, userId: null, team: { id, environment: "STAGING" }, models: kind === "CODE" ? ["code"] : ["generate"], lastDay: null }, maker);
     expect(await make("CODE")).toMatchObject({ ok: false, status: 409 });
     expect(await make("MODELS", "nothing")).toMatchObject({ ok: false, status: 404 });
     expect(maker).not.toHaveBeenCalled();

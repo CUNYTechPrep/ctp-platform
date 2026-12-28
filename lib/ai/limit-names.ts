@@ -54,9 +54,6 @@ export const PERIODS = { month: "a month", hour: "an hour" } as const;
 const ON_CLAUDE: readonly string[] = ["generate", "vision"];
 export const partsOf = (scopes: readonly string[]) => LIMIT_ORDER.filter((name) => scopes.includes(name) || ((name === "claude" || name === "claude_month") && scopes.some((scope) => ON_CLAUDE.includes(scope))));
 
-/** The limits that a key of this kind has. */
-export const limitsFit = (kind: "CODE" | "MODELS", name: LimitName) => (name === "code") === (kind === "CODE");
-
 /** A router that has the monthly limit for Claude can also give one key its own limits, and say what a change would do before it's saved. */
 export const canCheck = (use: RouterLimits) => use.state === "ok" && use.limits.some(({ name }) => name === "claude_month");
 

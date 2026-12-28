@@ -110,7 +110,7 @@ export const NothingKnown: Story = { render: () => <LimitsView use={{ state: "un
 export const TooMuch: Story = {
   render: () => <LimitsView use={{ state: "ok", limits: [...limits, limit("claude_month", { value: 20, standard: null, set: true, max: 1000 })], tokens }} checks />,
   play: async ({ canvasElement }) => {
-    const over = [{ backend: "anthropic:main", name: "Main Claude account", kind: "over", keysTotal: 220, limit: 200, withFailover: 200, over: 20 }];
+    const over = [{ backend: "anthropic:main", name: "Main Anthropic account", kind: "over", keysTotal: 220, limit: 200, withFailover: 200, over: 20 }];
     const send = spyOn(window, "fetch").mockImplementation(async () => new Response(JSON.stringify({ message: "This can't be done.", over }), { status: 409 }));
     const canvas = within(canvasElement);
     const screen = within(document.body);

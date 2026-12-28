@@ -58,19 +58,22 @@
 
 # Email: what sends it and what it says. The binding is in wrangler.jsonc, and
 # lib/auth/config.ts reads the address it's from. Both are protected further down.
-# A function that every team may send with goes here too, as "open"
+# The function that every team sends with is here too (docs/email.md). It isn't "open" yet, so each new call of it gets a review
 /lib/email.*                      @shiftyp
 #   methods: send
 #   spreads: *
 /lib/email/                       @shiftyp
 #   spreads: *
 
-# Slack: the bot goes here, the same way. Nothing's here yet
+# Slack: the bot, which only posts. The same way (docs/slack.md)
 /lib/slack.*                      @shiftyp
 #   spreads: *
 /lib/slack/                       @shiftyp
 #   spreads: *
 /app/api/slack/                   @shiftyp
+# What both would have sent, on your own computer, and the pages they may link to
+/lib/dev-sent.*                   @shiftyp
+/lib/page-link.*                  @shiftyp
 
 # Settings and secrets, and what else uses one: the router, billing
 /lib/env.*                        @shiftyp
@@ -157,7 +160,7 @@
 
 # What goes into a log, and what's counted
 /lib/observability/               @shiftyp
-#   open: logError rowId routeName methodName routeTypeName
+#   open: logError rowId routeName methodName routeTypeName slackCode
 
 # How it's built, checked and deployed, with this list and its check. Files at the
 # top of the repo are all in, because a new one can change the build by its name alone
@@ -168,6 +171,8 @@
 /.vscode/                         @shiftyp
 /worker/                          @shiftyp
 /scripts/                         @shiftyp
+# The rules that the deployment checks go by (docs/deployment-checks.md)
+/policy/                          @shiftyp
 
 # What coding agents read, and run. They look for these in every folder, so they stay the last lines
 CLAUDE.md                         @shiftyp

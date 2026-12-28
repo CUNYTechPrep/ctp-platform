@@ -14,9 +14,12 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
   download is made in the browser too ([homework.md](homework.md#the-pages), and what fellows read:
   [interview problems](../content/docs/interview-problems.mdx), [drawings](../content/docs/drawings.mdx))
 - **A chat does travel.** With each message, the browser sends the chat so far. It goes through our server and the classroom router to
-  Claude, together with their work on that problem. The page says that before they send anything ([ai.md](ai.md#the-classroom-router))
+  Claude, together with their work on that problem. The page says that before they send anything. CTP owns the account it goes through, so
+  CTP may be able to read it at the provider, and the help page says so ([ai.md](ai.md#the-classroom-router),
+  [who reads the chat](../content/docs/interview-problems.mdx#who-reads-the-chat))
 - **Hints are saved.** They're part of the homework, also the ones from the interviewer, so they show in every browser. The fellow sees
-  them, and staff see how many ([homework.md](homework.md#who-sees-what))
+  them, and their TA doesn't. Staff see how many, and the platform shows them the hints only once the account is
+  removed ([homework.md](homework.md#who-sees-what))
 - **Claude never gets their account.** No name, email or login from us. What they typed goes the way they wrote it, so a name they type goes
   along ([ai.md](ai.md#the-classroom-router))
 - **They see a log from their coding agent before it goes to Claude,** and can cut it. We hide the keys, passwords and email addresses we
@@ -65,7 +68,7 @@ This one is for everyone with an account.
 
 ## What EPL partners see
 
-- **Of fellows whose key uses their Claude account:** the names of the ones in their own cohorts, and since when. How much is used only
+- **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. How much is used only
   comes as a rounded total, and only when at least five fellows used it that month. The platform never shows them an email, what one person
   spent, or what someone wrote
 - **What we don't show, they may still be able to read.** Whoever owns the account may be able to read the prompts and the answers
@@ -85,7 +88,9 @@ This protects everyone on the platform from the people who build it, us included
   the day they joined, if they have GitHub and a confirmed email, and which version of an experiment they got. What people did comes as counts. No
   homework, no chats and no AI use at all ([data-teams.md](data-teams.md#masked-views-for-the-platform-data-teams))
 - **Product events have only ids, counts, kinds, and yes or no** in their properties, and nothing that someone typed. We do keep who did it,
-  like who signed in or opened a profile, and the data teams don't get that part ([events.md](events.md#no-personal-data-in-properties))
+  like who signed in or opened a profile, and the data teams don't get that part. No page shows it either, except
+  that staff see when someone accepted their invitation, which is their first sign-in ([events.md](events.md#no-personal-data-in-properties),
+  [what they read about it](../content/docs/your-account.mdx#what-we-save-about-what-you-do))
 - **The TPM brief** gives Claude no names or logins, and nothing that people wrote in an issue or a comment, apart from titles. It never
   says who did what ([tpm-brief.md](tpm-brief.md#what-haiku-does))
 - **Embeddings** are only for text that people wrote for that, and a resume only when they say yes. No page makes any yet

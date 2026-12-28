@@ -24,6 +24,7 @@ erDiagram
   users ||--o{ audit_logs : "acts in"
   users ||--o{ badges : "has now"
   users |o--o{ router_keys : "owns"
+  users |o--o| model_grants : "may use"
   cohorts ||--o{ semesters : "has two"
   cohorts ||--o{ cohort_memberships : "has"
   cohort_memberships ||--o{ semester_tracks : "has a track in"
@@ -40,6 +41,7 @@ erDiagram
   teams ||--o{ team_partners : "is seen by"
   partner_cohorts ||--o{ team_partners : "has"
   teams |o--o{ router_keys : "owns"
+  teams |o--o| model_grants : "may use"
   semesters ||--o{ sections : "meets as"
   sections ||--o{ section_members : "has"
   sections ||--o{ class_sessions : "meets on"
@@ -100,6 +102,8 @@ erDiagram
 | `backend_keys` | From when to when a router key used an account of its own, and which person (`userId`) or team (`teamId`) had it. Not in an analytics view. |
 | `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
+| `model_grants` | Which of the router's models a person or a team may use, as the whole list. Without a row it's the list everyone starts with. See [ai.md](ai.md#which-models-someone-may-use) |
+| `model_changes` | Someone is changing which models a person or a team may use, so a second change waits. A row lasts a minute at most |
 | `code_keys` | Replaced by `router_keys`. Nothing reads it, and a later migration removes it. |
 | `cohorts` | A program cohort, a full year like C12. `slug` is unique. `startsOn` and `endsOn` are the first day of its first semester and the last day of spring. Nothing reads `season` and `year`, and a later migration removes them. |
 | `semesters` | The fall and the spring of a cohort, each with its days. `slug` is what homework folders and sections files call it. See [cohorts.md](cohorts.md#semesters). |
@@ -129,7 +133,7 @@ erDiagram
 | `excuse_requests` | A fellow asked to be excused from one item, why, and the answer. The reason can be private: never in an analytics view, a log or an export. |
 | `share_flags` | An answer picked to share in class, and the note for the fellow who wrote it. Never in an analytics view or an export. |
 
-Conventions: ids are `cuid()` strings, except in `router_keys` (a UUID) and `ai_tries` (the person); table names are snake_case plurals
+Conventions: ids are `cuid()` strings, except in `router_keys` and `model_grants` (a UUID) and `ai_tries` (the person); table names are snake_case plurals
 (`@@map`); most tables have `createdAt`, and `updatedAt` when rows change.
 Foreign keys and lookup fields are indexed.
 
@@ -223,7 +227,7 @@ reader gets. `lib/admin/audit-log.ts` puts it in every query, also for a search 
 | `track:WEB_DEV`, `track:DATA_SCIENCE` | The badges, roles, keys and track of that track's fellows. Someone without a track has both. Homework and sections are web dev's | The staff of the track |
 | `cohorts` and `cohort:<id>` | Cohorts: who is in them, their partners, drops, and inviting fellows | Whoever has `cohorts.manage` |
 | `account:<id>` | A model backend: its settings and owner, and the keys that have it | Admins. Its owner gets the few that `lib/ai/account-changes.ts` picks, on `/partner` |
-| None | Staff roles, router limits, keys of staff, and everything from before there were scopes | Admins |
+| None | Staff roles, router limits, voices, keys of staff, and everything from before there were scopes | Admins |
 
 What someone does with their own work or profile isn't in it. `lib/admin/audit-log.ts` looks the names
 up when the page is read. Without scopes a page took 5 to 50 ms with 300,000 rows on a laptop. The scopes have an
@@ -269,6 +273,7 @@ migrations first (`scripts/test-database/`). It has to be on your own computer. 
 `DATABASE_URL` anywhere else, such as Neon, the tests that need a database fail and
 nothing is written. You can drop the test database at any time. If your own database's name
 already ends in `_test`, the tests use that one, so give the one you work in another name.
+It has Postgres's `jit` off, because compiling a query of a millisecond could take seconds there.
 
 The seed exits with `DATABASE_URL is not set` if `.env` has no value.
 

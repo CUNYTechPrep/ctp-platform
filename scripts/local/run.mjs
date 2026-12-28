@@ -6,7 +6,7 @@
 //   pnpm local --fresh   start again with a new database
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import { dirname, join } from "node:path";
@@ -14,9 +14,11 @@ import { fileURLToPath } from "node:url";
 
 import { newestSourceTime, SOURCE_DIRS, SOURCE_FILES } from "../page-gate/freshness.mjs";
 import { wranglerChildEnv, wranglerDevArgs, wranglerScript, writeOverrideFile } from "../page-gate/worker.mjs";
+import { startPracticeRouter } from "../homework/stand-in-router.mjs";
 import { findRun, holdControl, stopRun } from "./control.mjs";
 import { APP_PORT, DATABASE_URL, prepareEnv, publicOrigin } from "./env.mjs";
 import { openPostgres } from "./postgres.mjs";
+import { isPractice, practiceSettings } from "./practice.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const origin = publicOrigin();
@@ -112,12 +114,20 @@ async function main() {
 
     await step("Updating the database", command("prisma"), ["migrate", "deploy"]);
     // Only a new database: the seed sets its people and their work back to how they began.
+    const kept = join(root, ".local", "practice-router.json");
     if (!postgres.seeded()) {
+      // Its keys go with the database that says whose they are.
+      rmSync(kept, { force: true });
       await step("Adding made-up people and homework", command("tsx"), ["prisma/seed.ts"]);
       postgres.markSeeded();
     }
     await build();
 
+    if (isPractice(values)) {
+      const { port } = await startPracticeRouter({ file: kept });
+      Object.assign(values, practiceSettings(port, values.CLASSROOM_ROUTER_MODEL));
+      console.log(`\nThe practice router is on http://127.0.0.1:${port}/v1. Its AI is made up.`);
+    }
     const overrides = writeOverrideFile(values);
     const codespace = origin.startsWith("https://") ? ["--host", new URL(origin).host, "--upstream-protocol", "https"] : [];
     const args = [...wranglerDevArgs({ port: APP_PORT, envFiles: [join(root, ".dev.vars"), overrides.file] }), "--show-interactive-dev-session=false", ...codespace];

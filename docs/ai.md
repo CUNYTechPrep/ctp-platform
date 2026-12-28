@@ -158,6 +158,8 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_CREATE_TOKEN` | Only for creating keys. The router's create-only token, which the router calls `ADMIN_CREATE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_VOICES_TOKEN` | Only for the voices that apps can speak with. The router's token for that, which the router calls `ADMIN_VOICES_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_SCOPES_TOKEN` | Only for taking models off a key. The router's token for that, which the router calls `ADMIN_SCOPES_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - `/admin/tokens/billing` adds up the same estimates for each account at Anthropic, next to what Cloudflare bills: [billing.md](billing.md)
@@ -186,8 +188,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 
 ### Creating a key
 
-Staff press **Create key** on `/admin/tokens/keys`, and pick a person, a last day and a kind: `CODE` for Claude Code, or `MODELS`
-for the other models. `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
+Staff press **Create key** on `/admin/tokens/keys`, and pick a person, a last day and the models that the key works for, from the ones this person may use ([below](#which-models-someone-may-use)). `lib/ai/create-router-key.ts` sends a `POST` to `CLASSROOM_ROUTER_USAGE_URL` with the
 create-only token, and links the new key to them. Somebody can have more than one, and they share their limits (see below).
 
 - The key is in the answer to that one request, and staff see it once. It's never saved or logged
@@ -199,8 +200,9 @@ create-only token, and links the new key to them. Somebody can have more than on
 - A key that didn't get the limits of their other ones is turned off again, and nobody sees it. When that fails too, staff see its name in the router
 - Fellows, staff, and TAs and instructors of a cohort that's still going can have a key. Nobody else can, and
   the server checks it (`lib/ai/router-keys.ts`)
-- The router enforces what the token can do: a key for `code` alone, or for models without `code`. No key opens an
-  `/admin` address, so a key can't make another key
+- The router gets the whole list of models as `scopes`, and the answer has to have the same ones. An older router makes a key for `code` alone, or for
+  models without `code`. One that answers `GET /admin/models` can do both on one key, which `canMix()` asks once a minute
+- No key opens an `/admin` address, so a key can't make another key
 - The key's name in the router is its kind and eight random characters, never a person's name
 - If the router doesn't answer clearly, there may be a key that nobody has. The audit log has its name. Find it on `/admin/tokens/keys` and turn it off there
 - The last day starts as the next May 15. The router gets `expires`, the midnight after that day in New York, and
@@ -212,6 +214,38 @@ create-only token, and links the new key to them. Somebody can have more than on
   answers 429, and staff see that there's no new key for now
 - The platform can't delete a key. Turn it off instead
 - Without `CLASSROOM_ROUTER_CREATE_TOKEN` there's no button
+
+### Which models someone may use
+
+A person or a team can only get a key for models they may use. `lib/ai/models.ts` has the names and who starts with what, and
+`lib/ai/model-grants.ts` changes it. [The record](adr/2026-12-27-models-for-each-person-and-team.md) says why.
+
+- **At the start:** Claude Code, Text and Summaries. A team has Text and Summaries, because Claude Code is for one person. Staff have everything
+- **Who changes it:** whoever handles that person's or team's keys. On `/admin/people` for the ones they picked, with **Models**, and for teams on the
+  page with the teams of a cohort. A change is a list to give and a list to take away. A model in neither stays as it is for each of them
+- **Where it is:** `model_grants` has the whole list for whoever got a change. Without a row it's the list for the start
+- **Giving** one changes no key. They make a new one for it
+- **Taking one away** takes it off their keys first, also paused ones, and is saved after the router confirmed each key. When the router refuses or
+  doesn't answer, what they may use stays as it was. It sends a `PUT` with the models that are left to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/scopes`, and
+  never one that the key didn't have. A key that doesn't work for Claude Code anymore counts as one for the models from then on
+- **A key without its details** in the router's list, like one without `scopes`, isn't gone. Then nothing is saved. Only one that isn't in the list at all is
+- **Two changes at once** for the same person or team take turns. The second waits up to 15 seconds, and then starts from what the first one left.
+  `model_changes` has a row for whoever goes first (`lib/ai/model-claim.ts`). It's not a lock in a transaction, because a request has one database connection.
+  The row ends by itself after a minute, and stays that long when the router gave no clear answer. A key can't move to someone else meanwhile
+- **Before it's saved** the router is asked for the keys again. When one still works for something it shouldn't, nothing is saved
+- **When someone stops being staff** their list goes, and they start again with what everyone has. That's in the audit log too when they had no list.
+  If they keep their keys because they still teach, those lose the other models first, the same way. When the router doesn't confirm it, they stay on staff.
+  It's the same for someone without a key, so a first one that's being made for them can't come out with more
+- **A key that goes to someone else** can work for more than they may use. Staff read that before they save it, and the server checks that they did
+  in the same step as the move.
+  When the router doesn't say what the key works for, it stays where it is
+- **While a key is being made** for them, nothing is saved. It takes the same lock as a new key, so no key is made with what they could use before
+- **Keys from before** keep what they have. `/admin/tokens/keys` says which ones work for more than their owner may use. Take that model away to take it off
+- `audit_logs` gets `router_key.models_change_asked`, then `router_key.models_changed` or `router_key.models_change_refused` for each key, and
+  `router_key.grant_changed` for the person or team. With only `models_change_asked`, the router gave no clear answer or we couldn't write it down, so
+  look at what the key works for now. Taking a model off a key from before, for someone who may not use it anyway, has no `grant_changed`
+- **Who may change it** is asked again right before the first key changes, and when it's saved, because a change can wait for others
+- Without `CLASSROOM_ROUTER_SCOPES_TOKEN`, or on an older router, a model can only be taken from someone who has no key for it. Turn that key off first
 
 ### Keys that people make themselves
 
@@ -277,6 +311,18 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
   accounts or the limit `claude_month` before
 - **Limits** next to a key sets limits for that one, with a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/limits`. The audit log gets
   `router_key.limits_change_asked`, and then `router_key.limits_changed` or `router_key.limits_change_refused`
+
+### The voices of apps
+
+`/admin/tokens/voices` sets which ElevenLabs voices apps can speak with, and the default. Only Admins open it (`router.voices`).
+`lib/ai/router-voices.ts` asks the router with `CLASSROOM_ROUTER_VOICES_TOKEN`, next to the list of keys.
+
+- `GET /admin/voices` is the list now, and the router's own list. `GET /admin/voices/account` is what our ElevenLabs account has to pick from
+- `PUT /admin/voices` sends the whole list, or `null` for the router's own. We compare it with what the page showed first, so nobody undoes someone else's change
+- The audit log gets `router_voices.change_asked` before the router is asked, and then `router_voices.changed` or `router_voices.change_refused`
+- **What comes from ElevenLabs isn't trusted:** names are plain text without hidden characters, and a sample only has to be an `https` address, which a player loads when someone presses **Listen**
+- A typed id isn't checked by anyone. The page says so
+- Without the token, or on a router without voices, the page says that it isn't set up
 
 ### The model backends
 
@@ -347,16 +393,30 @@ token and route as the money limits, with `tokens` in place of `limits`.
   of their own keys
 - A router without token limits leaves `tokens` out, and then the list doesn't have them
 
-### Working on it without a key
+### The practice router
 
-```bash
-pnpm homework:router     # a stand-in on port 8790, with made-up replies
-```
+`pnpm local` starts a router with no AI behind it, so you can work on the homework help, **Keys** and the admin pages with no
+key and no cost. **You never need the live router to work on the platform.**
 
-Put the settings it prints in `.dev.vars`, start `pnpm local` again, and the
-pages use it. It answers in the router's format and knows nothing about the problem. Set
-`CLASSROOM_ROUTER_MODEL` to `busy`, `broken`, `rude` or `slow` to see what a
-fellow gets when things go wrong.
+- **It's the default.** With no `CLASSROOM_ROUTER_` line in `.dev.vars`, there's nothing to set up. `pnpm homework:router` runs it alone, and prints its settings
+- **It can do** what the admin pages ask: make, pause and turn off keys, set limits, and show usage and backends. All numbers are made up
+- **A key you make starts with `sk-PRACTICE-not-a-real-key-`,** and only works here. Send it to `http://127.0.0.1:8790/v1/chat/completions` with a model it has, like
+  `generate`, or to `/v1/messages` for a Claude Code key. You get a sample answer, and the use goes up. At a limit, paused or off, it's refused like a real one
+- **Homework help** gets made-up replies in the right format. They know nothing about the problem
+- **It remembers** its keys and limits in `.local/practice-router.json`, without what anyone wrote to it. When it can't save that file, it says so in the terminal and goes on. `pnpm local --fresh` starts it again too
+- **Only your computer can reach it,** on port 8790 or a free one. It's in `scripts/homework`, so it isn't in what gets deployed
+
+To see what happens when the AI has trouble, put `CLASSROOM_ROUTER_MODEL=busy` in `.dev.vars` (or `broken`, `rude` or `slow`). `CLASSROOM_ROUTER_KEY=off` is no AI at all.
+
+When you add something the platform asks the router for, teach it to the practice router too: `scripts/homework/stand-in-router.mjs`.
+
+### Switching between the practice router and another one
+
+A `CLASSROOM_ROUTER_` line in `.dev.vars` turns the practice router off, and nothing of yours is sent to it.
+
+1. Use another clone of the repo for practice. Its database is its own, so practice keys don't end up in a list with real ones.
+2. In that clone, leave the `CLASSROOM_ROUTER_` lines in `.dev.vars` empty, and run `pnpm local`. Only one runs at a time, so stop the other one first.
+3. To go back, stop it and start the first clone. Its settings didn't change.
 
 ### Trying it with your own Anthropic key
 

@@ -234,7 +234,7 @@ export function AgentLogs({ logs: { userId, homework, entry } }: { logs: AgentLo
         </h2>
         <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
           <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          Only you see this, and only in this browser. CTP doesn&apos;t save these.
+          The platform shows this only to you, and only in this browser. CTP doesn&apos;t save these.
         </p>
         {entry && (
           <p className="mt-2 max-w-prose text-sm">

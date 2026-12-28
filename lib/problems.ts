@@ -15,6 +15,9 @@ export const PROBLEMS = {
   "billing.cloudflare.no_workers_ai": "cloudflare billing: none of the charges is for Workers AI, so its name may have changed",
   "billing.router.no_report": "classroom router: no use for the billing report, because it didn't answer in time or not in its format",
   "database.health.down": "health: database check failed",
+  "email.person.no_answer": "email: something went wrong before an email to someone could go out",
+  "email.person.not_sent": "email: an email to someone wasn't sent",
+  "email.person.too_many": "email: someone, or everyone together, got as many emails from features as they can in a day",
   "events.event.not_saved": "event not recorded, because the database didn't take it",
   "events.event.refused": "event not recorded, because it isn't like the catalog says",
   "github.login.no_answer": "github: couldn't look up a login",
@@ -24,6 +27,7 @@ export const PROBLEMS = {
   "log.private.left_out": "something private was left out of a log",
   "people.picture.not_deleted": "remove account: a picture's file couldn't be deleted",
   "router.account_usage.no_answer": "classroom router: no use of an account, because it didn't answer in time or not in its format",
+  "router.account_voices.no_answer": "classroom router: no voices of the account, because it didn't answer in time or not in its format",
   "router.backend_change.not_saved": "router backends: the router changed, but our own record of it didn't",
   "router.backend_owner.not_saved": "router backends: the router has the new owner's settings, but our own record of the owner isn't saved",
   "router.backends.no_answer": "classroom router: no backends, because it didn't answer in time or not in its format",
@@ -48,6 +52,8 @@ export const PROBLEMS = {
   "router.key_state.why_not_saved": "router keys: we couldn't write down what paused a key",
   "router.limits.no_answer": "classroom router: no limits, because it didn't answer in time or not in its format",
   "router.limits.refused": "classroom router: no limits",
+  "router.model_grants.not_saved": "model grants: what someone may use couldn't be saved",
+  "router.models.no_answer": "classroom router: it didn't say which models it has",
   "router.new_key.no_answer": "classroom router: no clear answer about a new key",
   "router.new_key.no_limits": "router keys: a new key without its limits couldn't be turned off",
   "router.new_key.no_owner": "router keys: a new key isn't linked to its owner",
@@ -57,6 +63,11 @@ export const PROBLEMS = {
   "router.new_key.refused": "classroom router: no new key",
   "router.usage.no_answer": "classroom router: no usage, because it didn't answer in time or not in its format",
   "router.usage.refused": "classroom router: no usage",
+  "router.voices.no_answer": "classroom router: no voices, because it didn't answer in time or not in its format",
+  "router.voices.refused": "classroom router: no voices",
+  "slack.post.no_answer": "slack: a post didn't get an answer in time, or none that we can read",
+  "slack.post.refused": "slack: a post wasn't taken",
+  "slack.post.too_many": "slack: a team posted as often as it can in an hour",
 } as const;
 
 export type Problem = keyof typeof PROBLEMS;

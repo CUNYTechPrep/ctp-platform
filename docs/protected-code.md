@@ -12,7 +12,7 @@ fields have a mark in [`prisma/schema.prisma`](../prisma/schema.prisma). Four gr
 - **Private data:** the database, and the code that decides who sees someone's homework, AI use or profile
 - **Passwords and keys:** anything that uses one, like the router, email, Slack and billing
 - **Who may do what:** sign-in, roles, permissions, limits and the admin pages
-- **The way we build and check:** config, workflows, scripts, the lists themselves and their check
+- **The way we build and check:** config, workflows, scripts, the deployment rules, the lists themselves and their check
 
 **Every change to the database's schema needs Ryan.** No exceptions: `schema.prisma`, each migration, and SQL that changes it from
 anywhere else.
@@ -44,8 +44,8 @@ goes along: every function that reaches one is protected too, and so is a functi
   its name after `open:`, in that same PR. From then on anyone may call it, and a change to its file needs Ryan.
 - **Reading data doesn't count here.** A function that reads a table is looked at once, when it's written.
 
-Email works like that. There's no function yet that every team may send with, so for now each new kind of email needs Ryan. Once there is one
-in `lib/email/`, it goes on the list as open. Slack has its place in the list too, for when the bot is built.
+Email works like that. Every team sends with `emailPerson()` in `lib/email/` ([email.md](email.md)). It isn't on the list as open yet, so each
+new kind of email needs Ryan. Slack works the same way, with `postToSlack()` in `lib/slack/` ([slack.md](slack.md)).
 
 ## Marks in the schema
 

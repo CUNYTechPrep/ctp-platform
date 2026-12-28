@@ -15,6 +15,7 @@ import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS
 import { isRole, ROLE_LABELS } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
+import { modelsInWords } from "../ai/models";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
 export type AuditPart = string | AuditPerson;
@@ -35,6 +36,7 @@ export const AUDIT_KINDS = {
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
+  voices: { label: "Voices", starts: ["router_voices."] },
   backends: { label: "Model backends", starts: ["router_backend."] },
   other: { label: "Everything else", starts: [] },
 } as const satisfies Record<string, { label: string; starts: readonly string[] }>;
@@ -131,7 +133,10 @@ const lastDay = (fields: Fields) => {
   return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? DAY.format(new Date(day)) : null;
 };
 const environment = (fields: Fields, name = "environment") => wordFrom(ENVIRONMENT_LABELS, textIn(fields, name));
-const newKey = ({ fields }: About) => [...detail("Called", calledIt(textIn(fields, "label"))), ...detail("For", environment(fields)), ...detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind"))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields)), ...detail("Limits", wordFrom({ shared: "Shared with the other keys", own: "Its own" }, textIn(fields, "limits")))];
+/** Names the platform doesn't know are left out. */
+const modelList = (label: string) => (fields: Fields, name: string) => detail(label, modelsInWords(textsIn(fields, name)));
+const keyModels: Words["details"] = (about) => [...holder(about), ...detail("Works for", modelsInWords(textsIn(about.fields, "models")) || "Nothing")];
+const newKey = ({ fields }: About) => [...detail("Called", calledIt(textIn(fields, "label"))), ...detail("For", environment(fields)), ...(textsIn(fields, "models").length > 0 ? modelList("Works for")(fields, "models") : detail("Kind", wordFrom(KEY_KINDS, textIn(fields, "kind")))), ...detail("Key's name", notAKey(textIn(fields, "name"))), ...detail("Key's id", keyId(fields)), ...detail("Last day", lastDay(fields)), ...detail("Limits", wordFrom({ shared: "Shared with the other keys", own: "Its own" }, textIn(fields, "limits")))];
 /** Made by the person who owns it. */
 const isOwn = ({ row }: About) => row.targetType === "user" && row.actorId !== null && row.actorId === row.targetId;
 const linked = ({ fields }: About) => [...detail("For", environment(fields)), ...detail("Key's id", keyId(fields))];
@@ -143,6 +148,9 @@ const amounts = (fields: Fields, name: string) =>
   Object.entries(fieldsOf(fields[name]))
     .filter(([key, value]) => isName(key) && (value === null || typeof value === "number"))
     .map(([key, value]) => `${spaced(key)} ${value === null ? "back to the default" : (value as number).toLocaleString("en-US")}`);
+/** Names of voices are plain words. Anything else that got in here isn't shown. */
+const voiceNames = (values: string[]) => values.filter((value) => /^[\w-]{1,32}$/.test(value)).join(", ");
+const voices = ({ fields }: About) => [...detail("Added", voiceNames(textsIn(fields, "added"))), ...detail("Removed", voiceNames(textsIn(fields, "removed"))), ...detail("Default", voiceNames([textIn(fields, "default") ?? ""])), ...detail("List", fields.own === true ? "The router's own" : null)];
 const limits = ({ fields }: About) => [...detail("Limits", amounts(fields, "limits").join(", ")), ...detail("Tokens in a request", amounts(fields, "tokens").join(", "))];
 const promptLimit = (about: About) => [...detail("Prompt limit", about.fields.tokens === null ? "Back to the one for every key" : numberIn(about.fields, "tokens") !== null ? `${numberIn(about.fields, "tokens")!.toLocaleString("en-US")} tokens` : null), ...holder(about)];
 
@@ -302,6 +310,10 @@ const WORDS: Record<string, Words> = {
   "router_key.prompt_limit_change_asked": { say: did("asked the router to change the prompt limit of"), details: promptLimit },
   "router_key.prompt_limit_changed": { say: did("changed the prompt limit of"), details: promptLimit },
   "router_key.prompt_limit_change_refused": { say: ({ target }) => [" couldn't change the prompt limit of ", target, ", because the router refused"], details: promptLimit },
+  "router_key.grant_changed": { say: ({ target }) => [" changed which models ", target, " may use"], details: ({ fields }) => [...modelList("Given")(fields, "give"), ...modelList("Taken away")(fields, "take")] },
+  "router_key.models_change_asked": { say: did("asked the router to take models off"), details: keyModels },
+  "router_key.models_changed": { say: did("took models off"), details: keyModels },
+  "router_key.models_change_refused": { say: ({ target }) => [" couldn't take models off ", target, ", because the router refused"], details: keyModels },
   "router_key.limits_change_asked": { say: did("asked the router to change the limits of"), details: keyLimits },
   "router_key.limits_changed": { say: did("changed the limits of"), details: keyLimits },
   "router_key.limits_change_refused": { say: ({ target }) => [" couldn't change the limits of ", target, ", because the router refused"], details: keyLimits },
@@ -324,6 +336,9 @@ const WORDS: Record<string, Words> = {
   "router_backend.owner_limit_change_refused": { say: ({ target }) => [" couldn't change the owner's limit of ", target, ", because the router refused"], details: ownerLimit },
   "router_limits.change_asked": { say: () => [` asked to change ${LIMITS}`], details: limits },
   "router_limits.changed": { say: () => [` changed ${LIMITS}`], details: limits },
+  "router_voices.change_asked": { say: () => [" asked to change the voices of apps"], details: voices },
+  "router_voices.changed": { say: () => [" changed the voices of apps"], details: voices },
+  "router_voices.change_refused": { say: () => [" couldn't change the voices of apps, because the router refused"], details: voices },
   "router_limits.change_refused": { say: () => [` couldn't change ${LIMITS}, because the router refused`], details: limits },
 };
 // What a key for Claude Code was called before there were other kinds.
@@ -369,7 +384,7 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return account(targetId) ? backendName({ id: targetId }) : "a model backend";
     default:
       // The id of something unknown could be anything, so only what kind of thing it is.
-      return isName(targetType) && targetType !== "router_limits" && targetType !== "router_backends" ? `${/^[aeiou]/i.test(targetType) ? "an" : "a"} ${spaced(targetType)}` : "";
+      return isName(targetType) && targetType !== "router_limits" && targetType !== "router_voices" && targetType !== "router_backends" ? `${/^[aeiou]/i.test(targetType) ? "an" : "a"} ${spaced(targetType)}` : "";
   }
 }
 

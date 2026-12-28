@@ -23,6 +23,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings . --ignore-pattern examples",
     "check:contrast": "node scripts/check-contrast.mjs",
+    "check:policies": "node scripts/check-policies.mjs",
     "check:runner": "node scripts/runner-checks/run.mjs",
     "postinstall": "pnpm db:generate",
     "db:generate": "prisma generate && node scripts/protected-fields.mjs",

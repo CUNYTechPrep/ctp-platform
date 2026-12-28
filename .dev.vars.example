@@ -30,7 +30,7 @@ DEV_OUTBOX=1
 HOMEWORK_IMPORT_TOKEN=
 
 # Haiku for homework hints and the interviewer, through CTP's classroom router (docs/ai.md). Off when one is empty: fellows get what an instructor wrote.
-# To try it with no key: pnpm homework:router
+# Empty is fine: pnpm local then uses the practice router, which has no real AI (docs/ai.md)
 CLASSROOM_ROUTER_URL=
 CLASSROOM_ROUTER_KEY=
 CLASSROOM_ROUTER_MODEL=
@@ -46,7 +46,11 @@ CLASSROOM_ROUTER_PAUSE_TOKEN=
 CLASSROOM_ROUTER_LIMITS_TOKEN=
 # Lets staff set the accounts behind the router at /admin/tokens/backends, and EPL partners their own limit. The router's own token for that.
 CLASSROOM_ROUTER_BACKENDS_TOKEN=
+# Lets staff take a model off keys, on People and on the page with the teams. The router's own token for that.
+CLASSROOM_ROUTER_SCOPES_TOKEN=
 
+# Lets Admins choose the voices of apps at /admin/tokens/voices. The router's own token for that.
+CLASSROOM_ROUTER_VOICES_TOKEN=
 # What Cloudflare bills, at /admin/tokens/billing (docs/billing.md). The account's id, and a token that has only Billing Read. The page says it isn't connected when one is empty.
 CLOUDFLARE_BILLING_ACCOUNT_ID=
 CLOUDFLARE_BILLING_TOKEN=

@@ -10,7 +10,11 @@ import { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
+import type { CodeUse } from "../ai/code-use";
 import type { Router } from "../ai/create-router-key";
+import { AFTER_STAFF } from "../ai/end-staff-models";
+import { takeThen } from "../ai/model-grants";
+import { MODELS } from "../ai/models";
 import { endOwners } from "../ai/owner-rows";
 import { forGitHubAccount, gitHubIdsOf, type Db, type Tx } from "../auth/store";
 import { statusWhere } from "../invitations/status";
@@ -45,6 +49,8 @@ export type StaffLeaves = {
 export type TakeOffResult = { ok: true; saved: boolean; leaves: StaffLeaves; seen: string } | Stopped;
 
 const STILL = "They're still on staff.";
+/** Taking away staff roles doesn't ask the router, so an Admin can always do that. */
+const CANT_WAIT = "If it can't wait, take away their staff roles first.";
 const refused = (status: Stopped["status"], message: string): Stopped => ({ ok: false, status, message });
 
 type Asked = { actorId: string; userId: string; from: Role[]; to: Role[] };
@@ -54,7 +60,7 @@ const looksAfterAny = async (db: Db | Tx, userId: string, githubLogin: string | 
   ({ role: { in: [...TEACHING_ROLES] }, OR: [{ userId }, ...forGitHubAccount({ githubLogin, githubIds: await gitHubIdsOf(db, userId) }).map((match) => ({ ...match, userId: null }))] }) satisfies Prisma.SectionMemberWhereInput;
 
 /** Everything that goes, or why it can't be done. */
-async function look(db: Db | Tx, { actorId, userId, from, to }: Asked, now: Date): Promise<{ ok: true; leaves: StaffLeaves; seen: string; githubLogin: string | null } | Stopped> {
+async function look(db: Db | Tx, { actorId, userId, from, to }: Asked, now: Date): Promise<{ ok: true; leaves: StaffLeaves; /** They still teach, so they can have keys afterwards too. */ keepsKeys: boolean; seen: string; githubLogin: string | null } | Stopped> {
   const user = await db.user.findUnique({
     where: { id: userId },
     select: {
@@ -93,28 +99,35 @@ async function look(db: Db | Tx, { actorId, userId, from, to }: Asked, now: Date
     accounts: user._count.ownsBackends,
     invitations: user.invitationsSent.map(({ email, githubLogin, role }) => ({ who: email ?? `@${githubLogin}`, role })),
   };
-  return { ok: true, leaves, githubLogin: user.githubLogin, seen: createHash("sha256").update(JSON.stringify({ leaves, to })).digest("hex") };
+  return { ok: true, leaves, keepsKeys, githubLogin: user.githubLogin, seen: createHash("sha256").update(JSON.stringify({ leaves, to })).digest("hex") };
 }
 
-export async function takeOffStaff(db: Db, { router, now }: { router: Router | null; now: Date }, { seen, note, ...asked }: Asked & { seen: string | null; note?: string }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
+/** `router` turns keys off. `scopes` takes models off a key, for someone who keeps theirs because they still teach. `readUse` has to ask the router now. */
+export type TakeOffRouters = { router: Router | null; scopes: Router | null; readUse: () => Promise<CodeUse>; now: Date };
+
+export async function takeOffStaff(db: Db, { router, scopes, readUse, now }: TakeOffRouters, { seen, note, ...asked }: Asked & { seen: string | null; note?: string }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
   const { actorId, userId, from, to } = asked;
   const first = await look(db, asked, now);
   if (!first.ok || seen === null) return first.ok ? { ok: true, saved: false, leaves: first.leaves, seen: first.seen } : first;
   const CHANGED = "Something changed since you looked. Open this again.";
   if (first.seen !== seen) return refused(409, CHANGED);
 
-  const staysOn = first.leaves.stays.keys > 0;
+  // Also without a key: someone else on staff can be making their first one right now.
+  const staysOn = first.keepsKeys;
   const keys = staysOn ? { ok: true as const, off: [] } : await turnKeysOff(db, router, { actorId, userId, still: STILL }, fetcher);
   if (!keys.ok) return keys;
 
-  return db.$transaction(
+  /** With `still` their keys lost some models before this, and it says whether that still holds. */
+  const save = (still?: (tx: Tx) => Promise<string | null>) => db.$transaction(
     async (tx): Promise<TakeOffResult> => {
       // Before the locks on staff access and the accounts, as when an account is removed. So no key is linked meanwhile.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
       await lockFor(tx, ["staff.manage"], actorId, [userId]);
+      const not = still ? await still(tx) : null;
+      if (not) return refused(409, `${not} ${STILL}`);
       const last = await look(tx, asked, now);
       if (!last.ok) return stopped(last.status, last.message, STILL, keys.off);
-      if (last.seen !== seen || (!staysOn && (await keysOf(tx, userId)).some((routerId) => !keys.off.includes(routerId)))) return stopped(409, CHANGED, STILL, keys.off);
+      if (last.seen !== seen || last.keepsKeys !== staysOn || (!staysOn && (await keysOf(tx, userId)).some((routerId) => !keys.off.includes(routerId)))) return stopped(409, CHANGED, STILL, keys.off);
 
       await endStaffAccess(tx, actorId, userId);
       const teaching = storedTeaching(to, await tx.teachingTracks.findUnique({ where: { userId } }));
@@ -129,4 +142,14 @@ export async function takeOffStaff(db: Db, { router, now }: { router: Router | n
     },
     { timeout: 20_000 },
   );
+  if (!staysOn) return save();
+  // Staff have every model, so a key they keep could go on with more than they may use afterwards.
+  const take = MODELS.filter((name) => !AFTER_STAFF.includes(name));
+  const refusal = async () => {
+    const again = await look(db, asked, now);
+    return !again.ok ? again.message : again.seen !== seen ? CHANGED : null;
+  };
+  const result = await takeThen(db, { router: scopes, readUse }, { actorId, owner: { userId }, take, note, now, refusal }, save, fetcher);
+  if (!result.ok) return result.refused ? refused(409, result.message) : refused(503, `${result.message} ${STILL} ${CANT_WAIT}`);
+  return result.saved.ok || result.done === 0 ? result.saved : { ...result.saved, message: `${result.saved.message} Their keys lost some models already.` };
 }

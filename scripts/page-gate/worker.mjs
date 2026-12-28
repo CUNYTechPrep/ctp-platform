@@ -201,6 +201,8 @@ export async function startWorker({ root, port, logPath, databaseUrl, secret, ti
     CLASSROOM_ROUTER_PAUSE_TOKEN: "",
     CLASSROOM_ROUTER_LIMITS_TOKEN: "",
     CLASSROOM_ROUTER_BACKENDS_TOKEN: "",
+    CLASSROOM_ROUTER_VOICES_TOKEN: "",
+    CLASSROOM_ROUTER_SCOPES_TOKEN: "",
     CLOUDFLARE_BILLING_TOKEN: "",
   });
   try {

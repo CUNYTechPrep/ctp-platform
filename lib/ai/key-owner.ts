@@ -1,5 +1,7 @@
 // Who owns one of the router's keys: a person or a team (docs/teams.md). Pure, so the pages can use it.
 
+import type { ModelName } from "./models";
+
 /** Where a team's hosted project uses its key. The same as `KeyEnvironment` in prisma/schema.prisma. */
 export const KEY_ENVIRONMENTS = ["STAGING", "PRODUCTION"] as const;
 export type KeyEnvironment = (typeof KEY_ENVIRONMENTS)[number];
@@ -19,6 +21,8 @@ export type KeyHolder = {
   as: "Fellow" | "Staff" | "TA" | "Instructor" | "Team" | null;
   /** The one who looks may make, link, stop and change their keys. */
   mine: boolean;
+  /** The models they may use, for whoever handles their keys. */
+  may?: readonly ModelName[];
   /** The router's ids. */
   keys: string[];
   /** Only for a team: where it uses each of its keys, by the router's id. */

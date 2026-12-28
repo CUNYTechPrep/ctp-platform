@@ -10,6 +10,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { saysWhy } from "@/lib/admin/audit-note";
 import { accessInWords } from "@/lib/admin/staff-access";
 import type { StaffLeaves } from "@/lib/admin/take-off-staff";
+import { mayUse, modelsInWords } from "@/lib/ai/models";
 import { ROLE_LABELS, rolesInWords, type Role } from "@/lib/roles";
 
 type Change = { userId: string; from: Role[]; to: Role[] };
@@ -101,7 +102,7 @@ export function TakeOffStaff({ name, change, asked: { leaves, seen }, note, onBa
             <p className="font-medium">What stays</p>
             <ul className="list-disc space-y-1 pl-5 break-words">
               {stays.sections.length > 0 && <li>They&apos;re still in {stays.sections.join("; ")}, because they stay an instructor or a TA.</li>}
-              {stays.keys > 0 && <li>{count(stays.keys, "router key")} of their own, with the limits they have now. That goes for separate limits and for ones that staff raised too.</li>}
+              {stays.keys > 0 && <li>{count(stays.keys, "router key")} of their own, with the limits they have now. That goes for separate limits and for ones that staff raised too. They stop working for every model except {modelsInWords(mayUse({ saved: null, team: false }))}.</li>}
             </ul>
           </>
         )}

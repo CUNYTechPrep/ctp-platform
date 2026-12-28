@@ -52,6 +52,7 @@ export function PickPeople({ batch, ids, total, filters, children }: { batch: Ba
           </span>
           <div className="flex flex-wrap gap-2 sm:ml-auto">
             {batch.backends && <BatchDialog what="backend" {...props} />}
+            {batch.models && <BatchDialog what="models" {...props} />}
             {batch.tracks.length > 0 && <BatchDialog what="track" {...props} />}
             {batch.teams.length > 0 && <BatchDialog what="team" {...props} />}
           </div>

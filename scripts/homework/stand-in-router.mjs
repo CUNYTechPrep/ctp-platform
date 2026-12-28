@@ -1,12 +1,19 @@
-// Stands in for CTP's classroom router, so hints can be worked on with no key
-// and no cost (docs/ai.md). Same format, made-up replies. Never deployed.
+// The practice router: it stands in for CTP's classroom router, so the homework help, the Keys page and the admin pages
+// can be worked on with no real key and no cost (docs/ai.md). Same format, made-up replies and numbers. Never deployed.
+//
+// `pnpm local` starts it by itself. `pnpm homework:router` runs it alone. Only this computer can reach it.
 
 import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
+import { practiceSettings, PRACTICE_PORT } from "../local/practice.mjs";
+import { makeLog, newSecret, PRACTICE_KEY, refusal, sampleAnswer, sentKey } from "./practice-keys.mjs";
 import { makeBackends, usageReport } from "./stand-in-backends.mjs";
-
-const PORT = Number(process.env.PORT ?? 8790);
+import { answerModels } from "./stand-in-models.mjs";
+import { answerVoices } from "./stand-in-voices.mjs";
 
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
 const REPLIES = {
@@ -107,6 +114,51 @@ const promptOf = ({ prompt: own = null }) => ({ limit: Math.max(TOKENS.prompt.va
 const budgetsOf = (each, key = first(each)) => Object.fromEntries(Object.entries(LIMITS).map(([name, { value, unit, period }]) => [name, { used: name === "code" ? (key.code_usd_used_this_month ?? 0) : (USED[key.id]?.[name] ?? 0), limit: key.own?.[name] ?? value, ...(key.own?.[name] === undefined ? {} : { own: true }), unit, period }]));
 
 const backends = makeBackends({ keys: () => KEYS, limitOf });
+/** The ones it starts with have made-up use. A key that someone made only has what it did. */
+const STARTED_WITH = KEYS.length;
+let log = makeLog();
+
+/** The limits that count for a model. Claude's are for both of its models. */
+const countsFor = (model) => (["generate", "vision"].includes(model) ? [model, "claude", "claude_month"] : [model]);
+const usedOf = (key, name) => budgetsOf(key)[name].used;
+const leftOf = (key, model) => Math.min(...countsFor(model).filter((name) => LIMITS[name]).map((name) => (limitOf(first(key), name) ?? Infinity) - usedOf(key, name)));
+/** Adds a request. A made-up price, so the numbers on the pages go up. */
+function count(key, model, used) {
+  const [one, usd] = [first(key), (used.in + used.out * 5) / 1_000_000];
+  if (model === "code") one.code_usd_used_this_month = (one.code_usd_used_this_month ?? 0) + usd;
+  else for (const name of countsFor(model)) (USED[one.id] ??= {})[name] = (USED[one.id][name] ?? 0) + usd;
+  log.add(key, model, used);
+}
+
+/** Everything that can change, so it can go in a file: the platform's database keeps which keys there are, too. */
+const all = () => ({ KEYS, LIMITS, TOKENS, USED, backends: backends.now(), log: log.rows });
+function load(file) {
+  if (!file || !existsSync(file)) return;
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    if (!Array.isArray(saved.KEYS) || !Array.isArray(saved.log)) throw new Error("not ours");
+    backends.start(saved.backends);
+    KEYS.splice(0, Infinity, ...saved.KEYS);
+    for (const [to, from] of [[LIMITS, saved.LIMITS], [TOKENS, saved.TOKENS], [USED, saved.USED]]) Object.assign(to, from);
+    log = makeLog(saved.log);
+  } catch {
+    console.log(`The practice router can't read ${file}, so it starts again.`);
+  }
+}
+function save(file) {
+  if (!file) return;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(`${file}.new`, JSON.stringify(all()), { mode: 0o600 });
+  renameSync(`${file}.new`, file);
+}
+/** They have their answer by now, so all that's left is to say it here. The router goes on with what it has in memory. */
+function trySave(file) {
+  try {
+    save(file);
+  } catch (error) {
+    console.error(`The practice router couldn't save the last change in ${file} (${error.code ?? error.message}). It works until you stop the router, and then it's gone.`);
+  }
+}
 /** Tries a change, and takes it back when all keys together don't fit in the backends anymore, or when it's only a check. */
 function change(request, response, apply, show) {
   const check = new URL(request.url, "http://localhost").searchParams.get("check") === "1";
@@ -129,44 +181,60 @@ function change(request, response, apply, show) {
   return response.end(JSON.stringify(answer));
 }
 
-createServer(async (request, response) => {
+const MOST = 10_000_000;
+const refuse = (response, { status, message }) => response.writeHead(status).end(JSON.stringify({ error: { message } }));
+
+async function answer(request, response) {
+  // A web page can't come in under another name that points here.
+  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(request.headers.host ?? "")) return response.writeHead(403).end("{}");
   let body = "";
-  for await (const chunk of request) body += chunk;
+  for await (const chunk of request) if ((body += chunk).length > MOST) return response.writeHead(413).end("{}");
   response.setHeader("content-type", "application/json");
   const { pathname: path, searchParams } = new URL(request.url, "http://localhost");
+  // A web page can't send this without asking first, and gets no answer to that.
+  if (path.startsWith("/admin/") && !request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+  if (answerModels(request, response, { path, check: searchParams.get("check") === "1", body, keys: KEYS })) return;
   if (["GET", "POST"].includes(request.method) && path === "/admin/keys") {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     if (request.method === "GET") return response.end(JSON.stringify({ shared_limits: true, keys: KEYS.map((each) => {
-      const { prompt: _prompt, own: _own, ...key } = each;
+      const { prompt: _prompt, own: _own, secret: _secret, ...key } = each;
       return { ...key, ...(key.scopes.includes("code") ? { code_usd_used_this_month: first(each).code_usd_used_this_month ?? 0, code_usd_per_month: limitOf(first(each), "code") } : {}), budgets: budgetsOf(each), prompt_tokens: promptOf(first(each)) };
     }) }));
-    const { name, scopes = ["generate", "vision"], expires, shares_with: other } = JSON.parse(body);
+    const { name, scopes = ["generate", "vision"], expires: lastDay, shares_with: other } = JSON.parse(body);
+    // Null is a key without a last day, like a team's. The real one leaves it out of its answer then, so this one does too.
+    const expires = lastDay ?? undefined;
     const shares = other && KEYS.find((key) => key.id === other);
     if (other && !shares) return response.writeHead(404).end("{}");
     const more = shares ? { shares: first(shares).id } : {};
     const id = randomBytes(4).toString("hex");
-    const add = () => void KEYS.push({ id, name, scopes, expires, ...more, code_usd_used_this_month: 0, code_usd_per_month: LIMITS.code.value });
+    const secret = newSecret(id);
+    const add = () => void KEYS.push({ id, name, scopes, expires, secret, ...more, code_usd_used_this_month: 0, code_usd_per_month: LIMITS.code.value });
     if (searchParams.get("check") !== "1") response.statusCode = 201;
-    return change(request, response, add, () => (searchParams.get("check") === "1" ? {} : { id, name, scopes, expires, ...more, key: `sk-made-up-${id}` }));
+    return change(request, response, add, () => (searchParams.get("check") === "1" ? {} : { id, name, scopes, expires, ...more, key: secret }));
   }
   if (request.method === "GET" && path === "/admin/usage" && !searchParams.has("from")) {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     // Workers AI, which runs one of these, doesn't say what it put in its cache. The oldest key has no counts at all.
     const usage = (key, model, i) => ({ key: key.name, key_id: key.id, model, requests: 40 + i * 13, tokens_in: 90_000 + i * 21_000, tokens_out: 9_000 + i * 1_700, ...(i === 0 ? { cached_read: null, cached_read_of: 0 } : { cached_read: 20_000 + i * 9_000, cached_read_of: 90_000 + i * 21_000 }), ...(model === "code" || i === 0 ? { cached_write: null, cached_write_of: 0 } : { cached_write: 3_000 + i * 500, cached_write_of: 90_000 + i * 21_000 }) });
     // One key, day by day. A new one did nothing yet.
+    const days = Number(searchParams.get("days") ?? 30);
     if (searchParams.get("by") === "day") {
+      const mine = log.sums(days, ["day", "key_id"]).filter(({ key_id }) => key_id === searchParams.get("key"));
+      if (mine.length > 0) return response.end(JSON.stringify({ rows: mine.map(({ key_id: _key, ...row }) => row) }));
       const at = KEYS.findIndex(({ id }) => id === searchParams.get("key"));
-      const days = at < 0 || at > 10 ? [] : Array.from({ length: 6 }, (_, ago) => new Date(Date.now() - (ago * 3 + at) * 86_400_000).toISOString().slice(0, 10));
-      return response.end(JSON.stringify({ rows: days.map((day) => ({ day, requests: 4 + at, tokens_in: 9_000 + at * 700, tokens_out: 800 + at * 90 })) }));
+      const seen = at < 0 || at >= STARTED_WITH ? [] : Array.from({ length: 6 }, (_, ago) => new Date(Date.now() - (ago * 3 + at) * 86_400_000).toISOString().slice(0, 10));
+      return response.end(JSON.stringify({ rows: seen.map((day) => ({ day, requests: 4 + at, tokens_in: 9_000 + at * 700, tokens_out: 800 + at * 90 })) }));
     }
     if (searchParams.get("by") === "day,model") {
-      const days = Array.from({ length: Number(searchParams.get("days")) }, (_, ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10));
-      return response.end(JSON.stringify({ rows: days.flatMap((day, ago) => ["code", "generate", "summarize"].slice(0, 1 + (ago % 3)).map((model, i) => ({ ...usage(KEYS[i], model, i + (ago % 4)), day }))) }));
+      const each = Array.from({ length: days }, (_, ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10));
+      const made = log.sums(days, ["day", "model"]);
+      const rows = each.flatMap((day, ago) => ["code", "generate", "summarize"].slice(0, 1 + (ago % 3)).map((model, i) => ({ ...usage(KEYS[i], model, i + (ago % 4)), day })));
+      return response.end(JSON.stringify({ rows: [...rows, ...made] }));
     }
-    return response.end(JSON.stringify({ rows: KEYS.map((key, i) => usage(key, key.scopes.includes("code") ? "code" : key.scopes[0], i)) }));
+    return response.end(JSON.stringify({ rows: [
+      ...KEYS.slice(0, STARTED_WITH).map((key, i) => usage(key, key.scopes.includes("code") ? "code" : key.scopes[0], i)),
+      ...log.sums(days, ["key_id", "model"]).map((row) => ({ ...row, key: KEYS.find(({ id }) => id === row.key_id)?.name ?? row.key_id })),
+    ] }));
   }
   if (["GET", "PUT"].includes(request.method) && path === "/admin/limits") {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const asked = request.method === "PUT" ? JSON.parse(body) : {};
     const changes = [[LIMITS, asked.limits], [TOKENS, asked.tokens]].flatMap(([list, part]) => Object.entries(part ?? {}).map(([name, value]) => ({ list, name, value })));
     if (changes.some(({ list, name, value }) => !list[name] || (value !== null && (value > list[name].max || value < (list[name].min ?? 0))))) return response.writeHead(400).end("{}");
@@ -176,17 +244,15 @@ createServer(async (request, response) => {
     };
     return change(request, response, apply, () => ({ limits: LIMITS, tokens: TOKENS, changed: null }));
   }
+  if (answerVoices(request, response, path, body)) return;
   if (["GET", "PUT"].includes(request.method) && path === "/admin/backends") {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     return request.method === "GET" ? response.end(JSON.stringify(backends.show())) : change(request, response, () => backends.set(JSON.parse(body)), backends.show);
   }
   if (request.method === "GET" && path === "/admin/usage") {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     return response.end(JSON.stringify(usageReport(searchParams)));
   }
   const alone = /^\/admin\/keys\/(\w+)\/limits$/.exec(path);
   if (request.method === "PUT" && alone) {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const { limits } = JSON.parse(body);
     if (Object.entries(limits).some(([name, value]) => !LIMITS[name] || (value !== null && (value < 0 || value > LIMITS[name].max)))) return response.writeHead(400).end("{}");
     const key = () => { const asked = KEYS.find(({ id }) => id === alone[1]); return asked && first(asked); };
@@ -200,7 +266,6 @@ createServer(async (request, response) => {
   }
   const longer = /^\/admin\/keys\/(\w+)\/prompt-limit$/.exec(path);
   if (request.method === "PUT" && longer) {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const { tokens: own } = JSON.parse(body);
     if (own !== null && !(own > TOKENS.prompt.value && own <= TOKENS.prompt.max)) return response.writeHead(400).end("{}");
     const asked = KEYS.find(({ id }) => id === longer[1]);
@@ -211,7 +276,6 @@ createServer(async (request, response) => {
   }
   const stop = /^\/admin\/keys\/(\w+)\/state$/.exec(path);
   if (request.method === "POST" && stop) {
-    if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
     const key = KEYS.find(({ id }) => id === stop[1]);
     if (!key) return response.writeHead(404).end("{}");
     const { state } = JSON.parse(body);
@@ -219,10 +283,29 @@ createServer(async (request, response) => {
     key.state = state;
     return response.end(JSON.stringify({ id: key.id, name: key.name, state }));
   }
-  if (request.method !== "POST" || !request.url?.endsWith("/chat/completions")) return response.writeHead(404).end("{}");
-  if (!request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+  const sent = sentKey(request.headers);
+  const theirs = KEYS.find(({ secret }) => secret !== undefined && secret === sent);
+  if (request.method === "GET" && path === "/v1/models") {
+    const no = refusal(theirs, theirs?.scopes[0], () => 1);
+    return no ? refuse(response, no) : response.end(JSON.stringify({ object: "list", data: theirs.scopes.map((id) => ({ id, object: "model" })) }));
+  }
+  const [chat, code] = [path.endsWith("/chat/completions"), path === "/v1/messages"];
+  if (request.method === "POST" && path === "/v1/messages/count_tokens") return theirs ? response.end(JSON.stringify({ input_tokens: Math.round(body.length / 4) })) : refuse(response, refusal());
+  if (request.method !== "POST" || !(chat || code)) return response.writeHead(404).end("{}");
+  if (!sent) return response.writeHead(401).end("{}");
 
-  const { model, messages, response_format: format } = JSON.parse(body);
+  const { model, messages, stream, response_format: format } = JSON.parse(body);
+  // A key someone made here. Any other word is the platform's own key, which only asks for JSON.
+  if (sent.startsWith(PRACTICE_KEY) || !format?.json_schema) {
+    // Claude Code names the model itself, and its keys are for that alone.
+    const asked = code ? "code" : model;
+    const no = chat && asked === "code" ? { status: 403, message: "code is only for Claude Code." } : refusal(theirs, asked, leftOf);
+    if (no) return refuse(response, no);
+    const sample = sampleAnswer(code ? path : "chat", { model, stream: stream === true }, body);
+    count(theirs, asked, sample.used);
+    if (sample.stream) response.setHeader("content-type", "text/event-stream");
+    return response.end(sample.text);
+  }
   const { name, schema } = format.json_schema;
   if (!REPLIES[name]) return response.writeHead(400).end(JSON.stringify({ error: `No made-up reply for ${name}. Add one in stand-in-router.mjs.` }));
   const made = REPLIES[name]({ schema, messages });
@@ -234,10 +317,42 @@ createServer(async (request, response) => {
   const cached = marked && Date.now() - (kept.get(marked) ?? 0) < 300_000 ? words(marked) : 0;
   if (marked) kept.set(marked, Date.now());
   const content = JSON.stringify(reply);
-  console.log(`${name}: ${content}`);
   return response.end(
     JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: words(body), completion_tokens: words(content), prompt_tokens_details: { cached_tokens: cached, cache_write_tokens: marked && !cached ? words(marked) : 0 } } }),
   );
-}).listen(PORT, () => {
-  console.log(`Made-up replies on port ${PORT}. In .dev.vars:\n\nCLASSROOM_ROUTER_URL=http://localhost:${PORT}/v1\nCLASSROOM_ROUTER_KEY=any\nCLASSROOM_ROUTER_MODEL=stand-in\nCLASSROOM_ROUTER_USAGE_URL=http://localhost:${PORT}/admin/keys\nCLASSROOM_ROUTER_USAGE_TOKEN=any\nCLASSROOM_ROUTER_CREATE_TOKEN=any\nCLASSROOM_ROUTER_PAUSE_TOKEN=any\nCLASSROOM_ROUTER_LIMITS_TOKEN=any\nCLASSROOM_ROUTER_BACKENDS_TOKEN=any\n`);
-});
+}
+
+/**
+ * Starts it, on this computer alone. When another program has the port, it takes a free one. With a file, it
+ * remembers its keys, limits and backends the next time.
+ */
+export async function startPracticeRouter({ port = PRACTICE_PORT, file = null } = {}) {
+  load(file);
+  const server = createServer(async (request, response) => {
+    try {
+      await answer(request, response);
+      if (request.method !== "GET") trySave(file);
+    } catch (error) {
+      // It never stops the platform that runs beside it.
+      if (!(error instanceof SyntaxError)) console.error(`The practice router: ${error.message}`);
+      if (response.writableEnded) return;
+      if (!response.headersSent) response.writeHead(error instanceof SyntaxError ? 400 : 500);
+      response.end("{}");
+    }
+  });
+  const listen = (at) => new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(at, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve(server.address().port);
+    });
+  });
+  const taken = await listen(port).catch((error) => (error.code === "EADDRINUSE" ? listen(0) : Promise.reject(error)));
+  return { port: taken, close: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }) };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const file = join(dirname(fileURLToPath(import.meta.url)), "..", "..", ".local", "practice-router.json");
+  const { port } = await startPracticeRouter({ port: Number(process.env.PORT ?? PRACTICE_PORT), file });
+  console.log(`The practice router is on port ${port}, for this computer only. In .dev.vars:\n\n${Object.entries(practiceSettings(port)).map(([name, value]) => `${name}=${value}`).join("\n")}\n`);
+}

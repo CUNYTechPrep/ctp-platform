@@ -270,6 +270,7 @@ export const PAGES = {
   },
   "/admin/tokens/keys": { variants: [{ name: "keys", path: "/admin/tokens/keys", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens/limits": { variants: [{ name: "limits", path: "/admin/tokens/limits", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/tokens/voices": { variants: [{ name: "voices", path: "/admin/tokens/voices", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
   "/admin/tokens/billing": {
     variants: [
       { name: "billing", path: "/admin/tokens/billing", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -389,6 +390,8 @@ export const APIS = [
     path: "/api/dev/outbox?email=gate-nobody%40example.com",
     expect: everyone(status(404)),
   },
+  // Nothing has gone out.
+  { route: "/api/dev/sent", method: "GET", path: "/api/dev/sent", expect: everyone(status(404)) },
   {
     // Off unless `pnpm local` runs the platform.
     route: "/api/dev/sign-in",
@@ -534,6 +537,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    route: "/api/admin/teams/models",
+    method: "POST",
+    path: "/api/admin/teams/models",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/badges",
     method: "POST",
     path: "/api/admin/badges",
@@ -564,6 +573,13 @@ export const APIS = [
     route: "/api/admin/router-backends",
     method: "PUT",
     path: "/api/admin/router-backends",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so no voice changes.
+    route: "/api/admin/router-voices",
+    method: "PUT",
+    path: "/api/admin/router-voices",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

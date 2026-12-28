@@ -1,6 +1,7 @@
 import { NOTE_NEEDED, saysWhy } from "@/lib/admin/audit-note";
 import { withPermission } from "@/lib/admin/staff-request";
 import { takeOffStaff, takeOffStaffSchema } from "@/lib/admin/take-off-staff";
+import { readCodeUse } from "@/lib/ai/classroom-router-usage";
 import { routerWith } from "@/lib/ai/create-router-key";
 import { forgetRouter } from "@/lib/ai/router-answer";
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
@@ -17,8 +18,9 @@ export async function POST(request: Request) {
     const parsed = takeOffStaffSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", parsed.error.issues[0]?.message ?? "Choose the roles again.");
     if (!saysWhy(parsed.data.note, parsed.data.seen !== null)) return errorResponse(422, "validation", NOTE_NEEDED);
-    const result = await takeOffStaff(db, { router: routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_PAUSE_TOKEN"), now: new Date() }, { actorId, ...parsed.data });
-    // Some keys can be off, also when it stopped halfway.
+    const env = await readRuntimeEnv();
+    const result = await takeOffStaff(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), scopes: routerWith(env, "CLASSROOM_ROUTER_SCOPES_TOKEN"), readUse: () => readCodeUse(env), now: new Date() }, { actorId, ...parsed.data });
+    // Some keys can be off or have fewer models, also when it stopped halfway.
     if (parsed.data.seen !== null) forgetRouter();
     return result.ok ? jsonResponse(result) : errorResponse(result.status, CODES[result.status], result.message);
   });

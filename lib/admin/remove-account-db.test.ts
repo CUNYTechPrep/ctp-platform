@@ -164,7 +164,7 @@ describe("the router keys come first", () => {
       await remove("late");
       return Response.json({ id: made, key: "sk-made-up-for-this-test", scopes: ["code"] }, { status: 201 });
     });
-    const create = (stopper: typeof router | null) => createRouterKey(db, router, { actorId: ids.staff!, userId: ids.late!, kind: "CODE", lastDay: null }, fetcher, stopper);
+    const create = (stopper: typeof router | null) => createRouterKey(db, router, { actorId: ids.staff!, userId: ids.late!, models: ["code"], lastDay: null }, fetcher, stopper);
     expect(await create(router)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("turned off again") });
     expect(asked).toEqual([made]);
     expect(await linkKey(db, { actorId: ids.staff!, routerId: made, kind: "CODE", userId: ids.late! })).toMatchObject({ ok: false, status: 409 });

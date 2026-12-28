@@ -198,7 +198,7 @@ export const TakesSomeoneOffStaff: Story = {
   },
 };
 
-/** They stay a TA, so their keys go on working as they are. */
+/** They stay a TA, so their keys go on working, for the models that everyone has. */
 export const TakesATaOffStaff: Story = {
   args: { list: { total: 1, page: 1, pageSize: 50, rows: [row("ines", "Ines Duarte", ["STAFF", "TA"], "ACTIVE", 2)] } },
   beforeEach: staysTa.install,
@@ -209,6 +209,7 @@ export const TakesATaOffStaff: Story = {
     await expect(await dialog.findByRole("heading", { name: "Take Ines Duarte off staff?" })).toBeVisible();
     await expect(dialog.getByText("No router key.")).toBeVisible();
     await expect(dialog.getByText(/^2 router keys of their own, with the limits they have now\./)).toHaveTextContent("separate limits");
+    await expect(dialog.getByText(/stop working for every model except Claude Code, Text, and Summaries/)).toBeVisible();
   },
 };
 
@@ -328,10 +329,11 @@ export const Teaches: Story = {
 
 const batch: BatchChoices = {
   backends: [
-    { id: "anthropic:main", name: "Main Claude account", why: null },
+    { id: "anthropic:main", name: "Main Anthropic account", why: null },
     { id: "anthropic:second", name: "Second account", why: null },
     { id: "anthropic:example", name: "Example account", why: "It needs an owner first." },
   ],
+  models: true,
   tracks: ["WEB_DEV", "DATA_SCIENCE"],
   term: "FALL",
   teams: [{ id: "owls", name: "Night Owls", semester: "C12, Fall" }],
@@ -345,7 +347,7 @@ const choices: FilterChoices = {
   staff: [{ value: "ADMIN", label: "Admin" }],
   can: [{ value: "billing.view", label: "See the billing report: what Workers AI and the calls to Anthropic cost" }],
   key: [{ value: "yes", label: "Has a key" }, { value: "no", label: "No key" }],
-  backend: [{ value: "anthropic:main", label: "Main Claude account" }],
+  backend: [{ value: "anthropic:main", label: "Main Anthropic account" }],
 };
 const plan = (id: string, name: string, skip: string | null = null, now: string | null = "The usual ones"): BatchPlan => ({ id, name, now, skip });
 const looked = [plan("maya", "Maya Okafor"), plan("priya", "Priya Nair", "They have no key of their own that works.", null)];
@@ -397,6 +399,28 @@ export const PutsSeveralOnABackend: Story = {
     ]));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(canvas.getByText("Nobody picked")).toBeInTheDocument();
+  },
+};
+
+export const GivesSeveralAModel: Story = {
+  args: { batch, choices },
+  beforeEach: batchPost.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Pick Maya Okafor" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Pick Priya Nair" }));
+    const dialog = await press(canvasElement, "Models");
+    await expect(dialog.getByRole("button", { name: "Look at 2 people" })).toBeDisabled();
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Speech" }), "Give");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Text" }), "Take away");
+    await userEvent.click(dialog.getByRole("button", { name: "Look at 2 people" }));
+    await expect(await dialog.findByText("1 person would change: give Speech; take away Text.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Change 1 person" }));
+    await waitFor(() => expect(batchSent()).toEqual([
+      ["/api/admin/people/batch?check=1", { what: "models", people: { ids: ["maya", "priya"] }, give: ["speak"], take: ["generate"] }],
+      ["/api/admin/people/batch", { what: "models", people: { ids: ["maya"] }, give: ["speak"], take: ["generate"], note: "" }],
+    ]));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },
 };
 

@@ -37,7 +37,7 @@ describe("CODEOWNERS", () => {
     expect(protectedBy("lib/a/free/c.ts")).toBe(null);
   });
 
-  it.each(["lib/permissions.ts", "lib/ai/classroom-router.ts", "lib/env.ts", "lib/email.ts", "lib/email/send.ts", "lib/slack.ts", "lib/slack/bot.ts", "app/api/slack/route.ts", "lib/auth/config.ts", "lib/teaching.ts", "lib/semesters.ts", "app/teaching/badges/page.tsx", ".env.example", "lib/billing/cloudflare.ts", "lib/homework/access.ts", "lib/people/private-page.ts", "app/admin/page.tsx", "app/api/admin/router-keys/route.ts", "prisma/schema.prisma", ".github/CODEOWNERS", ".github/workflows/protected-code.yml", "scripts/protected-code/compare.mjs", "package.json", "pnpm-lock.yaml", "wrangler.jsonc", "proxy.ts", "worker/index.ts", "CLAUDE.md", "AGENTS.md", "opencode.json", ...["", "lib/events/", "docs/", "examples/homework/"].flatMap((folder) => ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".opencode/plugins/a.ts", ".agents/skills/a/SKILL.md", ".claude/settings.json"].map((path) => folder + path))])("protects %s", (path) => {
+  it.each(["lib/permissions.ts", "lib/ai/classroom-router.ts", "lib/env.ts", "lib/email.ts", "lib/email/send.ts", "lib/slack.ts", "lib/slack/bot.ts", "lib/dev-sent.ts", "lib/page-link.ts", "app/api/slack/route.ts", "lib/auth/config.ts", "lib/teaching.ts", "lib/semesters.ts", "app/teaching/badges/page.tsx", ".env.example", "lib/billing/cloudflare.ts", "lib/homework/access.ts", "lib/people/private-page.ts", "app/admin/page.tsx", "app/api/admin/router-keys/route.ts", "prisma/schema.prisma", ".github/CODEOWNERS", ".github/workflows/protected-code.yml", "scripts/protected-code/compare.mjs", "package.json", "pnpm-lock.yaml", "wrangler.jsonc", "proxy.ts", "worker/index.ts", "policy/wrangler.rego", "CLAUDE.md", "AGENTS.md", "opencode.json", ...["", "lib/events/", "docs/", "examples/homework/"].flatMap((folder) => ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".opencode/plugins/a.ts", ".agents/skills/a/SKILL.md", ".claude/settings.json"].map((path) => folder + path))])("protects %s", (path) => {
     expect(owners.protectedBy(path)?.owners.length).toBeGreaterThan(0);
   });
   it("leaves the README and a team's own module to everyone", () => {
@@ -64,7 +64,7 @@ describe("CODEOWNERS", () => {
 
   it("only has paths that are there", () => {
     // These wait for files that need Ryan from the first one: some change the build or what a coding agent does, and the others send email or Slack messages.
-    const future = ["/.vscode/", "CLAUDE.local.md", ".opencode/", ".agents/", ".claude/", "/lib/email/", "/lib/slack.*", "/lib/slack/", "/app/api/slack/"];
+    const future = ["/.vscode/", "CLAUDE.local.md", ".opencode/", ".agents/", ".claude/", "/lib/slack.*", "/app/api/slack/"];
     expect(owners.rules.map(({ path }) => path).filter((path) => !future.includes(path) && globSync(path.startsWith("/") || !path.includes("*") ? path.replace(/^\//, "").replace(/\/$/, "") : `{prisma/**/,}${path}`).length === 0)).toEqual([]);
   });
 });
