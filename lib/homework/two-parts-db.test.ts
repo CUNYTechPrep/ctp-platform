@@ -45,7 +45,7 @@ let cohortId = "";
 const people: Record<string, { id: string; place: HomeworkPlace }> = {};
 
 const named = (slug: string) => all.find((problem) => problem.slug === slug)!;
-/** A Part 2 made from another example, so it has hints, an interviewer or a log helper to ask for. */
+/** A Part 2 made from another example, so it has hints, an interviewer or good turns to ask for. */
 const partTwo = (slug: string, from: string, position: number): ParsedProblem => ({ ...named(from), slug, title: `Secret ${slug}`, week: 2, position, opensAfter: "tidy-notes", interviewPrep: true });
 const itemId = async (slug: string) => (await db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug } })).id;
 const versionId = async (slug: string) => (await db.homeworkVersion.findFirstOrThrow({ where: { item: { cohortId, slug } }, orderBy: { number: "desc" } })).id;

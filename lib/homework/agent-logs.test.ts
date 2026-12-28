@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { keptPairs, readChats, readSessions, sessionTurns, turnsAsText, turnsOf } from "./agent-logs";
+import { keptPairs, pickedOf, readChats, readSessions, sessionTurns, suggestedAt, turnsAsText, turnsOf, turnsToPick, turnsToSend } from "./agent-logs";
 import type { FeedItem } from "./feed";
 import { feedbackNote } from "./interview-state";
 import { chatKey } from "./kept-chat";
@@ -85,5 +85,34 @@ describe("the entry to use them in", () => {
     expect(currentEntry({ todo: [past, next], items: [done] }, now)?.title).toBe("Week 2");
     expect(currentEntry({ todo: [past], items: [done] }, now)?.title).toBe("Week 3");
     expect(currentEntry({ todo: [entry(4, null, { href: null }), entry(5, null, { kind: "CODE" })], items: [] }, now)).toBeNull();
+  });
+});
+
+describe("picking turns", () => {
+  const turns = turnsToPick("session", sessionTurns("You: Add a search box.\nmy password: hunter2\n\nAgent: Done, and I changed the whole page.\n\nYou: No, only touch the search file."));
+
+  it("shows them the way they'd be saved", () => {
+    expect(turns).toEqual([{ who: "You", text: "Add a search box.\nmy password: [hidden]" }, { who: "Agent", text: "Done, and I changed the whole page." }, { who: "You", text: "No, only touch the search file." }]);
+    // Without who said what, each part of the text is one.
+    expect(turnsToPick("session", sessionTurns("One part.\n\nAnother."))).toEqual([{ who: "Session", text: "One part." }, { who: "Session", text: "Another." }]);
+    expect(turnsToPick("interview", [{ who: "Hint 1 of 4", theirs: false, text: "Look at the end." }])).toEqual([{ who: "Interviewer", text: "Look at the end." }]);
+  });
+
+  it("finds what's in the entry by its words", () => {
+    expect([...pickedOf("session", turns, [{ from: "session", turns: [turns[2]!] }, { from: "interview", turns: [turns[0]!] }])]).toEqual([2]);
+  });
+
+  it("sends the end of a long chat, from the start of a turn", () => {
+    expect(turnsToSend(turns)).toMatch(/^You: Add a search box[\s\S]+search file\.$/);
+    const sent = turnsToSend([...turns, { who: "Agent", text: "a".repeat(39_980) }]);
+    expect(sent).toMatch(/^Agent: a+$/);
+    expect(turnsToSend([{ who: "Session", text: "b".repeat(50_000) }])).toHaveLength(40_000);
+  });
+
+  it("marks the turns of a suggestion, and none when one can't be found", () => {
+    expect(suggestedAt("Agent: I changed the whole page.\n\nYou: only touch the search file.", turns)).toEqual([1, 2]);
+    expect(suggestedAt("You: Add a search box.\n\n[…]\n\nYou: only touch the search file.", turns)).toEqual([0, 2]);
+    expect(suggestedAt("You: I never said this.", turns)).toEqual([]);
+    expect(suggestedAt("You: only touch the search file.\n\nAgent: Done", turns)).toEqual([]);
   });
 });
