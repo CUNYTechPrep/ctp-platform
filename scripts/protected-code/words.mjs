@@ -29,6 +29,7 @@ const AROUND = {
   sends: ({ text }) => `sends a message itself: ${code(tidy(text))}`,
   outside: ({ text }) => `calls an address that isn't one of our own, or isn't written out: ${code(tidy(text))}`,
   sql: ({ text }) => `runs its own SQL${CHANGES_SCHEMA.test(text) ? ", which changes the database's schema" : ""}: ${code(tidy(text))}`,
+  client: ({ text }) => `makes a database client of its own, or changes what one leaves out: ${code(tidy(text))}`,
   text: ({ text }) => `runs text as code: ${code(tidy(text))}`,
   html: ({ text }) => `puts HTML or a script on the page by hand: ${code(tidy(text))}`,
   machine: ({ what }) => `uses ${code(what)}, which can reach files, programs or the network`,

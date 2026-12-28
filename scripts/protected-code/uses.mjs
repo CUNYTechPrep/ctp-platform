@@ -4,7 +4,7 @@
 // Names are followed with TypeScript, so another name, a file in between, `import * as`
 // or `await import()` changes nothing.
 
-import { propertyOf, RAW, READS, WRITES } from "./tables.mjs";
+import { leftOutOf, ONE_ROW, propertyOf, RAW, READS, WRITES } from "./tables.mjs";
 
 const TEST = /\.test\.\w+$/;
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
@@ -13,6 +13,9 @@ const HARMLESS_NODE = new Set(["assert", "buffer", "crypto", "events", "path", "
 const NODE = new Set("async_hooks child_process cluster dgram diagnostics_channel dns fs http http2 https inspector module net os perf_hooks process readline repl stream sys tls tty v8 vm wasi worker_threads zlib".split(" "));
 /** Packages that open the database or sign people in. The app has them behind lib/db.ts and lib/auth. */
 const POWERFUL = /^(@prisma\/|@neondatabase\/|pg($|[-/])|better-auth($|\/)|prisma($|\/))/;
+/** The generated client's own parts. Everyone uses `client`, and `enums` has only names. */
+const INSIDE_CLIENT = /(^|\/)generated\/prisma(-node)?\/(?!(client|enums)(\.\w+)?$)/;
+const SQL_PARTS = new Set(["sql", "raw", "join"]);
 const REACHES_OUT = new Set(["XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "importScripts", "WebTransport", "RTCPeerConnection"]);
 const RUNS_TEXT = new Set(["eval", "Function", "Worker", "SharedWorker"]);
 const RAW_HTML = new Set(["innerHTML", "outerHTML", "insertAdjacentHTML", "srcdoc", "srcDoc", "dangerouslySetInnerHTML", "createContextualFragment", "setHTMLUnsafe"]);
@@ -146,6 +149,28 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     while ((ts.isPropertyAccessExpression(at.parent) || ts.isElementAccessExpression(at.parent)) && at.parent.expression !== at) at = at.parent;
     return (ts.isCallExpression(at.parent) || ts.isNewExpression(at.parent)) && at.parent.expression === at ? at.parent : at;
   };
+  /** SQL with all of its text, so a change anywhere in it counts: the template after the name, and what's put together under other names. */
+  const addSql = (node) => {
+    const call = callAround(node);
+    const root = ts.isTaggedTemplateExpression(call.parent) && call.parent.tag === call ? call.parent : call;
+    const pieces = new Set();
+    const look = (each) => {
+      const value = ts.isIdentifier(each) && !(ts.isPropertyAccessExpression(each.parent) && each.parent.name === each) ? pieceOf(each) : undefined;
+      if (value && !pieces.has(value)) {
+        pieces.add(value);
+        look(value);
+      }
+      ts.forEachChild(each, look);
+    };
+    if (ts.isCallExpression(root)) root.arguments.slice(0, 1).forEach(look);
+    around(root, "sql", [root, ...pieces].map((each) => textOf(each, each !== root)).join(" "));
+  };
+  /** The text or function of ours that a name stands for. */
+  const pieceOf = (node) => {
+    const declaration = unalias(symbolAt(node))?.valueDeclaration;
+    if (!declaration || !code.has(declaration.getSourceFile().fileName)) return undefined;
+    return ts.isVariableDeclaration(declaration) ? declaration.initializer : ts.isFunctionDeclaration(declaration) ? declaration : undefined;
+  };
   const STORY = /\.stories\.tsx$/;
   const addProtected = (node, thing, symbol) => {
     const kind = kindOf(thing);
@@ -271,7 +296,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     return found;
   };
 
-  const isWritten = (node) => (ts.isParenthesizedExpression(node) ? isWritten(node.expression) : ts.isConditionalExpression(node) ? isWritten(node.whenTrue) && isWritten(node.whenFalse) : ts.isStringLiteralLike(node));
+  const isFixedText = (node) => (ts.isParenthesizedExpression(node) ? isFixedText(node.expression) : ts.isConditionalExpression(node) ? isFixedText(node.whenTrue) && isFixedText(node.whenFalse) : ts.isStringLiteralLike(node));
   const checkLog = (node) => {
     let at = node;
     while (ts.isPropertyAccessExpression(at.parent) && at.parent.name === at) at = at.parent;
@@ -282,7 +307,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     const text = textOf(call);
     const [what, fields] = call.arguments;
     const statement = ts.findAncestor(call, ts.isStatement) ?? call;
-    let hides = /@ts-(ignore|expect-error)/.test(statement.getFullText()) || /@ts-nocheck/.test(node.getSourceFile().text) || !what || !isWritten(what);
+    let hides = /@ts-(ignore|expect-error)/.test(statement.getFullText()) || /@ts-nocheck/.test(node.getSourceFile().text) || !what || !isFixedText(what);
     if (fields && !ts.isObjectLiteralExpression(fields)) hides = true;
     else if (fields)
       for (const each of fields.properties) {
@@ -443,7 +468,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       if (!ts.isBlock(node.body)) return next(node.body);
       return node.body.statements.flatMap((each) => (ts.isReturnStatement(each) ? next(each.expression) : []));
     }
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) return next(initializerOf(node));
+    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) return next(initializerOf(node) ?? partOf(node));
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       if (ts.isPropertyAccessExpression(callee) && ["map", "flatMap"].includes(callee.name.text)) return next(node.arguments[0]);
@@ -467,30 +492,159 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       const value = ts.isPropertyAssignment(property) ? property.initializer : ts.isShorthandPropertyAssignment(property) ? property.name : undefined;
       return [{ name, value, node: property }];
     });
+  /** Names that only a query has. */
+  const QUERIES = new Set([...READS, ...WRITES].filter((name) => /Many|Unique|First|groupBy/.test(name)));
   const READ_PARTS = new Set(["select", "include", "omit", "where", "cursor", "orderBy", "by", "distinct", "having"]);
+  /** The parts that decide which rows come back, or in what order. */
+  const FILTERS = new Set(["where", "having", "cursor", "orderBy"]);
   const WRITE_PARTS = new Set(["data", "create", "update", "upsert", "connectOrCreate", "createMany", "updateMany"]);
   /** A value that can't be seen from here could name any field. */
-  const isUnseen = (node) => {
-    if (!node) return true;
-    if (isWrapper(node)) return isUnseen(node.expression);
-    if (ts.isArrayLiteralExpression(node)) return node.elements.some((each) => isUnseen(ts.isSpreadElement(each) ? each.expression : each));
+  const isUnseen = (node, depth = 0) => {
+    if (!node || depth > 6) return true;
+    const next = (each) => isUnseen(each, depth + 1);
+    if (isWrapper(node)) return next(node.expression);
+    if (ts.isArrayLiteralExpression(node)) return node.elements.some((each) => next(ts.isSpreadElement(each) ? each.expression : each));
     if (ts.isObjectLiteralExpression(node) || ts.isLiteralExpression(node) || [S.TrueKeyword, S.FalseKeyword, S.NullKeyword].includes(node.kind) || (ts.isIdentifier(node) && node.text === "undefined")) return false;
-    if (ts.isConditionalExpression(node)) return isUnseen(node.whenTrue) || isUnseen(node.whenFalse);
-    if (ts.isBinaryExpression(node)) return isUnseen(node.right) || (node.operatorToken.kind !== S.AmpersandAmpersandToken && isUnseen(node.left));
+    if (ts.isConditionalExpression(node)) return next(node.whenTrue) || next(node.whenFalse);
+    if (ts.isBinaryExpression(node)) return next(node.right) || (node.operatorToken.kind !== S.AmpersandAmpersandToken && next(node.left));
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && isListed(symbolAt(node.expression))) return false;
     if (ts.isIdentifier(node) && isListed(symbolAt(node))) return false;
-    return objects(node).length === 0;
+    const value = ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) ? (initializerOf(node) ?? partOf(node)) : undefined;
+    return value ? next(value) : objects(node).length === 0;
+  };
+  /** Every place that has a name, by its text. Only made when a query has its input in a const. */
+  let places = null;
+  /** The names of whole files, from `import * as all`. */
+  const wholes = [];
+  const placesOf = (text) => {
+    if (!places) {
+      places = new Map();
+      const look = (node) => {
+        // all["NAME"] is a place too.
+        if (ts.isIdentifier(node) || (ts.isStringLiteralLike(node) && (ts.isElementAccessExpression(node.parent) || ts.isBindingElement(node.parent)))) places.set(node.text, [...(places.get(node.text) ?? []), node]);
+        if (ts.isNamespaceImport(node)) wholes.push(node.name);
+        ts.forEachChild(node, look);
+      };
+      for (const path of code.keys()) look(program.getSourceFile(path));
+    }
+    return places.get(text) ?? [];
+  };
+  const isMethod = (symbol) => /^(Table|One)_/.test(fromClient(symbol)?.owner ?? "");
+  /** Whether a whole file with this const in it is used other than by a name that's written out. */
+  const isInWhole = (symbol) => {
+    // That also finds the whole files.
+    placesOf(symbol.name);
+    return wholes.some((name) => {
+      const file = unalias(checker.getSymbolAtLocation(name));
+      if (!file || !(file.flags & ts.SymbolFlags.Module) || !checker.getExportsOfModule(file).some((each) => unalias(each) === symbol)) return false;
+      return placesOf(name.text).some((node) => {
+        const up = node.parent;
+        if (node === name || unalias(symbolAt(node)) !== file || ts.findAncestor(node, ts.isTypeNode)) return false;
+        return !((ts.isPropertyAccessExpression(up) && up.expression === node) || (ts.isElementAccessExpression(up) && up.expression === node && ts.isStringLiteralLike(up.argumentExpression)));
+      });
+    });
+  };
+  /** Whether a value only goes into queries and into other objects that nothing changes, from where it's used here. */
+  const staysAsIs = (node, seen) => {
+    const up = node.parent;
+    if (isWrapper(up) || ts.isSpreadAssignment(up) || ts.isSpreadElement(up) || ts.isObjectLiteralExpression(up) || ts.isArrayLiteralExpression(up)) return staysAsIs(up, seen);
+    if ((ts.isPropertyAssignment(up) && up.initializer === node) || (ts.isConditionalExpression(up) && up.condition !== node)) return staysAsIs(up, seen);
+    if (ts.isBinaryExpression(up) && [S.AmpersandAmpersandToken, S.BarBarToken, S.QuestionQuestionToken].includes(up.operatorToken.kind)) return staysAsIs(up, seen);
+    if ((ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) && up.expression === node) return staysAsIs(up, seen);
+    if (ts.isShorthandPropertyAssignment(up)) return staysAsIs(up, seen);
+    if (ts.isVariableDeclaration(up) && up.initializer === node) return ts.isIdentifier(up.name) && Boolean(ts.getCombinedNodeFlags(up) & ts.NodeFlags.Const) && isKept(checker.getSymbolAtLocation(up.name), seen);
+    // What a small function gives back is followed to wherever it's called.
+    if (ts.isArrowFunction(up) && up.body === node) return staysAsIs(up, seen);
+    if (ts.isReturnStatement(up)) {
+      const made = ts.findAncestor(up, ts.isFunctionLike);
+      return ts.isFunctionDeclaration(made) && made.name ? isKept(checker.getSymbolAtLocation(made.name), seen) : ts.isArrowFunction(made) && staysAsIs(made, seen);
+    }
+    // Calling a function gives something back. Calling a method, like `push`, can also change what it's on.
+    if (ts.isCallExpression(up) && up.expression === node) return partsOf(bare(node)).length === 0 && staysAsIs(up, seen);
+    if (ts.isCallExpression(up)) {
+      const callee = bare(up.expression);
+      return isMethod(ts.isPropertyAccessExpression(callee) ? checker.getSymbolAtLocation(callee.name) : ts.isElementAccessExpression(callee) ? checker.getSymbolAtLocation(callee.argumentExpression) : undefined);
+    }
+    return false;
+  };
+  const kept = new Map();
+  /** Whether a const still has what it was made with, wherever it's used. */
+  const isKept = (symbol, seen = new Set()) => {
+    const real = unalias(symbol);
+    if (!real || seen.has(real)) return Boolean(real);
+    if (kept.has(real)) return kept.get(real);
+    seen.add(real);
+    // Every name it goes by. An import or export can give it another one.
+    const names = new Set([real.name]);
+    const isSame = (node) => {
+      const up = node.parent;
+      if (unalias(symbolAt(node)) !== real) return true;
+      if ((ts.isImportSpecifier(up) || ts.isExportSpecifier(up)) && up.propertyName) {
+        if (![up.name, up.propertyName].every((each) => ts.isIdentifier(each) && each.text !== "default")) return false;
+        names.add(up.name.text).add(up.propertyName.text);
+      }
+      if (((ts.isVariableDeclaration(up) || ts.isFunctionDeclaration(up)) && up.name === node) || ts.isImportSpecifier(up) || ts.isExportSpecifier(up)) return true;
+      if (ts.findAncestor(node, (each) => ts.isTypeNode(each) && !ts.isExpressionWithTypeArguments(each))) return true;
+      return staysAsIs(ts.isShorthandPropertyAssignment(up) ? up : node, seen);
+    };
+    let answer = !isInWhole(real);
+    for (const name of names) answer &&= placesOf(name).every(isSame);
+    kept.set(real, answer);
+    return answer;
+  };
+  /** What `NAMES.part` stands for, when NAMES is a const that nothing changes. */
+  const partOf = (node) => {
+    if (!ts.isPropertyAccessExpression(node)) return undefined;
+    let root = node;
+    while (ts.isPropertyAccessExpression(root)) root = bare(root.expression);
+    if (!isConstName(root) || !isKept(symbolAt(root))) return undefined;
+    const declaration = checker.getSymbolAtLocation(node.name)?.valueDeclaration;
+    return declaration && ts.isPropertyAssignment(declaration) && code.has(declaration.getSourceFile().fileName) ? declaration.initializer : undefined;
+  };
+  const isConstName = (node) => ts.isIdentifier(node) && initializerOf(node) !== undefined;
+  /** A const that something changes, or gets hold of, after it's made. */
+  const isChanged = (node) => Boolean(node) && (isWrapper(node) ? isChanged(node.expression) : isConstName(node) && !isListed(symbolAt(node)) && !isKept(symbolAt(node)));
+  /** `__proto__: x` gives an object more than what's written in it. */
+  const isPrototype = ({ name }) => {
+    const key = name && ts.isComputedPropertyName(name) ? bare(name.expression) : name;
+    return Boolean(key) && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) && key.text === "__proto__";
+  };
+  /** True when all of what a query asks for is written out: right there, or in a const that nothing changes. */
+  const isWritten = (node, depth = 0) => {
+    if (!node || depth > 6) return false;
+    const next = (each) => isWritten(each, depth + 1);
+    if (isWrapper(node)) return next(node.expression);
+    if (ts.isLiteralExpression(node) || [S.TrueKeyword, S.FalseKeyword, S.NullKeyword].includes(node.kind) || (ts.isIdentifier(node) && node.text === "undefined")) return true;
+    if (ts.isObjectLiteralExpression(node)) return node.properties.every((each) => (ts.isSpreadAssignment(each) ? next(each.expression) : !isPrototype(each)));
+    if (ts.isConditionalExpression(node)) return next(node.whenTrue) && next(node.whenFalse);
+    if (ts.isBinaryExpression(node)) return next(node.right) && (node.operatorToken.kind === S.AmpersandAmpersandToken || next(node.left));
+    if (partOf(node)) return next(partOf(node));
+    // A small function of ours makes a new one each time. What it does with its own input is looked at in there.
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const made = unalias(symbolAt(node.expression))?.valueDeclaration;
+      const body = (made && ts.isFunctionDeclaration(made) ? made : bare(initializerOf(node.expression) ?? node))?.body;
+      const given = body && ts.isBlock(body) ? (body.statements.length === 1 && ts.isReturnStatement(body.statements[0]) ? body.statements[0].expression : undefined) : body;
+      return isListed(symbolAt(node.expression)) || Boolean(given && next(given));
+    }
+    return isConstName(node) && isKept(symbolAt(node)) && next(initializerOf(node));
   };
   const hasPrivate = (table) => {
     const { access, fields } = marks.get(table);
     return access !== "private" && [...fields.values()].some((mark) => mark.access === "private");
   };
+  /** The tables that have a private field, or lead to one that has. A query on those can ask for it. */
+  const leadsToPrivate = new Set([...tables.keys()].filter((table) => marks.has(table) && hasPrivate(table)));
+  for (let size = -1; size !== leadsToPrivate.size; ) {
+    size = leadsToPrivate.size;
+    for (const [table, { fields }] of tables) if ([...fields.values()].some(({ to }) => leadsToPrivate.has(to))) leadsToPrivate.add(table);
+  }
   const anyField = (table, access, call, node) => {
     for (const field of marks.get(table)?.fields.keys() ?? []) addTable(node, table, access, call, field);
   };
   /** Follows a query into the fields it names, and into the tables it reaches through other tables. */
   const follow = (table, value, call, { writes = false, part = "" } = {}) => {
     const { fields } = tables.get(table);
+    if (part !== "" && !writes && (["select", "include", "omit"].includes(part) ? leadsToPrivate : { has: hasPrivate }).has(table) && isChanged(value)) around(call, "hidden");
     // by: ["email"]
     const named = value && ts.isArrayLiteralExpression(value) ? value.elements : value ? [value] : [];
     if (["by", "distinct"].includes(part) || part.startsWith("_")) for (const each of named) if (ts.isStringLiteralLike(each)) addTable(each, table, "read", call, each.text);
@@ -504,17 +658,29 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
           else if (part === "select" || part === "include" || hasPrivate(table)) around(node, "hidden");
           continue;
         }
+        if (name === "__proto__") {
+          if (access === "change") anyField(table, "change", call, node);
+          else if (leadsToPrivate.has(table)) around(node, "hidden");
+          follow(table, inner, call, { writes, part });
+          continue;
+        }
         const to = fields.get(name)?.to;
+        // Deeper in a filter too: `AND: [more]`, `NOT: more`, `user: more` or `user: { is: more }`.
+        if (FILTERS.has(part) && (to || !fields.has(name)) && hasPrivate(to ?? table) && isUnseen(inner)) around(node, "hidden");
         if (to) {
           const inside = objects(inner).flatMap((each) => propertiesOf(each));
           const changes = access === "change" && inside.some((each) => /^(create|update|upsert|delete|connect|disconnect|set)/.test(each.name ?? ""));
           addTable(node, to, changes ? "change" : "read", call);
-          if (part === "include" || part === "select") rowsOf(to, inner, call, node);
+          if (part === "include" || part === "select") {
+            if (leadsToPrivate.has(to) && !isWritten(inner)) around(node, "hidden");
+            rowsOf(to, inner, call, node);
+          }
           follow(to, inner, call, { writes: access === "change", part });
         } else if (fields.has(name)) {
           if (part !== "omit" && (inner?.kind !== S.FalseKeyword || part !== "select")) addTable(node, table, access, call, name);
         } else if (READ_PARTS.has(name)) {
-          if (hasPrivate(table) && isUnseen(inner)) around(node, "hidden");
+          const isWhole = ["select", "include", "omit"].includes(name);
+          if (isWhole ? leadsToPrivate.has(table) && !isWritten(inner) : hasPrivate(table) && isUnseen(inner)) around(node, "hidden");
           follow(table, inner, call, { writes, part: name });
         }
         else if (WRITE_PARTS.has(name)) {
@@ -524,28 +690,168 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       }
     }
   };
-  /** Without a `select`, Prisma gives every field back. */
+  /** Without a `select`, Prisma gives back every field but the ones the client leaves out (lib/db.ts). Those only when it says so. */
   const rowsOf = (table, value, call, node) => {
-    const input = objects(value).flatMap((each) => propertiesOf(each));
-    if (input.some(({ name }) => name === "select")) return;
-    const left = new Set(input.filter(({ name }) => name === "omit").flatMap(({ value: inner }) => objects(inner)).flatMap((each) => propertiesOf(each)).filter((each) => each.value?.kind === S.TrueKeyword).map(({ name }) => name));
-    for (const field of marks.get(table)?.fields.keys() ?? []) if (!left.has(field)) addTable(node, table, "read", call, field);
+    const leftOut = leftOutOf(tables.get(table));
+    const asked = new Set();
+    // `id ? { select } : { omit }` is two inputs, and each one can ask for something else.
+    const inputs = objects(value).map((each) => propertiesOf(each));
+    for (const input of inputs.length > 0 ? inputs : [[]]) {
+      const isPicked = input.some(({ name }) => name === "select");
+      const omitted = input.filter(({ name }) => name === "omit").flatMap(({ value: inner }) => objects(inner)).flatMap((each) => propertiesOf(each));
+      for (const field of marks.get(table)?.fields.keys() ?? []) {
+        // Only `true` leaves it out. With `undefined` Prisma gives it back. It takes no `select` and `omit` together, so both in one object are two choices as well.
+        const named = omitted.filter(({ name }) => name === field);
+        if (named.some(({ value: inner }) => inner?.kind !== S.TrueKeyword) || (!isPicked && named.length === 0 && !leftOut.has(field))) asked.add(field);
+      }
+    }
+    for (const field of asked) addTable(node, table, "read", call, field);
+  };
+  /** Whether the method itself is what's called, and not something on it, like `bind`. */
+  const isCalled = (node, call) => {
+    if (!ts.isCallExpression(call)) return false;
+    const callee = bare(call.expression);
+    return callee === node || (ts.isPropertyAccessExpression(callee) && callee.name === node) || (ts.isElementAccessExpression(callee) && callee.argumentExpression === node);
   };
   const addQuery = (node, table, operation) => {
     const call = callAround(node);
     const writes = WRITES.has(operation);
     addTable(node, table, writes ? "change" : "read", call);
     const input = ts.isCallExpression(call) ? call.arguments[0] : undefined;
+    // Without an argument it has nothing to hide. Handed to something else, that has the arguments.
+    if (leadsToPrivate.has(table) && (WRITES.has(operation) || READS.has(operation)) && (!isCalled(node, call) || (input && !isWritten(input)))) around(call, "hidden");
     if (!["count", "aggregate", "groupBy", "createMany", "updateMany", "deleteMany"].includes(operation)) rowsOf(table, input, call, node);
     follow(table, input, call, { writes });
     // The whole input came from somewhere else, and the fields with it.
     if (writes && !operation.startsWith("delete") && isUnseen(input)) anyField(table, "change", call, node);
   };
+  /** A table that's reached from one row, like `.findUnique({ where }).teams({ where })`. It's a query of its own. */
+  const addNext = (node, table, field) => {
+    const call = callAround(node);
+    const { to } = tables.get(table).fields.get(field);
+    const input = ts.isCallExpression(call) ? call.arguments[0] : undefined;
+    addTable(node, table, "read", call, field);
+    addTable(node, to, "read", call);
+    if (leadsToPrivate.has(to) && (!isCalled(node, call) || (input && !isWritten(input)))) around(call, "hidden");
+    rowsOf(to, input, call, node);
+    follow(to, input, call);
+  };
+  /** The table whose row a query gives back, by the names in it, where the type got lost. With `waited` false, only one that nobody waited for yet. */
+  const oneRowOf = (node, depth = 0, waited = true) => {
+    const call = bare(node);
+    if (depth > 6) return null;
+    if (!waited && ts.isAwaitExpression(ts.skipOuterExpressions(node))) return null;
+    if (ts.isIdentifier(call)) return initializerOf(call) ? oneRowOf(initializerOf(call), depth + 1, waited) : null;
+    if (!ts.isCallExpression(call)) return null;
+    const [object, name] = partsOf(bare(call.expression));
+    if (!object) return null;
+    const [, table] = partsOf(bare(object));
+    if (ONE_ROW.has(name) && tableOf.has(table)) return tableOf.get(table);
+    const from = oneRowOf(object, depth + 1, waited);
+    const next = from && tables.get(from).fields.get(name);
+    return next?.to && !next.many ? next.to : null;
+  };
+  /** The two sides of `x.name` or `x["name"]`. */
+  const partsOf = (node) => (ts.isPropertyAccessExpression(node) ? [node.expression, node.name.text] : ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) ? [node.expression, node.argumentExpression.text] : []);
+  const isOneRow = (type) => (type.types ?? [type]).some(({ symbol }) => Boolean(symbol?.name.startsWith("One_") && isFromClient(symbol)));
+  /** What a value becomes where it goes: `any`, or a type of someone's own with the names of other tables in it. */
+  const hidesRow = (type, row) => {
+    if (isBlank(type)) return true;
+    const names = (row.types ?? [row]).flatMap(({ symbol }) => [...(tables.get(symbol?.name.replace(/^One_/, ""))?.fields ?? [])].filter(([, { to }]) => to).map(([name]) => name));
+    return !isOneRow(type) && names.some((name) => type.getProperty(name));
+  };
+  const isAsync = (fn) => Boolean(ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Async);
+  /** Where a value goes on without its type, like in `const one: any = row` or `row as any`. After that, nothing says what's asked of it. Null when it keeps it, or is a row that's waited for. */
+  const losesType = (node, hides, isRow) => {
+    let isLost = false;
+    // Waiting for an object or a function doesn't wait for a row inside it.
+    let isInside = false;
+    // What an object, a list or a function around it becomes only matters when nothing can be seen of it anymore.
+    let isPart = false;
+    let at = node;
+    for (;;) {
+      const up = at.parent;
+      const isCast = ts.isAsExpression(up) || ts.isTypeAssertionExpression(up);
+      const type = isCast ? checker.getTypeAtLocation(up) : ts.isExpression(at) ? checker.getContextualType(at) : undefined;
+      isLost ||= Boolean(type) && (isPart ? isBlank(type) : hides(type));
+      if (isLost && isCast) return up;
+      const maker = ts.isReturnStatement(up) ? ts.findAncestor(up, ts.isFunctionLike) : ts.isArrowFunction(up) ? up : null;
+      if (maker) {
+        // An async function waits for what it gives back.
+        if (isRow && isAsync(maker) && !isInside) return null;
+        if (isLost || !(ts.isArrowFunction(maker) || ts.isFunctionExpression(maker))) return isLost ? up : null;
+        isInside = true;
+        isPart = true;
+        at = maker;
+        continue;
+      }
+      const isChoice = (ts.isConditionalExpression(up) && up.condition !== at) || (ts.isBinaryExpression(up) && [S.AmpersandAmpersandToken, S.BarBarToken, S.QuestionQuestionToken].includes(up.operatorToken.kind));
+      if (isWrapper(up) || isChoice || ts.isArrayLiteralExpression(up) || ts.isObjectLiteralExpression(up) || ts.isPropertyAssignment(up) || ts.isShorthandPropertyAssignment(up)) {
+        isInside ||= ts.isObjectLiteralExpression(up);
+        isPart ||= ts.isObjectLiteralExpression(up) || ts.isArrayLiteralExpression(up);
+        at = up;
+        continue;
+      }
+      if (isRow && ts.isAwaitExpression(up) && !isInside) return null;
+      if (isRow && ts.isCallExpression(up)) {
+        const callee = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(up.expression) ? up.expression.name : up.expression);
+        // `$transaction([row])` and `Promise.all([row])` wait for it too.
+        if (isFromClient(callee) || (!isInside && isBuiltIn(callee) && callee.parent?.name === "PromiseConstructor")) return null;
+      }
+      return isLost ? up : null;
+    }
+  };
   const fromClient = (symbol) => {
     const parent = symbol?.declarations?.find((node) => node.getSourceFile().fileName === clientFile)?.parent;
     return parent && (ts.isInterfaceDeclaration(parent) || ts.isClassDeclaration(parent)) ? { owner: parent.name.text, name: symbol.name } : null;
   };
-  const isClient = (type) => type.symbol?.name === "PrismaClient" && type.symbol.declarations?.[0].getSourceFile().fileName === clientFile;
+  const isFromClient = (symbol) => Boolean(symbol?.declarations?.some((node) => node.getSourceFile().fileName === clientFile));
+  /** The client, or the one inside a transaction. */
+  const isClient = (type) => isFromClient(type.getProperty?.("$queryRaw"));
+  const typeOfPart = (symbol) => checker.getTypeOfSymbolAtLocation(symbol, program.getSourceFile(clientFile));
+  const isBlank = (type) => Boolean(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.NonPrimitive));
+  const hasAnyKey = (type) => checker.getIndexInfosOfType(type).length > 0;
+  const holders = new Map();
+  /** Whether a type is the client or has it in a part, like what a dashboard's card reads with. */
+  const holdsClient = (given, depth = 0) => {
+    const type = checker.getNonNullableType(given);
+    if (isClient(type)) return true;
+    if (depth > 1 || !(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) return false;
+    if (holders.has(type)) return holders.get(type);
+    holders.set(type, false);
+    const parts = type.getProperties().filter((each) => each.declarations?.some((node) => code.has(node.getSourceFile().fileName)));
+    const answer = parts.length < 40 && parts.some((each) => holdsClient(typeOfPart(each), depth + 1));
+    // A deeper look stops earlier, so only what the first one says is kept.
+    if (depth === 0 || answer) holders.set(type, answer);
+    else holders.delete(type);
+    return answer;
+  };
+  /** Whether a type of someone's own hides the client that the real type has: `any`, any key at all, or a table with private data and methods that aren't the client's. `isWhole` for a function that gets the client by itself: then leaving it out hides it too. */
+  const hidesClient = (given, real, isWhole = false, depth = 0) => {
+    const [own, had] = [given, real].map((each) => checker.getNonNullableType(each));
+    if (own === had || own.flags & ts.TypeFlags.TypeParameter) return false;
+    if (isBlank(own) || hasAnyKey(own)) return true;
+    if (isClient(had)) {
+      const shared = own.getProperties().filter((each) => had.getProperty(each.name));
+      return shared.length === 0 || shared.some((each) => {
+        const type = typeOfPart(each);
+        if (each.declarations?.every((node) => node.getSourceFile().fileName === clientFile) || isFromClient(type.symbol)) return false;
+        if (isBlank(type) || hasAnyKey(type)) return true;
+        const table = tableOf.get(each.name);
+        const mark = marks.get(table);
+        const has = (methods) => type.getProperties().some(({ name }) => methods.has(name));
+        // A type that only writes, like the one that saves events, has the names of what it does in it.
+        return !table || (has(READS) && (isAsked(mark, "read") || hasPrivate(table))) || (isWhole && has(WRITES) && isAsked(mark, "change"));
+      });
+    }
+    if (depth > 1) return false;
+    return had.getProperties().some((each) => {
+      const type = typeOfPart(each);
+      if (!holdsClient(type, depth + 1)) return false;
+      const same = own.getProperty(each.name);
+      return same ? hidesClient(typeOfPart(same), type, isWhole, depth + 1) : isWhole;
+    });
+  };
 
   // --- Ways around ---------------------------------------------------------
 
@@ -571,7 +877,8 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (specifier === "next/script") return around(node, "html", `${specifier} ${names}`);
     if (specifier.startsWith("cloudflare:")) return around(node, "settings", `${specifier} ${names}`, specifier);
     if ((specifier.startsWith("node:") && !HARMLESS_NODE.has(root)) || NODE.has(root)) return around(node, "machine", `${specifier} ${names}`, specifier);
-    if (POWERFUL.test(specifier)) around(node, "package", `${specifier} ${names}`, specifier);
+    if (/(^|\/)generated\/protected-fields(\.\w+)?$/.test(specifier)) return around(node, "client", `${specifier} ${names}`);
+    if (POWERFUL.test(specifier) || INSIDE_CLIENT.test(specifier)) around(node, "package", `${specifier} ${names}`, specifier);
   };
   const isGlobalObject = (node) => {
     if (isWrapper(node)) return isGlobalObject(node.expression);
@@ -649,7 +956,78 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const dynamicKey = (node) => {
     const type = checker.getTypeAtLocation(node.expression);
     if (isGlobalObject(node.expression)) return around(node, "hidden");
-    if (isClient(type)) around(node, "hidden");
+    if (isClient(type) || isOneRow(type) || oneRowOf(node.expression, 0, false)) around(node, "hidden");
+  };
+  /** A row or the client that goes on without its type can lead anywhere from there. */
+  const visitValue = (node) => {
+    const type = checker.getTypeAtLocation(node);
+    const place = isOneRow(type) ? losesType(node, (next) => hidesRow(next, type), true) : holdsClient(type) ? losesType(node, (next) => hidesClient(next, type), false) : null;
+    // `db as any` is on the list already.
+    if (place && !(ts.isAsExpression(place) && place.expression === node && isClient(type))) around(place, "hidden");
+  };
+  const partsOfSignature = (type) => (type.types ?? [type]).flatMap((each) => each.getCallSignatures()).map((each) => each.getParameters());
+  /** `withDb((db: any) => ...)`: a function that gets the client, and says that it gets something else. */
+  const visitFunction = (node) => {
+    const own = partsOfSignature(checker.getTypeAtLocation(node));
+    if (own.length === 0) return;
+    const context = ts.isMethodDeclaration(node) ? checker.getContextualType(node.parent)?.getProperty(node.name.getText()) : checker.getContextualType(node);
+    if (!context) return;
+    for (const real of partsOfSignature(checker.getNonNullableType(ts.isMethodDeclaration(node) ? typeOfPart(context) : context))) {
+      for (const [index, part] of real.entries()) {
+        if (!holdsClient(typeOfPart(part))) continue;
+        for (const parts of own) {
+          const isRest = (each) => Boolean(each?.valueDeclaration && ts.isParameter(each.valueDeclaration) && each.valueDeclaration.dotDotDotToken);
+          const mine = parts[index] ?? (isRest(parts.at(-1)) ? parts.at(-1) : undefined);
+          if (mine && hidesClient(typeOfPart(mine), typeOfPart(part), true)) return around(ts.isFunctionLike(node) ? (mine.valueDeclaration ?? node) : node, "hidden");
+        }
+      }
+    }
+  };
+  /** A type of someone's own with only a table's methods in it. */
+  const isTableLike = (type) => {
+    const names = type.getProperties().map(({ name }) => name);
+    return names.length > 0 && names.every((name) => READS.has(name) || WRITES.has(name));
+  };
+  const DASHBOARD = /^dashboards\//;
+  /** A file for the platform dashboard is found by its folder, so no call says what its `load` and `view` get. They have to say it themselves. */
+  const visitDashboard = (node) => {
+    const type = checker.getTypeAtLocation(node);
+    const inside = (each) => [each, checker.getIndexTypeOfType(each, ts.IndexKind.Number)].filter(Boolean);
+    const context = checker.getContextualType(node);
+    const isExported = ts.isExportAssignment(node.parent) || (ts.isCallExpression(node.parent) && ts.isExportAssignment(node.parent.parent));
+    if (isBlank(type)) {
+      if (isExported || (context && inside(checker.getNonNullableType(context)).some((each) => ["load", "view", "cards"].some((name) => each.getProperty(name))))) around(node, "hidden");
+      return;
+    }
+    for (const part of inside(type).flatMap((each) => ["load", "view"].map((name) => each.getProperty(name)).filter(Boolean))) {
+      const shown = checker.getNonNullableType(typeOfPart(part));
+      const isRead = (each) => !isBlank(each) && !hasAnyKey(each) && each.getProperty("db") && isClient(typeOfPart(each.getProperty("db")));
+      const given = partsOfSignature(shown).map(([first]) => first).find((first) => first && !isRead(typeOfPart(first)));
+      const isHere = (each) => each?.getSourceFile() === node.getSourceFile();
+      if (isBlank(shown) || given) return around([given?.valueDeclaration, part.valueDeclaration].find(isHere) ?? node, "hidden");
+    }
+  };
+  /** `const { teams } = row`, where the row's type got lost, or the name is in quotes or can't be seen. */
+  const visitPicked = (element) => {
+    const key = element.propertyName && ts.isComputedPropertyName(element.propertyName) ? bare(element.propertyName.expression) : (element.propertyName ?? element.name);
+    const from = ts.isVariableDeclaration(element.parent.parent) ? element.parent.parent.initializer : undefined;
+    const type = checker.getTypeAtLocation(element.parent);
+    if (element.dotDotDotToken || (ts.isIdentifier(key) && key.parent === element && !(type.flags & ts.TypeFlags.Any))) return;
+    const table = from && oneRowOf(from, 0, false);
+    if (!table && !isOneRow(type)) return;
+    if (!ts.isStringLiteralLike(key) && key.parent !== element) around(element, "hidden");
+    else if (table && tables.get(table).fields.get(key.text)?.to) addNext(key, table, key.text);
+  };
+  /** The table that a value is by its name, where the type got lost: `x.user`, or `user` when that's where it came from. */
+  const tableNamed = (node, depth = 0) => {
+    const at = bare(node);
+    const [, name] = partsOf(at);
+    if (name || depth > 6 || !ts.isIdentifier(at)) return name;
+    const value = initializerOf(at);
+    if (value) return tableNamed(value, depth + 1);
+    const from = unalias(symbolAt(at))?.valueDeclaration;
+    const key = from && ts.isBindingElement(from) && ts.isObjectBindingPattern(from.parent) ? (from.propertyName ?? from.name) : undefined;
+    return key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) ? key.text : undefined;
   };
   /** A name, wherever it's written: `x`, `y.x`, `y["x"]` or `const { x } = y`. */
   const visitName = (node, name, symbol, object) => {
@@ -668,11 +1046,17 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     // A mailer can be handed over too. What it sends, and to whom, is up to whoever has it.
     if (symbol?.declarations?.some((each) => owners.protectedBy(each.getSourceFile().fileName)?.methods.has(name))) return around(callAround(node), "sends");
     leadTo(node, symbol);
+    // Another client, or a changed one, could give back what ours leaves out.
+    if (name === "$extends" || (symbol && unalias(symbol).name === "PrismaClient" && isFromClient(unalias(symbol)))) return around(callAround(node), "client");
+    if (object && name.startsWith("_") && isClient(checker.getTypeAtLocation(object))) return around(callAround(node), "client");
+    // A piece of SQL that's put in a query later.
+    if (SQL_PARTS.has(name) && isFromClient(symbol)) return addSql(node);
     const client = fromClient(symbol);
     if (client?.owner.startsWith("Table_")) return addQuery(node, client.owner.slice("Table_".length), client.name);
+    if (client?.owner.startsWith("One_")) return addNext(node, client.owner.slice("One_".length), client.name);
     if (RAW.has(name)) {
       if (name.startsWith("$execute") || name.endsWith("Unsafe")) spreadFrom(node, name);
-      return around(callAround(node), "sql");
+      return addSql(node);
     }
     if (client && tableOf.has(name)) {
       const up = ts.isIdentifier(node) && ts.isPropertyAccessExpression(node.parent) ? node.parent : node;
@@ -681,8 +1065,12 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     }
     if (object) {
       // The type got lost on the way, so the names have to do.
-      const table = ts.isPropertyAccessExpression(object) ? object.name.text : ts.isElementAccessExpression(object) && ts.isStringLiteralLike(object.argumentExpression) ? object.argumentExpression.text : null;
-      if (table && tableOf.has(table) && (WRITES.has(name) || READS.has(name)) && !symbol) return addQuery(node, tableOf.get(table), name);
+      const table = tableNamed(object);
+      if (table && tableOf.has(table) && (WRITES.has(name) || READS.has(name)) && (!symbol || isTableLike(checker.getTypeAtLocation(object)))) return addQuery(node, tableOf.get(table), name);
+      // A query, and nothing says on which table.
+      if (QUERIES.has(name)) return around(callAround(node), "hidden");
+      const from = symbol ? null : oneRowOf(object);
+      if (from && tables.get(from).fields.get(name)?.to) return addNext(node, from, name);
       if (name === "process" && isGlobalObject(object)) return addProcess(node.parent);
       if (["api", "handler", "$context"].includes(name) && /auth$/i.test(object.getText())) return around(callAround(node), "sign-in");
       if (name === "constructor" && ts.isCallExpression(callAround(node))) return around(callAround(node), "text");
@@ -702,12 +1090,25 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (address) add(node, { kind: "address", what: address, text });
   };
 
+  /** Object.assign and the like, Reflect's functions and Proxy, also under another name. */
+  const isMaker = (callee) => {
+    const symbol = unalias(symbolAt(ts.isPropertyAccessExpression(callee) ? callee.name : callee));
+    return isBuiltIn(symbol) && (symbol.name === "Proxy" || ["ObjectConstructor", "Reflect"].includes(symbol.parent?.name));
+  };
+
+  const visitExpression = (node) => {
+    visitValue(node);
+    if (!(ts.isCallExpression(node.parent) && node.parent.expression === node)) visitFunction(node);
+    if (DASHBOARD.test(node.getSourceFile().fileName)) visitDashboard(node);
+  };
   const visit = (node) => {
     if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return visitImport(node);
     if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
     if (ts.isExternalModuleReference(node)) return visitLoad(node, node.expression);
+    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) visitPicked(node);
     if (ts.isIdentifier(node)) {
       const up = node.parent;
+      if (ts.isExpression(up) || up.initializer === node || ts.isReturnStatement(up) || ts.isShorthandPropertyAssignment(up)) visitExpression(node);
       if (ts.isPropertyAccessExpression(up) && up.name === node) visitName(node, node.text, checker.getSymbolAtLocation(node), up.expression);
       else if (ts.isBindingElement(up) && (up.propertyName ?? up.name) === node && ts.isObjectBindingPattern(up.parent)) visitName(node, node.text, picked(up), null);
       else if (ts.isBindingElement(up) && up.name === node) return;
@@ -731,6 +1132,15 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     }
     if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && isErrorClass(node)) checkErrorText(node, node.arguments ?? []);
     if (ts.isThrowStatement(node) && node.expression && every(typeOf(node.expression), (type) => Boolean(type.flags & ts.TypeFlags.StringLike))) checkErrorText(node, [node.expression]);
+    // Object.assign(db, ...), new Proxy(db, ...) or `db.user = ...` make another client out of ours.
+    if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.arguments?.length > 0 && isMaker(node.expression) && node.arguments.some((each) => isClient(checker.getTypeAtLocation(ts.isSpreadElement(each) ? each.expression : each)))) around(node, "client");
+    if (ts.isElementAccessExpression(node) || ts.isPropertyAccessExpression(node) || ts.isCallExpression(node)) visitExpression(node);
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || (ts.isMethodDeclaration(node) && ts.isObjectLiteralExpression(node.parent))) visitFunction(node);
+    if (ts.isObjectLiteralExpression(node) && DASHBOARD.test(node.getSourceFile().fileName)) visitDashboard(node);
+    if (ts.isSpreadAssignment(node) && isClient(checker.getTypeAtLocation(node.expression))) around(node, "client");
+    if (ts.isBinaryExpression(node) && ts.isAssignmentOperator(node.operatorToken.kind)) {
+      for (let at = bare(node.left); ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at); at = bare(at.expression)) if (isClient(checker.getTypeAtLocation(at.expression))) around(node, "client");
+    }
     if (ts.isAsExpression(node) && isClient(checker.getTypeAtLocation(node.expression)) && !isClient(checker.getTypeAtLocation(node))) around(node, "hidden");
     if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ["script", "iframe", "object", "embed"].includes(node.tagName.getText())) around(node, "html");
     if (ts.isStringLiteralLike(node)) visitText(node, node.text);

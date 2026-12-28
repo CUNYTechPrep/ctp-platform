@@ -5,12 +5,10 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { EVERY_STAFF_ACCESS } from "../permissions";
 import { Role } from "../../generated/prisma-node/enums";
-import { createAdapter } from "../db";
 import type { FindGitHubAccount } from "../auth/github-account";
-import type { Db } from "../auth/store";
 import { createInvitation, listInvitations, revokeInvitation } from "./service";
 import { invitationSchema, type InvitationInput } from "./schema";
 import { twoSemesters } from "../dev-data/test-cohort";
@@ -20,8 +18,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the invitation 
 
 const RUN = randomUUID().slice(0, 8);
 const DOMAIN = "ctp-test.example";
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const now = new Date();
 
 let staffId = "";

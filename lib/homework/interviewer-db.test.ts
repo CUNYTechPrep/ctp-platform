@@ -6,11 +6,9 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, placeToTalk, type HomeworkPlace } from "./access";
 import { TRIES_A_DAY } from "./ai-tries";
 import { askForChanges } from "./describe-drawing";
@@ -32,8 +30,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework in
 
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `chat-${RUN}`;
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 
 const DUE = new Date("2097-02-08T20:00:00Z");
 const START = new Date("2097-02-03T12:00:00Z").getTime();

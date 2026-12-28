@@ -27,7 +27,6 @@ import "dotenv/config";
 import { fileURLToPath } from "node:url";
 
 import type { Db } from "../lib/auth/store";
-import { createAdapter } from "../lib/db";
 import {
   CURRENT_COHORT_SLUG,
   HOMEWORK_SEMESTER_SLUG,
@@ -48,7 +47,7 @@ import { saveSections } from "../lib/homework/sections";
 import type { Claims } from "../lib/homework/entry";
 import { canBeShared } from "../lib/homework/share-state";
 import { readProblemFolders } from "../scripts/homework/read-folder";
-import { PrismaClient } from "../generated/prisma-node/client";
+import { createNodeClient } from "../lib/db-node";
 import {
   BadgeKind,
   OrganizationKind,
@@ -80,7 +79,7 @@ if (!databaseUrl) {
   throw new Error("DATABASE_URL is not set. Set it in .env (see docs/data-model.md).");
 }
 // Node-runtime client (generated/prisma-node) on the same adapter factory as the app.
-const db = new PrismaClient({ adapter: createAdapter(databaseUrl) });
+const db = createNodeClient(databaseUrl);
 
 const COHORT_SLUG = CURRENT_COHORT_SLUG;
 const EMPLOYER_SLUG = "northside-software";

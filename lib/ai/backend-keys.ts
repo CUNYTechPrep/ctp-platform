@@ -2,7 +2,7 @@
 // one a key uses now, and only this has the dates. Server only.
 
 import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { rolesOf } from "../roles";
 import type { Backends, ToldOwner } from "./backends";
 import { canOwn } from "./owner-rows";
@@ -12,7 +12,7 @@ export type KeyBackends = ReadonlyMap<string, string | null>;
 const OPEN = { id: true, routerId: true, backend: true, userId: true, teamId: true } as const;
 
 /** Ends what's over and starts what's new. A new row for another account, and for another owner of the same key. It takes the same few queries for one key and for hundreds. */
-async function recordAll(tx: Prisma.TransactionClient, now: KeyBackends): Promise<void> {
+async function recordAll(tx: Tx, now: KeyBackends): Promise<void> {
   const routerId = { in: [...now.keys()] };
   const keys = new Map((await tx.routerKey.findMany({ where: { routerId }, select: { routerId: true, teamId: true, user: { select: { id: true, role: true, extraRoles: true } } } })).map((key) => [key.routerId, key]));
   const open = await tx.backendKey.findMany({ where: { routerId, removedAt: null }, select: OPEN });
@@ -29,7 +29,7 @@ async function recordAll(tx: Prisma.TransactionClient, now: KeyBackends): Promis
   await tx.backendKey.updateMany({ where: { id: { in: open.filter(({ id }) => !stay.has(id)).map(({ id }) => id) } }, data: { removedAt: at } });
   await tx.backendKey.createMany({ data: start });
 }
-export const recordBackendIn = (tx: Prisma.TransactionClient, routerId: string, backend: string | null): Promise<void> => recordAll(tx, new Map([[routerId, backend]]));
+export const recordBackendIn = (tx: Tx, routerId: string, backend: string | null): Promise<void> => recordAll(tx, new Map([[routerId, backend]]));
 /** The keys whose open record says something else than the router, with what it says. */
 export async function notRecorded(db: Db, now: KeyBackends): Promise<Map<string, string[]>> {
   const open = await db.backendKey.findMany({ where: { routerId: { in: [...now.keys()] }, removedAt: null }, select: OPEN });
@@ -48,7 +48,7 @@ export const recordBackendsOf = (db: Db, now: KeyBackends): Promise<void> =>
   });
 
 /** After a key went to someone else. The caller has the lock. */
-export async function recordNewHolder(tx: Prisma.TransactionClient, routerId: string): Promise<void> {
+export async function recordNewHolder(tx: Tx, routerId: string): Promise<void> {
   const open = await tx.backendKey.findFirst({ where: { routerId, removedAt: null }, select: { backend: true } });
   if (open) await recordBackendIn(tx, routerId, open.backend);
 }
@@ -84,7 +84,7 @@ export async function ownersToTell(db: Db, userId: string, routerIds: readonly s
 }
 
 /** The account this key uses by our own record, when someone else than CTP owns it. */
-export async function ownedAccountOf(tx: Prisma.TransactionClient, routerId: string): Promise<{ backend: string; /** The one on staff who owns it. Null when it's a partner's. */ staff: string | null } | null> {
+export async function ownedAccountOf(tx: Tx, routerId: string): Promise<{ backend: string; /** The one on staff who owns it. Null when it's a partner's. */ staff: string | null } | null> {
   const open = await tx.backendKey.findFirst({ where: { routerId, removedAt: null }, select: { backend: true } });
   const owner = open && (await tx.backendOwner.findFirst({ where: { backend: open.backend }, select: { kind: true, userId: true } }));
   return owner ? { backend: open.backend, staff: owner.kind === "STAFF" ? owner.userId : null } : null;
