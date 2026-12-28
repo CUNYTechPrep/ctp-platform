@@ -1,5 +1,5 @@
 import { kvFromEnv } from "@/lib/auth/runtime";
-import { isPractice, readSent, SENT_KINDS } from "@/lib/dev-sent";
+import { canShowSent, readSent, SENT_KINDS } from "@/lib/dev-sent";
 import { readRuntimeEnv } from "@/lib/env";
 
 // Your own computer only: the Slack posts and emails that would have gone out in the last hour.
@@ -10,7 +10,7 @@ const plain = (text: string, status: number) => new Response(text, { status, hea
 
 export async function GET() {
   const env = await readRuntimeEnv();
-  if (!isPractice(env)) return plain("Not found", 404);
+  if (!canShowSent(env)) return plain("Not found", 404);
   const store = kvFromEnv(env);
   const kept = store ? await Promise.all(SENT_KINDS.map(async (kind) => [kind, await readSent(store, kind)] as const)) : [];
   if (kept.every(([, messages]) => messages.length === 0)) return plain("Nothing went out in the last hour.", 404);

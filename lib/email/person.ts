@@ -10,16 +10,16 @@
 import { readAuthConfig } from "../auth/config";
 import { mailerFor } from "../auth/create-auth";
 import type { KeyValueStore } from "../auth/rate-limit";
-import { safeNextPath } from "../auth/redirect";
 import { kvFromEnv } from "../auth/runtime";
 import type { Db } from "../auth/store";
 import { hiddenByDrop } from "../cohorts/dropped";
-import { isPractice, keepSent } from "../dev-sent";
+import { canShowSent, isPractice, keepSent } from "../dev-sent";
 import { MailerError, personMessage, type Mailer } from "../email";
 import { readRuntimeEnv, stringVar, type RuntimeEnv } from "../env";
 import { recordEvent } from "../events/record";
 import { logError } from "../observability/log";
 import { looksLike } from "../observability/private";
+import { pageLink } from "../page-link";
 
 export type PersonEmail = {
   /** The id of who gets it. */
@@ -36,7 +36,7 @@ export type PersonEmail = {
  * Why nothing was sent:
  * - off: email isn't set up here.
  * - nobody: there's no such person, or they left, were dropped or can't sign in now. It doesn't say which.
- * - message: the subject or the text is empty, too long, or has an address, a link or a key in it, or the path isn't a page of ours.
+ * - message: the subject or the text is empty, too long, or has an address, a link or a key in it, or the path isn't a page in lib/page-link.ts.
  * - too many: they got as many as they can today, or everyone together did.
  * - email: the email service said no, or something went wrong.
  */
@@ -68,9 +68,9 @@ export function checkedEmail({ subject, text, path }: Omit<PersonEmail, "userId"
   const [line, body] = [subject.trim(), text.trim()];
   if (!line || line.length > MOST.subject || /\p{Cc}/u.test(line) || !body || body.length > MOST.text) return null;
   if ([line, body].some((each) => hasPrivate(each) || hasWebAddress(each))) return null;
-  const page = path === undefined ? null : safeNextPath(path, "");
-  if (page === "" || page?.startsWith("/api/")) return null;
-  return { subject: line, text: body, url: page === null ? null : new URL(page, origin).href };
+  const url = path === undefined ? null : pageLink(path, origin);
+  if (path !== undefined && url === null) return null;
+  return { subject: line, text: body, url };
 }
 
 export async function emailPerson(
@@ -107,7 +107,7 @@ export async function emailPerson(
     const message = personMessage({ to: person.email, ...checked });
     if (practice) {
       const kept = store ?? kvFromEnv(env);
-      if (kept) await keepSent(kept, "email", { to: message.to, subject: message.subject, text: message.text }, now);
+      if (kept && canShowSent(env)) await keepSent(kept, "email", { to: message.to, subject: message.subject, text: message.text }, now);
       return { sent: true };
     }
     try {

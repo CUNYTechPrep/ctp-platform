@@ -36,6 +36,7 @@ prisma/           schema.prisma, migrations, seed
 generated/        Prisma clients (git-ignored, rebuilt on install)
 examples/homework/  made-up homework problems, loaded by the seed
 stories/pages/    Storybook stories for the pages (a component's stories are beside it)
+policy/           rules for the Cloudflare settings and the workflows (docs/deployment-checks.md)
 docs/             how each part works, and docs/adr (decision records)
 scripts/          build and check scripts, the page-error gate, homework import, the TPM brief, the protected code check
 ```
@@ -52,6 +53,7 @@ pnpm typecheck      tsc --noEmit
 pnpm lint           oxlint
 pnpm test           vitest
 pnpm test:stories   every story as a browser test, in light and dark
+pnpm check:policies  our rules for wrangler.jsonc and the workflows (needs Conftest or Docker)
 pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after pnpm build:bundle)
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
@@ -96,6 +98,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Teams change in `lib/teams`.** A router key that a team owns stays on when its person leaves, so code that stops someone's keys gets them from `keysOf()` in `lib/admin/leaving.ts`. See `docs/teams.md`.
 - **Cohorts change in `lib/cohorts`.** What fellows can do starts with `fellowPlace()`, and lists of fellows leave out the ones who were dropped (`lib/cohorts/dropped.ts`). Which cohorts an EPL partner works with decides whose names they see, so it's in `partner_cohorts` and never comes from an invitation. See `docs/cohorts.md`.
 - **The audit log is written with `writeAudit()`** (`lib/admin/write-audit.ts`), which also saves what an entry is about. That decides who reads it. See `docs/data-model.md`.
+- **Changing `wrangler.jsonc` or a workflow? Run `pnpm check:policies`.** Never loosen a rule in `policy/` to make it green. See `docs/deployment-checks.md`.
 - **Fake people only outside production.** Dev and staging data comes from `pnpm db:seed`. The platform data teams read production only through the masked `analytics` views, which give counts and not what one person did. A new view must pass `lib/analytics/views.test.ts`. See `docs/data-teams.md`.
 
 ## Definition of done

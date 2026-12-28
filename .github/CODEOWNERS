@@ -70,6 +70,9 @@
 /lib/slack/                       @shiftyp
 #   spreads: *
 /app/api/slack/                   @shiftyp
+# What both would have sent, on your own computer, and the pages they may link to
+/lib/dev-sent.*                   @shiftyp
+/lib/page-link.*                  @shiftyp
 
 # Settings and secrets, and what else uses one: the router, billing
 /lib/env.*                        @shiftyp
@@ -167,6 +170,8 @@
 /.vscode/                         @shiftyp
 /worker/                          @shiftyp
 /scripts/                         @shiftyp
+# The rules that the deployment checks go by (docs/deployment-checks.md)
+/policy/                          @shiftyp
 
 # What coding agents read, and run. They look for these in every folder, so they stay the last lines
 CLAUDE.md                         @shiftyp

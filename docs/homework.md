@@ -227,7 +227,7 @@ hint button's place when a problem has `interviewer: true`.
 - **Changes to their work** between two messages go to it as short lines (`work-changes.ts`), each before the message that came after them. So it doesn't apologize because something
   is there now that wasn't. The page works them out, because we keep no older work: the chat in the browser has what the work was at their last message (`seen`), and what changed before each one (`changed`).
   Eight lines at most each time. Moving a piece isn't a change, and for code or writing it's one line. Spaces count only in code. The server treats them like the fellow's own words
-- The chat starts with a line that says it's AI and can be wrong, that it's no part of any grade, and that nobody else sees it unless they share it (`INTERVIEWER_NOTE`).
+- The chat starts with a line that says it's AI and can be wrong, that it's no part of any grade, and that the platform doesn't show it to anyone else (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.
 - When someone writes that they may be in danger, the page shows 988. That message
@@ -242,7 +242,7 @@ other chat. They don't have the two buttons, which go by saved work. Their rows 
 of their own, and aren't in the totals instructors see. They still can't read a fellow's chat.
 
 **What was said stays in the fellow's browser** (`lib/homework/kept-chat.ts`),
-and the platform doesn't save it. So nobody on staff can read a chat. A fellow
+and the platform doesn't save it or show it to staff ([privacy.md](privacy.md#what-people-type-to-claude)). A fellow
 who changes computers or clears their browser doesn't have it anymore.
 
 - `chat_messages` has a row for each line without its words: what kind it was,
