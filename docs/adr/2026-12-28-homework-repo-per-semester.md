@@ -1,6 +1,6 @@
 # A homework repo for each semester, in a format that fits data science too
 
-- **Status:** proposed
+- **Status:** Proposed
 - **Date:** 2026-12-28
 
 ## Context
