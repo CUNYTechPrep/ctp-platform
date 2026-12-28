@@ -39,6 +39,7 @@ stories/pages/    Storybook stories for the pages (a component's stories are bes
 policy/           rules for the Cloudflare settings and the workflows (docs/deployment-checks.md)
 docs/             how each part works, and docs/adr (decision records)
 scripts/          build and check scripts, the page-error gate, homework import, the TPM brief, the protected code check
+dashboards/       what each feature shows on the platform dashboard, one file each
 ```
 
 ## Commands
@@ -87,6 +88,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Slack posts go through `postToSlack()` in `lib/slack/post.ts`,** to a team's own channel. No names, no email addresses and nothing a fellow wrote. See `docs/slack.md`.
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
+- **A feature's own numbers go on `/platform`.** Add a file in `dashboards/`, with counts only and nobody's name. See `docs/platform-dashboard.md`.
 - **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
 - **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
 - **Haiku answers through `lib/ai/classroom-router.ts`, and only checked replies are shown.** It can be missing, so always have something written to show instead. Never add a name, an email or a login from an account. See `docs/ai.md`.
