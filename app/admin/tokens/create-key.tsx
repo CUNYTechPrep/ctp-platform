@@ -151,7 +151,7 @@ export function CreateKey({ people, now, checks = false, mixes = false, room = {
           </DialogFooter>
         </DialogContent>
       ) : (
-        <DialogContent key="pick" className="grid-cols-1" onEscapeKeyDown={closeListFirst}>
+        <DialogContent key="pick" className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto" onEscapeKeyDown={closeListFirst}>
           <DialogHeader>
             <DialogTitle>Create a key</DialogTitle>
             <DialogDescription>For the classroom router. You see it once, so have a place ready for it.</DialogDescription>

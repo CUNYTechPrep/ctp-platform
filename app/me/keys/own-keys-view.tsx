@@ -29,7 +29,7 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
           <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Claude Code" : "Models"}</span>
           {stopped && <span className="font-normal text-muted-foreground">{stopped}</span>}
         </p>
-        {models && works(item) && <p className="text-sm">{models.length > 0 ? `Works for ${modelsInWords(models)}.` : "It doesn't work for anything anymore. You can turn it off."}</p>}
+        {models && works(item) && <p className="text-sm">{models.length > 0 ? `Works for ${modelsInWords(models)}.` : `It doesn't work for anything anymore. ${canTurnOff ? "You can turn it off." : "Ask staff if you need it."}`}</p>}
         <p className="text-sm text-muted-foreground">{useInWords(item)}{!stopped && lastDay && lastDay !== "No last day" && ` It works until ${lastDay}.`}</p>
         {owner && works(item) && (
           <p className="max-w-prose text-sm">
