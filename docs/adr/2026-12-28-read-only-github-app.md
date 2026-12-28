@@ -13,8 +13,8 @@ Now it does before spring. The brief stays as it is.
 ## Decision
 
 - **One app for everyone.** CTP puts it on its own repo, and a team puts it on its organization's.
-- **It only listens.** GitHub sends events, signed with a secret. The app has read access to issues and pull requests, and none to code. The
-  platform never asks GitHub for anything, so there's no private key to look after.
+- **It only listens.** GitHub sends events, signed with a secret. The app has read access to issues and pull requests. The platform doesn't read your code. It
+  never asks GitHub for anything, so there's no private key to look after.
 - **Only repos that staff put on a team count.** Anyone can install the app, and everything else it sends is left out.
 - **We keep little.** Titles, labels, milestones, open or closed, and GitHub's numbers for the people. No text of an issue, comment or
   review, no names, no logins and no code.
