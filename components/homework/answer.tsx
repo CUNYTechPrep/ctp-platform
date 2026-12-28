@@ -274,7 +274,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 helpers={entry.helpers}
                 readOnly={mode === "closed"}
                 onChange={saveClaims}
-                picking={chat && <PickPreview chat={chat} chosen={chosen} fits={fits} onAdd={addPicked} onCancel={stopPicking} />}
+                picking={mode === "work" && chat && <PickPreview chat={chat} chosen={chosen} fits={fits} onAdd={addPicked} onCancel={stopPicking} />}
               />
             ) : repo ? (
               <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
