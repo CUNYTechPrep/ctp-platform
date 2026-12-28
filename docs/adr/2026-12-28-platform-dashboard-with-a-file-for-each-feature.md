@@ -17,14 +17,14 @@ need to see how their own feature does, and most of them have no Cloudflare acco
 - A card gives data and not a component, so the dashboard draws all of them the same and one that fails stays in its place.
 - The platform gets one more token, which can only read analytics and logs.
 - Without a token, a deployed site says it's not connected. Sample data is only for a computer where nothing is counted.
-- Every fellow can open it, because any of them can help with DevOps. A fellow who was dropped can't. On staff it takes a new
-  permission, `platform.view`, which comes with the Admin role and can be added to one person. It's not under `/admin`, which stays for staff.
+- Every fellow can open it, because any of them can help with DevOps. A fellow who was dropped can't. The TAs and instructors who
+  have a section now can too. On staff it takes a new permission, `platform.view`, which comes with the Admin role and can be added to one person. It's not under `/admin`, which stays for staff.
 
 ## Consequences
 
 - The token can read every log in the account. The code only asks for how often each of our own problem names was logged.
 - Each open of the page asks Cloudflare again: two questions about the counts and one about the logs.
-- Fellows read what every card shows, so a card has counts and nobody's name. The review of protected code looks at a card that
+- Fellows, TAs and instructors read what every card shows, so a card has counts and nobody's name. The review of protected code looks at a card that
   reads a protected table.
 
 ## Alternatives considered

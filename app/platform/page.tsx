@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Platform | CTP Engineering Platform"
 
 export const dynamic = "force-dynamic";
 
-// Every fellow can open this. Counts only: nothing here is about one person.
+// Every fellow, TA and instructor can open this. Counts only: nothing here is about one person.
 export default async function PlatformPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { user } = await openDashboard(PLATFORM);
   const days = toDashboardDays([(await searchParams).days].flat()[0]);

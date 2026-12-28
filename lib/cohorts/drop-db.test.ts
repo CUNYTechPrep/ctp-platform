@@ -29,7 +29,7 @@ import type { StaffRole } from "../permissions";
 import { listDirectory } from "../profiles/service";
 import { rolesOf, type Role } from "../roles";
 import { dropFellow, undoDrop } from "./drop";
-import { isHiddenByDrop } from "./dropped";
+import { isHiddenByDrop, teachesOrHelpsNow } from "./dropped";
 import { fellowsOfPartner } from "./partners";
 import { finishCohort } from "./close";
 import { listCohorts, loadCohort, setMember, setTrack } from "./service";
@@ -256,6 +256,7 @@ describe("what another role gives", () => {
     const mine = await viewer("helper");
     expect(mine.places.map(({ role, dropped }) => [role, dropped])).toEqual([["TA", undefined]]);
     expect(inProgram(["FELLOW"], mine)).toBe(true);
+    expect([await teachesOrHelpsNow(db, ids.helper!, now), await teachesOrHelpsNow(db, ids.quiet!, now)]).toEqual([true, false]);
   });
 
   it("stays for a fellow of another cohort that's going on", async () => {
