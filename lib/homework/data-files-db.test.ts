@@ -6,11 +6,9 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
 import { checkSolutions } from "../../scripts/homework/check-solutions";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { teaches, twoSemesters } from "../dev-data/test-cohort";
 import { loadHomeworkViewer } from "./access";
 import { loadDataFile } from "./data-files";
@@ -22,8 +20,7 @@ import { saveSections, sectionsSchema } from "./sections";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const db = createNodeClient(url);
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `data-${RUN}`;
 const NOW = new Date("2027-02-01T12:00:00Z");
@@ -64,7 +61,7 @@ afterAll(async () => {
   await db.homeworkItem.deleteMany({ where: { cohortId } });
   await db.cohort.deleteMany({ where: { id: cohortId } });
   await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
-  await prisma.$disconnect();
+  await db.$disconnect();
 });
 
 it("is for whoever has the problem on their page", async () => {
