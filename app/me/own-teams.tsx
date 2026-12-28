@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
 import type { OwnTeam, OwnTeamKey } from "@/lib/teams/service";
-import { PARTNER_SEES } from "@/lib/teams/teams";
+import { hasProject, PARTNER_SEES, projectPage, PUBLIC_SEES } from "@/lib/teams/teams";
 
 /** What the project's keys used, for everyone on the team. The key itself isn't here: whoever made it saw it once. */
 function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
@@ -56,6 +56,7 @@ export function OwnTeams({ teams }: { teams: OwnTeam[] }) {
             <CardContent className="grid gap-2 text-sm">
               {project && <p className="break-words">{project}</p>}
               <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
+              {hasProject({ project, projectUrl, repoUrl }) && <p><Link href={projectPage(id)} className="text-link underline underline-offset-4">Public page<span className="sr-only"> of {name}</span></Link>: anyone with its link sees {PUBLIC_SEES}.</p>}
               {others.length === 0 ? <p>Nobody else is on it yet.</p> : <PeopleList label={`Also on ${name}`} people={others} />}
               {partners.length > 0 && <p>EPL {partners.length === 1 ? "partner" : "partners"}: {new Intl.ListFormat("en").format(partners)}. They see {PARTNER_SEES}.</p>}
               {keys.length > 0 && <TeamKeys team={name} keys={keys} />}

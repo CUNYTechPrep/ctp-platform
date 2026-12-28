@@ -34,11 +34,21 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **A track without a set has no team badges and none of these pages.** Another track can have badges, pictures and sprints of its own: add its
   set, and a function that says when a team earns each one
 - **A badge is written down the first time someone looks** after the team earned it, and then it stays. Nothing runs on a schedule
-- **Homework:** everyone who was on the team until that week was due has everything turned in or is excused. Late counts
+- **Homework:** everyone who was on the team until that week was due has everything turned in or is excused. Late counts. It takes at least two people with homework that week
 - **Milestone:** nothing gives this one yet. It needs the project's issues from GitHub
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
-- **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. The page never says that someone is missing
+- **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
+
+## The public page of a project
+
+`/projects/<team id>`. Anyone with the address can open it, signed in or not. The record: [a public page for each project](adr/2026-12-28-public-project-page.md).
+
+- **What's on it:** the team's name, the project, its link and its repo's address, and the people on the team now who have a public profile. `publicProject()` picks those fields
+- **It's the same for whoever looks**, staff too, so nobody takes a name for public that isn't
+- **It never says or hints that someone isn't shown.** Without anyone to show, the list is gone
+- **No list of projects.** The team's dashboard and the staff's page of teams have the link. A team without anything about its project has no page (404)
+- It stays when the semester is over. Taking the project, its link and its repo out of the team takes the page down
 
 ## EPL partners who see a team
 
@@ -71,4 +81,4 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 - **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. A team isn't one of the
   five fellows it takes to show how much is used. The team's card says that a partner owns the backend, for the team and for staff
 
-Weekly roles, matching people into teams and the showcase pages aren't here.
+Weekly roles and matching people into teams aren't here. The public page has no pictures of the project and no badges yet.

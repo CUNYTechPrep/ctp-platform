@@ -23,7 +23,7 @@ import type { Viewer } from "../profiles/visibility";
 import { can, keysFor, TRACKS, type TrackName, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { runningTerm, SEMESTER_NAME, semesterName, termToShow, type TermName } from "../semesters";
-import type { TeamInput, teamMemberSchema } from "./teams";
+import { hasProject, type TeamInput, type teamMemberSchema } from "./teams";
 import { mayUse, type ModelName } from "../ai/models";
 
 type Reads = Db | Tx;
@@ -191,6 +191,24 @@ export async function teamsOfPartner(db: Db, viewer: SignedIn, now = new Date())
     cohort: semesterName(semester),
     members: shownOf(members, cohortId, people),
   }));
+}
+
+/** All that anyone with the address sees of a team's project. */
+export type PublicProject = { name: string; project: string; projectUrl: string | null; repoUrl: string | null; /** Only who has a public profile, whoever looks. */ people: PersonToShow[] };
+
+/**
+ * The public page of a project. It's the same for everyone, signed in or not, so nobody takes a name for public that isn't.
+ * Null when there's no such team, or nothing about its project yet.
+ */
+export async function publicProject(db: Db, teamId: string, now = new Date()): Promise<PublicProject | null> {
+  const team = await db.team.findUnique({
+    where: { id: teamId },
+    select: { name: true, project: true, projectUrl: true, repoUrl: true, cohortId: true, members: { where: { leftAt: null, user: { status: "ACTIVE" } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } },
+  });
+  if (!team || !hasProject(team)) return null;
+  const { members, cohortId, ...rest } = team;
+  const open = await profilesToShow(db, null, members.map(({ userId }) => userId), now);
+  return { ...rest, people: shownOf(members.filter(({ userId }) => open.has(userId)), cohortId, open) };
 }
 
 // --- Changes --------------------------------------------------------------------
