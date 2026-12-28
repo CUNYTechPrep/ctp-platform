@@ -1,6 +1,6 @@
 # Teams pick their roles on the platform
 
-- **Status:** proposed
+- **Status:** Proposed
 - **Date:** 2026-12-28
 
 ## Context
