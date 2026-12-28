@@ -828,6 +828,8 @@ model FeatureFlag {
   roles          Role[]   @default([])
   /// The version that whoever the flag reaches gets, picked when a test ended. Null is "on".
   version        String?
+  /// Someone with `flags.manage` made this setting while the flag was locked. A locked flag is off without it.
+  setWhileLocked Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

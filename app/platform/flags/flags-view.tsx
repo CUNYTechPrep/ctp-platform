@@ -18,7 +18,7 @@ const PARTS = [{ id: "on", name: "Came out on" }, { id: "off", name: "Came out o
 const MOVES = 5;
 
 function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; mayChange: boolean } & Omit<FlagOverview, "flags">) {
-  const { key, description, locked, version, test, rollout, reaches, updatedAt, uses, moves } = flag;
+  const { key, description, locked, waits, version, test, rollout, reaches, updatedAt, uses, moves } = flag;
   const change = ({ from, to }: FlagSeen["moves"][number]) => `${rolloutInWords(from)} → ${rolloutInWords(to)}`;
   // Cloudflare's days are in UTC, and so are these.
   const days = allDays.map((day) => {
@@ -39,6 +39,7 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
           </div>
           <p className="text-muted-foreground">{description}</p>
           {locked && !mayChange && <p className="mt-1 text-sm">Protected code uses this one, so only CTP&apos;s staff can change it.</p>}
+          {waits && <p className="mt-1 text-sm">It was on before it was locked, so it&apos;s off for everyone until {mayChange ? "you" : "staff"} {test ? "stop its test and " : ""}turn it on again.</p>}
         </div>
         {mayChange && <FlagControls flag={{ key, rollout, updatedAt, test }} />}
       </div>

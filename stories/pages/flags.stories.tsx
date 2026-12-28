@@ -19,14 +19,14 @@ const overview: FlagOverview = {
     {
       key: "events_waitlist",
       description: "A waiting list for events that are full.",
-      locked: false, version: null, test: null,
+      locked: false, waits: false, version: null, test: null,
       rollout: waitlist,
       updatedAt: new Date("2027-03-04T15:20:00Z"),
       reaches: 17,
       uses: [...sampleFlagUses(allDays.slice(0, 3), "events_waitlist", 5), ...sampleFlagUses(allDays.slice(3), "events_waitlist", 25)],
       moves: [{ at: new Date("2027-03-04T15:20:00Z"), from: { ...waitlist, percent: 5 }, to: waitlist }],
     },
-    { key: "showcase_new_layout", description: "The new project pages for demo night.", locked: false, version: null, test: null, rollout: { enabled: false, percent: 0, roles: [] }, updatedAt: new Date("2027-02-20T18:00:00Z"), reaches: 0, uses: [], moves: [] },
+    { key: "showcase_new_layout", description: "The new project pages for demo night.", locked: false, waits: false, version: null, test: null, rollout: { enabled: false, percent: 0, roles: [] }, updatedAt: new Date("2027-02-20T18:00:00Z"), reaches: 0, uses: [], moves: [] },
   ],
 };
 const request = fn<typeof fetch>();
@@ -118,6 +118,17 @@ export const AsAFellow: Story = {
     await expect(canvas.getByText("Protected code uses this one, so only CTP's staff can change it.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Turn on showcase_new_layout" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Add a flag" })).toBeEnabled();
+  },
+};
+
+/** Protected code started to use a flag that was on. It's off until staff look at whom it's for, and turn it on. */
+export const JustLocked: Story = {
+  args: { overview: { ...overview, flags: [{ ...overview.flags[0]!, locked: true, waits: true, reaches: 0, rollout: { ...waitlist, enabled: false } }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("It was on before it was locked, so it's off for everyone until you turn it on again.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Turn on events_waitlist" })).toBeEnabled();
+    await expect(canvas.queryByRole("button", { name: "Turn off events_waitlist" })).toBeNull();
   },
 };
 

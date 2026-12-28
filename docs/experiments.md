@@ -146,10 +146,18 @@ if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: 
 A flag in protected code ([protected-code.md](protected-code.md)) could turn off something that Ryan approved. So:
 
 1. The PR that uses it there adds its name to `lib/experiments/locked-flags.ts`. Write the name out in the call too
-2. A test fails when a flag in a protected file isn't on that list
+2. A test fails when protected code goes by a flag that isn't on that list
 3. The list needs Ryan's review like the rest of the PR. Merging it locks the flag
+4. **A locked flag starts off.** What it was set to before doesn't count, until someone with `flags.manage` turns it on
 
-The page shows it as **Locked**, and the server refuses a change from anyone without the permission. The test goes by file. When an open page asks for a flag and
+The page shows it as **Locked**, and the server refuses a change from anyone without the permission. The test reads all of the platform's
+code, and follows what protected files import. So that it finds every flag, these fail in any file:
+
+- a flag asked for without its name written out, or the function passed on to other code
+- reading the table of flags instead of `isFlagEnabled`
+- `import()` or `require()` without the address written out
+
+Protected code can't go by an experiment. When an open page asks for a flag and
 then calls something protected, nothing finds it, so add the name by hand.
 
 ## Code
@@ -162,5 +170,6 @@ then calls something protected, nothing finds it, so add the name by hand.
 | `lib/experiments/flag-tests.ts`, `results.ts`, `compare.ts` | What a test is made of, what `/platform/experiments` shows, and how far two versions are apart |
 | `lib/experiments/flag-rollout.ts`, `flag-changes.ts`, `flag-overview.ts` | What a rollout says and may be, changing one, and what `/platform/flags` shows |
 | `lib/experiments/locked-flags.ts`, `lib/platform/flag-access.ts` | The flags only staff change, and who may change which |
+| `scripts/protected-code/flags.mjs` | Finds the flags that protected code goes by |
 | `lib/experiments/bucket.ts` | Stable hashing and weighted picks |
 | `prisma/migrations/20261221200000_experiments` | `feature_flags`, `experiment_assignments` and their analytics views |

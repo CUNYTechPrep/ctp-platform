@@ -3,7 +3,7 @@
 //   if (await isFlagEnabled(db, "showcase_new_layout", { personId, roles })) { ... }
 //   const layout = await flagVersion(db, "showcase_new_layout", { personId, roles }); // "off", "on", or a version of a test
 //
-// A flag that doesn't exist is off. Rollout is stable per person: raising
+// A flag that doesn't exist is off, and so is a locked one until staff set it. Rollout is stable per person: raising
 // rolloutPercent from 10 to 50 keeps the first 10% and adds more. While a flag has an A/B test, the people it reaches
 // are split between the versions, and asking counts them in it.
 
@@ -14,8 +14,9 @@ import type { Role } from "../roles";
 import { assignWith, decideVariant, logExposure, type AssignmentStore, type ExposureStore } from "./assign";
 import { inPercent } from "./bucket";
 import { OFF, ON, asExperiment, versionsSchema, type FlagTest } from "./flag-tests";
+import { LOCKED_FLAGS } from "./locked-flags";
 
-export type FlagRow = { key: string; enabled: boolean; rolloutPercent: number; roles: Role[] };
+export type FlagRow = { key: string; enabled: boolean; rolloutPercent: number; roles: Role[]; setWhileLocked: boolean };
 type Who = { personId?: string | null; roles?: readonly Role[] };
 
 const OPEN_TEST = { where: { stoppedAt: null }, take: 1, select: { id: true, versions: true, endsAt: true } } as const;
@@ -24,14 +25,17 @@ export type FlagStore = AssignmentStore & ExposureStore & {
   featureFlag: {
     findUnique(args: {
       where: { key: string };
-      select: { key: true; enabled: true; rolloutPercent: true; roles: true; version: true; tests: typeof OPEN_TEST };
+      select: { key: true; enabled: true; rolloutPercent: true; roles: true; setWhileLocked: true; version: true; tests: typeof OPEN_TEST };
     }): Promise<FullRow | null>;
   };
 };
 
+/** A flag goes by its setting. A locked one only does once staff made that setting, after it was locked. */
+export const settingCounts = (flag: Pick<FlagRow, "key" | "setWhileLocked">, list = LOCKED_FLAGS) => !list.includes(flag.key) || flag.setWhileLocked;
+
 /** Pure decision for one flag and one person. Logged-out visitors only get flags at 100% with no role filter. */
 export async function flagAppliesTo(flag: FlagRow | null, who: Who): Promise<boolean> {
-  if (!flag || !flag.enabled) return false;
+  if (!flag || !flag.enabled || !settingCounts(flag)) return false;
   if (flag.roles.length > 0 && !who.roles?.some((role) => flag.roles.includes(role))) return false;
   if (flag.rolloutPercent >= 100) return true;
   if (!who.personId) return false;
@@ -55,7 +59,7 @@ async function versionInTest(db: FlagStore, test: FlagTest, personId: string | n
 
 /** Which version of a feature someone gets: "off", "on", or the name of a version from a test. */
 export async function flagVersion(db: FlagStore, key: string, who: Who, now = new Date()): Promise<string> {
-  const flag = await db.featureFlag.findUnique({ where: { key }, select: { key: true, enabled: true, rolloutPercent: true, roles: true, version: true, tests: OPEN_TEST } });
+  const flag = await db.featureFlag.findUnique({ where: { key }, select: { key: true, enabled: true, rolloutPercent: true, roles: true, setWhileLocked: true, version: true, tests: OPEN_TEST } });
   let version = OFF;
   if (flag && (await flagAppliesTo(flag, who))) {
     const [test] = flag.tests;
