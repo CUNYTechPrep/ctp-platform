@@ -5,12 +5,10 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { createNodeClient } from "../db-node";
 import type { CodeUse } from "../ai/code-use";
-import { PrismaClient } from "../../generated/prisma-node/client";
 import { applySignInGrant } from "../auth/hooks";
-import type { Db } from "../auth/store";
 import { listBadgeHolders } from "../badges/service";
-import { createAdapter } from "../db";
 import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadHomeworkViewer } from "../homework/access";
 import { saveSections, sectionsSchema } from "../homework/sections";
@@ -28,8 +26,8 @@ import { changeTeaching, trackTeaching } from "./teaching";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for the teaching tests (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const [NOW, OTHER] = [`teach-${RUN}`, `teach-${RUN}-other`];
 const ids: Record<string, string> = {};

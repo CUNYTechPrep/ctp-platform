@@ -54,6 +54,7 @@
 /prisma.config.ts                 @shiftyp
 /lib/db.*                         @shiftyp
 #   open: withDb
+/lib/db-node.*                    @shiftyp
 
 # Email: what sends it and what it says. The binding is in wrangler.jsonc, and
 # lib/auth/config.ts reads the address it's from. Both are protected further down.
@@ -160,6 +161,12 @@
 # What goes into a log, and what's counted
 /lib/observability/               @shiftyp
 #   open: logError rowId routeName methodName routeTypeName slackCode
+
+# What the platform dashboard reads and shows. A team's own file in /dashboards/ has no owner
+/lib/platform/                    @shiftyp
+#   open: defineFeature number list byDay most sum count time
+#   checks: openDashboard
+/app/platform/                    @shiftyp
 
 # How it's built, checked and deployed, with this list and its check. Files at the
 # top of the repo are all in, because a new one can change the build by its name alone

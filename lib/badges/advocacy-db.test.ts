@@ -6,11 +6,9 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import { loadManager, type Manager } from "../admin/managers";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { NO_CLAIMS, type Claims } from "../homework/entry";
 import { importProblems } from "../homework/import";
@@ -22,8 +20,8 @@ import { listBadgeHolders, loadBadgeHolder } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `advocacy-${RUN}`;
 const FRI = ["2093-03-06T20:00:00Z", "2093-03-13T20:00:00Z", "2093-03-20T19:00:00Z"];

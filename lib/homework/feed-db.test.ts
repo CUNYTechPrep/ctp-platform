@@ -5,10 +5,8 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import type { ExcuseStatus, HomeworkKind } from "../../generated/prisma/enums";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { loadHomeworkViewer } from "./access";
 import { hasHomeworkFeed, loadHomeworkFeed } from "./feed";
 import { loadAgentLogs } from "./load-agent-logs";
@@ -22,8 +20,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework in
 
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `feed-${RUN}`;
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 
 const NOW = new Date("2027-02-10T12:00:00Z");
 const day = (date: number) => new Date(`2027-02-${String(date).padStart(2, "0")}T12:00:00Z`);

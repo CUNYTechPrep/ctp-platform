@@ -51,12 +51,12 @@ describe("the count", () => {
 });
 
 describe("the settings of each deployed Worker", () => {
-  const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "")) as { observability?: unknown; env: Record<string, { observability: Record<string, Record<string, unknown>>; vars: unknown }> };
+  const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "")) as { observability?: unknown; env: Record<string, { name: string; observability: Record<string, Record<string, unknown>>; vars: unknown }> };
 
   it("leave out what comes after the ? and the record of each request, and clean what's logged", () => {
-    for (const { observability, vars } of Object.values(config.env)) {
+    for (const { name, observability, vars } of Object.values(config.env)) {
       expect(observability).toMatchObject({ redact_query_string: true, logs: { enabled: true, invocation_logs: false }, issues: { enabled: true } });
-      expect(vars).toEqual({ VINEXT_QUIET: "1" });
+      expect(vars).toEqual({ VINEXT_QUIET: "1", WORKER_NAME: name });
     }
   });
 

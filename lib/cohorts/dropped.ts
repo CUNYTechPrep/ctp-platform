@@ -4,14 +4,14 @@
 // Every query about it is made here. Nothing is stored apart from the drop itself (`droppedAt`).
 
 import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { goingOn } from "../going-on";
 import { TRACKS } from "../permissions";
 import { semesterNow } from "../semesters";
 import { hasRole } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
 
-type Reads = Pick<Db, "user"> | Prisma.TransactionClient;
+type Reads = Pick<Db, "user"> | Tx;
 
 /** A place as a fellow that counts now. */
 export const activePlace = (now: Date) => ({ role: "FELLOW" as const, droppedAt: null, cohort: goingOn(now) });
@@ -34,6 +34,7 @@ export const stillHere = (cohortId: string) => ({ OR: [{ userId: null }, { user:
 const among = async (db: Reads, userIds: readonly string[], where: Prisma.UserWhereInput) => new Set((await (db as Db).user.findMany({ where: { AND: [{ id: { in: [...userIds] } }, where] }, select: { id: true } })).map(({ id }) => id));
 
 export const isDroppedOut = async (db: Reads, userId: string, now = new Date()) => (await among(db, [userId], droppedOut(now))).has(userId);
+export const teachesOrHelpsNow = async (db: Reads, userId: string, now = new Date()) => (await among(db, [userId], teachesOrHelps(now))).has(userId);
 export const droppedOutAmong = (db: Reads, userIds: readonly string[], now: Date) => among(db, userIds, droppedOut(now));
 export const isHiddenByDrop = async (db: Reads, userId: string, now = new Date()) => (await among(db, [userId], hiddenByDrop(now))).has(userId);
 

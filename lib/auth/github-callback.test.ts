@@ -6,16 +6,14 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { Role } from "../../generated/prisma-node/enums";
-import { createAdapter } from "../db";
 import { ensureProfile, saveProfile } from "../profiles/service";
 import { profileSchema } from "../profiles/validation";
 import { type AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
 import { EVERY_STAFF_ACCESS } from "../permissions";
 import { createMemoryStore } from "./rate-limit";
-import { type Db } from "./store";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the GitHub callback tests (see .env)");
@@ -23,8 +21,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the GitHub call
 const BASE = "http://localhost:8787";
 const RUN = randomUUID().slice(0, 8);
 const DOMAIN = "ctp-test.example";
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 
 const config: AuthConfig = {
   secret: "test-secret-for-github-callback-tests-0123456789abcdef",
