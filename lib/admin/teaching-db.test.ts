@@ -243,7 +243,7 @@ it("leaves an instructor their sections and their own keys when they leave staff
   if (!asked.ok || asked.saved) throw new Error("nothing was asked");
   expect(asked.leaves).toMatchObject({ sections: [], keys: 0, stays: { sections: [expect.stringContaining("Friday")], keys: 1 } });
   // The key works for more than they may use afterwards, so without the router they stay on staff.
-  expect(await takeOff(asked.seen)).toMatchObject({ ok: false, message: expect.stringContaining("They're still on staff.") });
+  expect(await takeOff(asked.seen)).toMatchObject({ ok: false, message: expect.stringContaining("They're still on staff. If it can't wait, take away their staff roles first.") });
   expect([await rolesNow("both"), can]).toEqual([["STAFF", "INSTRUCTOR"], ["code", "generate", "speak"]]);
   answers = true;
   expect(await takeOff(asked.seen)).toMatchObject({ ok: true, saved: true });
@@ -251,4 +251,23 @@ it("leaves an instructor their sections and their own keys when they leave staff
   expect(router.mock.calls.map(([address]) => String(address)).every((address) => address.endsWith(`/${RUN}-both/scopes`))).toBe(true);
   expect([await rolesNow("both"), await db.sectionMember.count({ where: { userId: ids.both! } }), await db.staffAccess.count({ where: { userId: ids.both! } })]).toEqual([["INSTRUCTOR"], 1, 0]);
   expect((await manager("both")).teaches).toHaveLength(1);
+});
+
+it("waits for the first key of an instructor who leaves staff", async () => {
+  await make("keyless", "STAFF", { staffRoles: ["WEB_DEV"], teaches: { INSTRUCTOR: ["WEB_DEV"] } });
+  const { id: sectionId } = await db.section.findFirstOrThrow({ where: { ...inSemester(NOW), slug: "friday" } });
+  await db.sectionMember.create({ data: { sectionId, githubLogin: login("keyless"), userId: ids.keyless!, role: "INSTRUCTOR" } });
+  // Without a key there's nothing to ask the router.
+  const never = vi.fn<typeof fetch>(async () => new Response("{}", { status: 500 }));
+  const takeOff = (seen: string | null) => takeOffStaff(db, { router: null, scopes: null, readUse: async () => ({ state: "unavailable" }), now: new Date() }, { actorId: ids.admin!, userId: ids.keyless!, from: ["STAFF", "INSTRUCTOR"], to: ["INSTRUCTOR"], seen }, never);
+  const asked = await takeOff(null);
+  if (!asked.ok || asked.saved) throw new Error("nothing was asked");
+  // Someone else on staff pressed Create key a moment ago, and the router didn't answer yet.
+  const { id: making } = await db.auditLog.create({ data: { actorId: ids.admin!, action: "router_key.create_asked", targetType: "user", targetId: ids.keyless!, metadata: {} }, select: { id: true } });
+  expect(await takeOff(asked.seen)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("being made") });
+  expect(await rolesNow("keyless")).toEqual(["STAFF", "INSTRUCTOR"]);
+  await db.auditLog.create({ data: { actorId: ids.admin!, action: "router_key.create_refused", targetType: "user", targetId: ids.keyless!, metadata: { asked: making } } });
+  expect(await takeOff(asked.seen)).toMatchObject({ ok: true, saved: true });
+  expect(await rolesNow("keyless")).toEqual(["INSTRUCTOR"]);
+  expect(never).not.toHaveBeenCalled();
 });

@@ -81,7 +81,8 @@ Take away the tick at Staff, under **Change** on `/admin/people`. It first shows
 staff roles and permissions, sections they look after, router keys (turned off for good), model backends they own, and open invitations they
 sent. `lib/admin/take-off-staff.ts` is the only code that takes the Staff role away. When the router doesn't confirm a key, they
 stay on staff, and running it again goes on from there. Someone who stays an instructor or a TA keeps those sections and
-their own keys. Those keys lose every model that not everyone has first, and when the router can't do that they stay on staff. Removing an account ends the same things.
+their own keys. Those keys lose every model that not everyone has first, and when the router can't do that they stay on staff.
+If that can't wait, take away their staff roles first, which doesn't ask the router. Removing an account ends the same things.
 
 ## When there's no Admin
 
