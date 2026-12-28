@@ -1,10 +1,12 @@
-// Feature flags: switches staff turn on or off without a deploy (docs/experiments.md).
+// Feature flags: switches staff turn on or off without a deploy, at /platform/flags (docs/experiments.md).
 //
 //   if (await isFlagEnabled(db, "showcase_new_layout", { personId, roles })) { ... }
 //
 // A flag that doesn't exist is off. Rollout is stable per person: raising
 // rolloutPercent from 10 to 50 keeps the first 10% and adds more.
 
+import { readRuntimeEnv } from "../env";
+import { countFlag } from "../observability/usage";
 import type { Role } from "../roles";
 import { inPercent } from "./bucket";
 
@@ -28,6 +30,7 @@ export async function flagAppliesTo(flag: FlagRow | null, who: { personId?: stri
   return inPercent(`flag:${flag.key}:${who.personId}`, flag.rolloutPercent);
 }
 
+/** Each check is counted for /platform/flags, as on or off and never for whom. */
 export async function isFlagEnabled(
   db: FlagStore,
   key: string,
@@ -37,5 +40,7 @@ export async function isFlagEnabled(
     where: { key },
     select: { key: true, enabled: true, rolloutPercent: true, roles: true },
   });
-  return flagAppliesTo(flag, who);
+  const on = await flagAppliesTo(flag, who);
+  countFlag((await readRuntimeEnv()).USAGE, key, on);
+  return on;
 }

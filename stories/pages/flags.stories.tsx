@@ -1,0 +1,119 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+
+import { routerMock } from "../../.storybook/mocks/next-navigation";
+import { FlagsView } from "@/app/platform/flags/flags-view";
+import { FLAGS, PlatformFrame } from "@/app/platform/platform-frame";
+import type { FlagOverview } from "@/lib/experiments/flag-overview";
+import type { Rollout } from "@/lib/experiments/flag-rollout";
+import { sampleFlagUses } from "@/lib/observability/sample";
+
+// Made up, all of it.
+const allDays = ["2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05", "2027-03-06", "2027-03-07"];
+const waitlist: Rollout = { enabled: true, percent: 25, roles: ["FELLOW"] };
+const overview: FlagOverview = {
+  counts: "ok",
+  people: 94,
+  allDays,
+  flags: [
+    {
+      key: "events_waitlist",
+      description: "A waiting list for events that are full.",
+      rollout: waitlist,
+      updatedAt: new Date("2027-03-04T15:20:00Z"),
+      reaches: 17,
+      uses: [...sampleFlagUses(allDays.slice(0, 3), "events_waitlist", 5), ...sampleFlagUses(allDays.slice(3), "events_waitlist", 25)],
+      moves: [{ at: new Date("2027-03-04T15:20:00Z"), from: { ...waitlist, percent: 5 }, to: waitlist }],
+    },
+    { key: "showcase_new_layout", description: "The new project pages for demo night.", rollout: { enabled: false, percent: 0, roles: [] }, updatedAt: new Date("2027-02-20T18:00:00Z"), reaches: 0, uses: [], moves: [] },
+  ],
+};
+const request = fn<typeof fetch>();
+const bodies = () => request.mock.calls.map(([, init]) => [init!.method, JSON.parse(String(init!.body))]);
+
+const meta = {
+  title: "Pages/Feature flags",
+  component: FlagsView,
+  args: { overview, mayChange: true },
+  parameters: { layout: "padded" },
+  render: (args) => (
+    <PlatformFrame views={[]} slug={FLAGS.slug} title="Feature flags" days={7}>
+      <FlagsView {...args} />
+    </PlatformFrame>
+  ),
+  beforeEach: () => {
+    const real = globalThis.fetch;
+    request.mockReset();
+    request.mockImplementation(async () => Response.json({ ok: true }));
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => (String(input).includes("/api/admin/flags") ? request(input, init) : real(input, init))) as typeof fetch;
+    return () => {
+      globalThis.fetch = real;
+    };
+  },
+} satisfies Meta<typeof FlagsView>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Off is one press. */
+export const TurnOff: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("17 of 94 people")).toBeVisible();
+    await expect(canvas.getByText("Fellow, 5% → Fellow, 25%", { selector: "li" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Turn off events_waitlist" }));
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+    await expect(bodies()).toEqual([["PUT", { key: "events_waitlist", off: true }]]);
+  },
+};
+
+/** It asks again before a flag is on for everyone. */
+export const TurnOnForEveryone: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn on showcase_new_layout" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "100%" }));
+    await expect(dialog.getByText("Everyone")).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Turn on" }));
+    await expect(await dialog.findByText("Turn showcase_new_layout on for everyone?")).toBeVisible();
+    await expect(request).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Turn on for everyone" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(bodies()).toEqual([["PUT", { key: "showcase_new_layout", percent: 100, roles: [], seen: "2027-02-20T18:00:00.000Z" }]]);
+  },
+};
+
+/** Someone else was first, so it says so and nothing is lost. */
+export const SomeoneElseChangedIt: Story = {
+  play: async ({ canvasElement }) => {
+    request.mockResolvedValue(Response.json({ message: "Someone changed this flag since you opened the page." }, { status: 409 }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Change rollout events_waitlist" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "TA" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await dialog.findByRole("alert")).toHaveTextContent("Someone changed this flag");
+    await expect(bodies()).toEqual([["PUT", { key: "events_waitlist", percent: 25, roles: ["FELLOW", "TA"], seen: "2027-03-04T15:20:00.000Z" }]]);
+  },
+};
+
+export const AddOne: Story = {
+  args: { overview: { ...overview, flags: [] } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a flag" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Name"), "teams_chat");
+    await userEvent.type(dialog.getByLabelText("What it turns on"), "A chat for each team.");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(bodies()).toEqual([["POST", { key: "teams_chat", description: "A chat for each team." }]]);
+  },
+};
+
+/** What fellows, TAs and instructors get: the same numbers, and no buttons. */
+export const OnlyLooking: Story = {
+  args: { mayChange: false, overview: { ...overview, counts: "off" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /Turn|Add|Change/ })).toBeNull();
+    await expect(canvas.getAllByText("Not connected to Cloudflare here.")).toHaveLength(2);
+  },
+};

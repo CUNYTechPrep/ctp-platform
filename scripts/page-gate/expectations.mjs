@@ -357,6 +357,9 @@ export const PAGES = {
       { name: "30 days", path: "/platform?days=30", expect: PLATFORM_DASHBOARD },
     ],
   },
+  "/platform/flags": {
+    variants: [{ name: "feature flags", path: "/platform/flags", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_DASHBOARD }],
+  },
   "/platform/[feature]": {
     variants: [
       { name: "a feature's view", path: "/platform/profiles", matrix: ["desktop-light", "mobile-dark"], expect: PLATFORM_DASHBOARD },
@@ -501,6 +504,13 @@ export const APIS = [
     path: "/api/admin/people/take-off-staff",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
+  // The gate sends no body, so no flag changes.
+  ...["POST", "PUT"].map((method) => ({
+    route: "/api/admin/flags",
+    method,
+    path: "/api/admin/flags",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  })),
   // The gate sends no body, so no cohort changes.
   {
     route: "/api/admin/cohorts",

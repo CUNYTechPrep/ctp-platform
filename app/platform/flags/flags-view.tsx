@@ -1,0 +1,78 @@
+import { SampleBadge, WHY_NOT } from "@/components/ctp/dashboard-card";
+import { StackedDays } from "@/components/ctp/stacked-days";
+import { Badge } from "@/components/ui/badge";
+import type { FlagOverview, FlagSeen } from "@/lib/experiments/flag-overview";
+import { rolloutInWords } from "@/lib/experiments/flag-rollout";
+import { count } from "@/lib/platform/feature";
+
+import { AddFlag, FlagControls } from "./flag-controls";
+
+const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const PARTS = [{ id: "on", name: "Came out on" }, { id: "off", name: "Came out off" }];
+const MOVES = 5;
+
+function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; mayChange: boolean } & Omit<FlagOverview, "flags">) {
+  const { key, description, rollout, reaches, updatedAt, uses, moves } = flag;
+  const change = ({ from, to }: FlagSeen["moves"][number]) => `${rolloutInWords(from)} → ${rolloutInWords(to)}`;
+  // Cloudflare's days are in UTC, and so are these.
+  const days = allDays.map((day) => {
+    const that = moves.filter(({ at }) => at.toISOString().startsWith(day)).reverse();
+    const total = (on: boolean) => uses.filter((use) => use.day === day && use.on === on).reduce((all, use) => all + use.count, 0);
+    return { day, values: { on: total(true), off: total(false) }, mark: that.length > 0 ? that.map(change).join(", ") : undefined };
+  });
+  const checks = uses.reduce((all, use) => all + use.count, 0);
+  return (
+    <article aria-labelledby={`flag-${key}`} className="grid min-w-0 content-start gap-4 rounded-lg border border-border bg-card p-4 text-card-foreground">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={`flag-${key}`} className="font-mono font-semibold wrap-anywhere">{key}</h2>
+            <Badge variant={rollout.enabled ? "default" : "outline"}>{rollout.enabled ? "On" : "Off"}</Badge>
+            {counts === "sample" && <SampleBadge />}
+          </div>
+          <p className="text-muted-foreground">{description}</p>
+        </div>
+        {mayChange && <FlagControls flag={{ key, rollout, updatedAt }} />}
+      </div>
+      <dl className="flex flex-wrap gap-x-8 gap-y-3">
+        {[
+          ["Who gets it", rollout.enabled ? rolloutInWords(rollout) : "Nobody"],
+          ["Reaches now", `${count(reaches)} of ${count(people)} people`],
+          ["Last changed", WHEN.format(updatedAt)],
+          ...(counts === "ok" || counts === "sample" ? [["Checked", `${count(checks)} times`]] : []),
+        ].map(([name, value]) => (
+          <div key={name}>
+            <dt className="text-sm text-muted-foreground">{name}</dt>
+            <dd className="font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {counts === "off" || counts === "unavailable" ? <p className="text-muted-foreground">{WHY_NOT[counts]}</p> : checks === 0 ? <p className="text-muted-foreground">Nothing checked it in these days.</p> : <StackedDays parts={PARTS} days={days} markName="Rollout changed" />}
+      {moves.length > 0 && (
+        <div>
+          <h3 className="text-sm font-medium">Changes</h3>
+          <ul className="mt-1 grid gap-1 text-sm">
+            {moves.slice(0, MOVES).map((move) => (
+              <li key={move.at.toISOString()}>
+                <span className="text-muted-foreground">{WHEN.format(move.at)}:</span> {change(move)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** Every flag, and the ways to change them for whoever may. */
+export function FlagsView({ overview: { flags, ...rest }, mayChange }: { overview: FlagOverview; mayChange: boolean }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-prose text-muted-foreground">{mayChange ? "A change works right away, on this site only. It goes in the audit log." : "Staff with the permission for it can change these."}</p>
+        {mayChange && <AddFlag />}
+      </div>
+      {flags.length === 0 ? <p className="text-muted-foreground">There are no flags yet.</p> : flags.map((flag) => <Flag key={flag.key} flag={flag} mayChange={mayChange} {...rest} />)}
+    </>
+  );
+}

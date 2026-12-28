@@ -10,6 +10,7 @@ import { ENVIRONMENT_LABELS, KEY_NAME_MAX } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
+import { FLAG_KEY, rolloutInWords } from "../experiments/flag-rollout";
 import { formatClassTime } from "../homework/weeks";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
@@ -38,6 +39,7 @@ export const AUDIT_KINDS = {
   limits: { label: "Router limits", starts: ["router_limits."] },
   voices: { label: "Voices", starts: ["router_voices."] },
   backends: { label: "Model backends", starts: ["router_backend."] },
+  flags: { label: "Feature flags", starts: ["flag."] },
   other: { label: "Everything else", starts: [] },
 } as const satisfies Record<string, { label: string; starts: readonly string[] }>;
 export type AuditKind = keyof typeof AUDIT_KINDS;
@@ -226,6 +228,11 @@ const cohortAs = (fields: Fields, name: string) => {
 
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
+/** A flag's rollout from an entry, in words. */
+const flagState = (value: unknown): string | null => {
+  const fields = fieldsOf(value);
+  return typeof fields.enabled === "boolean" ? rolloutInWords({ enabled: fields.enabled, percent: numberIn(fields, "percent") ?? 0, roles: textsIn(fields, "roles").filter(isRole) }) : null;
+};
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
@@ -270,6 +277,9 @@ const WORDS: Record<string, Words> = {
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
+  "flag.added": { say: did("added the feature flag") },
+  "flag.rolled_out": { say: did("changed who gets the feature flag"), details: ({ fields }) => beforeAfter(flagState(fields.from), flagState(fields.to)) },
+  "flag.turned_off": { say: did("turned off the feature flag"), details: ({ fields }) => detail("Before", flagState(fields.from)) },
   "homework.solution_imported": { say: did("changed the solution for"), details: version, nobody: "The homework import" },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
   "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
@@ -374,6 +384,8 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return names.items.get(targetId) ?? "homework that's gone";
     case "section":
       return names.sections.get(targetId) ?? "one that's gone";
+    case "feature_flag":
+      return FLAG_KEY.test(targetId) ? targetId : "one without a name";
     case "cohort":
       return names.cohorts.get(targetId) ?? "a cohort that's gone";
     case "team":
