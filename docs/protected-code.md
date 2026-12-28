@@ -104,7 +104,12 @@ await db.user.findMany({ omit: { email: false } }); // everything, and needs Rya
   const NAMES = { id: true, name: true } satisfies Prisma.UserSelect;
   await db.user.findMany({ select: NAMES }); // fine
   await db.user.findMany(args); // needs Ryan when args comes from somewhere else
+  await db.user.findMany({ where: { AND: [{ name }, more] } }); // the same for a part of a filter
   ```
+
+  A list that something adds to later, like with `push`, counts as one that changes.
+- **Wait for a row before you give it another type.** After `await` it's only data. Before that, it can still go on to other tables, so
+  `const row: any = db.user.findUnique(...)` needs Ryan.
 - **Raw SQL knows nothing about it.** Every new or changed raw query needs Ryan.
 - **A table that's `@protected` as a whole** is as before: each new use needs Ryan.
 - **There's no list to keep.** `pnpm db:generate` takes it from the marks (`scripts/protected-fields.mjs`). `lib/db.ts` has the app's client, and
