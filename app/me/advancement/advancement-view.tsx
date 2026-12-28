@@ -15,6 +15,8 @@ import { OwnBadges } from "./own-badges";
 /** Where a fellow stands, for themselves: the same counts and words that whoever decides about their level has. */
 export function AdvancementView({ frame, badges, own: { section, level, weeks, semesters, entry } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; own: OwnAdvancement }) {
   const now = weeks.find(({ current }) => current);
+  // Someone who was never a fellow can have a role badge, and no level.
+  const isOnLadder = badges.some(({ kind }) => kind === "LEVEL");
   const kudos = semesters.flatMap(({ thanks }) => thanks);
   return (
     <DashboardFrame
@@ -40,8 +42,12 @@ export function AdvancementView({ frame, badges, own: { section, level, weeks, s
       }
     >
       <AdvancementCard id="level" title="Level and badges">
-        <LevelLadder steps={ladderSteps(level)} />
-        <p>Your instructor or the CTP staff of your track read your entries after each sprint&apos;s demo and decide.</p>
+        {isOnLadder && (
+          <>
+            <LevelLadder steps={ladderSteps(level)} />
+            <p>Your instructor or the CTP staff of your track read your entries after each sprint&apos;s demo and decide.</p>
+          </>
+        )}
         {badges.length > 0 && <OwnBadges badges={badges} />}
       </AdvancementCard>
       {section && (
