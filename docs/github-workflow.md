@@ -70,7 +70,7 @@ From Week 2, each team writes the features it plans to build, sprint by sprint.
 - Close it once it works in the running app, not when the PR merges. PRs close
   the sub-issues.
 
-The TPM gets a brief from this list twice a week: [tpm-brief.md](tpm-brief.md).
+A team whose repo has the [GitHub app](github-app.md) earns a badge for each week that it finishes. The TPM gets a brief from this list twice a week: [tpm-brief.md](tpm-brief.md).
 
 ### What the TPM keeps current
 
