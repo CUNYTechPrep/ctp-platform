@@ -75,6 +75,7 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm homework:sections <file>` | Sets sections, class dates and members from a JSON file |
 | `pnpm homework:router` | The practice router alone, with no real AI. `pnpm local` starts it by itself ([docs/ai.md](docs/ai.md#the-practice-router)) |
 | `pnpm check:contrast` | Contrast check for the design tokens |
+| `pnpm check:policies` | Our rules for the Cloudflare settings and the workflows ([docs/deployment-checks.md](docs/deployment-checks.md)) |
 | `pnpm check:runner` | The code runner in Chrome, Firefox and Safari ([docs/code-runner.md](docs/code-runner.md)) |
 | `pnpm storybook`  | Storybook dev server on port 6006 (component and page stories)      |
 | `pnpm build-storybook` | Static Storybook in `storybook-static/` (fails on story build errors) |

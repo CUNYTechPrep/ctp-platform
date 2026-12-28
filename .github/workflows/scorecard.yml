@@ -1,0 +1,60 @@
+name: Scorecard
+
+# Once a week, goes through OpenSSF's list for a safe open source project (docs/deployment-checks.md).
+# It only works on main.
+on:
+  schedule:
+    # Monday, 8:23 AM in New York in winter and 9:23 AM in summer.
+    - cron: "23 13 * * 1"
+  push:
+    branches: [main]
+    paths: [".github/workflows/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scorecard
+
+jobs:
+  scorecard:
+    name: Score the repository
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # to put the results in the Security tab
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Everyone can read this repository's logs and artifacts. So the results only go to a file, and from
+      # there to the Security tab. Scorecard prints them too, which is what "> /dev/null" is for. Its own
+      # action can't leave that out, so this runs the same image by hand.
+      - name: Go through the list
+        env:
+          IMAGE: ghcr.io/ossf/scorecard-action:v2.6.0@sha256:7f092e5a4a363af001cca6cdb04f111e212173ba602336104394e7febc2c6e48
+          INPUT_REPO_TOKEN: ${{ github.token }}
+          INPUT_RESULTS_FILE: scorecard.sarif
+          INPUT_RESULTS_FORMAT: sarif
+          # True would put our score on scorecard.dev, for everyone.
+          INPUT_PUBLISH_RESULTS: "false"
+        run: |
+          mkdir "$RUNNER_TEMP/scorecard"
+          # It wants the event that started this run, and prints all of it. These three are what it uses.
+          echo '{ "repository": { "default_branch": "main", "private": false, "fork": false } }' > "$RUNNER_TEMP/scorecard/event.json"
+          docker run --rm --volume "$RUNNER_TEMP/scorecard:/results" \
+            --env GITHUB_WORKSPACE=/results --env GITHUB_EVENT_PATH=/results/event.json \
+            --env GITHUB_EVENT_NAME --env GITHUB_REPOSITORY --env GITHUB_REF --env GITHUB_API_URL \
+            --env INPUT_REPO_TOKEN --env INPUT_RESULTS_FILE --env INPUT_RESULTS_FORMAT --env INPUT_PUBLISH_RESULTS \
+            "$IMAGE" > /dev/null
+
+      - name: Send the results to the Security tab
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/scorecard/scorecard.sarif
+          category: scorecard
