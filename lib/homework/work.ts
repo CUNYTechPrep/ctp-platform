@@ -11,14 +11,16 @@ import { ownType, typeOf } from "./diagram-types";
 import { isEmptyEntry, toClaims, type Claims } from "./entry";
 import { toRunner } from "./languages";
 import type { DiagramPiecesName, HomeworkKindName } from "./problem-files";
+import { answeredCount, toReplies, type Question, type Replies } from "./questions";
 
-export type Work = { body: string; claims: Claims; language: RunnerLanguage | null; drafts: Partial<Record<RunnerLanguage, string>>; answers: DesignAnswer[] };
+export type Work = { body: string; claims: Claims; language: RunnerLanguage | null; drafts: Partial<Record<RunnerLanguage, string>>; answers: DesignAnswer[]; /** For a set of questions. */ replies?: Replies };
 export type Starters = Partial<Record<RunnerLanguage, string>>;
 
 /** The columns of a submission that make up its work. */
 export const workSelect = {
   body: true,
   claims: true,
+  replies: true,
   language: true,
   codeDrafts: { select: { language: true, code: true } },
   designAnswers: { orderBy: { position: "asc" }, select: { title: true, diagram: true, explanation: true } },
@@ -29,11 +31,12 @@ type WorkRow = Prisma.SubmissionGetPayload<{ select: typeof workSelect }>;
 export const byLanguage = (rows: { language: CodeLanguage; code: string }[]): Starters => Object.fromEntries(rows.map(({ language, code }) => [toRunner(language), code]));
 
 /** `diagrams` is how the exercise is drawn, for a diagram that has no type of its own. */
-export function toWork(row: WorkRow | null | undefined, diagrams: DiagramPiecesName): Work {
+export function toWork(row: WorkRow | null | undefined, diagrams: DiagramPiecesName): Work & { replies: Replies } {
   const own = ownType(diagrams);
   return {
     body: row?.body ?? "",
     claims: toClaims(row?.claims),
+    replies: toReplies(row?.replies),
     language: row?.language ? toRunner(row.language) : null,
     drafts: byLanguage(row?.codeDrafts ?? []),
     answers: (row?.designAnswers ?? []).map(({ title, diagram, explanation }) => ({ title, diagram: own ? { ...(diagram as Diagram), type: typeOf(diagram as Diagram, own) } : (diagram as Diagram), explanation })),
@@ -43,9 +46,10 @@ export function toWork(row: WorkRow | null | undefined, diagrams: DiagramPiecesN
 const squeeze = (text: string) => text.replace(/\s+/g, "");
 
 /** Nothing of their own yet: an empty box, an empty drawing, or code that is still the code they started with. */
-export function isUntouched({ kind, diagrams }: { kind: HomeworkKindName; diagrams: DiagramPiecesName }, work: Work, starters: Starters): boolean {
+export function isUntouched({ kind, diagrams, questions = [] }: { kind: HomeworkKindName; diagrams: DiagramPiecesName; /** Of the version they work on. */ questions?: Question[] }, work: Work, starters: Starters): boolean {
   if (kind === "TICK") return false;
   if (diagrams !== "NONE") return work.answers.every(({ diagram, explanation }) => diagram.nodes.length === 0 && squeeze(explanation) === "");
+  if (kind === "QUESTIONS") return answeredCount(questions, work.replies ?? {}) === 0;
   if (kind === "ENTRY") return isEmptyEntry(work.claims);
   if (kind === "WRITING" || kind === "REPO") return squeeze(work.body) === "";
   const code = squeeze((work.language && work.drafts[work.language]) || "");

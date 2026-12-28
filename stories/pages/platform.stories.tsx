@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 
 import { PlatformFrame } from "@/app/platform/platform-frame";
 import { PlatformView, type Group } from "@/app/platform/platform-view";
-import { ABOUT_SPEEDS, list, speedRows } from "@/lib/platform/feature";
+import { ABOUT_SPEEDS, speeds } from "@/lib/platform/feature";
 
 // Made up, all of it.
 const GROUPS: Group[] = [
@@ -46,12 +46,14 @@ export const Deployed: Story = {
   args: {
     worker: "ctp-platform-staging",
     cloudflare: false,
-    groups: [{ title: "What's slow", cards: [{ title: "Slowest pages (P95)", about: ABOUT_SPEEDS, result: { state: "ok", sample: false, value: list(speedRows([{ route: "/homework/week/[week]/[slug]", kind: "page", count: 210, middle: 230, slow: 1890 }])) } }] }],
+    groups: [{ title: "What's slow", cards: [{ title: "Slowest pages (P95)", about: ABOUT_SPEEDS, result: { state: "ok", sample: false, value: speeds([{ route: "/homework/week/[week]/[slug]", kind: "page", count: 210, middle: 230, slow: 1890 }, { route: "/me", kind: "page", count: 480, middle: 120, slow: 640 }]) } }] }],
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("P95 1.9 s")).toBeVisible();
-    await expect(canvas.getByText("P50 230 ms")).toBeVisible();
+    const table = within(canvas.getByRole("table", { name: "Slowest pages (P95)" }));
+    // Said once, over the times.
+    await expect(table.getAllByRole("columnheader").map(({ textContent }) => textContent)).toEqual(["Page", "P95", "P50"]);
+    await expect(table.getAllByRole("cell").map(({ textContent }) => textContent)).toEqual(["1.9 s", "230 ms", "640 ms", "120 ms"]);
     await expect(canvas.getByRole("link", { name: /^\/homework\/week\/\[week\]\/\[slug\] in Cloudflare's logs/ })).toBeVisible();
     await expect(canvas.getByText(/You need a Cloudflare sign-in/)).toBeVisible();
   },

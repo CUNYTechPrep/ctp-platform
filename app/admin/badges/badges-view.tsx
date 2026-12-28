@@ -79,7 +79,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
                   <TableRow key={person.id}>
                     <TableCell>
                       {person.mine ? (
-                        <Link href={fellowHref(person.id, filters, "part", path)} className="font-medium text-link underline underline-offset-4">
+                        <Link href={fellowHref(person.id, filters, "week", path)} className="font-medium text-link underline underline-offset-4">
                           {name}
                         </Link>
                       ) : (

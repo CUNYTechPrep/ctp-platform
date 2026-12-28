@@ -2,33 +2,19 @@
 
 import { Check, ChevronRight, Copy, Download, Lock, type LucideIcon, MessagesSquare, SquareTerminal, Trash2, WandSparkles } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { saveText } from "@/components/homework/save-text";
+import { useKeptLogs } from "@/components/homework/use-kept-logs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { copyText } from "@/lib/copy-text";
-import { keptPairs, readChats, readSessions, sessionTurns, turnsAsText, turnsOf, type AgentLogsFor, type KeptChatLog, type LogHomework, type Turn } from "@/lib/homework/agent-logs";
+import { sessionTurns, turnsAsText, turnsOf, type AgentLogsFor, type KeptChatLog, type LogHomework, type Turn } from "@/lib/homework/agent-logs";
 import { chatFile, drawingChatFile, sessionFile } from "@/lib/homework/chat-file";
 import { replyLines } from "@/lib/homework/draw-replies";
 import { dropOldSessions, MAX_SESSIONS, SESSION_DAYS, type Session } from "@/lib/homework/kept-sessions";
 import { cn } from "@/lib/utils";
-
-const BLOCKED = "blocked";
-
-function subscribe(listener: () => void) {
-  window.addEventListener("storage", listener);
-  return () => window.removeEventListener("storage", listener);
-}
-
-function look(userId: string): string {
-  try {
-    return JSON.stringify(keptPairs(localStorage, userId));
-  } catch {
-    return BLOCKED;
-  }
-}
 
 /** Says for a few seconds that a copy worked, or that it didn't. */
 function useCopy() {
@@ -194,18 +180,10 @@ const LIST = "divide-y divide-border overflow-hidden rounded-xl border border-bo
 
 /** The chats and sessions this browser kept for the fellow who's signed in, on their own dashboard. They're read here and sent nowhere. */
 export function AgentLogs({ logs: { userId, homework, entry } }: { logs: AgentLogsFor }) {
-  // Null on the server and for the first moment, when the browser hasn't been asked yet.
-  const stored = useSyncExternalStore(subscribe, () => look(userId), () => null);
   const [deleted, setDeleted] = useState<"yes" | "no" | null>(null);
   const sessionsTitle = useRef<HTMLHeadingElement>(null);
   const about = useMemo(() => new Map(homework.map((item) => [item.itemId, item])), [homework]);
-  const { chats, sessions } = useMemo(() => {
-    const pairs = stored === null || stored === BLOCKED ? [] : (JSON.parse(stored) as [string, string][]);
-    const place = ({ itemId }: KeptChatLog) => homework.findIndex((item) => item.itemId === itemId);
-    const week = ({ itemId }: KeptChatLog) => about.get(itemId)?.week ?? 0;
-    // The newest week first. What they can't open anymore goes last.
-    return { chats: readChats(pairs, userId).sort((a, b) => week(b) - week(a) || place(a) - place(b)), sessions: readSessions(pairs, userId, new Date()) };
-  }, [stored, userId, homework, about]);
+  const { is, chats, sessions } = useKeptLogs(userId, homework);
 
   useEffect(() => {
     try {
@@ -238,17 +216,17 @@ export function AgentLogs({ logs: { userId, homework, entry } }: { logs: AgentLo
         </p>
         {entry && (
           <p className="mt-2 max-w-prose text-sm">
-            Copy the parts that show good work into{" "}
+            Pick the turns that show good work on the page of{" "}
             <Link href={entry.href} className="text-link underline underline-offset-4">
               {entry.title}
             </Link>
-            . The TAs, the instructors and the CTP staff of your track can read what you put there.
+            . The TAs, the instructors and the CTP staff of your track can read the ones you pick, and nothing else from here.
           </p>
         )}
       </div>
-      {stored === null ? (
+      {is === "looking" ? (
         <p className="text-muted-foreground">Looking in this browser…</p>
-      ) : stored === BLOCKED ? (
+      ) : is === "blocked" ? (
         <p className="max-w-prose text-muted-foreground">Your browser doesn&apos;t let this page keep anything, so there&apos;s nothing here. Download a chat before you leave its homework.</p>
       ) : (
         <>
@@ -273,7 +251,7 @@ export function AgentLogs({ logs: { userId, homework, entry } }: { logs: AgentLo
                 Coding agent sessions
               </h3>
               <p className="max-w-prose text-sm text-muted-foreground">
-                What you looked over in the log helper of your self-advocacy, such as a Claude Code session. The newest {MAX_SESSIONS} stay for {SESSION_DAYS} days. If your browser runs out of room, the oldest go first.
+                What you added on the page of your self-advocacy, such as a Claude Code session. The newest {MAX_SESSIONS} stay for {SESSION_DAYS} days. If your browser runs out of room, the oldest go first.
               </p>
               <p className="mt-1 max-w-prose text-sm">We hid the keys, passwords and email addresses that we recognized, and we can miss some. On a shared computer, delete your sessions before you go.</p>
             </div>

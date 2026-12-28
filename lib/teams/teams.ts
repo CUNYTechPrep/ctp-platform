@@ -29,10 +29,21 @@ export const teamSchema = z.strictObject({
   projectUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "That has to be an address that starts with https://." }).max(300, "That address is too long.")]),
   /** Left out, it stays as it is. */
   repoUrl: z.union([z.literal(""), z.string().trim().regex(REPO, "That has to be the address of one repo, like https://github.com/owner/name.")]).optional(),
+  /** For a repo that several teams share. Left out, they stay as they are. */
+  repoLabels: z.array(z.string().trim().toLowerCase().min(1).max(50, "GitHub's labels have at most 50 characters.")).max(10, "Add up to 10 labels.").transform((labels) => [...new Set(labels)]).optional(),
 });
 export type TeamInput = z.infer<typeof teamSchema>;
 
 export const teamMemberSchema = z.strictObject({ teamId: id, userId: id, member: z.boolean() });
+
+/** Whether there's anything to put on a project's public page. */
+export const hasProject = ({ project, projectUrl, repoUrl }: { project: string; projectUrl: string | null; repoUrl: string | null }) => project !== "" || projectUrl !== null || repoUrl !== null;
+
+/** The public page of a team's project. Nothing on the site lists them. */
+export const projectPage = (teamId: string) => `/projects/${teamId}`;
+
+/** What's on that page. The form, the dashboard and the help say the same. */
+export const PUBLIC_SEES = "the team's name, its project with its links, and whoever on the team has a public profile";
 
 /** What a partner who's linked to a team sees of it. The page, the form and the help say the same. */
 export const PARTNER_SEES = "the team's name, its project with its links, and the names of who's on it now, with the pictures and profiles that members can open";

@@ -6,7 +6,7 @@ import { DATASETS, readCounts } from "../observability/read-counts";
 import { readProblemCounts } from "../observability/read-problems";
 import { sampleCounts } from "../observability/sample";
 import { searchFor } from "./cloudflare-logs";
-import { byDay, list, most, number, speedRows, time } from "./feature";
+import { byDay, list, most, number, speeds, time } from "./feature";
 import { FEATURES } from "./features";
 import { GENERAL } from "./general";
 import { daysUntil, openSources } from "./read";
@@ -184,6 +184,8 @@ describe("the way to Cloudflare's logs", () => {
   });
 
   it("says which times they are, and links each one", () => {
-    expect(speedRows([{ route: "/me", kind: "page", count: 12, middle: 80.5, slow: 1300 }])).toEqual([{ name: "/me", value: "P95 1.3 s", note: "P50 81 ms", log: { route: "/me" } }]);
+    const page = { route: "/me", kind: "page" as const, count: 12, middle: 80.5, slow: 1300 };
+    expect(speeds([page])).toEqual({ kind: "speeds", of: "Page", rows: [{ name: "/me", slow: "1.3 s", middle: "81 ms", log: { route: "/me" } }], empty: "Nothing yet." });
+    expect([speeds([{ ...page, kind: "action" }]).of, speeds([page, { ...page, kind: "action" }]).of, speeds([]).of]).toEqual(["Change", "Page or change", "Page"]);
   });
 });

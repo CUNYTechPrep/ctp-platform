@@ -30,6 +30,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (result === "newer-draft") return errorResponse(409, "conflict", "A newer draft was imported since, and it may be for other fellows or open at another time. Look at that one and publish it instead.");
     if (result === "drawn-differently") return errorResponse(409, "conflict", "Fellows answer the version that's out in another way, with or without drawing. This one can't take its place. Import it as a new problem.");
     if (result === "opens-after") return errorResponse(409, "conflict", "This one opens after another one that isn't out there yet. Publish that one first.");
+    if (result === "pick-sections") return errorResponse(422, "validation", "Pick the sections to open this quiz in.");
+    if (result === "quiz-closed") return errorResponse(409, "conflict", "This quiz is closed there, so it can't open again.");
     return result === "missing" ? nothingHere() : jsonResponse({ published: true, already: result === "already" });
   });
 }

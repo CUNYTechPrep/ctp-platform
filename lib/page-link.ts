@@ -8,7 +8,7 @@ import { looksLike, ROW_ID } from "./observability/private";
 export const PAGES_TO_LINK = [
   "/", "/admin", "/admin/audit", "/admin/badges", "/admin/cohorts", "/admin/cohorts/[slug]", "/admin/homework", "/admin/homework/[id]", "/admin/invitations", "/admin/people",
   "/admin/tokens", "/admin/tokens/backends", "/admin/tokens/keys", "/admin/tokens/limits", "/admin/tokens/usage", "/admin/tracks/[track]", "/directory", "/docs", "/docs/[slug]",
-  "/homework", "/homework/review", "/homework/share", "/homework/week/[week]", "/homework/week/[week]/[slug]", "/me", "/me/ai-help", "/me/badges", "/me/homework", "/me/keys", "/me/profile",
+  "/homework", "/homework/review", "/homework/share", "/homework/week/[week]", "/homework/week/[week]/[slug]", "/me", "/me/advancement", "/me/ai-help", "/me/badges", "/me/homework", "/me/team", "/me/teams", "/me/keys", "/me/profile",
   "/partner", "/partner/changes", "/partner/fellows", "/partner/months", "/partner/teams", "/teaching/badges", "/teaching/teams",
 ] as const;
 
