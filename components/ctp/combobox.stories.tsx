@@ -129,7 +129,8 @@ export const InAWindow: Story = {
     await waitFor(() => expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(over.getBoundingClientRect().bottom + 1));
     await userEvent.keyboard("{Escape}");
     await expect(screen.queryByRole("listbox")).toBeNull();
-    await expect(screen.getByRole("dialog")).toBeVisible();
+    // It can still be fading in.
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeVisible());
     await userEvent.click(box);
     await userEvent.click(screen.getByRole("option", { name: /Fellow 3 / }));
     await expect(box).toHaveValue("Fellow 3");
