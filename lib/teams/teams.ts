@@ -34,5 +34,14 @@ export type TeamInput = z.infer<typeof teamSchema>;
 
 export const teamMemberSchema = z.strictObject({ teamId: id, userId: id, member: z.boolean() });
 
+/** Whether there's anything to put on a project's public page. */
+export const hasProject = ({ project, projectUrl, repoUrl }: { project: string; projectUrl: string | null; repoUrl: string | null }) => project !== "" || projectUrl !== null || repoUrl !== null;
+
+/** The public page of a team's project. Nothing on the site lists them. */
+export const projectPage = (teamId: string) => `/projects/${teamId}`;
+
+/** What's on that page. The form, the dashboard and the help say the same. */
+export const PUBLIC_SEES = "the team's name, its project with its links, and whoever on the team has a public profile";
+
 /** What a partner who's linked to a team sees of it. The page, the form and the help say the same. */
 export const PARTNER_SEES = "the team's name, its project with its links, and the names of who's on it now, with the pictures and profiles that members can open";

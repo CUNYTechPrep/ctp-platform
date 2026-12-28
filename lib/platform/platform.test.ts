@@ -5,7 +5,8 @@ import type { Db } from "../auth/store";
 import { DATASETS, readCounts } from "../observability/read-counts";
 import { readProblemCounts } from "../observability/read-problems";
 import { sampleCounts } from "../observability/sample";
-import { byDay, list, most, number, time } from "./feature";
+import { searchFor } from "./cloudflare-logs";
+import { byDay, list, most, number, speeds, time } from "./feature";
 import { FEATURES } from "./features";
 import { GENERAL } from "./general";
 import { daysUntil, openSources } from "./read";
@@ -169,4 +170,17 @@ describe("every card there is", () => {
 
 it("has the same sample numbers each time for the same days", () => {
   expect(sampleCounts(daysUntil(7, NOW))).toEqual(sampleCounts(daysUntil(7, NOW)));
+});
+
+describe("the way to Cloudflare's logs", () => {
+  it("looks for one page or problem, in one Worker", () => {
+    expect(searchFor("ctp-platform", { route: "/people/[id]" })).toBe('$metadata.service = "ctp-platform" AND route = "/people/[id]"');
+    expect(searchFor("ctp-platform-staging", { problem: "router.chat.no_answer" })).toBe('$metadata.service = "ctp-platform-staging" AND problem = "router.chat.no_answer"');
+  });
+
+  it("says which times they are, and links each one", () => {
+    const page = { route: "/me", kind: "page" as const, count: 12, middle: 80.5, slow: 1300 };
+    expect(speeds([page])).toEqual({ kind: "speeds", of: "Page", rows: [{ name: "/me", slow: "1.3 s", middle: "81 ms", log: { route: "/me" } }], empty: "Nothing yet." });
+    expect([speeds([{ ...page, kind: "action" }]).of, speeds([page, { ...page, kind: "action" }]).of, speeds([]).of]).toEqual(["Change", "Page or change", "Page"]);
+  });
 });

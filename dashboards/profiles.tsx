@@ -1,13 +1,13 @@
 // The example in docs/platform-dashboard.md: two cards, and a view.
 
 import { StackedDays } from "@/components/ctp/stacked-days";
-import { byDay, defineFeature, list, number, sum, time } from "@/lib/platform/feature";
+import { ABOUT_SPEEDS, byDay, defineFeature, number, speeds, sum } from "@/lib/platform/feature";
 
 export default defineFeature({
   name: "Profiles",
   cards: [
     { title: "Profiles saved", load: async (read) => number(sum(await read.events("core.profile.updated"))) },
-    { title: "How long profile pages take", about: "19 of 20 were faster than this.", load: async (read) => list((await read.speeds("/people")).map(({ route, slow }) => ({ name: route, value: time(slow) }))) },
+    { title: "How long profile pages take", about: ABOUT_SPEEDS, load: async (read) => speeds(await read.speeds("/people")) },
   ],
   view: async (read) => {
     const graph = byDay(read, await read.events("core.profile."), ({ name }) => (name === "core.profile.viewed" ? "Opened" : "Saved"), ["Opened", "Saved"]);
