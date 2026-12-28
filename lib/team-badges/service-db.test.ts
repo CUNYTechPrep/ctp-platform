@@ -1,0 +1,193 @@
+// Team badges, against the local Postgres (DATABASE_URL): when a team gets one, who opens which page, and what teammates see.
+
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+
+import { PrismaClient } from "../../generated/prisma-node/client";
+import { readProblemFolders } from "../../scripts/homework/read-folder";
+import type { Db } from "../auth/store";
+import { changeBadge } from "../badges/service";
+import { createAdapter } from "../db";
+import { teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { loadHomeworkViewer } from "../homework/access";
+import { NO_CLAIMS } from "../homework/entry";
+import { importProblems } from "../homework/import";
+import { parseProblems } from "../homework/problem-files";
+import { publishVersion } from "../homework/publish";
+import { saveSections, sectionsSchema } from "../homework/sections";
+import { boardPlaces, isOnTeam } from "./access";
+import { loadBoard, loadOwnTeams } from "./service";
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
+const prisma = new PrismaClient({ adapter: createAdapter(url) });
+const db = prisma as unknown as Db;
+const RUN = randomUUID().slice(0, 8);
+const COHORT = `team-badges-${RUN}`;
+const day = (date: string) => new Date(`${date}T20:00:00Z`);
+const CLASSES = ["2093-03-06", "2093-03-13", "2093-03-20", "2093-03-27", "2093-04-03", "2093-04-10", "2093-04-17"].map((date, index) => ({ week: index + 1, startsAt: day(date).toISOString() }));
+/** Week 2 is running, and Week 1 is due. */
+const now = day("2093-03-15");
+const ids: Record<string, string> = {};
+let [cohortId, owls, foxes]: string[] = [];
+let items: { id: string; week: number; versions: { id: string }[] }[] = [];
+
+const as = (name: string) => ({ userId: ids[name]!, roles: ["FELLOW" as const], dropped: false });
+const mine = async (name: string, at = now) => (await loadOwnTeams(db, as(name), at))[0];
+const doneBy = async (name: string, at = now) => Object.fromEntries((await mine(name, at))!.people.map((person) => [person.name.split(" ")[0], person.done]));
+const viewer = (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: null }, now);
+const places = async (name: string, staff = false) => (await boardPlaces(db, await viewer(name), staff, now)).filter(({ semesterId }) => semesterId.startsWith(COHORT));
+const board = async (asked: number | null = null, at = now) => loadBoard(db, (await places("Ana"))[0]!, { userId: ids.Ana!, asked, now: at });
+const turnIn = (name: string, week: number, submittedAt = day("2093-03-12")) => {
+  const item = items.find((one) => one.week === week)!;
+  return db.submission.create({ data: { userId: ids[name]!, itemId: item.id, versionId: item.versions[0]!.id, status: "SUBMITTED", claims: NO_CLAIMS, submittedAt } });
+};
+const badges = async (teamId: string) => (await db.teamBadge.findMany({ where: { teamId }, orderBy: [{ week: "asc" }, { badge: "asc" }] })).map(({ badge, week }) => `${badge} ${week}`);
+
+beforeAll(async () => {
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT, { FALL: "2092-09-01", SPRING: "2093-01-25" }) } })).id;
+  const make = async (name: string, track: "WEB_DEV" | "DATA_SCIENCE" | null, more = {}) => {
+    const user = await db.user.create({ data: { name: `${name} ${RUN}`, email: `${name}-${RUN}@ctp-test.example`, githubLogin: `${name.toLowerCase()}-${RUN}`, emailVerified: true, role: "FELLOW", ...more } });
+    ids[name] = user.id;
+    if (track) await db.cohortMembership.create({ data: { userId: user.id, cohortId: cohortId!, role: "FELLOW", ...withTracks(COHORT, { SPRING: track }) } });
+  };
+  for (const name of ["Ana", "Bo", "Cy"]) await make(name, "WEB_DEV");
+  await make("Dee", "DATA_SCIENCE");
+  await make("Helper", null, { ...teaches("TA"), role: "MENTOR" });
+  await make("Mentor", null, { role: "MENTOR" });
+  const member = (name: string, role = "FELLOW") => ({ github: `${name.toLowerCase()}-${RUN}`, role });
+  expect(await saveSections(db, sectionsSchema.parse({ semester: COHORT, sections: [{ name: "Friday", slug: "friday", classes: CLASSES, members: [member("Ana"), member("Bo"), member("Cy"), member("Helper", "TA")] }] }), { now })).toMatchObject({ ok: true });
+  for (const [name, userId] of Object.entries(ids)) await db.sectionMember.updateMany({ where: { githubLogin: `${name.toLowerCase()}-${RUN}` }, data: { userId } });
+  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+  const entries = await importProblems(db, parsed.problems.filter(({ kind }) => kind === "ENTRY"));
+  if (!entries.ok) throw new Error(entries.errors.join("\n"));
+  for (const { versionId } of entries.problems) await publishVersion(db, versionId, null);
+  items = await db.homeworkItem.findMany({ where: { cohortId }, orderBy: { week: "asc" }, select: { id: true, week: true, versions: { select: { id: true } } } });
+  expect(items.map(({ week }) => week)).toEqual([1, 2]);
+}, 60_000);
+
+beforeEach(async () => {
+  await db.team.deleteMany({ where: { cohortId } });
+  await db.submission.deleteMany({ where: { userId: { in: Object.values(ids) } } });
+  await db.excuseRequest.deleteMany({ where: { userId: { in: Object.values(ids) } } });
+  const make = async (name: string, people: string[]) => (await db.team.create({ data: { cohortId: cohortId!, semesterId: `${COHORT}:spring`, track: "WEB_DEV", name, members: { create: people.map((person) => ({ userId: ids[person]!, joinedAt: day("2093-03-01") })) } } })).id;
+  owls = await make("Owls", ["Ana", "Bo"]);
+  foxes = await make("Foxes", ["Cy"]);
+});
+afterAll(async () => {
+  await db.submission.deleteMany({ where: { userId: { in: Object.values(ids) } } });
+  await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
+  await db.cohort.deleteMany({ where: { name: COHORT } });
+  await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+  await prisma.$disconnect();
+});
+
+it("gives a team the badge of a week once everyone is done, also late or excused", async () => {
+  await turnIn("Ana", 1);
+  await board();
+  expect(await badges(owls!)).toEqual([]);
+  // Asking isn't enough.
+  const ask = await db.excuseRequest.create({ data: { itemId: items[0]!.id, userId: ids.Bo!, reason: "A private reason" } });
+  await board();
+  expect(await badges(owls!)).toEqual([]);
+  await db.excuseRequest.update({ where: { id: ask.id }, data: { status: "APPROVED" } });
+  await turnIn("Cy", 1, day("2093-03-14"));
+  await Promise.all([board(), board()]);
+  expect([await badges(owls!), await badges(foxes!)]).toEqual([["HOMEWORK 1"], ["HOMEWORK 1"]]);
+});
+
+it("counts who was on the team that week, and keeps the badge", async () => {
+  await turnIn("Ana", 1);
+  await db.teamMember.updateMany({ where: { teamId: owls!, userId: ids.Bo! }, data: { leftAt: day("2093-03-14") } });
+  await board();
+  expect(await badges(owls!)).toEqual([]);
+  await turnIn("Bo", 1);
+  await db.teamMember.create({ data: { teamId: owls!, userId: ids.Cy!, joinedAt: day("2093-03-14") } });
+  await board();
+  expect(await badges(owls!)).toEqual(["HOMEWORK 1"]);
+  await db.submission.deleteMany({ where: { userId: ids.Bo! } });
+  expect((await mine("Ana"))!.badges).toEqual([{ badge: "HOMEWORK", week: 1 }]);
+});
+
+it("has none for a team where nobody has homework", async () => {
+  await db.teamMember.deleteMany({ where: { teamId: foxes! } });
+  await board();
+  expect(await badges(foxes!)).toEqual([]);
+});
+
+it("tells teammates only who is done with this week", async () => {
+  await db.excuseRequest.create({ data: { itemId: items[1]!.id, userId: ids.Bo!, reason: "A private reason", status: "APPROVED" } });
+  expect(await doneBy("Ana")).toEqual({ Ana: false, Bo: true });
+  const page = (await mine("Ana"))!;
+  expect(page.week).toBe(2);
+  expect(Object.keys(page.people[0]!).sort()).toEqual(["done", "image", "name", "profile", "you"]);
+  expect(JSON.stringify([page, await board()])).not.toMatch(/excuse|private reason|late|email|@/i);
+  // Nothing of an earlier week.
+  expect(JSON.stringify(page.people)).not.toContain("week");
+});
+
+it("opens a team only for who's on it now", async () => {
+  expect((await mine("Ana"))!.name).toBe("Owls");
+  await db.teamMember.updateMany({ where: { teamId: owls!, userId: ids.Bo! }, data: { leftAt: now } });
+  expect([await mine("Bo"), await mine("Dee"), await isOnTeam(db, ids.Bo!, now), await isOnTeam(db, ids.Ana!, now)]).toEqual([undefined, undefined, false, true]);
+  await db.cohortMembership.updateMany({ where: { userId: ids.Ana!, cohortId }, data: { droppedAt: now } });
+  try {
+    expect([await mine("Ana"), await isOnTeam(db, ids.Ana!, now), await places("Ana")]).toEqual([undefined, false, []]);
+  } finally {
+    await db.cohortMembership.updateMany({ where: { userId: ids.Ana!, cohortId }, data: { droppedAt: null } });
+  }
+});
+
+it("opens the board for the track's fellows, its TAs and instructors, and staff", async () => {
+  for (const name of ["Ana", "Helper"]) expect((await places(name)).map((place) => place.name), name).toEqual([`${COHORT}, Spring, Web dev`]);
+  for (const name of ["Dee", "Mentor"]) expect(await places(name), name).toEqual([]);
+  expect(await places("Mentor", true)).toHaveLength(1);
+  // Nobody after the cohort is over.
+  await db.cohort.update({ where: { id: cohortId! }, data: { endsOn: new Date("2093-03-01") } });
+  try {
+    expect(await places("Ana")).toEqual([]);
+  } finally {
+    await db.cohort.update({ where: { id: cohortId! }, data: { endsOn: null } });
+  }
+});
+
+it("shows the newest sprint with badges, or the one that's asked for", async () => {
+  expect(await board()).toMatchObject({ sprints: [], sprint: 0, top: [], teams: [{ name: "Foxes", yours: false }, { name: "Owls", yours: true }] });
+  await db.teamBadge.createMany({ data: [{ teamId: owls!, badge: "HOMEWORK", week: 3 }, { teamId: owls!, badge: "MILESTONE", week: 3 }, { teamId: foxes!, badge: "HOMEWORK", week: 4 }] });
+  // Sprint 2 is running and has none yet.
+  const at = day("2093-04-04");
+  expect(await board(null, at)).toMatchObject({ sprints: [1, 2], sprint: 1, running: false, top: [{ place: 1, team: { name: "Owls" } }, { place: 2, team: { name: "Foxes" } }] });
+  expect(await board(2, at)).toMatchObject({ sprint: 2, running: true, top: [] });
+  expect(await board(9, at)).toMatchObject({ sprint: 1 });
+});
+
+it("lists who moved up only when they show it, with a profile that members can open", async () => {
+  const at = day("2093-03-30");
+  const up = async (sprint = 1) => (await board(sprint, at)).movedUp.map(({ name, level, team }) => [name.split(" ")[0], level, team]);
+  await db.teamBadge.create({ data: { teamId: owls!, badge: "HOMEWORK", week: 3 } });
+  await db.badge.create({ data: { userId: ids.Ana!, kind: "LEVEL", level: 2, levelAt: day("2093-03-28") } });
+  await db.profile.create({ data: { userId: ids.Ana!, visibility: "PLATFORM" } });
+  const set = (data: object) => db.badge.updateMany({ where: { userId: ids.Ana! }, data });
+  expect(await up()).toEqual([]);
+  await set({ shown: true });
+  expect(await up()).toEqual([["Ana", "FE2", "Owls"]]);
+  await db.profile.update({ where: { userId: ids.Ana! }, data: { visibility: "PRIVATE" } });
+  expect(await up()).toEqual([]);
+  await db.profile.update({ where: { userId: ids.Ana! }, data: { visibility: "PUBLIC" } });
+  for (const levelAt of [null, day("2093-03-26"), day("2093-04-11")]) {
+    await set({ levelAt });
+    expect(await up()).toEqual([]);
+  }
+});
+
+it("writes down when a level went up, and forgets it when it goes down", async () => {
+  const change = (from: 1 | 2 | 3, to: 1 | 2 | 3) => changeBadge(db, { actorId: ids.Mentor!, userId: ids.Cy!, change: { kind: "LEVEL", from, to } });
+  const at = async () => (await db.badge.findFirst({ where: { userId: ids.Cy!, kind: "LEVEL" } }))?.levelAt ?? null;
+  await change(1, 3);
+  expect(await at()).toBeInstanceOf(Date);
+  await change(3, 2);
+  expect(await at()).toBeNull();
+});

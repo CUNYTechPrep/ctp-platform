@@ -134,6 +134,7 @@ why is in [the decision](adr/2026-12-26-badges.md).
   (`PUT /api/me/badges`, only for the signed-in person's own). A new badge is off, and
   another level keeps the switch as it was. `badgesOnProfile()` leaves the hidden ones out on the server, so they
   aren't in the page's data either. Everyone who can open the profile sees the others.
+- **A level that went up while its switch is on** is also on `/me/teams`, under Moved up, if members can open the profile ([teams.md](teams.md#team-badges)).
 - They keep their badges when they stop being a fellow. Only a fellow can be given one.
 - Every picture has an alt text and a description of what the badge means (`badgeInWords()`).
 - Pictures are in `public/badges/`. Anyone can open those files, and they don't say who has one.

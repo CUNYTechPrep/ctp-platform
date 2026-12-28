@@ -1,0 +1,38 @@
+// The badges a team can earn, by track. A track without a set here has no team badges and no pages about them, and another
+// track can have its own names, pictures and sprints without a change to the pages. Pure.
+
+import { TRACKS, type TrackName } from "../permissions";
+
+export type TeamBadgeKind = {
+  /** Kept with each badge, so it never changes. */
+  id: string;
+  name: string;
+  /** What the badges are called together. */
+  plural: string;
+  /** In public/badges, and the same for every week. The page says the week in words. */
+  picture: string;
+  /** What it's for, in one sentence. */
+  about: string;
+  /** Another picture for weeks right after each other. Without it there are no streaks. */
+  streak?: string;
+};
+export type TeamBadgeSet = {
+  kinds: readonly TeamBadgeKind[];
+  /** The board starts fresh each sprint: `count` of them, each `weeks` long, from week `first`. A badge of another week is in none. */
+  sprints: { first: number; weeks: number; count: number };
+};
+
+export const HOMEWORK = "HOMEWORK";
+export const MILESTONE = "MILESTONE";
+
+export const TEAM_BADGES: Partial<Record<TrackName, TeamBadgeSet>> = {
+  WEB_DEV: {
+    kinds: [
+      { id: MILESTONE, name: "Milestone", plural: "Milestones", picture: "/badges/milestone.webp", about: "The team finished everything it planned for the week." },
+      { id: HOMEWORK, name: "Homework", plural: "Homework", picture: "/badges/homework.webp", about: "Everyone on the team is done with the week's homework.", streak: "/badges/streak.webp" },
+    ],
+    sprints: { first: 3, weeks: 2, count: 4 },
+  },
+};
+
+export const TRACKS_WITH_BADGES = TRACKS.filter((track) => TEAM_BADGES[track]);
