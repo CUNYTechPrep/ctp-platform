@@ -39,7 +39,7 @@ export const DevOps: Story = {
   render: () => (
     <RoleBadgeView
       frame={team}
-      page={{ role: "DEVOPS", name: "DevOps", has: true, teams: [{ ...owls, before: [{ sprint: 1, earned: true }], progress: { days, link: { text: "See the builds on GitHub", href: `${repo}/actions` }, checks: [{ goal: "Main is green at the end of every weekday", now: "7 of 7 so far, 3 to go.", is: "open" }, { goal: "A red build gets fixed the same day", now: "Main is red now. Fix it today, and it counts as fixed.", is: "open" }] } }] }}
+      page={{ role: "DEVOPS", name: "DevOps", has: true, teams: [{ ...owls, before: [{ sprint: 1, earned: true, late: false }], progress: { days, link: { text: "See the builds on GitHub", href: `${repo}/actions` }, checks: [{ goal: "Main is green at the end of every weekday", now: "7 of 7 so far, 3 to go.", is: "open" }, { goal: "A red build gets fixed the same day", now: "Main is red now. Fix it today, and it counts as fixed.", is: "open" }] } }] }}
     />
   ),
   play: async ({ canvasElement }) => {

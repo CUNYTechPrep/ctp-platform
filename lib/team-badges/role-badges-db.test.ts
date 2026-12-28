@@ -11,6 +11,7 @@ import { readEvent } from "../github/events";
 import { keepEvent } from "../github/store";
 import type { HomeworkViewer } from "../homework/access";
 import { loadRolePage } from "./role-badges";
+import { pickRole } from "./roles";
 import { loadTeamWork, workPlaces } from "./work";
 
 const url = process.env.DATABASE_URL;
@@ -75,9 +76,23 @@ it("gives the badge to the one with the role, when the sprint is over and main s
   expect(await has("Bo", "DEVOPS")).toBe(false);
   expect(await has("Ana", "DEVOPS")).toBe(true);
   // Sprint 2 is on now, and somebody else can have the role in it.
-  expect((await page("Ana", "DEVOPS")).teams[0]).toMatchObject({ sprint: { sprint: 2 }, yours: false, progress: null, before: [{ sprint: 1, earned: true }] });
+  expect((await page("Ana", "DEVOPS")).teams[0]).toMatchObject({ sprint: { sprint: 2 }, yours: false, progress: null, before: [{ sprint: 1, earned: true, late: false }] });
   const [entry] = await db.auditLog.findMany({ where: { targetId: ids.Ana!, action: "badge.given" }, orderBy: { createdAt: "asc" } });
   expect(entry).toMatchObject({ actorId: null, metadata: { team: "Owls", sprint: 1 } });
+});
+
+it("gives nothing for a role that was filled after the sprint's last class", async () => {
+  await built(1, "success");
+  const bo = (await db.teamMember.findFirstOrThrow({ where: { teamId, userId: ids.Bo! }, select: { id: true } })).id;
+  const pick = (seen: string | null, now: Date) => pickRole(db, { actorId: ids.Bo!, teamId, sprint: 1, role: "DEVOPS", member: bo, seen }, now);
+  await db.teamRole.deleteMany({ where: { teamId, role: "DEVOPS" } });
+  expect(await pick(null, at(12))).toEqual({ ok: true });
+  expect(await has("Bo", "DEVOPS")).toBe(false);
+  expect((await page("Bo", "DEVOPS", at(12))).teams[0]).toMatchObject({ sprint: { sprint: 2 }, before: [{ sprint: 1, earned: false, late: true }] });
+  // The same pick right before it does count.
+  await db.teamRole.deleteMany({ where: { teamId, role: "DEVOPS" } });
+  expect(await pick(null, at(12, 19))).toEqual({ ok: true });
+  expect(await has("Bo", "DEVOPS")).toBe(true);
 });
 
 it("counts what's there when the semester has no dates yet", async () => {

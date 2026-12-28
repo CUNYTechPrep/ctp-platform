@@ -101,7 +101,7 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
               <ul className="list-disc pl-5">{goals.map((goal) => <li key={goal}>{goal}</li>)}</ul>
             </div>
           )}
-          {team.before.length > 0 && <p className="text-muted-foreground">You had it before: {team.before.map(({ sprint, earned }) => `Sprint ${sprint}${earned ? ", earned" : ""}`).join("; ")}.</p>}
+          {team.before.length > 0 && <p className="text-muted-foreground">You had it before: {team.before.map(({ sprint, earned, late }) => `Sprint ${sprint}${earned ? ", earned" : late ? ", picked too late to earn it" : ""}`).join("; ")}.</p>}
         </AdvancementCard>
       ))}
     </DashboardFrame>

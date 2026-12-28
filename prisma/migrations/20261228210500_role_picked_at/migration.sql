@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "team_roles" ADD COLUMN     "pickedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;

@@ -82,7 +82,7 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
     if (next === undefined) return no(409, "They aren't on the team anymore. The page shows who is now.");
     if ((next?.userId ?? null) === (before?.userId ?? null)) return { ok: true };
 
-    if (next) await tx.teamRole.upsert({ where, update: { userId: next.userId }, create: { teamId, sprint, role, userId: next.userId } });
+    if (next) await tx.teamRole.upsert({ where, update: { userId: next.userId, pickedAt: now }, create: { teamId, sprint, role, userId: next.userId, pickedAt: now } });
     else await tx.teamRole.delete({ where });
     await writeAudit(tx, { actorId, action: next ? "team.role_picked" : "team.role_cleared", targetType: "user", targetId: next?.userId ?? before!.userId, metadata: { teamId, team: team.name, cohortId: team.cohortId, term: team.semester.term, track: team.track, role, sprint } });
     return { ok: true };
