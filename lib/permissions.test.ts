@@ -31,6 +31,7 @@ describe("every admin page and route asks for a permission", () => {
     "app/api/admin/homework/import/route.ts": /timingSafeEqual\(digest\(given\), digest\(token\)\)\) return errorResponse\(401/,
     // The staff of a track, and its instructors for what they teach now.
     "app/api/admin/badges/route.ts": /withManager\(request, [\s\S]*badgeRefusal\(db, manager, /,
+    "app/api/admin/evidence/route.ts": /withManager\(request, [\s\S]*giveFeedback\(db, \{ actorId, /,
     "app/api/admin/teams/route.ts": /withManager\(request, [\s\S]*saveTeam\(/,
     "app/api/admin/teams/members/route.ts": /withManager\(request, [\s\S]*setTeamMember\(/,
     "app/api/admin/homework/dates/route.ts": /setDates\(db, viewer, parsed\.data\)/,

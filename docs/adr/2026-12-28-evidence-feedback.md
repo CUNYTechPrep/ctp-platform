@@ -1,6 +1,6 @@
 # Fellows see feedback on each part of a weekly entry
 
-- **Status:** proposed
+- **Status:** Proposed
 - **Date:** 2026-12-28
 
 ## Context
