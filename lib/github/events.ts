@@ -18,10 +18,15 @@ const issue = z.object({
   closed_at: time.nullable(),
   state_reason: z.string().nullish(),
   updated_at: time,
+  /** Only on a pull request. Before it's merged, the commit is one that GitHub made to try it. */
+  merged_at: time.nullish(),
+  merge_commit_sha: z.string().nullish(),
   /** On an issue event about a pull request. */
   pull_request: z.unknown().optional(),
 });
 const repo = z.object({ id: gitHubId, full_name: z.string().transform((name) => name.toLowerCase()) });
+const onMain = z.object({ repository: repo.extend({ default_branch: z.string() }) });
+const alert = z.object({ number, created_at: time, updated_at: time.nullish(), fixed_at: time.nullish(), dismissed_at: time.nullish(), auto_dismissed_at: time.nullish() });
 const about = z.object({ action: z.string(), installation: z.object({ id: gitHubId }), repository: repo });
 
 const EVENTS = {
@@ -29,13 +34,19 @@ const EVENTS = {
   pull_request: about.extend({ pull_request: issue, milestone: milestone.nullish() }),
   milestone: about.extend({ milestone }),
   pull_request_review: about.extend({ review: z.object({ id: gitHubId, user: z.object({ id: gitHubId }).nullable(), submitted_at: time.nullish() }), pull_request: z.object({ number, user: z.object({ id: gitHubId }).nullable() }) }),
+  workflow_run: about.extend({ ...onMain.shape, workflow_run: z.object({ id: gitHubId, workflow_id: gitHubId, run_attempt: number, name: z.string().nullish(), path: z.string().nullish(), event: z.string(), head_branch: z.string().nullable(), head_sha: z.string(), conclusion: z.string().nullable(), updated_at: time }) }),
+  code_scanning_alert: about.extend({ ...onMain.shape, ref: z.string().nullish(), alert }),
+  dependabot_alert: about.extend({ alert }),
   installation: z.object({ action: z.string(), installation: z.object({ id: gitHubId }), repositories: z.array(repo).default([]) }),
   installation_repositories: z.object({ action: z.string(), installation: z.object({ id: gitHubId }), repositories_added: z.array(repo).default([]), repositories_removed: z.array(repo).default([]) }),
 };
 
 export type Repo = z.infer<typeof repo>;
 export type Milestone = { number: number; week: number | null; issues: number; changedAt: Date };
-export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; closedAt: Date | null; notPlanned: boolean; changedAt: Date };
+export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; closedAt: Date | null; notPlanned: boolean; mergeSha?: string; changedAt: Date };
+export type Build = { id: string; attempt: number; workflow: string; sha: string; passed: boolean; scan: boolean; endedAt: Date };
+
+export type Alert = { kind: "code" | "dependabot"; number: number; openedAt: Date; closedAt: Date | null; changedAt: Date };
 export type Change =
   /** `leaves` is the milestone it was just taken off. */
   | { is: "issue"; issue: Issue; milestone: Milestone | null; leaves: Milestone | null }
@@ -43,7 +54,11 @@ export type Change =
   | { is: "milestone"; milestone: Milestone }
   | { is: "milestone gone"; number: number }
   | { is: "review"; id: string; pull: number; reviewerId: string; submittedAt: Date }
-  | { is: "review gone"; id: string };
+  | { is: "review gone"; id: string }
+  | { is: "build"; build: Build }
+  /** `known` when it says nothing about the main branch, so it only changes one that is kept already. */
+  | { is: "alert"; alert: Alert; known: boolean }
+  | { is: "alert gone"; kind: Alert["kind"]; number: number };
 export type GitHubEvent =
   | { of: "repo"; installationId: string; repo: Repo; change: Change }
   /** The app came to these repos, or left them. */
@@ -71,11 +86,28 @@ function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean,
       assigneeIds: from.assignees.map(({ id }) => id),
       closedAt: from.closed_at,
       notPlanned: from.closed_at !== null && ["not_planned", "duplicate"].includes(from.state_reason ?? ""),
+      ...(from.merged_at && from.merge_commit_sha && { mergeSha: from.merge_commit_sha }),
       changedAt: from.updated_at,
     },
     milestone: from.milestone && milestoneOf(from.milestone),
     leaves: action === "demilestoned" && top ? milestoneOf(top) : null,
   };
+}
+
+/** How a build ended. One that was skipped or stopped says nothing about main. */
+const PASSED: Record<string, boolean> = { success: true, failure: false, timed_out: false, startup_failure: false };
+
+/** Null for a run that isn't of the main branch itself. A pull request from a fork can come from a branch with the same name. */
+function buildOf(run: z.infer<(typeof EVENTS)["workflow_run"]>["workflow_run"], main: string): Build | null {
+  const passed = PASSED[run.conclusion ?? ""];
+  const where = `${run.path ?? ""} ${run.name ?? ""}`;
+  if (passed === undefined || run.head_branch !== main || run.event.startsWith("pull_request") || run.path?.startsWith("dynamic/dependabot")) return null;
+  return { id: run.id, attempt: run.run_attempt, workflow: run.workflow_id, sha: run.head_sha, passed, scan: /codeql/i.test(where), endedAt: run.updated_at };
+}
+
+function alertOf(kind: Alert["kind"], action: string, { number: at, created_at, updated_at, fixed_at, dismissed_at, auto_dismissed_at }: z.infer<typeof alert>, known = false): Change {
+  const closedAt = fixed_at ?? dismissed_at ?? auto_dismissed_at ?? null;
+  return { is: "alert", known, alert: { kind, number: at, openedAt: created_at, closedAt: action.includes("reopened") || action === "reintroduced" ? null : closedAt, changedAt: updated_at ?? closedAt ?? created_at } };
 }
 
 /** The part of an event that the platform uses. Null for an event it has no use for, and "unreadable" when GitHub's format isn't what we know. */
@@ -98,6 +130,27 @@ export function readEvent(name: string, payload: unknown): GitHubEvent | null | 
     // Answering on your own pull request makes a review too, and that isn't one.
     if (action !== "submitted" || !review.user || !review.submitted_at || review.user.id === of.user?.id) return null;
     return inRepo(reviewed.data, { is: "review", id: review.id, pull: of.number, reviewerId: review.user.id, submittedAt: review.submitted_at });
+  }
+  const run = read("workflow_run");
+  if (run) {
+    if (!run.success) return "unreadable";
+    const build = run.data.action === "completed" ? buildOf(run.data.workflow_run, run.data.repository.default_branch) : null;
+    return build && inRepo(run.data, { is: "build", build });
+  }
+  const scanned = read("code_scanning_alert");
+  if (scanned) {
+    if (!scanned.success) return "unreadable";
+    const { action, ref, alert: found, repository } = scanned.data;
+    // Someone who closes or reopens one by hand does it for every branch.
+    if (ref && ref !== `refs/heads/${repository.default_branch}`) return null;
+    return inRepo(scanned.data, alertOf("code", action, found, !ref));
+  }
+  const dependency = read("dependabot_alert");
+  if (dependency) {
+    // GitHub sends less about one that it withdrew.
+    const gone = z.object({ action: z.literal("withdrawn"), alert: z.object({ number }) }).and(about).safeParse(payload);
+    if (gone.success) return inRepo(gone.data, { is: "alert gone", kind: "dependabot", number: gone.data.alert.number });
+    return dependency.success ? inRepo(dependency.data, alertOf("dependabot", dependency.data.action, dependency.data.alert)) : "unreadable";
   }
   const app = read("installation");
   if (app) {

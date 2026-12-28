@@ -67,6 +67,18 @@ async function keepChange(db: Db, repoId: string, change: Change) {
     }
     case "review gone":
       await db.gitHubReview.deleteMany({ where: { id: change.id, repoId } });
+      return;
+    case "build":
+      await db.gitHubBuild.createMany({ data: [{ repoId, ...change.build }], skipDuplicates: true });
+      return;
+    case "alert": {
+      const { alert: { kind, number, ...data }, known } = change;
+      const { count } = known ? { count: 0 } : await db.gitHubAlert.createMany({ data: [{ repoId, kind, number, ...data }], skipDuplicates: true });
+      if (count === 0) await db.gitHubAlert.updateMany({ where: { repoId, kind, number, changedAt: { lte: data.changedAt } }, data });
+      return;
+    }
+    case "alert gone":
+      await db.gitHubAlert.deleteMany({ where: { repoId, kind: change.kind, number: change.number } });
   }
 }
 
