@@ -103,8 +103,14 @@ if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: 
   raise it), `roles` (empty means every role).
 - A flag that doesn't exist is off, so code can ship before the flag row.
 - Logged-out visitors get a flag only at 100% with no role filter.
-- Until the Admin team builds a screen for it, staff change flags in Prisma
-  Studio (`pnpm db:studio`) or with SQL on the right database.
+- `/platform/flags` shows every flag: who gets it, how many people that is now, how often it was checked, and the days its rollout changed.
+  Everyone who can open the dashboard sees that. Changing one takes `flags.manage`, which Admins have and can add to one person.
+- **To add your own:** use it in the code, and ask someone with that permission to press **Add a flag** with the same name, on staging and
+  later on production. It starts off. Each site has its own flags.
+- **Turn off** is one press. Turning one on asks for whom, and asks again before it's for everyone. Each change is in the audit log.
+- `isFlagEnabled` counts each check as on or off in Cloudflare, by the name of the flag and never for whom. `flagAppliesTo` counts nothing.
+- Take the flag out of the code once everyone has it. Its row stays, and does nothing.
+- `pnpm db:seed` adds one that's made up, `practice_new_welcome`. Nothing uses it.
 - `analytics.feature_flags` shows the platform data teams each flag's state.
 
 ## Code
@@ -114,5 +120,6 @@ if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: 
 | `lib/experiments/registry.ts` | Every experiment's definition, and `problemsWith()` (tested for each entry) |
 | `lib/experiments/assign.ts` | `decideVariant` (pure), `getAssignment`, `assignWith`, `logExposure` |
 | `lib/experiments/flags.ts` | `isFlagEnabled`, `flagAppliesTo` (pure) |
+| `lib/experiments/flag-rollout.ts`, `flag-changes.ts`, `flag-overview.ts` | What a rollout says and may be, changing one, and what `/platform/flags` shows |
 | `lib/experiments/bucket.ts` | Stable hashing and weighted picks |
 | `prisma/migrations/20261221200000_experiments` | `feature_flags`, `experiment_assignments` and their analytics views |
