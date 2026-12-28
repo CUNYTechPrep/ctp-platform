@@ -451,9 +451,12 @@ signed in yet have a row too.
 
 Fellows on interview prep also get small tasks: work in a repo of their own, in two
 parts, a week each. Each part is an item of its own (`kind: REPO`), with its own week,
-due date and folder, and one `problem.md`. What a fellow turns in is the link to their
-repo. Turns from their agent log go in the weekly entry, so there's no second place for them.
+due date and folder, and one `problem.md`. What a fellow turns in is the link to a
+pull request, one for each part. Turns from their agent log go in the weekly entry, so there's no second place for them.
 
+- The field takes `https://github.com/<owner>/<repo>/pull/<number>` and nothing else (`lib/homework/pull-link.ts`), and not a pull
+  request they turned in for another part. We never ask GitHub if it's there. Once it's turned in, a link that doesn't fit isn't saved over the one
+  their TA may be reading. Links to a repo that were turned in before stay as they are.
 - `interviewPrep: true` gives it only to fellows with `interviewPrep` in the sections file.
 - `opensAfter: tidy-notes`, in Part 2, names Part 1's folder without its number. A
   fellow gets Part 2 once their own Part 1 is turned in, late or not, in either section.

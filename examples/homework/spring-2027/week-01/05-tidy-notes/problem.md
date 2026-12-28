@@ -11,4 +11,4 @@ A made-up task, part 1. Build a page that keeps the notes someone types into it.
 - Reload the page. The notes should still be there.
 - Write two lines in the README about where the page keeps them.
 
-Turn in the link to your repo. Part 2 opens after that.
+Put this part in a pull request of its own, and turn in its link. Part 2 opens after that.

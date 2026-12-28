@@ -36,7 +36,8 @@ const db = prisma;
 
 const CLASSES = ["2027-01-29", "2027-02-05", "2027-02-12"].map((day, index) => ({ week: index + 1, startsAt: `${day}T20:00:00Z` }));
 const NOW = new Date("2027-02-01T12:00:00Z");
-const LINK = "https://github.com/example/notes";
+const REPO = "https://github.com/example/notes";
+const LINK = `${REPO}/pull/1`;
 
 let all: ParsedProblem[] = [];
 let cohortId = "";
@@ -140,8 +141,8 @@ describe("before Part 1 is in", () => {
 });
 
 describe("turning in Part 1", () => {
-  it("takes a whole web address, and nothing less", async () => {
-    for (const body of ["later", "github.com/example/notes", "http://github.com/example/notes", "javascript:alert(1)"]) {
+  it("takes the link to a pull request, and nothing else", async () => {
+    for (const body of ["later", REPO, `${LINK}/files`, "http://github.com/example/notes/pull/1", "javascript:alert(1)"]) {
       await db.submission.deleteMany({ where: { userId: people.bo!.id } });
       const draft = await save("bo", "tidy-notes", body);
       expect(await submit("bo", "tidy-notes", draft.ok ? draft.updatedAt.toISOString() : null)).toMatchObject({ ok: false, reason: "unfinished" });
@@ -158,6 +159,30 @@ describe("turning in Part 1", () => {
     expect(second.items.map(({ slug }) => slug)).toEqual(expect.arrayContaining(SECRETS));
     expect(await chats("cy")).not.toBeNull();
     for (const other of ["ana", "bo", "eli"]) expect(await problem(other, "two-notebooks")).toBeNull();
+  });
+
+  it("wants another pull request for Part 2", async () => {
+    const turnInPartTwo = async (link: string) => {
+      await db.submission.deleteMany({ where: { userId: people.cy!.id, item: { slug: "two-notebooks" } } });
+      const draft = await save("cy", "two-notebooks", link);
+      return submit("cy", "two-notebooks", draft.ok ? draft.updatedAt.toISOString() : null);
+    };
+    expect(await turnInPartTwo(LINK.replace("example", "Example"))).toMatchObject({ ok: false, reason: "unfinished", message: expect.stringContaining("another part") });
+    expect(await turnInPartTwo(`${REPO}/pull/2`)).toMatchObject({ ok: true });
+  });
+
+  it("keeps what's turned in until there's another pull request, also a link to a repo from before", async () => {
+    const mine = { userId: people.cy!.id, item: { slug: "tidy-notes" } };
+    await db.submission.updateMany({ where: mine, data: { body: REPO } });
+    const change = async (body: string) => {
+      const { updatedAt } = await db.submission.findFirstOrThrow({ where: mine });
+      return saveDraft(db, { ...(await who("cy", "tidy-notes")), input: { openedBy: people.cy!.id, versionId: await versionId("tidy-notes"), expectedUpdatedAt: updatedAt.toISOString(), body } });
+    };
+    const { updatedAt } = await db.submission.findFirstOrThrow({ where: mine });
+    expect(await submit("cy", "tidy-notes", updatedAt.toISOString())).toMatchObject({ ok: true });
+    expect(await change(`${REPO}/pull`)).toMatchObject({ ok: false, reason: "not-a-pull" });
+    expect(await db.submission.findFirstOrThrow({ where: mine })).toMatchObject({ body: REPO, status: "SUBMITTED" });
+    expect(await change(`${REPO}/pull/3`)).toMatchObject({ ok: true });
   });
 
   it("works the same way when it's late", async () => {
