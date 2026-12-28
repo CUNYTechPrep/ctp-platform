@@ -10,6 +10,8 @@ import { profilesToShow, type PersonToShow } from "../profiles/people-to-show";
 import type { Viewer } from "../profiles/visibility";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { onTeam, type BoardPlace, type Place } from "./access";
+import { classesOf } from "./classes";
+import { giveRoleBadges } from "./role-badges";
 import { finishedWeeks, loadRepoWork, milestoneWeek, workOf, type PersonsWork, type RepoWork } from "./milestones";
 import { sprintOf, sprintWeeks, streakOf, topTeams, type EarnedBadge, type Placed } from "./board";
 import { doneWeeks, type DoneWeek } from "./homework";
@@ -21,7 +23,7 @@ const PERSON = { select: { userId: true, joinedAt: true, leftAt: true, user: { s
 const BADGES = { select: { badge: true, week: true }, orderBy: { week: "asc" } } as const;
 
 async function teamsIn(db: Db, { semesterId, track }: Place) {
-  return db.team.findMany({ where: { semesterId, track }, orderBy: { name: "asc" }, select: { id: true, name: true, project: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true } }, members: PERSON, badges: BADGES } });
+  return db.team.findMany({ where: { semesterId, track }, orderBy: { name: "asc" }, select: { id: true, name: true, project: true, sectionId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true } }, members: PERSON, badges: BADGES } });
 }
 type TeamHere = Awaited<ReturnType<typeof teamsIn>>[number];
 
@@ -57,14 +59,9 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
   };
   const fresh = teams.flatMap((team) => earned(team).filter(({ badge, week }) => !team.badges.some((one) => one.badge === badge && one.week === week)).map((one) => ({ teamId: team.id, ...one })));
   // Two people can look at once.
+  await giveRoleBadges(db, teams, place, now);
   if (fresh.length > 0) await db.teamBadge.createMany({ data: fresh, skipDuplicates: true });
   return { weeks, repos, classes, teams: teams.map((team) => ({ ...team, badges: [...team.badges, ...fresh.filter(({ teamId }) => teamId === team.id).map(({ badge, week }) => ({ badge, week }))].sort((a, b) => a.week - b.week) })) };
-}
-
-/** The classes of a section, or without one of its track: the first section's when there are more. */
-export async function classesOf(db: Db, { semesterId, track }: Place, sectionId: string | null = null) {
-  const rows = await db.classSession.findMany({ where: { section: { semesterId, track, ...(sectionId && { id: sectionId }) } }, orderBy: { startsAt: "asc" }, select: { week: true, startsAt: true } });
-  return rows.filter(({ week }, at) => rows.findIndex((row) => row.week === week) === at).sort((a, b) => a.week - b.week);
 }
 
 export type Teammate = PersonToShow & { you: boolean; /** Null without homework this week. */ done: boolean | null };

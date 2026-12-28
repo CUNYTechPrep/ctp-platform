@@ -54,6 +54,16 @@ export function RolesView({ frame, teams }: { frame: DashboardFrameProps; teams:
     >
       {teams.map((team) => (
         <AdvancementCard key={team.id} id={`roles-${team.id}`} title={team.name} who="Everyone on the team now">
+          <p>
+            What each badge takes:{" "}
+            {team.roles.map(({ id, name }, at) => (
+              <span key={id}>
+                {at > 0 && ", "}
+                <Link href={`/me/team/roles/${id.toLowerCase()}`} className="text-link underline underline-offset-4">{name}</Link>
+              </span>
+            ))}
+            .
+          </p>
           <ul className="divide-y divide-border">
             {team.sprints.map((sprint) => (
               <Sprint key={sprint.sprint} team={team} sprint={sprint} />

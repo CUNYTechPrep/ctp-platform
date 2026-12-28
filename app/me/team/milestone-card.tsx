@@ -64,7 +64,7 @@ export function MilestoneCard({ team: { id, name, repoUrl, badges, milestone }, 
 export function WhoDoesWhat({ team: { id, name, people, milestone }, of }: { team: TeamProgress; of: string }) {
   if (!milestone) return null;
   return (
-    <AdvancementCard id={`work-${id}`} title={`Who's doing what in Week ${milestone.week}${of}`} who="Everyone on the team now">
+    <AdvancementCard id={`work-${id}`} title={`Who's doing what in Week ${milestone.week}${of}`} who="Your team, and your track's TAs, instructors and staff">
       <p className="text-muted-foreground">An issue counts for whoever it&apos;s assigned to on GitHub.</p>
       <ul aria-label={`Who's doing what on ${name}`} className="grid divide-y divide-border">
         {people.map((person, index) => {

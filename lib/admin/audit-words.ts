@@ -271,7 +271,7 @@ const WORDS: Record<string, Words> = {
   "cohort.track_changed": { say: did("changed the track of"), details: (about) => [...beforeAfter(track(about.fields, "from"), track(about.fields, "to")), ...semester(about), ...places(about)] },
   "cohort.partner_added": { say: ({ target }) => [" said that ", target, " works with a cohort"], details: places },
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
-  "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
+  "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: (about) => [...levels(about), ...detail("Team", textIn(about.fields, "team")), ...detail("Sprint", numberIn(about.fields, "sprint")?.toString())], nobody: "The platform or someone whose account is gone" },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
   "evidence.accepted": { say: ({ target }) => [" accepted evidence of ", target], details: evidence },
   "evidence.taken_back": { say: ({ target }) => [" took back that evidence of ", target, " was accepted"], details: evidence },

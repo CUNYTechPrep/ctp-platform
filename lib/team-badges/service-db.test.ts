@@ -159,7 +159,7 @@ const pick = (name: string, more: { member?: string | null; seen?: string | null
 it("lets the people on a team pick who has a role, and nobody else", async () => {
   const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
   expect(await pick("Ana", { member: bo })).toEqual({ ok: true });
-  expect((await roles("Bo"))!.sprints.map(({ sprint, weeks, is, holders }) => [sprint, weeks, is, holders])).toEqual([[1, [3, 4], "ahead", { TPM: { member: bo, name: `Bo ${RUN}` } }], [2, [5, 6], "ahead", {}], [3, [7, 8], "ahead", {}], [4, [9, 10], "ahead", {}], [5, [11, 12, 13], "ahead", {}]]);
+  expect((await roles("Bo"))!.sprints.map(({ sprint, weeks, is, holders }) => [sprint, weeks, is, holders])).toEqual([[1, [3, 4], "now", { TPM: { member: bo, name: `Bo ${RUN}` } }], [2, [5, 6], "ahead", {}], [3, [7, 8], "ahead", {}], [4, [9, 10], "ahead", {}], [5, [11, 12, 13], "ahead", {}]]);
   // Someone of another track, a TA and a mentor have no page, and can't pick for a team by its id.
   for (const name of ["Dee", "Helper", "Mentor"]) expect([await roles(name), await pick(name, { member: ana, seen: bo })], name).toMatchObject([undefined, { ok: false, status: 404 }]);
   // Only someone on this team, for a role and a sprint that there are.

@@ -1,7 +1,7 @@
 # GitHub app
 
-A small read-only app that tells the platform about issues, pull requests and reviews in a project's repo. Milestone badges and
-**Who's doing what** on a team's page come from it. It isn't registered yet. The record:
+A small read-only app that tells the platform about issues, pull requests, reviews, builds and security alerts in a project's repo.
+Milestone badges, role badges and **Who's doing what** come from it. It isn't registered yet. The record:
 [a small read-only GitHub app](adr/2026-12-28-read-only-github-app.md).
 
 It isn't the app in [protected-code.md](protected-code.md). That one writes a commit status, and it's only on this repo. Never give this
@@ -20,6 +20,8 @@ one permission to write, and never share a secret between them.
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
 | `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed |
 | `github_reviews` | Who reviewed which pull request, and when |
+| `github_builds` | Finished runs of workflows on the main branch: passed or not, and when |
+| `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
 People are GitHub's numbers for their accounts. The platform shows a name only for someone who's on the team. When the app leaves a repo,
 everything about it is deleted at once. When staff take the repo off its team, that happens with the next event. Badges stay.
@@ -32,6 +34,25 @@ everything about it is deleted at once. When staff take the repo off its team, t
 - **A week that's still ahead** waits until it's the next class
 - **Moving a feature to a later week** isn't a miss, and nothing on the platform says that it moved
 - **Teams that share a repo,** like the platform teams, have their own labels on the team's form. Without labels, every feature in the repo counts
+
+## Role badges
+
+`lib/team-badges/role-checks.ts` has the rules, and `/me/team/roles/devops` and its neighbors show them. The fellow who the team picked for the sprint gets the
+badge when the sprint is over and all of it held.
+
+| Badge | What holds |
+| --- | --- |
+| TPM | Each week's milestone in the sprint is finished. Something has to be planned for it |
+| DevOps | Main is green at the end of every weekday, in New York. A red build that's fixed the same day is fine |
+| Security | A CodeQL run on main in the sprint, and no open alerts when each week's class starts |
+| Platform | Not counted yet. We need to know which folders teams share |
+
+- **A sprint** goes from the last class of the one before to its own last class
+- **Every workflow counts by its newest run** on main. Runs of pull requests, and ones that were skipped or stopped, don't
+- **Teams that share a repo:** a red build counts for the team whose label is on the pull request it came from. Security isn't counted for them yet
+- **Once for each sprint.** It's written down when someone opens a team page. A badge that staff take away doesn't come back for that sprint
+- **We can't see whether Dependabot is on.** That needs a permission to read a repo's settings. Its open alerts do count
+- A workflow counts as code scanning when its name or file has `codeql` in it
 
 ## Try it on your computer
 
@@ -51,9 +72,9 @@ For Ryan, once. In the CUNYTechPrep organization: **Settings → Developer setti
 | Webhook URL | The platform's address with `/api/github/webhook` |
 | Webhook secret | A new long random text. The same one goes into `GITHUB_APP_WEBHOOK_SECRET` |
 | SSL verification | On |
-| Repository permissions | **Issues: Read-only** and **Pull requests: Read-only**. GitHub adds Metadata: Read-only by itself. Everything else: No access |
+| Repository permissions | **Issues**, **Pull requests**, **Actions**, **Code scanning alerts** and **Dependabot alerts**, each **Read-only**. GitHub adds Metadata: Read-only by itself. Everything else: No access |
 | Organization and account permissions | No access to any |
-| Subscribe to events | **Issues**, **Milestone**, **Pull request** and **Pull request review** |
+| Subscribe to events | **Issues**, **Milestone**, **Pull request**, **Pull request review**, **Workflow run**, **Code scanning alert** and **Dependabot alert** |
 | Where can this GitHub App be installed? | **Any account**, because teams have organizations of their own |
 
 Then:
@@ -71,7 +92,7 @@ send it again.
 
 ## Ideas for the Partners and GitHub team
 
-- The four role badges, once a team can say on the platform who has which role in a sprint
-- A page where TAs, instructors and staff see who's doing what
+- The Platform badge, and Security for teams that share a repo, once we know which folders are whose
+- Whether Dependabot is on
 - Loading the issues from before the app, which needs a private key and a decision record
 - Moving the [TPM brief](tpm-brief.md) onto these tables

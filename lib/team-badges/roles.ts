@@ -3,12 +3,11 @@
 import type { Db } from "../auth/store";
 import { writeAudit } from "../admin/write-audit";
 import { notDroppedFrom } from "../cohorts/dropped";
-import { currentWeek } from "../homework/weeks";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { onTeam, type Place } from "./access";
 import { sprintWeeks } from "./board";
 import type { RolePick } from "./role-pick";
-import { classesOf } from "./service";
+import { classesOf } from "./classes";
 import { TEAM_BADGES, type TeamBadgeSet } from "./sets";
 
 const NO_NAME = "Someone without a name";
@@ -20,18 +19,18 @@ export type RoleSprint = { sprint: number; weeks: number[]; is: "over" | "now" |
 export type TeamRoles = { id: string; name: string; cohort: string; roles: TeamBadgeSet["roles"]; people: RoleMember[]; sprints: RoleSprint[] };
 
 /** Over from the start of its last class, when the team shows its work. */
-async function sprintsNow(db: Db, place: Place, now: Date) {
+async function sprintsNow(db: Db, place: Place & { sectionId: string | null }, now: Date) {
   const { sprints } = TEAM_BADGES[place.track]!;
-  const classes = await classesOf(db, place);
-  const week = currentWeek(classes, now);
+  const classes = await classesOf(db, place, place.sectionId);
   const all = Array.from({ length: sprints.count }, (_, at) => at + 1).map((sprint) => {
     const weeks = sprintWeeks(sprints, sprint);
     const last = classes.find((one) => one.week === weeks.at(-1))?.startsAt;
     return { sprint, weeks, over: last !== undefined && last <= now };
   });
-  // The next one starts right after the last class of the one before.
+  // Each one starts right after the last class of the week before it, and the first one too.
   const next = all.findIndex(({ over }) => !over);
-  const started = next > 0 || (week !== null && week >= all[0]!.weeks[0]!);
+  const before = classes.filter(({ week }) => week < sprints.first).at(-1) ?? classes[0];
+  const started = next > 0 || (before !== undefined && before.startsAt <= now);
   return all.map(({ over, ...one }, at) => ({ ...one, is: over ? ("over" as const) : at === next && started ? ("now" as const) : ("ahead" as const) }));
 }
 
@@ -40,10 +39,10 @@ const here = (cohortId: string) => ({ leftAt: null, user: { AND: [{ status: "ACT
 
 /** The roles of every team someone is on now. */
 export async function loadTeamRoles(db: Db, userId: string, now: Date): Promise<TeamRoles[]> {
-  const teams = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
+  const teams = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
   return Promise.all(
-    teams.map(async ({ id, name, track, semesterId, cohortId, semester, roles }) => {
-      const [members, sprints] = await Promise.all([db.teamMember.findMany({ where: { teamId: id, ...here(cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } }), sprintsNow(db, { semesterId, track }, now)]);
+    teams.map(async ({ id, name, track, semesterId, sectionId, cohortId, semester, roles }) => {
+      const [members, sprints] = await Promise.all([db.teamMember.findMany({ where: { teamId: id, ...here(cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } }), sprintsNow(db, { semesterId, track, sectionId }, now)]);
       const holderOf = (one: (typeof roles)[number]): RoleHolder => ({ member: members.find((member) => member.userId === one.userId)?.id ?? null, name: one.user.name.trim() || NO_NAME });
       return {
         id,
@@ -63,7 +62,7 @@ const CHANGED = no(409, "Someone on your team changed this meanwhile. The page s
 
 /** Picks who has a role, or nobody. Whoever asks has to be on the team now. */
 export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, seen }: RolePick & { actorId: string }, now = new Date()): Promise<PickResult> {
-  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, cohortId: true } });
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, sectionId: true, cohortId: true } });
   if (!team) return no(404, "You aren't on that team now.");
   const when = TEAM_BADGES[team.track]!.roles.some(({ id }) => id === role) ? (await sprintsNow(db, team, now)).find((one) => one.sprint === sprint) : undefined;
   if (!when) return no(404, "There's no such role or sprint.");

@@ -437,9 +437,9 @@ async function seedTeamBadges(cohortId: string): Promise<void> {
 
 /** Who has which role in the first two sprints of one team. The rest is still to pick. */
 async function seedTeamRoles(cohortId: string): Promise<void> {
-  const team = await db.team.findFirst({ where: { cohortId, name: "Night Owls", semester: { term: "SPRING" } }, select: { id: true, members: { where: { leftAt: null }, orderBy: { id: "asc" }, select: { userId: true } } } });
+  const team = await db.team.findFirst({ where: { cohortId, name: "Night Owls", semester: { term: "SPRING" } }, select: { id: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { userId: true } } } });
   if (!team || team.members.length === 0) return;
-  const roles = ["TPM", "DEVOPS", "SECURITY", "PLATFORM"].flatMap((role, at) => (at === 3 ? [1] : [1, 2]).map((sprint) => ({ teamId: team.id, sprint, role, userId: team.members[(at + sprint) % team.members.length]!.userId })));
+  const roles = ["TPM", "DEVOPS", "SECURITY", "PLATFORM"].flatMap((role, at) => (at === 3 ? [1] : [1, 2]).map((sprint) => ({ teamId: team.id, sprint, role, userId: team.members[(at + sprint + 1) % team.members.length]!.userId })));
   await db.teamRole.createMany({ data: roles, skipDuplicates: true });
 }
 
@@ -460,6 +460,8 @@ async function seedGitHub(): Promise<void> {
   const ids = people.map((userId) => [...linked, ...missing].find((one) => one.userId === userId)!.accountId);
   const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const FEATURE = ["type: feature"];
+  // Main went red five days ago and was fixed in 40 minutes. Code scanning runs with the tests.
+  const builds = Array.from({ length: 14 }, (_, day) => 13 - day).flatMap((day) => [{ workflow: "tests", passed: true, scan: false, days: day + 0.1 }, { workflow: "scan", passed: true, scan: true, days: day + 0.09 }, ...(day === 5 ? [{ workflow: "tests", passed: false, scan: false, days: day + 0.13 }] : [])]);
   /** Title, who it's for, its milestone, days since it was closed, labels. */
   const issues: [string, number[], number | null, number | null, string[]?][] = [
     ["Filter spots by noise", [0, 3], 1, 0.2, FEATURE], ["Save a favorite spot", [2], 1, 0.1, FEATURE], ["Opening hours and directions", [1, 2], 1, null, FEATURE],
@@ -468,6 +470,8 @@ async function seedGitHub(): Promise<void> {
   await db.gitHubRepo.create({
     data: {
       id: "made-up", installationId: "made-up", fullName: "example-night-owls/study-map",
+      builds: { create: builds.map(({ days, ...build }, index) => ({ ...build, id: `made-up-${index}`, attempt: 1, sha: `made-up-${index}`, endedAt: ago(days) })) },
+      alerts: { create: [{ kind: "code", number: 1, openedAt: ago(8), closedAt: ago(7.5), changedAt: ago(7.5) }, { kind: "dependabot", number: 1, openedAt: ago(1), closedAt: null, changedAt: ago(1) }] },
       milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
       issues: { create: issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })) },
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },

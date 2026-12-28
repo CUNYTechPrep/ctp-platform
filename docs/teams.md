@@ -31,6 +31,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | What a team planned, and who does what | `lib/team-badges/milestones.ts` |
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
 | Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/roles` |
+| What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
+| Who does what, for a track's teachers and staff | `lib/team-badges/work.ts`, `/me/teams/work` |
 | Tables | `team_badges`, `team_roles` |
 
 - **A track without a set has no team badges and none of these pages.** Another track can have badges, pictures and sprints of its own: add its
@@ -42,7 +44,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
 - **Roles:** anyone on the team picks who has each role, on one page for the whole semester. One person for each role, and someone can have two. Once a sprint's last
-  class starts, an empty role can still be filled, and a pick can't be changed. Nothing gives role badges from this yet
+  class starts, an empty role can still be filled, and a pick can't be changed. Whoever has a role can earn its badge ([github-app.md](github-app.md#role-badges))
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. The page never says that someone is missing
 
 ## EPL partners who see a team

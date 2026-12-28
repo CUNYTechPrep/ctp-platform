@@ -173,6 +173,7 @@ component with fixture data:
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/me/team`, `app/me/teams` | `team-view.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/team/roles` | `roles-view.tsx`, `pick-role.tsx` | `pages/team-roles` |
+| `app/me/team/roles/[role]`, `app/me/teams/work` | `role-badge-view.tsx`, `work-view.tsx` | `pages/team-goals` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
 | `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |

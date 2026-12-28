@@ -1,0 +1,145 @@
+// Role badges against the local Postgres (DATABASE_URL): who gets one from GitHub's events, once, and who may look.
+
+import "dotenv/config";
+import { randomInt, randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+
+import { changeBadge } from "../badges/service";
+import { createNodeClient } from "../db-node";
+import { twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { readEvent } from "../github/events";
+import { keepEvent } from "../github/store";
+import type { HomeworkViewer } from "../homework/access";
+import { loadRolePage } from "./role-badges";
+import { loadTeamWork, workPlaces } from "./work";
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
+const db = createNodeClient(url);
+const RUN = randomUUID().slice(0, 8);
+const COHORT = `role-badges-${RUN}`;
+const NAME = `owls-${RUN}/map`;
+const APP = randomInt(1e9, 2e9);
+const REPO = { id: randomInt(1e9, 2e9), full_name: NAME, default_branch: "main" };
+const SEMESTER = `${COHORT}:spring`;
+const PEOPLE = { Ana: randomInt(1e9, 2e9), Bo: randomInt(1e9, 2e9) };
+const ids: Record<string, string> = {};
+let [cohortId, sectionId, teamId] = ["", "", ""];
+/** Sprint 1 is Weeks 3 and 4, with classes on March 5 and 12. */
+const at = (day: number, hour = 20) => new Date(Date.UTC(2094, 2, day, hour));
+const OVER = at(13);
+
+let run = 0;
+async function send(name: string, payload: object) {
+  const event = readEvent(name, { installation: { id: APP }, repository: REPO, ...payload });
+  if (event === "unreadable") throw new Error(`${name} is unreadable`);
+  if (event) await keepEvent(db, event);
+}
+const built = (day: number, conclusion: string, more: object = {}, action = "completed") =>
+  send("workflow_run", { action, workflow_run: { id: ++run, workflow_id: 7, run_attempt: 1, name: "CodeQL", path: ".github/workflows/codeql.yml", event: "push", head_branch: "main", head_sha: `sha-${run}`, conclusion, updated_at: at(day, 15).toISOString(), ...more } });
+const alert = (name: "code_scanning_alert" | "dependabot_alert", action: string, number: number, times: { fixed?: number; changed: number }, more: object = {}) =>
+  send(name, { action, ...more, alert: { number, state: "open", created_at: at(2).toISOString(), updated_at: at(times.changed).toISOString(), fixed_at: times.fixed ? at(times.fixed).toISOString() : null, dismissed_at: null } });
+const page = (who: string, role: "TPM" | "DEVOPS" | "SECURITY" | "PLATFORM", now = OVER) => loadRolePage(db, ids[who]!, role, now);
+const has = async (who: string, role: "DEVOPS" | "SECURITY" | "PLATFORM") => (await page(who, role)).has;
+
+beforeAll(async () => {
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT, { FALL: "2093-09-01", SPRING: "2094-01-25" }) } })).id;
+  for (const [name, accountId] of Object.entries(PEOPLE)) {
+    ids[name] = (await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, role: "FELLOW", accounts: { create: { providerId: "github", accountId: String(accountId) } } } })).id;
+    await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(COHORT, { SPRING: "WEB_DEV" }) } });
+  }
+  ids.Staff = (await db.user.create({ data: { name: "Staff", email: `staff-${RUN}@ctp-test.example`, emailVerified: true, role: "STAFF" } })).id;
+  const classes = [[2, new Date("2094-02-26T20:00:00Z")], [3, at(5)], [4, at(12)], [5, at(19)]].map(([week, startsAt]) => ({ week: week as number, startsAt: startsAt as Date }));
+  sectionId = (await db.section.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "Friday", slug: "friday", classSessions: { create: classes } } })).id;
+});
+beforeEach(async () => {
+  teamId = (await db.team.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "Owls", sectionId, repoUrl: `https://github.com/${NAME}`, members: { create: [ids.Ana!, ids.Bo!].map((userId) => ({ userId, joinedAt: at(1) })) } } })).id;
+  await db.teamRole.createMany({ data: ["DEVOPS", "SECURITY", "PLATFORM"].map((role) => ({ teamId, sprint: 1, role, userId: ids.Ana! })) });
+});
+afterEach(async () => {
+  await db.team.deleteMany({ where: { cohortId } });
+  await db.gitHubRepo.deleteMany({ where: { installationId: String(APP) } });
+  await db.badge.deleteMany({ where: { userId: { in: Object.values(ids) } } });
+  await db.auditLog.deleteMany({ where: { targetId: { in: Object.values(ids) } } });
+});
+afterAll(async () => {
+  await db.cohort.deleteMany({ where: { name: COHORT } });
+  await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+  await db.$disconnect();
+});
+
+it("gives the badge to the one with the role, when the sprint is over and main stayed green", async () => {
+  await built(1, "success");
+  await built(10, "success");
+  expect((await page("Ana", "DEVOPS", at(11))).has).toBe(false);
+  expect(await has("Bo", "DEVOPS")).toBe(false);
+  expect(await has("Ana", "DEVOPS")).toBe(true);
+  // Sprint 2 is on now, and somebody else can have the role in it.
+  expect((await page("Ana", "DEVOPS")).teams[0]).toMatchObject({ sprint: { sprint: 2 }, yours: false, progress: null, before: [{ sprint: 1, earned: true }] });
+  const [entry] = await db.auditLog.findMany({ where: { targetId: ids.Ana!, action: "badge.given" }, orderBy: { createdAt: "asc" } });
+  expect(entry).toMatchObject({ actorId: null, metadata: { team: "Owls", sprint: 1 } });
+});
+
+it("gives it once, so one that staff took away stays away", async () => {
+  await built(1, "success");
+  expect(await has("Ana", "DEVOPS")).toBe(true);
+  expect(await changeBadge(db, { actorId: ids.Staff!, userId: ids.Ana!, change: { kind: "DEVOPS", give: false } })).toEqual({ ok: true });
+  expect(await has("Ana", "DEVOPS")).toBe(false);
+});
+
+it("counts only runs of main itself that ended", async () => {
+  await built(1, "success");
+  await built(2, "failure", { head_branch: "a-branch" });
+  await built(2, "failure", { event: "pull_request" });
+  await built(2, "cancelled");
+  await built(2, "failure", {}, "requested");
+  await built(2, "failure", { path: "dynamic/dependabot/dependabot-updates" });
+  expect(await has("Ana", "DEVOPS")).toBe(true);
+});
+
+it("takes a second try of a red run as the fix", async () => {
+  await built(1, "failure", { id: 900 });
+  await built(1, "success", { id: 900, run_attempt: 2, updated_at: at(1, 16).toISOString() });
+  expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress!.days![0]).toEqual({ day: "2094-03-01", is: "fixed" });
+});
+
+it("gives Security with a scan and no open alerts, and leaves alerts of other branches out", async () => {
+  await built(1, "success");
+  await alert("code_scanning_alert", "created", 1, { changed: 2 }, { ref: "refs/heads/main" });
+  await alert("code_scanning_alert", "created", 2, { changed: 2 }, { ref: "refs/pull/4/merge" });
+  await alert("dependabot_alert", "created", 1, { changed: 2 });
+  expect(await db.gitHubAlert.count({ where: { repoId: String(REPO.id) } })).toBe(2);
+  expect(await has("Ana", "SECURITY")).toBe(false);
+  await alert("code_scanning_alert", "fixed", 1, { changed: 3, fixed: 3 }, { ref: "refs/heads/main" });
+  // One that comes late doesn't open it again.
+  await alert("code_scanning_alert", "created", 1, { changed: 2 }, { ref: "refs/heads/main" });
+  expect(await has("Ana", "SECURITY")).toBe(false);
+  await alert("dependabot_alert", "fixed", 1, { changed: 4, fixed: 4 });
+  expect(await has("Ana", "SECURITY")).toBe(true);
+});
+
+it("shows how it's going only to the one with the role, and never gives one it can't count", async () => {
+  await built(1, "success");
+  const theirs = (await page("Bo", "DEVOPS", at(11))).teams[0]!;
+  expect(theirs).toMatchObject({ holder: "Ana", yours: false, progress: null });
+  expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress).not.toBeNull();
+  expect((await page("Ana", "PLATFORM", at(11))).teams[0]).toMatchObject({ yours: true, progress: null, not: expect.stringContaining("can't count") });
+  expect(await has("Ana", "PLATFORM")).toBe(false);
+});
+
+it("shows who does what to the track's teachers and staff, and homework only to who may read it", async () => {
+  await send("issues", { action: "closed", issue: { number: 1, title: "A map", labels: [{ name: "type: feature" }], milestone: null, assignees: [{ id: PEOPLE.Ana }], closed_at: at(9).toISOString(), updated_at: at(9).toISOString() } });
+  const now = at(10);
+  const viewer = (role: "FELLOW" | "TA" | null): HomeworkViewer => ({ userId: "x", places: role ? [{ role, sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId: SEMESTER, track: "WEB_DEV" }] : [] });
+  const who = (role: "FELLOW" | "TA" | "STAFF", staffRoles: ("ADMIN" | "WEB_DEV" | "DATA_SCIENCE")[] = []) => ({ roles: [role], staffRoles, extraPermissions: [] });
+  const here = async (...args: [HomeworkViewer, ReturnType<typeof who>]) => (await workPlaces(db, ...args, now)).filter(({ semesterId }) => semesterId === SEMESTER);
+  expect(await here(viewer("FELLOW"), who("FELLOW"))).toEqual([]);
+  expect(await here(viewer(null), who("STAFF", ["DATA_SCIENCE"]))).toEqual([]);
+  const [place] = await here(viewer(null), who("STAFF", ["WEB_DEV"]));
+  const staff = await loadTeamWork(db, place!, { viewer: viewer(null), section: null, week: null, now });
+  expect(staff).toMatchObject({ homework: null, week: 4, teams: [{ name: "Owls", people: [{ name: "Ana", roles: ["DevOps", "Security", "Platform"], work: { closed: ["A map"], closedInSprint: 1 } }, { name: "Bo", roles: [], work: { closed: [] } }] }] });
+  expect(await here(viewer("TA"), who("TA"))).toHaveLength(1);
+  expect((await loadTeamWork(db, place!, { viewer: viewer("TA"), section: null, week: 3, now })).homework).toBe(2);
+  // It was closed after Week 3's class.
+  expect((await loadTeamWork(db, place!, { viewer: viewer("TA"), section: null, week: 3, now })).teams[0]!.people[0]!.work).toMatchObject({ closed: [], closedInSprint: 0 });
+});
