@@ -35,13 +35,13 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **A track without a set has no team badges and none of these pages.** Another track can have badges, pictures and sprints of its own: add its
   set, and a function that says when a team earns each one
 - **A badge is written down the first time someone looks** after the team earned it, and then it stays. Nothing runs on a schedule
-- **Homework:** everyone who was on the team until that week was due has everything turned in or is excused. Late counts
+- **Homework:** everyone who was on the team until that week was due has everything turned in or is excused. Late counts. It takes at least two people with homework that week
 - **Milestone:** nothing gives this one yet. It needs the project's issues from GitHub
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
 - **Roles:** anyone on the team picks who has each role, on one page for the whole semester. One person for each role, and someone can have two. Once a sprint's last
   class starts, an empty role can still be filled, and a pick can't be changed. Nothing gives role badges from this yet
-- **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. The page never says that someone is missing
+- **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
 
 ## The public page of a project
 

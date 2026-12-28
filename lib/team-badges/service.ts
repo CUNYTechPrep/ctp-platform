@@ -20,7 +20,7 @@ const PERSON = { select: { userId: true, joinedAt: true, leftAt: true, user: { s
 const BADGES = { select: { badge: true, week: true }, orderBy: { week: "asc" } } as const;
 
 async function teamsIn(db: Db, { semesterId, track }: Place) {
-  return db.team.findMany({ where: { semesterId, track }, orderBy: { name: "asc" }, select: { id: true, name: true, project: true, members: PERSON, badges: BADGES } });
+  return db.team.findMany({ where: { semesterId, track }, orderBy: { name: "asc" }, select: { id: true, name: true, project: true, cohortId: true, members: PERSON, badges: BADGES } });
 }
 type TeamHere = Awaited<ReturnType<typeof teamsIn>>[number];
 
@@ -38,7 +38,7 @@ function whoCounts({ members }: TeamHere, weeks: ReadonlyMap<string, DoneWeek[]>
   });
 }
 
-/** Every team of a track, with the homework badges they have by now. A new one is written down the first time that someone looks. */
+/** Every team of a track, with the homework badges they have by now: for a week when at least two people had homework, and all of them are done. A new one is written down the first time that someone looks. */
 async function teamsWithBadges(db: Db, place: Place, now: Date) {
   const teams = await teamsIn(db, place);
   const weeks = await doneWeeks(db, { ...place, userIds: [...new Set(teams.flatMap(({ members }) => members.map(({ userId }) => userId)))] }, now);
@@ -47,7 +47,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
     all.flatMap((week) => {
       if (team.badges.some((one) => one.badge === HOMEWORK && one.week === week)) return [];
       const people = whoCounts(team, weeks, week, now);
-      return people.length > 0 && people.every(({ done }) => done) ? [{ teamId: team.id, badge: HOMEWORK, week }] : [];
+      return people.length >= 2 && people.every(({ done }) => done) ? [{ teamId: team.id, badge: HOMEWORK, week }] : [];
     }),
   );
   // Two people can look at once.
@@ -104,14 +104,16 @@ export async function loadBoard(db: Db, place: BoardPlace, { userId, asked, now 
   return { place, set, sprints, sprint, weeks, running: week !== null && weeks.includes(week), top: topTeams(teams, weeks), movedUp: await loadMovedUp(db, rows, set, sprint, classes, now), teams };
 }
 
-/** Whose level went up since the last class of a sprint, and before the last class of the next. Only who shows that badge and has a profile that members can open. */
+/** Whose level went up since the last class of a sprint, and before the last class of the next. Only who shows that badge, has a profile that members can open, and wasn't dropped from the cohort. */
 async function loadMovedUp(db: Db, teams: readonly TeamHere[], { sprints }: TeamBadgeSet, sprint: number, classes: { week: number; startsAt: Date }[], now: Date): Promise<MovedUp[]> {
   const start = (which: number) => classes.find(({ week }) => week === sprintWeeks(sprints, which).at(-1))?.startsAt;
   const from = sprint === 0 ? undefined : start(sprint);
-  if (!from || from > now) return [];
+  // They're all teams of one semester, so of one cohort.
+  const cohortId = teams[0]?.cohortId;
+  if (!from || from > now || !cohortId) return [];
   const teamOf = new Map(teams.flatMap(({ name, members }) => members.filter(({ leftAt }) => leftAt === null).map(({ userId }) => [userId, name] as const)));
   const until = start(sprint + 1);
-  const rows = await db.badge.findMany({ where: { kind: "LEVEL", shown: true, level: { gt: 1 }, levelAt: { gte: from, ...(until && { lt: until }) }, userId: { in: [...teamOf.keys()] }, user: { status: "ACTIVE" } }, orderBy: { user: { name: "asc" } }, select: { userId: true, level: true, user: { select: { name: true } } } });
+  const rows = await db.badge.findMany({ where: { kind: "LEVEL", shown: true, level: { gt: 1 }, levelAt: { gte: from, ...(until && { lt: until }) }, userId: { in: [...teamOf.keys()] }, user: { status: "ACTIVE", ...notDroppedFrom(cohortId) } }, orderBy: { user: { name: "asc" } }, select: { userId: true, level: true, user: { select: { name: true } } } });
   // What any member may see, also when it's staff who looks: the page can be on a projector.
   const open = await profilesToShow(db, { userId: "", roles: ["FELLOW"], dropped: false }, rows.map(({ userId }) => userId), now);
   return rows.flatMap(({ userId, level, user }) => {

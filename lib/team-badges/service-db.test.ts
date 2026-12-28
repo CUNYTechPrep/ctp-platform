@@ -94,7 +94,20 @@ it("gives a team the badge of a week once everyone is done, also late or excused
   await db.excuseRequest.update({ where: { id: ask.id }, data: { status: "APPROVED" } });
   await turnIn("Cy", 1, day("2093-03-14"));
   await Promise.all([board(), board()]);
-  expect([await badges(owls!), await badges(foxes!)]).toEqual([["HOMEWORK 1"], ["HOMEWORK 1"]]);
+  // Cy is alone on the other team, so a badge would only say whether Cy is done.
+  expect([await badges(owls!), await badges(foxes!)]).toEqual([["HOMEWORK 1"], []]);
+});
+
+it("counts only a week when at least two people of the team had homework", async () => {
+  await turnIn("Cy", 1);
+  // Someone without a section has no homework.
+  await db.teamMember.create({ data: { teamId: foxes!, userId: ids.Mentor!, joinedAt: day("2093-03-01") } });
+  await board();
+  expect(await badges(foxes!)).toEqual([]);
+  await db.teamMember.updateMany({ where: { teamId: owls!, userId: ids.Bo! }, data: { teamId: foxes! } });
+  await turnIn("Bo", 1);
+  await board();
+  expect(await badges(foxes!)).toEqual(["HOMEWORK 1"]);
 });
 
 it("counts who was on the team that week, and keeps the badge", async () => {
@@ -224,6 +237,22 @@ it("lists who moved up only when they show it, with a profile that members can o
   for (const levelAt of [null, day("2093-03-26"), day("2093-04-11")]) {
     await set({ levelAt });
     expect(await up()).toEqual([]);
+  }
+});
+
+it("leaves out of moved up whoever was dropped from the cohort, also when another role keeps their profile open", async () => {
+  const names = async () => (await board(1, day("2093-03-30"))).movedUp.map(({ name }) => name.split(" ")[0]);
+  await db.badge.create({ data: { userId: ids.Bo!, kind: "LEVEL", level: 2, levelAt: day("2093-03-28"), shown: true } });
+  await db.profile.create({ data: { userId: ids.Bo!, visibility: "PUBLIC" } });
+  await db.user.update({ where: { id: ids.Bo! }, data: { role: "ALUMNI" } });
+  const drop = (droppedAt: Date | null) => db.cohortMembership.updateMany({ where: { userId: ids.Bo!, cohortId }, data: { droppedAt } });
+  try {
+    expect(await names()).toContain("Bo");
+    await drop(now);
+    expect(await names()).not.toContain("Bo");
+  } finally {
+    await drop(null);
+    await db.user.update({ where: { id: ids.Bo! }, data: { role: "FELLOW" } });
   }
 });
 
