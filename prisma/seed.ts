@@ -424,14 +424,47 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
     await db.teamMember.createMany({ data: people.map(({ userId }, index) => ({ teamId, userId, joinedAt: day(20), leftAt: name === "Night Owls" && index === 4 ? day(6) : null })) });
   }
   await seedTeamBadges(cohortId);
+  await seedGitHub();
   return teams.length;
 }
 
 /** Team badges of weeks that are still to come, so there's a board to look at. */
 async function seedTeamBadges(cohortId: string): Promise<void> {
-  const EARNED: Record<string, Record<string, number[]>> = { "Night Owls": { MILESTONE: [3, 4, 5, 6], HOMEWORK: [3, 5, 6] }, "Paper Boats": { MILESTONE: [3, 5], HOMEWORK: [4, 5, 6] } };
+  const EARNED: Record<string, Record<string, number[]>> = { "Night Owls": { MILESTONE: [4, 5, 6], HOMEWORK: [3, 5, 6] }, "Paper Boats": { MILESTONE: [3, 5], HOMEWORK: [4, 5, 6] } };
   const teams = await db.team.findMany({ where: { cohortId, name: { in: Object.keys(EARNED) }, semester: { term: "SPRING" } }, select: { id: true, name: true } });
   await db.teamBadge.createMany({ data: teams.flatMap(({ id: teamId, name }) => Object.entries(EARNED[name]!).flatMap(([badge, weeks]) => weeks.map((week) => ({ teamId, badge, week })))), skipDuplicates: true });
+}
+
+/**
+ * What the GitHub app would have told us about the repo of the Night Owls: two of the three features for the next class are done.
+ * Nothing here asks GitHub. A repo that's there already stays as it is.
+ */
+async function seedGitHub(): Promise<void> {
+  const team = await db.team.findFirst({ where: { name: "Night Owls", cohort: { slug: COHORT_SLUG } }, select: { semesterId: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { userId: true } } } });
+  if (!team || (await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) return;
+  const next = await db.classSession.findFirst({ where: { section: { semesterId: team.semesterId, slug: "friday" }, startsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" }, select: { week: true } });
+  const week = next?.week ?? 3;
+  const people = team.members.map(({ userId }) => userId);
+  // Their made-up GitHub accounts. Real ones are numbers, so nobody can sign in as them.
+  const linked = await db.account.findMany({ where: { providerId: "github", userId: { in: people } }, select: { userId: true, accountId: true } });
+  const missing = people.filter((userId) => !linked.some((one) => one.userId === userId)).map((userId) => ({ userId, providerId: "github", accountId: `made-up-${people.indexOf(userId)}` }));
+  await db.account.createMany({ data: missing.map((account) => ({ id: `seed-github-${account.accountId}`, ...account })), skipDuplicates: true });
+  const ids = people.map((userId) => [...linked, ...missing].find((one) => one.userId === userId)!.accountId);
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const FEATURE = ["type: feature"];
+  /** Title, who it's for, its milestone, days since it was closed, labels. */
+  const issues: [string, number[], number | null, number | null, string[]?][] = [
+    ["Filter spots by noise", [0, 3], 1, 0.2, FEATURE], ["Save a favorite spot", [2], 1, 0.1, FEATURE], ["Opening hours and directions", [1, 2], 1, null, FEATURE],
+    ["Quiet hours filter", [0], null, 0.3], ["Sign-in errors", [3], null, 0.2], ["Subway directions", [1], null, null], [`Planning Week ${week + 1}`, [3], null, null], ["Search by campus", [0], 2, null, FEATURE],
+  ];
+  await db.gitHubRepo.create({
+    data: {
+      id: "made-up", installationId: "made-up", fullName: "example-night-owls/study-map",
+      milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
+      issues: { create: issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })) },
+      reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
+    },
+  });
 }
 
 /** Two keys for the models that only `pnpm homework:router` knows, for the hosted project of the Night Owls. */
