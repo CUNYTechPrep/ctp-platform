@@ -1,0 +1,79 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
+
+import { readEvent, weekOf } from "./events";
+import { isFromGitHub } from "./signature";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+describe("isFromGitHub", () => {
+  it("knows GitHub's own example", () => {
+    // From "Validating webhook deliveries" in GitHub's docs.
+    const [secret, header] = ["It's a Secret to Everybody", "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17"];
+    expect(isFromGitHub(secret, bytes("Hello, World!"), header)).toBe(true);
+    expect(isFromGitHub(secret, bytes("Hello, World?"), header)).toBe(false);
+    expect(isFromGitHub("another", bytes("Hello, World!"), header)).toBe(false);
+  });
+  it("refuses a header that's missing or in another form, and an empty secret", () => {
+    const hex = createHmac("sha256", "s").update("x").digest("hex");
+    for (const header of [null, "", hex, `sha1=${hex}`, `sha256=${hex}0`, `sha256=${hex.slice(2)}`, "sha256="]) expect(isFromGitHub("s", bytes("x"), header), String(header)).toBe(false);
+    expect(isFromGitHub("", bytes("x"), `sha256=${createHmac("sha256", "").update("x").digest("hex")}`)).toBe(false);
+  });
+});
+
+const about = { installation: { id: 7 }, repository: { id: 1, full_name: "Night-Owls/Study-Map", private: true } };
+const milestone = { number: 3, title: "Week 5: sign in", open_issues: 2, closed_issues: 1, updated_at: "2027-03-01T12:00:00Z", description: "secret plans" };
+const issue = { number: 12, title: "Sign in", body: "a private note", user: { id: 5, login: "ana" }, labels: [{ name: "Type: Feature" }], milestone, assignees: [{ id: 5, login: "ana" }], closed_at: null, state_reason: null, updated_at: "2027-03-02T12:00:00Z" };
+
+describe("readEvent", () => {
+  it("takes only what's needed from an issue", () => {
+    const event = readEvent("issues", { action: "opened", issue, ...about, sender: { login: "ana" } });
+    expect(event).toEqual({
+      of: "repo", installationId: "7", repo: { id: "1", full_name: "night-owls/study-map" },
+      change: {
+        is: "issue", leaves: null, milestone: { number: 3, week: 5, issues: 3, changedAt: new Date("2027-03-01T12:00:00Z") },
+        issue: { number: 12, pull: false, title: "Sign in", labels: ["type: feature"], milestone: 3, assigneeIds: ["5"], closedAt: null, notPlanned: false, changedAt: new Date("2027-03-02T12:00:00Z") },
+      },
+    });
+    expect(JSON.stringify(event)).not.toMatch(/ana|private|secret/);
+  });
+  it("knows a pull request, one that isn't planned, one that's gone, and a milestone that was taken off", () => {
+    const change = (name: string, payload: object) => {
+      const event = readEvent(name, { ...about, ...payload });
+      return event && event !== "unreadable" && event.of === "repo" ? event.change : event;
+    };
+    expect(change("pull_request", { action: "opened", pull_request: issue })).toMatchObject({ issue: { pull: true } });
+    expect(change("issues", { action: "labeled", issue: { ...issue, pull_request: {} } })).toMatchObject({ issue: { pull: true } });
+    for (const state_reason of ["not_planned", "duplicate"]) expect(change("issues", { action: "closed", issue: { ...issue, state_reason, closed_at: "2027-03-02T12:00:00Z" } })).toMatchObject({ issue: { notPlanned: true } });
+    expect(change("issues", { action: "closed", issue: { ...issue, state_reason: "completed", closed_at: "2027-03-02T12:00:00Z" } })).toMatchObject({ issue: { notPlanned: false } });
+    for (const action of ["deleted", "transferred"]) expect(change("issues", { action, issue })).toMatchObject({ is: "issue gone", number: 12, leaves: { number: 3 } });
+    expect(change("issues", { action: "demilestoned", issue: { ...issue, milestone: null }, milestone })).toMatchObject({ issue: { milestone: null }, leaves: { number: 3, issues: 3 } });
+    expect(change("milestone", { action: "edited", milestone })).toMatchObject({ is: "milestone", milestone: { week: 5 } });
+    expect(change("milestone", { action: "deleted", milestone })).toEqual({ is: "milestone gone", number: 3 });
+  });
+  it("takes that a review happened, and leaves out the words and an answer on their own", () => {
+    const review = (action: string, by: number | null, submitted_at: string | null = "2027-03-02T12:00:00Z") => readEvent("pull_request_review", { ...about, action, review: { id: 9, user: by === null ? null : { id: by }, submitted_at, body: "a harsh word" }, pull_request: { number: 20, user: { id: 5 } } });
+    expect(review("submitted", 6)).toMatchObject({ change: { is: "review", id: "9", pull: 20, reviewerId: "6" } });
+    expect(JSON.stringify(review("submitted", 6))).not.toContain("harsh");
+    for (const event of [review("submitted", 5), review("submitted", null), review("submitted", 6, null), review("edited", 6)]) expect(event).toBeNull();
+    expect(review("dismissed", 6)).toMatchObject({ change: { is: "review gone", id: "9" } });
+  });
+  it("follows where the app is", () => {
+    const repositories = [{ id: 1, full_name: "A/B" }];
+    const app = (action: string) => readEvent("installation", { action, installation: { id: 7 }, repositories });
+    for (const action of ["created", "unsuspend"]) expect(app(action)).toMatchObject({ added: [{ id: "1", full_name: "a/b" }], removed: [] });
+    for (const action of ["deleted", "suspend"]) expect(app(action)).toMatchObject({ added: [], removed: "all" });
+    expect(app("new_permissions_accepted")).toBeNull();
+    expect(readEvent("installation_repositories", { action: "removed", installation: { id: 7 }, repositories_removed: repositories })).toMatchObject({ added: [], removed: [{ id: "1" }] });
+  });
+  it("leaves out other events, and says when the format is another one", () => {
+    for (const name of ["ping", "push", "", "constructor"]) expect(readEvent(name, {})).toBeNull();
+    for (const name of ["issues", "pull_request", "milestone", "pull_request_review", "installation", "installation_repositories"]) for (const payload of [null, {}, []]) expect(readEvent(name, payload), name).toBe("unreadable");
+  });
+});
+
+it("reads the week from the title of a milestone, like the TPM brief", async () => {
+  // @ts-ignore: a plain script without types
+  const brief = (await import("../../scripts/tpm-brief/facts.mjs")) as { weekOf: (title: string) => number | null };
+  for (const title of ["Week 5", " week 05: sign in", "Week 13", "Week 14", "Week 0", "Week 123", "Weekend", "v1"]) expect(weekOf(title), title).toBe(brief.weekOf(title));
+});

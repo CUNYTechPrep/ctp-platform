@@ -18,6 +18,13 @@ export type BadgeKind = "LEVEL" | RoleBadgeKind;
 export type BadgeRow = { kind: BadgeKind; level: number | null; shown: boolean };
 
 const ROLE_BADGE_LABELS: Record<RoleBadgeKind, string> = { TPM: "TPM", DEVOPS: "DevOps", SECURITY: "Security", PLATFORM: "Platform" };
+/** What each level is called, and what it means in a few words when there are any. */
+export const LEVEL_NAMES: Record<Level, { name: string; about?: string }> = {
+  1: { name: "Building Foundations", about: "Where everyone starts" },
+  2: { name: "Contributing" },
+  3: { name: "Independent", about: "You own features start to finish" },
+  4: { name: "Force Multiplier", about: "You make your team better" },
+};
 export const levelLabel = (level: Level) => `FE${level}`;
 export const roleBadgeLabel = (role: RoleBadgeKind) => ROLE_BADGE_LABELS[role];
 
@@ -72,3 +79,8 @@ export type BadgeChange = z.infer<typeof badgeChangeSchema>["change"];
 
 /** Showing a badge, or hiding it. It names the badge they saw, so a level that came meanwhile isn't shown by accident. */
 export const badgeShownSchema = z.object({ badge: z.string().max(20), shown: z.boolean() });
+
+/** One step of a ladder. The page that draws it knows nothing about these levels, so another ladder can have its own names and pictures. */
+export type LadderStep = { badge: BadgeToSee; name: string; about: string | null; is: "behind" | "here" | "ahead" };
+export const ladderSteps = (now: Level): LadderStep[] =>
+  LEVELS.map((level) => ({ badge: badgesForStaff({ level, roles: [] })[0]!, name: LEVEL_NAMES[level].name, about: LEVEL_NAMES[level].about ?? null, is: level < now ? "behind" : level === now ? "here" : "ahead" }));

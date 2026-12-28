@@ -82,7 +82,13 @@ export const PAGES = {
   "/me/homework": { variants: [{ name: "my homework", path: "/me/homework", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
-  "/me/badges": { variants: [{ name: "my badges", path: "/me/badges", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART }] },
+  "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team": { variants: [{ name: "my team", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
+  "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
+  "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
+  // Badges had a page of their own before.
+  "/me/badges": { variants: [{ name: "the old badges page", path: "/me/badges", expect: { ...everyone(redirect("/me/advancement")), "signed-out": redirect("/sign-in") } }] },
   // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
   "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
@@ -313,6 +319,8 @@ export const PAGES = {
       { name: "a code problem", path: "/homework/week/1/longest-name", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a writing exercise", path: "/homework/week/1/library-hold", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a quiz", path: "/homework/week/2/park-quiz", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a set of questions", path: "/homework/week/2/snack-bar-questions", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
   },
@@ -661,6 +669,8 @@ export const APIS = [
     path: "/api/invite",
     expect: everyone(status(303)),
   },
+  // Off when GITHUB_APP_WEBHOOK_SECRET isn't set, as here. The route's own tests cover the rest.
+  { route: "/api/github/webhook", method: "POST", path: "/api/github/webhook", expect: everyone(status(404)) },
   {
     // Off when HOMEWORK_IMPORT_TOKEN isn't set, as here. The route's own tests cover the rest.
     route: "/api/admin/homework/import",
@@ -735,6 +745,12 @@ export const APIS = [
     route: "/api/admin/homework/versions/[id]/publish",
     method: "POST",
     path: "/api/admin/homework/versions/gate-nothing/publish",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
+  },
+  {
+    route: "/api/admin/homework/quizzes/[id]/close",
+    method: "POST",
+    path: "/api/admin/homework/quizzes/gate-nothing/close",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
   },
   {

@@ -294,6 +294,9 @@ model Badge {
   /// 1 to 4 for LEVEL, and null for the others. A CHECK constraint keeps it so.
   /// @protected
   level     Int?
+  /// When their level last went up. Null after it went down, and for one from before this was kept.
+  /// @protected
+  levelAt   DateTime?
   /// Whether others see it on the profile. Theirs to turn on. It stays as it is when the level changes.
   shown     Boolean   @default(false)
   createdAt DateTime  @default(now())
@@ -559,6 +562,8 @@ model Team {
   projectUrl String?
   /// Its code: https://github.com/owner/name
   repoUrl    String?
+  /// When several teams share the repo: an issue is theirs with one of these labels. Without any, all of them are.
+  repoLabels String[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -571,6 +576,7 @@ model Team {
   modelGrant  ModelGrant?
   /// When its keys used a backend of their own.
   backendKeys BackendKey[]
+  badges      TeamBadge[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
@@ -594,6 +600,98 @@ model TeamMember {
   @@index([teamId])
   @@index([userId])
   @@map("team_members")
+}
+
+/// Something a team finished together in one week. It stays when the people on the team change.
+/// @protected write
+model TeamBadge {
+  id       String   @id @default(cuid())
+  teamId   String
+  /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have badges of its own without a migration.
+  badge    String
+  week     Int
+  earnedAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, badge, week])
+  @@map("team_badges")
+}
+
+/// A team's repo that has CTP's GitHub app (docs/github-app.md), as GitHub's events tell it. It goes, with everything below, when
+/// the app or the team's link to it does.
+/// @protected
+model GitHubRepo {
+  /// GitHub's own number for it.
+  id             String   @id
+  installationId String
+  /// owner/name, lowercase.
+  fullName       String   @unique
+  createdAt      DateTime @default(now())
+
+  milestones GitHubMilestone[]
+  issues     GitHubIssue[]
+  reviews    GitHubReview[]
+
+  @@index([installationId])
+  @@map("github_repos")
+}
+
+/// @protected
+model GitHubMilestone {
+  repoId    String
+  number    Int
+  /// From its title: 5 for "Week 5: sign in". Null for another kind of milestone.
+  week      Int?
+  /// How many issues and pull requests GitHub says it has, open or closed.
+  issues    Int
+  changedAt DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, number])
+  @@map("github_milestones")
+}
+
+/// An issue or a pull request, without what's written in it. People are only GitHub's numbers for them.
+/// @protected
+model GitHubIssue {
+  repoId      String
+  number      Int
+  pull        Boolean
+  title       String
+  /// Lowercase.
+  labels      String[]
+  /// The number of its milestone.
+  milestone   Int?
+  assigneeIds String[]
+  /// Null while it's open.
+  closedAt    DateTime?
+  /// Closed as not planned or as a duplicate.
+  notPlanned  Boolean   @default(false)
+  /// By GitHub's clock, because events can come in another order.
+  changedAt   DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, number])
+  @@map("github_issues")
+}
+
+/// That someone reviewed another person's pull request, and nothing about what they said.
+/// @protected
+model GitHubReview {
+  /// GitHub's own number for it.
+  id          String   @id
+  repoId      String
+  pull        Int
+  reviewerId  String
+  submittedAt DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@index([repoId, reviewerId])
+  @@map("github_reviews")
 }
 
 /// An EPL partner who follows a team of a cohort they work with. It ends with their place in the cohort.
@@ -877,6 +975,8 @@ enum HomeworkKind {
   ENTRY
   /// A small task done in a repo. They turn in its link.
   REPO
+  /// A set of questions, each answered by picking or with code (lib/homework/questions.ts).
+  QUESTIONS
 }
 
 enum DiagramPieces {
@@ -940,6 +1040,7 @@ model Section {
   teams         Team[]
   homeworkDates HomeworkDate[]
   publications  HomeworkPublication[]
+  quizClosings  QuizClosing[]
 
   @@unique([semesterId, slug])
   @@index([cohortId])
@@ -1017,6 +1118,9 @@ model HomeworkItem {
   interviewerOn Boolean       @default(false)
   /// Only fellows on interview prep get it.
   interviewPrep Boolean       @default(false)
+  /// Questions for in class. A quiz has no dates: an instructor opens and closes it in each section.
+  /// @protected write
+  quiz          Boolean       @default(false)
   /// Part 2 of something. A fellow gets it once their own work on this other item is
   /// turned in (openTo in lib/homework/fellow.ts), and nothing of it before.
   opensAfterId  String?
@@ -1037,6 +1141,7 @@ model HomeworkItem {
   voiceUses   VoiceUse[]
   chat        ChatMessage[]
   dates       HomeworkDate[]
+  closings    QuizClosing[]
 
   @@unique([semesterId, slug])
   @@index([semesterId, week])
@@ -1060,6 +1165,8 @@ model HomeworkVersion {
   appMap        Json?
   /// The order the tests pass their inputs in. Json does not keep it.
   testParams    String[]      @default([])
+  /// For a set of questions, what fellows see of them. The right answers are in homework_answer_keys.
+  questions     Json?
   /// All three go to the item when this version is published.
   diagrams      DiagramPieces @default(NONE)
   hintsOn       Boolean       @default(true)
@@ -1076,6 +1183,7 @@ model HomeworkVersion {
   testCases    TestCase[]
   staffNotes   HomeworkStaffNotes?
   solution     HomeworkSolution?
+  answerKey    HomeworkAnswerKey?
   submissions  Submission[]
   publications HomeworkPublication[]
 
@@ -1123,6 +1231,21 @@ model HomeworkPublication {
   @@id([versionId, sectionId])
   @@index([sectionId])
   @@map("homework_publications")
+}
+
+/// A quiz that's over in a section. Nobody there can change an answer after it, and it doesn't open again.
+/// @protected write
+model QuizClosing {
+  itemId    String
+  sectionId String
+  closedAt  DateTime
+
+  item    HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  section Section      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, sectionId])
+  @@index([sectionId])
+  @@map("quiz_closings")
 }
 
 /// The partial solution, one per language.
@@ -1173,6 +1296,20 @@ model HomeworkSolution {
   version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
 
   @@map("homework_solutions")
+}
+
+/// The right answers to a set of questions. lib/homework/question-keys.ts is the one reader, and it says who sees what and when.
+/// Never load it from a version, and never send it to the router.
+/// @protected
+model HomeworkAnswerKey {
+  versionId String   @id
+  /// One for each question, in their order (KeyPart in lib/homework/questions.ts).
+  parts     Json
+  updatedAt DateTime @updatedAt
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("homework_answer_keys")
 }
 
 /// STAFF ONLY. Never select this from code behind a fellow's page
@@ -1245,6 +1382,8 @@ model Submission {
   body        String           @default("")
   /// For ENTRY items, one claim for each dimension (lib/homework/entry.ts).
   claims      Json?
+  /// For a set of questions, what they answered, by the number of the question (lib/homework/questions.ts).
+  replies     Json?
   /// For code, the language they have open, which is the one they turn in.
   language    CodeLanguage?
   /// The page's own name for the last save, and which try it was. When an answer gets

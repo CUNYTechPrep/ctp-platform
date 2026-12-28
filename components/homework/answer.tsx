@@ -8,8 +8,10 @@ import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import { EntryBox, EntryList } from "@/components/homework/entry-box";
 import type { Helper } from "@/components/homework/kudos-box";
+import { QuestionSet, QuestionStatus, type QuestionsOnPage } from "@/components/homework/question-set";
 import { HintPanel } from "@/components/homework/hint-panel";
-import { LogHelper } from "@/components/homework/log-helper";
+import { EntryWork } from "@/components/homework/entry-work";
+import { PickPreview, PickTurns, toPicked, type ChatToPick } from "@/components/homework/pick-turns";
 import { SaveNote } from "@/components/homework/save-note";
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
@@ -17,6 +19,7 @@ import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
 import { useChatDrawing, useDesk, type ChatDrawing, type Desk } from "@/components/homework/use-chat-drawing";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { useReady } from "@/components/homework/use-ready";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,7 +27,9 @@ import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { Drawn } from "@/lib/homework/describe-drawing";
 import { drawChatKey } from "@/lib/homework/kept-draw-chat";
 import type { DiagramType } from "@/lib/homework/diagram-types";
-import { MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, NO_CLAIMS, unfinishedLink, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
+import { MAX_LINK_CHARS, MAX_PICKS, MAX_PICKED, MAX_TURNS_CHARS, NO_CLAIMS, turnsLength, unfinishedLink, type Claims, type Entry } from "@/lib/homework/entry";
+import type { EntryWorkFor } from "@/lib/homework/entry-work";
+import { pickedOf } from "@/lib/homework/agent-logs";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
@@ -47,7 +52,9 @@ export type AnswerProps = DraftOwner & {
   /** Whether they turn in a link to a repo, which is saved as the body. */
   repo?: boolean;
   /** The weekly self-advocacy entry. Null for everything else. */
-  entry: { claims: Claims; before: Entry[]; helpers: Helper[] } | null;
+  entry: { claims: Claims; before: Entry[]; helpers: Helper[]; /** What they can pick from, next to it. */ work?: EntryWorkFor | null } | null;
+  /** Set for a set of questions. */
+  questions?: QuestionsOnPage | null;
   /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
   interview: Interview | null;
   /** Null when this problem has no hint button. */
@@ -108,14 +115,14 @@ function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: 
         }}
       />
       <p id="repo-note" className="text-sm text-muted-foreground">
-        {link.trim() ? (unfinishedLink(link) ?? "Check that your TA can open it.") : "Check that your TA can open it."} A few turns from your agent log go in this week&apos;s self-advocacy entry.
+        {link.trim() ? (unfinishedLink(link) ?? "Check that your TA can open it.") : "Check that your TA can open it."} A few turns from your coding session go in this week&apos;s self-advocacy entry.
       </p>
     </div>
   );
 }
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, questions = null, interview, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send, restored });
   const ready = useReady();
   const [given, setHints] = useState(firstHints);
@@ -129,6 +136,12 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   /** What's on the page now, for the interviewer to hear what changed. */
   const now = useRef<WorkOnPage>({ body, language: code?.language ?? null, drafts: code?.drafts ?? {}, answers: drawing?.answers ?? [] });
   const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
+  const [replies, setReplies] = useState(questions?.replies ?? {});
+  const [showsKey, setShowsKey] = useState(false);
+  /** The chat they're picking turns from now, and which ones. */
+  const [chat, setChat] = useState<ChatToPick | null>(null);
+  const [chosen, setChosen] = useState<Set<number>>(new Set());
+  const [cameBack, setCameBack] = useState(false);
   const [turningIn, setTurningIn] = useState(false);
   const router = useRouter();
   // The first save starts the work, and the badge above comes from the server.
@@ -154,21 +167,22 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     change({ claims: next });
   }
 
-  /** False when there's no room for all of it. */
-  function addTurns(picked: string, dimension: Dimension): boolean {
-    const claim = claims[dimension];
-    const after = (text: string, added: string) => `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${added}`;
-    // Agents has a box for turns.
-    if (dimension === "agents") {
-      const turns = after(claims.agents.turns ?? "", picked);
-      if (turns.length > MAX_TURNS_CHARS) return false;
-      saveClaims({ ...claims, agents: { ...claims.agents, turns } });
-      return true;
-    }
-    const text = after(claim.text, picked);
-    if (text.length > MAX_CLAIM_CHARS) return false;
-    saveClaims({ ...claims, [dimension]: { ...claim, text } });
-    return true;
+  const picked = claims.agents.picked ?? [];
+  const already = chat ? pickedOf(chat.from, chat.turns, picked) : new Set<number>();
+  const adding = chat && toPicked(chat, chosen);
+  const fits = !adding || (picked.length < MAX_PICKS && adding.turns.length <= MAX_PICKED && turnsLength({ ...claims.agents, picked: [...picked, adding] }) <= MAX_TURNS_CHARS);
+  const startPicking = (next: ChatToPick) => {
+    setChat(next);
+    setChosen(new Set());
+  };
+  const stopPicking = () => {
+    setChat(null);
+    setCameBack(true);
+  };
+  function addPicked() {
+    if (!adding || !fits) return;
+    saveClaims({ ...claims, agents: { ...claims.agents, picked: [...picked, adding] } });
+    stopPicking();
   }
 
   async function askForHint(): Promise<HintState | null> {
@@ -236,10 +250,31 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
 
   const work = (
     <div className="grid min-w-0 content-start gap-6">
+      {questions?.staffKey && mode === "look" && (
+        <Button type="button" variant="outline" size="sm" className="w-fit" aria-pressed={showsKey} onClick={() => setShowsKey(!showsKey)}>
+          {showsKey ? "Hide the right answers" : "Show the right answers"}
+        </Button>
+      )}
+      {questions && <QuestionStatus questions={questions.questions} replies={mode === "closed" ? questions.replies : replies} results={questions.results} closed={mode === "closed"} />}
       {!turnIn.tick && (
         <div className="grid min-w-0 gap-4">
           <div className="grid min-w-0 gap-4" inert={turningIn || !ready}>
-            {code ? (
+            {questions ? (
+              <QuestionSet
+                // Closing it shows how they did, with the page still open.
+                key={mode === "closed" ? "closed" : "open"}
+                questions={questions.questions}
+                replies={mode === "closed" ? questions.replies : replies}
+                answerKey={questions.results?.key ?? (showsKey ? (questions.staffKey ?? null) : null)}
+                readOnly={mode === "closed"}
+                testsFolded={questions.testsFolded}
+                makeRunner={makeRunner}
+                onChange={(changed) => {
+                  setReplies((before) => ({ ...before, ...changed }));
+                  change({ replies: changed });
+                }}
+              />
+            ) : code ? (
               <CodeRunner
                 initialDrafts={code.drafts}
                 initialLanguage={code.language}
@@ -266,7 +301,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 helpers={entry.helpers}
                 readOnly={mode === "closed"}
                 onChange={saveClaims}
-                logHelper={mode === "work" && <LogHelper keeps itemId={itemId} userId={userId} toClaude={toClaude} post={post} onUse={addTurns} />}
+                picking={mode === "work" && chat && <PickPreview chat={chat} chosen={chosen} fits={fits} onAdd={addPicked} onCancel={stopPicking} />}
               />
             ) : repo ? (
               <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
@@ -283,9 +318,27 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
       )}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
-      {entry && <EntryList title="Your entries from other weeks" entries={entry.before} />}
+      {entry && <EntryList title="Your entries from other weeks" entries={entry.before} by="you" />}
     </div>
   );
+  if (entry?.work && mode === "work")
+    return (
+      <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
+        <div className="min-w-0 self-start rounded-xl bg-muted/60 p-4 sm:p-5" inert={turningIn || !ready}>
+          {chat ? (
+            <PickTurns chat={chat} already={already} chosen={chosen} onChoose={setChosen} onBack={stopPicking} itemId={itemId} userId={userId} toClaude={toClaude} post={post} />
+          ) : (
+            <EntryWork work={entry.work} claims={claims} userId={userId} cameBack={cameBack} onUse={(dimension, link) => saveClaims({ ...claims, [dimension]: { ...claims[dimension], link } })} onPick={startPicking} />
+          )}
+        </div>
+        <section aria-labelledby="your-entry" className="grid min-w-0 content-start gap-4">
+          <h2 id="your-entry" className="font-heading text-xl font-semibold">
+            Your entry
+          </h2>
+          {work}
+        </section>
+      </div>
+    );
   if (!beside) return work;
   // With an interviewer, the problem is the first thing said in the chat.
   const problem = interviewer || beside;

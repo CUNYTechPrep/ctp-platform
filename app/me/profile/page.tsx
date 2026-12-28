@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 export default async function ProfileSettingsPage() {
   const { user, profile } = await requireUser("/me/profile");
   // The same rule as the dashboard's own menu, so the link always leads to a page they have.
-  const badges = await withViewer(async (_session, db) => hasPage((await loadDashboard(db, user, new Date())).pages, "/me/badges"));
+  const badges = await withViewer(async (_session, db) => hasPage((await loadDashboard(db, user, new Date())).pages, "/me/advancement"));
   const displayName = user.name.trim() || user.email;
 
   return (

@@ -15,14 +15,14 @@ type Story = StoryObj<typeof meta>;
 const person = (id: string, name: string) => ({ id, name, email: `${id}@example.com` });
 const on = (id: string, name: string, is: TeamPerson["is"] = null): TeamPerson => ({ ...person(id, name), since: new Date("2027-02-05T17:00:00Z"), is });
 const owls: TeamRow = {
-  id: "owls", name: "Night Owls", track: "WEB_DEV", section: { id: "friday", name: "Friday 3:00 PM" }, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map",
+  id: "owls", name: "Night Owls", track: "WEB_DEV", section: { id: "friday", name: "Friday 3:00 PM" }, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", repoLabels: [],
   members: [on("ana", "Ana Lima"), on("maya", "Maya Okafor"), on("omar", "Omar Haddad", "dropped")],
   partners: [{ id: "tomas", name: "Tomas Reyes" }],
   before: [{ id: "stay", name: "Ben Cole", from: new Date("2027-02-05T17:00:00Z"), to: new Date("2027-02-20T17:00:00Z") }],
   keys: [{ routerId: "a1b2c3d4", environment: "STAGING", stopped: null, partner: false }, { routerId: "e5f6a7b8", environment: "PRODUCTION", stopped: null, partner: true }],
   may: ["generate", "summarize"],
 };
-const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, members: [], partners: [], before: [], keys: null };
+const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, repoLabels: [], members: [], partners: [], before: [], keys: null };
 const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
 const actor: Who = { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [] };
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
@@ -92,7 +92,7 @@ export const AddATeam: Story = {
     await userEvent.click(form.getByRole("combobox", { name: "Track" }));
     await userEvent.click(await screen.findByRole("option", { name: "Data science" }));
     await userEvent.click(await form.findByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "c12", term: "SPRING", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "", repoUrl: "https://github.com/example-foxes/den", partners: [] }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "c12", term: "SPRING", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "", repoUrl: "https://github.com/example-foxes/den", repoLabels: [], partners: [] }]]));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };

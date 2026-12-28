@@ -38,6 +38,7 @@ erDiagram
   semesters ||--o{ teams : "has"
   teams ||--o{ team_members : "has"
   users ||--o{ team_members : "is on"
+  teams ||--o{ team_badges : "earned"
   teams ||--o{ team_partners : "is seen by"
   partner_cohorts ||--o{ team_partners : "has"
   teams |o--o{ router_keys : "owns"
@@ -55,6 +56,8 @@ erDiagram
   homework_versions ||--o{ test_cases : "is checked by"
   homework_versions ||--o| homework_staff_notes : "staff only"
   homework_versions ||--o| homework_solutions : "solved by"
+  homework_versions ||--o| homework_answer_keys : "answered by"
+  homework_items ||--o{ quiz_closings : "closed in"
   homework_items ||--o{ submissions : "answered by"
   users ||--o{ submissions : "writes"
   submissions ||--o{ code_drafts : "keeps"
@@ -117,10 +120,14 @@ erDiagram
 | `feature_flags`, `experiment_assignments` | Switches staff can turn on without a deploy, and which variant each person or visitor got. See [experiments.md](experiments.md). |
 | `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
+| `github_repos`, `github_milestones`, `github_issues`, `github_reviews` | What GitHub's events say about a team's repo. No text of an issue or a review, and people only as GitHub's numbers. See [github-app.md](github-app.md). Not in an analytics view. |
+| `team_badges` | Something a team finished together in one week, by its id in `lib/team-badges/sets.ts`. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
+| `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |
+| `quiz_closings` | When a quiz was closed in a section. |
 | `homework_solutions` | How a version can be solved. Only TAs and instructors see it, through `lib/homework/solutions.ts`. |
 | `homework_dates`, `homework_publications` | When a week or an item goes out in a section, in place of the start of its class, and the versions that are out in one section only or went out before a date changed. [homework.md](homework.md#when-it-goes-out) has the rule. |
 | `homework_staff_notes`, `hint_notes`, `interview_facts` | Staff only: written hints, notes, the words a hint may never use, and what the interviewer can share (fellows can read that part when Haiku is out). |

@@ -237,7 +237,7 @@ const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, targ
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
-const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl", "repoLabels"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
@@ -280,9 +280,10 @@ const WORDS: Record<string, Words> = {
   "flag.added": { say: did("added the feature flag") },
   "flag.rolled_out": { say: did("changed who gets the feature flag"), details: ({ fields }) => beforeAfter(flagState(fields.from), flagState(fields.to)) },
   "flag.turned_off": { say: did("turned off the feature flag"), details: ({ fields }) => detail("Before", flagState(fields.from)) },
-  "homework.solution_imported": { say: did("changed the solution for"), details: version, nobody: "The homework import" },
+  "homework.solution_imported": { say: did("changed the solution or the right answers for"), details: version, nobody: "The homework import" },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
   "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
+  "homework.quiz_closed": { say: did("closed the quiz"), details: (about) => [...several("In", about.names.sections, textsIn(about.fields, "sections")), ...detail("Turned in by closing it", numberIn(about.fields, "turnedInByClosing")?.toString())] },
   "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
   "excuse.approved": { say: ({ target }) => [" excused ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "excuse.declined": { say: ({ target }) => [" didn't excuse ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },

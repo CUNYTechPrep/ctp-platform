@@ -431,7 +431,48 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
     if ((await db.teamMember.count({ where: { teamId } })) > 0) continue;
     await db.teamMember.createMany({ data: people.map(({ userId }, index) => ({ teamId, userId, joinedAt: day(20), leftAt: name === "Night Owls" && index === 4 ? day(6) : null })) });
   }
+  await seedTeamBadges(cohortId);
+  await seedGitHub();
   return teams.length;
+}
+
+/** Team badges of weeks that are still to come, so there's a board to look at. */
+async function seedTeamBadges(cohortId: string): Promise<void> {
+  const EARNED: Record<string, Record<string, number[]>> = { "Night Owls": { MILESTONE: [4, 5, 6], HOMEWORK: [3, 5, 6] }, "Paper Boats": { MILESTONE: [3, 5], HOMEWORK: [4, 5, 6] } };
+  const teams = await db.team.findMany({ where: { cohortId, name: { in: Object.keys(EARNED) }, semester: { term: "SPRING" } }, select: { id: true, name: true } });
+  await db.teamBadge.createMany({ data: teams.flatMap(({ id: teamId, name }) => Object.entries(EARNED[name]!).flatMap(([badge, weeks]) => weeks.map((week) => ({ teamId, badge, week })))), skipDuplicates: true });
+}
+
+/**
+ * What the GitHub app would have told us about the repo of the Night Owls: two of the three features for the next class are done.
+ * Nothing here asks GitHub. A repo that's there already stays as it is.
+ */
+async function seedGitHub(): Promise<void> {
+  const team = await db.team.findFirst({ where: { name: "Night Owls", cohort: { slug: COHORT_SLUG } }, select: { semesterId: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { userId: true } } } });
+  if (!team || (await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) return;
+  const next = await db.classSession.findFirst({ where: { section: { semesterId: team.semesterId, slug: "friday" }, startsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" }, select: { week: true } });
+  const week = next?.week ?? 3;
+  const people = team.members.map(({ userId }) => userId);
+  // Their made-up GitHub accounts. Real ones are numbers, so nobody can sign in as them.
+  const linked = await db.account.findMany({ where: { providerId: "github", userId: { in: people } }, select: { userId: true, accountId: true } });
+  const missing = people.filter((userId) => !linked.some((one) => one.userId === userId)).map((userId) => ({ userId, providerId: "github", accountId: `made-up-${people.indexOf(userId)}` }));
+  await db.account.createMany({ data: missing.map((account) => ({ id: `seed-github-${account.accountId}`, ...account })), skipDuplicates: true });
+  const ids = people.map((userId) => [...linked, ...missing].find((one) => one.userId === userId)!.accountId);
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const FEATURE = ["type: feature"];
+  /** Title, who it's for, its milestone, days since it was closed, labels. */
+  const issues: [string, number[], number | null, number | null, string[]?][] = [
+    ["Filter spots by noise", [0, 3], 1, 0.2, FEATURE], ["Save a favorite spot", [2], 1, 0.1, FEATURE], ["Opening hours and directions", [1, 2], 1, null, FEATURE],
+    ["Quiet hours filter", [0], null, 0.3], ["Sign-in errors", [3], null, 0.2], ["Subway directions", [1], null, null], [`Planning Week ${week + 1}`, [3], null, null], ["Search by campus", [0], 2, null, FEATURE],
+  ];
+  await db.gitHubRepo.create({
+    data: {
+      id: "made-up", installationId: "made-up", fullName: "example-night-owls/study-map",
+      milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
+      issues: { create: issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })) },
+      reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
+    },
+  });
 }
 
 /** Two keys for the models that only `pnpm homework:router` knows, for the hosted project of the Night Owls. */
@@ -498,8 +539,12 @@ async function seedHomework(): Promise<number> {
   if (Object.keys(broken).length > 0) throw new Error(`The solutions in ${folder} don't pass their tests:\n${JSON.stringify(broken, null, 2)}`);
   const result = await importProblems(db as unknown as Db, parsed.problems);
   if (!result.ok) throw new Error(result.errors.join("\n"));
+  const friday = await db.section.findFirstOrThrow({ where: { slug: "friday", semester: { slug: HOMEWORK_SEMESTER_SLUG } }, select: { id: true } });
+  const quizzes = new Set(parsed.problems.filter(({ quiz }) => quiz).map(({ slug }) => slug));
   for (const { versionId, slug } of result.problems) {
-    const published = await publishVersion(db as unknown as Db, versionId, null);
+    // A quiz is open in one section, so there's one to try and one to open. Whoever closed it by hand keeps it closed.
+    const published = await publishVersion(db as unknown as Db, versionId, null, quizzes.has(slug) ? { sectionIds: [friday.id] } : {});
+    if (published === "quiz-closed") continue;
     if (published === "opens-after") throw new Error(`${slug} opens after a problem that isn't published yet and isn't in ${folder}. Put that one in the folder too.`);
     if (published !== "published" && published !== "already") throw new Error(`${slug} couldn't be published: ${published}.`);
   }
@@ -527,7 +572,7 @@ const SEED_ENTRIES: Claims[] = [
     kudos: { noOne: true, people: [] },
   },
   {
-    agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", turns: "Me: Show me two ways, without writing them yet.\nAgent: One keeps a list, the other asks each time.\nMe: The second one. The list would get old." },
+    agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", picked: [{ from: "session", turns: [{ who: "You", text: "Show me two ways, without writing them yet." }, { who: "Agent", text: "One keeps a list, the other asks each time." }, { who: "You", text: "The second one. The list would get old." }] }] },
     execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" },
     ownership: { text: "Nothing strong this week. Next week I take the deploy.", link: "" },
     collaboration: { text: "I wrote up why we don't store photos.", link: "https://example.com/issues/18" },
@@ -592,6 +637,8 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
 
   /** Weekly entries of week 1, for every other fellow. Maya has hers for both weeks, and two of them name her. */
   const writeEntries = async (mayaId: string | undefined, others: string[], due: Date) => {
+    // The first two picked Maya from the list, so Maya reads theirs too. The third only typed the name.
+    const to = mayaId && (await db.profile.findUnique({ where: { userId: mayaId }, select: { publicId: true } }))?.publicId;
     const entries = await db.homeworkItem.findMany({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, kind: "ENTRY", week: { in: [1, 2] } }, orderBy: { week: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } } });
     const save = async (id: string, userId: string, week: number, claims: Claims, submittedAt: Date) => {
       const item = entries.find((one) => one.week === week);
@@ -603,7 +650,7 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
     for (const [index, week] of [1, 2].entries()) if (mayaId) await save(`seed-entry-maya-${week}`, mayaId, week, SEED_ENTRIES[index]!, new Date(Math.min(before(1 - index * 7).getTime(), Date.now())));
     for (const [index, userId] of others.entries()) {
       if (index % 2 === 1) continue;
-      const kudos = index < 3 ? { noOne: false, people: [{ who: "Maya Okafor", helpedWith: "reading a failing test", now: "I start from the first line that's red" }] } : { noOne: true, people: [] };
+      const kudos = index < 3 ? { noOne: false, people: [{ who: "Maya Okafor", helpedWith: "reading a failing test", now: "I start from the first line that's red", ...(index < 2 && to && { to }) }] } : { noOne: true, people: [] };
       await save(`seed-entry-other-${index + 1}`, userId, 1, { ...SEED_ENTRIES[1]!, kudos }, before(1));
     }
   };

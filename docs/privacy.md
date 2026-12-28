@@ -10,7 +10,8 @@
 This is for fellows, and for TAs and instructors who try the chats themselves.
 
 - **The words of a homework chat stay in their browser.** That's the interviewer and the chat that draws. We don't save them, and no page
-  here shows them to a TA, an instructor or staff. We do keep that there was a message, when, and what it cost in tokens. The chat file they
+  here shows them to a TA, an instructor or staff. The one exception is a turn the fellow picks for their weekly entry: we save that turn with
+  the entry, and whoever reads the entry reads it ([self-advocacy](../content/docs/self-advocacy.mdx#picking-turns-from-a-chat)). We do keep that there was a message, when, and what it cost in tokens. The chat file they
   download is made in the browser too ([homework.md](homework.md#the-pages), and what fellows read:
   [interview problems](../content/docs/interview-problems.mdx), [drawings](../content/docs/drawings.mdx))
 - **A chat does travel.** With each message, the browser sends the chat so far. It goes through our server and the classroom router to
@@ -23,7 +24,7 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
 - **Claude never gets their account.** No name, email or login from us. What they typed goes the way they wrote it, so a name they type goes
   along ([ai.md](ai.md#the-classroom-router))
 - **They see a log from their coding agent before it goes to Claude,** and can cut it. We hide the keys, passwords and email addresses we
-  recognize, and say that we can't recognize them all. We don't save the log or the suggestions. The cleaned copy is in their browser, for
+  recognize, and say that we can't recognize them all. The same goes for a homework chat they ask about. We don't save the log, the chat or the suggestions. The cleaned copy of a log is in their browser, for
   30 days ([homework.md](homework.md#the-pages), [self-advocacy](../content/docs/self-advocacy.mdx))
 - **When someone writes to the interviewer that they may be in danger,** the page shows where to get help. We don't save that message, their
   browser doesn't either, and we tell nobody. It can have gone to Claude by then. The page says that the chat tells no one, and asks them to
@@ -42,7 +43,16 @@ up to 30 days.
 ## Who sees a fellow's work
 
 - **Homework,** drafts included, is for the fellow and the TAs and instructors of their track. The staff of the track also read the weekly
-  entries that were turned in. Another fellow never sees any of it, also not as a developer ([homework.md](homework.md#who-sees-what))
+  entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
+- **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
+  ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
+- **What's theirs on GitHub** is for the people on their team: the issues they're assigned to in the team's repo, and how many pull requests they
+  reviewed this sprint. We keep titles and never the text, and it's deleted when the app leaves the repo ([github-app.md](github-app.md))
+- **Whether homework came in on time** is for them, the TAs and instructors of their track, and the staff of the track. Staff get counts for each
+  week, and never the work, its title or why someone was excused ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx))
+- **Kudos reach the fellow who helped,** with the name of whoever wrote them, once the entry is turned in. Only when the writer picked that fellow from the list, under a
+  line that says so. A name they typed, and kudos from before the page said this, stay with the staff, the TAs and the instructors
+  ([homework.md](homework.md#the-advancement-page), [self-advocacy](../content/docs/self-advocacy.mdx#who-helped-you))
 - **Why someone asked to be excused** is for them, their own TA and their instructors. It never goes to Claude, a log, an export or an
   analytics view, and it's deleted when the work is turned in ([homework.md](homework.md#the-pages),
   [being excused](../content/docs/being-excused.mdx))

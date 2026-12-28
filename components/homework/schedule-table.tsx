@@ -71,7 +71,7 @@ export function ScheduleTable({ schedule: { sections, weeks, title }, now }: { s
                 </th>
                 {item.cells.map((cell, index) => {
                   if (!cell) return <TableCell key={sections[index]!.id} className="align-top text-muted-foreground">Not for this section</TableCell>;
-                  const { text, note } = whenInWords(cell, false);
+                  const { text, note } = item.quiz && cell.state !== "out" ? { text: "Opens when an instructor opens it", note: null } : whenInWords(cell, false);
                   return (
                     <TableCell key={cell.sectionId} className="align-top whitespace-normal">
                       {text}

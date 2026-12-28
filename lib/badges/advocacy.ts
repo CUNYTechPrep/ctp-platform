@@ -1,14 +1,16 @@
 // The weekly entries of fellows, put together for whoever decides about their level: the staff of their track, and the
 // instructors who teach it now. Everyone here is someone whose badges the reader may change (managesFellow), and only
 // the semesters and tracks they manage count (managesTeams). Only what's turned in is read, never a draft.
+// A fellow has their own on their dashboard, with the kudos that were written for them to read.
 // Who else may read homework is in lib/homework/access.ts.
 
 import { managesFellow, managesTeams, type Manager } from "../admin/managers";
 import { fellowPlaces } from "../admin/scope";
 import type { Db } from "../auth/store";
-import { stillHere } from "../cohorts/dropped";
+import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import { goingOn } from "../going-on";
-import { kudoSentence, namedKudos, toClaims, type Claims } from "../homework/entry";
+import type { HomeworkPlace } from "../homework/access";
+import { kudoSentence, namedKudos, toClaims, type Claims, type Kudo } from "../homework/entry";
 import { progressOf } from "../homework/fellow";
 import { itemsOf, loadOut } from "../homework/out";
 import { dueAt } from "../homework/weeks";
@@ -19,14 +21,14 @@ import { names, plain, type EntryWeek } from "./standing";
 const placesOf = (now: Date) => ({ ...fellowPlaces(now), select: { ...fellowPlaces(now).select, cohortId: true } });
 
 export type SectionChoice = { id: string; name: string };
-export type Standings = { sections: SectionChoice[]; /** By account. Someone who isn't in a section, or was dropped, isn't in it. */ of: Map<string, { section: SectionChoice; weeks: EntryWeek[]; last: number | null }> };
+export type Standings = { sections: SectionChoice[]; /** By account. Someone who isn't in a section, or was dropped, isn't in it. */ of: Map<string, { section: SectionChoice; place: HomeworkPlace; weeks: EntryWeek[]; last: number | null }> };
 
 /** Where the fellows someone manages are with their entries this semester. */
 export async function loadStandings(db: Db, manager: Manager, now: Date, only?: string): Promise<Standings> {
   const all = await db.section.findMany({
     where: { semester: semesterNow(now) },
     orderBy: [{ track: "asc" }, { slug: "asc" }],
-    select: { id: true, name: true, track: true, cohortId: true, semesterId: true, semester: { select: { term: true } }, cohort: { select: { semesters: { select: { term: true, startsOn: true } } } }, classSessions: { select: { week: true, startsAt: true } } },
+    select: { id: true, name: true, slug: true, track: true, cohortId: true, semesterId: true, semester: { select: { term: true } }, cohort: { select: { semesters: { select: { term: true, startsOn: true } } } }, classSessions: { select: { week: true, startsAt: true } } },
   });
   const sections = all.filter(({ semester, semesterId, track, cohort }) => {
     // Prisma reads these a moment after the section, so one that was just deleted is missing.
@@ -35,7 +37,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, only?: 
     return (running === null || running === semester.term) && managesTeams(manager, { semesterId, track });
   });
   const found = await Promise.all(
-    sections.map(async ({ id, name, semesterId, track, cohortId, classSessions }) => {
+    sections.map(async ({ id, name, slug, semesterId, track, cohortId, classSessions }) => {
       const place = { semesterId, track, sectionId: id };
       const entries = { kind: "ENTRY" as const };
       const [out, members] = await Promise.all([
@@ -58,7 +60,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, only?: 
             return { week: item.week, due, progress: progressOf({ submission: work.get(key({ itemId: item.id, userId })), excuse: asked.get(key({ itemId: item.id, userId })), due, now }) };
           });
         const last = weeks.filter(({ progress }) => progress === "turned-in" || progress === "turned-in-late").at(-1)?.week ?? null;
-        return [userId!, { section: { id, name }, weeks, last }] as const;
+        return [userId!, { section: { id, name }, place: { sectionId: id, sectionName: name, sectionSlug: slug, cohortId, semesterId, track }, weeks, last }] as const;
       });
     }),
   );
@@ -67,51 +69,85 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, only?: 
 
 export type FellowEntry = { submissionId: string; week: number; claims: Claims };
 /** Something another fellow wrote about them, as the whole sentence. */
-export type Thanks = { submissionId: string; from: string; week: number; text: string };
+export type Thanks = { submissionId: string; from: string; week: number; text: string; /** Whether the fellow it's about reads it too: only when the writer picked them from the list. */ seen: boolean };
 export type EntrySemester = { semesterId: string; name: string; track: string; /** The newest first. */ entries: FellowEntry[]; thanks: Thanks[] };
 
-/** What a fellow turned in during the cohort that's going on, the newest semester first. Whoever calls it has checked managesFellow(). */
-export async function loadEntrySemesters(db: Db, manager: Manager, person: { id: string; name: string; githubLogin: string | null }, now: Date): Promise<EntrySemester[]> {
-  const inCohort = { memberships: { some: { userId: person.id, role: "FELLOW" as const } } };
-  const semesters = await db.semester.findMany({ where: { cohort: { ...goingOn(now), ...inCohort } }, select: { id: true, ...SEMESTER_NAME, startsOn: true, sections: { where: { members: { some: { userId: person.id, role: "FELLOW" } } }, select: { track: true } }, homeworkItems: { where: { kind: "ENTRY", submissions: { some: { userId: person.id, status: "SUBMITTED" } } }, select: { track: true } } } });
-  const theirs = semesters
+type Person = { id: string; name: string; githubLogin: string | null; publicId: string | null };
+
+/** The semesters of the cohort that's going on where someone is a fellow, the newest first. A track they left still has what they turned in there. */
+async function semestersOf(db: Db, userId: string, now: Date) {
+  const inCohort = { memberships: { some: { userId, role: "FELLOW" as const } } };
+  const semesters = await db.semester.findMany({ where: { cohort: { ...goingOn(now), ...inCohort } }, select: { id: true, cohortId: true, ...SEMESTER_NAME, startsOn: true, sections: { where: { members: { some: { userId, role: "FELLOW" } } }, select: { track: true } }, homeworkItems: { where: { kind: "ENTRY", submissions: { some: { userId, status: "SUBMITTED" } } }, select: { track: true } } } });
+  return semesters
     .sort((a, b) => Number(b.term === "SPRING") - Number(a.term === "SPRING"))
-    // A track they left still has what they turned in there.
-    .flatMap((semester) => [...new Set([...semester.sections, ...semester.homeworkItems].map(({ track }) => track))].map((track) => ({ semesterId: semester.id, name: semesterName(semester), track })))
-    .filter((place) => managesTeams(manager, place));
+    .flatMap((semester) => [...new Set([...semester.sections, ...semester.homeworkItems].map(({ track }) => track))].map((track) => ({ semesterId: semester.id, cohortId: semester.cohortId, name: semesterName(semester), track })));
+}
+
+async function turnedIn(db: Db, userId: string, { semesterId, track }: { semesterId: string; track: TrackName }): Promise<FellowEntry[]> {
+  const rows = await db.submission.findMany({ where: { userId, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" } }, orderBy: { item: { week: "desc" } }, select: { id: true, claims: true, item: { select: { week: true } } } });
+  return rows.map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) }));
+}
+
+/** What a fellow turned in during the cohort that's going on, the newest semester first. Whoever calls it has checked managesFellow(). */
+export async function loadEntrySemesters(db: Db, manager: Manager, person: Person, now: Date): Promise<EntrySemester[]> {
+  const theirs = (await semestersOf(db, person.id, now)).filter((place) => managesTeams(manager, place));
+  return Promise.all(theirs.map(async ({ semesterId, name, track }) => ({ semesterId, name, track: TRACK_LABELS[track], entries: await turnedIn(db, person.id, { semesterId, track }), thanks: await loadThanks(db, manager, person, { semesterId, track }, now) })));
+}
+
+/** The same for the fellow themselves. Kudos are only the ones they were picked for, from either track. None while they're dropped. */
+export async function loadOwnSemesters(db: Db, { id, publicId, dropped }: { id: string; publicId: string; dropped: boolean }, now: Date): Promise<EntrySemester[]> {
+  const mine = await semestersOf(db, id, now);
   return Promise.all(
-    theirs.map(async ({ semesterId, name, track }) => {
-      const rows = await db.submission.findMany({ where: { userId: person.id, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" } }, orderBy: { item: { week: "desc" } }, select: { id: true, claims: true, item: { select: { week: true } } } });
-      return { semesterId, name, track: TRACK_LABELS[track], entries: rows.map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) })), thanks: await loadThanks(db, manager, person, { semesterId, track }, now) };
+    mine.map(async ({ semesterId, cohortId, name, track }, index) => {
+      // Someone who changed tracks has two of these for one semester, and the kudos go with the first.
+      const first = mine.findIndex((one) => one.semesterId === semesterId) === index;
+      return { semesterId, name, track: TRACK_LABELS[track], entries: await turnedIn(db, id, { semesterId, track }), thanks: first && !dropped ? await loadOwnThanks(db, { id, publicId }, { semesterId, cohortId }) : [] };
     }),
   );
 }
 
+type KudosRow = { id: string; userId: string; week: number; kudos: unknown };
+
+/** The entries of a semester with one of these in the part about who helped. They're big, so the database only sends that part. */
+const entriesWith = (db: Db, wanted: string[], { semesterId, track, not }: { semesterId: string; track: TrackName | null; not: string }) =>
+  db.$queryRaw<KudosRow[]>`
+      SELECT s."id", s."userId", i."week", s."claims"->'kudos' AS "kudos"
+      FROM "submissions" s JOIN "homework_items" i ON i."id" = s."itemId"
+      WHERE i."semesterId" = ${semesterId} AND (${track}::text IS NULL OR i."track"::text = ${track}) AND i."kind"::text = 'ENTRY' AND s."status"::text = 'SUBMITTED' AND s."userId" <> ${not}
+        AND EXISTS (SELECT 1 FROM unnest(${wanted}::text[]) AS w WHERE position(w IN regexp_replace(lower(s."claims"->>'kudos'), '[[:space:]]+', ' ', 'g')) > 0)
+      ORDER BY i."week" DESC, s."id"`;
+
+const WRITER = { id: true, name: true, githubLogin: true } as const;
+const nameOf = ({ name, githubLogin }: { name: string; githubLogin: string | null }) => name.trim() || githubLogin || "No name";
+
+function toThanks(rows: KudosRow[], writers: ReadonlyMap<string, string>, isTheirs: (kudo: Kudo) => boolean, publicId: string | null): Thanks[] {
+  return rows.flatMap(({ id, userId, week, kudos }) => {
+    const from = writers.get(userId);
+    return from === undefined ? [] : namedKudos(toClaims({ kudos }).kudos).filter(isTheirs).map((kudo) => ({ submissionId: id, from, week, text: kudoSentence(kudo), seen: publicId !== null && kudo.to === publicId }));
+  });
+}
+
 /** Where other fellows of the track named this one as who helped them. Only from the ones the reader manages too. */
-async function loadThanks(db: Db, manager: Manager, person: { id: string; name: string; githubLogin: string | null }, { semesterId, track }: { semesterId: string; track: TrackName }, now: Date): Promise<Thanks[]> {
+async function loadThanks(db: Db, manager: Manager, person: Person, { semesterId, track }: { semesterId: string; track: TrackName }, now: Date): Promise<Thanks[]> {
   const name = person.name.trim();
   // The way it's written inside the JSON. Without it, a name with a quote would never be found.
   const inJson = (text: string) => JSON.stringify(plain(text)).slice(1, -1);
-  const wanted = [name, person.githubLogin ?? ""].map(inJson).filter(Boolean);
+  const wanted = [name, person.githubLogin ?? "", person.publicId ?? ""].map(inJson).filter(Boolean);
   if (wanted.length === 0) return [];
-  // The entries of a whole track are big, so the database only sends the part about who helped, and only of the ones with the name in it.
   const [rows, sameName] = await Promise.all([
-    db.$queryRaw<{ id: string; userId: string; week: number; kudos: unknown }[]>`
-      SELECT s."id", s."userId", i."week", s."claims"->'kudos' AS "kudos"
-      FROM "submissions" s JOIN "homework_items" i ON i."id" = s."itemId"
-      WHERE i."semesterId" = ${semesterId} AND i."track"::text = ${track} AND i."kind"::text = 'ENTRY' AND s."status"::text = 'SUBMITTED' AND s."userId" <> ${person.id}
-        AND EXISTS (SELECT 1 FROM unnest(${wanted}::text[]) AS w WHERE position(w IN regexp_replace(lower(s."claims"->>'kudos'), '[[:space:]]+', ' ', 'g')) > 0)
-      ORDER BY i."week" DESC, s."id"`,
+    entriesWith(db, wanted, { semesterId, track, not: person.id }),
     name ? db.user.count({ where: { id: { not: person.id }, name: { equals: name.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" }, sectionMemberships: { some: { role: "FELLOW", section: { semesterId } } } } }) : 0,
   ]);
-  const writers = await db.user.findMany({ where: { id: { in: rows.map(({ userId }) => userId) }, status: { not: "CLOSED" } }, select: { id: true, name: true, githubLogin: true, cohortMemberships: placesOf(now) } });
-  const mine = new Map(writers.filter(({ cohortMemberships }) => managesFellow(manager, cohortMemberships, now)).map((writer) => [writer.id, writer.name.trim() || writer.githubLogin || "No name"]));
-  return rows.flatMap(({ id, userId, week, kudos }) => {
-    const from = mine.get(userId);
-    return from === undefined
-      ? []
-      : namedKudos(toClaims({ kudos }).kudos)
-          .filter((kudo) => names(kudo, { name, login: person.githubLogin, sameName: sameName > 0 }))
-          .map((kudo) => ({ submissionId: id, from, week, text: kudoSentence(kudo) }));
-  });
+  const writers = await db.user.findMany({ where: { id: { in: rows.map(({ userId }) => userId) }, status: { not: "CLOSED" } }, select: { ...WRITER, cohortMemberships: placesOf(now) } });
+  const mine = new Map(writers.filter(({ cohortMemberships }) => managesFellow(manager, cohortMemberships, now)).map((writer) => [writer.id, nameOf(writer)]));
+  // Someone who was picked from the list is that fellow, whatever anyone is called now.
+  return toThanks(rows, mine, (kudo) => (kudo.to ? kudo.to === person.publicId : names(kudo, { name, login: person.githubLogin, sameName: sameName > 0 })), person.publicId);
+}
+
+/** The kudos a fellow reads about themselves. By the profile the writer picked and never by name, because anyone can change their own name. */
+async function loadOwnThanks(db: Db, { id, publicId }: { id: string; publicId: string }, { semesterId, cohortId }: { semesterId: string; cohortId: string }): Promise<Thanks[]> {
+  if (!publicId) return [];
+  const rows = await entriesWith(db, [publicId.toLowerCase()], { semesterId, track: null, not: id });
+  const writers = await db.user.findMany({ where: { AND: [{ id: { in: rows.map(({ userId }) => userId) }, status: "ACTIVE" }, notDroppedFrom(cohortId)] }, select: WRITER });
+  return toThanks(rows, new Map(writers.map((writer) => [writer.id, nameOf(writer)])), ({ to }) => to === publicId, publicId);
 }
