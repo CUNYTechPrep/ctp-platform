@@ -189,8 +189,10 @@ it("never writes over a pick that someone hasn't seen", async () => {
   const has = (await roles("Ana"))!.sprints[0]!.holders.TPM!.member;
   expect(await pick("Ana", { member: null, seen: has })).toEqual({ ok: true });
   expect((await roles("Ana"))!.sprints[0]!.holders).toEqual({});
-  const log = await db.auditLog.findMany({ where: { actorId: { in: [ids.Ana!, ids.Bo!] }, action: { startsWith: "team.role" } }, orderBy: { createdAt: "desc" }, take: 2, select: { action: true, metadata: true } });
-  expect(log).toEqual(["team.role_cleared", "team.role_picked"].map((action) => ({ action, metadata: { teamId: owls, team: "Owls", role: "TPM", sprint: 1 } })));
+  const log = await db.auditLog.findMany({ where: { actorId: { in: [ids.Ana!, ids.Bo!] }, action: { startsWith: "team.role" } }, orderBy: { createdAt: "desc" }, take: 2, select: { action: true, metadata: true, scopes: true } });
+  const { cohortId } = await db.team.findUniqueOrThrow({ where: { id: owls }, select: { cohortId: true } });
+  // The staff of the track and of the cohort read it, and not only Admins.
+  expect(log).toEqual(["team.role_cleared", "team.role_picked"].map((action) => ({ action, metadata: { teamId: owls, team: "Owls", cohortId, term: "SPRING", track: "WEB_DEV", role: "TPM", sprint: 1 }, scopes: ["cohorts", `cohort:${cohortId}`, "track:WEB_DEV"] })));
 });
 
 it("keeps a pick once the sprint is over, and takes one that was missing", async () => {
