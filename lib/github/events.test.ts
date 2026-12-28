@@ -52,11 +52,18 @@ describe("readEvent", () => {
     expect(change("milestone", { action: "deleted", milestone })).toEqual({ is: "milestone gone", number: 3 });
   });
   it("takes that a review happened, and leaves out the words and an answer on their own", () => {
-    const review = (action: string, by: number | null, submitted_at: string | null = "2027-03-02T12:00:00Z") => readEvent("pull_request_review", { ...about, action, review: { id: 9, user: by === null ? null : { id: by }, submitted_at, body: "a harsh word" }, pull_request: { number: 20, user: { id: 5 } } });
-    expect(review("submitted", 6)).toMatchObject({ change: { is: "review", id: "9", pull: 20, reviewerId: "6" } });
+    const review = (action: string, by: number | null, submitted_at: string | null = "2027-03-02T12:00:00Z") => readEvent("pull_request_review", { ...about, action, review: { id: 9, user: by === null ? null : { id: by }, submitted_at, state: "approved", body: "a harsh word" }, pull_request: { number: 20, user: { id: 5 } } });
+    expect(review("submitted", 6)).toMatchObject({ change: { is: "review", id: "9", pull: 20, reviewerId: "6", approved: true } });
     expect(JSON.stringify(review("submitted", 6))).not.toContain("harsh");
     for (const event of [review("submitted", 5), review("submitted", null), review("submitted", 6, null), review("edited", 6)]) expect(event).toBeNull();
     expect(review("dismissed", 6)).toMatchObject({ change: { is: "review gone", id: "9" } });
+  });
+  it("takes who opened a pull request, which one it reverts, and nothing else of its text", () => {
+    const pull = (body: string | null) => readEvent("pull_request", { ...about, action: "opened", pull_request: { ...issue, user: { id: 5, login: "ana" }, body } });
+    const reverts = (body: string | null) => (pull(body) as { change: { issue: { reverts?: number | null } } }).change.issue.reverts;
+    expect(pull("Reverts Night-Owls/study-map#7\n\nA private reason")).toMatchObject({ change: { issue: { authorId: "5", reverts: 7 } } });
+    expect(JSON.stringify(pull("Reverts #7\n\nA private reason"))).not.toMatch(/private|ana/);
+    expect([reverts("Reverts #7"), reverts("Reverts other/repo#7"), reverts("It reverts #7"), reverts(null)]).toEqual([7, null, null, null]);
   });
   it("follows where the app is", () => {
     const repositories = [{ id: 1, full_name: "A/B" }];

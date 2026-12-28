@@ -39,6 +39,8 @@ export function readOwners(text) {
   return {
     rules,
     ownersOf: (file) => ruleFor(file)?.owners ?? [],
+    /** Whether other teams rely on a file, so it has an owner: the "Shared" part or the protected one. */
+    isShared: (file) => (ruleFor(file)?.owners.length ?? 0) > 0,
     /** The rule of a protected file, or null for any other. */
     protectedBy: (file) => {
       const rule = ruleFor(file);

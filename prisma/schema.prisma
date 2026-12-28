@@ -694,6 +694,10 @@ model GitHubIssue {
   notPlanned  Boolean   @default(false)
   /// The commit on main that a merged pull request became.
   mergeSha    String?
+  /// Who opened it, for a pull request. GitHub's number for them.
+  authorId    String?
+  /// The number of the pull request that this one takes back.
+  reverts     Int?
   /// By GitHub's clock, because events can come in another order.
   changedAt   DateTime
 
@@ -711,6 +715,7 @@ model GitHubReview {
   repoId      String
   pull        Int
   reviewerId  String
+  approved    Boolean  @default(false)
   submittedAt DateTime
 
   repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)

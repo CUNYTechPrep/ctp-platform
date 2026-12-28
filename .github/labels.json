@@ -29,6 +29,7 @@
     { "name": "status: needs stakeholder", "color": "d4c5f9", "description": "Waiting on the staff stakeholder" },
 
     { "name": "schema change", "color": "ff7619", "description": "Touches prisma/: follow docs/migrations.md" },
+    { "name": "shared code", "color": "ff7619", "description": "Changes a file with an owner in CODEOWNERS. The Protected code check sets it" },
     { "name": "cross-team", "color": "ff7619", "description": "Bring it to the weekly TPM sync" },
     { "name": "rotation: devops", "color": "bfdadc", "description": "For this sprint's DevOps holder" },
     { "name": "rotation: security", "color": "bfdadc", "description": "For this sprint's security holder" },

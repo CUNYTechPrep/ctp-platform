@@ -46,6 +46,12 @@ describe("CODEOWNERS", () => {
   });
 
 
+  it("knows what teams share: the shared part and the protected one", () => {
+    expect(["lib/roles.ts", "lib/auth/session.ts", "prisma/schema.prisma"].map(owners.isShared)).toEqual([true, true, true]);
+    expect(["README.md", "lib/events/record.ts"].map(owners.isShared)).toEqual([false, false]);
+    expect(readOwners("/components/ui/ @one\n# --- Protected ---\n/lib/a/ @two\n").isShared("components/ui/button.tsx")).toBe(true);
+  });
+
   it("only names what's still there", () => {
     const paths = globSync("{app,components,lib,worker}/**/*.{ts,tsx}").filter((path) => !path.includes(".test."));
     const { program, checker } = load(ts, new Map(paths.map((path) => [path, read(path)])));

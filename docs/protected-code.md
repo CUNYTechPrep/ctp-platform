@@ -2,6 +2,7 @@
 
 - Some code can show private data, spend money or let someone in. Ryan reviews every PR that changes it, starts to use it, or takes a check out.
 - A check called **Protected code** finds those PRs and says on the PR what it saw. No AI in it, only a comparison of the code before and after.
+- It also puts the label `shared code` on each PR that changes a file with an owner, for the Platform badge ([github-app.md](github-app.md#role-badges)). The label blocks nothing.
 - A red one isn't a mistake. It means one more person looks before it merges.
 
 ## What's protected

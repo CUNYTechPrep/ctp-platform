@@ -21,6 +21,9 @@ const issue = z.object({
   /** Only on a pull request. Before it's merged, the commit is one that GitHub made to try it. */
   merged_at: time.nullish(),
   merge_commit_sha: z.string().nullish(),
+  user: z.object({ id: gitHubId }).nullish(),
+  /** Only read for the number of the pull request that this one takes back. Its words go nowhere. */
+  body: z.string().nullish(),
   /** On an issue event about a pull request. */
   pull_request: z.unknown().optional(),
 });
@@ -33,7 +36,7 @@ const EVENTS = {
   issues: about.extend({ issue, milestone: milestone.nullish() }),
   pull_request: about.extend({ pull_request: issue, milestone: milestone.nullish() }),
   milestone: about.extend({ milestone }),
-  pull_request_review: about.extend({ review: z.object({ id: gitHubId, user: z.object({ id: gitHubId }).nullable(), submitted_at: time.nullish() }), pull_request: z.object({ number, user: z.object({ id: gitHubId }).nullable() }) }),
+  pull_request_review: about.extend({ review: z.object({ id: gitHubId, state: z.string().nullish(), user: z.object({ id: gitHubId }).nullable(), submitted_at: time.nullish() }), pull_request: z.object({ number, user: z.object({ id: gitHubId }).nullable() }) }),
   workflow_run: about.extend({ ...onMain.shape, workflow_run: z.object({ id: gitHubId, workflow_id: gitHubId, run_attempt: number, name: z.string().nullish(), path: z.string().nullish(), event: z.string(), head_branch: z.string().nullable(), head_sha: z.string(), conclusion: z.string().nullable(), updated_at: time }) }),
   code_scanning_alert: about.extend({ ...onMain.shape, ref: z.string().nullish(), alert }),
   dependabot_alert: about.extend({ alert }),
@@ -43,7 +46,7 @@ const EVENTS = {
 
 export type Repo = z.infer<typeof repo>;
 export type Milestone = { number: number; week: number | null; issues: number; changedAt: Date };
-export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; closedAt: Date | null; notPlanned: boolean; mergeSha?: string; changedAt: Date };
+export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; closedAt: Date | null; notPlanned: boolean; mergeSha?: string; authorId?: string; reverts?: number | null; changedAt: Date };
 export type Build = { id: string; attempt: number; workflow: string; sha: string; passed: boolean; scan: boolean; endedAt: Date };
 
 export type Alert = { kind: "code" | "dependabot"; number: number; openedAt: Date; closedAt: Date | null; changedAt: Date };
@@ -53,7 +56,7 @@ export type Change =
   | { is: "issue gone"; number: number; leaves: Milestone | null }
   | { is: "milestone"; milestone: Milestone }
   | { is: "milestone gone"; number: number }
-  | { is: "review"; id: string; pull: number; reviewerId: string; submittedAt: Date }
+  | { is: "review"; id: string; pull: number; reviewerId: string; approved: boolean; submittedAt: Date }
   | { is: "review gone"; id: string }
   | { is: "build"; build: Build }
   /** `known` when it says nothing about the main branch, so it only changes one that is kept already. */
@@ -73,7 +76,13 @@ export function weekOf(title: string): number | null {
 
 const milestoneOf = ({ number, title, open_issues, closed_issues, updated_at }: z.infer<typeof milestone>): Milestone => ({ number, week: weekOf(title), issues: open_issues + closed_issues, changedAt: updated_at });
 
-function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean, top: z.infer<typeof milestone> | null | undefined): Change {
+/** What GitHub's Revert button writes on the first line. A pull request in another repo isn't one of ours. */
+function revertOf(body: string | null | undefined, repoName: string): number | null {
+  const [, repo, pull] = /^Reverts ([\w.-]+\/[\w.-]+)?#(\d{1,9})\b/i.exec(body ?? "") ?? [];
+  return pull && (!repo || repo.toLowerCase() === repoName) ? Number(pull) : null;
+}
+
+function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean, repoName: string, top: z.infer<typeof milestone> | null | undefined): Change {
   if (action === "deleted" || action === "transferred") return { is: "issue gone", number: from.number, leaves: from.milestone && milestoneOf(from.milestone) };
   return {
     is: "issue",
@@ -87,6 +96,8 @@ function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean,
       closedAt: from.closed_at,
       notPlanned: from.closed_at !== null && ["not_planned", "duplicate"].includes(from.state_reason ?? ""),
       ...(from.merged_at && from.merge_commit_sha && { mergeSha: from.merge_commit_sha }),
+      ...(pull && from.user && { authorId: from.user.id }),
+      ...(pull && { reverts: revertOf(from.body, repoName) }),
       changedAt: from.updated_at,
     },
     milestone: from.milestone && milestoneOf(from.milestone),
@@ -117,9 +128,9 @@ export function readEvent(name: string, payload: unknown): GitHubEvent | null | 
   const inRepo = (data: z.infer<typeof about>, change: Change): GitHubEvent => ({ of: "repo", installationId: data.installation.id, repo: data.repository, change });
 
   const issues = read("issues");
-  if (issues) return issues.success ? inRepo(issues.data, issueChange(issues.data.action, issues.data.issue, issues.data.issue.pull_request !== undefined, issues.data.milestone)) : "unreadable";
+  if (issues) return issues.success ? inRepo(issues.data, issueChange(issues.data.action, issues.data.issue, issues.data.issue.pull_request !== undefined, issues.data.repository.full_name, issues.data.milestone)) : "unreadable";
   const pull = read("pull_request");
-  if (pull) return pull.success ? inRepo(pull.data, issueChange(pull.data.action, pull.data.pull_request, true, pull.data.milestone)) : "unreadable";
+  if (pull) return pull.success ? inRepo(pull.data, issueChange(pull.data.action, pull.data.pull_request, true, pull.data.repository.full_name, pull.data.milestone)) : "unreadable";
   const stone = read("milestone");
   if (stone) return stone.success ? inRepo(stone.data, stone.data.action === "deleted" ? { is: "milestone gone", number: stone.data.milestone.number } : { is: "milestone", milestone: milestoneOf(stone.data.milestone) }) : "unreadable";
   const reviewed = read("pull_request_review");
@@ -129,7 +140,7 @@ export function readEvent(name: string, payload: unknown): GitHubEvent | null | 
     if (action === "dismissed") return inRepo(reviewed.data, { is: "review gone", id: review.id });
     // Answering on your own pull request makes a review too, and that isn't one.
     if (action !== "submitted" || !review.user || !review.submitted_at || review.user.id === of.user?.id) return null;
-    return inRepo(reviewed.data, { is: "review", id: review.id, pull: of.number, reviewerId: review.user.id, submittedAt: review.submitted_at });
+    return inRepo(reviewed.data, { is: "review", id: review.id, pull: of.number, reviewerId: review.user.id, approved: review.state?.toLowerCase() === "approved", submittedAt: review.submitted_at });
   }
   const run = read("workflow_run");
   if (run) {

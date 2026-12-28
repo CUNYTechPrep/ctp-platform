@@ -134,8 +134,23 @@ it("shows how it's going only to the one with the role, and never gives one it c
   const theirs = (await page("Bo", "DEVOPS", at(11))).teams[0]!;
   expect(theirs).toMatchObject({ holder: "Ana", yours: false, progress: null });
   expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress).not.toBeNull();
-  expect((await page("Ana", "PLATFORM", at(11))).teams[0]).toMatchObject({ yours: true, progress: null, not: expect.stringContaining("can't count") });
+  expect((await page("Ana", "PLATFORM", at(11))).teams[0]).toMatchObject({ yours: true, progress: null, not: expect.stringContaining("for teams that share a repo") });
   expect(await has("Ana", "PLATFORM")).toBe(false);
+});
+
+it("gives Platform for reviews of shared code, by the labels on the pull requests", async () => {
+  await db.team.update({ where: { id: teamId }, data: { repoLabels: ["module: admin"] } });
+  const pull = (number: number, labels: string[], merged: number | null, more: object = {}) => send("pull_request", { action: "closed", pull_request: { number, title: "A change", labels: labels.map((name) => ({ name })), milestone: null, assignees: [], user: { id: PEOPLE.Bo }, closed_at: merged && at(merged).toISOString(), merged_at: merged && at(merged).toISOString(), merge_commit_sha: `merge-${number}`, updated_at: at(merged ?? 2).toISOString(), ...more } });
+  const review = (id: number, number: number, day: number) => send("pull_request_review", { action: "submitted", review: { id: REPO.id + id, state: "approved", user: { id: PEOPLE.Ana }, submitted_at: at(day, 15).toISOString() }, pull_request: { number, user: { id: PEOPLE.Bo } } });
+  await pull(20, ["shared code", "module: admin"], 9);
+  await pull(21, ["module: admin"], 9);
+  expect(await has("Ana", "PLATFORM")).toBe(false);
+  await review(1, 20, 8);
+  expect((await page("Ana", "PLATFORM", at(11))).teams[0]!.progress!.checks.map(({ is }) => is)).toEqual(["so far", "so far"]);
+  await pull(22, [], 10, { body: `Reverts ${NAME}#20` });
+  expect(await has("Ana", "PLATFORM")).toBe(false);
+  await pull(22, [], 10, { body: "Something else", updated_at: at(11).toISOString() });
+  expect(await has("Ana", "PLATFORM")).toBe(true);
 });
 
 it("shows who does what to the track's teachers and staff, and homework only to who may read it", async () => {

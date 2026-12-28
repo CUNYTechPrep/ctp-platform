@@ -18,8 +18,8 @@ one permission to write, and never share a secret between them.
 | --- | --- |
 | `github_repos` | GitHub's number for the repo, its name, and the installation |
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
-| `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed |
-| `github_reviews` | Who reviewed which pull request, and when |
+| `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it, and which one it reverts |
+| `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_builds` | Finished runs of workflows on the main branch: passed or not, and when |
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
@@ -45,11 +45,16 @@ badge when the sprint is over and all of it held.
 | TPM | Each week's milestone in the sprint is finished. Something has to be planned for it |
 | DevOps | Main is green at the end of every weekday, in New York. A red build that's fixed the same day is fine |
 | Security | A CodeQL run on main in the sprint, and no open alerts when each week's class starts |
-| Platform | Not counted yet. We need to know which folders teams share |
+| Platform | They reviewed at least one pull request that touches shared code, and every one of their team's before it merged. Nothing they approved in the sprint was reverted in it |
 
 - **A sprint** goes from the last class of the one before to its own last class
 - **Every workflow counts by its newest run** on main. Runs of pull requests, and ones that were skipped or stopped, don't
 - **Teams that share a repo:** a red build counts for the team whose label is on the pull request it came from. Security isn't counted for them yet
+- **Shared code** is any file with an owner in [`CODEOWNERS`](../.github/CODEOWNERS): the shared part and the protected one. GitHub's events don't say which files
+  changed, so the **Protected code** check puts the label `shared code` on the pull request, and the app hears about the label. Nobody sets it by hand
+- **Platform is for teams that share a repo.** Any review counts, also one that asks for changes. Their own pull requests don't. When the team has none, one of
+  another team's is enough
+- **Reverted** means that a pull request from GitHub's **Revert** button merged. The platform reads the number on its first line and keeps nothing else of the text
 - **Once for each sprint.** It's written down when someone opens a team page. A badge that staff take away doesn't come back for that sprint
 - **We can't see whether Dependabot is on.** That needs a permission to read a repo's settings. Its open alerts do count
 - A workflow counts as code scanning when its name or file has `codeql` in it
@@ -92,7 +97,7 @@ send it again.
 
 ## Ideas for the Partners and GitHub team
 
-- The Platform badge, and Security for teams that share a repo, once we know which folders are whose
+- Security for teams that share a repo, once we know which folders are whose
 - Whether Dependabot is on
 - Loading the issues from before the app, which needs a private key and a decision record
 - Moving the [TPM brief](tpm-brief.md) onto these tables

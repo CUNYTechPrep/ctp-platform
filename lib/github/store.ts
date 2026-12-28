@@ -61,8 +61,8 @@ async function keepChange(db: Db, repoId: string, change: Change) {
       await db.gitHubMilestone.deleteMany({ where: { repoId, number: change.number } });
       return;
     case "review": {
-      const { id, pull, reviewerId, submittedAt } = change;
-      await db.gitHubReview.createMany({ data: [{ id, repoId, pull, reviewerId, submittedAt }], skipDuplicates: true });
+      const { id, pull, reviewerId, approved, submittedAt } = change;
+      await db.gitHubReview.createMany({ data: [{ id, repoId, pull, reviewerId, approved, submittedAt }], skipDuplicates: true });
       return;
     }
     case "review gone":

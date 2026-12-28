@@ -33,9 +33,11 @@ const reports = pulls.map(({ number }) => {
   execFileSync("git", ["fetch", "--quiet", "--no-tags", "origin", `refs/pull/${number}/head`], { stdio: "inherit" });
   const head = execFileSync("git", ["rev-parse", "FETCH_HEAD"], { encoding: "utf8" }).trim();
   const from = git.mergeBase(main, head);
-  const findings = compare(ts, { base: git.filesAt(from), head: git.filesAt(head), changes: git.changesBetween(from, head), owners, schema });
+  const changes = git.changesBetween(from, head);
+  const findings = compare(ts, { base: git.filesAt(from), head: git.filesAt(head), changes, owners, schema });
+  const sharesCode = changes.some(({ path, from: before }) => [path, before].some((file) => file !== null && owners.isShared(file)));
   console.log(`#${number} at ${head.slice(0, 7)}: ${findings.length} findings`);
-  return { number, sha: head, count: findings.length, findings: findings.sort((one, other) => (one.kind === "file") - (other.kind === "file")).slice(0, AT_MOST).map(shorten) };
+  return { number, sha: head, sharesCode, count: findings.length, findings: findings.sort((one, other) => (one.kind === "file") - (other.kind === "file")).slice(0, AT_MOST).map(shorten) };
 });
 if (pulls.length === 0) console.log(`No open pull request into ${MAIN} at this commit.`);
 
