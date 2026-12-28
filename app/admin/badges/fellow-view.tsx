@@ -3,6 +3,7 @@ import { Eye, Lock } from "lucide-react";
 import Link from "next/link";
 
 import { AdvancementCard, More } from "@/components/advancement/card";
+import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
 import { WeekTable } from "@/components/advancement/week-table";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
@@ -18,11 +19,12 @@ import { badgesHref, fellowHref, type BadgeFilters, type BadgesPath, type EntryO
 import type { FellowToRead } from "@/lib/badges/service";
 import { entriesInWords } from "@/lib/badges/standing";
 import { semesterInWords } from "@/lib/badges/weeks";
-import { DIMENSIONS } from "@/lib/homework/entry";
+import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
 import { TRACK_LABELS } from "@/lib/permissions";
 import { NO_NAME } from "@/lib/profiles/name";
 
 import { ChangeBadges } from "./change-badges";
+import { GiveFeedback } from "./give-feedback";
 
 type Row = { id: string; week: number; children: ReactNode };
 
@@ -64,13 +66,29 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** The buttons under one part of an entry. */
+const feedbackOn = ({ submissionId, week, claims, feedback }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }) => (
+  <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} state={feedback[id]} />
+);
+
 function Entries({ entries, by, name }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string }) {
-  if (by === "week") return <NewestFirst rows={entries.map(({ submissionId, week, claims }) => ({ id: submissionId, week, children: <ClaimList claims={claims} by={name} /> }))} />;
+  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part)]))} /> }))} />;
   return (
     <>
       {DIMENSIONS.map(({ id, name: part }) => (
         <Part key={id} title={part}>
-          <Weeks rows={entries.map(({ submissionId, week, claims }) => ({ id: submissionId, week, children: <ClaimToRead claims={claims} dimension={id} by={name} /> }))} />
+          <Weeks
+            rows={entries.map((entry) => ({
+              id: entry.submissionId,
+              week: entry.week,
+              children: (
+                <div className="grid gap-2">
+                  <ClaimToRead claims={entry.claims} dimension={id} by={name} />
+                  {feedbackOn(entry, { id, name: part })}
+                </div>
+              ),
+            }))}
+          />
         </Part>
       ))}
       <Part title="Who helped them">
@@ -143,6 +161,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
 
       <AdvancementCard id="kudos" title="Kudos for helping" who={`${name}, staff and whoever wrote it`}>
         <KudosList kudos={kudos} about={name} />
+        <KudosGiven gave={fellow.gave} about={name} />
       </AdvancementCard>
 
       <AdvancementCard id="self-advocacy" title="Self-advocacy" who={`${name} and staff, once it's turned in`}>
@@ -152,6 +171,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             <FilterLinks label="Entries" options={[{ href: fellowHref(fellow.id, filters, "part", path), text: "By part", current: by === "part" }, { href: fellowHref(fellow.id, filters, "week", path), text: "By week", current: by === "week" }]} />
           )}
         </div>
+        {written.length > 0 && <p className="text-muted-foreground">Accept what counts as evidence. {name} sees a check mark there, and your notes.</p>}
         {written.length === 0 && fellow.entries && <p className="text-muted-foreground">What they turn in as self-advocacy goes here.</p>}
         {written.map(({ semesterId, name: semester, track, entries }) => (
           <section key={`${semesterId} ${track}`} aria-label={`Self-advocacy, ${semester}`} className="grid gap-4">

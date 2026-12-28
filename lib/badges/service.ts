@@ -12,6 +12,7 @@ import { NO_NAME } from "../profiles/name";
 import { loadWeeks } from "../homework/fellow";
 import { loadEntrySemesters, loadStandings, type EntrySemester, type Standings } from "./advocacy";
 import type { BadgeFilters } from "./filters";
+import { kudosBySprint, type SprintKudos } from "./evidence";
 import { countEntries } from "./standing";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
@@ -141,7 +142,7 @@ export async function listBadgeHolders(db: Db, { page: asked = 1, ...asking }: A
 }
 
 type Neighbour = { id: string; name: string } | null;
-export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; semesters: EntrySemester[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
+export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
 
 /** One fellow with their entries. Null for a closed account, and for anyone whose badges the reader can't change. */
 export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): Promise<FellowToRead | null> {
@@ -163,5 +164,7 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
     const one = at === -1 ? undefined : others[index];
     return one ? { id: one.id, name: one.name.trim() || one.githubLogin || NO_NAME } : null;
   };
-  return { ...person, weeks: toWeekCounts(homework, semesters.filter(({ semesterId }) => semesterId === place?.semesterId).flatMap(({ thanks }) => thanks), now), semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
+  const here = semesters.filter(({ semesterId }) => semesterId === place?.semesterId);
+  const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
+  return { ...person, weeks, gave: place ? kudosBySprint(place.track, weeks, here.flatMap(({ entries }) => entries), now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }

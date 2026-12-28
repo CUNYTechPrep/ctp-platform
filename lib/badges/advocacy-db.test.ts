@@ -19,6 +19,7 @@ import { publishVersion } from "../homework/publish";
 import { saveSections, sectionsSchema } from "../homework/sections";
 import type { StaffRole, TrackName } from "../permissions";
 import { loadOwnSemesters } from "./advocacy";
+import { giveFeedback } from "./feedback";
 import { listBadgeHolders, loadBadgeHolder } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -171,6 +172,35 @@ describe("a fellow's page", () => {
     expect(ana?.semesters.flatMap(({ entries, thanks }) => [entries.length, thanks.length])).toEqual([1, 2]);
     expect(await loadBadgeHolder(db, ids.Dee!, { ...asked(teacher), taught: true })).toBeNull();
     expect(await loadManager(db, ids.Helper!, now)).toBeNull();
+  });
+
+  it("has feedback on a part, for the fellow too, until they change it", async () => {
+    const part = async () => (await open("Ana"))!.semesters[0]!.entries[0]!;
+    const { submissionId, feedback: { agents } } = await part();
+    const change = { submissionId, part: "agents" as const, accepted: true, seen: { words: agents.words, at: null } };
+    const give = (more = {}, actor = "Teacher") => giveFeedback(db, { ...change, actorId: ids[actor]!, ...more }, now);
+    // Not a TA, not another fellow and not themselves. For them the entry isn't there.
+    for (const actor of ["Helper", "Bo", "Ana"]) expect(await give({}, actor)).toMatchObject({ ok: false, status: 404 });
+    // Not a draft, and not one of a track they don't teach.
+    for (const who of [{ userId: ids.Ana!, item: { week: 2 } }, { userId: ids.Dee! }]) expect(await give({ submissionId: (await db.submission.findFirstOrThrow({ where: who })).id })).toMatchObject({ ok: false, status: 404 });
+    expect(await give({ seen: { words: "other words", at: null } })).toMatchObject({ ok: false, status: 409 });
+    expect(await give({ part: "execution", seen: { words: (await part()).feedback.execution.words, at: null } })).toMatchObject({ ok: false, status: 409, message: "There's nothing written in this part." });
+
+    expect(await give({ note: "Strong" })).toEqual({ ok: true });
+    const own = async () => (await loadOwnSemesters(db, { id: ids.Ana!, publicId: "", dropped: false }, now))[0]!.entries[0]!.feedback.agents.feedback;
+    expect(await own()).toMatchObject({ accepted: true, note: "Strong", changed: false });
+    // Someone who hasn't seen it can't write over it.
+    expect(await give({ note: "Weak" })).toMatchObject({ ok: false, status: 409 });
+
+    const row = await db.submission.findUniqueOrThrow({ where: { id: submissionId } });
+    await db.submission.update({ where: { id: submissionId }, data: { claims: claims("Something else") } });
+    expect(await own()).toMatchObject({ accepted: false, changed: true });
+    await db.submission.update({ where: { id: submissionId }, data: { claims: row.claims! } });
+
+    expect(await give({ accepted: false, note: "", seen: { words: agents.words, at: (await own())!.at } })).toEqual({ ok: true });
+    expect(await own()).toBeNull();
+    const log = await db.auditLog.findMany({ where: { actorId: ids.Teacher!, action: { startsWith: "evidence." } }, orderBy: { createdAt: "asc" }, select: { action: true, targetId: true, metadata: true } });
+    expect(log).toEqual(["evidence.accepted", "evidence.taken_back"].map((action) => ({ action, targetId: ids.Ana, metadata: { part: "agents", week: 1 } })));
   });
 
   it("gives the fellow only the kudos they were picked for", async () => {

@@ -1,0 +1,84 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+
+import { FeedbackToRead } from "@/components/advancement/evidence";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { MAX_AUDIT_NOTE } from "@/lib/admin/audit-note";
+import type { PartFeedback } from "@/lib/badges/evidence";
+import type { Dimension } from "@/lib/homework/entry";
+
+/** Accepting one part of an entry as evidence, and a note about it. The fellow reads both. */
+export function GiveFeedback({ submissionId, part, about, empty, state: { words, feedback } }: { submissionId: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; state: PartFeedback }) {
+  const router = useRouter();
+  const id = useId();
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const accepted = feedback?.accepted ?? false;
+
+  async function save(change: { accepted: boolean; note: string }, done: string) {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/admin/evidence", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ submissionId, part, ...change, seen: { words, at: feedback?.at ?? null } }) });
+      if (response.ok) toast.success(done);
+      else {
+        const body = (await response.json().catch(() => null)) as { message?: string } | null;
+        toast.error("Nothing was changed", { description: body?.message ?? "Try again in a moment." });
+        // What they typed stays, and the page shows what's there now.
+        if (response.status === 409) router.refresh();
+        return;
+      }
+      setNote(null);
+      router.refresh();
+    } catch {
+      toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const has = feedback?.note ?? "";
+  return (
+    <div role="group" aria-label={`Feedback on ${about}`} className="grid gap-2">
+      <FeedbackToRead feedback={feedback} by="They read" />
+      {note === null ? (
+        <div className="flex flex-wrap gap-2">
+          {!empty && (
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void save({ accepted: !accepted, note: has }, accepted ? "It isn't accepted anymore" : "Accepted")}>
+              {accepted ? "Take back" : "Accept"}
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setNote(has)}>
+            {has ? "Change the note" : "Write a note"}
+          </Button>
+        </div>
+      ) : (
+        <form
+          className="grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save({ accepted, note }, "Saved");
+          }}
+        >
+          <Label htmlFor={id}>A note for them</Label>
+          <Textarea id={id} rows={2} autoFocus maxLength={MAX_AUDIT_NOTE} value={note} disabled={busy} aria-describedby={`${id}-about`} onChange={(event) => setNote(event.target.value)} />
+          <p id={`${id}-about`} className="text-sm text-muted-foreground">
+            They read this on their advancement page, and so does whoever else decides about their level.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={busy || note.trim() === has}>
+              Save
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setNote(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
