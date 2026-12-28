@@ -20,6 +20,7 @@ export const PROBLEMS = {
   "email.person.too_many": "email: someone, or everyone together, got as many emails from features as they can in a day",
   "events.event.not_saved": "event not recorded, because the database didn't take it",
   "events.event.refused": "event not recorded, because it isn't like the catalog says",
+  "github.event.unreadable": "github: an event wasn't in the format we know, so nothing was saved",
   "github.login.no_answer": "github: couldn't look up a login",
   "invitations.audit.not_saved": "invitations: an email was sent, but its audit row was not saved",
   "invitations.email.not_sent": "invitations: email not sent",
