@@ -12,6 +12,7 @@ import { QuestionSet, QuestionStatus, type QuestionsOnPage } from "@/components/
 import { HintPanel } from "@/components/homework/hint-panel";
 import { LogHelper } from "@/components/homework/log-helper";
 import { SaveNote } from "@/components/homework/save-note";
+import { FollowUps } from "@/components/homework/follow-ups";
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
@@ -54,6 +55,8 @@ export type AnswerProps = DraftOwner & {
   questions?: QuestionsOnPage | null;
   /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
   interview: Interview | null;
+  /** On a set of questions that isn't a quiz: where its two follow-up questions stand. */
+  followUps?: Interview | null;
   /** Null when this problem has no hint button. */
   hints: HintState | null;
   /** Whether Haiku is there, so a hint sends their work to Claude. */
@@ -119,7 +122,7 @@ function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: 
 }
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, questions = null, interview, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, questions = null, interview, followUps = null, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send, restored });
   const ready = useReady();
   const [given, setHints] = useState(firstHints);
@@ -149,7 +152,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const change = (patch: DraftPatch) => {
     draft.saver?.change(patch);
     now.current = { body: patch.body ?? now.current.body, language: patch.language ?? now.current.language, drafts: { ...now.current.drafts, ...patch.code }, answers: patch.answers ?? now.current.answers };
-    if (patch.code || patch.answers || patch.body !== undefined) {
+    if (patch.code || patch.answers || patch.replies || patch.body !== undefined) {
       edits.current += 1;
       setChanged(true);
     }
@@ -310,6 +313,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
       )}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
       {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
+      {followUps && mode !== "look" && (turnIn.turnedIn ? (
+        <FollowUps title={title} itemId={itemId} userId={userId} first={followUps} post={post} changed={changed} ready={ready} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Once you turn this in, the interviewer asks you two follow-up questions about your code. They aren&apos;t graded, and you don&apos;t have to answer them.</p>
+      ))}
       {entry && <EntryList title="Your entries from other weeks" entries={entry.before} />}
     </div>
   );

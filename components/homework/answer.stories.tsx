@@ -810,6 +810,63 @@ export const LookingWithTheInterviewer: Story = {
   },
 };
 
+const NOT_ASKED = { hints: [], sent: 0, out: null, common: null, stuck: "closed" as const, done: null, closed: false };
+const withCode = {
+  questions: [{ type: "code" as const, prompt: "Write a function that finds the longest name.", starters: { python: { functionName: "longest_name", code: SAMPLE_STARTER.python } }, params: SAMPLE_TESTS.params, tests: SAMPLE_TESTS.tests }],
+  replies: { "1": { language: "python" as const, code: { python: "def longest_name(names):\n    return max(names, key=len)" } } },
+  results: null,
+  testsFolded: false,
+};
+
+/** Interview questions that are turned in. Two follow-up questions, one after the other, and then it's over. */
+export const FollowUpQuestions: Story = {
+  parameters: { about: "Once a set of questions is turned in, two follow-up questions about the code in it. The replies are written already." },
+  args: { itemId: "follow", hints: null, questions: withCode, followUps: NOT_ASKED, toClaude: true, turnIn: { turnedIn: "Thursday, February 4 at 8:12 PM", due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false, excuse: null } },
+  beforeEach: () => {
+    localStorage.removeItem(chatKey("me", "follow"));
+    const reply = (position: number, kind: string, theirs: string, text: string, done: string) => ({ status: 200, data: { interview: { ...NOT_ASKED, done }, said: [{ position, kind, text: theirs, tier: null }, { position: position + 1, kind: "CLOSING", text, tier: null }] } });
+    post.mockResolvedValueOnce(reply(1, "DONE", "I'm done.", "What does yours do with ten thousand names?", "answer"));
+    post.mockResolvedValueOnce(reply(3, "MESSAGE", "It looks at each one once.", "And with an empty list?", "answer"));
+    post.mockResolvedValueOnce(reply(5, "MESSAGE", "It stops with an error.", "Thanks for talking it through.", "finished"));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/It isn't graded, and the platform shares nothing you say here with CTP staff/)).toBeVisible();
+    await expect(canvas.getByText(/go to Claude the way you wrote them. Your account isn't sent/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Ask me" }));
+    await expect(await canvas.findByText("What does yours do with ten thousand names?")).toBeVisible();
+    await userEvent.type(canvas.getByLabelText("Your answer to the interviewer"), "It looks at each one once.{Enter}");
+    await expect(await canvas.findByText("And with an empty list?")).toBeVisible();
+    await userEvent.type(canvas.getByLabelText("Your answer to the interviewer"), "It stops with an error.{Enter}");
+    await expect(await canvas.findByText("That's both questions.")).toBeVisible();
+    await expect(canvas.queryByLabelText("Your answer to the interviewer")).toBeNull();
+    await expect(post).toHaveBeenCalledWith("/api/homework/items/follow/chat", expect.objectContaining({ action: "done", toClaude: true }));
+  },
+};
+
+/** Before it's turned in there's only a line about them. */
+export const FollowUpsLater: Story = {
+  args: { hints: null, questions: withCode, followUps: { ...NOT_ASKED, done: "empty" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Once you turn this in, the interviewer asks you two follow-up questions/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Ask me" })).toBeNull();
+  },
+};
+
+/** With AI out, both are written and come at once. */
+export const FollowUpsWritten: Story = {
+  args: { ...FollowUpQuestions.args, itemId: "written", followUps: { ...NOT_ASKED, out: "off", common: [] } },
+  beforeEach: () => {
+    localStorage.removeItem(chatKey("me", "written"));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/The interviewer is out right now/)).toBeVisible();
+    await expect(canvas.queryByText(/go to Claude/)).toBeNull();
+  },
+};
+
 const quizQuestions = { questions: [{ type: "choice" as const, prompt: "Can two people have the same id?", options: ["Yes", "No"], several: false }], replies: {}, results: null, testsFolded: false };
 
 /** Each answer saves by itself, and the page says how many there are. */
