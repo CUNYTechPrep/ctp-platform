@@ -196,7 +196,7 @@ it("says who had a role after they left, and lets the team pick again", async ()
   const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
   await pick("Ana", { member: bo });
   await db.teamMember.update({ where: { id: bo }, data: { leftAt: now } });
-  expect((await roles("Ana"))!).toMatchObject({ people: [{ member: ana, you: true }], sprints: [{ holders: { TPM: { member: null, name: `Bo ${RUN}` } } }, {}, {}, {}] });
+  expect((await roles("Ana"))!).toMatchObject({ people: [{ member: ana, you: true }], sprints: [{ holders: { TPM: { member: null, name: `Bo ${RUN}` } } }, {}, {}, {}, {}] });
   expect(await pick("Bo", { member: ana, seen: "left" })).toMatchObject({ ok: false, status: 404 });
   expect(await pick("Ana", { member: ana, seen: "left" })).toEqual({ ok: true });
 });

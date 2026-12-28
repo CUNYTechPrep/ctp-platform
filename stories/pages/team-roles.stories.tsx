@@ -51,7 +51,7 @@ type Story = StoryObj<typeof meta>;
 export const WholeSemester: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["Sprint 1Over", "Sprint 2Now", "Sprint 3", "Sprint 4"]);
+    await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["Sprint 1Over", "Sprint 2Now", "Sprint 3", "Sprint 4", "Sprint 5"]);
     await expect(canvas.queryByRole("combobox", { name: "TPM in Sprint 1" })).toBeNull();
     await expect(canvas.getByRole("combobox", { name: "Platform in Sprint 1" })).toBeEnabled();
     await expect(canvas.getByRole("combobox", { name: "TPM in Sprint 2" })).toHaveDisplayValue("Ana Lima");
