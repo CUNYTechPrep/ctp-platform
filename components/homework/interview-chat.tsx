@@ -89,7 +89,7 @@ function Line({ line, children }: { line: ChatLine; /** What goes under the word
  * The chat with the interviewer, who starts it by giving them the problem. `beside` puts a control next to Send that can
  * fill the message box, for example a microphone.
  */
-export function InterviewChat({ looking = false, title, opening, talk, changed, ready = true, beside, drawing = null, fits = false }: { /** A TA or an instructor, who talks with it but has no work here. */ looking?: boolean; /** The problem's title, for the file they can download. */ title: string; /** The problem, as the interviewer's first turn. */ opening: ReactNode; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; /** False until the page can send anything. */ ready?: boolean; beside?: (box: MessageBox) => ReactNode; /** On a design problem: what they say is drawn goes in the drawing next to the chat. */ drawing?: ChatDrawing | null; /** It's next to the work, and stays there while that scrolls. */ fits?: boolean }) {
+export function InterviewChat({ looking = false, title, opening, talk, changed, ready = true, beside, drawing = null, fits = false, tests = false }: { /** The problem has tests, and how they went goes along. */ tests?: boolean; /** A TA or an instructor, who talks with it but has no work here. */ looking?: boolean; /** The problem's title, for the file they can download. */ title: string; /** The problem, as the interviewer's first turn. */ opening: ReactNode; talk: Talk; /** They changed their work since the last answer from the server. */ changed: boolean; /** False until the page can send anything. */ ready?: boolean; beside?: (box: MessageBox) => ReactNode; /** On a design problem: what they say is drawn goes in the drawing next to the chat. */ drawing?: ChatDrawing | null; /** It's next to the work, and stays there while that scrolls. */ fits?: boolean }) {
   const { interview, lines, kept, sending, problem, help, say } = talk;
   const { out, common, closed } = interview;
   const elsewhere = kept.ready ? interview.sent - lines.filter(({ kind, position }) => kind === "MESSAGE" && Number.isInteger(position)).length : 0;
@@ -239,7 +239,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
                     </p>
                   )}
                   <p id="message-note" className="max-w-prose text-sm text-muted-foreground">
-                    {looking ? "What you write here goes to Claude the way you wrote it. Your account isn't sent, and neither is anything you try in the answer or anything a fellow wrote." : "What you write here and your work go to Claude the way you wrote them. Your account isn't sent."}
+                    {looking ? "What you write here goes to Claude the way you wrote it. Your account isn't sent, and neither is anything you try in the answer or anything a fellow wrote." : `What you write here and your work go to Claude the way you wrote them${tests ? ", with which tests pass" : ""}. Your account isn't sent.`}
                   </p>
                   <Label htmlFor="message">{onlyDraws ? "What to draw" : "Your message"}</Label>
                   <Textarea ref={box} id="message" rows={2} value={text} maxLength={MAX_MESSAGE_CHARS} aria-describedby="message-note message-keys" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />

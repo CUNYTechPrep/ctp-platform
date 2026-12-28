@@ -3,6 +3,7 @@
 import type { ChatKind } from "../../generated/prisma/enums";
 import type { HintBlock } from "./hints";
 import type { DrawMessage } from "./kept-draw-chat";
+import type { TestRun } from "./test-run";
 import type { SeenWork } from "./work-changes";
 
 export type ChatLine = { position: number; kind: ChatKind; text: string; /** For a hint: 1 to 4. */ tier: number | null; /** What came of a message that said what to draw. Only their browser has it, with the reply it goes under. */ drawn?: DrawnHere; /** On a line of theirs: what changed in their work since the one before it, in words. */ changed?: string[]; /** Their work at that line. Only on the last one, to find the next changes. */ seen?: SeenWork };
@@ -57,4 +58,4 @@ export const WRITTEN_FEEDBACK = "I can't read it right now, so read it the way a
 export const feedbackNote = (feedback: string) => `${feedback.includes(WRITTEN_FEEDBACK) ? "No AI wrote this. These are questions to ask yourself." : "AI wrote this, and it can be wrong."} ${FEEDBACK_NOTE}`;
 
 /** What the fellow can do. */
-export type Say = { /** What changed in their work since their last line. */ changed?: string[] } & ({ action: "message"; text: string; /** Changes they were shown last and didn't put in, in words. */ notPutIn?: string[]; /** Which of their diagrams they have open, from 1. */ openDiagram?: number } | { action: "stuck" } | { action: "done" });
+export type Say = { /** What changed in their work since their last line. */ changed?: string[]; /** How the tests went for the code they have now, by their browser. */ testRun?: TestRun } & ({ action: "message"; text: string; /** Changes they were shown last and didn't put in, in words. */ notPutIn?: string[]; /** Which of their diagrams they have open, from 1. */ openDiagram?: number } | { action: "stuck" } | { action: "done" });

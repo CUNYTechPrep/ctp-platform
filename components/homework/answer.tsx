@@ -30,6 +30,7 @@ import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
+import { markCode, type TestRun } from "@/lib/homework/test-run";
 import type { WorkOnPage } from "@/lib/homework/work-changes";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
@@ -76,7 +77,7 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; work?: () => WorkOnPage }) {
+function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; work?: () => WorkOnPage; testRun?: () => TestRun | null }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const draw = useRef<ChatDrawing | null>(null);
   const talk = useInterview({ looking, ...chat, onDraw: (said, diagram) => void draw.current?.draw(said, diagram), openDiagram: desk ? () => draw.current?.sending() ?? 1 : undefined, sinceSent: (seen) => draw.current?.sinceSent(seen) ?? seen });
@@ -84,7 +85,7 @@ function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...
   useEffect(() => {
     draw.current = drawing;
   });
-  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} fits={fits} />;
+  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} fits={fits} tests={chat.testRun !== undefined} />;
 }
 
 /** The work is in a repo, so they only turn in its link. */
@@ -126,6 +127,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const edits = useRef(0);
   /** How many the interviewer has read. */
   const readUpTo = useRef(0);
+  /** How the tests went last. The interviewer only hears of it while the code is still the same. */
+  const tested = useRef<TestRun | null>(null);
   /** What's on the page now, for the interviewer to hear what changed. */
   const now = useRef<WorkOnPage>({ body, language: code?.language ?? null, drafts: code?.drafts ?? {}, answers: drawing?.answers ?? [] });
   const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
@@ -200,6 +203,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     return true;
   }
 
+  function testRun(): TestRun | null {
+    const { language, drafts } = now.current;
+    return language && tested.current?.codeMark === markCode(language, drafts[language] ?? "") ? tested.current : null;
+  }
+
   async function sendIn(): Promise<string | null> {
     if (draft.saver && !(await draft.saver.flush())) return NOT_SAVED;
     const submit = (row: Partial<Row>) => post(`${api}/submit`, { ...row, versionId, openedBy: userId, lateIsFine: turnIn.pastDue });
@@ -231,7 +239,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   /** With an interviewer, one chat does both. */
   const oneChat = canDescribe && interview !== null;
   const interviewer = interview && (
-    <InterviewBox fits={Boolean(code ?? drawing)} desk={oneChat ? { ...desk, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} work={mode === "look" ? undefined : () => now.current} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <InterviewBox fits={Boolean(code ?? drawing)} desk={oneChat ? { ...desk, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} work={mode === "look" ? undefined : () => now.current} testRun={mode === "look" || !code ? undefined : testRun} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -250,6 +258,9 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 makeRunner={makeRunner}
                 onChange={(text, language) => change({ language, code: { [language]: text } })}
                 onLanguageChange={(language) => change({ language })}
+                onTests={(run) => {
+                  tested.current = run && { versionId, ...run };
+                }}
               />
             ) : drawing ? (
               mode === "closed" ? (

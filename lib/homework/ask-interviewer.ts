@@ -44,6 +44,15 @@ const AFTER = {
 };
 const OVER = "You asked both and they answered, so the interview is over. They can still ask about the problem.";
 
+/** Only for a problem with tests, and only when it's their own work. */
+const TESTS = `<tests> has the names of the problem's tests, and which ones pass on the code they have now. They see the same next to their code. It says nothing about earlier code.
+- When some fail, ask about one of them at a time, by its name. Ask what that test checks, or what their code does with it.
+- Never say why a test fails, which line is wrong or what to change. When they ask, hand it back with one question about that test.
+- When they ask which tests fail, tell them.
+- When all of them pass, that doesn't mean the code is right, so don't say that it is. You can ask about a case that no test has.
+- When they haven't run them on this code, you can ask them to. Don't guess how it would go.
+- When a test runs out of time or stops with an error, you can say that it did. Then ask what happens there.`;
+
 /** There's a drawing beside the chat, and describe-drawing.ts draws in it. This only decides if a message has something for it. */
 const DRAWS = (what: string) => `Next to this chat is their drawing, and a tool that draws in it. The tool reads the same message, draws only what they said, and shows them the change. You decide if a message goes to it, with draw:
 - draw is true when they say that something is in their design, or tell you to add, change, connect, rename or remove something. "There's a ${what} for the photos" and "connect the two" both do.
@@ -85,6 +94,8 @@ export type InterviewQuestion = {
   notPutIn?: string[];
   /** What changed in their work since their last line, by the page. */
   changed?: string[];
+  /** How the tests went on the code they have now, one line for each. Null when the problem has none. */
+  tests?: string | null;
   /** Which of their diagrams they have open, from 1. */
   openDiagram?: number;
   /** A TA or an instructor trying it out. */
@@ -107,13 +118,14 @@ export type InterviewReply = Tokens &
     | { result: "unavailable" }
   );
 
-export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], changed = [], openDiagram = 1, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
+export function interviewMessages({ prompt, map, notes, work, lines, now, allowed, closing, answering, draws, notPutIn = [], changed = [], tests = null, openDiagram = 1, looking }: InterviewQuestion, neverSay: string[]): RouterMessage[] {
   const { facts, theirsToDecide, closingNote } = notes.interview!;
   const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
   // The same in every message, for every fellow with this problem, so it comes first.
   const fixed = [
     RULES.replace("STUCK_RULE", looking ? NO_BUTTON : TO_THE_BUTTON),
     ...(draws ? [DRAWS(draws === "tables" ? "table" : "server")] : []),
+    ...(tests === null ? [] : [TESTS]),
     `The problem:\n${prompt}`,
     ...(map ? [`Map of the app:\n${describeMap(map)}`] : []),
     `Facts:\n${list(facts.map(({ question, answer }) => `${question} ${answer}`))}`,
@@ -130,7 +142,7 @@ export function interviewMessages({ prompt, map, notes, work, lines, now, allowe
   const changes = (list: string[] = []) => (list.length > 0 ? `${theirWords("work_changed", list.join("\n"))}\n\n` : "");
   const before = lines.map(({ kind, text, changed: then }): RouterMessage => (isTheirs(kind) ? { role: "user", content: `${changes(then)}${theirWords("message", text)}` } : { role: "assistant", content: text }));
   const last = now.kind === "DONE" ? 'They pressed "I\'m done".' : theirWords("message", now.text);
-  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${changes(changed)}${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${draws && work.answers.length > 1 ? `<open_diagram>${openDiagram}</open_diagram>\n\n` : ""}${last}` }];
+  return [{ role: "system", content: system, fixed }, ...before, { role: "user", content: `${changes(changed)}${theirWords("work", describeWork(work) ?? "Nothing yet.")}\n\n${draws && notPutIn.length > 0 ? `${theirWords("not_in_drawing", notPutIn.join("\n"))}\n\n` : ""}${draws && work.answers.length > 1 ? `<open_diagram>${openDiagram}</open_diagram>\n\n` : ""}${tests === null ? "" : `<tests>\n${tests}\n</tests>\n\n`}${last}` }];
 }
 
 /** `diagrams` is how many they have to pick from, or 0 when there's nothing to pick. */
