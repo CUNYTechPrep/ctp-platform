@@ -24,7 +24,7 @@ import { loadCohort, setMember, setPartner } from "../cohorts/service";
 import { createAdapter } from "../db";
 import type { StaffRole, Who } from "../permissions";
 import type { Role } from "../roles";
-import { loadTeams, saveTeam, setTeamMember, teamRefusal, teamsOf, teamsOfPartner } from "./service";
+import { loadTeams, publicProject, saveTeam, setTeamMember, teamRefusal, teamsOf, teamsOfPartner } from "./service";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const url = process.env.DATABASE_URL;
@@ -88,6 +88,45 @@ afterAll(async () => {
   await db.cohort.deleteMany({ where: { id: { in: cohorts } } });
   await db.user.deleteMany({ where: { id: { in: made } } });
   await prisma.$disconnect();
+});
+
+describe("the public page of a project", () => {
+  const open = (name: string, visibility: "PUBLIC" | "PLATFORM" | "PRIVATE" = "PUBLIC") => db.profile.upsert({ where: { userId: ids[name]! }, update: { visibility }, create: { userId: ids[name]!, visibility } });
+  const page = () => publicProject(db, teamId, now);
+  const people = async () => (await page())!.people.map(({ name }) => name);
+
+  it("has the team, the project, and the people with a public profile", async () => {
+    await team({ id: teamId, projectUrl: "https://owls.example", repoUrl: "https://github.com/example-owls/map" });
+    for (const name of ["ana", "ben"]) await member(name);
+    const { publicId } = await open("ana");
+    await open("ben", "PLATFORM");
+    expect(await page()).toEqual({ name: "Owls", project: "A map", projectUrl: "https://owls.example", repoUrl: "https://github.com/example-owls/map", people: [{ name: `ana ${RUN}`, profile: `/people/${publicId}`, image: null }] });
+    await open("ben", "PRIVATE");
+    expect(await people()).toEqual([`ana ${RUN}`]);
+    await open("ana", "PRIVATE");
+    expect(await people()).toEqual([]);
+  });
+
+  it("leaves out whoever left the team, was dropped, or has no account in use", async () => {
+    for (const name of ["ana", "ben"]) { await member(name); await open(name); }
+    expect(await people()).toHaveLength(2);
+    await member("ben", false);
+    expect(await people()).toEqual([`ana ${RUN}`]);
+    await db.user.update({ where: { id: ids.ana! }, data: { status: "CLOSED" } });
+    expect(await people()).toEqual([]);
+    await db.user.update({ where: { id: ids.ana! }, data: { status: "ACTIVE" } });
+    await db.cohortMembership.updateMany({ where: { userId: ids.ana!, cohortId }, data: { droppedAt: now } });
+    expect(await people()).toEqual([]);
+    // Also when they have another role, which keeps their profile open.
+    await db.user.update({ where: { id: ids.ana! }, data: { role: "ALUMNI" } });
+    expect(await people()).toEqual([]);
+  });
+
+  it("isn't there for a team without a project, or no team", async () => {
+    await team({ id: teamId, project: "" });
+    expect(await page()).toBeNull();
+    expect(await publicProject(db, "nothing", now)).toBeNull();
+  });
 });
 
 describe("a team", () => {

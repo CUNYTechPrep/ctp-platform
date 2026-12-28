@@ -111,6 +111,12 @@ export const PAGES = {
       },
     ],
   },
+  "/projects/[id]": {
+    variants: [
+      { name: "a team's project", path: "/projects/seed-night-owls", matrix: ALL_COMBOS, expect: everyone(page()) },
+      { name: "no such project", path: "/projects/gate-nobody", expect: everyone(status(404)) },
+    ],
+  },
   "/people/[id]/private": {
     // Staff see a fellow's AI help here, and the seeded staff account is also an instructor.
     variants: [
