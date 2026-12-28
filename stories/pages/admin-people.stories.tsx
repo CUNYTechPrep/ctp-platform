@@ -198,7 +198,7 @@ export const TakesSomeoneOffStaff: Story = {
   },
 };
 
-/** They stay a TA, so their keys go on working as they are. */
+/** They stay a TA, so their keys go on working, for the models that everyone has. */
 export const TakesATaOffStaff: Story = {
   args: { list: { total: 1, page: 1, pageSize: 50, rows: [row("ines", "Ines Duarte", ["STAFF", "TA"], "ACTIVE", 2)] } },
   beforeEach: staysTa.install,
@@ -209,6 +209,7 @@ export const TakesATaOffStaff: Story = {
     await expect(await dialog.findByRole("heading", { name: "Take Ines Duarte off staff?" })).toBeVisible();
     await expect(dialog.getByText("No router key.")).toBeVisible();
     await expect(dialog.getByText(/^2 router keys of their own, with the limits they have now\./)).toHaveTextContent("separate limits");
+    await expect(dialog.getByText(/stop working for every model except Claude Code, Text, and Summaries/)).toBeVisible();
   },
 };
 

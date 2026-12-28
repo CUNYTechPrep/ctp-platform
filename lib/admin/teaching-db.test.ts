@@ -5,6 +5,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { CodeUse } from "../ai/code-use";
 import { PrismaClient } from "../../generated/prisma-node/client";
 import { applySignInGrant } from "../auth/hooks";
 import type { Db } from "../auth/store";
@@ -227,13 +228,27 @@ it("leaves an instructor their sections and their own keys when they leave staff
   const { id: sectionId } = await db.section.findFirstOrThrow({ where: { ...inSemester(NOW), slug: "friday" } });
   await db.sectionMember.create({ data: { sectionId, githubLogin: login("both"), userId: ids.both!, role: "INSTRUCTOR" } });
   await db.routerKey.create({ data: { routerId: `${RUN}-both`, kind: "CODE", userId: ids.both! } });
-  const router = vi.fn<typeof fetch>();
-  const takeOff = (seen: string | null) => takeOffStaff(db, { router: { url: "https://router.example/admin/keys", token: "made-up-token" }, now: new Date() }, { actorId: ids.admin!, userId: ids.both!, from: ["STAFF", "INSTRUCTOR"], to: ["INSTRUCTOR"], seen }, router);
+  // A made-up router, whose list says what the key works for.
+  let can = ["code", "generate", "speak"];
+  let answers = false;
+  const router = vi.fn<typeof fetch>(async (_, init) => {
+    if (!answers) return new Response("{}", { status: 404 });
+    can = (JSON.parse(String(init?.body)) as { scopes: string[] }).scopes;
+    return Response.json({ id: `${RUN}-both`, scopes: can });
+  });
+  const readUse = async (): Promise<CodeUse> => ({ state: "ok", listed: [`${RUN}-both`], keys: [{ id: `${RUN}-both`, name: "Laptop", used: 0, limit: 5, can }], models: [] });
+  const admin = { url: "https://router.example/admin/keys", token: "made-up-token" };
+  const takeOff = (seen: string | null) => takeOffStaff(db, { router: admin, scopes: admin, readUse, now: new Date() }, { actorId: ids.admin!, userId: ids.both!, from: ["STAFF", "INSTRUCTOR"], to: ["INSTRUCTOR"], seen }, router);
   const asked = await takeOff(null);
   if (!asked.ok || asked.saved) throw new Error("nothing was asked");
   expect(asked.leaves).toMatchObject({ sections: [], keys: 0, stays: { sections: [expect.stringContaining("Friday")], keys: 1 } });
+  // The key works for more than they may use afterwards, so without the router they stay on staff.
+  expect(await takeOff(asked.seen)).toMatchObject({ ok: false, message: expect.stringContaining("They're still on staff.") });
+  expect([await rolesNow("both"), can]).toEqual([["STAFF", "INSTRUCTOR"], ["code", "generate", "speak"]]);
+  answers = true;
   expect(await takeOff(asked.seen)).toMatchObject({ ok: true, saved: true });
-  expect(router).not.toHaveBeenCalled();
+  expect(can).toEqual(["code", "generate"]);
+  expect(router.mock.calls.map(([address]) => String(address)).every((address) => address.endsWith(`/${RUN}-both/scopes`))).toBe(true);
   expect([await rolesNow("both"), await db.sectionMember.count({ where: { userId: ids.both! } }), await db.staffAccess.count({ where: { userId: ids.both! } })]).toEqual([["INSTRUCTOR"], 1, 0]);
   expect((await manager("both")).teaches).toHaveLength(1);
 });

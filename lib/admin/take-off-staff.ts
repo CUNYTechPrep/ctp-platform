@@ -10,7 +10,11 @@ import { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
+import type { CodeUse } from "../ai/code-use";
 import type { Router } from "../ai/create-router-key";
+import { AFTER_STAFF } from "../ai/end-staff-models";
+import { takeThen } from "../ai/model-grants";
+import { MODELS } from "../ai/models";
 import { endOwners } from "../ai/owner-rows";
 import { forGitHubAccount, gitHubIdsOf, type Db } from "../auth/store";
 import { statusWhere } from "../invitations/status";
@@ -96,7 +100,10 @@ async function look(db: Db | Prisma.TransactionClient, { actorId, userId, from, 
   return { ok: true, leaves, githubLogin: user.githubLogin, seen: createHash("sha256").update(JSON.stringify({ leaves, to })).digest("hex") };
 }
 
-export async function takeOffStaff(db: Db, { router, now }: { router: Router | null; now: Date }, { seen, note, ...asked }: Asked & { seen: string | null; note?: string }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
+/** `router` turns keys off. `scopes` takes models off a key, for someone who keeps theirs because they still teach. `readUse` has to ask the router now. */
+export type TakeOffRouters = { router: Router | null; scopes: Router | null; readUse: () => Promise<CodeUse>; now: Date };
+
+export async function takeOffStaff(db: Db, { router, scopes, readUse, now }: TakeOffRouters, { seen, note, ...asked }: Asked & { seen: string | null; note?: string }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
   const { actorId, userId, from, to } = asked;
   const first = await look(db, asked, now);
   if (!first.ok || seen === null) return first.ok ? { ok: true, saved: false, leaves: first.leaves, seen: first.seen } : first;
@@ -107,11 +114,14 @@ export async function takeOffStaff(db: Db, { router, now }: { router: Router | n
   const keys = staysOn ? { ok: true as const, off: [] } : await turnKeysOff(db, router, { actorId, userId, still: STILL }, fetcher);
   if (!keys.ok) return keys;
 
-  return db.$transaction(
+  /** With `still` their keys lost some models before this, and it says whether that still holds. */
+  const save = (still?: (tx: Prisma.TransactionClient) => Promise<string | null>) => db.$transaction(
     async (tx): Promise<TakeOffResult> => {
       // Before the locks on staff access and the accounts, as when an account is removed. So no key is linked meanwhile.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
       await lockFor(tx, ["staff.manage"], actorId, [userId]);
+      const not = still ? await still(tx) : null;
+      if (not) return refused(409, `${not} ${STILL}`);
       const last = await look(tx, asked, now);
       if (!last.ok) return stopped(last.status, last.message, STILL, keys.off);
       if (last.seen !== seen || (!staysOn && (await keysOf(tx, userId)).some((routerId) => !keys.off.includes(routerId)))) return stopped(409, CHANGED, STILL, keys.off);
@@ -129,4 +139,10 @@ export async function takeOffStaff(db: Db, { router, now }: { router: Router | n
     },
     { timeout: 20_000 },
   );
+  if (!staysOn) return save();
+  // Staff have every model, so a key they keep could go on with more than they may use afterwards.
+  const take = MODELS.filter((name) => !AFTER_STAFF.includes(name));
+  const result = await takeThen(db, { router: scopes, readUse }, { actorId, owner: { userId }, take, note, now }, save, fetcher);
+  if (!result.ok) return refused(503, `${result.message} ${STILL}`);
+  return result.saved.ok || result.done === 0 ? result.saved : { ...result.saved, message: `${result.saved.message} Their keys lost some models already.` };
 }
