@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, ChartColumn, GraduationCap, Mail, ReceiptText, ScrollText, UserCog, Users, Wallet } from "lucide-react";
+import { Activity, Award, ChartColumn, GraduationCap, Mail, ReceiptText, ScrollText, UserCog, Users, Wallet } from "lucide-react";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,13 @@ const SECTIONS = [
     title: "Billing",
     body: "What Workers AI and the calls to Anthropic cost this month.",
     icon: ReceiptText,
+  },
+  {
+    href: "/admin/platform",
+    needs: ["platform.view"],
+    title: "Platform",
+    body: "What's failing, what's slow and what's being used, for the whole platform and for each feature.",
+    icon: Activity,
   },
   {
     href: "/admin/tracks/web-dev",

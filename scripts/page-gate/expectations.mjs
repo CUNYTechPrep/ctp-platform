@@ -278,6 +278,18 @@ export const PAGES = {
     ],
   },
   "/admin/tokens/homework": { variants: [{ name: "homework AI", path: "/admin/tokens/homework", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/platform": {
+    variants: [
+      { name: "platform", path: "/admin/platform", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "30 days", path: "/admin/platform?days=30", expect: STAFF_ONLY },
+    ],
+  },
+  "/admin/platform/[feature]": {
+    variants: [
+      { name: "a feature's view", path: "/admin/platform/profiles", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a feature that isn't there", path: "/admin/platform/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
+    ],
+  },
   "/admin/audit": {
     variants: [
       { name: "audit log", path: "/admin/audit", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },

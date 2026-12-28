@@ -1,0 +1,36 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { MenuFrame } from "@/components/ctp/menu-frame";
+import { FilterLinks } from "@/components/homework/filter-links";
+import { Button } from "@/components/ui/button";
+import { DASHBOARD_DAYS, type DashboardDays } from "@/lib/platform/days";
+
+export const PLATFORM = "/admin/platform";
+export type ViewLink = { slug: string; name: string };
+const withDays = (url: string, days: DashboardDays) => (days === DASHBOARD_DAYS[0] ? url : `${url}?days=${days}`);
+
+/** The general page or a feature's view, with the menu of the others. */
+export function PlatformFrame({ views, slug, title, description, days, children }: { /** The features with a view. */ views: readonly ViewLink[]; /** Null is the general page. */ slug: string | null; title: string; description?: string; days: DashboardDays; children: ReactNode }) {
+  const url = (of: string | null) => (of === null ? PLATFORM : `${PLATFORM}/${of}`);
+  return (
+    <MenuFrame
+      label="Platform"
+      folded="All platform pages"
+      pages={[{ slug: null, name: "General" }, ...views].map((view) => ({ url: withDays(url(view.slug), days), title: view.name }))}
+      current={withDays(url(slug), days)}
+      title={title}
+      description={description}
+      actions={
+        <Button asChild variant="outline">
+          <Link href="/admin">Back to admin</Link>
+        </Button>
+      }
+    >
+      <div className="grid min-w-0 gap-8">
+        <FilterLinks label="Last" options={DASHBOARD_DAYS.map((each) => ({ href: withDays(url(slug), each), text: `${each} days`, current: each === days }))} />
+        {children}
+      </div>
+    </MenuFrame>
+  );
+}

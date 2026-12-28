@@ -1,0 +1,41 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+import { SampleBadge, WHY_NOT } from "@/components/ctp/dashboard-card";
+import { requirePermission, withViewer } from "@/lib/auth/session";
+import { readRuntimeEnv } from "@/lib/env";
+import { toDashboardDays } from "@/lib/platform/days";
+import { FEATURES } from "@/lib/platform/features";
+import { openSources } from "@/lib/platform/read";
+import { loadView } from "@/lib/platform/run";
+
+import { PlatformFrame } from "../platform-frame";
+
+export const metadata: Metadata = { title: "Platform | Admin | CTP Engineering Platform" };
+
+export const dynamic = "force-dynamic";
+
+// The view of one feature, from its file in dashboards/.
+export default async function FeaturePage({ params, searchParams }: { params: Promise<{ feature: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { feature: slug } = await params;
+  await requirePermission(`/admin/platform/${slug}`, "platform.view");
+  const views = FEATURES.filter(({ view }) => view);
+  const feature = views.find((each) => each.slug === slug);
+  if (!feature?.view) notFound();
+  const { view } = feature;
+  const days = toDashboardDays([(await searchParams).days].flat()[0]);
+  const env = await readRuntimeEnv();
+  const result = await withViewer((_session, db) => loadView(openSources(db, env, days, new Date()), view));
+  return (
+    <PlatformFrame views={views} slug={slug} title={feature.name} days={days}>
+      {result.state === "ok" ? (
+        <>
+          {result.sample && <p><SampleBadge /> Some of the numbers here are made up.</p>}
+          {result.value}
+        </>
+      ) : (
+        <p className="text-muted-foreground">{WHY_NOT[result.state]}</p>
+      )}
+    </PlatformFrame>
+  );
+}
