@@ -43,6 +43,8 @@ const PREBUNDLE = [
   "@lezer/highlight",
   "@xyflow/react",
   "react-markdown",
+  "remark-gfm",
+  "github-slugger",
   "@radix-ui/react-avatar",
   "@radix-ui/react-checkbox",
   "@radix-ui/react-dialog",
