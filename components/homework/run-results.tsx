@@ -77,11 +77,12 @@ export type RunResultsProps = {
   language: RunnerLanguage;
   /** From Week 3 the tests start folded, because they answer things a fellow should ask first. */
   testsFolded?: boolean;
+  label?: string;
   className?: string;
 };
 
 /** What came back from Run or Run tests. Everything the code printed is shown as plain text. */
-export function RunResults({ view, tests, language, testsFolded = false, className }: RunResultsProps) {
+export function RunResults({ view, tests, language, testsFolded = false, label = "Results", className }: RunResultsProps) {
   const cases = tests?.tests ?? [];
   const hasOutput = view !== null && view.output.length > 0;
   // Tests that never got a turn, because one before them ran out of time or the code itself failed.
@@ -96,7 +97,7 @@ export function RunResults({ view, tests, language, testsFolded = false, classNa
   };
 
   return (
-    <section aria-label="Results" className={cn("grid min-w-0 gap-4 rounded-lg border bg-card p-4", className)}>
+    <section aria-label={label} className={cn("grid min-w-0 gap-4 rounded-lg border bg-card p-4", className)}>
       <p role="status" className="text-sm font-medium">
         {summarize(view, cases.length, language)}
       </p>

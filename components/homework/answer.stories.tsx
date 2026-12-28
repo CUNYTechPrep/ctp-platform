@@ -809,3 +809,28 @@ export const LookingWithTheInterviewer: Story = {
     await expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled();
   },
 };
+
+const quizQuestions = { questions: [{ type: "choice" as const, prompt: "Can two people have the same id?", options: ["Yes", "No"], several: false }], replies: {}, results: null, testsFolded: false };
+
+/** Each answer saves by itself, and the page says how many there are. */
+export const AQuiz: Story = {
+  args: { questions: quizQuestions, turnIn: { turnedIn: null, due: null, pastDue: false, tick: false, excuse: null, quiz: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("0 of 1 answered.")).toBeVisible();
+    await userEvent.click(canvas.getByLabelText("No"));
+    await expect(canvas.getByText("All of them have an answer.")).toBeVisible();
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ replies: { "1": { picked: [1] } } })), { timeout: 5_000 });
+  },
+};
+
+/** The right answers wait for a click, because a TA may be sharing their screen. */
+export const AQuizForATa: Story = {
+  args: { mode: "look", questions: { ...quizQuestions, staffKey: [{ right: [1], solution: null, why: "An id is for one person." }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText("Right answer")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Show the right answers" }));
+    await expect(canvas.getByText("Right answer")).toBeVisible();
+  },
+};

@@ -19,6 +19,7 @@ import { canStillChange, loadHelpers, loadProblem, progressOf } from "@/lib/home
 import { nextHint } from "@/lib/homework/hints";
 import { loadInterview } from "@/lib/homework/interviewer";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
+import { loadKey } from "@/lib/homework/question-keys";
 import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
 
@@ -34,7 +35,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, helpers, interview, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
+  const { problem, staffKey, helpers, interview, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
@@ -43,22 +44,28 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
     const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place, userId) : [];
     const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
-    return { problem, helpers, interview, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
+    const staffKey = canWork || !problem.questions ? null : await loadKey(db, viewer, problem.versionId);
+    return { problem, staffKey, helpers, interview, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
   const now = new Date();
-  const mode = !canWork ? "look" : canStillChange(work?.status ?? null, due, now) ? "work" : "closed";
+  const missed = problem.quizOver && !work;
+  const mode = !canWork ? "look" : problem.quizOver ? "closed" : canStillChange(work?.status ?? null, due, now) ? "work" : "closed";
   const text = (
     <div className="grid min-w-0 content-start gap-6">
       <ProblemText>{problem.prompt}</ProblemText>
       {problem.appMap && <AppMap map={problem.appMap} />}
-      {solution && <SolutionBox {...solution} />}
+      {solution && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
     </div>
   );
   const drawn = ownType(problem.diagrams);
   const besideAnswer = code !== null || problem.diagrams !== "NONE" || interview !== null;
-  const answer = (
+  const answer = missed ? (
+    <Alert>
+      <AlertDescription>This quiz is closed, and you have no answers in it. If you missed that class, talk to your TA.</AlertDescription>
+    </Alert>
+  ) : (
     <LatestAnswer
       // Nothing typed here stays on the page when someone else signs in.
       key={`${userId} ${problem.itemId}`}
@@ -73,6 +80,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       body={work?.body ?? ""}
       maxLength={MAX_ANSWER_CHARS}
       repo={problem.kind === "REPO"}
+      questions={problem.questions && { questions: problem.questions, replies: work?.replies ?? {}, results: problem.results, testsFolded: false, staffKey }}
       entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries, helpers } : null}
       interview={interview}
       hints={hints}
@@ -83,6 +91,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         pastDue: due !== null && now >= due,
         tick: problem.kind === "TICK",
         excuse: problem.excuse,
+        quiz: problem.quiz,
       }}
       beside={besideAnswer ? text : undefined}
       code={code && { drafts: { ...code.starters, ...work?.drafts }, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}
@@ -96,7 +105,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       </Link>
       <PageHeader
         title={problem.title}
-        description={due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
+        description={problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
         actions={canWork ? <ProgressBadge progress={progressOf({ submission: work, excuse: problem.excuse, due, now })} /> : undefined}
       />
       {!canWork && (

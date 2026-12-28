@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
 import { DesignAnswerView } from "@/components/homework/design-answers";
 import { ClaimList } from "@/components/homework/entry-box";
+import { QuestionSet } from "@/components/homework/question-set";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { newSaveName, type DraftPatch } from "@/lib/homework/draft-saver";
@@ -18,7 +19,7 @@ export type KeptAnswerProps = AnswerProps & { /** The name of the last save on t
 /** "put-back" is in the boxes and saving. "choose" waits for them, because the work changed somewhere else too. "too-late" can only be read. There can be a copy from more than one tab, the newest first. */
 type Found = { is: "put-back"; copy: Copy } | { is: "choose" | "too-late"; copies: Copy[] };
 
-const kindOf = ({ code, drawing, entry }: AnswerProps) => (code ? "code" : drawing ? "drawing" : entry ? "entry" : "text");
+const kindOf = ({ code, drawing, entry, questions }: AnswerProps) => (questions ? "questions" : code ? "code" : drawing ? "drawing" : entry ? "entry" : "text");
 
 function look(props: KeptAnswerProps): Found | null {
   if (props.mode === "look" || props.turnIn.tick) return null;
@@ -43,10 +44,11 @@ function look(props: KeptAnswerProps): Found | null {
   }
 }
 
-function withWork(props: AnswerProps, { language, code, body, claims, answers }: DraftPatch): AnswerProps {
+function withWork(props: AnswerProps, { language, code, body, claims, answers, replies }: DraftPatch): AnswerProps {
   return {
     ...props,
     body: body ?? props.body,
+    questions: props.questions && { ...props.questions, replies: { ...props.questions.replies, ...replies } },
     code: props.code && { ...props.code, language: language ?? props.code.language, drafts: { ...props.code.drafts, ...code } },
     drawing: props.drawing && { ...props.drawing, answers: answers ?? props.drawing.answers },
     entry: props.entry && { ...props.entry, claims: claims ?? props.entry.claims },
@@ -54,12 +56,14 @@ function withWork(props: AnswerProps, { language, code, body, claims, answers }:
 }
 
 /** One of them, to read. `languages` are the ones that any of them has code in. */
-function ToRead({ title, open = false, languages, answer: { code, drawing, entry, body } }: { title: string; open?: boolean; languages: RunnerLanguage[]; answer: AnswerProps }) {
+function ToRead({ title, open = false, languages, answer: { code, drawing, entry, body, questions } }: { title: string; open?: boolean; languages: RunnerLanguage[]; answer: AnswerProps }) {
   return (
     <details className="rounded-lg border border-border bg-card p-4" open={open}>
       <summary className="cursor-pointer font-medium">{title}</summary>
       <div className="mt-3">
-        {code ? (
+        {questions ? (
+          <QuestionSet questions={questions.questions} replies={questions.replies} answerKey={null} readOnly />
+        ) : code ? (
           <div className="grid gap-3">
             {languages.map((language) => (
               <div key={language} className="grid min-w-0 gap-1">
