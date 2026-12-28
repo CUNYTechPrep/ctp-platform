@@ -2,7 +2,7 @@
 // may do, and this says to whom: a fellow belongs to the staff of their track.
 
 import type { Prisma } from "../../generated/prisma/client";
-import { forGitHubAccount, type Db } from "../auth/store";
+import { forGitHubAccount, type Db, type Tx } from "../auth/store";
 import { goingOn } from "../going-on";
 import { looksAfter } from "../semesters";
 import { can, canHandleKeysOf, fellowsOf, keysFor, staffOf, STAFF_ACCESS, storedAccess, type Permission, type TrackName, type Who } from "../permissions";
@@ -10,7 +10,7 @@ import { ROLES, rolesOf, type Role } from "../roles";
 import { isTeachingRole, TEACHING_ROLES } from "../teaching";
 import { PLACE_TRACKS, trackGroups, type PlaceTracks } from "../semesters";
 
-type Reads = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 
 export const OTHER_TRACK = "Only the staff of this fellow's track can do this.";
 export const OTHER_TEAM = "Only the staff of this team's track can do this.";

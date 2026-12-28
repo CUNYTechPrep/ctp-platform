@@ -5,10 +5,8 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { Role } from "../../generated/prisma-node/enums";
-import { createAdapter } from "../db";
-import type { Db } from "../auth/store";
 import { ensureProfile, findProfile, isPublicId, listDirectory, saveProfile } from "./service";
 import { profileSchema, type ProfileInput } from "./validation";
 import { type Viewer } from "./visibility";
@@ -18,8 +16,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the profile int
 
 const RUN = randomUUID().slice(0, 8);
 const DOMAIN = "ctp-test.example";
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 
 const email = (name: string) => `${name}-${RUN}@${DOMAIN}`;
 const named = (label: string) => `Profile ${label} ${RUN}`;

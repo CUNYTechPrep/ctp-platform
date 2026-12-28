@@ -8,10 +8,9 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { listPeople } from "../admin/people";
 import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import type { Permission, StaffRole, TrackName, Who } from "../permissions";
 import type { Role } from "../roles";
 import type { CodeUse } from "./code-use";
@@ -23,8 +22,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the token page tests (see .env)");
 
 const RUN = randomUUID().slice(0, 8);
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 /** Mo is in both tracks, and No in none. `colleague` is on staff. The last key is nobody's. */
 const PEOPLE: Record<string, { role: Role; tracks: (TrackName | null)[] }> = {
   wendy: { role: "FELLOW", tracks: ["WEB_DEV"] },

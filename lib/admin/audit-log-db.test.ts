@@ -6,9 +6,7 @@ import { randomUUID } from "node:crypto";
 import { globSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import type { StaffRole, Who } from "../permissions";
 import { AUDIT_PAGE_SIZE, loadAuditLog, toAuditFilters } from "./audit-log";
 import { writeAudit, writeAudits, type AuditWrite } from "./write-audit";
@@ -19,8 +17,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the audit log t
 
 const RUN = randomUUID().slice(0, 8);
 const KEY = `key-${RUN}`;
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 const ids: Record<string, string> = {};
 // Far ahead, so these are on days of their own.
 const staff = (...staffRoles: StaffRole[]): Who => ({ roles: ["STAFF"], staffRoles, extraPermissions: [] });

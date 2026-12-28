@@ -5,9 +5,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 import type { TermName } from "../semesters";
 import { canPublish, canReadSubmission, loadHomeworkViewer, newestPlaces, reviewSections } from "./access";
@@ -17,8 +15,8 @@ import { saveSections, sectionsSchema } from "./sections";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(url);
+const db = prisma;
 
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `year-${RUN}`;

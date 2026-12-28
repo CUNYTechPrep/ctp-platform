@@ -26,6 +26,7 @@
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
+import { PROTECTED_FIELDS } from "../generated/protected-fields";
 
 export type AdapterKind = "neon" | "pg";
 
@@ -54,10 +55,19 @@ export function createAdapter(databaseUrl: string, { max }: { max?: number } = {
 /** The Worker has a client for every request, so this times the people on the site is what Postgres has to take. */
 export const CONNECTIONS_PER_REQUEST = 1;
 
-/** Builds a Worker-runtime Prisma client on the adapter for this URL. Callers own its lifetime (see withDb). */
-export function createPrismaClient(databaseUrl: string): PrismaClient {
-  return new PrismaClient({ adapter: createAdapter(databaseUrl, { max: CONNECTIONS_PER_REQUEST }) });
+/**
+ * Builds a Worker-runtime Prisma client on the adapter for this URL. Callers own its lifetime (see withDb).
+ * What a query gives back never has the fields marked `@protected` in the schema, like an email, unless it names
+ * them: `select: { email: true }` or `omit: { email: false }`. Raw SQL is the one way that doesn't know about it.
+ */
+export function createPrismaClient(databaseUrl: string) {
+  return new PrismaClient({ adapter: createAdapter(databaseUrl, { max: CONNECTIONS_PER_REQUEST }), omit: PROTECTED_FIELDS });
 }
+
+/** The client that everything gets. Its types leave out the same fields. */
+export type Db = ReturnType<typeof createPrismaClient>;
+/** The same inside `db.$transaction(async (tx) => ...)`. Use this one and not Prisma.TransactionClient, which still has every field. */
+export type Tx = Omit<Db, "$connect" | "$disconnect" | "$on" | "$use" | "$extends" | "$transaction">;
 
 /** Returns DATABASE_URL from the Worker env when running in workerd, else from process.env. */
 export async function resolveDatabaseUrl(): Promise<string> {
@@ -84,7 +94,7 @@ export async function resolveDatabaseUrl(): Promise<string> {
  * Runs fn with a client for this call only, then disconnects it. This is the
  * supported way to use the database from server code.
  */
-export async function withDb<T>(fn: (db: PrismaClient) => Promise<T>): Promise<T> {
+export async function withDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {
   const db = createPrismaClient(await resolveDatabaseUrl());
   try {
     return await fn(db);
