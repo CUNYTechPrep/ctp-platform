@@ -29,7 +29,7 @@ DEV_OUTBOX=1
 # Local work doesn't need it: pnpm db:seed loads the examples.
 HOMEWORK_IMPORT_TOKEN=
 
-# CTP's read-only GitHub app (docs/github-app.md). GitHub signs what it sends with this. Off when empty. The seed has made-up issues.
+# CTP's read-only GitHub app (docs/github-app.md). GitHub signs what it sends with this. Off when empty. The seed has sample issues.
 GITHUB_APP_WEBHOOK_SECRET=
 
 # Haiku for homework hints and the interviewer, through CTP's classroom router (docs/ai.md). Off when one is empty: fellows get what an instructor wrote.
