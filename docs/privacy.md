@@ -51,7 +51,7 @@ up to 30 days.
 - **Kudos reach the fellow who helped,** with the name of whoever wrote them, once the entry is turned in. Only when the writer picked that fellow from the list, under a
   line that says so. A name they typed, and kudos from before the page said this, stay with the staff, the TAs and the instructors
   ([homework.md](homework.md#the-advancement-page), [self-advocacy](../content/docs/self-advocacy.mdx#who-helped-you))
-- **Feedback on a weekly entry** is for the fellow, the instructors and the staff of their track. It doesn't say who wrote it. The audit log does, without the note
+- **Feedback on a weekly entry** is for the fellow, the TAs of their section, the instructors and the staff of their track. It doesn't say who wrote it. The audit log does, without the note
   ([homework.md](homework.md#the-advancement-page))
 - **Why someone asked to be excused** is for them, their own TA and their instructors. It never goes to Claude, a log, an export or an
   analytics view, and it's deleted when the work is turned in ([homework.md](homework.md#the-pages),
