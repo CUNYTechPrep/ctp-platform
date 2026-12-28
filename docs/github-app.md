@@ -47,6 +47,7 @@ badge when the sprint is over and all of it held.
 | Security | A CodeQL run on main in the sprint, and no open alerts when each week's class starts |
 | Platform | They reviewed at least one pull request that touches shared code, and every one of their team's before it merged. Nothing they approved in the sprint was reverted in it |
 
+- **The pick has to be from before the sprint's last class.** An empty role can still be filled after it, and that earns nothing (`team_roles.pickedAt`)
 - **A sprint** goes from the last class of the one before to its own last class
 - **Every workflow counts by its newest run** on main. Runs of pull requests, and ones that were skipped or stopped, don't
 - **Teams that share a repo:** a red build counts for the team whose label is on the pull request it came from. Security isn't counted for them yet
