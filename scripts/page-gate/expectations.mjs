@@ -577,6 +577,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    route: "/api/admin/evidence",
+    method: "POST",
+    path: "/api/admin/evidence",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/router-keys",
     method: "POST",
     path: "/api/admin/router-keys",
@@ -721,6 +727,12 @@ export const APIS = [
     route: "/api/homework/submissions/[id]/share",
     method: "POST",
     path: "/api/homework/submissions/gate-nothing/share",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/homework/submissions/[id]/feedback",
+    method: "POST",
+    path: "/api/homework/submissions/gate-nothing/feedback",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {

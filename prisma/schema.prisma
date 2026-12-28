@@ -1376,11 +1376,31 @@ model Submission {
   designAnswers DesignAnswer[]
   hints         Hint[]
   shareFlag     ShareFlag?
+  feedback      EvidenceFeedback[]
 
   @@unique([itemId, userId])
   @@index([userId])
   @@index([versionId])
   @@map("submissions")
+}
+
+/// What whoever decides about a fellow's level says about one part of an entry (lib/badges/feedback.ts). The fellow reads it.
+/// @protected
+model EvidenceFeedback {
+  submissionId String
+  /// Its id in DIMENSIONS, lib/homework/entry.ts.
+  part         String
+  /// It counts as evidence for the next level.
+  accepted     Boolean
+  note         String   @default("")
+  /// Which words it's about, as a hash. When the fellow changes them, it isn't accepted anymore. Who said it is in the audit log.
+  words        String
+  at           DateTime
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@id([submissionId, part])
+  @@map("evidence_feedback")
 }
 
 /// Each language keeps its own draft, so switching never erases work.

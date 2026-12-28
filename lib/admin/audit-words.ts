@@ -14,6 +14,7 @@ import { formatClassTime } from "../homework/weeks";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
+import { DIMENSIONS } from "../homework/entry";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
 import { modelsInWords } from "../ai/models";
 
@@ -30,7 +31,7 @@ export const AUDIT_KINDS = {
   invitations: { label: "Invitations", starts: ["invitation."] },
   cohorts: { label: "Cohorts and tracks", starts: ["cohort."] },
   teams: { label: "Teams", starts: ["team."] },
-  badges: { label: "Badges", starts: ["badge."] },
+  badges: { label: "Badges", starts: ["badge.", "evidence."] },
   homework: { label: "Homework", starts: ["homework."] },
   answers: { label: "Excuses and answers to share", starts: ["excuse.", "share_flag."] },
   sections: { label: "Sections", starts: ["section."] },
@@ -224,6 +225,7 @@ const cohortAs = (fields: Fields, name: string) => {
   return textIn(saved, "name") && `${textIn(saved, "name")}, ${when}`;
 };
 
+const evidence = ({ fields }: About) => [...detail("Part", DIMENSIONS.find(({ id }) => id === textIn(fields, "part"))?.name), ...detail("Week", numberIn(fields, "week")?.toString())];
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
@@ -271,6 +273,9 @@ const WORDS: Record<string, Words> = {
   "cohort.partner_removed": { say: ({ target }) => [" said that ", target, " doesn't work with a cohort anymore"], details: places },
   "badge.given": { say: (about) => (isLevel(about) ? [" moved ", about.target, " up a level"] : [" gave ", about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"]), details: levels },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
+  "evidence.accepted": { say: ({ target }) => [" accepted evidence of ", target], details: evidence },
+  "evidence.taken_back": { say: ({ target }) => [" took back that evidence of ", target, " was accepted"], details: evidence },
+  "evidence.note_changed": { say: ({ target }) => [" changed the feedback for ", target], details: evidence },
   "homework.solution_imported": { say: did("changed the solution for"), details: version, nobody: "The homework import" },
   "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
   "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },

@@ -51,14 +51,15 @@ export function ClaimToRead({ claims, dimension: id, by }: { claims: Claims; dim
 }
 
 /** An entry to read: what they wrote for each dimension, and who helped them. */
-export function ClaimList({ claims, by }: { claims: Claims; by: string }) {
+export function ClaimList({ claims, by, feedback }: { claims: Claims; by: string; /** What goes under each part. */ feedback?: Partial<Record<Dimension, ReactNode>> }) {
   return (
     <dl className="grid gap-4">
       {DIMENSIONS.map(({ id, name }) => (
         <div key={id} className="grid gap-1">
           <dt className="font-medium">{name}</dt>
-          <dd>
+          <dd className="grid gap-2">
             <ClaimToRead claims={claims} dimension={id} by={by} />
+            {feedback?.[id]}
           </dd>
         </div>
       ))}
