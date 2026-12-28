@@ -2,8 +2,7 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PrismaClient } from "../../generated/prisma-node/client";
-import { createAdapter } from "../db";
+import { createNodeClient } from "../db-node";
 import type { RuntimeEnv } from "../env";
 import { localSignInOn, signInAsSample } from "./local-sign-in";
 import type { Db } from "./store";
@@ -48,7 +47,7 @@ describe("signing in as a made-up person", () => {
 });
 
 describe("the session", () => {
-  const db = new PrismaClient({ adapter: createAdapter(process.env.DATABASE_URL!) }) as unknown as Db;
+  const db = createNodeClient(process.env.DATABASE_URL!);
   const email = "daniel.park@example.com";
   let userId: string;
   const tokens: string[] = [];

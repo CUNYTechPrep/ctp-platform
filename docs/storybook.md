@@ -171,6 +171,7 @@ component with fixture data:
 | `app/invite` | `app/invite/invite-view.tsx` | `pages/invite` |
 | `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `badges/own-badges.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
+| `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
 | `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
@@ -178,6 +179,7 @@ component with fixture data:
 | `app/admin/people` | `people-view.tsx`, `take-off-staff.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
 | `app/admin/badges` | `badges-view.tsx` | `pages/admin-badges` |
 | `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `voices/voices-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/router-voices`, `pages/model-accounts` |
+| `app/platform` | `platform-frame.tsx`, `platform-view.tsx` | `pages/platform` |
 | `app/admin/audit` | `audit-view.tsx` | `pages/admin-audit` |
 | `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |

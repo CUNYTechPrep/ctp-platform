@@ -41,7 +41,7 @@ import {
   type KeyValueStore,
 } from "./rate-limit";
 import { invitationIdFromToken } from "./verification";
-import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, gitHubIdsOf, staffCanSignIn, type Db, type InvitationRow, type UserRow } from "./store";
+import { findClosedByLogin, findOpenInvitation, findUserByEmail, findUserById, gitHubIdsOf, staffCanSignIn, type Db, type Tx, type InvitationRow, type UserRow } from "./store";
 import { buildEventRow } from "../events/record";
 import { EVERY_STAFF_ACCESS } from "../permissions";
 import { GRANT, SENDER, senderMayGive } from "../admin/scope";
@@ -265,7 +265,7 @@ type GrantAttemptInput = {
 };
 
 /** The staff roles, permissions and tracks an invitation came with. The account had no role until now, so nothing it may still have stored counts. */
-async function saveExtras(tx: Prisma.TransactionClient, userId: string, role: Role, extras: GrantExtras): Promise<void> {
+async function saveExtras(tx: Tx, userId: string, role: Role, extras: GrantExtras): Promise<void> {
   const by = { actorId: userId, targetType: "user", targetId: userId };
   if (role === "STAFF") {
     const { staffRoles, extraPermissions } = extras;

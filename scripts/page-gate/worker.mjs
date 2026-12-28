@@ -204,6 +204,7 @@ export async function startWorker({ root, port, logPath, databaseUrl, secret, ti
     CLASSROOM_ROUTER_VOICES_TOKEN: "",
     CLASSROOM_ROUTER_SCOPES_TOKEN: "",
     CLOUDFLARE_BILLING_TOKEN: "",
+    CLOUDFLARE_ANALYTICS_TOKEN: "",
   });
   try {
     const envFiles = [...(existsSync(devVars) ? [devVars] : []), overrides.file];

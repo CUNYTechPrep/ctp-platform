@@ -7,10 +7,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AskRouter, RouterAnswer } from "../ai/classroom-router";
-import { PrismaClient } from "../../generated/prisma-node/client";
+import { createNodeClient } from "../db-node";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
-import type { Db } from "../auth/store";
-import { createAdapter } from "../db";
 import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "./access";
 import { TRIES_A_DAY } from "./ai-tries";
 import { describeDrawing, DRAWINGS_A_DAY } from "./describe-drawing";
@@ -37,8 +35,8 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the homework in
 
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `work-${RUN}`;
-const prisma = new PrismaClient({ adapter: createAdapter(DATABASE_URL) });
-const db = prisma as unknown as Db;
+const prisma = createNodeClient(DATABASE_URL);
+const db = prisma;
 
 const WEEK_1 = new Date("2027-01-29T20:00:00Z");
 const WEEK_2 = new Date("2027-02-05T20:00:00Z");

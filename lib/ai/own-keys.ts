@@ -4,8 +4,7 @@
 
 import { z } from "zod";
 
-import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { ownersToTell } from "./backend-keys";
 import { limitsOf, type CodeUse, type ModelKey } from "./code-use";
@@ -25,7 +24,7 @@ import { auditNoteSchema, NOTE_NEEDED, saysWhy } from "../admin/audit-note";
 import { loadWho } from "../admin/roles";
 import { can } from "../permissions";
 
-type Reads = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 
 /** The router makes only so many keys a day for everyone together, so one person can't use them up. */
 const MOST_A_DAY = 10;
@@ -126,7 +125,7 @@ async function lowerLimits(rows: readonly (Row & { kind: KeyKind })[], use: Code
 }
 
 /** What has to hold when the request is written down. Two requests at once wait for each other here, so together they can't get more than there can be. */
-async function oneMore(tx: Prisma.TransactionClient, { actorId, owner, models, seen, now }: { actorId: string; owner: KeyOwner; models: readonly ModelName[]; /** The keys that whyNoMore() looked at. */ seen: readonly string[]; now: Date }): Promise<Refusal | null> {
+async function oneMore(tx: Tx, { actorId, owner, models, seen, now }: { actorId: string; owner: KeyOwner; models: readonly ModelName[]; /** The keys that whyNoMore() looked at. */ seen: readonly string[]; now: Date }): Promise<Refusal | null> {
   const refusal = await mayMake(tx, actorId, "teamId" in owner ? owner.teamId : null);
   if (refusal) return refusal;
   const not = (await notNow(tx, owner, seen, now)) ?? (await modelsRefusal(tx, owner, models));
@@ -173,7 +172,7 @@ export async function createOwnKey(db: Db, { maker, stopper, limiter = null, rea
   const sharesWith = limits ? null : await sharesWithFor(db, owner, use);
   if (sharesWith === "unknown") return SHARING_UNKNOWN;
   const seen = rows.map(({ routerId }) => routerId);
-  const first = (tx: Prisma.TransactionClient) => oneMore(tx, { actorId: userId, owner, models, seen, now });
+  const first = (tx: Tx) => oneMore(tx, { actorId: userId, owner, models, seen, now });
   const own: OwnKeyRules = {
     name,
     last: async (tx) => {

@@ -2,8 +2,7 @@
 // instructor does that for the track they teach, in the cohort they teach it now. It ends with the semester, and it
 // comes without router keys, and without the admin pages.
 
-import type { Prisma } from "../../generated/prisma/client";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { can, canLookAfter, fellowsOf, type TrackName, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { runningTerm, semesterNow, trackGroups, type PlaceTracks } from "../semesters";
@@ -11,7 +10,7 @@ import { placesThatCount, storedTeaching, TEACHING, type TeachingRole } from "..
 import { loadWho, lockAccounts } from "./roles";
 import { canAny, fellowPlaces, OTHER_TRACK, TRACK_FELLOWS } from "./scope";
 
-type Reads = Db | Prisma.TransactionClient;
+type Reads = Db | Tx;
 
 export type Teaches = { cohortId: string; semesterId: string; track: TrackName };
 export type Manager = Who & { /** Where they're an instructor now. */ teaches: readonly Teaches[] };
@@ -38,7 +37,7 @@ export async function teachingNow(db: Reads, userId: string, now: Date): Promise
 export const teachesNow = async (db: Reads, userId: string, now: Date): Promise<Teaches[]> => (await teachingNow(db, userId, now)).flatMap(({ role, ...place }) => (role === "INSTRUCTOR" ? [place] : []));
 
 /** Like lockFor() in roles.ts, for what an instructor may do too. Null for someone who manages nobody. */
-export async function lockManager(tx: Prisma.TransactionClient, actorId: string, userIds: string[], now = new Date()): Promise<Manager | null> {
+export async function lockManager(tx: Tx, actorId: string, userIds: string[], now = new Date()): Promise<Manager | null> {
   await lockAccounts(tx, actorId, userIds);
   return loadManager(tx, actorId, now);
 }
