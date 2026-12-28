@@ -23,7 +23,7 @@ function CardGroup({ title, href, cards, worker }: Group & { worker: string | nu
 /** What's failing, slow and used, and then the cards of each feature. */
 export function PlatformView({ groups, worker, cloudflare = false }: { groups: readonly Group[]; /** The name of this site's Worker in Cloudflare. Null on your own computer. */ worker: string | null; /** For whoever may have an account there. */ cloudflare?: boolean }) {
   const sample = groups.some(({ cards }) => cards.some(({ result }) => result.state === "ok" && result.sample));
-  const linked = worker !== null && groups.some(({ cards }) => cards.some(({ result }) => result.state === "ok" && !result.sample && result.value.kind === "list" && result.value.rows.some(({ log }) => log)));
+  const linked = worker !== null && groups.some(({ cards }) => cards.some(({ result }) => result.state === "ok" && !result.sample && (result.value.kind === "list" || result.value.kind === "speeds") && result.value.rows.some(({ log }) => log)));
   return (
     <>
       {sample && (
